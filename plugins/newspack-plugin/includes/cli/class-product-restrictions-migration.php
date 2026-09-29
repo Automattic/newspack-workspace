@@ -13,8 +13,8 @@
 namespace Newspack\CLI;
 
 use Newspack\Product_Targeting;
+use Newspack\Subscription_Products;
 use Newspack\Subscriber_Only_Products;
-use Newspack\WooCommerce_Subscriptions;
 use WP_CLI;
 
 defined( 'ABSPATH' ) || exit;
@@ -521,7 +521,7 @@ class Product_Restrictions_Migration {
 				$product_ids,
 				function ( $product_id ) {
 					$product = wc_get_product( $product_id );
-					return $product && WooCommerce_Subscriptions::is_subscription_product( $product );
+					return $product && Subscription_Products::offers_subscription( $product );
 				}
 			)
 		);
