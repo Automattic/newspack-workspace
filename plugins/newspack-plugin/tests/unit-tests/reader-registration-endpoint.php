@@ -1322,6 +1322,10 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		global $wpdb;
 
 		$caps_key = $wpdb->get_blog_prefix() . 'capabilities';
+		// The table-prefixed alias of an identity key. get_user_option() reads this
+		// ahead of the unprefixed key, so blocking only the bare key leaves this route
+		// open — it is the form the card-theft chain used to claim a Stripe customer.
+		$prefixed_stripe_key = $wpdb->get_blog_prefix() . '_stripe_customer_id';
 
 		$response = $this->do_register_request(
 			[
@@ -1337,6 +1341,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 					$caps_key                            => 'administrator',
 					'wpcom_user_id'                      => '12345',
 					'_stripe_customer_id'                => 'cus_attacker',
+					$prefixed_stripe_key                 => 'cus_attacker_prefixed',
 					'_wcpay_customer_id'                 => 'cus_attacker',
 					'_wcpay_customer_id_live'            => 'cus_attacker',
 					'_wcpay_customer_id_test'            => 'cus_attacker',
@@ -1379,6 +1384,14 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			);
 		}
 
+		// The prefixed alias must be blocked at the meta key it would occupy, so that
+		// get_user_option( '_stripe_customer_id' ) above keeps resolving to nothing.
+		$this->assertSame(
+			'',
+			get_user_meta( $user->ID, $prefixed_stripe_key, true ),
+			'Request metadata must not be able to write the table-prefixed alias of an identity key.'
+		);
+
 		// Registration authenticates the new reader, so these two may legitimately hold
 		// a real value. What must never happen is a caller-supplied scalar landing in
 		// them, which is what their consumers would choke on.
@@ -1414,6 +1427,11 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			$caps_key,
 			$data['skipped_metadata_keys'],
 			'The response must not disclose which table prefix matched.'
+		);
+		$this->assertNotContains(
+			$prefixed_stripe_key,
+			$data['skipped_metadata_keys'],
+			'The response must not disclose the table prefix via a skipped identity alias.'
 		);
 
 		// Keys outside the reserved set still write: the metadata contract that
@@ -1451,6 +1469,18 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			'_wcpay_customer_id',
 			'_wcpay_customer_id_live',
 			'_wcpay_customer_id_test',
+			// Table-prefixed aliases of the identity keys. get_user_option() reads
+			// these ahead of the unprefixed key, so the bare key being reserved is
+			// not enough on its own.
+			'wp__stripe_customer_id',
+			'wp__wcpay_customer_id',
+			'wp__wcpay_customer_id_live',
+			'wp_wpcom_user_id',
+			'wp_2__stripe_customer_id',
+			$wpdb->base_prefix . '_stripe_customer_id',
+			$wpdb->get_blog_prefix() . '_stripe_customer_id',
+			// A table-prefixed alias of a reserved-prefix key.
+			'wp_newspack_reader_data_keys',
 			'session_tokens',
 			'_application_passwords',
 			'wp_user-settings',

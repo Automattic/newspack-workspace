@@ -179,7 +179,48 @@ final class Reader_Registration {
 			return true;
 		}
 
+		// get_user_option() reads the blog-prefixed form of a key (wp__stripe_customer_id)
+		// ahead of the unprefixed one, so a prefixed alias is read back as the reserved
+		// key itself. A bare-key match alone would let that alias through; treat any
+		// table-prefixed form of a reserved key, or of a reserved prefix, as reserved too.
+		foreach ( self::strip_table_prefix( $key ) as $unprefixed ) {
+			if ( in_array( $unprefixed, $reserved_keys, true ) ) {
+				return true;
+			}
+			foreach ( $reserved_prefixes as $prefix ) {
+				if ( str_starts_with( $unprefixed, $prefix ) ) {
+					return true;
+				}
+			}
+		}
+
 		return self::is_prefixed_account_key( $key );
+	}
+
+	/**
+	 * Strip a recognised table prefix (and optional per-blog segment) from a key.
+	 *
+	 * WordPress resolves get_user_option() against the blog-prefixed meta key
+	 * (wp__stripe_customer_id, wp_2__wcpay_customer_id) before the unprefixed one,
+	 * so registration has to judge the prefixed alias by what it resolves to.
+	 *
+	 * @param string $key Sanitized meta key.
+	 * @return string[] The key with each matching prefix removed; empty when none matched.
+	 */
+	private static function strip_table_prefix( string $key ): array {
+		global $wpdb;
+
+		$prefixes = [ 'wp_' ];
+		if ( isset( $wpdb->base_prefix ) ) {
+			$prefixes[] = \sanitize_key( $wpdb->base_prefix );
+		}
+		$candidates = [];
+		foreach ( array_unique( $prefixes ) as $prefix ) {
+			if ( preg_match( '/^' . preg_quote( $prefix, '/' ) . '(?:\d+_)?(.+)$/', $key, $matches ) ) {
+				$candidates[] = $matches[1];
+			}
+		}
+		return $candidates;
 	}
 
 	/**
@@ -714,14 +755,16 @@ final class Reader_Registration {
 			'email'   => $email,
 		];
 
-		// Always present, so callers need no isset() guard. Prefixed account keys are
-		// logged but not echoed: only the matching one comes back, which would
-		// disclose the table prefix.
+		// Always present, so callers need no isset() guard. Table-prefixed keys are
+		// logged but not echoed: only the form matching this install's prefix would
+		// come back, which would disclose the prefix to an unauthenticated caller.
+		// This covers both the prefixed account keys (wp_capabilities) and the
+		// prefixed aliases of identity keys (wp__stripe_customer_id).
 		$response_data['skipped_metadata_keys'] = array_values(
 			array_filter(
 				$skipped_keys,
 				function ( $key ) {
-					return ! self::is_prefixed_account_key( \sanitize_key( \wp_unslash( (string) $key ) ) );
+					return empty( self::strip_table_prefix( \sanitize_key( \wp_unslash( (string) $key ) ) ) );
 				}
 			)
 		);
