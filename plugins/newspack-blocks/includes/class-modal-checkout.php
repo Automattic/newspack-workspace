@@ -3310,9 +3310,17 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * If a reader tries to make a purchase with an email address that
-	 * has been previously registered, automatically associate the transaction
-	 * with the user.
+	 * Associate a modal-checkout order with the existing account that owns the
+	 * billing email, but only when the request is authenticated as that account.
+	 *
+	 * The billing email in a modal-checkout request is attacker-controlled and the
+	 * request can be anonymous, so a logged-out request cannot establish that the
+	 * sender owns the named account. Binding the order to it anyway would attach the
+	 * order, and the billing-profile write WooCommerce performs on the resolved
+	 * customer, to an account the sender does not control. So the order is bound only
+	 * when the current session is already authenticated as that account; otherwise it
+	 * proceeds as a guest or new customer, and a returning reader is reunited with
+	 * their account through Reader Activation's authenticated path instead.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
@@ -3323,7 +3331,7 @@ final class Modal_Checkout {
 			return $customer_id;
 		}
 		$id_from_email = self::get_user_id_from_email();
-		if ( $id_from_email ) {
+		if ( $id_from_email && \get_current_user_id() === $id_from_email ) {
 			return $id_from_email;
 		}
 		return $customer_id;
