@@ -515,6 +515,12 @@ importers:
         specifier: ^1.100.0
         version: 1.100.0
 
+  plugins/botcreds-agent-access:
+    devDependencies:
+      newspack-scripts:
+        specifier: workspace:*
+        version: link:../../packages/scripts
+
   plugins/newspack-ads:
     dependencies:
       '@10up/component-tabs':
