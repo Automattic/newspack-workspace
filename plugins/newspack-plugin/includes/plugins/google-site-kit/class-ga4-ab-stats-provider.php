@@ -32,9 +32,11 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	const LOGGER_HEADER         = 'NEWSPACK-GA4-AB-STATS';
 
 	/**
-	 * Site Kit's Analytics settings option. Read by name because this class
-	 * must answer whether Site Kit is connected when Site Kit's classes are
-	 * not loaded.
+	 * Site Kit's Analytics settings option, which holds the property ID and
+	 * the module's owner. Read here rather than through
+	 * `GA4_Client::get_property_id()`, which returns false when unset, because
+	 * this class reports a missing property as an empty string and also reads
+	 * the owner.
 	 */
 	const SITE_KIT_SETTINGS_OPTION = 'googlesitekit_analytics-4_settings';
 
@@ -98,7 +100,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 */
 	public function __construct( ?callable $runner = null, ?callable $router = null ) {
 		$this->runner = $runner ? \Closure::fromCallable( $runner ) : null;
-		$this->router = \Closure::fromCallable( $router ?? [ GA4_Client::class, 'with_client' ] );
+		$this->router = $router ? \Closure::fromCallable( $router ) : GA4_Client::with_client( ... );
 	}
 
 	/**
