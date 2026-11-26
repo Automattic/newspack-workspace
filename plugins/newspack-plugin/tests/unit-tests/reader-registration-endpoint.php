@@ -1502,6 +1502,10 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 
 		$allowed = [
 			'partner_member_id',
+			// A table-prefixed custom key whose stripped form is not reserved stays
+			// writable: stripping wp_ leaves partner_member_id, which no rule reserves.
+			// Locks strip_table_prefix against reserving every wp_-prefixed key.
+			'wp_partner_member_id',
 			'billing_city',
 			'nps_score',
 			'newspaper_subscriber_id',
