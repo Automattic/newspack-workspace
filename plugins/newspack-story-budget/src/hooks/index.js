@@ -65,6 +65,20 @@ export const useStoryField = ( storyId, fieldSlug ) => {
 	}, [ field, fieldsProps ] );
 };
 
+const DATE_TYPES = [ 'date', 'datetime' ];
+
+// Dates always get DataViews' own date operators, which utils/stories.js applies;
+// other fields are offered only when filterable.
+const getFilterBy = field => {
+	if ( DATE_TYPES.includes( field.type ) ) {
+		return undefined;
+	}
+	if ( field.is_filterable && field.is_filterable !== 'no' ) {
+		return { operators: getFilterByOperators( field ), isPrimary: field.is_filterable === 'always' };
+	}
+	return false;
+};
+
 /**
  * Hook to get the fields for DataViews.
  *
@@ -94,13 +108,7 @@ export const useStoryFields = ( { allowEdit } ) => {
 					enableHiding: ! field.always_visible_in_table,
 					enableSorting: field.is_sortable,
 					elements: getFieldElements( field ),
-					filterBy:
-						field.is_filterable && field.is_filterable !== 'no'
-							? {
-									operators: getFilterByOperators( field ),
-									isPrimary: field.is_filterable === 'always',
-							  }
-							: undefined,
+					filterBy: getFilterBy( field ),
 					render: applyFilters(
 						'newspack-story-budget.table-row-field',
 						value => <TableRowField story={ value.item } field={ field } allowEdit={ allowEdit } />,

@@ -8,13 +8,6 @@
 	padding: 0 var(--newspack-wizard-section-space);
 }
 
-.newspack-subscriber-only__muted {
-	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
-	font-size: wp-vars.$helptext-font-size;
-	font-weight: wp-vars.$font-weight-regular;
-	line-height: wp-vars.$default-line-height;
-}
-
 // Rule editor: a right-edge slide-in panel rather than a centered modal, so the
 // list stays visible while a rule is edited.
 .newspack-subscriptions-drawer__overlay {
@@ -59,6 +52,12 @@
 	flex: 1 1 auto;
 	overflow-y: auto;
 	padding: wp-vars.$grid-unit-30;
+
+	// The fields scroll rather than squeeze: a shrunk field lets its help text
+	// run under the next field's label.
+	> * {
+		flex-shrink: 0;
+	}
 }
 
 .newspack-subscriptions-drawer__footer {

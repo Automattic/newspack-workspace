@@ -103,17 +103,23 @@ class AudienceCampaigns extends Component {
 		this.refetch();
 	};
 
-	refetch = () => {
+	// Quiet keeps the page on screen while it reloads, and with it whatever has
+	// focus; a plain refetch hides the page until the response arrives.
+	refetch = ( { quiet = false } = {} ) => {
 		const { setError, wizardApiFetch } = this.props;
 		wizardApiFetch( {
 			path: newspackAudienceCampaigns.api,
+			quiet,
 		} )
 			.then( this.updateAfterAPI )
 			.catch( error => setError( error ) );
 	};
 
+	// Rejects on a refused save rather than reporting it here: the settings
+	// drawer, its only caller, stays open and shows the error itself, since the
+	// wizard's own notice sits behind the drawer where nobody can see it.
 	updatePopup = ( { id, ...promptConfig } ) => {
-		const { setError, wizardApiFetch } = this.props;
+		const { wizardApiFetch } = this.props;
 		this.setState( { inFlight: true } );
 		return wizardApiFetch( {
 			path: `${ newspackAudienceCampaigns.api }/${ id }`,
@@ -124,7 +130,7 @@ class AudienceCampaigns extends Component {
 			.then( this.updateAfterAPI )
 			.catch( error => {
 				this.setState( { inFlight: false } );
-				setError( error );
+				throw error;
 			} );
 	};
 
@@ -456,7 +462,9 @@ class AudienceCampaigns extends Component {
 										<Route
 											path="/ab-tests"
 											exact
-											render={ routeProps => <ABTests { ...sharedProps } location={ routeProps.location } /> }
+											render={ routeProps => (
+												<ABTests { ...sharedProps } refetch={ this.refetch } location={ routeProps.location } />
+											) }
 										/>
 									) }
 									<Route

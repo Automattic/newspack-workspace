@@ -4,10 +4,11 @@
 
 import { Button } from '@wordpress/components';
 import { useMemo, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { envelope } from '@wordpress/icons';
+import { EmptyState, Stack } from '@wordpress/ui';
 
-import { DataViews, EmptyState } from 'newspack-components';
+import { DataViews } from 'newspack-components';
 import { getAdminUrl, getCptSlug } from '../../admin-globals';
 import LoadingState from '../../components/loading-state';
 import HeaderCount from '../../components/header-count';
@@ -32,7 +33,8 @@ const DEFAULT_VIEW = {
 	search: '',
 	filters: [],
 	titleField: 'title',
-	fields: [ 'status', 'date', 'send_list', 'author', 'public_page' ],
+	fields: [ 'status', 'date', 'author', 'send_list', 'public_page' ],
+	layout: { density: 'balanced' },
 };
 
 const DEFAULT_LAYOUTS = { table: {} };
@@ -62,6 +64,7 @@ export default function NewslettersListScreen() {
 	const actions = useMemo( () => getActions( { refresh, openQuickEdit: setQuickEditItem } ), [ refresh ] );
 
 	const isStrictEmpty = isStrictlyEmpty( { hasLoadedOnce, isLoading, paginationInfo, trashCount, view } );
+	const HeadingTag = getEmptyStateHeading() === 1 ? 'h1' : 'h2';
 
 	useHeaderActions(
 		useMemo(
@@ -85,22 +88,20 @@ export default function NewslettersListScreen() {
 
 	if ( isStrictEmpty ) {
 		return (
-			<EmptyState.Root className={ EMPTY_STATE_CLASS }>
-				<EmptyState.Header
-					icon={ envelope }
-					heading={ getEmptyStateHeading() }
-					title={ __( 'Get started with newsletters', 'newspack-newsletters' ) }
-					description={ __(
-						'Compose, schedule, and send newsletters to your subscribers via your connected ESP.',
-						'newspack-newsletters'
-					) }
-				/>
-				<EmptyState.Actions>
-					<Button variant="primary" href={ addNewHref }>
-						{ __( 'Add Newsletter', 'newspack-newsletters' ) }
-					</Button>
-				</EmptyState.Actions>
-			</EmptyState.Root>
+			<Stack direction="column" align="center">
+				<EmptyState.Root className={ EMPTY_STATE_CLASS }>
+					<EmptyState.Icon icon={ envelope } />
+					<EmptyState.Title render={ <HeadingTag /> }>{ __( 'No newsletters yet', 'newspack-newsletters' ) }</EmptyState.Title>
+					<EmptyState.Description>
+						{ __( 'Write a newsletter here and send it to subscribers through the connected email service.', 'newspack-newsletters' ) }
+					</EmptyState.Description>
+					<EmptyState.Actions>
+						<Button variant="primary" href={ addNewHref }>
+							{ __( 'Add Newsletter', 'newspack-newsletters' ) }
+						</Button>
+					</EmptyState.Actions>
+				</EmptyState.Root>
+			</Stack>
 		);
 	}
 
@@ -109,6 +110,13 @@ export default function NewslettersListScreen() {
 			<HeaderCount count={ paginationInfo.totalItems } />
 			<LockedPostsContext.Provider value={ locks }>
 				<DataViews
+					countLabel={ ( count, formatted ) =>
+						sprintf(
+							/* translators: %s: number of newsletters. */
+							_n( '%s newsletter', '%s newsletters', count, 'newspack-newsletters' ),
+							formatted
+						)
+					}
 					className="newspack-newsletters-list"
 					data={ data }
 					fields={ fields }

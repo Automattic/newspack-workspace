@@ -5,7 +5,7 @@
 /**
  * WordPress dependencies.
  */
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { useState, useEffect, useCallback, useMemo, Fragment } from '@wordpress/element';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
@@ -262,7 +262,7 @@ const Emails = () => {
 				getValue: ( { item }: { item: EmailItem } ) => item.label,
 				render: ( { item }: { item: EmailItem } ) => (
 					<a href={ item.edit_link } className="newspack-emails__name-link">
-						<strong>{ item.label }</strong>
+						{ item.label }
 					</a>
 				),
 			},
@@ -430,6 +430,13 @@ const Emails = () => {
 				</Stack>
 			) }
 			<DataViews
+				countLabel={ ( count, formatted ) =>
+					sprintf(
+						/* translators: %s: number of emails. */
+						_n( '%s email', '%s emails', count, 'newspack-plugin' ),
+						formatted
+					)
+				}
 				className="newspack-emails"
 				data={ processedData }
 				fields={ fields }

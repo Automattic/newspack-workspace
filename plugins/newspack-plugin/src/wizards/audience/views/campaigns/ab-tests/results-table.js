@@ -4,6 +4,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { useMemo, useState } from '@wordpress/element';
 import { decodeEntities } from '@wordpress/html-entities';
+import { VisuallyHidden } from '@wordpress/ui';
 // Not the Newspack wrapper: with-wizard-screen/style.scss gives `.newspack-dataviews`
 // a page bleed that would hang this table past its card.
 import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
@@ -11,7 +12,8 @@ import { DataViews, filterSortAndPaginate } from '@wordpress/dataviews';
 /**
  * Internal dependencies
  */
-import { DASH, formatConfidence, formatLift, formatRate, getCountLabel } from './utils';
+import { formatCount } from '../../../../../../packages/components/src/breadcrumbs/format-count';
+import { DASH, confidenceParts, formatConfidence, formatLift, formatRate, getCountLabel } from './utils';
 
 // The stylesheet sets column widths by position, which holds because columns
 // can't be moved; reordering this list moves those widths with it.
@@ -26,8 +28,9 @@ const FIELD_IDS = [ 'version', 'prompt', 'readers', 'rate', 'lift', 'confidence'
  * @param {string}  props.status From getTestStatus().
  * @param {?Object} props.stats  Its stats, or null.
  * @param {Object}  props.labels Confidence label key => text.
+ * @param {?string} props.kept   On an ended test, the letter of the version kept.
  */
-const ResultsTable = ( { test, status, stats, labels } ) => {
+const ResultsTable = ( { test, status, stats, labels, kept = null } ) => {
 	const rows = useMemo( () => {
 		return Object.keys( test.variants ).map( letter => {
 			const row = stats?.variants?.[ letter ] || null;
@@ -50,9 +53,13 @@ const ResultsTable = ( { test, status, stats, labels } ) => {
 				filterBy: false,
 				getValue: ( { item } ) => item.letter,
 				render: ( { item } ) => (
-					<span className="newspack-ab-tests__version">
+					// The class lets the stylesheet tint the kept version's row, which
+					// DataViews gives no way to mark directly.
+					<span className={ `newspack-ab-tests__version${ item.letter === kept ? ' is-kept' : '' }` }>
 						<span className={ `newspack-ab-tests__swatch is-variant-${ item.letter }` } aria-hidden="true" />
 						{ item.letter.toUpperCase() }
+						{ /* The tint is faint and color-only; this says it to screen readers too. */ }
+						{ item.letter === kept && <VisuallyHidden render={ <span /> }>{ ` ${ __( '(kept)', 'newspack-plugin' ) }` }</VisuallyHidden> }
 					</span>
 				),
 			},
@@ -82,7 +89,7 @@ const ResultsTable = ( { test, status, stats, labels } ) => {
 				filterBy: false,
 				type: 'integer',
 				getValue: ( { item } ) => item.row?.readers ?? -1,
-				render: ( { item } ) => ( item.row ? Number( item.row.readers ).toLocaleString() : DASH ),
+				render: ( { item } ) => ( item.row ? formatCount( item.row.readers ) : DASH ),
 			},
 			{
 				id: 'rate',
@@ -99,8 +106,8 @@ const ResultsTable = ( { test, status, stats, labels } ) => {
 								{ sprintf(
 									// Translators: %1$s is a number of conversions, %2$s a number of readers, such as "87 of 2,071".
 									__( '%1$s of %2$s', 'newspack-plugin' ),
-									Number( item.row.conversions ).toLocaleString(),
-									Number( item.row.readers ).toLocaleString()
+									formatCount( item.row.conversions ),
+									formatCount( item.row.readers )
 								) }
 							</span>
 						</span>
@@ -123,10 +130,21 @@ const ResultsTable = ( { test, status, stats, labels } ) => {
 				enableHiding: false,
 				filterBy: false,
 				getValue: ( { item } ) => item.comparison?.confidence ?? -1,
-				render: ( { item } ) => formatConfidence( item.comparison, labels ),
+				render: ( { item } ) => {
+					const { percent, label } = confidenceParts( item.comparison, labels );
+					if ( ! percent ) {
+						return formatConfidence( item.comparison, labels );
+					}
+					return (
+						<span className="newspack-ab-tests__rate">
+							{ percent }
+							{ label && <span className="newspack-ab-tests__muted">{ label }</span> }
+						</span>
+					);
+				},
 			},
 		],
-		[ stats, status, labels ]
+		[ stats, status, labels, kept ]
 	);
 
 	const [ view, setView ] = useState( {

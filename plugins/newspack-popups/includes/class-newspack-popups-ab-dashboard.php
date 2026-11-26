@@ -95,17 +95,25 @@ final class Newspack_Popups_AB_Dashboard {
 	 * What the tab loads: every test, what the cards need to read them, and the
 	 * prompts a test can start from, for the tab's picker and the Campaigns menu.
 	 *
+	 * Each test carries `cached_stats`, so the tab can sort tests that are ready
+	 * to end first without a stats request per test.
+	 *
 	 * @return array
 	 */
 	public static function get_list_data() {
 		$provider  = self::get_provider();
 		$available = self::availability( $provider );
+		$slug      = self::provider_slug( $provider );
+		$tests     = Newspack_Popups_AB_Tests::get_tests();
+		foreach ( $tests as $index => $test ) {
+			$tests[ $index ]['cached_stats'] = true === $available ? self::get_cached_stats( $test, (string) $slug ) : null;
+		}
 		return [
-			'tests'      => Newspack_Popups_AB_Tests::get_tests(),
+			'tests'      => $tests,
 			'prompts'    => Newspack_Popups_AB_Tests::get_prompt_start_states(),
 			'provider'   => [
 				'available' => true === $available,
-				'slug'      => self::provider_slug( $provider ),
+				'slug'      => $slug,
 				'reason'    => is_wp_error( $available ) ? $available->get_error_message() : null,
 			],
 			'thresholds' => [
@@ -132,6 +140,13 @@ final class Newspack_Popups_AB_Dashboard {
 	 * Days a test runs before its results stop being flagged as early.
 	 */
 	const YOUNG_TEST_DAYS = 14;
+
+	/**
+	 * How long after a test ends before its results are final. GA4 can take up
+	 * to two days to finish processing a day's events. The A/B tab's footer
+	 * copy says "two days" and mirrors this value.
+	 */
+	const SETTLE_SECONDS = 2 * DAY_IN_SECONDS;
 
 	/**
 	 * Share of logged-out readers at which per-browser assignment is flagged.
@@ -192,18 +207,51 @@ final class Newspack_Popups_AB_Dashboard {
 			'cached'     => false,
 			'unit'       => 'readers',
 			'note'       => null,
+			// Whether these are an ended test's final results.
+			'final'      => false,
 		];
 		$counts    = [];
+		$ended     = 'ended' === ( $test['status'] ?? '' );
+		$final     = $ended ? Newspack_Popups_AB_Tests::get_final_counts( $test['test_id'] ) : null;
 
-		if ( is_wp_error( $available ) ) {
+		if ( $final ) {
+			// An ended test's results were taken once and never change, so the
+			// provider isn't asked again, or even whether it is still connected.
+			$counts               = $final['counts'];
+			$source['state']      = 'collecting';
+			$source['reason']     = null;
+			$source['fetched_at'] = $final['fetched_at'];
+			$source['cached']     = true;
+			$source['final']      = true;
+			$source['unit']       = in_array( $counts['unit'] ?? '', [ 'readers', 'events' ], true ) ? $counts['unit'] : 'readers';
+			$note                 = $counts['note'] ?? null;
+			$source['note']       = is_string( $note ) && '' !== trim( $note ) ? sanitize_text_field( $note ) : null;
+		} elseif ( is_wp_error( $available ) ) {
 			$source['state']  = 'unavailable';
 			$source['reason'] = $available->get_error_message();
 		} elseif ( null !== $window ) {
 			$result = self::fetch_counts( $provider, $test, $window, (bool) $refresh );
+			// What gets frozen must have been fetched after the end date settled;
+			// a copy cached before that is asked for again, once. If that fails,
+			// the cached copy is still shown, just not frozen.
+			$settled_copy = true;
+			if ( $ended && self::has_settled( $test ) && ! is_wp_error( $result )
+				&& strtotime( $result['fetched_at'] ) < strtotime( $test['ended_at'] ) + self::SETTLE_SECONDS ) {
+				$fresh        = self::fetch_counts( $provider, $test, $window, true );
+				$settled_copy = ! is_wp_error( $fresh );
+				$result       = $settled_copy ? $fresh : $result;
+			}
 			if ( is_wp_error( $result ) ) {
 				$source['state']  = 'unavailable';
 				$source['reason'] = $result->get_error_message();
 			} else {
+				// Stats sources keep counting a day's readers for a day or two after
+				// it, so results are only final once the end date has settled, and
+				// "no data yet" is never final.
+				if ( $ended && $settled_copy && self::has_settled( $test ) && ! empty( $result['counts']['variants'] ) ) {
+					Newspack_Popups_AB_Tests::store_final_counts( $test['test_id'], $result['counts'], $result['fetched_at'] );
+					$source['final'] = true;
+				}
 				$counts               = $result['counts'];
 				$source['fetched_at'] = $result['fetched_at'];
 				$source['cached']     = $result['cached'];
@@ -272,7 +320,19 @@ final class Newspack_Popups_AB_Dashboard {
 	}
 
 	/**
-	 * The reporting window: the day the split began through today, UTC.
+	 * Whether an ended test's results can be taken as final: its end date is far
+	 * enough behind that the stats source has finished counting it.
+	 *
+	 * @param array $test One entry of Newspack_Popups_AB_Tests::get_tests().
+	 * @return bool
+	 */
+	public static function has_settled( $test ) {
+		return ! empty( $test['ended_at'] ) && strtotime( $test['ended_at'] ) + self::SETTLE_SECONDS <= time();
+	}
+
+	/**
+	 * The reporting window: the day the split began through today, or through
+	 * the day it ended for an ended test, UTC.
 	 *
 	 * @param array $test One entry of Newspack_Popups_AB_Tests::get_tests().
 	 * @return array|null `[ 'start', 'end' ]` as Y-m-d, or null until both arms are published.
@@ -283,7 +343,7 @@ final class Newspack_Popups_AB_Dashboard {
 		}
 		return [
 			'start' => gmdate( 'Y-m-d', strtotime( $test['started_at'] ) ),
-			'end'   => gmdate( 'Y-m-d' ),
+			'end'   => gmdate( 'Y-m-d', empty( $test['ended_at'] ) ? time() : strtotime( $test['ended_at'] ) ),
 		];
 	}
 
@@ -303,13 +363,9 @@ final class Newspack_Popups_AB_Dashboard {
 	private static function fetch_counts( $provider, $test, $window, $refresh ) {
 		$key = self::cache_key( $test, (string) self::provider_slug( $provider ) );
 		if ( ! $refresh ) {
-			$cached = get_transient( $key );
-			if ( is_array( $cached ) && isset( $cached['counts'], $cached['fetched_at'] ) ) {
-				return [
-					'counts'     => $cached['counts'],
-					'fetched_at' => $cached['fetched_at'],
-					'cached'     => true,
-				];
+			$cached = self::read_cached_counts( $key );
+			if ( $cached ) {
+				return $cached + [ 'cached' => true ];
 			}
 		}
 		try {
@@ -339,6 +395,49 @@ final class Newspack_Popups_AB_Dashboard {
 			'counts'     => $counts,
 			'fetched_at' => $fetched_at,
 			'cached'     => false,
+		];
+	}
+
+	/**
+	 * Counts the stats route cached for a key, if any are still there.
+	 *
+	 * @param string $key Transient key from cache_key().
+	 * @return array|null `[ 'counts', 'fetched_at' ]`, or null on a miss.
+	 */
+	private static function read_cached_counts( $key ) {
+		$cached = get_transient( $key );
+		if ( ! is_array( $cached ) || ! isset( $cached['counts'], $cached['fetched_at'] ) ) {
+			return null;
+		}
+		return [
+			'counts'     => $cached['counts'],
+			'fetched_at' => $cached['fetched_at'],
+		];
+	}
+
+	/**
+	 * A running test's results from whatever the stats route last cached,
+	 * without asking the provider. The list uses them only to sort, so a miss
+	 * costs a test its place among the tests ready to end, never a request.
+	 *
+	 * @param array  $test Test, from get_tests().
+	 * @param string $slug Provider slug, as provider_slug() gives it.
+	 * @return array|null `variants`, `comparisons` and `flags` as get_stats() gives
+	 *                    them, or null for an ended or unstarted test or a miss.
+	 */
+	private static function get_cached_stats( $test, $slug ) {
+		if ( 'ended' === ( $test['status'] ?? '' ) || null === self::get_window( $test ) ) {
+			return null;
+		}
+		$cached = self::read_cached_counts( self::cache_key( $test, $slug ) );
+		if ( ! $cached ) {
+			return null;
+		}
+		$variants = self::merge_counts( $test['variants'], $cached['counts']['variants'] ?? [] );
+		return [
+			'variants'    => $variants,
+			'comparisons' => self::compare( $variants ),
+			'flags'       => self::compute_flags( $test, $variants ),
 		];
 	}
 
@@ -442,7 +541,8 @@ final class Newspack_Popups_AB_Dashboard {
 	private static function compute_flags( $test, $variants ) {
 		$days_running = null;
 		if ( ! empty( $test['started_at'] ) ) {
-			$days_running = (int) floor( ( time() - strtotime( $test['started_at'] ) ) / DAY_IN_SECONDS );
+			$until        = empty( $test['ended_at'] ) ? time() : strtotime( $test['ended_at'] );
+			$days_running = (int) floor( ( $until - strtotime( $test['started_at'] ) ) / DAY_IN_SECONDS );
 		}
 		$readers         = array_sum( array_column( $variants, 'readers' ) );
 		$logged_in       = array_sum( array_column( $variants, 'logged_in_readers' ) );

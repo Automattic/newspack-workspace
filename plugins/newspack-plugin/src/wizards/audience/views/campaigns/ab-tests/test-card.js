@@ -6,7 +6,6 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { decodeEntities } from '@wordpress/html-entities';
-import { dateI18n, getSettings } from '@wordpress/date';
 import { Button, CardBody, DropdownMenu, MenuGroup, MenuItem, Notice, Spinner } from '@wordpress/components';
 import { moreVertical } from '@wordpress/icons';
 import { Badge, Stack } from '@wordpress/ui';
@@ -15,10 +14,29 @@ import { Badge, Stack } from '@wordpress/ui';
  * Internal dependencies
  */
 import { Card } from '../../../../../../packages/components/src';
+import { formatSiteDate, formatSiteDateTime } from '../../../../../../packages/components/src/dataviews/format-date';
 import ResultsTable from './results-table';
+import ResultSection from './result-section';
 import RenameModal from './rename-modal';
 import StartTestModal from './start-test-modal';
-import { REST_BASE, formatList, getStatusIntent, getStatusLabel, getTestStatus, openVersionB, splitSummary } from './utils';
+import EndTestModal from './end-test-modal';
+import {
+	REST_BASE,
+	canEndTest,
+	canEndTestFromMenu,
+	formatDay,
+	formatList,
+	getStatusIntent,
+	getStatusLabel,
+	getTestStatus,
+	getVerdict,
+	openVersionB,
+	splitSummary,
+} from './utils';
+
+// How long after a test ends its results become final: the server's
+// SETTLE_SECONDS, which the footer copy also names as two days.
+const SETTLE_MS = 2 * 24 * 60 * 60 * 1000;
 
 /**
  * @param {Object} variants Variants keyed by letter.
@@ -36,9 +54,11 @@ const getMissingVersionHint = variants =>
  * @param {Object}   props.test      A test from the list route.
  * @param {Object}   props.data      The rest of the list route's response.
  * @param {Function} props.onRenamed Called with the test ID and its new name.
- * @param {boolean}  props.isTarget  Whether the page was opened to show this test.
+ * @param {Function} props.onEnded   Called with the ended test the end route returns.
+ * @param {boolean}  props.isTarget  Whether the page was opened, or the test just ended, to show this test.
+ * @param {Function} props.enqueue   Runs the card's first results request in the tab's queue.
  */
-const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
+const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue = run => run() } ) => {
 	const [ stats, setStats ] = useState( null );
 	const [ loading, setLoading ] = useState( false );
 	const [ error, setError ] = useState( null );
@@ -53,7 +73,10 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 	const letters = Object.keys( test.variants );
 	const duplicates = test.duplicates || [];
 	const hasStarted = !! test.started_at;
-	const canLoadStats = !! data.provider?.available && hasStarted;
+	const isEnded = status === 'ended';
+	// An ended test's results are kept on the server once taken, so they load
+	// whether or not the stats source is connected now.
+	const canLoadStats = hasStarted && ( isEnded || !! data.provider?.available );
 	const hasStats = hasStarted && stats && stats.source.state !== 'unavailable';
 	const ineligible = letters.filter( letter => false === test.variants[ letter ].eligible );
 	// Scheduled counts as live: readers see it once the date comes.
@@ -65,18 +88,43 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 		status === 'draft' ? letters.find( letter => test.variants[ letter ].status !== 'publish' && test.variants[ letter ].edit_link ) : null;
 
 	let footer = null;
-	if ( hasStats && stats.source.state === 'collecting' ) {
+	if ( isEnded ) {
+		// Only over numbers: an ended test whose source can't answer shows dashes.
+		if ( hasStats && stats.source.final ) {
+			footer = sprintf(
+				// Translators: %1$s is the date the test started, %2$s the date it ended.
+				__( 'Final results from %1$s to %2$s.', 'newspack-plugin' ),
+				formatDay( test.started_at ),
+				formatDay( test.ended_at )
+			);
+		} else if ( hasStats && Date.now() < new Date( test.ended_at ).getTime() + SETTLE_MS ) {
+			footer = sprintf(
+				// Translators: %1$s is the date the test started, %2$s the date it ended.
+				__( 'Results from %1$s to %2$s. They become final two days after the test ends.', 'newspack-plugin' ),
+				formatDay( test.started_at ),
+				formatDay( test.ended_at )
+			);
+		} else if ( hasStats ) {
+			// Settled, but the source hasn't answered with numbers to keep yet.
+			footer = sprintf(
+				// Translators: %1$s is the date the test started, %2$s the date it ended.
+				__( 'Results from %1$s to %2$s.', 'newspack-plugin' ),
+				formatDay( test.started_at ),
+				formatDay( test.ended_at )
+			);
+		}
+	} else if ( hasStats && stats.source.state === 'collecting' ) {
 		// Until a reader is counted, the start date tells more than the fetch time.
 		footer = sprintf(
 			// Translators: %s is a date.
 			__( 'Started %s. Results refresh every hour.', 'newspack-plugin' ),
-			dateI18n( getSettings().formats.date, test.started_at )
+			formatSiteDate( test.started_at )
 		);
 	} else if ( stats?.source?.fetched_at ) {
 		footer = sprintf(
 			// Translators: %s is a date and time.
 			__( 'Updated %s. Results refresh every hour.', 'newspack-plugin' ),
-			dateI18n( getSettings().formats.datetime, stats.source.fetched_at )
+			formatSiteDateTime( stats.source.fetched_at )
 		);
 	}
 
@@ -94,35 +142,83 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 	// Centered, because the page header is sticky from 782px up and would cover
 	// a heading scrolled to the top.
 	useEffect( () => {
-		if ( isTarget ) {
-			headingRef.current?.scrollIntoView?.( { block: 'center' } );
-			headingRef.current?.focus( { preventScroll: true } );
+		if ( ! isTarget ) {
+			return;
 		}
+		headingRef.current?.scrollIntoView?.( { block: 'center' } );
+		headingRef.current?.focus( { preventScroll: true } );
 	}, [ isTarget ] );
 
-	const load = refresh => {
+	// The card's first load waits in the tab's queue. A refresh, or the reload
+	// once the test ends, is one request the user just caused, so it goes
+	// straight out. Only the card's latest load writes: one whose card has gone,
+	// or that a later load replaced, writes nothing, whether its turn hasn't
+	// come or its request is already out.
+	const latestLoad = useRef( 0 );
+	const load = ( refresh, isGone = () => false, queued = false ) => {
+		const loadId = ++latestLoad.current;
+		const isCancelled = () => isGone() || loadId !== latestLoad.current;
 		setLoading( true );
 		setError( null );
 		setWasRefresh( refresh );
-		apiFetch( { path: `${ REST_BASE }/${ encodeURIComponent( test.test_id ) }/stats${ refresh ? '?refresh=1' : '' }` } )
-			.then( response => {
-				setStats( response );
-				if ( refresh ) {
-					speak( __( 'Results loaded.', 'newspack-plugin' ) );
-				}
-			} )
-			.catch( err => setError( err.message || __( 'The results could not be loaded.', 'newspack-plugin' ) ) )
-			.finally( () => setLoading( false ) );
+		const request = () => {
+			if ( isCancelled() ) {
+				return Promise.resolve();
+			}
+			return apiFetch( { path: `${ REST_BASE }/${ encodeURIComponent( test.test_id ) }/stats${ refresh ? '?refresh=1' : '' }` } )
+				.then( response => {
+					if ( isCancelled() ) {
+						return;
+					}
+					setStats( response );
+					if ( refresh ) {
+						speak( __( 'Results loaded.', 'newspack-plugin' ) );
+					}
+				} )
+				.catch( err => {
+					if ( ! isCancelled() ) {
+						setError( err.message || __( 'The results could not be loaded.', 'newspack-plugin' ) );
+					}
+				} )
+				.finally( () => {
+					if ( ! isCancelled() ) {
+						setLoading( false );
+					}
+				} );
+		};
+		return queued ? enqueue( request ) : request();
 	};
 
+	// Again once the test ends: its results now stop at the day it ended, not
+	// today, so the counts already on the card no longer match.
+	const endedAtMount = useRef( isEnded );
 	useEffect( () => {
-		if ( canLoadStats ) {
-			load( false );
+		if ( ! canLoadStats ) {
+			return;
 		}
-	}, [] );
+		let cancelled = false;
+		load( false, () => cancelled, isEnded === endedAtMount.current );
+		return () => {
+			cancelled = true;
+		};
+	}, [ isEnded ] );
 
 	let mainAction = null;
-	if ( canCreateVersionB ) {
+	if ( canEndTest( test ) ) {
+		mainAction = (
+			<Button
+				variant="secondary"
+				onClick={ () => setModal( 'end' ) }
+				aria-label={ sprintf(
+					// Translators: %s is the test name.
+					__( 'End Test: %s', 'newspack-plugin' ),
+					name
+				) }
+			>
+				{ __( 'End Test', 'newspack-plugin' ) }
+			</Button>
+		);
+	} else if ( canCreateVersionB ) {
 		mainAction = (
 			<Button
 				variant="secondary"
@@ -170,7 +266,7 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 		>
 			{ ( { onClose } ) => (
 				<MenuGroup>
-					{ canLoadStats && (
+					{ canLoadStats && ! isEnded && (
 						<MenuItem
 							disabled={ loading }
 							onClick={ () => {
@@ -190,6 +286,21 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 							) }
 						</MenuItem>
 					) ) }
+					{ canEndTestFromMenu( test ) && (
+						<MenuItem
+							aria-label={ sprintf(
+								// Translators: %s is the test name.
+								__( 'End Test: %s', 'newspack-plugin' ),
+								name
+							) }
+							onClick={ () => {
+								onClose();
+								setModal( 'end' );
+							} }
+						>
+							{ __( 'End Test', 'newspack-plugin' ) }
+						</MenuItem>
+					) }
 					<MenuItem
 						aria-label={ sprintf(
 							// Translators: %s is the test name.
@@ -225,7 +336,7 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 					<span className="newspack-ab-tests__setup-key">{ __( 'Goal:', 'newspack-plugin' ) }</span>{ ' ' }
 					<span className="newspack-ab-tests__setup-value">{ test.goal_label || __( 'Not set', 'newspack-plugin' ) }</span>
 				</span>
-				{ status !== 'incomplete' && (
+				{ status !== 'incomplete' && ! isEnded && (
 					<span>
 						<span className="newspack-ab-tests__setup-key">{ __( 'Split:', 'newspack-plugin' ) }</span>{ ' ' }
 						<span className="newspack-ab-tests__setup-value">
@@ -236,6 +347,9 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 			</p>
 		</div>
 	);
+
+	// Incomplete and Needs attention cards say what to fix in a notice instead.
+	const verdict = getVerdict( test, status, hasStats ? stats : null );
 
 	const notices = [];
 	if ( duplicates.length > 0 ) {
@@ -285,19 +399,33 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 			</Notice>
 		);
 	}
-	if ( ineligible.length > 0 ) {
-		notices.push(
-			<Notice key="ineligible" status="warning" isDismissible={ false } spokenMessage="">
-				{ sprintf(
-					// Translators: %s is a list of version letters, such as "A" or "A and B".
+	// An ended test's placements no longer affect its results.
+	if ( ineligible.length > 0 && ! isEnded ) {
+		const versions = formatList( ineligible.map( letter => letter.toUpperCase() ) );
+		const message = canEndTest( test )
+			? sprintf(
+					// Translators: %s is a version letter, such as "B", or a list of them, such as "A and B".
 					_n(
-						"Version %s uses a manual or custom placement, or is an overlay set to Manual only, which A/B tests don't support, so its results aren't reliable. Change its placement or turn off Manual only in the prompt editor.",
-						"Versions %s use a manual or custom placement, or are overlays set to Manual only, which A/B tests don't support, so their results aren't reliable. Change their placement or turn off Manual only in the prompt editor.",
+						"Version %s is on a manual or custom placement, or is an overlay set to Manual only, so its results can't be measured. Move it to a placement Newspack controls, or end the test.",
+						"Versions %s are on manual or custom placements, or are overlays set to Manual only, so their results can't be measured. Move them to placements Newspack controls, or end the test.",
 						ineligible.length,
 						'newspack-plugin'
 					),
-					formatList( ineligible.map( letter => letter.toUpperCase() ) )
-				) }
+					versions
+			  )
+			: sprintf(
+					// Translators: %s is a version letter, such as "B", or a list of them, such as "A and B".
+					_n(
+						"Version %s is on a manual or custom placement, or is an overlay set to Manual only, so its results can't be measured. Move it to a placement Newspack controls.",
+						"Versions %s are on manual or custom placements, or are overlays set to Manual only, so their results can't be measured. Move them to placements Newspack controls.",
+						ineligible.length,
+						'newspack-plugin'
+					),
+					versions
+			  );
+		notices.push(
+			<Notice key="ineligible" status="error" isDismissible={ false } spokenMessage="">
+				{ message }
 			</Notice>
 		);
 	}
@@ -316,7 +444,9 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 			</Stack>
 		);
 	}
-	if ( stats?.source?.reason ) {
+	// The page already says when no stats source is connected; an ended
+	// card, which loads its results regardless, needn't say it again.
+	if ( stats?.source?.reason && ! ( stats.source.state === 'unavailable' && ! data.provider?.available ) ) {
 		notices.push(
 			<Notice key="source" status={ stats.source.state === 'unavailable' ? 'warning' : 'info' } isDismissible={ false } spokenMessage="">
 				{ stats.source.reason }
@@ -331,20 +461,6 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 					'newspack-plugin'
 				) }
 			</p>
-		);
-	}
-	if ( hasStats && status !== 'incomplete' && stats.flags?.young_test ) {
-		notices.push(
-			<Notice key="young" status="info" isDismissible={ false } spokenMessage="">
-				{ data.copy?.young_test }
-			</Notice>
-		);
-	}
-	if ( hasStats && status !== 'incomplete' && stats.flags?.high_anonymous ) {
-		notices.push(
-			<Notice key="anonymous" status="info" isDismissible={ false } spokenMessage="">
-				{ data.copy?.high_anonymous }
-			</Notice>
 		);
 	}
 	if ( error ) {
@@ -371,8 +487,19 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 					</Stack>
 				</CardBody>
 			) }
+			{ verdict && (
+				<CardBody className="newspack-ab-tests__summary">
+					<ResultSection verdict={ verdict } />
+				</CardBody>
+			) }
 			<CardBody className="newspack-ab-tests__results">
-				<ResultsTable test={ test } status={ status } stats={ hasStats ? stats : null } labels={ data.labels || {} } />
+				<ResultsTable
+					test={ test }
+					status={ status }
+					stats={ hasStats ? stats : null }
+					labels={ data.labels || {} }
+					kept={ isEnded ? test.kept : null }
+				/>
 			</CardBody>
 			{ footer && (
 				<CardBody className="newspack-ab-tests__footer">
@@ -395,6 +522,20 @@ const TestCard = ( { test, data, onRenamed, isTarget = false } ) => {
 						decodeEntities( test.variants.a.title )
 					) }
 					onCreated={ openVersionB }
+					onClose={ () => setModal( null ) }
+				/>
+			) }
+			{ modal === 'end' && (
+				<EndTestModal
+					test={ test }
+					stats={ hasStats ? stats : null }
+					onEnded={ ended => {
+						setModal( null );
+						// End Test is gone from an ended card, so the modal has
+						// nowhere to return focus to.
+						setFocusHeading( true );
+						onEnded( ended );
+					} }
 					onClose={ () => setModal( null ) }
 				/>
 			) }

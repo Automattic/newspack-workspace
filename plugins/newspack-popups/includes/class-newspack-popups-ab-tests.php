@@ -25,6 +25,16 @@ final class Newspack_Popups_AB_Tests {
 
 	const META_KEYS = [ self::META_TEST_ID, self::META_VARIANT, self::META_GOAL, self::META_CONTROL_SHARE ];
 
+	/**
+	 * A random value replaced each time a test starts or resumes on a prompt.
+	 * An editor tab sends back the value it loaded, so a different one marks a
+	 * tab opened before then. Starting and ending change the Test ID, which
+	 * tells too, but resuming keeps it. Kept out of META_KEYS: it is no test
+	 * setting.
+	 */
+	const META_REVISION = 'newspack_popups_ab_revision';
+
+	// Not the whole key: bucket_meta_key() puts the site's table prefix in front.
 	const USER_META_BUCKET_PREFIX = 'newspack_popups_ab_bucket_';
 
 	/**
@@ -33,6 +43,23 @@ final class Newspack_Popups_AB_Tests {
 	 * META_TEST_ID, so a test with no term is valid and shows its ID as its name.
 	 */
 	const TAXONOMY = 'newspack_popups_ab_test';
+
+	/**
+	 * Term meta on an ended test's term: what was kept and when, and the
+	 * versions as they were, since ending takes the prompts out of the test.
+	 */
+	const TERM_META_ENDED = 'newspack_popups_ab_ended';
+
+	/**
+	 * Term meta on a test's term: when it started, ISO 8601 UTC, written once
+	 * when a control and a challenger are first both published.
+	 */
+	const TERM_META_STARTED = 'newspack_popups_ab_started';
+
+	/**
+	 * Term meta on an ended test's term: the final results, written once.
+	 */
+	const TERM_META_FINAL_COUNTS = 'newspack_popups_ab_final_counts';
 
 	/**
 	 * Autoloaded flag recording whether any valid test exists.
@@ -58,6 +85,13 @@ final class Newspack_Popups_AB_Tests {
 	private static $tests_config = null;
 
 	/**
+	 * Test IDs that a meta write in progress is removing, by meta ID.
+	 *
+	 * @var string[]
+	 */
+	private static $leaving_test_ids = [];
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
@@ -66,10 +100,12 @@ final class Newspack_Popups_AB_Tests {
 		add_filter( 'rest_pre_insert_' . Newspack_Popups::NEWSPACK_POPUPS_CPT, [ __CLASS__, 'guard_rest_ab_meta' ], 10, 2 );
 
 		// Anything that can add or remove a test invalidates the flag. Scoped to the
-		// prompts CPT and to the test-id meta key: a news site saves posts constantly,
-		// and invalidating on those would reinstate the per-request query this exists
-		// to avoid. Meta hooks are covered separately because update_post_meta() can
-		// set a test id without firing save_post.
+		// prompts CPT and to the meta keys that decide whether a prompt is in a test:
+		// a news site saves posts constantly, and invalidating on those would
+		// reinstate the per-request query this exists to avoid. Meta hooks are
+		// covered separately because update_post_meta() can set a test id without
+		// firing save_post, and the placement keys because get_tests_config() leaves
+		// out a version on an ineligible placement, so moving it changes the answer.
 		add_action( 'save_post_' . Newspack_Popups::NEWSPACK_POPUPS_CPT, [ __CLASS__, 'invalidate_has_tests' ] );
 		foreach ( [ 'deleted_post', 'trashed_post', 'untrashed_post' ] as $hook ) {
 			add_action( $hook, [ __CLASS__, 'invalidate_has_tests_for_post' ] );
@@ -77,6 +113,26 @@ final class Newspack_Popups_AB_Tests {
 		foreach ( [ 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ] as $hook ) {
 			add_action( $hook, [ __CLASS__, 'invalidate_has_tests_for_meta' ], 10, 3 );
 		}
+
+		// A status hook rather than the A/B routes: the Campaigns wizard, batch
+		// publish, wp-admin and cron all publish prompts without going through
+		// them. The meta hooks cover a Test ID or version written straight onto a
+		// live prompt, as WP-CLI or custom code can; starting or resuming a test
+		// is recorded here instead, once both versions are published.
+		add_action( 'transition_post_status', [ __CLASS__, 'record_start_on_publish' ], 10, 3 );
+		foreach ( [ 'added_post_meta', 'updated_post_meta' ] as $hook ) {
+			add_action( $hook, [ __CLASS__, 'record_start_for_meta' ], 10, 3 );
+		}
+
+		// Meta hooks rather than post ones, so one rule covers every way a
+		// prompt leaves a test: End Test clearing its Test ID and deleting the
+		// prompt, whose meta goes with it.
+		// Not gated on the flag: they only remove the feature's own reader meta,
+		// and a site that turned the flag off still wants it gone.
+		add_action( 'update_post_meta', [ __CLASS__, 'note_leaving_test_id' ], 10, 3 );
+		add_action( 'delete_post_meta', [ __CLASS__, 'note_leaving_test_id' ], 10, 3 );
+		add_action( 'updated_post_meta', [ __CLASS__, 'drop_buckets_of_empty_tests' ], 10, 3 );
+		add_action( 'deleted_post_meta', [ __CLASS__, 'drop_buckets_of_empty_tests' ], 10, 3 );
 	}
 
 	/**
@@ -134,16 +190,218 @@ final class Newspack_Popups_AB_Tests {
 	}
 
 	/**
-	 * Drop the flag when a prompt's test-id meta changes.
+	 * Remember the Test ID a meta write is about to remove or replace. It is read
+	 * here because by the after-hooks the row has been replaced or removed.
+	 *
+	 * @param int|int[] $meta_ids  Meta ID, or IDs for a delete.
+	 * @param int       $object_id Post ID, or 0 for a delete across all posts.
+	 * @param string    $meta_key  Meta key.
+	 */
+	public static function note_leaving_test_id( $meta_ids, $object_id, $meta_key ) {
+		if ( self::META_TEST_ID !== $meta_key ) {
+			return;
+		}
+		foreach ( (array) $meta_ids as $meta_id ) {
+			$meta = get_metadata_by_mid( 'post', $meta_id );
+			if ( $meta && '' !== (string) $meta->meta_value ) {
+				self::$leaving_test_ids[ (int) $meta_id ] = (string) $meta->meta_value;
+			}
+		}
+	}
+
+	/**
+	 * Drop a test's buckets once no prompt carries its ID. Trashed prompts still
+	 * count, since restoring one brings the test back.
+	 *
+	 * A reader request already in progress can write one bucket back after this
+	 * runs. Nothing reads it unless a later test takes the same ID, which a named
+	 * test's term prevents.
+	 *
+	 * @param int|int[] $meta_ids  Meta ID, or IDs for a delete.
+	 * @param int       $object_id Post ID, or 0 for a delete across all posts.
+	 * @param string    $meta_key  Meta key.
+	 */
+	public static function drop_buckets_of_empty_tests( $meta_ids, $object_id, $meta_key ) {
+		if ( self::META_TEST_ID !== $meta_key ) {
+			return;
+		}
+		$test_ids = [];
+		foreach ( (array) $meta_ids as $meta_id ) {
+			if ( isset( self::$leaving_test_ids[ (int) $meta_id ] ) ) {
+				$test_ids[] = self::$leaving_test_ids[ (int) $meta_id ];
+				unset( self::$leaving_test_ids[ (int) $meta_id ] );
+			}
+		}
+		foreach ( array_unique( $test_ids ) as $test_id ) {
+			if ( empty( self::get_test_prompt_ids( $test_id ) ) ) {
+				self::delete_buckets( $test_id );
+			}
+		}
+	}
+
+	/**
+	 * Remove every reader's stored bucket for a test.
+	 *
+	 * One DELETE, but core then clears each affected reader's meta cache, so the
+	 * cost grows with the number of logged-in readers the test saw.
+	 *
+	 * @param string $test_id Test ID.
+	 */
+	private static function delete_buckets( $test_id ) {
+		if ( '' === $test_id ) {
+			return;
+		}
+		delete_metadata( 'user', 0, self::bucket_meta_key( $test_id ), '', true );
+	}
+
+	/**
+	 * The user meta key that holds a reader's bucket for a test on this site.
+	 *
+	 * User meta is shared by every site in a network, so the key carries this
+	 * site's table prefix, as core's per-site user options do. Two sites can then
+	 * use the same Test ID, and ending one test leaves the other's readers alone.
+	 * Raw user meta rather than get_user_option(), which falls back to the
+	 * unprefixed key that every site shares.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return string Meta key.
+	 */
+	public static function bucket_meta_key( $test_id ) {
+		global $wpdb;
+		return $wpdb->get_blog_prefix() . self::USER_META_BUCKET_PREFIX . $test_id;
+	}
+
+	/**
+	 * Drop the flag when a prompt's Test ID, placement or Manual only meta
+	 * changes, since all three decide whether get_tests_config() counts it: a
+	 * test whose only challenger it left out records no tests, and moving that
+	 * version back must bring the test back.
 	 *
 	 * @param int    $meta_id   Meta ID.
 	 * @param int    $object_id Post ID.
 	 * @param string $meta_key  Meta key.
 	 */
 	public static function invalidate_has_tests_for_meta( $meta_id, $object_id, $meta_key ) {
-		if ( self::META_TEST_ID === $meta_key ) {
+		if ( in_array( $meta_key, [ self::META_TEST_ID, 'placement', 'manual_only' ], true ) ) {
 			self::invalidate_has_tests_for_post( $object_id );
 		}
+	}
+
+	/**
+	 * Record a test's start when one of its prompts goes live.
+	 *
+	 * @param string  $new_status New status.
+	 * @param string  $old_status Old status.
+	 * @param WP_Post $post       Post.
+	 */
+	public static function record_start_on_publish( $new_status, $old_status, $post ) {
+		if ( 'publish' === $new_status && 'publish' !== $old_status && Newspack_Popups::NEWSPACK_POPUPS_CPT === $post->post_type ) {
+			self::maybe_record_start( $post->ID );
+		}
+	}
+
+	/**
+	 * Record a test's start when a live prompt is given a Test ID or a version.
+	 *
+	 * @param int    $meta_id   Meta ID.
+	 * @param int    $object_id Post ID.
+	 * @param string $meta_key  Meta key.
+	 */
+	public static function record_start_for_meta( $meta_id, $object_id, $meta_key ) {
+		if ( ( self::META_TEST_ID === $meta_key || self::META_VARIANT === $meta_key ) && 'publish' === get_post_status( $object_id ) && Newspack_Popups::NEWSPACK_POPUPS_CPT === get_post_type( $object_id ) ) {
+			self::maybe_record_start( $object_id );
+		}
+	}
+
+	/**
+	 * Store the moment a prompt's test started, if this is that moment: the
+	 * first time a control and a challenger are both published. Once recorded,
+	 * pausing and republishing a version keeps it, since the results count from
+	 * it; a test with no record yet, such as one already running before starts
+	 * were recorded, gets one at its next publish. Nothing is recorded with the
+	 * flag off, when readers aren't split, or for a test that has ended.
+	 *
+	 * @param int $post_id A published prompt's ID.
+	 */
+	private static function maybe_record_start( $post_id ) {
+		if ( ! self::is_enabled() ) {
+			return;
+		}
+		$test_id = trim( (string) get_post_meta( $post_id, self::META_TEST_ID, true ) );
+		if ( '' === $test_id || ! in_array( get_post_meta( $post_id, self::META_VARIANT, true ), self::VALID_VARIANTS, true ) ) {
+			return;
+		}
+		$existing = get_term_by( 'slug', $test_id, self::TAXONOMY );
+		if ( $existing && '' !== (string) get_term_meta( $existing->term_id, self::TERM_META_STARTED, true ) ) {
+			return;
+		}
+		if ( ! self::is_test_running( $test_id ) ) {
+			return;
+		}
+		$term = self::ensure_term( $test_id, $test_id );
+		if ( is_wp_error( $term ) ) {
+			return;
+		}
+		// Unique, which is a read before the insert rather than a lock: two
+		// requests at once can each add a row, and reads return the first.
+		add_term_meta( $term->term_id, self::TERM_META_STARTED, gmdate( 'Y-m-d\TH:i:s\Z' ), true );
+	}
+
+	/**
+	 * Whether readers are being split between a test's versions: the flag is
+	 * on, the test hasn't ended, and its control and at least one challenger
+	 * are published. Results count from then on.
+	 *
+	 * This is the dashboard's rule, not the editor panel's, which also waits
+	 * for every other prompt in the test to be published.
+	 *
+	 * @param string $test_id Test ID as stored.
+	 * @return bool
+	 */
+	private static function is_test_running( $test_id ) {
+		if ( '' === $test_id || ! self::is_enabled() || null !== self::get_ended_record( $test_id ) ) {
+			return false;
+		}
+		$live = get_posts(
+			[
+				'post_type'      => Newspack_Popups::NEWSPACK_POPUPS_CPT,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Prompts in one test.
+				'fields'         => 'ids',
+				'meta_key'       => self::META_TEST_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- The Test ID lives in meta.
+				'meta_value'     => $test_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- The Test ID lives in meta.
+			]
+		);
+		update_meta_cache( 'post', $live );
+		$letters = array_map( fn( $id ) => (string) get_post_meta( $id, self::META_VARIANT, true ), $live );
+		return in_array( 'a', $letters, true ) && ! empty( array_intersect( array_diff( self::VALID_VARIANTS, [ 'a' ] ), $letters ) );
+	}
+
+	/**
+	 * Recorded starts by Test ID, for the tests that have one.
+	 *
+	 * @param string[] $test_ids Test IDs.
+	 * @return array<string,string> Test ID => ISO 8601 UTC.
+	 */
+	private static function get_recorded_starts( array $test_ids ) {
+		if ( empty( $test_ids ) ) {
+			return [];
+		}
+		$terms  = get_terms(
+			[
+				'taxonomy'   => self::TAXONOMY,
+				'slug'       => $test_ids,
+				'hide_empty' => false,
+			]
+		);
+		$starts = [];
+		foreach ( is_array( $terms ) ? $terms : [] as $term ) {
+			$started = get_term_meta( $term->term_id, self::TERM_META_STARTED, true );
+			if ( is_string( $started ) && '' !== $started ) {
+				$starts[ (string) $term->slug ] = $started;
+			}
+		}
+		return $starts;
 	}
 
 	/**
@@ -262,6 +520,19 @@ final class Newspack_Popups_AB_Tests {
 				]
 			)
 		);
+
+		// In REST only so the editor loads it and sends it back; the save guard
+		// drops it from every save.
+		\register_meta(
+			'post',
+			self::META_REVISION,
+			array_merge(
+				$base,
+				[
+					'type' => 'string',
+				]
+			)
+		);
 	}
 
 	/**
@@ -324,6 +595,15 @@ final class Newspack_Popups_AB_Tests {
 	 * route ignores an error from this filter and would record an empty autosave,
 	 * so there the A/B keys are dropped whatever their value.
 	 *
+	 * The Test ID and version are dropped from every save, for every user. They
+	 * belong to starting, resuming and ending a test, which write them directly,
+	 * and no editor control sets them. The editor still sends them back as loaded,
+	 * so a tab opened before one of those actions would otherwise undo it: take
+	 * version A out of the test it just joined, or put an ended test back. The
+	 * revision is dropped the same way. Such a tab's goal and split are dropped
+	 * too, for every user, and the rest of its save goes through. So are any
+	 * save's goal and split while the test is running, from a current tab too.
+	 *
 	 * @param stdClass|WP_Error $prepared_post Post prepared for the database.
 	 * @param WP_REST_Request   $request       Request.
 	 * @return stdClass|WP_Error
@@ -337,59 +617,27 @@ final class Newspack_Popups_AB_Tests {
 		$post_id     = isset( $prepared_post->ID ) ? (int) $prepared_post->ID : 0;
 		$is_autosave = str_ends_with( $request->get_route(), '/autosaves' );
 
-		// A validity rule, not a permission, so it runs before the permission branch
-		// and applies to administrators too. It reads the values the save would
-		// leave in place: a key the request omits keeps its stored value. A
-		// non-scalar reads as empty here; the meta schema refuses it on its own.
-		$stored    = function ( $meta_key ) use ( $post_id ) {
-			return $post_id ? (string) get_post_meta( $post_id, $meta_key, true ) : '';
-		};
-		$effective = function ( $meta_key ) use ( $meta, $stored ) {
-			if ( ! array_key_exists( $meta_key, $meta ) ) {
-				return $stored( $meta_key );
-			}
-			return is_scalar( $meta[ $meta_key ] ) ? (string) $meta[ $meta_key ] : '';
-		};
-		$changes   = function ( $meta_key ) use ( $effective, $stored ) {
-			return $effective( $meta_key ) !== $stored( $meta_key );
-		};
-		// The ID the save would store, so a value the sanitizer empties reads as
-		// clearing the test rather than as a new one.
-		$test_id = self::sanitize_test_id( $effective( self::META_TEST_ID ) );
-		// The rule refuses the save that creates a violation, not every later save
-		// of a prompt already in one. A tested prompt can reach a manual placement
-		// past this guard (the Campaigns wizard writes placement directly, and a
-		// save while the flag is off is not checked), and the editor sends the
-		// whole meta object on every save, so checking the stored state too would
-		// refuse a frequency edit with an error about a field the editor may have
-		// disabled for that user. The editor's notice asks for the fix instead.
-		// An ID sent back as stored is unchanged here as it is for the write below,
-		// even where the current sanitizer would spell it differently.
-		// Only while the flag is on: with it off a stored test has no effect, and
-		// the panel that could clear the Test ID is not registered.
-		if (
-			self::is_enabled()
-			&& ! $is_autosave
-			&& ( ( $changes( self::META_TEST_ID ) && $test_id !== $stored( self::META_TEST_ID ) ) || $changes( 'placement' ) || $changes( 'manual_only' ) )
-			&& '' !== $test_id
-			&& ! self::is_eligible_placement( $effective( 'placement' ), rest_sanitize_boolean( $effective( 'manual_only' ) ) )
-		) {
-			return new WP_Error(
-				'newspack_popups_ab_ineligible_placement',
-				self::is_eligible_placement( $effective( 'placement' ) )
-					? __( 'A/B tests only work on prompts that Newspack places for you. Turn off Manual only.', 'newspack-popups' )
-					: __( 'A/B tests only work on prompts that Newspack places for you. Choose another placement.', 'newspack-popups' ),
-				[ 'status' => 400 ]
-			);
+		// A tab opened before the test started, resumed or ended still holds the
+		// goal and split from then, and would put them back over the test's. And
+		// once readers are split, no REST save changes them, from any tab or client:
+		// the results already counted were measured against them.
+		$sends_goal_or_split = array_key_exists( self::META_GOAL, $meta ) || array_key_exists( self::META_CONTROL_SHARE, $meta );
+		if ( $post_id && $sends_goal_or_split && ( self::is_stale_ab_save( $post_id, $meta ) || self::is_test_running( trim( (string) get_post_meta( $post_id, self::META_TEST_ID, true ) ) ) ) ) {
+			unset( $meta[ self::META_GOAL ], $meta[ self::META_CONTROL_SHARE ] );
 		}
 
-		// A Test ID sent back unchanged is left out of the write. Core re-sanitizes
-		// a submitted value before comparing it with the stored one, so an ID stored
-		// under an earlier, looser sanitizer would otherwise be rewritten on one
-		// variant by any save and split its test; only a deliberate edit normalizes it.
-		if ( array_key_exists( self::META_TEST_ID, $meta ) && is_scalar( $meta[ self::META_TEST_ID ] ) && ! $changes( self::META_TEST_ID ) ) {
-			unset( $meta[ self::META_TEST_ID ] );
-			$request->set_param( 'meta', $meta );
+		// Dropped before the permission check below, which would otherwise refuse a
+		// restricted user's save over a stale value the save can't write anyway.
+		unset( $meta[ self::META_TEST_ID ], $meta[ self::META_VARIANT ], $meta[ self::META_REVISION ] );
+		$request->set_param( 'meta', $meta );
+
+		// A validity rule, not a permission, so it runs before the permission branch
+		// and applies to administrators too.
+		if ( ! $is_autosave ) {
+			$placement_error = self::get_placement_change_error( $post_id, array_intersect_key( $meta, array_flip( [ 'placement', 'manual_only' ] ) ) );
+			if ( $placement_error ) {
+				return $placement_error;
+			}
 		}
 
 		if ( self::can_manage_tests( get_current_user_id(), $post_id ) ) {
@@ -421,6 +669,45 @@ final class Newspack_Popups_AB_Tests {
 		$request->set_param( 'meta', $meta );
 
 		return $prepared_post;
+	}
+
+	/**
+	 * Whether a save comes from a tab loaded before the prompt's test last
+	 * started, resumed or ended: the revision or Test ID it sends back differs
+	 * from the stored one. A key the save leaves out says nothing either way,
+	 * so a REST client that sends only the goal is taken at its word.
+	 *
+	 * The Test ID covers ending, which writes no revision, and tests started
+	 * before revisions existed.
+	 *
+	 * @param int   $post_id Prompt post ID.
+	 * @param array $meta    Meta sent with the save.
+	 * @return bool
+	 */
+	private static function is_stale_ab_save( $post_id, $meta ) {
+		foreach ( [ self::META_REVISION, self::META_TEST_ID ] as $meta_key ) {
+			if ( ! array_key_exists( $meta_key, $meta ) ) {
+				continue;
+			}
+			$sent = $meta[ $meta_key ];
+			if ( ! is_scalar( $sent ) && null !== $sent ) {
+				return true;
+			}
+			if ( (string) $sent !== (string) get_post_meta( $post_id, $meta_key, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Mark a prompt's test settings as changed, so a save from a tab loaded
+	 * before now can't put the old ones back.
+	 *
+	 * @param int $prompt_id Prompt post ID.
+	 */
+	private static function bump_revision( $prompt_id ) {
+		update_post_meta( $prompt_id, self::META_REVISION, wp_generate_uuid4() );
 	}
 
 	/**
@@ -515,12 +802,16 @@ final class Newspack_Popups_AB_Tests {
 	 * @return array[] Ordered by Test ID. Each `[ 'test_id', 'name', 'goal', 'goal_label',
 	 *                 'control_share', 'started_at', 'variants', 'duplicates', 'prompt_count' ]`. `control_share`
 	 *                 comes from the control prompt, or DEFAULT_CONTROL_SHARE without
-	 *                 one. `started_at` is when the split began: the later of the
-	 *                 control's publish date and the earliest challenger's, ISO 8601
-	 *                 UTC, or null until both are published. Readers see the control
-	 *                 alone before then, so an earlier date would count traffic the
-	 *                 test never split. `variants` maps the letter to
-	 *                 `[ 'id', 'title', 'status', 'status_label', 'edit_link', 'eligible' ]`,
+	 *                 one. `started_at` is when the split began, ISO 8601 UTC, or
+	 *                 null while a control and a challenger aren't both published.
+	 *                 It is the start recorded when the split began (a resume
+	 *                 with a new challenger records a new one); a test with no
+	 *                 record falls back to the later of the control's publish
+	 *                 date and the earliest challenger's. Readers see the
+	 *                 control alone before the split, so an earlier date would
+	 *                 count traffic the test never split. `variants` maps the
+	 *                 letter to `[ 'id', 'title', 'status', 'status_label',
+	 *                 'edit_link', 'eligible' ]`,
 	 *                 where `eligible` is false for a manual or custom placement
 	 *                 and for an overlay set to Manual only.
 	 *                 `duplicates` lists the other prompts carrying a letter, as
@@ -569,13 +860,14 @@ final class Newspack_Popups_AB_Tests {
 
 		$labels = self::get_goal_labels();
 		$names  = self::get_test_names( array_map( 'strval', array_keys( $grouped ) ) );
+		$starts = self::get_recorded_starts( array_map( 'strval', array_keys( $grouped ) ) );
 		$tests  = [];
 		foreach ( $grouped as $test_id => $letters ) {
 			ksort( $letters );
 			$test_id = (string) $test_id; // PHP stores an integer-like key as an int; get_stats() compares the ID strictly.
 			$test    = [
 				'test_id'       => $test_id,
-				'name'          => $names[ $test_id ] ?? $test_id,
+				'name'          => $names[ $test_id ] ?? self::unnamed_test_name( $test_id ),
 				'goal'          => '',
 				'goal_label'    => '',
 				'control_share' => self::DEFAULT_CONTROL_SHARE,
@@ -585,6 +877,7 @@ final class Newspack_Popups_AB_Tests {
 				'prompt_count'  => $prompt_counts[ $test_id ],
 			];
 			$published_at = [];
+			$live         = [];
 			$control_goal = null;
 			foreach ( $letters as $variant => $candidates ) {
 				// Two prompts on one letter: this page reports the first published
@@ -622,19 +915,58 @@ final class Newspack_Popups_AB_Tests {
 					$test['goal'] = $goal;
 				}
 
-				if ( 'publish' === $kept->post_status && '0000-00-00 00:00:00' !== $kept->post_date_gmt ) {
-					$published_at[ $variant ] = gmdate( 'Y-m-d\TH:i:s\Z', strtotime( $kept->post_date_gmt . ' UTC' ) );
+				if ( 'publish' === $kept->post_status ) {
+					$live[] = $variant;
+					if ( '0000-00-00 00:00:00' !== $kept->post_date_gmt ) {
+						$published_at[ $variant ] = gmdate( 'Y-m-d\TH:i:s\Z', strtotime( $kept->post_date_gmt . ' UTC' ) );
+					}
 				}
 			}
 			if ( null !== $control_goal ) {
 				$test['goal'] = $control_goal;
 			}
 			$test['goal_label'] = $labels[ $test['goal'] ] ?? '';
-			$test['started_at'] = self::get_started_at( $published_at );
+			// A start counts only while a control and a challenger are both live, so a
+			// paused test reads as not started. Liveness comes from the status, not the
+			// dates: wp_publish_post(), which the Campaigns wizard uses, leaves a
+			// published draft's GMT date empty.
+			$splitting          = in_array( 'a', $live, true ) && count( $live ) > 1;
+			$test['started_at'] = $splitting ? ( $starts[ $test_id ] ?? self::get_started_at( $published_at ) ) : null;
+			$test['status']     = 'active';
 			$tests[]            = $test;
 		}
 
-		return array_values( $tests );
+		// An ended test's prompts no longer carry its ID, so it is listed from its
+		// record. A prompt given the ID again by hand doesn't revive it, here or for
+		// readers: get_tests_config() leaves ended IDs out too.
+		$ended     = self::get_ended_tests( $labels );
+		$ended_ids = array_column( $ended, 'test_id' );
+		$tests     = array_filter( $tests, fn( $test ) => ! in_array( $test['test_id'], $ended_ids, true ) );
+
+		return array_merge( array_values( $tests ), $ended );
+	}
+
+	/**
+	 * A test's term, created with its current name for a test made before names
+	 * existed.
+	 *
+	 * @param string $test_id Test ID.
+	 * @param string $name    Name to give a new term.
+	 * @return WP_Term|WP_Error
+	 */
+	private static function ensure_term( $test_id, $name ) {
+		$term = get_term_by( 'slug', $test_id, self::TAXONOMY );
+		if ( $term ) {
+			return $term;
+		}
+		$inserted = self::insert_term( '' === trim( (string) $name ) ? $test_id : $name, $test_id );
+		if ( ! is_wp_error( $inserted ) && $inserted['created'] && get_term( $inserted['term_id'], self::TAXONOMY )->slug !== $test_id ) {
+			// A concurrent request made this test's term first, and core gave
+			// this one a suffixed slug.
+			wp_delete_term( $inserted['term_id'], self::TAXONOMY );
+		}
+		$term = get_term_by( 'slug', $test_id, self::TAXONOMY );
+		return $term ? $term : new WP_Error( 'newspack_popups_ab_ended', __( 'Could not end the test. Try again.', 'newspack-popups' ), [ 'status' => 500 ] );
 	}
 
 	/**
@@ -760,7 +1092,26 @@ final class Newspack_Popups_AB_Tests {
 		if ( '' === $test_id ) {
 			return '';
 		}
-		return self::get_test_names( [ $test_id ] )[ $test_id ] ?? $test_id;
+		return self::get_test_names( [ $test_id ] )[ $test_id ] ?? self::unnamed_test_name( $test_id );
+	}
+
+	/**
+	 * The name shown for a test that was never named: its Test ID, readable. A
+	 * legacy ID keeps what sanitize_title() couldn't transliterate as
+	 * percent-encoded octets (caf%c3%a9), which reads as café once decoded.
+	 * Decoded bytes that aren't valid UTF-8, such as an octet sequence cut off
+	 * where sanitize_title() truncated the ID, would break the JSON response, so
+	 * those keep the ID as stored.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return string
+	 */
+	private static function unnamed_test_name( $test_id ) {
+		if ( false === strpos( $test_id, '%' ) ) {
+			return $test_id;
+		}
+		$decoded = rawurldecode( $test_id );
+		return '' === wp_check_invalid_utf8( $decoded ) ? $test_id : $decoded;
 	}
 
 	/**
@@ -971,7 +1322,7 @@ final class Newspack_Popups_AB_Tests {
 	 * @return bool False for a test with no prompts.
 	 */
 	public static function can_rename_test( $user_id, $test_id ) {
-		$prompt_ids = self::get_test_prompt_ids( self::resolve_test_id( $test_id ) );
+		$prompt_ids = self::get_member_prompt_ids( self::resolve_test_id( $test_id ) );
 		foreach ( $prompt_ids as $prompt_id ) {
 			if ( ! self::can_manage_tests( $user_id, $prompt_id ) ) {
 				return false;
@@ -981,12 +1332,338 @@ final class Newspack_Popups_AB_Tests {
 	}
 
 	/**
+	 * The prompts a test is made of: those carrying its ID and, for an ended test,
+	 * the versions its record names. Both, because anyone who can edit a prompt
+	 * can give it an ended test's ID, and that alone mustn't make the test theirs.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return int[]
+	 */
+	private static function get_member_prompt_ids( $test_id ) {
+		$prompt_ids = self::get_test_prompt_ids( $test_id );
+		$record     = '' === $test_id ? null : self::get_ended_record( $test_id );
+		if ( $record ) {
+			foreach ( $record['versions'] as $version ) {
+				$prompt_id = (int) ( $version['id'] ?? 0 );
+				if ( $prompt_id > 0 && get_post( $prompt_id ) ) {
+					$prompt_ids[] = $prompt_id;
+				}
+			}
+		}
+		return array_values( array_unique( $prompt_ids ) );
+	}
+
+	/**
+	 * Whether a user may end a test: the same rule as renaming, since ending
+	 * changes every prompt in it.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $test_id Test ID.
+	 * @return bool
+	 */
+	public static function can_end_test( $user_id, $test_id ) {
+		return self::can_rename_test( $user_id, $test_id );
+	}
+
+	/**
+	 * A test's ended record, or null for a test that hasn't ended.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return array|null `[ 'ended_at', 'kept', 'started_at', 'goal', 'control_share', 'versions' ]`;
+	 *                    `versions` maps each letter to `[ 'id', 'title' ]` as they were at the end.
+	 */
+	public static function get_ended_record( $test_id ) {
+		$term = get_term_by( 'slug', (string) $test_id, self::TAXONOMY );
+		if ( ! $term ) {
+			return null;
+		}
+		$record = get_term_meta( $term->term_id, self::TERM_META_ENDED, true );
+		return is_array( $record ) && ! empty( $record['ended_at'] ) && is_array( $record['versions'] ?? null ) ? $record : null;
+	}
+
+	/**
+	 * The claim on a test's earliest ended record, read from the database: the
+	 * object cache can hold a copy read before this request's insert.
+	 *
+	 * @param int $term_id Term ID.
+	 * @return string|null
+	 */
+	private static function get_first_ended_claim( $term_id ) {
+		global $wpdb;
+		$value  = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT meta_value FROM {$wpdb->termmeta} WHERE term_id = %d AND meta_key = %s ORDER BY meta_id ASC LIMIT 1",
+				$term_id,
+				self::TERM_META_ENDED
+			)
+		);
+		$record = maybe_unserialize( $value );
+		return is_array( $record ) ? ( $record['claim'] ?? null ) : null;
+	}
+
+	/**
+	 * End a test, keeping one version.
+	 *
+	 * A test that never ran ends the same way: while B is still a draft, or
+	 * after it was deleted, this is how a prompt leaves the test, since an
+	 * editor save can't clear its Test ID.
+	 *
+	 * The order matters, because nothing here is a transaction. The record goes
+	 * first. Core's unique write is a read before the insert, not a lock, so two
+	 * ends at once can both insert one; each request then reads the records back
+	 * and only the earliest goes on, before either has drafted anything. Then
+	 * every other prompt in the test goes to draft, which stops the split; a
+	 * draft that fails puts back the ones already drafted and removes the record,
+	 * so the test is as it was and can be ended again. Only after every draft
+	 * do the prompts leave the test, so a fatal in between leaves a test that has
+	 * ended but still lists its prompts, never one that has silently lost its
+	 * record. A fatal partway through the drafts can still leave a version
+	 * published; it shows to every reader until it is drafted by hand. Every
+	 * prompt carrying the ID leaves it, trashed ones too, so restoring one can't
+	 * restart the test. The term stays, holding the ID against reuse and the
+	 * record for the page.
+	 *
+	 * The kept version's status is left as it is: ending a test never publishes
+	 * anything.
+	 *
+	 * @param string $test_id Test ID.
+	 * @param string $keep    Letter of the version to keep.
+	 * @return array|WP_Error The ended test, as get_tests() lists it.
+	 */
+	public static function end_test( $test_id, $keep ) {
+		$test_id = self::resolve_test_id( $test_id );
+		$test    = null;
+		foreach ( self::get_tests() as $row ) {
+			if ( $test_id === $row['test_id'] ) {
+				$test = $row;
+				break;
+			}
+		}
+		if ( null === $test ) {
+			return new WP_Error( 'newspack_popups_ab_test_not_found', __( 'This test no longer exists.', 'newspack-popups' ), [ 'status' => 404 ] );
+		}
+		if ( 'ended' === $test['status'] ) {
+			return self::already_ended_error();
+		}
+		if ( ! is_string( $keep ) || ! isset( $test['variants'][ $keep ] ) ) {
+			return new WP_Error( 'newspack_popups_ab_keep', __( 'Choose a version this test has.', 'newspack-popups' ), [ 'status' => 400 ] );
+		}
+		$term = self::ensure_term( $test_id, $test['name'] );
+		if ( is_wp_error( $term ) ) {
+			return $term;
+		}
+		// A paused test lists no start, since readers aren't split, but its results
+		// still count from the one recorded when this run started.
+		$started_at = $test['started_at'] ?? ( self::get_recorded_starts( [ $test_id ] )[ $test_id ] ?? null );
+		$record     = [
+			'ended_at'      => gmdate( 'Y-m-d\TH:i:s\Z' ),
+			'kept'          => $keep,
+			'started_at'    => $started_at,
+			'goal'          => $test['goal'],
+			'control_share' => $test['control_share'],
+			'versions'      => array_map(
+				fn( $variant ) => [
+					'id'    => (int) $variant['id'],
+					'title' => (string) $variant['title'],
+				],
+				$test['variants']
+			),
+		];
+		// The claim tells this request's record from one written at the same moment.
+		$record['claim'] = wp_generate_uuid4();
+		// Slashed, because the meta functions unslash: a backslash in a title
+		// would otherwise be lost, and the deletes below must match what was stored.
+		$stored = wp_slash( $record );
+		if ( ! add_term_meta( $term->term_id, self::TERM_META_ENDED, $stored, true ) ) {
+			return self::already_ended_error();
+		}
+		if ( self::get_first_ended_claim( $term->term_id ) !== $record['claim'] ) {
+			delete_term_meta( $term->term_id, self::TERM_META_ENDED, $stored );
+			// A reader request may have seen this record and recorded that the
+			// site has no tests running.
+			self::invalidate_has_tests();
+			return self::already_ended_error();
+		}
+
+		$kept_id    = (int) $test['variants'][ $keep ]['id'];
+		$prompt_ids = self::get_test_prompt_ids( $test_id );
+		$drafted    = [];
+		foreach ( $prompt_ids as $prompt_id ) {
+			$status = get_post_status( $prompt_id );
+			if ( $kept_id === $prompt_id || in_array( $status, [ 'draft', 'trash' ], true ) ) {
+				continue;
+			}
+			$result = wp_update_post(
+				[
+					'ID'          => $prompt_id,
+					'post_status' => 'draft',
+				],
+				true
+			);
+			if ( is_wp_error( $result ) || ! $result ) {
+				foreach ( $drafted as $drafted_id => $drafted_status ) {
+					wp_update_post(
+						[
+							'ID'          => $drafted_id,
+							'post_status' => $drafted_status,
+						]
+					);
+				}
+				delete_term_meta( $term->term_id, self::TERM_META_ENDED, $stored );
+				// A reader request that saw the record may have recorded that the
+				// site has no tests running, and the test may be splitting readers again.
+				self::invalidate_has_tests();
+				return is_wp_error( $result ) ? $result : new WP_Error( 'newspack_popups_ab_end_failed', __( 'Could not end the test. Try again.', 'newspack-popups' ), [ 'status' => 500 ] );
+			}
+			$drafted[ $prompt_id ] = $status;
+		}
+		// Clearing the last prompt's Test ID also drops every reader's bucket,
+		// so it stays after the drafts: a test that failed to end keeps
+		// splitting readers as before.
+		foreach ( $prompt_ids as $prompt_id ) {
+			foreach ( self::META_KEYS as $meta_key ) {
+				delete_post_meta( $prompt_id, $meta_key );
+			}
+		}
+		self::invalidate_has_tests();
+
+		foreach ( self::get_tests() as $row ) {
+			if ( $test_id === $row['test_id'] ) {
+				return $row;
+			}
+		}
+		return new WP_Error( 'newspack_popups_ab_test_not_found', __( 'This test no longer exists.', 'newspack-popups' ), [ 'status' => 404 ] );
+	}
+
+	/**
+	 * The refusal for a test that has already ended.
+	 *
+	 * @return WP_Error
+	 */
+	private static function already_ended_error() {
+		return new WP_Error( 'newspack_popups_ab_ended', __( 'This test has already ended.', 'newspack-popups' ), [ 'status' => 409 ] );
+	}
+
+	/**
+	 * An ended test's final results, or null until they have been taken.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return array|null `[ 'counts', 'fetched_at' ]`.
+	 */
+	public static function get_final_counts( $test_id ) {
+		$term = get_term_by( 'slug', (string) $test_id, self::TAXONOMY );
+		if ( ! $term ) {
+			return null;
+		}
+		$final = get_term_meta( $term->term_id, self::TERM_META_FINAL_COUNTS, true );
+		return is_array( $final ) && isset( $final['counts'], $final['fetched_at'] ) ? $final : null;
+	}
+
+	/**
+	 * Keep an ended test's final results. The first ones stored stay, so two
+	 * reads that both fetch can't leave the page showing different numbers.
+	 *
+	 * @param string $test_id    Test ID.
+	 * @param array  $counts     The provider's counts.
+	 * @param string $fetched_at When they were fetched.
+	 */
+	public static function store_final_counts( $test_id, $counts, $fetched_at ) {
+		$term = get_term_by( 'slug', (string) $test_id, self::TAXONOMY );
+		if ( $term && self::get_ended_record( $test_id ) ) {
+			add_term_meta(
+				$term->term_id,
+				self::TERM_META_FINAL_COUNTS,
+				[
+					'counts'     => $counts,
+					'fetched_at' => $fetched_at,
+				],
+				true
+			);
+		}
+	}
+
+	/**
+	 * Every ended test, as get_tests() lists them.
+	 *
+	 * @param array $labels Goal labels.
+	 * @return array[] Ordered by Test ID.
+	 */
+	private static function get_ended_tests( $labels ) {
+		$terms = get_terms(
+			[
+				'taxonomy'   => self::TAXONOMY,
+				'hide_empty' => false,
+				'orderby'    => 'slug',
+				'meta_key'   => self::TERM_META_ENDED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			]
+		);
+		$terms = is_array( $terms ) ? $terms : [];
+		// Ended tests are kept for good, so load every version's post and meta in
+		// one go rather than a few queries per version on each list.
+		$version_ids = [];
+		foreach ( $terms as $term ) {
+			$record = get_term_meta( $term->term_id, self::TERM_META_ENDED, true );
+			foreach ( is_array( $record['versions'] ?? null ) ? $record['versions'] : [] as $version ) {
+				$version_ids[] = (int) ( $version['id'] ?? 0 );
+			}
+		}
+		$version_ids = array_filter( array_unique( $version_ids ) );
+		if ( $version_ids ) {
+			_prime_post_caches( $version_ids, false, true );
+		}
+		$tests = [];
+		foreach ( $terms as $term ) {
+			$record = get_term_meta( $term->term_id, self::TERM_META_ENDED, true );
+			if ( ! is_array( $record ) || empty( $record['ended_at'] ) || ! is_array( $record['versions'] ?? null ) ) {
+				continue;
+			}
+			$variants = [];
+			foreach ( $record['versions'] as $letter => $version ) {
+				$prompt = get_post( (int) ( $version['id'] ?? 0 ) );
+				if ( $prompt && Newspack_Popups::NEWSPACK_POPUPS_CPT === $prompt->post_type ) {
+					$row = self::describe_prompt( $prompt );
+				} else {
+					$row = [
+						'id'           => (int) ( $version['id'] ?? 0 ),
+						'status'       => '',
+						'status_label' => '',
+						'edit_link'    => null,
+						'eligible'     => true,
+					];
+				}
+				// The title as it was when the test ended, so the card reports
+				// what readers saw, whatever the prompt is called now.
+				$row['title']        = (string) ( $version['title'] ?? '' );
+				$variants[ $letter ] = $row;
+			}
+			ksort( $variants );
+			$goal    = self::sanitize_goal( $record['goal'] ?? '' );
+			$tests[] = [
+				'test_id'       => (string) $term->slug,
+				'name'          => self::decode_term_name( $term->name ),
+				'goal'          => $goal,
+				'goal_label'    => $labels[ $goal ] ?? '',
+				'control_share' => self::sanitize_control_share( $record['control_share'] ?? self::DEFAULT_CONTROL_SHARE ),
+				'started_at'    => $record['started_at'] ?? null,
+				'variants'      => $variants,
+				'duplicates'    => [],
+				'prompt_count'  => count( $variants ),
+				'status'        => 'ended',
+				'ended_at'      => (string) $record['ended_at'],
+				'kept'          => (string) $record['kept'],
+			];
+		}
+		return $tests;
+	}
+
+	/**
 	 * Start a test on a prompt: it becomes version A, and a draft copy of it
 	 * becomes version B with the same placement and other settings.
 	 *
 	 * A prompt that is already version A of a test with no other version, such
-	 * as one whose B was trashed, resumes that test: it keeps its ID and results,
-	 * takes the new name, goal and split, and gets a new B.
+	 * as one whose B was trashed, resumes that test: it keeps its ID, takes the
+	 * new name, goal and split, and gets a new B. Its start is cleared, and
+	 * publishing the new B records a new one.
 	 *
 	 * A new test claims A before B is made, so a second start on the same prompt
 	 * fails instead of making a second test, and a failure after that removes the
@@ -1059,6 +1736,14 @@ final class Newspack_Popups_AB_Tests {
 			}
 			return new WP_Error( 'newspack_popups_ab_version_b', __( 'Could not create version B. Try again.', 'newspack-popups' ), [ 'status' => 500 ] );
 		}
+		if ( $resuming ) {
+			// Readers saw A alone while the test had no B, so the new B's split
+			// is a new start; publishing it records one.
+			$term = get_term_by( 'slug', $test_id, self::TAXONOMY );
+			if ( $term ) {
+				delete_term_meta( $term->term_id, self::TERM_META_STARTED );
+			}
+		}
 		// The registered sanitizer would rewrite a legacy ID (`footer_test` to
 		// `footer-test`) and put B in a different test, so this copy skips it.
 		$keep_stored = static function () use ( $test_id ) {
@@ -1068,6 +1753,15 @@ final class Newspack_Popups_AB_Tests {
 		update_post_meta( $version_b, self::META_TEST_ID, $test_id );
 		remove_filter( 'sanitize_post_meta_' . self::META_TEST_ID . '_for_' . Newspack_Popups::NEWSPACK_POPUPS_CPT, $keep_stored, PHP_INT_MAX );
 		update_post_meta( $version_b, self::META_VARIANT, 'b' );
+		// duplicate_popup() leaves the end date behind, which Duplicate relies on.
+		// B needs it: when A expires it reverts to draft, and B would run on alone.
+		$end_date = (string) get_post_meta( $prompt->ID, 'expiration_date', true );
+		if ( '' !== $end_date ) {
+			update_post_meta( $version_b, 'expiration_date', $end_date );
+		}
+		// First, so a stale save checked from here on is caught. One checked just
+		// before can still write after these: nothing locks the post.
+		self::bump_revision( $prompt->ID );
 		update_post_meta( $prompt->ID, self::META_VARIANT, 'a' );
 		update_post_meta( $prompt->ID, self::META_GOAL, $goal );
 		update_post_meta( $prompt->ID, self::META_CONTROL_SHARE, self::sanitize_control_share( $control_share ) );
@@ -1281,6 +1975,19 @@ final class Newspack_Popups_AB_Tests {
 	}
 
 	/**
+	 * Whether a saved prompt's stored placement lets it be part of a test.
+	 *
+	 * @param int $prompt_id Prompt ID.
+	 * @return bool
+	 */
+	private static function is_eligible_prompt( $prompt_id ) {
+		return self::is_eligible_placement(
+			get_post_meta( $prompt_id, 'placement', true ),
+			rest_sanitize_boolean( get_post_meta( $prompt_id, 'manual_only', true ) )
+		);
+	}
+
+	/**
 	 * Why a prompt with this placement can't be part of a test.
 	 *
 	 * @param string $placement   Placement value.
@@ -1294,6 +2001,58 @@ final class Newspack_Popups_AB_Tests {
 		return self::is_eligible_placement( $placement )
 			? __( 'Overlays set to Manual only can’t be A/B tested.', 'newspack-popups' )
 			: __( 'Prompts on manual or custom placements can’t be A/B tested.', 'newspack-popups' );
+	}
+
+	/**
+	 * The error for a save that would move a tested prompt where a test can't run.
+	 *
+	 * Shared by the two paths that write a prompt's placement: the editor's REST
+	 * save and Newspack_Popups_Model::set_popup_options(), which the Campaigns
+	 * wizard uses. It refuses a save that changes the placement or Manual only to
+	 * an ineligible result, including a move from one ineligible placement to
+	 * another, but not a save that leaves both as stored. The editor sends the
+	 * whole meta object on every save, so checking the stored state too would
+	 * refuse a frequency edit with an error about a field the editor may have
+	 * disabled for that user. The editor's notice asks for the fix instead, and
+	 * get_tests_config() leaves the prompt out of its test until then. Only while
+	 * the flag is on: with it off a stored test has no effect, and the panel's
+	 * notice is not registered.
+	 *
+	 * @param int   $post_id Prompt ID, or 0 for a prompt not yet saved.
+	 * @param array $values  The save's 'placement' and 'manual_only' values. A key
+	 *                       left out keeps its stored value. A non-scalar placement
+	 *                       reads as empty, since each write path refuses one;
+	 *                       Manual only is read as the wizard stores it.
+	 * @return WP_Error|null
+	 */
+	public static function get_placement_change_error( $post_id, $values ) {
+		if ( ! self::is_enabled() || ! $post_id || '' === (string) get_post_meta( $post_id, self::META_TEST_ID, true ) ) {
+			return null;
+		}
+
+		$stored_placement   = (string) get_post_meta( $post_id, 'placement', true );
+		$stored_manual_only = rest_sanitize_boolean( get_post_meta( $post_id, 'manual_only', true ) );
+		$placement          = $stored_placement;
+		if ( array_key_exists( 'placement', $values ) ) {
+			$placement = is_scalar( $values['placement'] ) ? (string) $values['placement'] : '';
+		}
+		$manual_only = array_key_exists( 'manual_only', $values ) ? rest_sanitize_boolean( $values['manual_only'] ) : $stored_manual_only;
+
+		if ( ( $placement === $stored_placement && $manual_only === $stored_manual_only ) || self::is_eligible_placement( $placement, $manual_only ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'newspack_popups_ab_ineligible_placement',
+			self::is_eligible_placement( $placement )
+				? __( 'A/B tests only work on prompts that Newspack places for you. Turn off Manual only.', 'newspack-popups' )
+				: __( 'A/B tests only work on prompts that Newspack places for you. Choose another placement.', 'newspack-popups' ),
+			[
+				'status' => 400,
+				// Without a level, the Campaigns wizard shows the error as unrecoverable.
+				'level'  => 'notice',
+			]
+		);
 	}
 
 	/**
@@ -1383,7 +2142,12 @@ final class Newspack_Popups_AB_Tests {
 		if ( ! $test_id || ! in_array( $variant, self::VALID_VARIANTS, true ) ) {
 			return null;
 		}
-		if ( $validate && ! isset( self::get_tests_config()[ $test_id ] ) ) {
+		// A version the config left out, such as one on an ineligible placement in a
+		// test that still runs without it, renders as untested: no reader is ever
+		// bucketed to it, so carrying its test would hide it from everyone. The
+		// prompt's own check covers a second prompt with the same letter, which
+		// keeps that letter in the config.
+		if ( $validate && ( ! self::is_eligible_prompt( $popup_id ) || ! in_array( $variant, self::get_tests_config()[ $test_id ]['variants'] ?? [], true ) ) ) {
 			return null;
 		}
 		return [
@@ -1454,6 +2218,13 @@ final class Newspack_Popups_AB_Tests {
 			if ( ! $fields ) {
 				continue;
 			}
+			// The save guards refuse a move to an ineligible placement, but a direct
+			// meta write, such as one from WP-CLI, or a save while the flag was off
+			// can still land one there. Leaving the prompt out stops readers being
+			// split around a slot that a block or shortcode places on its own.
+			if ( ! self::is_eligible_prompt( $prompt_id ) ) {
+				continue;
+			}
 			$test_id = $fields['test_id'];
 			$variant = $fields['variant'];
 			if ( ! isset( $config[ $test_id ] ) ) {
@@ -1483,6 +2254,23 @@ final class Newspack_Popups_AB_Tests {
 				return in_array( 'a', $test['variants'], true ) && count( $test['variants'] ) >= 2;
 			}
 		);
+
+		// An ended test stays ended: prompts given its ID again by hand read as
+		// untested, as the A/B tab lists them, instead of splitting readers.
+		if ( ! empty( $config ) ) {
+			$ended = get_terms(
+				[
+					'taxonomy'   => self::TAXONOMY,
+					'hide_empty' => false,
+					'slug'       => array_map( 'strval', array_keys( $config ) ),
+					'fields'     => 'slugs',
+					'meta_key'   => self::TERM_META_ENDED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				]
+			);
+			foreach ( is_array( $ended ) ? $ended : [] as $slug ) {
+				unset( $config[ $slug ] );
+			}
+		}
 
 		// Normalize variant order for stable client-side range math.
 		foreach ( $config as $test_id => $test ) {
@@ -1607,7 +2395,7 @@ final class Newspack_Popups_AB_Tests {
 		$client_id = self::get_client_id();
 		$buckets   = [];
 		foreach ( $tests_config as $test_id => $config ) {
-			$meta_key = self::USER_META_BUCKET_PREFIX . $test_id;
+			$meta_key = self::bucket_meta_key( $test_id );
 			$stored   = get_user_meta( $user_id, $meta_key, true );
 			$bucket   = $stored;
 			if ( ! in_array( $bucket, $config['variants'], true ) ) {
