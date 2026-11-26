@@ -2257,12 +2257,10 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		\WC_Subscriptions_Cart::$contains = true;
 		wp_set_current_user( $subscriber_id );
 
-		\Newspack_Blocks\Modal_Checkout::skip_account_creation(
-			[
-				'createaccount' => 1,
-				'billing_email' => 'subscriber@example.test',
-			]
-		);
+		// No billing_email: posting the subscriber's own existing address would let the
+		// generic existing-email branch skip registration too, masking whether the
+		// logged-out guard is what holds. Omitting it isolates the subscription gate.
+		\Newspack_Blocks\Modal_Checkout::skip_account_creation( [ 'createaccount' => 1 ] );
 
 		$this->assertFalse(
 			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
@@ -2292,6 +2290,32 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->assertFalse(
 			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
 			'A one-time existing-email checkout stays a guest order.'
+		);
+	}
+
+	/**
+	 * The subscription gate takes precedence over the guest-checkout path. A logged-out
+	 * reader buying a subscription whose email already has an account must still be required
+	 * to register, so the order never reaches WooCommerce Subscriptions without a customer.
+	 * The subscription branch runs before the existing-email branch, so it wins; this is the
+	 * case where the two could disagree.
+	 */
+	public function test_skip_account_creation_requires_registration_for_logged_out_subscription_with_existing_account() {
+		self::factory()->user->create( [ 'user_email' => 'returning@example.test' ] );
+		$_REQUEST['modal_checkout']       = '1';
+		\WC_Subscriptions_Cart::$contains = true;
+		wp_set_current_user( 0 );
+
+		\Newspack_Blocks\Modal_Checkout::skip_account_creation(
+			[
+				'createaccount' => 1,
+				'billing_email' => 'returning@example.test',
+			]
+		);
+
+		$this->assertTrue(
+			(bool) apply_filters( 'woocommerce_checkout_registration_required', false ),
+			'A logged-out subscription checkout must require registration even when the email already has an account.'
 		);
 	}
 
