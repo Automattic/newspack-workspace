@@ -3345,24 +3345,50 @@ final class Modal_Checkout {
 	 * @return array Modified $data.
 	 */
 	public static function skip_account_creation( $data ) {
-		$should_skip_account_creation = false;
-
-		// Always skip account creation during validation-only requests.
+		// A validation-only request never creates an order, so it always skips.
 		if ( self::is_validation_only() ) {
-			$should_skip_account_creation = true;
-		} elseif ( self::is_modal_checkout() && ! empty( $data['billing_email'] ) ) {
-			$customer = \get_user_by( 'email', $data['billing_email'] );
-			if ( $customer ) {
-				$should_skip_account_creation = true;
-			}
+			$data['createaccount'] = 0;
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
+			return $data;
 		}
 
-		if ( $should_skip_account_creation ) {
+		if ( ! self::is_modal_checkout() ) {
+			return $data;
+		}
+
+		// A logged-out reader buying a subscription has to authenticate first. WooCommerce
+		// Subscriptions needs a customer on the order, and a subscription is bound to an
+		// account only when the session is signed in as it (see associate_existing_user()),
+		// so a guest subscription order has no customer to attach and cannot complete. Require
+		// registration/login here rather than let it reach that failure. The modal routes
+		// these readers to the auth prompt first; this backstops a request that skips it.
+		if ( ! \is_user_logged_in() && self::cart_contains_subscription() ) {
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_true', 9999 );
+			return $data;
+		}
+
+		// For everything else, an email that already has an account passes through as a guest
+		// order; the order joins that account only when the session owns it.
+		if ( ! empty( $data['billing_email'] ) && \get_user_by( 'email', $data['billing_email'] ) ) {
 			$data['createaccount'] = 0;
 			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Whether the current cart contains a subscription product.
+	 *
+	 * Recurring donations are subscription products, so this covers them too. A site without
+	 * WooCommerce Subscriptions can hold no subscription in its cart.
+	 *
+	 * @return bool
+	 */
+	private static function cart_contains_subscription() {
+		return class_exists( 'WC_Subscriptions_Cart' )
+			&& method_exists( 'WC_Subscriptions_Cart', 'cart_contains_subscription' )
+			&& \WC_Subscriptions_Cart::cart_contains_subscription();
 	}
 
 	/**

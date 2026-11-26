@@ -375,13 +375,30 @@ domReady( () => {
 	};
 
 	/**
-	 * Whether reader should be prompted with registration.
+	 * Whether this purchase recurs and therefore needs an account to bill against.
+	 *
+	 * A recurring donation is the one such purchase the submitted fields identify up front,
+	 * before any cart exists. Other subscription products are recognised server-side in
+	 * Modal_Checkout::skip_account_creation(), which requires authentication there.
+	 *
+	 * @param {Object} checkoutData Submitted checkout fields.
 	 */
-	const shouldPromptRegistration = () =>
+	const isRecurringCheckout = checkoutData =>
+		!! checkoutData?.newspack_donate && !! checkoutData?.donation_frequency && 'once' !== checkoutData.donation_frequency;
+
+	/**
+	 * Whether reader should be prompted with registration.
+	 *
+	 * A recurring purchase prompts a logged-out reader even when registration is otherwise
+	 * optional: it cannot be billed to a guest, so the reader signs in or registers first.
+	 *
+	 * @param {Object} checkoutData Submitted checkout fields.
+	 */
+	const shouldPromptRegistration = ( checkoutData = {} ) =>
 		typeof newspack_ras_config !== 'undefined' &&
 		! newspack_ras_config?.is_logged_in &&
 		! window?.newspackReaderActivation?.getReader?.()?.authenticated &&
-		newspackBlocksModal?.is_registration_required &&
+		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData ) ) &&
 		window?.newspackReaderActivation?.openAuthModal;
 
 	// Snapshot the landing page's utm params: the form's own GET submission
@@ -470,7 +487,7 @@ domReady( () => {
 		const variationModals = document.querySelectorAll( `.${ VARIATON_MODAL_CLASS_PREFIX }` );
 		variationModals.forEach( variationModal => {
 			// Only close the variation picker if is the modal checkout, or if registration is required.
-			if ( shouldPromptRegistration() || isModalCheckout ) {
+			if ( shouldPromptRegistration( checkoutData ) || isModalCheckout ) {
 				closeModal( variationModal );
 			}
 		} );
@@ -518,7 +535,7 @@ domReady( () => {
 		}
 
 		// Populate cart and redirect to checkout if there is an unsupported payment gateway.
-		if ( ! isModalCheckout && ! shouldPromptRegistration() ) {
+		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData ) ) {
 			generateCart( checkoutData )
 				.then( url => {
 					// Remove modal checkout query string and trailing question mark (if any).
@@ -553,7 +570,7 @@ domReady( () => {
 		}
 		inCheckoutIntent = true;
 
-		if ( shouldPromptRegistration() ) {
+		if ( shouldPromptRegistration( checkoutData ) ) {
 			ev.preventDefault();
 
 			// Generate cart asynchroneously.
