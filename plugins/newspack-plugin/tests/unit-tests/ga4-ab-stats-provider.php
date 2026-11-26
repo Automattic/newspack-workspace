@@ -557,6 +557,16 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Newspack's own Google connection escapes the sentence and prefixes it with
+	 * the status; the page gets the sentence alone, and nothing for a bare status.
+	 */
+	public function test_newspack_connection_error_is_reduced_to_its_sentence() {
+		$escaped = esc_html( "Analytics API error (403): User doesn't have permission for property \"123\"." );
+		$this->assertSame( 'User doesn\'t have permission for property "123".', GA4_AB_Stats_Provider::reason_from( new \RuntimeException( $escaped ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		$this->assertSame( '', GA4_AB_Stats_Provider::reason_from( new \RuntimeException( 'Analytics API error (500): HTTP 500' ) ) );
+	}
+
+	/**
 	 * The Site Kit integration registers the provider on the Campaigns filter and defers to one already there.
 	 */
 	public function test_filter_supplies_the_provider() {

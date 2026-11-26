@@ -485,8 +485,11 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 *
 	 * Site Kit's Google client throws the raw HTTP error body as the exception
 	 * message, pretty-printed JSON whose first line is a brace, so the
-	 * `error.message` inside it is what a site administrator can act on. Any
-	 * other exception keeps its first line.
+	 * `error.message` inside it is what a site administrator can act on.
+	 * Newspack's own Google connection throws that same sentence HTML-escaped
+	 * behind an `Analytics API error (<code>):` prefix, which is dropped; when
+	 * it carries only the HTTP status, there is no sentence. Any other
+	 * exception keeps its first line.
 	 *
 	 * @param \Throwable $e The exception.
 	 * @return string Empty when the message carries no sentence.
@@ -501,7 +504,11 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			$reason = $decoded['error']['message'] ?? '';
 			return is_string( $reason ) ? trim( $reason ) : '';
 		}
-		return trim( strtok( $message, "\n" ) );
+		$line = html_entity_decode( trim( strtok( $message, "\n" ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		if ( preg_match( '/^Analytics API error \(\d+\):\s*(.*)$/', $line, $matches ) ) {
+			$line = preg_match( '/^HTTP \d+$/', $matches[1] ) ? '' : $matches[1];
+		}
+		return trim( $line );
 	}
 
 	/**
