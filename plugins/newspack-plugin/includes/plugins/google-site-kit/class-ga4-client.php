@@ -75,7 +75,7 @@ final class GA4_Client {
 	 * @param array{require_edit_scope?: bool, prefer_owner?: bool} $args     Options: `require_edit_scope` defaults to true, `prefer_owner` to false.
 	 * @return mixed|\WP_Error The callback's return value, or WP_Error.
 	 */
-	public static function with_admin_client( callable $callback, array $args = [] ) {
+	public static function with_client( callable $callback, array $args = [] ): mixed {
 		$require_edit_scope = $args['require_edit_scope'] ?? true;
 		$prefer_owner       = $args['prefer_owner'] ?? false;
 		$previous_user_id   = get_current_user_id();
