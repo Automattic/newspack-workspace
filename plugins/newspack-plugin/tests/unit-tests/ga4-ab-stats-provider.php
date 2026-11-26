@@ -250,6 +250,37 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 		);
 		$counts   = $provider->get_counts( $this->fixture_test(), 'form_submission', self::START, self::END );
 		$this->assertSame( 4, $calls );
+		$this->assertSame( [], $counts['variants'] );
+	}
+
+	/**
+	 * With no row for any of the test's prompts in any report, the result has no
+	 * variants, so the dashboard never freezes zeros that only mean no data yet.
+	 */
+	public function test_no_matching_rows_leaves_variants_empty() {
+		$provider = new GA4_AB_Stats_Provider( fn() => $this->response( [ [ 99, 50 ] ] ) );
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame( 'readers', $counts['unit'] );
+		$this->assertSame( [], $counts['variants'] );
+
+		$test = $this->fixture_test();
+		unset( $test['variants']['a']['id'], $test['variants']['b']['id'] );
+		$this->assertSame( [], $provider->get_counts( $test, 'link_click', self::START, self::END )['variants'] );
+	}
+
+	/**
+	 * A row seen only in the event-count pass still counts as data.
+	 */
+	public function test_rows_seen_after_an_event_count_fallback_are_kept() {
+		$calls    = 0;
+		$provider = new GA4_AB_Stats_Provider(
+			function () use ( &$calls ) {
+				return 1 === ++$calls ? $this->response( [], true ) : $this->response( [ [ 13, 2 ] ] );
+			}
+		);
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame( 'events', $counts['unit'] );
+		$this->assertSame( 2, $counts['variants']['b']['readers'] );
 		$this->assertSame( 0, $counts['variants']['a']['readers'] );
 	}
 

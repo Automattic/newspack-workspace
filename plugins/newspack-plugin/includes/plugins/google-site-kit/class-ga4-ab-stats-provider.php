@@ -172,10 +172,14 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 				$letters[ (string) $variant['id'] ] = $letter;
 			}
 		}
+		// `variants` stays empty until GA4 returns a row for one of the test's
+		// prompts. The dashboard freezes an ended test's first non-empty
+		// result, and zeros that only mean no data has arrived yet must not
+		// become the final count.
 		$result = [
 			'unit'     => 'readers',
 			'note'     => __( 'Google Analytics updates these counts once a day.', 'newspack' ),
-			'variants' => $variants,
+			'variants' => [],
 		];
 		if ( empty( $letters ) ) {
 			return $result;
@@ -203,7 +207,9 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		if ( $counted['flagged'] ) {
 			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test.', 'newspack' );
 		}
-		$result['variants'] = $counted['variants'];
+		if ( $counted['seen'] ) {
+			$result['variants'] = $counted['variants'];
+		}
 		return $result;
 	}
 
@@ -220,10 +226,11 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * @param string   $end         Window end, Y-m-d.
 	 * @param string   $metric      METRIC_READERS or METRIC_EVENTS.
 	 * @param bool     $stop        Stop at the first report flagged as thresholded and return null.
-	 * @return array|WP_Error|null `variants` (counts per letter) and `flagged` (any report was subject to thresholding).
+	 * @return array|WP_Error|null `variants` (counts per letter), `flagged` (any report was subject to thresholding) and `seen` (any report returned a row for one of the prompts).
 	 */
 	private function count( callable $run, string $property_id, array $letters, array $variants, string $goal, string $start, string $end, string $metric, bool $stop ): array|WP_Error|null {
 		$flagged    = false;
+		$seen       = false;
 		$prompt_ids = array_keys( $letters );
 		$requests   = [
 			'readers'           => [ self::build_readers_request( $prompt_ids, $start, $end, $metric, false ) ],
@@ -246,6 +253,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 				$split = 'logged_in_readers' === $field;
 				foreach ( self::parse_rows( $response, $split ) as $prompt_id => $row ) {
 					if ( isset( $letters[ $prompt_id ] ) ) {
+						$seen = true;
 						$variants[ $letters[ $prompt_id ] ][ $field ] += $split ? $row['logged_in'] : $row['count'];
 					}
 				}
@@ -254,6 +262,7 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		return [
 			'variants' => $variants,
 			'flagged'  => $flagged,
+			'seen'     => $seen,
 		];
 	}
 
