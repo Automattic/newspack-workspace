@@ -387,37 +387,131 @@ class Newspack_Test_GA4_AB_Stats_Provider extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whose token a report runs with: an administrator is lent the owner's.
+	 * A GA4 client whose run_report() answers from a callback.
+	 *
+	 * @param callable $answer Called with `( $property_id, $request )`.
+	 * @return object
 	 */
-	public function test_an_administrator_reports_with_the_owner_token() {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$this->assertSame( 7, GA4_AB_Stats_Provider::choose_reporting_user( 7, fn( $id ) => true ) );
+	private function client( callable $answer ) {
+		return new class( $answer ) {
+			/**
+			 * Answer callback.
+			 *
+			 * @var callable
+			 */
+			private $answer;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param callable $answer Answer callback.
+			 */
+			public function __construct( callable $answer ) {
+				$this->answer = $answer;
+			}
+
+			/**
+			 * Run one report.
+			 *
+			 * @param string $property_id Property ID.
+			 * @param array  $request     Request.
+			 * @return array
+			 */
+			public function run_report( $property_id, $request ) {
+				return ( $this->answer )( $property_id, $request );
+			}
+		};
 	}
 
 	/**
-	 * With no owner token to lend, an administrator's own token is used.
+	 * Without an injected runner, every report goes through one router call that asks for a read with the owner's token.
 	 */
-	public function test_an_administrator_reports_with_their_own_token_when_the_owner_has_none() {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$this->assertSame( 0, GA4_AB_Stats_Provider::choose_reporting_user( 7, fn( $id ) => 0 === $id ) );
+	public function test_reports_run_through_one_owner_first_read_call() {
+		$calls    = [];
+		$reports  = 0;
+		$client   = $this->client(
+			function () use ( &$reports ) {
+				++$reports;
+				return $this->response( [ [ 12, 7 ] ] );
+			}
+		);
+		$provider = new GA4_AB_Stats_Provider(
+			null,
+			function ( $callback, $args ) use ( &$calls, $client ) {
+				$calls[] = $args;
+				return $callback( $client, 'sitekit' );
+			}
+		);
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame(
+			[
+				[
+					'require_edit_scope' => false,
+					'prefer_owner'       => true,
+				],
+			],
+			$calls
+		);
+		$this->assertSame( 3, $reports );
+		$this->assertSame( 7, $counts['variants']['a']['readers'] );
 	}
 
 	/**
-	 * A non-administrator gets their own token or nothing, never the owner's.
+	 * When the first route fails partway, the router's retry recounts everything, so no count mixes two accounts.
 	 */
-	public function test_a_non_administrator_is_never_lent_the_owner_token() {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
-		$this->assertSame( 0, GA4_AB_Stats_Provider::choose_reporting_user( 7, fn( $id ) => true ) );
-		$this->assertSame( -1, GA4_AB_Stats_Provider::choose_reporting_user( 7, fn( $id ) => 7 === $id ) );
+	public function test_a_retried_route_recounts_every_report() {
+		$reports  = 0;
+		$failing  = $this->client(
+			function () use ( &$reports ) {
+				if ( 2 === ++$reports ) {
+					throw new \Exception( 'Quota exceeded.' );
+				}
+				return $this->response( [ [ 12, 999 ] ] );
+			}
+		);
+		$working  = $this->client( fn() => $this->response( [ [ 12, 4 ] ] ) );
+		$provider = new GA4_AB_Stats_Provider(
+			null,
+			function ( $callback ) use ( $failing, $working ) {
+				$result = $callback( $failing, 'newspack' );
+				return is_wp_error( $result ) ? $callback( $working, 'sitekit' ) : $result;
+			}
+		);
+		$counts   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertSame( 4, $counts['variants']['a']['readers'] );
+		$this->assertSame( 4, $counts['variants']['a']['conversions'] );
 	}
 
 	/**
-	 * The owner uses their own token without needing manage_options.
+	 * A router that never produced a client asks the publisher to connect, not to read the router's route list.
 	 */
-	public function test_the_owner_reports_with_their_own_token_whatever_their_role() {
-		$owner = self::factory()->user->create( [ 'role' => 'subscriber' ] );
-		wp_set_current_user( $owner );
-		$this->assertSame( $owner, GA4_AB_Stats_Provider::choose_reporting_user( $owner, fn( $id ) => $owner === $id ) );
+	public function test_no_client_asks_to_connect() {
+		$provider = new GA4_AB_Stats_Provider( null, fn() => new WP_Error( 'newspack_ga4_client', 'No user context available to authenticate GA4 API calls.' ) );
+		$result   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertWPError( $result );
+		$this->assertSame( 'Connect Google Analytics through Site Kit.', $result->get_error_message() );
+	}
+
+	/**
+	 * A failed report shows Google's own sentence, not the router's English route list or the raw body.
+	 */
+	public function test_a_failed_report_shows_googles_sentence() {
+		$body     = "{\n  \"error\": {\n    \"code\": 403,\n    \"message\": \"User does not have sufficient permissions for this property.\"\n  }\n}";
+		$client   = $this->client(
+			function () use ( $body ) {
+				throw new \Exception( $body ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			}
+		);
+		$provider = new GA4_AB_Stats_Provider(
+			null,
+			function ( $callback ) use ( $client ) {
+				$callback( $client, 'sitekit' );
+				return new WP_Error( 'newspack_ga4_client', 'Could not reach the GA4 API. Tried: Newspack OAuth – not configured; Site Kit – raw.' );
+			}
+		);
+		$result   = $provider->get_counts( $this->fixture_test(), 'link_click', self::START, self::END );
+		$this->assertWPError( $result );
+		$this->assertSame( 'User does not have sufficient permissions for this property.', $result->get_error_message() );
 	}
 
 	/**

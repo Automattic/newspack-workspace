@@ -20,10 +20,10 @@ defined( 'ABSPATH' ) || exit;
 /**
  * The GA4 stats provider for Campaigns A/B tests.
  *
- * Requests and responses are plain arrays in the Data API's JSON shape. The
- * runner, injected or Site Kit's, is the only place that touches Site Kit's
- * client classes, which keeps the request builders testable without Site Kit
- * installed and lets a test hand in canned responses.
+ * Requests and responses are plain arrays in the Data API's JSON shape. Only
+ * the client `GA4_Client` hands in touches Google's classes, which keeps the
+ * request builders testable without Site Kit installed and lets a test hand
+ * in canned responses.
  */
 final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider {
 
@@ -75,28 +75,30 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 
 	/**
 	 * Runs one report: `( string $property_id, array $request )` returning the
-	 * response as an array, or a WP_Error. Null means Site Kit's runner.
+	 * response as an array, or a WP_Error. Null means reports go through the
+	 * router's client.
 	 *
 	 * @var \Closure|null
 	 */
 	private ?\Closure $runner;
 
 	/**
-	 * The Site Kit module bound for the current get_counts() call, so one
-	 * test's reports share a client and token reads instead of rebuilding
-	 * Site Kit's authentication graph per report.
+	 * Hands a callback an authenticated GA4 client, with the signature of
+	 * `GA4_Client::with_client()`.
 	 *
-	 * @var GoogleSiteKitAnalyticsData|null
+	 * @var \Closure
 	 */
-	private ?GoogleSiteKitAnalyticsData $module = null;
+	private \Closure $router;
 
 	/**
 	 * Constructor.
 	 *
 	 * @param callable|null $runner Report runner; tests inject one.
+	 * @param callable|null $router Client router; tests inject one. Defaults to `GA4_Client::with_client()`.
 	 */
-	public function __construct( ?callable $runner = null ) {
+	public function __construct( ?callable $runner = null, ?callable $router = null ) {
 		$this->runner = $runner ? \Closure::fromCallable( $runner ) : null;
+		$this->router = \Closure::fromCallable( $router ?? [ GA4_Client::class, 'with_client' ] );
 	}
 
 	/**
@@ -179,15 +181,25 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			return $result;
 		}
 
-		$this->module = null;
-		$counted      = $this->count( $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_READERS, true );
-		if ( null === $counted ) {
-			$result['unit'] = 'events';
-			$counted        = $this->count( $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_EVENTS, false );
-		}
+		$counted = $this->with_reports(
+			function ( callable $run ) use ( $property_id, $letters, $variants, $goal, $start, $end ) {
+				$counted = $this->count( $run, $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_READERS, true );
+				$unit    = 'readers';
+				if ( null === $counted ) {
+					$unit    = 'events';
+					$counted = $this->count( $run, $property_id, $letters, $variants, $goal, $start, $end, self::METRIC_EVENTS, false );
+				}
+				if ( is_wp_error( $counted ) ) {
+					return $counted;
+				}
+				$counted['unit'] = $unit;
+				return $counted;
+			}
+		);
 		if ( is_wp_error( $counted ) ) {
 			return $counted;
 		}
+		$result['unit'] = $counted['unit'];
 		if ( $counted['flagged'] ) {
 			$result['note'] = __( 'Google Analytics updates these counts once a day, and may have left out some low-traffic counts for this test.', 'newspack' );
 		}
@@ -199,17 +211,18 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * One counting pass in one metric: readers, the logged-in split, then the
 	 * goal's conversion reports.
 	 *
-	 * @param string $property_id GA4 property ID.
-	 * @param array  $letters     Prompt ID => variant letter.
-	 * @param array  $variants    Zero-filled counts per letter.
-	 * @param string $goal        Conversion goal.
-	 * @param string $start       Window start, Y-m-d.
-	 * @param string $end         Window end, Y-m-d.
-	 * @param string $metric      METRIC_READERS or METRIC_EVENTS.
-	 * @param bool   $stop        Stop at the first report flagged as thresholded and return null.
+	 * @param callable $run         Runs one report, as the runner does.
+	 * @param string   $property_id GA4 property ID.
+	 * @param array    $letters     Prompt ID => variant letter.
+	 * @param array    $variants    Zero-filled counts per letter.
+	 * @param string   $goal        Conversion goal.
+	 * @param string   $start       Window start, Y-m-d.
+	 * @param string   $end         Window end, Y-m-d.
+	 * @param string   $metric      METRIC_READERS or METRIC_EVENTS.
+	 * @param bool     $stop        Stop at the first report flagged as thresholded and return null.
 	 * @return array|WP_Error|null `variants` (counts per letter) and `flagged` (any report was subject to thresholding).
 	 */
-	private function count( string $property_id, array $letters, array $variants, string $goal, string $start, string $end, string $metric, bool $stop ): array|WP_Error|null {
+	private function count( callable $run, string $property_id, array $letters, array $variants, string $goal, string $start, string $end, string $metric, bool $stop ): array|WP_Error|null {
 		$flagged    = false;
 		$prompt_ids = array_keys( $letters );
 		$requests   = [
@@ -219,7 +232,8 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		];
 		foreach ( $requests as $field => $set ) {
 			foreach ( $set as $request ) {
-				$response = $this->run( $property_id, $request );
+				$response = $run( $property_id, $request );
+				$response = is_wp_error( $response ) || is_array( $response ) ? $response : [];
 				if ( is_wp_error( $response ) ) {
 					return $response;
 				}
@@ -382,23 +396,67 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	}
 
 	/**
-	 * Run one report through the injected runner, or Site Kit.
+	 * Run a test's counting passes with one GA4 client.
 	 *
-	 * @param string $property_id GA4 property ID.
-	 * @param array  $request     Report request.
+	 * Every report for a test runs inside one call to the router, so the
+	 * reports share a client, and when Newspack's own Google connection fails
+	 * partway through, the router retries the whole set through Site Kit
+	 * rather than mixing counts from two accounts.
+	 *
+	 * Reads go to the router with `prefer_owner`, so an administrator who
+	 * never connected Site Kit reads with the Analytics owner's token. The
+	 * router lends it to anyone who could connect Site Kit themselves, and
+	 * with no logged-in user it acts as the owner; the dashboard's stats route
+	 * checks its own capability before it reaches this provider.
+	 *
+	 * The router's error names each route it tried, in English and with
+	 * Google's raw response, which belongs in the log. The page gets the
+	 * sentence Google gave for the last failed report, or a prompt to connect
+	 * when no route produced a client at all.
+	 *
+	 * @param callable $passes Called with a one-report runner; returns the counted result.
 	 * @return array|WP_Error
 	 */
-	private function run( string $property_id, array $request ): array|WP_Error {
-		$response = $this->runner ? ( $this->runner )( $property_id, $request ) : $this->run_through_site_kit( $property_id, $request );
-		if ( is_wp_error( $response ) ) {
-			return $response;
+	private function with_reports( callable $passes ): array|WP_Error {
+		if ( $this->runner ) {
+			return $passes( $this->runner );
 		}
-		return is_array( $response ) ? $response : [];
+		$reached = false;
+		$reason  = '';
+		$result  = ( $this->router )(
+			function ( $client ) use ( $passes, &$reached, &$reason ) {
+				$reached = true;
+				return $passes(
+					function ( string $property_id, array $request ) use ( $client, &$reason ) {
+						try {
+							return $client->run_report( $property_id, $request );
+						} catch ( \Throwable $e ) {
+							$reason = self::reason_from( $e );
+							return new WP_Error( 'newspack_ga4_ab_stats', '' !== $reason ? $reason : __( 'Google Analytics did not answer.', 'newspack' ) );
+						}
+					}
+				);
+			},
+			[
+				'require_edit_scope' => false,
+				'prefer_owner'       => true,
+			]
+		);
+		if ( ! is_wp_error( $result ) ) {
+			return $result;
+		}
+		Logger::error( 'GA4 reports failed: ' . $result->get_error_message(), self::LOGGER_HEADER );
+		if ( ! $reached ) {
+			return new WP_Error( 'newspack_ga4_ab_stats', __( 'Connect Google Analytics through Site Kit.', 'newspack' ) );
+		}
+		return new WP_Error( 'newspack_ga4_ab_stats', '' !== $reason ? $reason : __( 'Google Analytics did not answer.', 'newspack' ) );
 	}
 
 	/**
-	 * Whether any token can run a report, by reporting_user_id()'s rule.
-	 * Reads stored state only.
+	 * Whether a Site Kit token can run a report for the current user, by the
+	 * router's owner-first rule. Reads stored state only, so a site that reads
+	 * only through Newspack's own Google connection still needs Site Kit
+	 * connected here, as it does for the property ID.
 	 *
 	 * @return bool
 	 */
@@ -407,54 +465,9 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 			return false;
 		}
 		try {
-			return self::reporting_user_id() >= 0;
+			return self::has_token( GA4_Client::choose_site_kit_user( self::owner_id(), self::has_token( ... ) ) );
 		} catch ( \Throwable $e ) {
 			return false;
-		}
-	}
-
-	/**
-	 * Site Kit's runner: the report runs with the Analytics owner's token, so
-	 * every administrator reads the same numbers from the account that
-	 * connected the property, and with the current user's own token only
-	 * when no owner holds one.
-	 *
-	 * Lending the owner's token is limited to administrators here rather than
-	 * left to the callers' own checks: an administrator can already read the
-	 * stored token, and the report is read-only and scoped to the connected
-	 * property. The module is bound to the owner through Site Kit's own
-	 * user-options seam rather than by switching the request's current user,
-	 * so nothing else in the request runs as them.
-	 *
-	 * Preferring the owner is deliberate, and it has one cost: an owner who
-	 * has lost access to the property breaks the page for every
-	 * administrator until Site Kit's Analytics owner changes. Once Site Kit
-	 * has dropped an owner's token, the owner no longer blocks the others.
-	 *
-	 * The provider assumes a logged-in administrator's request; with no user
-	 * set, as in cron, no token is lent and the error below is the answer.
-	 *
-	 * @param string $property_id GA4 property ID.
-	 * @param array  $request     Report request.
-	 * @return array|WP_Error
-	 */
-	private function run_through_site_kit( string $property_id, array $request ): array|WP_Error {
-		if ( ! GoogleSiteKit::is_active() ) {
-			return new WP_Error( 'newspack_ga4_ab_stats', __( 'Site Kit is not active.', 'newspack' ) );
-		}
-		try {
-			if ( null === $this->module ) {
-				$user_id = self::reporting_user_id();
-				if ( $user_id < 0 ) {
-					return new WP_Error( 'newspack_ga4_ab_stats', __( 'Connect Google Analytics through Site Kit.', 'newspack' ) );
-				}
-				$this->module = self::site_kit_module( $user_id );
-			}
-			return $this->module->run_report( $property_id, $request );
-		} catch ( \Throwable $e ) {
-			Logger::error( 'GA4 report failed: ' . $e->getMessage(), self::LOGGER_HEADER );
-			$reason = self::reason_from( $e );
-			return new WP_Error( 'newspack_ga4_ab_stats', '' !== $reason ? $reason : __( 'Google Analytics did not answer.', 'newspack' ) );
 		}
 	}
 
@@ -483,33 +496,6 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	}
 
 	/**
-	 * Whose token a report runs with: the Analytics owner's when one is
-	 * recorded, holds a token, and the current user is the owner or an
-	 * administrator; else the current user's own (0 is Site Kit's name for
-	 * the current user); else nobody's.
-	 *
-	 * @return int User ID, 0 for the current user, -1 when no token can be used.
-	 */
-	private static function reporting_user_id(): int {
-		return self::choose_reporting_user( self::owner_id(), self::has_token( ... ) );
-	}
-
-	/**
-	 * The rule behind reporting_user_id(), with its two reads passed in so
-	 * the lending gate can be tested without Site Kit.
-	 *
-	 * @param int      $owner_id  The Analytics owner, zero when none is recorded.
-	 * @param callable $has_token Whether a user ID (zero for the current user) holds a token.
-	 * @return int User ID, 0 for the current user, -1 when no token can be used.
-	 */
-	public static function choose_reporting_user( int $owner_id, callable $has_token ): int {
-		if ( $owner_id > 0 && $has_token( $owner_id ) && ( $owner_id === get_current_user_id() || current_user_can( 'manage_options' ) ) ) {
-			return $owner_id;
-		}
-		return $has_token( 0 ) ? 0 : -1;
-	}
-
-	/**
 	 * The Analytics module's owner, as Site Kit records it.
 	 *
 	 * @return int Zero when none is recorded.
@@ -529,18 +515,6 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 		$context = new \Google\Site_Kit\Context( GOOGLESITEKIT_PLUGIN_MAIN_FILE );
 		$token   = new \Google\Site_Kit\Core\Authentication\Token( new \Google\Site_Kit\Core\Storage\User_Options( $context, $user_id ) );
 		return (bool) $token->has();
-	}
-
-	/**
-	 * A Site Kit module whose client authenticates as one user.
-	 *
-	 * @param int $user_id User ID; zero for the current user.
-	 * @return GoogleSiteKitAnalyticsData
-	 */
-	private static function site_kit_module( int $user_id ): GoogleSiteKitAnalyticsData {
-		require_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-googlesitekitanalyticsdata.php';
-		$context = new \Google\Site_Kit\Context( GOOGLESITEKIT_PLUGIN_MAIN_FILE );
-		return new GoogleSiteKitAnalyticsData( $context, null, new \Google\Site_Kit\Core\Storage\User_Options( $context, $user_id ) );
 	}
 
 	/**
