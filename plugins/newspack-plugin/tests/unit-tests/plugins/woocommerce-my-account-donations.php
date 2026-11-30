@@ -439,14 +439,19 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Orders page leaves out donations and subscription payments.
+	 * The Orders page leaves out donations and subscription payments, and only the
+	 * reader's own.
 	 */
 	public function test_orders_page_excludes_donations_and_subscription_payments() {
-		$user_id  = $this->sign_in_reader();
-		$digital  = $this->make_subscription( $user_id, self::DIGITAL );
-		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
-		$one_off  = $this->make_order( $user_id, self::DONATION_ONCE );
-		$tote     = $this->make_order( $user_id, self::TOTE );
+		$user_id         = $this->sign_in_reader();
+		$digital         = $this->make_subscription( $user_id, self::DIGITAL );
+		$donation        = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$one_off         = $this->make_order( $user_id, self::DONATION_ONCE );
+		$tote            = $this->make_order( $user_id, self::TOTE );
+		$other_id        = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$other_recurring = $this->make_subscription( $other_id, self::DONATION_MONTHLY );
+		$other_one_off   = $this->make_order( $other_id, self::DONATION_ONCE );
+		$other_order_ids = array_merge( $other_recurring->get_related_orders( 'ids', 'any' ), [ $other_one_off->get_id() ] );
 
 		$args = My_Account_Donations::filter_orders_query(
 			[
@@ -463,7 +468,21 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		);
 		$this->assertEqualsCanonicalizing( $expected_excluded, $args['exclude'] );
 		$this->assertNotContains( $tote->get_id(), $args['exclude'] );
+		$this->assertSame( [], array_intersect( $other_order_ids, $args['exclude'] ) );
 		$this->assertSame( [ $tote->get_id() ], wc_get_orders( array_merge( $args, [ 'return' => 'ids' ] ) ) );
+
+		$subscriptions = My_Account_Donations::get_user_subscriptions( $user_id );
+		$this->assertSame( [ $donation->get_id() ], array_keys( $subscriptions['donations'] ) );
+		$this->assertArrayNotHasKey( $other_recurring->get_id(), $subscriptions['subscriptions'] );
+		$this->assertSame(
+			[ $one_off->get_id() ],
+			array_map(
+				function( $order ) {
+					return $order->get_id();
+				},
+				My_Account_Donations::get_user_orders( $user_id )['donations']
+			)
+		);
 	}
 
 	/**
