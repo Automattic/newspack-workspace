@@ -312,7 +312,11 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 			];
 			return $actions;
 		};
+		$with_donations = function ( $items ) {
+			return $items + [ 'donations' => 'Donations' ];
+		};
 		add_filter( 'woocommerce_my_account_my_orders_actions', $extra_action );
+		add_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 
 		ob_start();
 		load_template(
@@ -325,6 +329,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		);
 		$html = ob_get_clean();
 		remove_filter( 'woocommerce_my_account_my_orders_actions', $extra_action );
+		remove_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 		unset( $GLOBALS['teams_mock_subscriptions'] );
 
 		[ $header, $notice ] = explode( '</header>', $html );
@@ -335,6 +340,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://example.test/listing/renew/">Renew listing</a>', $header );
 		$this->assertStringNotContainsString( '>View</a>', $html );
 		$this->assertStringContainsString( 'Renewal for <a class="newspack-ui__link"', $header );
-		$this->assertStringNotContainsString( 'aria-label="Back to orders"', $header, 'A renewal is listed in its subscription\'s billing history, not on the Orders page.' );
+		$this->assertStringContainsString( 'href="' . esc_url( wc_get_account_endpoint_url( 'donations' ) ) . '"', $header );
+		$this->assertStringContainsString( 'aria-label="Back to donations"', $header );
 	}
 }
