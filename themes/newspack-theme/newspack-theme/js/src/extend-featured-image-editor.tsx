@@ -9,13 +9,45 @@ import {
 	__experimentalVStack as VStack,
 } from '@wordpress/components';
 import { withDispatch, withSelect, select } from '@wordpress/data';
-import { Component, Fragment } from '@wordpress/element';
+import { Component, ComponentType, Fragment } from '@wordpress/element';
 import { compose } from '@wordpress/compose';
 import { store as coreStore } from '@wordpress/core-data';
 import { decodeEntities } from '@wordpress/html-entities';
 import { __ } from '@wordpress/i18n';
 
-class RadioCustom extends Component {
+interface PostMeta {
+	newspack_featured_image_position?: string;
+	newspack_post_featured_image_caption?: string;
+	newspack_post_featured_image_caption_enabled?: boolean;
+	newspack_post_featured_image_caption_include_credit?: boolean;
+	[ key: string ]: unknown;
+}
+
+/** The subset of the attachment entity record read here, via core-data's getEntityRecord. */
+interface AttachmentRecord {
+	caption?: { rendered?: string };
+}
+
+interface RadioCustomProps {
+	meta: PostMeta;
+	updateFeaturedImagePosition: ( value: string, meta: PostMeta ) => void;
+}
+
+interface RadioCustomState {
+	value?: string;
+}
+
+interface CaptionControlProps {
+	featuredMediaId: number | undefined;
+	meta: PostMeta;
+	caption: string;
+	defaultCaption: string | null;
+	updateCaption: ( value: string, meta: PostMeta ) => void;
+	updateCaptionEnabled: ( value: boolean, meta: PostMeta ) => void;
+	updateIncludeCredit: ( value: boolean, meta: PostMeta ) => void;
+}
+
+class RadioCustom extends Component< RadioCustomProps, RadioCustomState > {
 	render() {
 		const { meta, updateFeaturedImagePosition } = this.props;
 
@@ -53,9 +85,13 @@ class RadioCustom extends Component {
 	}
 }
 
-const ComposedRadio = compose( [
+const ComposedRadio = compose(
 	withSelect( _select => {
-		const { getCurrentPostAttribute, getEditedPostAttribute } = _select( 'core/editor' );
+		// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
+		const { getCurrentPostAttribute, getEditedPostAttribute } = _select( 'core/editor' ) as {
+			getCurrentPostAttribute: ( attribute: string ) => PostMeta | undefined;
+			getEditedPostAttribute: ( attribute: string ) => PostMeta | undefined;
+		};
 		return {
 			meta: {
 				...getCurrentPostAttribute( 'meta' ),
@@ -63,16 +99,19 @@ const ComposedRadio = compose( [
 			},
 		};
 	} ),
-	withDispatch( dispatch => ( {
-		updateFeaturedImagePosition( value, meta ) {
-			meta = {
-				...meta,
-				newspack_featured_image_position: value,
-			};
-			dispatch( 'core/editor' ).editPost( { meta } );
-		},
-	} ) ),
-] )( RadioCustom );
+	withDispatch(
+		dispatch =>
+			( {
+				updateFeaturedImagePosition( value: string, meta: PostMeta ) {
+					meta = {
+						...meta,
+						newspack_featured_image_position: value,
+					};
+					( dispatch( 'core/editor' ) as { editPost: ( edits: Record< string, unknown > ) => void } ).editPost( { meta } );
+				},
+			} ) as Record< string, ( ...args: unknown[] ) => unknown >
+	)
+)( RadioCustom ) as ComponentType;
 
 /**
  * Convert rendered caption HTML (wrapped in <p>, possibly with a credit link) to plain placeholder text.
@@ -81,7 +120,9 @@ const ComposedRadio = compose( [
  * @param {string} html Rendered HTML.
  * @return {string} Plain text.
  */
-const htmlToText = html => new window.DOMParser().parseFromString( html, 'text/html' ).body.textContent.replace( /\s+/g, ' ' ).trim();
+const htmlToText = ( html: string ): string =>
+	// Non-null: a parsed document body always exposes textContent (empty string at least).
+	new window.DOMParser().parseFromString( html, 'text/html' ).body.textContent!.replace( /\s+/g, ' ' ).trim();
 
 /**
  * Placeholder for the caption field, previewing what renders when it's left blank.
@@ -89,30 +130,38 @@ const htmlToText = html => new window.DOMParser().parseFromString( html, 'text/h
  * @param {string|null} defaultCaption Plain-text default caption, or null if the attachment isn't loaded.
  * @return {string} Placeholder text.
  */
-const getPlaceholder = defaultCaption => {
+const getPlaceholder = ( defaultCaption: string | null ): string => {
 	if ( null === defaultCaption ) {
 		return __( "Leave blank to use the image's default caption.", 'newspack-theme' );
 	}
 	return defaultCaption || __( 'No default caption or credit set for this image.', 'newspack-theme' );
 };
 
-const CaptionControl = compose( [
+const CaptionControl = compose(
 	withSelect( _select => {
-		const { getCurrentPostAttribute, getEditedPostAttribute } = _select( 'core/editor' );
+		// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
+		const { getCurrentPostAttribute, getEditedPostAttribute } = _select( 'core/editor' ) as {
+			getCurrentPostAttribute: ( attribute: string ) => PostMeta | undefined;
+			getEditedPostAttribute: ( attribute: string ) => unknown;
+		};
 
 		// featured_media updates live when the user swaps the featured image.
-		const featuredMediaId = getEditedPostAttribute( 'featured_media' );
+		const featuredMediaId = getEditedPostAttribute( 'featured_media' ) as number | undefined;
 
 		// WP 6.9+: getMedia is deprecated; use the attachment entity instead.
 		// View context, not edit: edit requires edit_post on the attachment, so it 403s for an
 		// Author using someone else's upload. caption.rendered runs through get_the_excerpt, so it
 		// already includes the image credit, matching what the front end shows by default.
 		// The record resolves async and re-renders this component when the fetch lands.
-		const media = featuredMediaId ? _select( coreStore ).getEntityRecord( 'postType', 'attachment', featuredMediaId, { context: 'view' } ) : null;
+		const media = featuredMediaId
+			? ( _select( coreStore ).getEntityRecord( 'postType', 'attachment', featuredMediaId, { context: 'view' } ) as
+					| AttachmentRecord
+					| undefined )
+			: null;
 
 		const meta = {
 			...getCurrentPostAttribute( 'meta' ),
-			...getEditedPostAttribute( 'meta' ),
+			...( getEditedPostAttribute( 'meta' ) as PostMeta | undefined ),
 		};
 
 		// The caption's sanitize_callback (wp_kses_post) stores & and < as entities, so the saved
@@ -129,24 +178,27 @@ const CaptionControl = compose( [
 			defaultCaption: media ? htmlToText( media.caption?.rendered ?? '' ) : null,
 		};
 	} ),
-	withDispatch( dispatch => ( {
-		updateCaption( value, meta ) {
-			dispatch( 'core/editor' ).editPost( {
-				meta: { ...meta, newspack_post_featured_image_caption: value },
-			} );
-		},
-		updateCaptionEnabled( value, meta ) {
-			dispatch( 'core/editor' ).editPost( {
-				meta: { ...meta, newspack_post_featured_image_caption_enabled: value },
-			} );
-		},
-		updateIncludeCredit( value, meta ) {
-			dispatch( 'core/editor' ).editPost( {
-				meta: { ...meta, newspack_post_featured_image_caption_include_credit: value },
-			} );
-		},
-	} ) ),
-] )( ( { featuredMediaId, meta, caption, defaultCaption, updateCaption, updateCaptionEnabled, updateIncludeCredit } ) => {
+	withDispatch(
+		dispatch =>
+			( {
+				updateCaption( value: string, meta: PostMeta ) {
+					( dispatch( 'core/editor' ) as { editPost: ( edits: Record< string, unknown > ) => void } ).editPost( {
+						meta: { ...meta, newspack_post_featured_image_caption: value },
+					} );
+				},
+				updateCaptionEnabled( value: boolean, meta: PostMeta ) {
+					( dispatch( 'core/editor' ) as { editPost: ( edits: Record< string, unknown > ) => void } ).editPost( {
+						meta: { ...meta, newspack_post_featured_image_caption_enabled: value },
+					} );
+				},
+				updateIncludeCredit( value: boolean, meta: PostMeta ) {
+					( dispatch( 'core/editor' ) as { editPost: ( edits: Record< string, unknown > ) => void } ).editPost( {
+						meta: { ...meta, newspack_post_featured_image_caption_include_credit: value },
+					} );
+				},
+			} ) as Record< string, ( ...args: unknown[] ) => unknown >
+	)
+)( ( { featuredMediaId, meta, caption, defaultCaption, updateCaption, updateCaptionEnabled, updateIncludeCredit }: CaptionControlProps ) => {
 	// Only show these controls once a featured image has been selected.
 	if ( ! featuredMediaId ) {
 		return null;
@@ -197,14 +249,13 @@ const CaptionControl = compose( [
 			) }
 		</Fragment>
 	);
-} );
+} ) as ComponentType;
 
-const wrapPostFeaturedImage = OriginalComponent => {
+const wrapPostFeaturedImage = ( OriginalComponent: ComponentType ) => {
 	// eslint-disable-next-line react/display-name
-	return props => {
-		const post_type = select( 'core/editor' ).getCurrentPostType();
+	return ( props: Record< string, unknown > ) => {
+		const post_type = ( select( 'core/editor' ) as Record< string, ( ...args: unknown[] ) => unknown > ).getCurrentPostType() as string;
 
-		// eslint-disable-next-line no-undef
 		if ( ! newspack_theme_featured_image_post_types.includes( post_type ) ) {
 			return <OriginalComponent { ...props } />;
 		}
