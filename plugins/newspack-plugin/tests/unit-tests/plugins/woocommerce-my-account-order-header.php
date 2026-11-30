@@ -10,6 +10,7 @@ use Newspack\My_Account_UI_V1;
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
 
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
@@ -42,26 +43,6 @@ if ( ! function_exists( 'woocommerce_order_again_button' ) ) {
 	 * @param WC_Order $order Order.
 	 */
 	function woocommerce_order_again_button( $order ) {}
-}
-
-if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_menu_items(): the default account menu,
-	 * which a test can change through `newspack_test_wc_account_menu_items`.
-	 *
-	 * @return string[]
-	 */
-	function wc_get_account_menu_items() {
-		return apply_filters(
-			'newspack_test_wc_account_menu_items',
-			[
-				'dashboard'       => 'Dashboard',
-				'orders'          => 'Orders',
-				'edit-account'    => 'Account details',
-				'customer-logout' => 'Log out',
-			]
-		);
-	}
 }
 
 if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
