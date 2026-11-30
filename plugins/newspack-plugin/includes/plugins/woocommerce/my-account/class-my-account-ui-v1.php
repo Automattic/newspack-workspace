@@ -417,21 +417,22 @@ class My_Account_UI_V1 {
 			}
 		}
 
-		return self::add_donations_menu_item( $items );
+		return self::position_donations_menu_item( $items );
 	}
 
 	/**
-	 * Add "Donations" for a reader who has made a donation, after "Subscriptions" and the
-	 * group entry that belongs with it, or else after "Newsletters" or "Account settings".
+	 * Place "Donations" after "Subscriptions" and the group entry that belongs with it,
+	 * or else after "Newsletters" or "Account settings".
 	 *
 	 * @param array $items Menu items.
 	 * @return array Menu items.
 	 */
-	private static function add_donations_menu_item( array $items ): array {
-		if ( ! \has_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] ) || ! My_Account_Donations::user_has_donations( \get_current_user_id() ) ) {
+	private static function position_donations_menu_item( array $items ): array {
+		if ( ! isset( $items[ My_Account_Donations::ENDPOINT ] ) ) {
 			return $items;
 		}
-		$entry = [ My_Account_Donations::ENDPOINT => __( 'Donations', 'newspack-plugin' ) ];
+		$entry = [ My_Account_Donations::ENDPOINT => $items[ My_Account_Donations::ENDPOINT ] ];
+		unset( $items[ My_Account_Donations::ENDPOINT ] );
 		$keys  = array_keys( $items );
 		$after = null;
 		foreach ( [ 'group', 'subscriptions', 'newsletters', 'edit-account' ] as $candidate ) {

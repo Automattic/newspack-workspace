@@ -8,6 +8,8 @@
 
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
+use Newspack\Reader_Activation;
+use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
@@ -72,7 +74,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	private $next_subscription_id = 9500;
 
 	/**
-	 * Set up products and the Donations endpoint.
+	 * Set up products.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -90,7 +92,6 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		}
 		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
 		update_post_meta( self::DONATION_ONCE, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
-		add_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] );
 		My_Account_Donations::reset_cache();
 	}
 
@@ -101,7 +102,6 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		global $wc_memberships_active_memberships;
 		$wc_memberships_active_memberships = [];
 		delete_option( 'newspack_memberships_show_on_subscription_tab' );
-		remove_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] );
 		My_Account_Donations::stop_excluding_donation_subscriptions();
 		My_Account_Donations::reset_cache();
 		wp_set_current_user( 0 );
@@ -168,12 +168,38 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The menu a reader sees.
+	 * The menu a reader sees, from the Donations item and the v1 menu filter.
 	 *
 	 * @return string[] Menu item keys.
 	 */
 	private function menu_keys(): array {
-		return array_keys( My_Account_UI_V1::my_account_menu_items( self::MENU ) );
+		return array_keys( My_Account_UI_V1::my_account_menu_items( My_Account_Donations::add_menu_item( self::MENU ) ) );
+	}
+
+	/**
+	 * The menu from the real filter chain: the Donations item (999), the base menu
+	 * filter (1000) and the v1 menu filter (1001).
+	 *
+	 * @return string[] Menu item keys.
+	 */
+	private function filtered_menu_keys(): array {
+		$callbacks = [
+			999  => [ My_Account_Donations::class, 'add_menu_item' ],
+			1000 => [ WooCommerce_My_Account::class, 'my_account_menu_items' ],
+			1001 => [ My_Account_UI_V1::class, 'my_account_menu_items' ],
+		];
+		$added     = [];
+		foreach ( $callbacks as $priority => $callback ) {
+			if ( $priority !== has_filter( 'woocommerce_account_menu_items', $callback ) ) {
+				add_filter( 'woocommerce_account_menu_items', $callback, $priority );
+				$added[ $priority ] = $callback;
+			}
+		}
+		$items = apply_filters( 'woocommerce_account_menu_items', self::MENU );
+		foreach ( $added as $priority => $callback ) {
+			remove_filter( 'woocommerce_account_menu_items', $callback, $priority );
+		}
+		return array_keys( $items );
 	}
 
 	/**
@@ -348,14 +374,36 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without the Donations endpoint registered, the menu never links to it.
+	 * The v1 menu filter places Donations but never adds it on its own.
 	 */
-	public function test_no_donations_item_without_endpoint() {
-		remove_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] );
+	public function test_v1_menu_does_not_add_donations_item() {
 		$user_id = $this->sign_in_reader();
 		$this->make_order( $user_id, self::DONATION_ONCE );
 
-		$this->assertNotContains( 'donations', $this->menu_keys() );
+		$this->assertNotContains( 'donations', array_keys( My_Account_UI_V1::my_account_menu_items( self::MENU ) ) );
+	}
+
+	/**
+	 * Through the real filter chain, a verified donor sees Donations, while an
+	 * unverified reader and a site that disables the page do not.
+	 */
+	public function test_donations_item_follows_base_menu_gates() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->assertContains( 'donations', $this->filtered_menu_keys() );
+
+		$disable = function( $pages ) {
+			return array_merge( $pages, [ My_Account_Donations::ENDPOINT ] );
+		};
+		add_filter( 'newspack_my_account_disabled_pages', $disable );
+		$disabled_keys = $this->filtered_menu_keys();
+		remove_filter( 'newspack_my_account_disabled_pages', $disable );
+		$this->assertNotContains( 'donations', $disabled_keys );
+
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, false );
+		$this->assertFalse( WooCommerce_My_Account::is_user_verified() );
+		$this->assertSame( [ 'edit-account' ], $this->filtered_menu_keys() );
 	}
 
 	/**

@@ -63,6 +63,7 @@ class My_Account_Donations {
 			return;
 		}
 		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_var' ] );
+		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'add_menu_item' ], 999 );
 		\add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ], 20 );
 		\add_filter( 'woocommerce_endpoint_' . self::ENDPOINT . '_title', [ __CLASS__, 'endpoint_title' ] );
 		\add_action( 'woocommerce_account_' . self::ENDPOINT . '_endpoint', [ __CLASS__, 'render_endpoint' ] );
@@ -93,6 +94,21 @@ class My_Account_Donations {
 	public static function add_query_var( $query_vars ) {
 		$query_vars[ self::ENDPOINT ] = self::ENDPOINT;
 		return $query_vars;
+	}
+
+	/**
+	 * Add "Donations" for a reader who has made a donation. Runs before Newspack's base
+	 * menu filter, so the verification gate and `newspack_my_account_disabled_pages`
+	 * apply to it like any other item; the v1 menu filter then places it.
+	 *
+	 * @param array $items Menu items.
+	 * @return array
+	 */
+	public static function add_menu_item( $items ) {
+		if ( self::user_has_donations( \get_current_user_id() ) ) {
+			$items[ self::ENDPOINT ] = __( 'Donations', 'newspack-plugin' );
+		}
+		return $items;
 	}
 
 	/**
