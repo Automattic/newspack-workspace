@@ -567,7 +567,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 * The reader's orders come from one query that returns the orders themselves, so
 	 * WooCommerce primes their caches in a batch, and the split is kept for the request.
 	 */
-	public function test_orders_load_in_one_query() {
+	public function test_orders_query_returns_order_objects() {
 		global $wc_mocks_get_orders_calls, $wc_mocks_get_orders_last_args;
 		$user_id  = $this->sign_in_reader();
 		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
@@ -826,12 +826,21 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without an integration that hosts donations, nothing is added to another page.
+	 * Without an integration that hosts donations, no account page appends them.
 	 */
 	public function test_unhosted_donations_render_nowhere_else() {
+		global $wp_filter;
 		My_Account_Donations::register_host_endpoint_hooks();
 
-		$this->assertFalse( has_action( 'woocommerce_account_donations_endpoint', [ My_Account_Donations::class, 'render_host_endpoint' ] ) );
+		$hooks_with_host_render = array_filter(
+			array_keys( $wp_filter ),
+			function( $hook ) {
+				return 1 === preg_match( '/^woocommerce_account_.+_endpoint$/', $hook )
+					&& false !== has_action( $hook, [ My_Account_Donations::class, 'render_host_endpoint' ] );
+			}
+		);
+
+		$this->assertSame( [], array_values( $hooks_with_host_render ) );
 	}
 
 	/**
