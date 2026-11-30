@@ -59,6 +59,7 @@ class My_Account_UI_V1 {
 		\add_action( 'woocommerce_my_account_my_orders_column_order-status', [ __CLASS__, 'render_order_status_column' ] );
 		\add_action( 'woocommerce_my_account_my_orders_column_order-number', [ __CLASS__, 'render_order_number_column' ] );
 		\add_filter( 'woocommerce_account_orders_columns', [ __CLASS__, 'orders_columns' ] );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'cancel_order_modal' ], 20 );
 	}
 
 	/**
@@ -1373,7 +1374,7 @@ class My_Account_UI_V1 {
 			false,
 			[
 				'order'   => $order,
-				'actions' => array_diff_key( \wc_get_account_orders_actions( $order ), [ 'view' => true ] ),
+				'actions' => self::get_order_actions( $order ),
 			]
 		);
 		return true;
@@ -1627,6 +1628,53 @@ class My_Account_UI_V1 {
 			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 		</a>
 		<?php
+	}
+
+	/**
+	 * An order's actions for the order page header, as plugins have filtered them, without
+	 * View, which would link to the page itself. Cancel reads "Cancel order" and comes last.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Actions keyed by slug, each with a `url` and a `name`.
+	 */
+	public static function get_order_actions( $order ): array {
+		$actions = array_diff_key( \wc_get_account_orders_actions( $order ), [ 'view' => true ] );
+		if ( ! empty( $actions['cancel'] ) ) {
+			$cancel_action         = $actions['cancel'];
+			$cancel_action['name'] = __( 'Cancel order', 'newspack-plugin' );
+			unset( $actions['cancel'] );
+			$actions['cancel'] = $cancel_action;
+		}
+		return $actions;
+	}
+
+	/**
+	 * Render the modal that confirms cancelling an order on the order page. Its confirm
+	 * button gets the "Cancel order" link's URL from the my-account script.
+	 */
+	public static function cancel_order_modal(): void {
+		if ( ! \is_user_logged_in() || 'view-order' !== \WC()->query->get_current_endpoint() ) {
+			return;
+		}
+		Newspack_UI::generate_modal(
+			[
+				'id'      => 'confirm-order-cancellation',
+				'title'   => __( 'Cancel order', 'newspack-plugin' ),
+				'content' => '<p>' . \esc_html__( 'The order will be cancelled and can no longer be paid. This cannot be undone.', 'newspack-plugin' ) . '</p>',
+				'actions' => [
+					'confirm' => [
+						'label' => __( 'Cancel order', 'newspack-plugin' ),
+						'type'  => 'destructive',
+						'url'   => '#',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep order', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
 	}
 
 	/**
