@@ -486,6 +486,29 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The reader's orders come from one query that returns the orders themselves, so
+	 * WooCommerce primes their caches in a batch, and the split is kept for the request.
+	 */
+	public function test_orders_load_in_one_query() {
+		global $wc_mocks_get_orders_calls, $wc_mocks_get_orders_last_args;
+		$user_id  = $this->sign_in_reader();
+		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$one_off  = $this->make_order( $user_id, self::DONATION_ONCE );
+		$tote     = $this->make_order( $user_id, self::TOTE );
+
+		$calls_before = (int) $wc_mocks_get_orders_calls;
+		$orders       = My_Account_Donations::get_user_orders( $user_id );
+		My_Account_Donations::get_user_orders( $user_id );
+
+		$this->assertSame( 1, (int) $wc_mocks_get_orders_calls - $calls_before );
+		$this->assertSame( 'objects', $wc_mocks_get_orders_last_args['return'] ?? 'objects' );
+		$this->assertEqualsCanonicalizing( $donation->get_related_orders( 'ids', 'any' ), $wc_mocks_get_orders_last_args['exclude'] );
+		$this->assertNotContains( 'wc-checkout-draft', $wc_mocks_get_orders_last_args['status'] );
+		$this->assertSame( [ $one_off ], $orders['donations'] );
+		$this->assertSame( [ $tote ], $orders['orders'] );
+	}
+
+	/**
 	 * An order with a donation and another product stays on the Orders page.
 	 */
 	public function test_mixed_order_stays_on_orders() {

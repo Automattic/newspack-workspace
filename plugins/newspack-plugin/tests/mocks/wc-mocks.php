@@ -2521,8 +2521,9 @@ if ( ! function_exists( 'wc_get_order_statuses' ) ) {
 	}
 }
 function wc_get_orders( $args ) {
-	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page;
-	$wc_mocks_get_orders_calls = (int) $wc_mocks_get_orders_calls + 1;
+	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page, $wc_mocks_get_orders_last_args;
+	$wc_mocks_get_orders_calls     = (int) $wc_mocks_get_orders_calls + 1;
+	$wc_mocks_get_orders_last_args = $args;
 	$orders                    = $orders_database;
 	if ( isset( $args['type'] ) ) {
 		// Real WC defaults to every order type, refunds included; a caller has to ask

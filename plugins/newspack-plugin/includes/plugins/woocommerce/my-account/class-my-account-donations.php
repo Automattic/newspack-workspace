@@ -219,13 +219,11 @@ class My_Account_Donations {
 			'customer_id' => $user_id,
 			'status'      => array_values( array_diff( array_keys( \wc_get_order_statuses() ), [ 'wc-checkout-draft' ] ) ),
 			'limit'       => -1,
-			'return'      => 'ids',
 		];
 		if ( ! empty( $split['excluded_ids'] ) ) {
 			$query['exclude'] = $split['excluded_ids']; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Only the reader's own subscription orders, within a query already limited to that reader.
 		}
-		foreach ( \wc_get_orders( $query ) as $order_id ) {
-			$order = \wc_get_order( $order_id );
+		foreach ( \wc_get_orders( $query ) as $order ) {
 			if ( ! $order instanceof \WC_Order ) {
 				continue;
 			}
