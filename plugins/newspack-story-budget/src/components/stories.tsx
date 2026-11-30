@@ -25,11 +25,6 @@ import {
 import { update } from '@wordpress/icons';
 
 /**
- * External dependencies.
- */
-import type { ComponentProps } from 'react';
-
-/**
  * Internal dependencies.
  */
 import utils from '../utils';
@@ -135,17 +130,17 @@ export default () => {
 	}
 
 	if ( errors?.stories ) {
-		// `isOpen` isn't a real `Modal` prop (it shows by being mounted) and `onRequestClose` is
-		// omitted -- both pre-existing gaps, not introduced here; the props bag is cast as a whole.
-		const modalProps: Partial< ComponentProps< typeof Modal > > & Record< string, unknown > = {
-			isOpen: true,
-			isDismissible: false,
-			size: 'small',
-			title: __( 'Something went wrong', 'newspack-story-budget' ),
-			shouldCloseOnClickOutside: false,
-		};
+		// The only ways out are the buttons below, so Escape is off and the required close
+		// handler does nothing.
 		return (
-			<Modal { ...( modalProps as ComponentProps< typeof Modal > ) }>
+			<Modal
+				isDismissible={ false }
+				size="small"
+				title={ __( 'Something went wrong', 'newspack-story-budget' ) }
+				shouldCloseOnClickOutside={ false }
+				shouldCloseOnEsc={ false }
+				onRequestClose={ () => {} }
+			>
 				<VStack spacing={ 4 }>
 					<Notice className="newspack-story-budget__error" isDismissible={ false } status="error">
 						{ errors.stories }

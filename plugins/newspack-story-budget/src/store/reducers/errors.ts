@@ -14,7 +14,7 @@ export default ( state: ErrorsState = INITIAL_STATE.errors, action: StoreAction 
 				...state,
 				'save-stories': action.payload.message,
 			};
-		case 'CLEAR_SAVE_STORIES_ERROR':
+		case 'CLEAR_SAVE_STORIES_ERRORS':
 			return {
 				...state,
 				'save-stories': null,

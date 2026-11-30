@@ -66,7 +66,7 @@ The store lives in its own webpack entry (`src/store/index.js` → `story-budget
 
 - **New PHPUnit tests must go in `tests/unit-tests/`.** `phpunit.xml`'s only testsuite directory is that path, so `tests/class-test-search.php` is not collected by the suite and has rotted (it asserts a meta prefix the code stopped using). That is pre-existing, not your regression.
 - `tests/bootstrap.php` requires the plugin's own `vendor/`, so run `n composer install` from this directory on a fresh checkout.
-- **`n test-js` is a real Jest run, but its coverage is thin:** `src/utils/*`, `src/store/cache/*`, and the refresh-time handling in `src/store/actions.js` and `src/store/reducers/meta.js`. No component is exercised, so a green run says little about UI changes.
+- **`n test-js` is a real Jest run, but its coverage is thin:** `src/utils/*`, `src/store/cache/*`, the refresh-time handling in `src/store/actions.js` and `src/store/reducers/meta.js`, and a few component tests (`story.test.js`, plus render-crash cases in `story-field.test.js`, `story-field-panel-row.test.js` and `stories-edit.test.js`). Most of them stub `@wordpress/data` and the components they render, so a green run still says little about how the UI behaves.
 
 ## Linting quirks
 
