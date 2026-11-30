@@ -515,14 +515,16 @@ class My_Account_UI_V1 {
 	/**
 	 * Check if the current page is a subscription page.
 	 *
+	 * @deprecated Use My_Account_UI_V1::is_current_menu_item(), which also places donations and orders.
+	 *
 	 * @param string $endpoint The current My Account page endpoint.
 	 * @return bool Whether the current page is a subscription page.
 	 */
 	public static function is_subscription_page( $endpoint ) {
-		if ( 'subscriptions' !== $endpoint || ! function_exists( 'is_wc_endpoint_url' ) || ! is_wc_endpoint_url( 'view-subscription' ) ) {
+		if ( 'subscriptions' !== $endpoint ) {
 			return false;
 		}
-		return 'subscriptions' === My_Account_Donations::get_current_section();
+		return function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'view-subscription' );
 	}
 
 	/**
