@@ -762,7 +762,28 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertSame( '<p>Partner donations</p>', $without_donations );
 		$this->assertStringStartsWith( '<p>Partner donations</p>', $with_donations );
-		$this->assertStringContainsString( 'One-time donations', $with_donations );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">One-time donations</h3>', $with_donations );
+	}
+
+	/**
+	 * Section headings sit one level below the page title: h2 on the Donations page,
+	 * h3 on a host page, whose own title is an h2.
+	 */
+	public function test_section_heading_levels() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$own_page = ob_get_clean();
+		ob_start();
+		My_Account_Donations::render_host_endpoint( '' );
+		$host_page = ob_get_clean();
+
+		$this->assertStringContainsString( '<h2>One-time donations</h2>', $own_page );
+		$this->assertStringNotContainsString( '<h3', $own_page );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">One-time donations</h3>', $host_page );
+		$this->assertStringNotContainsString( '<h2', $host_page );
 	}
 
 	/**

@@ -6,6 +6,7 @@
  * @var \WC_Order[]        $one_off_donations   One-off donations on this page.
  * @var int                $current_page        Current page.
  * @var int                $max_num_pages       Number of pages of one-off donations.
+ * @var int                $heading_level       Level of the section headings: 2, or 3 under a host page's own title.
  *
  * @package Newspack
  */
@@ -13,10 +14,19 @@
 namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
+
+$heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 ?>
 <?php if ( ! empty( $recurring_donations ) ) : ?>
 <section class="newspack-my-account__donations newspack-my-account__donations--recurring">
-	<h2><?php esc_html_e( 'Recurring donations', 'newspack-plugin' ); ?></h2>
+	<?php
+	printf(
+		'<h%1$d%2$s>%3$s</h%1$d>',
+		(int) $heading_level,
+		3 === $heading_level ? ' class="newspack-ui__font--m"' : '',
+		esc_html__( 'Recurring donations', 'newspack-plugin' )
+	);
+	?>
 	<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--donations">
 		<thead>
 			<tr>
@@ -63,7 +73,14 @@ defined( 'ABSPATH' ) || exit;
 
 <?php if ( ! empty( $one_off_donations ) ) : ?>
 <section class="newspack-my-account__donations newspack-my-account__donations--one-off">
-	<h2><?php esc_html_e( 'One-time donations', 'newspack-plugin' ); ?></h2>
+	<?php
+	printf(
+		'<h%1$d%2$s>%3$s</h%1$d>',
+		(int) $heading_level,
+		3 === $heading_level ? ' class="newspack-ui__font--m"' : '',
+		esc_html__( 'One-time donations', 'newspack-plugin' )
+	);
+	?>
 	<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--donations">
 		<thead>
 			<tr>

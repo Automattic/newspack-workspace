@@ -531,6 +531,16 @@ class My_Account_Donations {
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
+		self::render_donations( $current_page, 2 );
+	}
+
+	/**
+	 * Render a page of the reader's donations.
+	 *
+	 * @param int|string $current_page  Page number, from the endpoint's value.
+	 * @param int        $heading_level Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 */
+	private static function render_donations( $current_page, int $heading_level ) {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
@@ -546,6 +556,7 @@ class My_Account_Donations {
 				'one_off_donations'   => $one_off_orders,
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
+				'heading_level'       => $heading_level,
 			]
 		);
 	}
@@ -558,7 +569,7 @@ class My_Account_Donations {
 	 */
 	public static function render_host_endpoint( $current_page = 1 ) {
 		if ( self::user_has_donations( \get_current_user_id() ) ) {
-			self::render_endpoint( $current_page );
+			self::render_donations( $current_page, 3 );
 		}
 	}
 
