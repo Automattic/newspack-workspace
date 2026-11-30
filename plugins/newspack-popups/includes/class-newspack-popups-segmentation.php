@@ -599,7 +599,7 @@ final class Newspack_Popups_Segmentation {
 	 * Whether a query-param value is still raw ESP merge-tag syntax — i.e. the
 	 * sending service never replaced it with the recipient's value.
 	 *
-	 * Mirrors isUnsubstitutedMergeTag() in src/criteria/default/donation.js —
+	 * Mirrors isUnsubstitutedMergeTag() in src/criteria/default/donation.ts —
 	 * keep the two in sync. The JS side uses this to ignore the value for
 	 * segmentation; this side uses it to decide the param is safe to drop.
 	 *

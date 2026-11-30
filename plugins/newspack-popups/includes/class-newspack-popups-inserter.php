@@ -1091,7 +1091,7 @@ final class Newspack_Popups_Inserter {
 	 * and customizer previews, which pass their state differently.
 	 *
 	 * The JS half of this contract has its own guard: propagation only runs inside
-	 * the preview frame. See src/view/preview-links.js.
+	 * the preview frame. See src/view/preview-links.ts.
 	 *
 	 * @return array Param names, empty when this is not a prompt preview.
 	 */
