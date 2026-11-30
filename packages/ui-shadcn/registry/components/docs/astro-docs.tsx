@@ -4,12 +4,13 @@ import type { AstroProviderProps } from 'fumadocs-core/framework/astro';
 import type { DocsPageProps } from 'fumadocs-ui/layouts/notebook/page';
 import { RootProvider } from 'fumadocs-ui/provider/astro';
 import type { ThemeToggleHandler } from '@/components/site/theme-toggle';
+import { SEARCH } from '@/lib/site';
 import { DocsSiteHeader } from './docs-header';
 import { DocsShell } from './docs-shell';
 import SearchDialog from './search-dialog';
 
 const THEME = { enabled: false } as const;
-const SEARCH = { SearchDialog } as const;
+const SEARCH_OPTIONS = SEARCH ? { SearchDialog } : { enabled: false };
 const NO_PARAMS: NonNullable< AstroProviderProps[ 'params' ] > = {};
 
 type Navigate = NonNullable< AstroProviderProps[ 'navigate' ] >;
@@ -60,7 +61,7 @@ export function AstroDocs( {
 	children: ReactNode;
 } ) {
 	return (
-		<RootProvider pathname={ pathname } params={ params } navigate={ navigate } theme={ THEME } search={ SEARCH }>
+		<RootProvider pathname={ pathname } params={ params } navigate={ navigate } theme={ THEME } search={ SEARCH_OPTIONS }>
 			<DocsShell tree={ tree } pathname={ pathname } page={ page } wordmark={ wordmark } wordmarkLink={ wordmarkLink } onThemeToggle={ onThemeToggle }>
 				{ children }
 			</DocsShell>
@@ -91,7 +92,7 @@ export function AstroDocsSiteHeader( {
 	skipTo?: string | false;
 } ) {
 	return (
-		<RootProvider pathname={ pathname } params={ params } navigate={ navigate } theme={ THEME } search={ SEARCH }>
+		<RootProvider pathname={ pathname } params={ params } navigate={ navigate } theme={ THEME } search={ SEARCH_OPTIONS }>
 			<DocsSiteHeader pathname={ pathname } wordmark={ wordmark } wordmarkLink={ wordmarkLink } onThemeToggle={ onThemeToggle } skipTo={ skipTo } />
 		</RootProvider>
 	);
