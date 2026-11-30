@@ -381,7 +381,7 @@ class My_Account_UI_V1 {
 		}
 
 		if ( isset( $items['subscriptions'] ) ) {
-			if ( ! My_Account_Donations::user_has_subscriptions( \get_current_user_id() ) ) {
+			if ( ! My_Account_Donations::current_user_has_subscriptions_page() ) {
 				unset( $items['subscriptions'] );
 			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
 				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );

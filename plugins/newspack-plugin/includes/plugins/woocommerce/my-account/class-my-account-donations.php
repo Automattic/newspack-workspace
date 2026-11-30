@@ -222,6 +222,20 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * Whether the Subscriptions page has anything for the current reader: a subscription
+	 * other than a recurring donation, or a membership that no subscription granted, which
+	 * the page lists when the site shows those memberships there.
+	 *
+	 * @return bool
+	 */
+	public static function current_user_has_subscriptions_page(): bool {
+		if ( self::user_has_subscriptions( \get_current_user_id() ) ) {
+			return true;
+		}
+		return Memberships::get_show_on_subscription_tab_setting() && ! empty( WooCommerce_My_Account::get_memberships_without_subs() );
+	}
+
+	/**
 	 * Whether the reader has made a donation, recurring or one-off.
 	 *
 	 * @param int $user_id User ID.
@@ -434,7 +448,7 @@ class My_Account_Donations {
 	/**
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page when
 	 * they have made no donation, and the Subscriptions page to Donations when their only
-	 * subscriptions are recurring donations.
+	 * subscriptions are recurring donations and it lists no memberships.
 	 */
 	public static function redirect_hidden_endpoints() {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -450,7 +464,7 @@ class My_Account_Donations {
 		if (
 			isset( $wp->query_vars['subscriptions'] )
 			&& '' === (string) $wp->query_vars['subscriptions']
-			&& ! self::user_has_subscriptions( $user_id )
+			&& ! self::current_user_has_subscriptions_page()
 			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::ENDPOINT ) );

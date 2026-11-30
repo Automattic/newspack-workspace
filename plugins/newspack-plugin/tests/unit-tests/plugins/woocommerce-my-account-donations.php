@@ -10,7 +10,21 @@ use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
 use Newspack\WooCommerce_Products;
 
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
+
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
 
 /**
  * Test the Donations tab and the lists on the Subscriptions, Donations and Orders tabs.
@@ -84,6 +98,9 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down() {
+		global $wc_memberships_active_memberships;
+		$wc_memberships_active_memberships = [];
+		delete_option( 'newspack_memberships_show_on_subscription_tab' );
 		remove_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] );
 		My_Account_Donations::stop_excluding_donation_subscriptions();
 		My_Account_Donations::reset_cache();
@@ -160,6 +177,65 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Where redirect_hidden_endpoints() sends the reader from a My Account page.
+	 *
+	 * @param string $request    Request path.
+	 * @param array  $query_vars Query vars.
+	 * @return string|null Redirect target, or null when there is no redirect.
+	 * @throws Exception When the redirect check fails for another reason.
+	 */
+	private function redirect_target( string $request, array $query_vars = [] ): ?string {
+		global $wp;
+		$donations_url = wc_get_account_endpoint_url( My_Account_Donations::ENDPOINT );
+		$home_url      = function( $url, $path ) use ( $donations_url ) {
+			return 'my-account/donations' === $path ? $donations_url : $url;
+		};
+		$allow_hosts   = function( $hosts ) {
+			return array_merge( $hosts, [ 'example.com', 'example.test' ] );
+		};
+		$target        = null;
+		$capture       = function( $location ) use ( &$target ) {
+			$target = $location;
+			throw new Exception( 'redirect_intercepted' );
+		};
+		$saved_request    = $wp->request;
+		$saved_query_vars = $wp->query_vars;
+		$wp->request      = $request;
+		$wp->query_vars   = $query_vars;
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		add_filter( 'home_url', $home_url, 10, 2 );
+		add_filter( 'allowed_redirect_hosts', $allow_hosts );
+		add_filter( 'wp_redirect', $capture, 1 );
+		try {
+			My_Account_Donations::redirect_hidden_endpoints();
+		} catch ( Exception $e ) {
+			if ( 'redirect_intercepted' !== $e->getMessage() ) {
+				throw $e;
+			}
+		} finally {
+			remove_filter( 'wp_redirect', $capture, 1 );
+			remove_filter( 'allowed_redirect_hosts', $allow_hosts );
+			remove_filter( 'home_url', $home_url, 10 );
+			unset( $GLOBALS['newspack_test_is_account_page'] );
+			$wp->request    = $saved_request;
+			$wp->query_vars = $saved_query_vars;
+		}
+		return $target;
+	}
+
+	/**
+	 * Give the reader a membership that no subscription granted, and show those
+	 * memberships on the Subscriptions page.
+	 *
+	 * @param int $user_id Reader.
+	 */
+	private function show_membership_without_subscription( int $user_id ) {
+		global $wc_memberships_active_memberships;
+		$wc_memberships_active_memberships[ $user_id ] = [ 77 ];
+		update_option( 'newspack_memberships_show_on_subscription_tab', true );
+	}
+
+	/**
 	 * A reader whose only purchase is a recurring donation sees Donations, not
 	 * Subscriptions or Orders.
 	 */
@@ -205,6 +281,60 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->make_order( $user_id, self::TOTE );
 
 		$this->assertSame( [ 'edit-account', 'subscriptions', 'donations', 'orders', 'payment-methods' ], $this->menu_keys() );
+	}
+
+	/**
+	 * A recurring donor keeps Subscriptions while it lists a membership that no
+	 * subscription granted.
+	 *
+	 * Runs in a separate process because the memberships mocks make WooCommerce
+	 * Memberships look active to every later test.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_recurring_donor_with_membership_keeps_subscriptions() {
+		require_once __DIR__ . '/../../mocks/wc-memberships-mocks.php';
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->show_membership_without_subscription( $user_id );
+
+		$this->assertSame( [ 'edit-account', 'subscriptions', 'donations', 'payment-methods' ], $this->menu_keys() );
+		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+
+		delete_option( 'newspack_memberships_show_on_subscription_tab' );
+		$this->assertNotContains( 'subscriptions', $this->menu_keys() );
+	}
+
+	/**
+	 * The Subscriptions page sends a reader whose only subscriptions are recurring
+	 * donations to Donations, and keeps everyone else.
+	 */
+	public function test_subscriptions_page_redirects_recurring_donor_to_donations() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+
+		$this->assertSame( wc_get_account_endpoint_url( My_Account_Donations::ENDPOINT ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '2' ] ) );
+
+		My_Account_Donations::reset_cache();
+		$this->make_subscription( $user_id, self::DIGITAL );
+		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+	}
+
+	/**
+	 * The Donations page sends a reader who has made no donation to My Account, and
+	 * keeps a donor.
+	 */
+	public function test_donations_page_redirects_reader_without_donations() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::TOTE );
+
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/donations' ) );
+
+		My_Account_Donations::reset_cache();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->assertNull( $this->redirect_target( 'my-account/donations' ) );
 	}
 
 	/**
