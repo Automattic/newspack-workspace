@@ -467,6 +467,31 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An order with a donation and another product stays on the Orders page.
+	 */
+	public function test_mixed_order_stays_on_orders() {
+		$user_id = $this->sign_in_reader();
+		$mixed   = new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'completed',
+				'total'       => 30,
+				'items'       => [
+					new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ),
+					new WC_Order_Item_Product( [ 'product_id' => self::TOTE ] ),
+				],
+			]
+		);
+
+		$orders = My_Account_Donations::get_user_orders( $user_id );
+		$this->assertSame( [], $orders['donations'] );
+		$this->assertSame( [ $mixed->get_id() ], array_map( fn( $order ) => $order->get_id(), $orders['orders'] ) );
+		$this->assertNotContains( $mixed->get_id(), $orders['excluded_ids'] );
+		$this->assertSame( 'orders', My_Account_Donations::get_section( $mixed ) );
+		$this->assertNotContains( 'donations', $this->menu_keys() );
+	}
+
+	/**
 	 * A checkout draft is neither a donation nor an order to list.
 	 */
 	public function test_checkout_drafts_are_left_out() {

@@ -221,7 +221,7 @@ class My_Account_Donations {
 			$order_id = (int) $order->get_id();
 			if ( function_exists( 'wcs_order_contains_renewal' ) && \wcs_order_contains_renewal( $order ) ) {
 				$split['excluded_ids'][] = $order_id;
-			} elseif ( Donations::is_donation_order( $order ) ) {
+			} elseif ( self::is_donation_only_order( $order ) ) {
 				$split['donations'][]    = $order;
 				$split['excluded_ids'][] = $order_id;
 			} else {
@@ -389,7 +389,27 @@ class My_Account_Donations {
 			}
 			return self::ENDPOINT;
 		}
-		return Donations::is_donation_order( $order ) ? self::ENDPOINT : 'orders';
+		return self::is_donation_only_order( $order ) ? self::ENDPOINT : 'orders';
+	}
+
+	/**
+	 * Whether every line item in an order is a donation. An order that also buys
+	 * something else stays on the Orders page, since its total is not all a donation.
+	 *
+	 * @param \WC_Order $order Order.
+	 * @return bool
+	 */
+	private static function is_donation_only_order( $order ): bool {
+		$items = $order->get_items();
+		if ( empty( $items ) ) {
+			return false;
+		}
+		foreach ( $items as $item ) {
+			if ( ! Donations::is_donation_product( $item->get_product_id() ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
