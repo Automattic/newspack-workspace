@@ -73,7 +73,7 @@ This package includes 42 custom icons:
 - `liveStreaming` - Live streaming icon
 - `logout` - Logout icon
 - `mergeTags` - Merge tags icon
-- `moon` - Moon (dark mode) icon, the counterpart to `shadow` from `@wordpress/icons`
+- `moon` - Moon (dark mode) icon, pairs with `shadow` (the sun) from `@wordpress/icons`
 - `newspack` - Newspack logo icon
 - `newspaper` - Newspaper icon
 - `overlayBottom` - Overlay bottom icon
