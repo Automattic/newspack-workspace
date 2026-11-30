@@ -6,6 +6,7 @@
  */
 
 use Newspack\Access_Rules;
+use Newspack\Content_Restriction_Control;
 use Newspack\My_Account_Donations;
 use Newspack\User_Gate_Access;
 use PHPUnit\Runner\BeforeTestHook;
@@ -40,6 +41,19 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 	];
 
 	/**
+	 * Content_Restriction_Control's per-post memos. Post IDs repeat within a run:
+	 * a test in a separate process reinstalls WordPress, which restarts the
+	 * auto-increment, so a later post can take the ID of one memoized earlier.
+	 *
+	 * @var string[]
+	 */
+	const CONTENT_RESTRICTION_MEMOS = [
+		'post_gate_id_map',
+		'post_gate_layout_id_map',
+		'post_gates_map',
+	];
+
+	/**
 	 * Flush every request-scoped memo and mock store before each test.
 	 *
 	 * Runs after a class's set_up_before_class() and before its set_up(), so a class
@@ -54,6 +68,10 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 		Access_Rules::flush_one_time_purchase_memo();
 		User_Gate_Access::reset_memo();
 		My_Account_Donations::reset_cache();
+		foreach ( self::CONTENT_RESTRICTION_MEMOS as $memo ) {
+			( new ReflectionProperty( Content_Restriction_Control::class, $memo ) )->setValue( null, [] );
+		}
+		Content_Restriction_Control::flush_term_descendants_memo();
 
 		// Every full or filtered run has these stores. A run scoped to files that don't
 		// create them at file scope may lack them; leave them absent there rather than
