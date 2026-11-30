@@ -207,6 +207,13 @@ final class Newspack_Popups_Model {
 			return new \WP_Error( $placement_error->get_error_code(), esc_html( $placement_error->get_error_message() ), $placement_error->get_error_data() );
 		}
 		foreach ( $options as $key => $value ) {
+			// A test's setup is set and locked through the A/B routes and the
+			// editor's REST save. The default branch below writes any unknown key,
+			// so without this the wizard could change a running test's goal or
+			// split, or move a prompt into or out of a test.
+			if ( in_array( $key, Newspack_Popups_AB_Tests::META_KEYS, true ) || Newspack_Popups_AB_Tests::META_REVISION === $key ) {
+				continue;
+			}
 			switch ( $key ) {
 				case 'frequency':
 					if ( ! in_array( $value, [ 'once', 'weekly', 'daily', 'always', 'custom' ] ) ) {
