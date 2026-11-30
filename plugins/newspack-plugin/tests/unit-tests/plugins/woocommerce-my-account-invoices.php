@@ -1,0 +1,443 @@
+<?php
+/**
+ * Tests for printable invoices and billing history statements in My Account.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\My_Account_Invoices;
+use Newspack\WooCommerce_Products;
+
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
+
+require_once __DIR__ . '/../../mocks/wc-mocks.php';
+
+if ( ! function_exists( 'wc_date_format' ) ) {
+	/**
+	 * Stub for WooCommerce wc_date_format().
+	 *
+	 * @return string
+	 */
+	function wc_date_format() {
+		return 'F j, Y';
+	}
+}
+
+if ( ! function_exists( 'wc_format_datetime' ) ) {
+	/**
+	 * Stub for WooCommerce wc_format_datetime().
+	 *
+	 * @param WC_DateTime $date Date.
+	 * @return string
+	 */
+	function wc_format_datetime( $date ) {
+		return $date->date( 'F j, Y' );
+	}
+}
+
+/**
+ * Invoices and statements: who may see an invoice, what a statement counts, and
+ * the publisher's footer and logo.
+ *
+ * Runs in separate processes so the WooCommerce stubs stay out of other suites.
+ *
+ * @group My_Account_Invoices
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
+	/**
+	 * Reader whose orders are under test.
+	 *
+	 * @var int
+	 */
+	private $reader_id;
+
+	/**
+	 * Another reader.
+	 *
+	 * @var int
+	 */
+	private $other_reader_id;
+
+	/**
+	 * One-time donation product.
+	 *
+	 * @var int
+	 */
+	private $once_product_id;
+
+	/**
+	 * Monthly donation product.
+	 *
+	 * @var int
+	 */
+	private $monthly_product_id;
+
+	/**
+	 * Product that isn't a donation.
+	 *
+	 * @var int
+	 */
+	private $other_product_id;
+
+	/**
+	 * Set up readers and products, and grant view_order to an order's owner as WooCommerce does.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $orders_database, $subscriptions_database, $products_database;
+		$orders_database        = [];
+		$subscriptions_database = [];
+		$products_database      = [];
+
+		$this->reader_id       = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$this->other_reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+
+		$this->once_product_id    = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$this->monthly_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$this->other_product_id   = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $this->once_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		update_post_meta( $this->monthly_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+
+		add_filter(
+			'map_meta_cap',
+			function( $caps, $cap, $user_id, $args ) {
+				if ( 'view_order' !== $cap ) {
+					return $caps;
+				}
+				$order = wc_get_order( (int) ( $args[0] ?? 0 ) );
+				return $order && method_exists( $order, 'get_customer_id' ) && (int) $order->get_customer_id() === (int) $user_id ? [ 'read' ] : [ 'manage_woocommerce' ];
+			},
+			10,
+			4
+		);
+	}
+
+	/**
+	 * Create an order.
+	 *
+	 * @param array $data Order data: customer, product, total, status, date and more.
+	 * @return WC_Order
+	 */
+	private function create_order( array $data ): WC_Order {
+		$data = array_merge(
+			[
+				'customer_id' => $this->reader_id,
+				'product_id'  => $this->once_product_id,
+				'total'       => 10,
+				'status'      => 'completed',
+				'date'        => '2025-06-01 12:00:00',
+				'currency'    => 'USD',
+			],
+			$data
+		);
+		return new WC_Order(
+			[
+				'customer_id'    => $data['customer_id'],
+				'status'         => $data['status'],
+				'total'          => $data['total'],
+				'currency'       => $data['currency'],
+				'date_paid'      => $data['date'],
+				'date_created'   => $data['date'],
+				'total_refunded' => $data['total_refunded'] ?? 0,
+				'meta'           => $data['meta'] ?? [],
+				'items'          => [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
+			]
+		);
+	}
+
+	/**
+	 * The IDs of orders.
+	 *
+	 * @param WC_Order[] $orders Orders.
+	 * @return int[]
+	 */
+	private static function ids( array $orders ): array {
+		return array_map(
+			function( $order ) {
+				return $order->get_id();
+			},
+			$orders
+		);
+	}
+
+	/**
+	 * A reader can see an invoice for their own order.
+	 */
+	public function test_owner_can_view_invoice() {
+		$order = $this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertSame( $order, My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+	}
+
+	/**
+	 * Another reader's order is refused.
+	 */
+	public function test_other_readers_order_is_refused() {
+		$order = $this->create_order( [] );
+		wp_set_current_user( $this->other_reader_id );
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+	}
+
+	/**
+	 * Holding view_order for someone else's order, as group members and shop managers can, isn't enough.
+	 */
+	public function test_view_order_capability_alone_is_refused() {
+		$order = $this->create_order( [] );
+		$manager = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_userdata( $manager )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $manager );
+		$this->assertTrue( current_user_can( 'view_order', $order->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+	}
+
+	/**
+	 * Signed-out visitors, missing orders and subscriptions are refused.
+	 */
+	public function test_signed_out_missing_and_subscription_are_refused() {
+		$order = $this->create_order( [] );
+		wp_set_current_user( 0 );
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+
+		wp_set_current_user( $this->reader_id );
+		$this->assertNull( My_Account_Invoices::get_viewable_order( 999999 ) );
+
+		$subscription = wcs_create_subscription(
+			[
+				'id'          => 5000,
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+			]
+		);
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $subscription->get_id() ) );
+	}
+
+	/**
+	 * A statement lists paid donations only, after partial refunds, newest first.
+	 */
+	public function test_statement_counts_paid_donations_only() {
+		$one_off  = $this->create_order(
+			[
+				'total' => 25,
+				'date'  => '2025-03-01 12:00:00',
+			]
+		);
+		$parent   = $this->create_order(
+			[
+				'product_id' => $this->monthly_product_id,
+				'date'       => '2025-04-01 12:00:00',
+			]
+		);
+		$renewal  = $this->create_order(
+			[
+				'product_id' => $this->monthly_product_id,
+				'status'     => 'processing',
+				'date'       => '2025-05-01 12:00:00',
+			]
+		);
+		$partial  = $this->create_order(
+			[
+				'total'          => 40,
+				'total_refunded' => 15,
+				'date'           => '2025-06-01 12:00:00',
+			]
+		);
+		$refunded = $this->create_order(
+			[
+				'total'          => 30,
+				'total_refunded' => 30,
+				'status'         => 'refunded',
+				'date'           => '2025-07-01 12:00:00',
+			]
+		);
+		$failed   = $this->create_order(
+			[
+				'product_id' => $this->monthly_product_id,
+				'status'     => 'failed',
+				'date'       => '2025-08-01 12:00:00',
+			]
+		);
+		$pending  = $this->create_order(
+			[
+				'status' => 'pending',
+				'date'   => '2025-09-01 12:00:00',
+			]
+		);
+		$cancel   = $this->create_order(
+			[
+				'status' => 'cancelled',
+				'date'   => '2025-09-02 12:00:00',
+			]
+		);
+		$product  = $this->create_order(
+			[
+				'product_id' => $this->other_product_id,
+				'total'      => 8,
+				'date'       => '2025-10-01 12:00:00',
+			]
+		);
+		$others   = $this->create_order(
+			[
+				'customer_id' => $this->other_reader_id,
+				'total'       => 100,
+				'date'        => '2025-11-01 12:00:00',
+			]
+		);
+
+		$orders = My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' );
+		$this->assertSame( [ $partial->get_id(), $renewal->get_id(), $parent->get_id(), $one_off->get_id() ], self::ids( $orders ) );
+		$this->assertSame( [ 'USD' => 70.0 ], My_Account_Invoices::get_totals( $orders ) );
+
+		foreach ( [ $refunded, $failed, $pending, $cancel, $product, $others ] as $excluded ) {
+			$this->assertNotContains( $excluded->get_id(), self::ids( $orders ) );
+		}
+	}
+
+	/**
+	 * Payments fall in the year they were made, either side of midnight on New Year's Eve.
+	 */
+	public function test_statement_year_boundary() {
+		$last_of_2025  = $this->create_order(
+			[
+				'total' => 10,
+				'date'  => '2025-12-31 23:59:59',
+			]
+		);
+		$first_of_2026 = $this->create_order(
+			[
+				'total' => 20,
+				'date'  => '2026-01-01 00:00:00',
+			]
+		);
+
+		$this->assertSame( [ $last_of_2025->get_id() ], self::ids( My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' ) ) );
+		$this->assertSame( [ $first_of_2026->get_id() ], self::ids( My_Account_Invoices::get_statement_orders( $this->reader_id, 2026 ) ) );
+		$this->assertSame(
+			[
+				'all'   => [ 'USD' => 30.0 ],
+				'years' => [
+					2026 => [ 'USD' => 20.0 ],
+					2025 => [ 'USD' => 10.0 ],
+				],
+			],
+			My_Account_Invoices::get_statement_periods( $this->reader_id )
+		);
+	}
+
+	/**
+	 * Amounts in different currencies are totalled apart, the store's currency first.
+	 */
+	public function test_statement_totals_by_currency() {
+		$this->create_order(
+			[
+				'total'    => 20,
+				'currency' => 'EUR',
+				'date'     => '2026-02-01 12:00:00',
+			]
+		);
+		$this->create_order(
+			[
+				'total' => 10,
+				'date'  => '2026-01-01 12:00:00',
+			]
+		);
+		$this->create_order(
+			[
+				'product_id' => $this->monthly_product_id,
+				'total'      => 5.5,
+				'date'       => '2026-03-01 12:00:00',
+			]
+		);
+
+		$this->assertSame(
+			[
+				'USD' => 15.5,
+				'EUR' => 20.0,
+			],
+			My_Account_Invoices::get_totals( My_Account_Invoices::get_statement_orders( $this->reader_id ) )
+		);
+	}
+
+	/**
+	 * A reader with no donations gets no periods, so no Billing history button.
+	 */
+	public function test_no_periods_without_donations() {
+		$this->create_order( [ 'product_id' => $this->other_product_id ] );
+		$this->assertSame( [], My_Account_Invoices::get_statement_periods( $this->reader_id ) );
+	}
+
+	/**
+	 * Only "all" and four-digit years are statement periods.
+	 */
+	public function test_sanitize_period() {
+		$this->assertSame( 'all', My_Account_Invoices::sanitize_period( 'all' ) );
+		$this->assertSame( '2025', My_Account_Invoices::sanitize_period( '2025' ) );
+		$this->assertNull( My_Account_Invoices::sanitize_period( '25' ) );
+		$this->assertNull( My_Account_Invoices::sanitize_period( '2025<script>' ) );
+		$this->assertNull( My_Account_Invoices::sanitize_period( [ '2025' ] ) );
+	}
+
+	/**
+	 * The footer is saved sanitized, and printed safely at the bottom of the page.
+	 */
+	public function test_footer_saved_and_output_safely() {
+		$this->assertSame( '', My_Account_Invoices::get_settings()['footer'] );
+
+		My_Account_Invoices::update_settings( [ 'footer' => '<strong>Tax ID 12-3456789</strong><script>alert(1)</script><a href="#" onclick="alert(2)">Terms</a>' ] );
+		$stored = get_option( My_Account_Invoices::FOOTER_OPTION );
+		$this->assertStringContainsString( '<strong>Tax ID 12-3456789</strong>', $stored );
+		$this->assertStringNotContainsString( '<script', $stored );
+		$this->assertStringNotContainsString( 'onclick', $stored );
+
+		update_option( My_Account_Invoices::FOOTER_OPTION, '<p>No goods or services were provided.</p><script>alert(3)</script>' );
+		$this->assertStringNotContainsString( '<script', get_option( My_Account_Invoices::FOOTER_OPTION ) );
+
+		wp_set_current_user( $this->reader_id );
+		$html = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertStringContainsString( 'newspack-billing-document__footer', $html );
+		$this->assertStringContainsString( 'No goods or services were provided.', $html );
+		$this->assertStringNotContainsString( '<script>alert(3)', $html );
+	}
+
+	/**
+	 * Without a footer, the page has no footer.
+	 */
+	public function test_no_footer_by_default() {
+		wp_set_current_user( $this->reader_id );
+		$this->assertStringNotContainsString( 'newspack-billing-document__footer', My_Account_Invoices::render_statement( $this->reader_id, 'all' ) );
+	}
+
+	/**
+	 * No logo renders by default, nor for an attachment that isn't an image; an image logo
+	 * renders with the site name as its alt text.
+	 */
+	public function test_logo() {
+		wp_set_current_user( $this->reader_id );
+		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
+		$this->assertSame( '', My_Account_Invoices::get_logo_html() );
+		$this->assertStringNotContainsString( 'newspack-billing-document__logo', My_Account_Invoices::render_statement( $this->reader_id, 'all' ) );
+
+		$document = self::factory()->attachment->create(
+			[
+				'file'           => 'terms.pdf',
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+		My_Account_Invoices::update_settings( [ 'logo' => $document ] );
+		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
+
+		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		update_option( 'blogname', 'The "Daily" Gazette' );
+		My_Account_Invoices::update_settings( [ 'logo' => [ 'id' => $image ] ] );
+		$this->assertSame( $image, My_Account_Invoices::get_logo_id() );
+		$this->assertSame( $image, My_Account_Invoices::get_settings()['logo']['id'] );
+
+		$html = My_Account_Invoices::render_statement( $this->reader_id, 'all' );
+		$this->assertStringContainsString( 'class="newspack-billing-document__logo"', $html );
+		$this->assertStringContainsString( 'alt="The &quot;Daily&quot; Gazette"', $html );
+
+		My_Account_Invoices::update_settings( [ 'logo' => null ] );
+		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
+	}
+}
