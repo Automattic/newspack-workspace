@@ -34,6 +34,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
+		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
@@ -288,6 +289,8 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/form-edit-address.php';
 			case 'myaccount/my-subscriptions.php':
 				return __DIR__ . '/templates/v1/my-subscriptions.php';
+			case 'myaccount/my-donations.php':
+				return __DIR__ . '/templates/v1/my-donations.php';
 			case 'myaccount/view-order.php':
 				return __DIR__ . '/templates/v1/view-order.php';
 			case 'myaccount/view-subscription.php':
@@ -370,10 +373,19 @@ class My_Account_UI_V1 {
 		// Remove "Addresses" (replaced by custom "Payment information" page).
 		unset( $items['edit-address'] );
 
-		// Hide "Orders" for anyone with no orders — even admins/non-readers shouldn't see a tab
-		// that only renders the "No order has been made yet" empty state.
-		if ( isset( $items['orders'] ) && ! self::current_user_has_orders() ) {
+		// Hide "Orders" when it would list nothing — even admins/non-readers shouldn't see a tab
+		// that only renders the "No order has been made yet" empty state. Donations and
+		// subscription payments are listed on their own pages, not here.
+		if ( isset( $items['orders'] ) && ! self::current_user_has_listed_orders() ) {
 			unset( $items['orders'] );
+		}
+
+		if ( isset( $items['subscriptions'] ) ) {
+			if ( ! My_Account_Donations::user_has_subscriptions( \get_current_user_id() ) ) {
+				unset( $items['subscriptions'] );
+			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );
+			}
 		}
 
 		// Hide "Payment information" for group members who have no orders of their own —
@@ -405,7 +417,98 @@ class My_Account_UI_V1 {
 			}
 		}
 
-		return $items;
+		return self::add_donations_menu_item( $items );
+	}
+
+	/**
+	 * Add "Donations" for a reader who has made a donation, after "Subscriptions" and the
+	 * group entry that belongs with it, or else after "Newsletters" or "Account settings".
+	 *
+	 * @param array $items Menu items.
+	 * @return array Menu items.
+	 */
+	private static function add_donations_menu_item( array $items ): array {
+		if ( ! \has_filter( 'woocommerce_get_query_vars', [ My_Account_Donations::class, 'add_query_var' ] ) || ! My_Account_Donations::user_has_donations( \get_current_user_id() ) ) {
+			return $items;
+		}
+		$entry = [ My_Account_Donations::ENDPOINT => __( 'Donations', 'newspack-plugin' ) ];
+		$keys  = array_keys( $items );
+		$after = null;
+		foreach ( [ 'group', 'subscriptions', 'newsletters', 'edit-account' ] as $candidate ) {
+			if ( 'group' === $candidate && ( ! isset( $items['subscriptions'] ) || ! isset( $items['group'] ) ) ) {
+				continue;
+			}
+			if ( isset( $items[ $candidate ] ) ) {
+				$after = $candidate;
+				break;
+			}
+		}
+		if ( null === $after ) {
+			return $entry + $items;
+		}
+		$position = array_search( $after, $keys, true );
+		return array_merge(
+			array_slice( $items, 0, $position + 1, true ),
+			$entry,
+			array_slice( $items, $position + 1, null, true )
+		);
+	}
+
+	/**
+	 * Whether a menu item is the current page. A single subscription or order highlights
+	 * the section that lists it: Donations, Subscriptions or Orders.
+	 *
+	 * @param string $endpoint Menu item endpoint.
+	 * @return bool
+	 */
+	public static function is_current_menu_item( $endpoint ): bool {
+		$section = My_Account_Donations::get_current_section();
+		if ( null !== $section ) {
+			return $section === $endpoint;
+		}
+		return function_exists( 'wc_is_current_account_menu_item' ) && \wc_is_current_account_menu_item( $endpoint );
+	}
+
+	/**
+	 * Mark the section of a single subscription or order page as the active menu item.
+	 *
+	 * @param string[] $classes  Menu item classes.
+	 * @param string   $endpoint Menu item endpoint.
+	 * @return string[]
+	 */
+	public static function menu_item_classes( $classes, $endpoint ) {
+		$section = My_Account_Donations::get_current_section();
+		if ( null === $section ) {
+			return $classes;
+		}
+		$classes = array_values( array_diff( (array) $classes, [ 'is-active' ] ) );
+		if ( $section === $endpoint ) {
+			$classes[] = 'is-active';
+		}
+		return $classes;
+	}
+
+	/**
+	 * Where a single subscription or order page's back link goes: the section that lists it,
+	 * when that section is in the menu.
+	 *
+	 * @param \WC_Order|\WC_Subscription $order Order or subscription.
+	 * @return array{url: string, label: string}|null
+	 */
+	public static function get_back_link( $order ): ?array {
+		$section = My_Account_Donations::get_section( $order );
+		if ( ! isset( \wc_get_account_menu_items()[ $section ] ) ) {
+			return null;
+		}
+		$labels = [
+			My_Account_Donations::ENDPOINT => __( 'Back to donations', 'newspack-plugin' ),
+			'subscriptions'                => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
+			'orders'                       => __( 'Back to orders', 'newspack-plugin' ),
+		];
+		return [
+			'url'   => \wc_get_account_endpoint_url( $section ),
+			'label' => $labels[ $section ],
+		];
 	}
 
 	/**
@@ -415,10 +518,10 @@ class My_Account_UI_V1 {
 	 * @return bool Whether the current page is a subscription page.
 	 */
 	public static function is_subscription_page( $endpoint ) {
-		if ( 'subscriptions' !== $endpoint ) {
+		if ( 'subscriptions' !== $endpoint || ! function_exists( 'is_wc_endpoint_url' ) || ! is_wc_endpoint_url( 'view-subscription' ) ) {
 			return false;
 		}
-		return function_exists( 'is_wc_endpoint_url' ) && is_wc_endpoint_url( 'view-subscription' );
+		return 'subscriptions' === My_Account_Donations::get_current_section();
 	}
 
 	/**
@@ -768,7 +871,7 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Redirect the Orders endpoint to the My Account dashboard for any user with no orders.
+	 * Redirect the Orders endpoint to the My Account dashboard for any user with no orders to list there.
 	 * Pairs with hiding the menu item in `my_account_menu_items()` so bookmarks / typed URLs
 	 * don't dead-end on the empty state.
 	 */
@@ -786,7 +889,7 @@ class My_Account_UI_V1 {
 	/**
 	 * Shared redirect helper: bounce a dead-end My Account endpoint to the dashboard so a
 	 * bookmark / typed URL matches the hidden nav item. The condition mirrors the per-endpoint
-	 * nav-hiding in `my_account_menu_items()`: Orders is hidden for any user with no orders,
+	 * nav-hiding in `my_account_menu_items()`: Orders is hidden for any user with no orders to list,
 	 * Payment Information for a group member without orders or saved billing data.
 	 *
 	 * @param string $endpoint WooCommerce account endpoint slug.
@@ -801,7 +904,7 @@ class My_Account_UI_V1 {
 			return;
 		}
 		$should_redirect = 'orders' === $endpoint
-			? ! self::current_user_has_orders()
+			? ! self::current_user_has_listed_orders()
 			: self::should_suppress_payment_information();
 		if ( ! $should_redirect ) {
 			return;
@@ -860,6 +963,16 @@ class My_Account_UI_V1 {
 		}
 		$cache[ $user_id ] = false;
 		return $cache[ $user_id ];
+	}
+
+	/**
+	 * Whether the Orders page has anything to list for the current user: an order that is
+	 * neither a donation nor a payment for a subscription.
+	 *
+	 * @return bool
+	 */
+	private static function current_user_has_listed_orders() {
+		return My_Account_Donations::user_has_listed_orders( \get_current_user_id() );
 	}
 
 	/**

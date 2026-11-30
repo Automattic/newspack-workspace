@@ -1,0 +1,461 @@
+<?php
+/**
+ * My Account: the Donations page, and keeping donations out of the Subscriptions and Orders pages.
+ *
+ * @package Newspack
+ */
+
+namespace Newspack;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Splits a reader's donations from their subscriptions and orders in My Account.
+ */
+class My_Account_Donations {
+	/**
+	 * Donations endpoint slug.
+	 */
+	const ENDPOINT = 'donations';
+
+	/**
+	 * Option recording that the rewrite rules include the Donations endpoint.
+	 */
+	const REWRITE_RULES_OPTION = 'newspack_my_account_donations_rewrite_rules_v1';
+
+	/**
+	 * Per-request memo of each reader's subscriptions, split by type.
+	 *
+	 * @var array<int, array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}>
+	 */
+	private static $subscriptions_cache = [];
+
+	/**
+	 * Per-request memo of each reader's orders, split by where My Account lists them.
+	 *
+	 * @var array<int, array{donations: \WC_Order[], orders: \WC_Order[], excluded_ids: int[]}>
+	 */
+	private static $orders_cache = [];
+
+	/**
+	 * Per-request memo of the section each single subscription or order page belongs to.
+	 *
+	 * @var array<string, string|null>
+	 */
+	private static $section_cache = [];
+
+	/**
+	 * Initialize hooks.
+	 */
+	public static function init() {
+		if ( ! Reader_Activation::is_enabled() ) {
+			return;
+		}
+		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
+	}
+
+	/**
+	 * Register hooks once plugins have had the chance to choose the My Account version.
+	 * Runs before WooCommerce registers its endpoints, so the Donations endpoint is among them.
+	 */
+	public static function register_hooks() {
+		if ( ! function_exists( 'wc_get_orders' ) || version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '<' ) ) {
+			return;
+		}
+		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_var' ] );
+		\add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ], 20 );
+		\add_filter( 'woocommerce_endpoint_' . self::ENDPOINT . '_title', [ __CLASS__, 'endpoint_title' ] );
+		\add_action( 'woocommerce_account_' . self::ENDPOINT . '_endpoint', [ __CLASS__, 'render_endpoint' ] );
+		\add_action( 'woocommerce_account_subscriptions_endpoint', [ __CLASS__, 'start_excluding_donation_subscriptions' ], 1 );
+		\add_action( 'woocommerce_account_subscriptions_endpoint', [ __CLASS__, 'stop_excluding_donation_subscriptions' ], PHP_INT_MAX );
+		\add_filter( 'woocommerce_my_account_my_orders_query', [ __CLASS__, 'filter_orders_query' ] );
+		\add_filter( 'wcs_my_account_redirect_to_single_subscription', [ __CLASS__, 'redirect_to_single_subscription' ], PHP_INT_MAX );
+		\add_filter( 'woocommerce_get_endpoint_url', [ __CLASS__, 'subscriptions_endpoint_url' ], 11, 2 );
+		\add_action( 'template_redirect', [ __CLASS__, 'redirect_hidden_endpoints' ] );
+	}
+
+	/**
+	 * Flush the rewrite rules once, so the Donations endpoint resolves.
+	 */
+	public static function flush_rewrite_rules() {
+		if ( false === \get_option( self::REWRITE_RULES_OPTION ) ) {
+			\flush_rewrite_rules(); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
+			\update_option( self::REWRITE_RULES_OPTION, true );
+		}
+	}
+
+	/**
+	 * Add the Donations endpoint to WooCommerce's account query vars.
+	 *
+	 * @param array $query_vars Query vars.
+	 * @return array
+	 */
+	public static function add_query_var( $query_vars ) {
+		$query_vars[ self::ENDPOINT ] = self::ENDPOINT;
+		return $query_vars;
+	}
+
+	/**
+	 * Title of the Donations page.
+	 *
+	 * @return string
+	 */
+	public static function endpoint_title() {
+		return __( 'Donations', 'newspack-plugin' );
+	}
+
+	/**
+	 * Clear the per-request memos.
+	 */
+	public static function reset_cache() {
+		self::$subscriptions_cache = [];
+		self::$orders_cache        = [];
+		self::$section_cache       = [];
+	}
+
+	/**
+	 * Whether a subscription is a recurring donation.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_donation_subscription( $subscription ): bool {
+		return WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
+	}
+
+	/**
+	 * A reader's subscriptions, recurring donations apart from the rest.
+	 *
+	 * Includes what WooCommerce Subscriptions lists for the reader, such as a group
+	 * subscription they belong to.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}
+	 */
+	public static function get_user_subscriptions( int $user_id ): array {
+		if ( isset( self::$subscriptions_cache[ $user_id ] ) ) {
+			return self::$subscriptions_cache[ $user_id ];
+		}
+		$split = [
+			'donations'     => [],
+			'subscriptions' => [],
+		];
+		if ( $user_id && function_exists( 'wcs_get_users_subscriptions' ) ) {
+			$scoped_priority = \has_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ] );
+			if ( false !== $scoped_priority ) {
+				\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
+			}
+			$subscriptions = \wcs_get_users_subscriptions( $user_id );
+			if ( false !== $scoped_priority ) {
+				\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
+			}
+			foreach ( (array) $subscriptions as $subscription_id => $subscription ) {
+				$split[ self::is_donation_subscription( $subscription ) ? 'donations' : 'subscriptions' ][ $subscription_id ] = $subscription;
+			}
+		}
+		self::$subscriptions_cache[ $user_id ] = $split;
+		return $split;
+	}
+
+	/**
+	 * A reader's orders: one-off donations, the orders the Orders page lists, and the
+	 * IDs it leaves out. It leaves out donations and every payment for a subscription,
+	 * which the subscription's own page lists in its billing history.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{donations: \WC_Order[], orders: \WC_Order[], excluded_ids: int[]}
+	 */
+	public static function get_user_orders( int $user_id ): array {
+		if ( isset( self::$orders_cache[ $user_id ] ) ) {
+			return self::$orders_cache[ $user_id ];
+		}
+		$split = [
+			'donations'    => [],
+			'orders'       => [],
+			'excluded_ids' => [],
+		];
+		if ( ! $user_id || ! function_exists( 'wc_get_orders' ) ) {
+			self::$orders_cache[ $user_id ] = $split;
+			return $split;
+		}
+
+		$subscription_order_ids = [];
+		$user_subscriptions     = self::get_user_subscriptions( $user_id );
+		foreach ( array_merge( $user_subscriptions['donations'], $user_subscriptions['subscriptions'] ) as $subscription ) {
+			foreach ( $subscription->get_related_orders( 'ids', 'any' ) as $order_id ) {
+				$subscription_order_ids[ (int) $order_id ] = true;
+			}
+		}
+
+		$orders = \wc_get_orders(
+			[
+				'customer_id' => $user_id,
+				'limit'       => -1,
+			]
+		);
+		foreach ( $orders as $order ) {
+			if ( ! $order instanceof \WC_Order ) {
+				continue;
+			}
+			$order_id = (int) $order->get_id();
+			if ( isset( $subscription_order_ids[ $order_id ] ) || ( function_exists( 'wcs_order_contains_renewal' ) && \wcs_order_contains_renewal( $order ) ) ) {
+				$split['excluded_ids'][] = $order_id;
+			} elseif ( Donations::is_donation_order( $order ) ) {
+				$split['donations'][]    = $order;
+				$split['excluded_ids'][] = $order_id;
+			} else {
+				$split['orders'][] = $order;
+			}
+		}
+		self::$orders_cache[ $user_id ] = $split;
+		return $split;
+	}
+
+	/**
+	 * Whether the reader has subscriptions other than recurring donations.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function user_has_subscriptions( int $user_id ): bool {
+		return ! empty( self::get_user_subscriptions( $user_id )['subscriptions'] );
+	}
+
+	/**
+	 * Whether the reader has made a donation, recurring or one-off.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function user_has_donations( int $user_id ): bool {
+		return ! empty( self::get_user_subscriptions( $user_id )['donations'] ) || ! empty( self::get_user_orders( $user_id )['donations'] );
+	}
+
+	/**
+	 * Whether the Orders page has anything to list for the reader.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	public static function user_has_listed_orders( int $user_id ): bool {
+		return ! empty( self::get_user_orders( $user_id )['orders'] );
+	}
+
+	/**
+	 * The subscription the Subscriptions page sends the reader to, when they have exactly
+	 * one subscription other than recurring donations.
+	 *
+	 * @param int $user_id User ID.
+	 * @return \WC_Subscription|null
+	 */
+	public static function get_single_subscription( int $user_id ) {
+		$subscriptions = self::get_user_subscriptions( $user_id )['subscriptions'];
+		if ( 1 !== count( $subscriptions ) || ! \apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) ) {
+			return null;
+		}
+		return reset( $subscriptions );
+	}
+
+	/**
+	 * Remove recurring donations from a list of subscriptions.
+	 *
+	 * @param \WC_Subscription[] $subscriptions Subscriptions.
+	 * @return \WC_Subscription[]
+	 */
+	public static function exclude_donation_subscriptions( $subscriptions ) {
+		return array_filter(
+			(array) $subscriptions,
+			function( $subscription ) {
+				return ! self::is_donation_subscription( $subscription );
+			}
+		);
+	}
+
+	/**
+	 * Leave recurring donations out of the Subscriptions page's list, and its pagination.
+	 * Scoped to the page, since the same function feeds emails and access checks.
+	 */
+	public static function start_excluding_donation_subscriptions() {
+		\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], 100 );
+	}
+
+	/**
+	 * Stop leaving recurring donations out once the Subscriptions page has rendered.
+	 */
+	public static function stop_excluding_donation_subscriptions() {
+		\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], 100 );
+	}
+
+	/**
+	 * Leave donations and subscription payments out of the Orders page's query.
+	 *
+	 * @param array $args Query args for wc_get_orders().
+	 * @return array
+	 */
+	public static function filter_orders_query( $args ) {
+		$user_id = isset( $args['customer'] ) && is_numeric( $args['customer'] ) ? (int) $args['customer'] : \get_current_user_id();
+		$exclude = self::get_user_orders( $user_id )['excluded_ids'];
+		if ( ! empty( $exclude ) ) {
+			$args['exclude'] = array_values( array_unique( array_merge( array_map( 'intval', (array) ( $args['exclude'] ?? [] ) ), $exclude ) ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Only the reader's own orders, within a query already limited to that reader.
+		}
+		return $args;
+	}
+
+	/**
+	 * Count only subscriptions other than recurring donations when WooCommerce Subscriptions
+	 * decides whether to send the reader straight to their only subscription.
+	 *
+	 * WooCommerce Subscriptions asks only when the reader has exactly one subscription, so
+	 * this declines when that one is a donation; `subscriptions_endpoint_url()` covers a
+	 * single subscription alongside donations.
+	 *
+	 * @param bool $redirect Whether to redirect.
+	 * @return bool
+	 */
+	public static function redirect_to_single_subscription( $redirect ) {
+		if ( ! $redirect ) {
+			return false;
+		}
+		return 1 === count( self::get_user_subscriptions( \get_current_user_id() )['subscriptions'] );
+	}
+
+	/**
+	 * Point the Subscriptions page at the reader's only subscription other than donations.
+	 *
+	 * @param string $url      Endpoint URL.
+	 * @param string $endpoint Endpoint.
+	 * @return string
+	 */
+	public static function subscriptions_endpoint_url( $url, $endpoint ) {
+		if ( 'subscriptions' !== $endpoint || ! function_exists( 'is_account_page' ) || ! ( \is_account_page() || ( function_exists( 'is_order_received_page' ) && \is_order_received_page() ) ) ) {
+			return $url;
+		}
+		$subscription = self::get_single_subscription( \get_current_user_id() );
+		return $subscription ? $subscription->get_view_order_url() : $url;
+	}
+
+	/**
+	 * The section of My Account a subscription or order belongs to: `donations`,
+	 * `subscriptions` or `orders`.
+	 *
+	 * @param \WC_Order|\WC_Subscription $order Order or subscription.
+	 * @return string
+	 */
+	public static function get_section( $order ): string {
+		if ( function_exists( 'wcs_is_subscription' ) && \wcs_is_subscription( $order ) ) {
+			return self::is_donation_subscription( $order ) ? self::ENDPOINT : 'subscriptions';
+		}
+		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
+		if ( ! empty( $subscriptions ) ) {
+			foreach ( $subscriptions as $subscription ) {
+				if ( ! self::is_donation_subscription( $subscription ) ) {
+					return 'subscriptions';
+				}
+			}
+			return self::ENDPOINT;
+		}
+		return Donations::is_donation_order( $order ) ? self::ENDPOINT : 'orders';
+	}
+
+	/**
+	 * The section the current single subscription or order page belongs to.
+	 *
+	 * @return string|null The section, or null when the page is not a single subscription or order.
+	 */
+	public static function get_current_section(): ?string {
+		if ( ! function_exists( 'WC' ) || ! isset( \WC()->query ) ) {
+			return null;
+		}
+		$endpoint = \WC()->query->get_current_endpoint();
+		if ( ! in_array( $endpoint, [ 'view-subscription', 'view-order' ], true ) ) {
+			return null;
+		}
+		$id        = \absint( \get_query_var( $endpoint ) );
+		$cache_key = $endpoint . ':' . $id;
+		if ( array_key_exists( $cache_key, self::$section_cache ) ) {
+			return self::$section_cache[ $cache_key ];
+		}
+		if ( 'view-subscription' === $endpoint ) {
+			$object = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $id ) : null;
+		} else {
+			$object = \wc_get_order( $id );
+		}
+		self::$section_cache[ $cache_key ] = $object ? self::get_section( $object ) : null;
+		return self::$section_cache[ $cache_key ];
+	}
+
+	/**
+	 * How the Donations page names a recurring donation: by how often it renews.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string
+	 */
+	public static function get_frequency_label( $subscription ): string {
+		$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+		switch ( $period ) {
+			case 'day':
+				return __( 'Daily donation', 'newspack-plugin' );
+			case 'week':
+				return __( 'Weekly donation', 'newspack-plugin' );
+			case 'month':
+				return __( 'Monthly donation', 'newspack-plugin' );
+			case 'year':
+				return __( 'Annual donation', 'newspack-plugin' );
+			default:
+				return __( 'Recurring donation', 'newspack-plugin' );
+		}
+	}
+
+	/**
+	 * Render the Donations page: recurring donations, then one-off donations, paginated.
+	 *
+	 * @param int|string $current_page Page number, from the endpoint's value.
+	 */
+	public static function render_endpoint( $current_page = 1 ) {
+		$user_id        = \get_current_user_id();
+		$current_page   = empty( $current_page ) ? 1 : \absint( $current_page );
+		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
+		$one_off        = self::get_user_orders( $user_id )['donations'];
+		$max_num_pages  = (int) max( 1, ceil( count( $one_off ) / $per_page ) );
+		$recurring      = 1 === $current_page ? array_values( self::get_user_subscriptions( $user_id )['donations'] ) : [];
+		$one_off_orders = array_slice( $one_off, ( $current_page - 1 ) * $per_page, $per_page );
+
+		\wc_get_template(
+			'myaccount/my-donations.php',
+			[
+				'recurring_donations' => $recurring,
+				'one_off_donations'   => $one_off_orders,
+				'current_page'        => $current_page,
+				'max_num_pages'       => $max_num_pages,
+			]
+		);
+	}
+
+	/**
+	 * Send readers away from My Account pages whose tab is hidden: the Donations page when
+	 * they have made no donation, and the Subscriptions page to Donations when their only
+	 * subscriptions are recurring donations.
+	 */
+	public static function redirect_hidden_endpoints() {
+		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		global $wp;
+		$current_url = \trailingslashit( \home_url( $wp->request ) );
+		$user_id     = \get_current_user_id();
+		if ( \trailingslashit( \wc_get_account_endpoint_url( self::ENDPOINT ) ) === $current_url && ! self::user_has_donations( $user_id ) ) {
+			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
+			exit;
+		}
+		if (
+			isset( $wp->query_vars['subscriptions'] )
+			&& '' === (string) $wp->query_vars['subscriptions']
+			&& ! self::user_has_subscriptions( $user_id )
+			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
+		) {
+			\wp_safe_redirect( \wc_get_account_endpoint_url( self::ENDPOINT ) );
+			exit;
+		}
+	}
+}
+My_Account_Donations::init();

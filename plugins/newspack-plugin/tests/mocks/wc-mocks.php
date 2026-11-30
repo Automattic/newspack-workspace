@@ -2560,6 +2560,16 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	if ( ! empty( $args['exclude'] ) ) {
+		// Both order stores leave out the given order IDs.
+		$excluded = array_map( 'intval', (array) $args['exclude'] );
+		$orders   = array_filter(
+			$orders,
+			function( $order ) use ( $excluded ) {
+				return ! in_array( (int) $order->get_id(), $excluded, true );
+			}
+		);
+	}
 	if ( isset( $args['status'] ) ) {
 		// Filter by status. Real wc_get_orders accepts statuses with or without
 		// the 'wc-' prefix; normalize both sides so either form matches.

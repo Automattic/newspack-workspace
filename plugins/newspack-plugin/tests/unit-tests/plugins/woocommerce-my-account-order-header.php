@@ -331,6 +331,6 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://example.test/listing/renew/">Renew listing</a>', $header );
 		$this->assertStringNotContainsString( '>View</a>', $html );
 		$this->assertStringContainsString( 'Renewal for <a class="newspack-ui__link"', $header );
-		$this->assertStringContainsString( 'aria-label="Back to orders"', $header );
+		$this->assertStringNotContainsString( 'aria-label="Back to orders"', $header, 'A renewal is listed in its subscription\'s billing history, not on the Orders page.' );
 	}
 }
