@@ -609,7 +609,18 @@ class My_Account_UI_V1 {
 		</p>
 		<?php
 		$alternative_rows = [];
-		if ( $pays_for_subscription || $active_donations ) {
+		$donations_only = ( $pays_for_subscription || $active_donations )
+			&& ! My_Account_Donations::user_has_subscriptions( $user->ID )
+			&& function_exists( 'wc_get_account_menu_items' )
+			&& isset( \wc_get_account_menu_items()[ My_Account_Donations::ENDPOINT ] );
+		if ( $donations_only ) {
+			$alternative_rows[] = [
+				'title'       => __( 'Donations', 'newspack-plugin' ),
+				'description' => __( 'Review and cancel recurring donations.', 'newspack-plugin' ),
+				'button'      => __( 'Manage donations', 'newspack-plugin' ),
+				'href'        => My_Account::get_endpoint_url( My_Account_Donations::ENDPOINT ),
+			];
+		} elseif ( $pays_for_subscription || $active_donations ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Subscriptions', 'newspack-plugin' ),
 				'description' => __( 'Review and cancel active subscriptions.', 'newspack-plugin' ),

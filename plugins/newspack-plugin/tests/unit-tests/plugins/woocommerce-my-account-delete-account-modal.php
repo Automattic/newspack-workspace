@@ -8,9 +8,11 @@
 use Newspack\Active_Subscriptions_Reader_Data;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
+use Newspack\WooCommerce_Products;
 
 /**
  * Test what the delete-account modal tells a reader about their donations and
@@ -238,6 +240,38 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
+	}
+
+	/**
+	 * A reader whose only subscriptions are recurring donations is pointed at the
+	 * Donations page, and one who also has another subscription at Subscriptions.
+	 */
+	public function test_recurring_donor_is_pointed_at_donations() {
+		wc_create_mock_product( [ 'id' => 9201 ] );
+		update_post_meta( 9201, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		\wcs_create_subscription(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+				'items'       => [ new \WC_Order_Item_Product( [ 'product_id' => 9201 ] ) ],
+			]
+		);
+		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
+		$with_donations = function ( $items ) {
+			return $items + [ My_Account_Donations::ENDPOINT => 'Donations' ];
+		};
+		add_filter( 'newspack_test_wc_account_menu_items', $with_donations );
+
+		$donor_modal = $this->render_delete_account_modal();
+		My_Account_Donations::reset_cache();
+		$this->create_subscription( $this->reader_id );
+		$subscriber_modal = $this->render_delete_account_modal();
+		remove_filter( 'newspack_test_wc_account_menu_items', $with_donations );
+
+		$this->assertStringContainsString( 'Manage donations', $donor_modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $donor_modal );
+		$this->assertStringContainsString( 'Manage subscriptions', $subscriber_modal );
+		$this->assertStringNotContainsString( 'Manage donations', $subscriber_modal );
 	}
 
 	/**

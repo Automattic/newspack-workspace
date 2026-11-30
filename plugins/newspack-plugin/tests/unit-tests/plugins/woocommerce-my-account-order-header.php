@@ -46,17 +46,21 @@ if ( ! function_exists( 'woocommerce_order_again_button' ) ) {
 
 if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
 	/**
-	 * Stub for WooCommerce wc_get_account_menu_items(): the default account menu.
+	 * Stub for WooCommerce wc_get_account_menu_items(): the default account menu,
+	 * which a test can change through `newspack_test_wc_account_menu_items`.
 	 *
 	 * @return string[]
 	 */
 	function wc_get_account_menu_items() {
-		return [
-			'dashboard'       => 'Dashboard',
-			'orders'          => 'Orders',
-			'edit-account'    => 'Account details',
-			'customer-logout' => 'Log out',
-		];
+		return apply_filters(
+			'newspack_test_wc_account_menu_items',
+			[
+				'dashboard'       => 'Dashboard',
+				'orders'          => 'Orders',
+				'edit-account'    => 'Account details',
+				'customer-logout' => 'Log out',
+			]
+		);
 	}
 }
 
