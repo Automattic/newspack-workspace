@@ -3154,7 +3154,7 @@ function wc_get_webhook( $id ) {
 }
 
 /**
- * Mirror of the mock subscriptions into WooCommerce's HPOS order tables.
+ * Mirror of the mock subscriptions and orders into WooCommerce's HPOS order tables.
  *
  * Code that answers subscription questions in SQL (Subscribers_Index)
  * cannot see the in-memory $subscriptions_database. While $wcs_mock_hpos_enabled
@@ -3168,7 +3168,9 @@ function wc_mocks_create_order_tables() {
 	global $wpdb;
 	$charset = $wpdb->get_charset_collate();
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}wc_orders ( id bigint(20) unsigned NOT NULL, type varchar(20), status varchar(20), customer_id bigint(20) unsigned, date_created_gmt datetime, PRIMARY KEY (id) ) {$charset}" );
+	// A test database may hold the table from before a column was added.
+	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}wc_orders" );
+	$wpdb->query( "CREATE TABLE {$wpdb->prefix}wc_orders ( id bigint(20) unsigned NOT NULL, type varchar(20), status varchar(20), customer_id bigint(20) unsigned, parent_order_id bigint(20) unsigned, date_created_gmt datetime, date_updated_gmt datetime, PRIMARY KEY (id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}wc_orders_meta ( id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_id bigint(20) unsigned, meta_key varchar(255), meta_value longtext, PRIMARY KEY (id), KEY order_id (order_id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}woocommerce_order_items ( order_item_id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_item_name text, order_item_type varchar(200), order_id bigint(20) unsigned, PRIMARY KEY (order_item_id), KEY order_id (order_id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}woocommerce_order_itemmeta ( meta_id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_item_id bigint(20) unsigned, meta_key varchar(255), meta_value longtext, PRIMARY KEY (meta_id), KEY order_item_id (order_item_id) ) {$charset}" );
@@ -3176,17 +3178,23 @@ function wc_mocks_create_order_tables() {
 }
 
 /**
- * Rewrite the mirrored order tables from $subscriptions_database.
+ * Rewrite the mirrored order tables from $subscriptions_database and $orders_database.
  */
 function wc_mocks_sync_order_tables() {
-	global $wpdb, $subscriptions_database;
+	global $wpdb, $subscriptions_database, $orders_database;
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	// DELETE, not TRUNCATE: TRUNCATE commits the test's open transaction.
 	foreach ( [ 'wc_orders', 'wc_orders_meta', 'woocommerce_order_items', 'woocommerce_order_itemmeta' ] as $table ) {
 		$wpdb->query( "DELETE FROM {$wpdb->prefix}{$table}" );
 	}
-	foreach ( (array) $subscriptions_database as $id => $subscription ) {
-		if ( ! $subscription instanceof WC_Subscription ) {
+	// The mocks number orders and subscriptions apart; a subscription keeps a shared ID.
+	$orders = (array) $subscriptions_database;
+	foreach ( (array) $orders_database as $order ) {
+		$orders += [ $order->get_id() => $order ];
+	}
+	foreach ( $orders as $id => $subscription ) {
+		$is_order = $subscription instanceof WC_Order;
+		if ( ! $is_order && ! $subscription instanceof WC_Subscription ) {
 			continue;
 		}
 		$created = $subscription->get_date_created();
@@ -3194,14 +3202,19 @@ function wc_mocks_sync_order_tables() {
 			$wpdb->prefix . 'wc_orders',
 			[
 				'id'               => (int) $id,
-				'type'             => 'shop_subscription',
+				'type'             => $is_order ? 'shop_order' : 'shop_subscription',
 				// Post statuses WooCommerce does not prefix, such as trash, keep their own name.
 				'status'           => in_array( $subscription->get_status(), [ 'trash', 'draft', 'auto-draft' ], true ) ? $subscription->get_status() : 'wc-' . $subscription->get_status(),
 				'customer_id'      => (int) $subscription->get_customer_id(),
+				'parent_order_id'  => $is_order ? 0 : (int) $subscription->get_parent_id(),
 				'date_created_gmt' => gmdate( 'Y-m-d H:i:s', $created ? $created->getTimestamp() : time() ),
+				'date_updated_gmt' => $subscription->data['date_modified'] ?? gmdate( 'Y-m-d H:i:s', $created ? $created->getTimestamp() : time() ),
 			]
 		);
 		$meta = $subscription->meta;
+		foreach ( $subscription->data['dates'] ?? [] as $type => $date ) {
+			$meta[ '_schedule_' . $type ] = $date;
+		}
 		// The gifting stub keeps recipients in a static map; real WCS stores them as this meta.
 		if ( class_exists( 'WCS_Gifting' ) && isset( WCS_Gifting::$recipients[ $id ] ) ) {
 			$meta['_recipient_user'] = WCS_Gifting::$recipients[ $id ];
@@ -3217,7 +3230,7 @@ function wc_mocks_sync_order_tables() {
 			);
 		}
 		foreach ( $subscription->get_items() as $item ) {
-			if ( ! method_exists( $item, 'get_product_id' ) ) {
+			if ( ! is_object( $item ) || ! method_exists( $item, 'get_product_id' ) ) {
 				continue;
 			}
 			$wpdb->insert(
