@@ -3187,7 +3187,8 @@ function wc_mocks_sync_order_tables() {
 	foreach ( [ 'wc_orders', 'wc_orders_meta', 'woocommerce_order_items', 'woocommerce_order_itemmeta' ] as $table ) {
 		$wpdb->query( "DELETE FROM {$wpdb->prefix}{$table}" );
 	}
-	// The mocks number orders and subscriptions apart; a subscription keeps a shared ID.
+	// The mocks number orders and subscriptions apart. An order whose ID matches a subscription's is
+	// dropped, so fixtures needing both give the subscription its own ID.
 	$orders = (array) $subscriptions_database;
 	foreach ( (array) $orders_database as $order ) {
 		$orders += [ $order->get_id() => $order ];

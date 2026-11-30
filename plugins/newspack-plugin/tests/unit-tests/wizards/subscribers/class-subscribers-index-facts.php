@@ -62,8 +62,11 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	 * Leave no mock state to other classes.
 	 */
 	public function tear_down() {
-		$GLOBALS['wcs_mock_hpos_enabled'] = false;
-		\WCS_Gifting::$recipients         = [];
+		global $subscriptions_database, $orders_database, $wcs_mock_hpos_enabled;
+		$wcs_mock_hpos_enabled    = false;
+		$subscriptions_database   = [];
+		$orders_database          = [];
+		\WCS_Gifting::$recipients = [];
 		Group_Subscription_Settings::clear_group_subscription_ids_cache();
 		parent::tear_down();
 	}
@@ -178,6 +181,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 		$rows = $this->facts( 'subscription_facts', [ $this->reader, $member, $manager ] );
 		$this->assertSame( [ $this->reader, $member, $manager ], array_column( $rows, 'user_id' ) );
 		$this->assertSame( [ $group ], array_unique( array_column( $rows, 'id' ) ) );
+		$this->assertSame( [ $group ], array_column( Subscribers_Index::subscription_facts( [ $member ] ), 'id' ) );
 	}
 
 	/**

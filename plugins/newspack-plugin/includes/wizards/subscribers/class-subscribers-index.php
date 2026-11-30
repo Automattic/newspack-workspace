@@ -643,7 +643,7 @@ final class Subscribers_Index {
 		// The date and the zero-padded ID sort as one string, so MAX() picks the latest order.
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
-			"SELECT {$store['customer']} AS user_id, MAX( CONCAT( {$store['created']}, LPAD( {$store['id']}, 20, '0' ) ) ) AS latest
+			"SELECT {$store['customer']} AS user_id, MAX( CONCAT( COALESCE( {$store['created']}, '1970-01-01 00:00:00' ), LPAD( {$store['id']}, 20, '0' ) ) ) AS latest
 			FROM {$store['from']}
 			WHERE {$store['one_time']} AND {$store['id']} {$of} AND {$store['status']} IN ( 'wc-{$statuses}' )
 				AND " . self::line_item_sql( $store, $product_ids ) . " AND COALESCE( {$related} ) IS NULL
