@@ -167,6 +167,7 @@ class My_Account_Donations {
 			'subscriptions' => [],
 		];
 		if ( $user_id && function_exists( 'wcs_get_users_subscriptions' ) ) {
+			// The split must still see recurring donations while the Subscriptions page's exclusion filter is active.
 			$scoped_priority = \has_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ] );
 			if ( false !== $scoped_priority ) {
 				\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
