@@ -29,10 +29,11 @@ defined( 'ABSPATH' ) || exit;
 		<tbody>
 			<?php
 			foreach ( $recurring_donations as $subscription ) :
-				$next_payment  = $subscription->get_date_to_display( 'next_payment' );
+				$hide_billing  = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
+				$next_payment  = $hide_billing ? '—' : $subscription->get_date_to_display( 'next_payment' );
 				$no_next_date  = in_array( trim( $next_payment ), [ '', '-', '—' ], true );
 				$label         = My_Account_Donations::get_frequency_label( $subscription );
-				$shows_payment = ! $subscription->is_manual() && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
+				$shows_payment = ! $hide_billing && ! $subscription->is_manual() && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Donation', 'newspack-plugin' ); ?>">
@@ -48,7 +49,7 @@ defined( 'ABSPATH' ) || exit;
 					<?php endif; ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Amount', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo wp_kses_post( $subscription->get_formatted_order_total() ); ?>
+					<?php echo $hide_billing ? esc_html( '—' ) : wp_kses_post( $subscription->get_formatted_order_total() ); ?>
 				</td>
 			</tr>
 			<?php endforeach; ?>
