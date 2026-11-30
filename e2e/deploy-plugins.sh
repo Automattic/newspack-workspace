@@ -15,7 +15,9 @@
 # site over the local autoproxxy SSH); when set it is used verbatim as the ssh
 # program and must accept a remote command as its final argument and pipe stdin.
 #
-# Usage: deploy-plugins.sh
+# Usage: deploy-plugins.sh [restore]
+#   restore   Reset the site's plugins/themes to their externals baseline and exit
+#             (bundle/gate deploys do this automatically before deploying).
 # Env:
 #   E2E_SSH_HOST        Required unless E2E_SSH_CMD is set. SSH host.
 #   E2E_SSH_USER        Required unless E2E_SSH_CMD is set. SSH user.
@@ -124,6 +126,34 @@ remote_exec() {
   fi
 }
 
+# Reset the target's deployed plugins/themes back to their WP Cloud externals
+# symlink (../../../wordpress/<dest>/<name>/latest), undoing any candidate build a
+# previous run left as a real directory. The gate deploys only a PR's *changed*
+# plugins, so without this a plugin a prior PR deployed would linger at stale code.
+# Deterministic (recreates the known symlink, no dependency on a prior backup),
+# idempotent (an entry already on its symlink is skipped), and safe (only touches a
+# real directory that actually shadows a managed external; an unmanaged plugin with
+# no externals target is left alone). The displaced copy moves to /tmp, never rm'd.
+restore_baseline() {
+  echo "==> Resetting deployed plugins/themes to the externals baseline"
+  remote_exec "
+    set -e
+    for d in plugins themes; do
+      cd \"\$HOME/$REMOTE_WP_PATH/wp-content/\$d\" 2>/dev/null || continue
+      for N in */; do
+        N=\"\${N%/}\"
+        TARGET=\"../../../wordpress/\$d/\$N/latest\"
+        if [ -d \"\$N\" ] && [ ! -L \"\$N\" ] && [ -e \"\$TARGET\" ]; then
+          mv \"\$N\" \"/tmp/e2e-restore.\$(date +%s%N).\$N\" 2>/dev/null || true
+          ln -s \"\$TARGET\" \"\$N\"
+          echo \"restored \$d/\$N\"
+        fi
+      done
+    done
+  " </dev/null
+  echo "==> Baseline restore complete"
+}
+
 deploy_one() {
   local name="$1" src="$2" dest="$3" marker="$4"
   local src_dir="$BUILD_ROOT/$src"
@@ -179,6 +209,18 @@ deploy_one() {
     mv \"\$NEW\" \"\$D/\$N\"
   " </dev/null
 }
+
+# Standalone `deploy-plugins.sh restore` resets the site to baseline and exits.
+if [ "${1:-}" = "restore" ]; then
+  restore_baseline
+  exit 0
+fi
+
+# Before a bundle (gate) deploy, reset every plugin to baseline so a plugin a
+# previous run deployed can't linger, then deploy only this PR's changed subset.
+if [ -n "${E2E_BUNDLE_DIR:-}" ]; then
+  restore_baseline
+fi
 
 echo "==> Deploying candidate build from $BUILD_ROOT to the target site"
 for row in "${DEPLOY_SET[@]}"; do

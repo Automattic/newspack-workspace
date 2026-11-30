@@ -97,11 +97,13 @@ before provisioning:
 2. `source e2e/gate-env.sh "<target-branch>" || exit 1` — maps the branch to its site
    (`E2E_SITE_URL`) and key-only SSH user (`E2E_SSH_USER`), and writes the shared
    private key (`E2E_SSH_KEY`) to a file (`E2E_SSH_KEY_FILE`) for `-i` auth.
-3. Build the plugins deploy-ready — the asset build **and** `composer install
-   --no-dev` for plugins that ship a `vendor/` — then run `e2e/deploy-plugins.sh` to
-   push them onto the branch's site over SSH. It swaps each plugin/theme in place
-   (staging and verifying the new copy before displacing the live one), and refuses
-   to ship a plugin whose asset build or `vendor/` is missing.
+3. Download `ci.yml`'s `newspack-branch-zips` artifact for the PR's head SHA — the
+   release archives (assets + `composer --no-dev` vendor) of the plugins the PR
+   changed, built off-Atomic on GitHub runners, so the TeamCity agent builds
+   nothing. Then run `e2e/deploy-plugins.sh` in bundle mode (`E2E_BUNDLE_DIR`): it
+   first **resets** the site's managed plugins to their externals-symlink baseline
+   (so a plugin a previous run deployed can't linger), then swaps the PR's changed
+   plugins into place (staging and verifying each before displacing the live one).
 4. `USE_SETUP=true npm run test:setup` — `setupSite` provisions from scratch against
    the deployed code, then the suite runs.
 5. Report the result to the PR as a status check (Commit Status Publisher).
@@ -114,10 +116,12 @@ created via the WP Cloud Atomic API with each site set to `ssh` access type). Th
 per-site site URL and SSH user aren't secret; `gate-env.sh` derives them from the
 target branch.
 
-`deploy-plugins.sh` deploys only the plugins/theme whose source is in this monorepo
-(`newspack-plugin`, `-blocks`, `-popups`, `-newsletters`, `-ads`, and the
-`newspack-theme` classic theme). `newspack-manager` ships from its own repo and is
-expected already installed on the site.
+`deploy-plugins.sh` (bundle mode) deploys only the plugins the PR changed — whatever
+`ci.yml` put in `newspack-branch-zips` — and resets the rest to baseline first, so
+each run starts clean. `newspack-manager` ships from its own repo and is expected
+already installed on the site. (A source-tree mode also exists for local testing,
+keyed to the six `E2E_PLUGINS`; `deploy-plugins.sh restore` runs the baseline reset
+on its own.)
 
 The specs track the release-channel UI (see the setup-model note above). On the
 `alpha` gate they run against alpha code, so a spec that no longer matches alpha's UI
