@@ -1,3 +1,10 @@
+## newspack-popups [3.21.1](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.0...newspack-popups@3.21.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* suppress all prompts in feeds ([#1635](https://github.com/Automattic/newspack-workspace/issues/1635)) ([5ef42d6](https://github.com/Automattic/newspack-workspace/commit/5ef42d6fc7bb682451bcf8d21e953154616778f2))
+
 # newspack-popups [3.21.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.7...newspack-popups@3.21.0) (2026-11-23)
 
 
