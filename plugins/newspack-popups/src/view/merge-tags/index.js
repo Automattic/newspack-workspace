@@ -8,9 +8,9 @@ window.newspackRAS.push( ras => {
 		if ( ! criteria ) {
 			return;
 		}
-		mergeTag.innerHTML = criteria.getValue( ras );
+		mergeTag.textContent = criteria.getValue( ras );
 		ras.on( 'data', () => {
-			mergeTag.innerHTML = criteria.getValue( ras );
+			mergeTag.textContent = criteria.getValue( ras );
 		} );
 	}
 
