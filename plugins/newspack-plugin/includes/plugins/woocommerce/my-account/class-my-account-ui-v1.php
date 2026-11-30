@@ -421,9 +421,9 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Place "Donations", or the integration page that hosts donations, after
-	 * "Subscriptions" and the group entry that belongs with it, or else after
-	 * "Newsletters" or "Account settings".
+	 * Place "Donations", or the integration page that hosts donations, directly before
+	 * "Subscriptions", whatever position the integration declared. Without
+	 * "Subscriptions", it takes that place: after "Account settings" and "Newsletters".
 	 *
 	 * @param array $items Menu items.
 	 * @return array Menu items.
@@ -435,25 +435,22 @@ class My_Account_UI_V1 {
 		}
 		$entry = [ $donations => $items[ $donations ] ];
 		unset( $items[ $donations ] );
-		$keys  = array_keys( $items );
-		$after = null;
-		foreach ( [ 'group', 'subscriptions', 'newsletters', 'edit-account' ] as $candidate ) {
-			if ( 'group' === $candidate && ( ! isset( $items['subscriptions'] ) || ! isset( $items['group'] ) ) ) {
-				continue;
-			}
-			if ( isset( $items[ $candidate ] ) ) {
-				$after = $candidate;
-				break;
+		$keys = array_keys( $items );
+		if ( isset( $items['subscriptions'] ) ) {
+			$position = array_search( 'subscriptions', $keys, true );
+		} else {
+			$position = 0;
+			foreach ( [ 'newsletters', 'edit-account' ] as $candidate ) {
+				if ( isset( $items[ $candidate ] ) ) {
+					$position = array_search( $candidate, $keys, true ) + 1;
+					break;
+				}
 			}
 		}
-		if ( null === $after ) {
-			return $entry + $items;
-		}
-		$position = array_search( $after, $keys, true );
 		return array_merge(
-			array_slice( $items, 0, $position + 1, true ),
+			array_slice( $items, 0, $position, true ),
 			$entry,
-			array_slice( $items, $position + 1, null, true )
+			array_slice( $items, $position, null, true )
 		);
 	}
 

@@ -343,6 +343,24 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without Subscriptions, Donations takes its place: after Account settings and
+	 * Newsletters, before the rest.
+	 */
+	public function test_donations_take_the_place_of_subscriptions() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->make_order( $user_id, self::TOTE );
+		$menu = [
+			'edit-account' => 'Account settings',
+			'newsletters'  => 'Newsletters',
+		] + self::MENU;
+
+		$keys = array_keys( My_Account_UI_V1::my_account_menu_items( My_Account_Donations::add_menu_item( $menu ) ) );
+
+		$this->assertSame( [ 'edit-account', 'newsletters', 'donations', 'orders', 'payment-methods' ], $keys );
+	}
+
+	/**
 	 * A subscriber sees Subscriptions, named for their one subscription, and no Orders:
 	 * its payments are in the subscription's billing history.
 	 */
@@ -356,17 +374,17 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader with a subscription, donations and a plain order sees Subscriptions,
-	 * then Donations, then Orders.
+	 * A reader with a subscription, donations and a plain order sees Donations, then
+	 * Subscriptions, then Orders.
 	 */
-	public function test_reader_with_everything_sees_donations_after_subscriptions() {
+	public function test_reader_with_everything_sees_donations_before_subscriptions() {
 		$user_id = $this->sign_in_reader();
 		$this->make_subscription( $user_id, self::DIGITAL );
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 		$this->make_order( $user_id, self::DONATION_ONCE );
 		$this->make_order( $user_id, self::TOTE );
 
-		$this->assertSame( [ 'edit-account', 'subscriptions', 'donations', 'orders', 'payment-methods' ], $this->menu_keys() );
+		$this->assertSame( [ 'edit-account', 'donations', 'subscriptions', 'orders', 'payment-methods' ], $this->menu_keys() );
 	}
 
 	/**
@@ -385,7 +403,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 		$this->show_membership_without_subscription( $user_id );
 
-		$this->assertSame( [ 'edit-account', 'subscriptions', 'donations', 'payment-methods' ], $this->menu_keys() );
+		$this->assertSame( [ 'edit-account', 'donations', 'subscriptions', 'payment-methods' ], $this->menu_keys() );
 		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
 
 		delete_option( 'newspack_memberships_show_on_subscription_tab' );
@@ -718,7 +736,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 	/**
 	 * When an integration hosts donations, a donor sees its page in place of the
-	 * Donations tab, after Subscriptions.
+	 * Donations tab, before Subscriptions, wherever the integration placed it.
 	 */
 	public function test_hosted_donations_add_no_donations_tab() {
 		$host    = $this->host_donations_on_integration();
@@ -730,7 +748,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$keys = array_keys( My_Account_UI_V1::my_account_menu_items( My_Account_Donations::add_menu_item( $menu ) ) );
 
 		$this->assertNotContains( 'donations', $keys );
-		$this->assertSame( [ 'edit-account', 'subscriptions', $host, 'payment-methods' ], $keys );
+		$this->assertSame( [ 'edit-account', $host, 'subscriptions', 'payment-methods' ], $keys );
 	}
 
 	/**
