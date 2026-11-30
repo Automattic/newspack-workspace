@@ -71,8 +71,9 @@ export function AstroDocs( {
 
 /**
  * The header island for an Astro page outside the docs on a site with docs, so the Search
- * button, Ctrl or Cmd+K and the inline drawer search work there too. `navigate` and
- * `onThemeToggle` work as on `AstroDocs`; `wordmarkLink` and `skipTo` as on `SiteHeader`.
+ * button, Ctrl or Cmd+K and the inline drawer search work there too. With `SEARCH` off it
+ * renders the plain `SiteHeader`. `navigate` and `onThemeToggle` work as on `AstroDocs`;
+ * `wordmarkLink` and `skipTo` as on `SiteHeader`.
  */
 export function AstroDocsSiteHeader( {
 	pathname,
