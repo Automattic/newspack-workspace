@@ -71,6 +71,7 @@ class Audience_Donations extends Wizard {
 		parent::enqueue_scripts_and_styles();
 
 		wp_enqueue_script( 'newspack-wizards' );
+		wp_enqueue_media();
 
 		\wp_localize_script(
 			'newspack-wizards',
@@ -123,6 +124,36 @@ class Audience_Donations extends Wizard {
 				],
 			]
 		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/billing',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ $this, 'api_update_billing_settings' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'footer' => [
+						'required' => false,
+						'type'     => 'string',
+					],
+					'logo'   => [
+						'required' => false,
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * API endpoint for saving the invoice and statement settings.
+	 *
+	 * @param WP_REST_Request $request Request containing settings.
+	 * @return WP_REST_Response with the latest settings.
+	 */
+	public function api_update_billing_settings( $request ) {
+		My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'logo' ] ) ) );
+		return \rest_ensure_response( $this->fetch_all_data() );
 	}
 
 	/**
@@ -164,6 +195,7 @@ class Audience_Donations extends Wizard {
 			'donation_data'      => Donations::get_donation_settings(),
 			'donation_page'      => Donations::get_donation_page_info(),
 			'product_validation' => $this->validate_donation_products(),
+			'billing_data'       => My_Account_Invoices::get_settings(),
 		];
 		if ( 'wc' === $platform ) {
 			$plugin_status    = true;

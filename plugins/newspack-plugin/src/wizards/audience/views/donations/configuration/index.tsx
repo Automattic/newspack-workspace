@@ -2,7 +2,7 @@
  * WordPress dependencies.
  */
 import { __, sprintf } from '@wordpress/i18n';
-import { useDispatch } from '@wordpress/data';
+import { select, useDispatch } from '@wordpress/data';
 import { useEffect } from '@wordpress/element';
 import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
@@ -12,6 +12,7 @@ import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 	Notice as CoreNotice,
+	TextareaControl,
 	ToggleControl,
 	ExternalLink,
 } from '@wordpress/components';
@@ -20,7 +21,7 @@ import {
  * Internal dependencies.
  */
 import MoneyInput from '../../../components/money-input';
-import { Button, Divider, Grid, Notice, SectionHeader, SplitSection, TextControl } from '../../../../../../packages/components/src';
+import { Button, Divider, Grid, ImageUpload, Notice, SectionHeader, SplitSection, TextControl } from '../../../../../../packages/components/src';
 import { useWizardData } from '../../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import WizardsTab from '../../../../wizards-tab';
@@ -179,15 +180,74 @@ export const DonationAmounts = ( { hideHeader = false }: { hideHeader?: boolean 
 	);
 };
 
+export const BillingDocuments = () => {
+	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
+	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
+	if ( ! wizardData.billing_data ) {
+		return null;
+	}
+	const changeHandler = ( key: keyof AudienceBillingData ) => ( value: AudienceBillingData[ keyof AudienceBillingData ] ) =>
+		updateWizardSettings( {
+			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+			path: [ 'billing_data', key ],
+			value,
+		} );
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
+				description={ __( 'Readers can print invoices and yearly statements of their donations from My Account.', 'newspack-plugin' ) }
+			/>
+			<SplitSection.Content>
+				<VStack spacing={ 6 }>
+					<ImageUpload
+						withMargin={ false }
+						label={ __( 'Invoice Logo', 'newspack-plugin' ) }
+						help={ __(
+							'Shown at the top of invoices and statements. Use a version that reads clearly on a white background.',
+							'newspack-plugin'
+						) }
+						image={ wizardData.billing_data.logo }
+						onChange={ changeHandler( 'logo' ) }
+					/>
+					<TextareaControl
+						__nextHasNoMarginBottom
+						label={ __( 'Billing and Invoice Footer', 'newspack-plugin' ) }
+						help={ __(
+							'Shown at the bottom of invoices and statements. Use it for details such as your tax ID, or a statement that no goods or services were provided in exchange for a donation.',
+							'newspack-plugin'
+						) }
+						value={ wizardData.billing_data.footer }
+						onChange={ changeHandler( 'footer' ) }
+						rows={ 4 }
+					/>
+				</VStack>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+};
+
 const Donation = () => {
 	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
 	const { saveWizardSettings, setHeaderData, resetHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
-	const onSaveDonationSettings = () =>
-		saveWizardSettings( {
+	const onSaveDonationSettings = async () => {
+		// Each save replaces the wizard's data with the server's, so keep the unsaved billing settings for the second one.
+		const billingData = select( WIZARD_STORE_NAMESPACE ).getWizardAPIData( AUDIENCE_DONATIONS_WIZARD_SLUG )?.billing_data;
+		await saveWizardSettings( {
 			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
 			payloadPath: [ 'donation_data' ],
 			auxData: { saveDonationProduct: true },
 		} );
+		if ( ! billingData ) {
+			return;
+		}
+		await saveWizardSettings( {
+			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+			section: 'billing',
+			payloadPath: [ 'billing_data' ],
+			updatePayload: { path: [ 'billing_data' ], value: billingData },
+		} );
+	};
 
 	useEffect( () => {
 		setHeaderData( { actions: [ { type: 'primary', label: __( 'Save', 'newspack-plugin' ), action: onSaveDonationSettings } ] } );
@@ -287,6 +347,13 @@ const Donation = () => {
 						<DonationAmounts hideHeader />
 					</SplitSection.Content>
 				</SplitSection.Root>
+			) }
+
+			{ wizardData.billing_data && (
+				<>
+					{ ( hasDonationData || wizardData.donation_page ) && <Divider alignment="full-width" variant="tertiary" /> }
+					<BillingDocuments />
+				</>
 			) }
 		</WizardsTab>
 	);
