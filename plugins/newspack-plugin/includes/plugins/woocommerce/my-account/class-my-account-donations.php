@@ -206,6 +206,7 @@ class My_Account_Donations {
 
 		$query = [
 			'customer_id' => $user_id,
+			'status'      => array_values( array_diff( array_keys( \wc_get_order_statuses() ), [ 'wc-checkout-draft' ] ) ),
 			'limit'       => -1,
 			'return'      => 'ids',
 		];

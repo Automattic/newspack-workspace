@@ -2506,6 +2506,20 @@ function wc_prices_include_tax() {
 function wc_get_is_paid_statuses() {
 	return [ 'processing', 'completed' ];
 }
+if ( ! function_exists( 'wc_get_order_statuses' ) ) {
+	function wc_get_order_statuses() {
+		return [
+			'wc-pending'        => 'Pending payment',
+			'wc-processing'     => 'Processing',
+			'wc-on-hold'        => 'On hold',
+			'wc-completed'      => 'Completed',
+			'wc-cancelled'      => 'Cancelled',
+			'wc-refunded'       => 'Refunded',
+			'wc-failed'         => 'Failed',
+			'wc-checkout-draft' => 'Draft',
+		];
+	}
+}
 function wc_get_orders( $args ) {
 	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page;
 	$wc_mocks_get_orders_calls = (int) $wc_mocks_get_orders_calls + 1;

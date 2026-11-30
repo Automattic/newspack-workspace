@@ -467,6 +467,18 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A checkout draft is neither a donation nor an order to list.
+	 */
+	public function test_checkout_drafts_are_left_out() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE )->data['status'] = 'checkout-draft';
+		$this->make_order( $user_id, self::TOTE )->data['status']          = 'checkout-draft';
+
+		$this->assertFalse( My_Account_Donations::user_has_donations( $user_id ) );
+		$this->assertFalse( My_Account_Donations::user_has_listed_orders( $user_id ) );
+	}
+
+	/**
 	 * A renewal order whose subscription is gone still stays off the Orders page.
 	 */
 	public function test_orders_page_excludes_orphaned_renewal() {
