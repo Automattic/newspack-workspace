@@ -31,7 +31,7 @@ defined( 'ABSPATH' ) || exit;
 			foreach ( $recurring_donations as $subscription ) :
 				$hide_billing  = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
 				$next_payment  = $hide_billing ? '—' : $subscription->get_date_to_display( 'next_payment' );
-				$no_next_date  = in_array( trim( $next_payment ), [ '', '-', '—' ], true );
+				$no_next_date  = $hide_billing || 0 === $subscription->get_time( 'next_payment' );
 				$label         = My_Account_Donations::get_frequency_label( $subscription );
 				$shows_payment = ! $hide_billing && ! $subscription->is_manual() && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
 				?>
