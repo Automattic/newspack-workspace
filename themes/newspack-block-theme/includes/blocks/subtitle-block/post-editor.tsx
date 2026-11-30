@@ -1,4 +1,3 @@
-/* globals newspack_block_theme_subtitle_block */
 'use strict';
 
 /**
@@ -7,6 +6,11 @@
 import { registerPlugin } from '@wordpress/plugins';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useEffect, useCallback, useRef } from '@wordpress/element';
+
+/**
+ * External dependencies
+ */
+import type { ReactNode } from 'react';
 
 const META_FIELD_NAME = newspack_block_theme_subtitle_block.post_meta_name;
 
@@ -18,15 +22,19 @@ const SUBTITLE_STYLE_ID = 'newspack-post-subtitle-element-style';
  * In iframe mode, the editor content is inside an iframe with name="editor-canvas".
  * In non-iframe mode, falls back to the admin document.
  */
-const getEditorCanvas = () => {
-	const iframe = document.querySelector( 'iframe[name="editor-canvas"]' );
+const getEditorCanvas = (): Document => {
+	const iframe = document.querySelector< HTMLIFrameElement >( 'iframe[name="editor-canvas"]' );
 	if ( iframe?.contentDocument ) {
 		return iframe.contentDocument;
 	}
 	return document;
 };
 
-const appendSubtitleToTitleDOMElement = ( subtitle, editorDoc, callback ) => {
+const appendSubtitleToTitleDOMElement = (
+	subtitle: string | undefined,
+	editorDoc: Document,
+	callback: ( updatedSubtitle: string | null ) => void
+): void => {
 	const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
 
 	if ( titleWrapperEl ) {
@@ -53,10 +61,12 @@ const appendSubtitleToTitleDOMElement = ( subtitle, editorDoc, callback ) => {
 			subtitleEl = editorDoc.createElement( 'div' );
 			subtitleEl.setAttribute( 'contenteditable', 'plaintext-only' );
 			subtitleEl.addEventListener( 'input', () => {
-				callback( subtitleEl.textContent );
+				// Non-null: this listener runs only after the element above is created and attached.
+				callback( subtitleEl!.textContent );
 			} );
 			subtitleEl.id = SUBTITLE_ID;
-			titleParent.insertBefore( subtitleEl, titleWrapperEl.nextSibling );
+			// Non-null: titleWrapperEl is a rendered element, so it always has a parent node.
+			titleParent!.insertBefore( subtitleEl, titleWrapperEl.nextSibling );
 		}
 		// Only update textContent if it differs, to avoid frustrating fast typists.
 		const subtitleText = subtitle ?? '';
@@ -71,11 +81,22 @@ const appendSubtitleToTitleDOMElement = ( subtitle, editorDoc, callback ) => {
  * The post subtitle is edited directly beneath the post title, and no block is
  * registered in the post editor – this block will only be registered in the site editor.
  */
-const NewspackSubtitlePanel = () => {
-	const subtitle = useSelect( select => select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ] );
-	const { editPost } = useDispatch( 'core/editor' );
+const NewspackSubtitlePanel = (): ReactNode => {
+	const subtitle = useSelect(
+		// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
+		select =>
+			(
+				select( 'core/editor' ) as {
+					getEditedPostAttribute: ( attribute: 'meta' ) => Record< string, string | undefined >;
+				}
+			 ).getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ]
+	);
+	// Same boundary cast: useDispatch( 'core/editor' ) has no exported descriptor either.
+	const { editPost } = useDispatch( 'core/editor' ) as {
+		editPost: ( edits: { meta: Record< string, string | null > } ) => void;
+	};
 	const saveSubtitle = useCallback(
-		updatedSubtitle => {
+		( updatedSubtitle: string | null ) => {
 			editPost( {
 				meta: {
 					[ META_FIELD_NAME ]: updatedSubtitle,
@@ -90,7 +111,7 @@ const NewspackSubtitlePanel = () => {
 		subtitleRef.current = subtitle;
 	}, [ subtitle ] );
 	// Mount effect: poll for canvas, then create element.
-	const timeoutRef = useRef( undefined );
+	const timeoutRef = useRef< ReturnType< typeof setTimeout > | undefined >( undefined );
 	useEffect( () => {
 		let retryCount = 0;
 		const maxRetries = 50; // 5 seconds at 100ms intervals.
@@ -120,9 +141,14 @@ const NewspackSubtitlePanel = () => {
 			subtitleEl.textContent = subtitleText;
 		}
 	}, [ subtitle ] );
+
+	// This panel renders nothing of its own; it only drives the DOM interaction in the effects above.
+	return undefined;
 };
 
 registerPlugin( 'plugin-document-setting-panel-newspack-subtitle', {
 	render: NewspackSubtitlePanel,
-	icon: null,
+	// null suppresses registerPlugin's default icon at runtime; the WPPlugin type only admits
+	// IconType, so this is asserted at the registration boundary.
+	icon: null as never,
 } );

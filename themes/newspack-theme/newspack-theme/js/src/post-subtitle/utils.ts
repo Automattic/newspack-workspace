@@ -13,7 +13,7 @@ const TITLE_SELECTOR = '.edit-post-visual-editor__post-title-wrapper';
  * Mirrors the $subtitle_allowed_tags allowlist in newspack_post_subtitle() (template-tags.php).
  * TODO: Keep in sync with $subtitle_allowed_tags in inc/template-tags.php.
  */
-const SUBTITLE_ALLOWED_TAGS = {
+const SUBTITLE_ALLOWED_TAGS: Record< string, string[] > = {
 	b: [],
 	strong: [],
 	i: [],
@@ -37,13 +37,14 @@ const URL_ATTRS = [ 'href' ];
  * @param {string} html Raw subtitle string, possibly containing HTML.
  * @return {string} Sanitized HTML string.
  */
-const sanitizeSubtitle = html => {
+const sanitizeSubtitle = ( html: string ): string => {
 	const parsed = new DOMParser().parseFromString( html, 'text/html' );
 
-	const walk = node => {
+	const walk = ( node: Node ) => {
 		let i = 0;
 		while ( i < node.childNodes.length ) {
-			const child = node.childNodes[ i ];
+			// Narrowed to Element below the nodeType check; DOM lib types don't refine on nodeType comparisons.
+			const child = node.childNodes[ i ] as Element;
 			if ( child.nodeType !== Node.ELEMENT_NODE ) {
 				i++;
 				continue;
@@ -63,7 +64,8 @@ const sanitizeSubtitle = html => {
 					if ( ! child.hasAttribute( urlAttr ) ) {
 						return;
 					}
-					const value = child.getAttribute( urlAttr ).trim();
+					// Non-null: guarded by hasAttribute above, so the attribute is present.
+					const value = child.getAttribute( urlAttr )!.trim();
 					let safe = false;
 					try {
 						const parsedUrl = new URL( value, 'https://x' );
@@ -86,11 +88,11 @@ const sanitizeSubtitle = html => {
 };
 
 /** Sanitized markup for the current subtitle, or null until the meta value is known. */
-let subtitleHtml = null;
-let pageObserver = null;
-let canvasObserver = null;
-let observedCanvas = null;
-let observedCanvasDoc = null;
+let subtitleHtml: string | null = null;
+let pageObserver: MutationObserver | null = null;
+let canvasObserver: MutationObserver | null = null;
+let observedCanvas: HTMLIFrameElement | null = null;
+let observedCanvasDoc: Document | null = null;
 let renderScheduled = false;
 
 /**
@@ -102,7 +104,7 @@ const renderSubtitle = () => {
 
 	// The post editor canvas is normally an iframe; fall back to the outer document when it isn't.
 	// TODO: Remove the `document` fallback once the theme requires WordPress 7.1+, which always iframes the post editor.
-	const editorCanvas = document.querySelector( 'iframe[name="editor-canvas"]' );
+	const editorCanvas = document.querySelector< HTMLIFrameElement >( 'iframe[name="editor-canvas"]' );
 	const doc = ( editorCanvas && editorCanvas.contentDocument ) || document;
 
 	// The canvas swaps its document as it loads (about:blank, then the editor) without
@@ -112,8 +114,10 @@ const renderSubtitle = () => {
 		observedCanvas = editorCanvas;
 	}
 	if ( doc !== document && doc !== observedCanvasDoc ) {
-		canvasObserver.disconnect();
-		canvasObserver.observe( doc, { childList: true, subtree: true } );
+		// Non-null: both observers are created together on the first appendSubtitleToTitleDOMElement
+		// call, which runs before any scheduled render reaches this branch.
+		canvasObserver!.disconnect();
+		canvasObserver!.observe( doc, { childList: true, subtree: true } );
 		observedCanvasDoc = doc;
 	}
 
@@ -126,7 +130,8 @@ const renderSubtitle = () => {
 	if ( ! subtitleEl ) {
 		subtitleEl = doc.createElement( 'div' );
 		subtitleEl.id = SUBTITLE_ID;
-		titleEl.parentNode.insertBefore( subtitleEl, titleEl.nextSibling );
+		// Non-null: titleEl is a rendered element, so it always has a parent node.
+		titleEl.parentNode!.insertBefore( subtitleEl, titleEl.nextSibling );
 	}
 	// Comparing first keeps our own write from re-triggering the observer in a loop.
 	if ( subtitleEl.innerHTML !== subtitleHtml ) {
@@ -152,7 +157,7 @@ const scheduleRender = () => {
  *
  * @param {string|undefined} subtitle Subtitle text, or undefined while the post meta is loading.
  */
-export const appendSubtitleToTitleDOMElement = subtitle => {
+export const appendSubtitleToTitleDOMElement = ( subtitle: string | undefined ): void => {
 	subtitleHtml = null;
 	if ( typeof subtitle === 'string' ) {
 		// Writing can change sanitized markup (e.g. the parser splits nested links), so store
@@ -171,6 +176,12 @@ export const appendSubtitleToTitleDOMElement = subtitle => {
 	renderSubtitle();
 };
 
-export const connectWithSelect = withSelect( select => ( {
-	subtitle: select( 'core/editor' ).getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ],
-} ) );
+export const connectWithSelect = withSelect( select => {
+	// The editor selectors are untyped for string-keyed stores; assert at the store boundary.
+	const { getEditedPostAttribute } = select( 'core/editor' ) as {
+		getEditedPostAttribute: ( attribute: string ) => Record< string, unknown >;
+	};
+	return {
+		subtitle: getEditedPostAttribute( 'meta' )[ META_FIELD_NAME ] as string,
+	};
+} );
