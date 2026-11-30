@@ -11,7 +11,7 @@ import {
 	PanelColorSettings,
 	useBlockProps,
 } from '@wordpress/block-editor';
-import { createBlock } from '@wordpress/blocks';
+import { createBlock, getBlockType as getRegisteredBlockType } from '@wordpress/blocks';
 import type { Block } from '@wordpress/blocks';
 import {
 	BaseControl,
@@ -136,6 +136,32 @@ type ListContainerChild = {
 	innerBlocks: Block< ListingBlockAttributes >[];
 };
 
+/**
+ * `template` and `templateInsertUpdatesSelection` are real block settings that
+ * `InnerBlocks` reads, but `@wordpress/blocks`' `BlockType` type omits them, so
+ * the registered block type is read through this narrower shape.
+ */
+type LegacyTemplateBlockType = {
+	template?: unknown;
+	templateInsertUpdatesSelection?: boolean;
+};
+
+/**
+ * Before WP 7.2, InnerBlocks only reads the template from props.
+ * Core List has a settings template from 7.2 on, so it marks support.
+ * TODO: Remove once WP 7.2 is released, and the plugin's minimum WordPress version is updated to 7.2.
+ *
+ * @param {string} name Block name.
+ * @return {Object} InnerBlocks template props, empty on WP 7.2+.
+ */
+const getLegacyTemplateProps = ( name: string ) => {
+	if ( ( getRegisteredBlockType( 'core/list' ) as LegacyTemplateBlockType | undefined )?.template ) {
+		return {};
+	}
+	const { template, templateInsertUpdatesSelection } = getRegisteredBlockType( name ) as LegacyTemplateBlockType;
+	return { template, templateInsertUpdatesSelection };
+};
+
 type CuratedListEditorComponentProps = {
 	attributes: CuratedListAttributes;
 	canUseMapBlock: boolean;
@@ -143,6 +169,7 @@ type CuratedListEditorComponentProps = {
 	innerBlocks: Block[];
 	insertBlocks: ( blocks: Block[], index: number | null, rootClientId: string ) => void;
 	isSelected: boolean;
+	name: string;
 	removeBlocks: ( clientIds: string[] ) => void;
 	selectBlock: ( clientId: string ) => void;
 	selectedBlock: string | null;
@@ -157,6 +184,7 @@ const CuratedListEditorComponent = ( {
 	innerBlocks,
 	insertBlocks,
 	isSelected,
+	name,
 	removeBlocks,
 	selectBlock,
 	selectedBlock,
@@ -716,8 +744,7 @@ const CuratedListEditorComponent = ( {
 					) }
 					<InnerBlocks
 						allowedBlocks={ [ 'jetpack/map', 'newspack-listings/list-container' ] }
-						template={ [ [ 'newspack-listings/list-container' ] ] } // Start with an empty list only.
-						templateInsertUpdatesSelection={ false }
+						{ ...getLegacyTemplateProps( name ) }
 						renderAppender={ () => null } // We want to discourage editors from adding blocks in this top-level wrapper, but we can't lock the template because we still need to be able to programmatically add or remove map blocks.
 					/>
 					{

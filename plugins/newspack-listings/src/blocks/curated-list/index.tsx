@@ -29,6 +29,14 @@ export const registerCuratedListBlock = () => {
 		<CuratedListEditor attributes={ editAttributes as CuratedListAttributes } setAttributes={ setAttributes } { ...rest } />
 	);
 
+	// InnerBlocks reads `template` and `templateInsertUpdatesSelection` from the
+	// block settings, but `registerBlockType`'s settings type omits them, so they
+	// are spread in rather than written in the object literal.
+	const templateSettings = {
+		template: [ [ 'newspack-listings/list-container' ] ], // Start with an empty list only.
+		templateInsertUpdatesSelection: false,
+	};
+
 	registerBlockType( name, {
 		apiVersion: 3,
 		title: __( 'Curated List', 'newspack-listings' ),
@@ -47,6 +55,7 @@ export const registerCuratedListBlock = () => {
 
 		attributes,
 
+		...templateSettings,
 		edit,
 		save: () => <InnerBlocks.Content />, // also uses view.php
 	} );
