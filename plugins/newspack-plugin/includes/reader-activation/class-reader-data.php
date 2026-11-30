@@ -726,7 +726,7 @@ final class Reader_Data {
 			} elseif ( ! is_string( $value ) || null === json_decode( $value ) ) {
 				$errors[ $key ] = 'invalid_value';
 			} else {
-				$result = self::update_item( $user_id, $key, $value );
+				$result = self::update_item( $user_id, $key, $value, false );
 				if ( \is_wp_error( $result ) ) {
 					$errors[ $key ] = $result->get_error_code();
 				}

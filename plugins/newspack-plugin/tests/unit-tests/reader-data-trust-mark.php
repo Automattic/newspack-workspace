@@ -70,6 +70,16 @@ class Newspack_Test_Reader_Data_Trust_Mark extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A batch write through the endpoint is not marked either.
+	 */
+	public function test_endpoint_batch_write_has_no_mark() {
+		$response = $this->send( 'POST', [ 'items' => [ 'plan' => '"gold"' ] ] );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'gold', json_decode( Reader_Data::get_data( $this->user_id, 'plan' ) ) );
+		$this->assertFalse( Reader_Data_Trust::has_valid_mark( $this->user_id, 'plan' ) );
+	}
+
+	/**
 	 * Changing the stored value outside Reader_Data voids the mark.
 	 */
 	public function test_direct_meta_write_voids_mark() {
