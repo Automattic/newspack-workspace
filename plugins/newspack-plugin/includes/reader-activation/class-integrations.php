@@ -77,6 +77,11 @@ class Integrations {
 	private static $my_account_sections = [];
 
 	/**
+	 * My Account sections an integration's menu item can host.
+	 */
+	const MY_ACCOUNT_SECTIONS = [ 'donations' ];
+
+	/**
 	 * Option storing the last set of registered My Account endpoint slugs,
 	 * used to trigger a rewrite rules flush when the set changes.
 	 */
@@ -708,7 +713,7 @@ class Integrations {
 			self::$my_account_endpoints[ $slug ] = $integration->get_id();
 
 			$section = isset( $item['section'] ) && is_string( $item['section'] ) ? sanitize_key( $item['section'] ) : '';
-			if ( '' !== $section && ! isset( self::$my_account_sections[ $section ] ) ) {
+			if ( '' !== $section && self::can_host_my_account_section( $section, $slug ) && ! isset( self::$my_account_sections[ $section ] ) ) {
 				self::$my_account_sections[ $section ] = $slug;
 			}
 
@@ -752,6 +757,49 @@ class Integrations {
 			flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 			update_option( self::MY_ACCOUNT_ENDPOINTS_OPTION, $current );
 		}
+	}
+
+	/**
+	 * Whether an integration's My Account endpoint can host a section: the section is
+	 * one Newspack knows, and the slug is not one of WooCommerce's account endpoints
+	 * or the Donations endpoint, which would make a section host itself.
+	 *
+	 * @param string $section Section.
+	 * @param string $slug    Endpoint slug of the declaring menu item.
+	 * @return bool
+	 */
+	private static function can_host_my_account_section( string $section, string $slug ): bool {
+		if ( ! in_array( $section, self::MY_ACCOUNT_SECTIONS, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the declared section. 2: the sections an integration can host. */
+					esc_html__( 'The My Account section "%1$s" is not one an integration can host. Use one of: %2$s.', 'newspack-plugin' ),
+					esc_html( $section ),
+					esc_html( implode( ', ', self::MY_ACCOUNT_SECTIONS ) )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		$reserved = [ \Newspack\My_Account_Donations::ENDPOINT ];
+		if ( function_exists( 'WC' ) && isset( \WC()->query ) && is_callable( [ \WC()->query, 'get_query_vars' ] ) ) {
+			$reserved = array_merge( $reserved, array_map( 'strval', array_keys( (array) \WC()->query->get_query_vars() ) ) );
+		}
+		if ( in_array( $slug, $reserved, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the endpoint slug. 2: the declared section. */
+					esc_html__( 'The My Account endpoint "%1$s" cannot host the "%2$s" section: the slug belongs to a WooCommerce or Newspack account page.', 'newspack-plugin' ),
+					esc_html( $slug ),
+					esc_html( $section )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		return true;
 	}
 
 	/**

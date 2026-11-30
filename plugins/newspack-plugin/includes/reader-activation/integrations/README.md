@@ -162,7 +162,7 @@ class My_Integration extends Integration {
 | `get_registration_key()` / `validate_registration_request()` | Override to implement custom registration key schemes. Default is timing-safe HMAC-SHA256 of the integration ID and a stored per-integration seed with the site's auth salt; `rotate_registration_key()` regenerates the seed without touching `AUTH_SALT`. The default validator still accepts the key from before the seed existed, so rotation does not fully revoke a key yet (see [Frontend Reader Registration](#frontend-reader-registration)). |
 | `handle_logged_in_user_registration( $user, $request )` | Called when a logged-in user attempts to register again via the frontend. Use to update user data, link the account, record a new event, etc. Default is a no-op. Runs only after every gate ahead of the logged-in branch has passed, including the integration's own `validate_registration_request()`. |
 | `get_my_account_menu_item()` | Return `[ 'slug' => ..., 'label' => ..., 'position' => ..., 'section' => ... ]` to add a tab to the My Account page: WooCommerce's, or Newspack's own when WooCommerce is inactive. Default returns `null` (no tab). `position` and `section` are optional; `section` hosts a Newspack section on the page (see [Hosting a section](#hosting-a-section)). See [My Account Endpoints](#my-account-endpoints). |
-| `render_my_account_page( $value )` | Echo markup for the integration's My Account page. Under WooCommerce it is called inside the account template with the endpoint value; on Newspack's own page `$value` is `''`. |
+| `render_my_account_page( $value )` | Echo markup for the integration's My Account page. Under WooCommerce it is called inside the account template with the endpoint value; on Newspack's own page `$value` is `''`. On a page that hosts a section, the value is also the page number of the donations Newspack appends, which the host can ignore. |
 | `supports_hard_delete()` | Return `true` alongside a `delete_contact()` implementation. Only then does the account-deletion setting offer `delete` mode (and default to it). Defaults to `false`. |
 | `delete_contact( $email )` | Remove the contact identified by `$email` from the external system. Default returns a `not_implemented` WP_Error. Required only if `supports_hard_delete()` returns `true`. When the system has no contact for `$email`, return a `WP_Error` whose only code is `Integration::CONTACT_NOT_FOUND_ERROR_CODE` (`ras_contact_not_found`): the reader is already gone there, so the deletion path ends as a benign `success` with no retry. The built-in ESP integration maps its providers' not-found errors onto this code. |
 | `flag_deletion_cleanup( $email )` | Stop outreach to a deleted reader after the flag-mode deletion push, e.g. by removing the contact from every list. Default is a no-op, and an integration that keeps it gets no flag-mode deletion at all (see [Built-in account-deletion fields](#built-in-account-deletion-fields)). |
@@ -681,7 +681,7 @@ public function render_my_account_page( $value ) {
 
 With WooCommerce, the registry handles rewrite endpoint registration, query var registration, menu item insertion, and a one-off `flush_rewrite_rules()` whenever the set of declared slugs changes. `position` is a zero-based index into WooCommerce's menu as it stands before Newspack's own My Account filters drop and reorder tabs. An item without one is appended before `customer-logout`; a position at or past the end lands after it on WooCommerce's own account page. Newspack's default account UI moves Log out to its footer, so there such an item is last. Without WooCommerce, Newspack's own My Account page registers and flushes the endpoints itself, appends the tabs (ignoring `position`), and calls `render_my_account_page( '' )`.
 
-Slug collisions between integrations resolve to first-wins in the order integrations were enabled; one enabled later silently skips. Pick a slug that no core WooCommerce endpoint or other plugin's My Account tab uses (`newsletters` belongs to Newspack Newsletters): the menu shows a single item, but the integration's page still renders under that endpoint, so two tab bodies show.
+Slug collisions between integrations resolve to first-wins in the order integrations were enabled; one enabled later silently skips. Pick a slug that no core WooCommerce endpoint or other plugin's My Account tab uses (`newsletters` belongs to Newspack Newsletters, and `donations` to Newspack's Donations page): the menu shows a single item, but the integration's page still renders under that endpoint, so two tab bodies show.
 
 Endpoints are only registered for integrations that are currently enabled.
 
@@ -699,7 +699,11 @@ public function get_my_account_menu_item() {
 }
 ```
 
-Newspack then adds no Donations tab of its own, lists the reader's WooCommerce donations after the page's content, sends links to its Donations page here, and in its default account UI places the tab where its own would go. The first active integration to declare a section hosts it.
+Newspack then adds no Donations tab of its own, lists the reader's WooCommerce donations after the page's content, sends links to its Donations page here, and in its default account UI places the tab directly before Subscriptions, whatever its `position`. The first active integration to declare a section hosts it.
+
+`donations` is the only section (`Integrations::MY_ACCOUNT_SECTIONS`). An unknown section is ignored with a `_doing_it_wrong()` notice, and so is a section declared under the `donations` slug or a WooCommerce account endpoint's slug, such as `subscriptions`, since the page would then host itself.
+
+The appended donations are paginated, so the host's `render_my_account_page( $value )` also receives Newspack's page number, such as `2` on `/partner-donations/2/`. A host that doesn't paginate can ignore it.
 
 The page should read as one list of donations, whichever system took them. Before printing an empty state, check whether Newspack will list donations below it:
 

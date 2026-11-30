@@ -891,8 +891,14 @@ abstract class Integration {
 	 * show on its own page. `donations` is the only section: Newspack then adds
 	 * no Donations tab of its own, lists the reader's WooCommerce donations after
 	 * this page's content, sends links to its Donations page here, and in its
-	 * default account UI places this tab where its own would go. The first active
-	 * integration to declare a section hosts it.
+	 * default account UI places this tab directly before Subscriptions, whatever
+	 * its position. The first active integration to declare a section hosts it.
+	 * An unknown section, or one declared under a WooCommerce account endpoint's
+	 * slug or `donations`, is ignored with a `_doing_it_wrong()` notice.
+	 *
+	 * The host's render_my_account_page( $value ) also receives the page number
+	 * Newspack uses to paginate the donations it appends, such as `2` on
+	 * `/partner-donations/2/`. A host that doesn't paginate can ignore it.
 	 *
 	 * The host's content comes first, so it reads as one list of donations with
 	 * what Newspack appends. Before printing an empty state, a host checks
@@ -901,7 +907,8 @@ abstract class Integration {
 	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by
-	 * newspack-newsletters. A duplicate slug would render two tab bodies.
+	 * newspack-newsletters, and `donations` by Newspack's Donations page. A
+	 * duplicate slug would render two tab bodies.
 	 *
 	 * @return array|null
 	 */
