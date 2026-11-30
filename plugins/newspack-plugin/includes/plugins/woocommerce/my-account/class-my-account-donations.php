@@ -440,6 +440,10 @@ class My_Account_Donations {
 		if ( array_key_exists( $cache_key, self::$section_cache ) ) {
 			return self::$section_cache[ $cache_key ];
 		}
+		if ( ! $id || ! \current_user_can( 'view_order', $id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order and view-subscription endpoints.
+			self::$section_cache[ $cache_key ] = null;
+			return null;
+		}
 		if ( 'view-subscription' === $endpoint ) {
 			$object = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $id ) : null;
 		} else {
