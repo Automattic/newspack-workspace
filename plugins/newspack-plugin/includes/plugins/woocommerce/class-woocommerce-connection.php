@@ -593,6 +593,21 @@ class WooCommerce_Connection {
 	}
 
 	/**
+	 * The link a receipt email gives for a copy of the receipt: the order's printable
+	 * invoice where My Account offers one, else the order's page.
+	 *
+	 * @param \WC_Order $order The order.
+	 *
+	 * @return string URL.
+	 */
+	public static function get_receipt_url( $order ) {
+		if ( Reader_Activation::is_enabled() && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' ) ) {
+			return My_Account_Invoices::get_invoice_url( $order );
+		}
+		return $order->get_view_order_url();
+	}
+
+	/**
 	 * Get a human-readable payment method label for an order.
 	 *
 	 * Prefers the card brand and last four digits from a saved payment token —
@@ -859,7 +874,7 @@ class WooCommerce_Connection {
 			],
 			[
 				'template' => '*RECEIPT_URL*',
-				'value'    => sprintf( '<a href="%s">%s</a>', $order->get_view_order_url(), __( 'My Account', 'newspack-plugin' ) ),
+				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), __( 'My Account', 'newspack-plugin' ) ),
 			],
 			[
 				'template' => '*ACCOUNT_URL*',
