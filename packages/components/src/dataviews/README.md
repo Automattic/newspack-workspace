@@ -42,9 +42,18 @@ A short column, such as a status badge or a count, doesn't need an even share. N
 ```
 
 - A fitted column is as wide as its widest cell or its header label, whichever is wider, plus the cell padding. The header label never wraps.
-- Fitted columns take no share and skip the 30ch minimum. The other columns split the space they free, and the title is still never narrower than any of them.
+- Fitted columns take no share. The other columns split the space they free, and the title is still never narrower than any of them.
 - An id for a column the viewer has switched off is ignored.
 - Keep it for content with a known, short width. A column of free text stays on an even share.
+
+A list with a fitted column on show also holds its shares exactly. The fitted columns are measured once the rows are in, and the table then takes a fixed layout, so a long value wraps within its column instead of widening it:
+
+- The title's share, and the even split, are of what the fitted, checkbox and action columns leave. The title always has room for 30ch of content.
+- A column's measured width only grows, so it doesn't jump when the viewer pages or filters.
+- A date stays on one line unless its column is narrower than the date.
+- The table scrolls once there isn't 30ch of room for each column that splits the width, or in the title's share.
+
+Until it's measured, and in a list with no fitted column on show, the table keeps the browser's automatic layout, where a long value can still widen its column.
 
 ## Naming the count
 

@@ -101,6 +101,74 @@
 	white-space: nowrap;
 }
 
+// The list's fitted columns are measured, so only they carry an inline width and
+// the others split the rest evenly. The table scrolls once there isn't 30ch of
+// room for each column that splits the width, or in the title's share.
+.newspack-dataviews.newspack-dataviews--fixed .dataviews-view-table {
+	--newspack-dataviews-shared-min-width: max(var(--newspack-dataviews-columns) * var(--newspack-dataviews-column-min-width), var(--newspack-dataviews-column-min-width) / var(--newspack-dataviews-title-share, 1));
+	--newspack-dataviews-table-min-width: calc(var(--newspack-dataviews-shared-min-width) + var(--newspack-dataviews-fixed-width));
+
+	min-width: var(--newspack-dataviews-table-min-width);
+	table-layout: fixed;
+
+	// A share of what the measured columns leave, and room for 30ch of content at
+	// least. A list with no title sets no share, so this is dropped for auto.
+	col.dataviews-view-table__col-first-data {
+		width:
+			max(
+				calc(var(--newspack-dataviews-column-min-width) + var(--wpds-dimension-padding-2xl, #{wp-vars.$grid-unit-30}) + var(--newspack-dataviews-cell-padding)),
+				calc((max(100cqi, var(--newspack-dataviews-table-min-width)) - var(--newspack-dataviews-fixed-width)) * var(--newspack-dataviews-title-share))
+			);
+	}
+
+	// A fixed layout reads a column's width from here before the header cell, and
+	// DataViews sets 1%.
+	col[class^="dataviews-view-table__col-"]:not(.dataviews-view-table__col-first-data) {
+		width: auto;
+	}
+
+	thead th {
+		box-sizing: border-box;
+	}
+
+	thead th.dataviews-view-table__checkbox-column {
+		width: var(--newspack-dataviews-checkbox-width);
+	}
+
+	thead th.dataviews-view-table__actions-column {
+		width: var(--newspack-dataviews-actions-width);
+	}
+
+	thead th[style*="width:"] {
+		white-space: nowrap;
+	}
+
+	thead th:not([style*="width:"]) .dataviews-view-table-header-button {
+		height: auto;
+		max-width: 100%;
+		text-align: start;
+		white-space: normal;
+	}
+
+	tbody td[style*="width:"] > .dataviews-view-table__cell-content-wrapper {
+		min-width: 0;
+	}
+
+	tbody td:not(.dataviews-view-table__checkbox-column, .dataviews-view-table__actions-column):not([style*="width:"]) > .dataviews-view-table__cell-content-wrapper {
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	tbody td:not([style*="width:"]) .newspack-dataviews__date {
+		white-space: normal;
+	}
+
+	tbody td > :has(> .dataviews-view-table__primary-column-content) {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
 @container dataviews-wrapper (min-width: 431px) {
 	.newspack-dataviews:not(.newspack-dataviews--in-card) .dataviews-wrapper > * {
 		/* stylelint-disable-next-line plugin-wpds/no-setting-wpds-custom-properties -- restores the 48px list gutter DataViews used before it moved to this token. */

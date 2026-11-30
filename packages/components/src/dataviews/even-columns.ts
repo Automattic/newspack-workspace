@@ -35,6 +35,45 @@ function getShares( view: View, fitColumns: string[] = [] ): { columns: string[]
 }
 
 /**
+ * The fitted columns a list needs measured: the visible ones, in a table with
+ * other columns to split the width they leave.
+ *
+ * @param view       The DataViews view.
+ * @param fitColumns Columns sized to their content.
+ * @return The field ids, empty when there is nothing to measure.
+ */
+export function visibleFitColumns( view: View, fitColumns: string[] = [] ): string[] {
+	const { columns, fitted } = getShares( view, fitColumns );
+	return view.type === 'table' && columns.length ? fitted : [];
+}
+
+/**
+ * The columns of a table whose fitted columns have all been measured, so it can
+ * take a fixed layout: each fitted column gets its measured width, the title
+ * keeps its share of what that leaves, and the browser splits the rest evenly.
+ *
+ * @param view       The DataViews view.
+ * @param fitColumns Columns sized to their content.
+ * @param widths     The fitted columns' measured widths in pixels, by field id.
+ * @return The number of columns splitting the width, the visible fitted ones and
+ *         the title's share (0 when it isn't shown), or undefined when the table
+ *         keeps its automatic layout: no column is fitted, one isn't measured
+ *         yet, or there is nothing to split evenly.
+ */
+export function fixedLayout(
+	view: View,
+	fitColumns: string[] = [],
+	widths: Record< string, number > = {}
+): { columns: number; fitted: string[]; titleShare: number } | undefined {
+	const fitted = visibleFitColumns( view, fitColumns );
+	if ( ! fitted.length || fitted.some( id => ! widths[ id ] ) ) {
+		return undefined;
+	}
+	const { columns, titleShare } = getShares( view, fitColumns );
+	return { columns: columns.length, fitted, titleShare };
+}
+
+/**
  * Gives a table consistent column widths: the title takes an equal share, and
  * never less than 30%, and every other visible column splits the rest evenly.
  * Without it the browser hands all spare width to the title column, so a short
@@ -46,12 +85,17 @@ function getShares( view: View, fitColumns: string[] = [] ): { columns: string[]
  *
  * Columns named in `fitColumns`, such as a status or a count, shrink to their
  * content and take no share, so the other columns split the space they free.
+ * Percentages alone can't hold that: the browser's automatic layout widens a
+ * column for a long value and squeezes the rest, and a fitted column's real
+ * width comes on top of the shares. Once the fitted columns are measured, they
+ * get that width and the other columns get none, for a table with a fixed layout.
  *
  * @param view       The DataViews view.
  * @param fitColumns Columns sized to their content.
+ * @param widths     The fitted columns' measured widths in pixels, by field id.
  * @return The view with column widths, unchanged for any layout but a table.
  */
-export function evenColumns< V extends View >( view: V, fitColumns: string[] = [] ): V {
+export function evenColumns< V extends View >( view: V, fitColumns: string[] = [], widths: Record< string, number > = {} ): V {
 	if ( view.type !== 'table' ) {
 		return view;
 	}
@@ -60,6 +104,12 @@ export function evenColumns< V extends View >( view: V, fitColumns: string[] = [
 		return view;
 	}
 	const styles: ColumnStyles = {};
+	if ( fixedLayout( view, fitColumns, widths ) ) {
+		fitted.forEach( id => {
+			styles[ id ] = { width: `${ widths[ id ] }px` };
+		} );
+		return { ...view, layout: { ...view.layout, styles } };
+	}
 	columns.forEach( id => {
 		styles[ id ] = { width: percent( columnShare ) };
 	} );

@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { columnShareWidth, evenColumns, titleColumnWidth, withoutColumnStyles } from './even-columns';
+import { columnShareWidth, evenColumns, fixedLayout, titleColumnWidth, withoutColumnStyles } from './even-columns';
 
 describe( 'evenColumns', () => {
 	it( 'gives the title the same share as the other columns when they are few', () => {
@@ -75,6 +75,64 @@ describe( 'evenColumns', () => {
 			count: { width: '1%' },
 		} );
 		expect( titleColumnWidth( view, [ 'status', 'count' ] ) ).toBeUndefined();
+	} );
+} );
+
+describe( 'evenColumns with measured widths', () => {
+	const view = { type: 'table', titleField: 'name', fields: [ 'status', 'price', 'count', 'unlocks' ] };
+	const fit = [ 'status', 'count' ];
+
+	it( 'gives each fitted column its measured width and the others none, so the browser splits the rest evenly', () => {
+		expect( evenColumns( view, fit, { status: 97, count: 60 } ).layout.styles ).toEqual( {
+			status: { width: '97px' },
+			count: { width: '60px' },
+		} );
+	} );
+
+	it( 'keeps the percentage widths until every visible fitted column is measured', () => {
+		expect( evenColumns( view, fit, {} ) ).toEqual( evenColumns( view, fit ) );
+		expect( evenColumns( view, fit, { status: 97 } ) ).toEqual( evenColumns( view, fit ) );
+		expect( evenColumns( view, fit, { status: 97, count: 0 } ) ).toEqual( evenColumns( view, fit ) );
+	} );
+
+	it( 'does not wait for a fitted column the viewer has switched off', () => {
+		const shown = { ...view, fields: [ 'status', 'price' ] };
+		expect( evenColumns( shown, fit, { status: 97 } ).layout.styles ).toEqual( { status: { width: '97px' } } );
+	} );
+
+	it( 'keeps the percentage widths when no fitted column is visible', () => {
+		const shown = { ...view, fields: [ 'price', 'unlocks' ] };
+		expect( evenColumns( shown, fit, { status: 97, count: 60 } ) ).toEqual( evenColumns( shown ) );
+	} );
+
+	it( 'leaves the table as it is when every other column is fitted', () => {
+		const shown = { ...view, fields: [ 'status', 'count' ] };
+		expect( evenColumns( shown, fit, { status: 97, count: 60 } ) ).toEqual( evenColumns( shown, fit ) );
+	} );
+
+	it( 'leaves a grid alone', () => {
+		const grid = { ...view, type: 'grid' };
+		expect( evenColumns( grid, fit, { status: 97, count: 60 } ) ).toBe( grid );
+	} );
+} );
+
+describe( 'fixedLayout', () => {
+	const view = { type: 'table', titleField: 'name', fields: [ 'status', 'plan', 'payment', 'registered' ] };
+
+	it( 'counts the columns that split the width, beside the title’s share', () => {
+		expect( fixedLayout( view, [ 'status' ], { status: 97 } ) ).toEqual( { columns: 3, fitted: [ 'status' ], titleShare: 30 } );
+	} );
+
+	it( 'has no title share when the title is hidden', () => {
+		expect( fixedLayout( { ...view, showTitle: false }, [ 'status' ], { status: 97 } ) ).toMatchObject( { columns: 3, titleShare: 0 } );
+	} );
+
+	it( 'is off until the fitted columns are measured, and without fitted or shared columns', () => {
+		expect( fixedLayout( view, [ 'status' ], {} ) ).toBeUndefined();
+		expect( fixedLayout( view, [], { status: 97 } ) ).toBeUndefined();
+		expect( fixedLayout( view, [ 'hidden' ], { hidden: 97 } ) ).toBeUndefined();
+		expect( fixedLayout( { ...view, fields: [ 'status' ] }, [ 'status' ], { status: 97 } ) ).toBeUndefined();
+		expect( fixedLayout( { ...view, type: 'grid' }, [ 'status' ], { status: 97 } ) ).toBeUndefined();
 	} );
 } );
 
