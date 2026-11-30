@@ -71,6 +71,11 @@ final class Subscribers_Index {
 	];
 
 	/**
+	 * Statuses of a parent order that was never paid. Subscribers_Wizard::ended_unpaid() reads them too.
+	 */
+	const UNPAID_STATUSES = [ 'pending', 'failed', 'cancelled', 'checkout-draft' ];
+
+	/**
 	 * Product ID → name map from product_names_by_id(), keyed by the group-ID set
 	 * it was built for. Cleared by reset() at the start of each request.
 	 *
@@ -109,7 +114,7 @@ final class Subscribers_Index {
 	 */
 	private static function store(): array {
 		global $wpdb;
-		$unpaid = "IN ( 'wc-pending', 'wc-failed', 'wc-cancelled', 'wc-checkout-draft' )";
+		$unpaid = "IN ( 'wc-" . implode( "', 'wc-", self::UNPAID_STATUSES ) . "' )";
 		if ( self::is_hpos() ) {
 			$meta = $wpdb->prefix . 'wc_orders_meta';
 			return [
@@ -593,7 +598,7 @@ final class Subscribers_Index {
 		$meta            = $store['meta'];
 		[ $in, $of ]     = self::readers_sql( $store, $user_ids );
 		[ $join, $user ] = self::holder_sql( $store );
-		$donation        = self::line_item_sql( $store, Donations::is_platform_wc() ? self::donation_product_ids() : [] );
+		$donation        = self::line_item_sql( $store, self::donation_product_ids() );
 		$group_ids       = Group_Subscription_Settings::get_group_subscription_ids();
 		$people          = "SELECT {$user} AS user_id, {$store['id']} AS id FROM {$store['from']} {$join} WHERE {$store['type']} AND {$store['id']} {$of}";
 		if ( ! empty( $group_ids ) ) {
@@ -632,7 +637,7 @@ final class Subscribers_Index {
 	 */
 	public static function gift_facts( ?array $user_ids ): array {
 		global $wpdb;
-		$product_ids = [] !== $user_ids && Donations::is_platform_wc() ? self::donation_product_ids() : [];
+		$product_ids = [] !== $user_ids ? self::donation_product_ids() : [];
 		if ( empty( $product_ids ) ) {
 			return [];
 		}
@@ -665,11 +670,12 @@ final class Subscribers_Index {
 	 * The products whose subscriptions are donations: the legacy donation product's children plus every flagged product.
 	 *
 	 * Trashed flagged products count, as Donations::is_donation_product() reads the flag whatever the product's status.
+	 * There are none unless WooCommerce is the donation platform.
 	 *
 	 * @return int[]
 	 */
 	public static function donation_product_ids(): array {
-		if ( ! function_exists( 'wc_get_product' ) ) {
+		if ( ! function_exists( 'wc_get_product' ) || ! Donations::is_platform_wc() ) {
 			return [];
 		}
 		$flagged_ids = get_posts(

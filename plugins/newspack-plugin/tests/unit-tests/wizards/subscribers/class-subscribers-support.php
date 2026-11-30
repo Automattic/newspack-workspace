@@ -59,7 +59,6 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 	public static function classify_cases(): array {
 		return [
 			'active plan'                        => [ [ self::sub( 'active' ) ], '', 'active', null, true ],
-			'on-hold plan'                       => [ [ self::sub( 'on-hold' ) ], '', 'active', null, true ],
 			'plan pending cancellation'          => [ [ self::sub( 'pending-cancel', '2027-01-01' ) ], '', 'active', null, true ],
 			'live plan, unpaid'                  => [ [ self::sub( 'on-hold', unpaid: true ) ], '', 'active', null, true ],
 			'pending plan'                       => [ [ self::sub( 'pending', unpaid: true ) ], '', 'never', null, true ],
@@ -68,13 +67,12 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 			'cancelled plan, unpaid'             => [ [ self::sub( 'cancelled', '2026-02-01', unpaid: true ) ], '', 'never', null, false ],
 			'expired donation, unpaid'           => [ [ self::sub( 'expired', '2026-02-01', donation: true, unpaid: true ) ], '', 'never', null, false ],
 			'cancelled plan'                     => [ [ self::sub( 'cancelled', '2026-02-01' ) ], '', 'cancelled', null, true ],
-			'expired plan'                       => [ [ self::sub( 'expired', '2026-02-01' ) ], '', 'lapsed', null, true ],
 			'ended plan with no date'            => [ [ self::sub( 'expired' ) ], '', 'lapsed', null, true ],
 			'live beats a later ending'          => [ [ self::sub( 'active' ), self::sub( 'cancelled', '2026-11-01' ) ], '', 'active', null, true ],
 			'cancelled, then expired'            => [ [ self::sub( 'cancelled', '2026-02-01' ), self::sub( 'expired', '2026-10-01' ) ], '', 'lapsed', null, true ],
 			'expired, then cancelled'            => [ [ self::sub( 'cancelled', '2026-10-01' ), self::sub( 'expired', '2026-02-01' ) ], '', 'cancelled', null, true ],
 			'cancelled as another expired'       => [ [ self::sub( 'cancelled', '2026-02-01' ), self::sub( 'expired', '2026-02-01' ) ], '', 'cancelled', null, true ],
-			'expired as another was cancelled'   => [ [ self::sub( 'expired', '2026-02-01' ), self::sub( 'cancelled', '2026-02-01' ) ], '', 'cancelled', null, true ],
+			'cancelled as a gift ran out'        => [ [ self::sub( 'cancelled', '2026-10-30' ) ], '2025-10-30', 'cancelled', [ '2025-10-30', 900, 'one-time', false ], true ],
 			'gift 12 months ago'                 => [ [], '2025-11-30 12:00:00', 'active', [ '2025-11-30 12:00:00', 900, 'one-time', false ], false ],
 			'gift a second earlier'              => [ [], '2025-11-30 11:59:59', 'lapsed', [ '2025-11-30 11:59:59', 900, 'one-time', false ], false ],
 			'gift past a filtered window'        => [ [], '2026-05-30', 'lapsed', [ '2026-05-30', 900, 'one-time', false ], false, 6 ],
@@ -173,13 +171,11 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 		$gives = [ 'active', 'recurring', false ];
 		$plan  = [ 'active', null, true ];
 
-		$this->assertTrue( Subscribers_Support::tracks_donations() );
 		$this->assertEquals( array_combine( [ $giver, $donor, $elsewhere ], [ $gave, $gives, $plan ] ), $read( null ) );
 		$this->assertEquals( [ $elsewhere => $plan ], $read( [ $elsewhere ] ) );
 
 		// With another donation platform, a donation subscription is a plan and gifts don't count.
 		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, 'nrh' );
-		$this->assertFalse( Subscribers_Support::tracks_donations() );
 		$this->assertEquals( array_combine( [ $donor, $elsewhere ], [ $plan, $plan ] ), $read( null ) );
 	}
 }

@@ -1120,7 +1120,7 @@ class Subscribers_Wizard extends Wizard {
 
 		return rest_ensure_response(
 			[
-				'items' => $items,
+				'items' => $this->add_support( $items ),
 				'total' => $total,
 				'pages' => (int) ceil( $total / $per_page ),
 			]
@@ -1170,7 +1170,7 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
-		return rest_ensure_response( $this->prepare_subscriber( $user, true ) );
+		return rest_ensure_response( $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0] );
 	}
 
 	/**
@@ -1618,7 +1618,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Cost note: every lookup here is per row. wcs_get_users_subscriptions() and
 	 * last_payment_date()'s wc_get_orders() cost a WooCommerce query each, plus one
-	 * order lookup per gift a reader holds. get_group_memberships() adds, per group
+	 * order lookup per gift a reader holds and per subscription that ended. get_group_memberships() adds, per group
 	 * the reader is in, a subscription load, its settings, and a manager query. The
 	 * two WooCommerce lookups are
 	 * "newest/owned rows for one subscriber" lookups that WooCommerce can't answer
@@ -1711,6 +1711,78 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * Add how each reader supports the site, from one read of the facts for all of them.
+	 *
+	 * @param array[] $items Readers, from prepare_subscriber().
+	 *
+	 * @return array[]
+	 */
+	private function add_support( array $items ): array {
+		$network_rows = [];
+		foreach ( $items as $i => $item ) {
+			foreach ( $item['subscriptions'] as $j => $entry ) {
+				if ( isset( $entry['managedOn'] ) ) {
+					$network_rows[] = [
+						'user_id'  => $item['id'],
+						'id'       => $entry['id'],
+						'status'   => $entry['rawStatus'],
+						'donation' => false,
+						'unpaid'   => false,
+						// The index the filters read has no dates, and the row must agree with them.
+						'ended'    => 0,
+					];
+					unset( $items[ $i ]['subscriptions'][ $j ]['rawStatus'] );
+				}
+			}
+		}
+		$readers = Subscribers_Support::for_users( array_column( $items, 'id' ), $network_rows );
+		foreach ( $items as $i => $item ) {
+			$items[ $i ]['support'] = $readers[ $item['id'] ]['support'] ?? Subscribers_Support::NEVER;
+			if ( ! Donations::is_platform_wc() ) {
+				continue;
+			}
+			$donation = $readers[ $item['id'] ]['donation'] ?? null;
+			if ( $donation ) {
+				// A subscription on another site can share the donation's ID.
+				$local  = array_filter( array_merge( $item['subscriptions'], $item['groups'] ), fn( $entry ) => ! isset( $entry['managedOn'] ) );
+				$source = 'one-time' === $donation['kind'] ? $this->order_reference( \wc_get_order( $donation['id'] ) ) : array_column( $local, null, 'id' )[ $donation['id'] ] ?? null;
+
+				$donation['date']    = $this->local_date( $donation['date'] );
+				$donation['editUrl'] = $source['editUrl'] ?? '';
+			}
+			$items[ $i ]['donation'] = $donation;
+		}
+		return $items;
+	}
+
+	/**
+	 * Why and when a subscription ended, or null while it hasn't.
+	 *
+	 * @param string      $status The raw status.
+	 * @param string|null $date   'YYYY-MM-DD', or null when unknown.
+	 *
+	 * @return array|null { reason: cancelled or lapsed, date }.
+	 */
+	private static function ended( string $status, ?string $date ): ?array {
+		return 'cancelled' !== self::map_subscription_status( $status ) ? null : [
+			'reason' => 'expired' === $status ? 'lapsed' : 'cancelled',
+			'date'   => $date,
+		];
+	}
+
+	/**
+	 * Whether a subscription ended with its parent order never paid: an abandoned checkout, which the list leaves out.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return bool
+	 */
+	private static function ended_unpaid( $subscription ): bool {
+		$parent = self::ended( $subscription->get_status(), null ) ? $subscription->get_parent() : null;
+		return $parent && in_array( $parent->get_status(), Subscribers_Index::UNPAID_STATUSES, true );
+	}
+
+	/**
 	 * A reader's own (non-group) subscriptions, shaped as { id, plan, status, editUrl }.
 	 *
 	 * The wcs_get_users_subscriptions() list is filtered to also surface subs the
@@ -1735,10 +1807,14 @@ class Subscribers_Wizard extends Wizard {
 			if ( ! empty( $settings['enabled'] ) ) {
 				continue; // Group subscriptions are surfaced via get_group_memberships().
 			}
+			if ( ! $detailed && self::ended_unpaid( $subscription ) ) {
+				continue;
+			}
 			$entry = [
 				'id'              => (int) $subscription->get_id(),
 				'plan'            => $this->individual_plan_name( $subscription ),
 				'status'          => self::map_subscription_status( $subscription->get_status() ),
+				'ended'           => self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) ),
 				'editUrl'         => $this->subscription_edit_url( $subscription ),
 				'isComplimentary' => Complimentary_Access::is_complimentary_order( $subscription ),
 				'isDonation'      => Donations::is_platform_wc() && Donations::is_donation_order( $subscription ),
@@ -1853,18 +1929,22 @@ class Subscribers_Wizard extends Wizard {
 				continue;
 			}
 
-			$out[] = [
+			$billing = $this->network_billing( $record['billing'] ?? [] );
+			$out[]   = [
 				'id'              => $network['id'],
 				'plan'            => $network['plan_label'],
 				'planName'        => $network['plan_name'],
 				'status'          => self::map_subscription_status( $network['status'] ),
+				// For add_support(), which takes it off again.
+				'rawStatus'       => $network['status'],
+				'ended'           => self::ended( $network['status'], $billing['endDate'] ),
 				'editUrl'         => esc_url_raw( $network['edit_url'] ),
 				'isComplimentary' => false,
 				'managedOn'       => [
 					'name' => $network['site_name'],
 					'url'  => esc_url_raw( $network['site_url'] ),
 				],
-			] + $this->network_billing( $record['billing'] ?? [] );
+			] + $billing;
 		}
 		return $out;
 	}
@@ -2333,9 +2413,10 @@ class Subscribers_Wizard extends Wizard {
 		$out = [];
 		foreach ( $subscriptions as $subscription ) {
 			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( empty( $settings['enabled'] ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
 				continue;
 			}
+			$ended = self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) );
 			if ( (int) $subscription->get_user_id() === $user_id ) {
 				$role = 'owner';
 			} elseif ( in_array( $user_id, array_map( 'intval', Group_Subscription::get_managers( $subscription ) ), true ) ) {
@@ -2349,6 +2430,7 @@ class Subscribers_Wizard extends Wizard {
 					'plan'            => (string) $settings['name'],
 					'planName'        => $this->group_plan_name( $subscription, $settings ),
 					'status'          => self::map_subscription_status( $subscription->get_status() ),
+					'ended'           => $ended,
 					'editUrl'         => $this->subscription_edit_url( $subscription ),
 					'isComplimentary' => Complimentary_Access::is_complimentary_order( $subscription ),
 					'role'            => $role,
@@ -2360,6 +2442,7 @@ class Subscribers_Wizard extends Wizard {
 				$this->prepare_group( $subscription, $settings ),
 				$this->subscription_billing( $subscription ),
 				[
+					'ended'     => $ended,
 					'role'      => $role,
 					// Null for a member who predates the joined-at meta, rather than a
 					// misleading Unix epoch.
@@ -3072,6 +3155,23 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * Whether a reader could have a plan: a subscription product that isn't a donation, a group or a network site.
+	 *
+	 * @return bool
+	 */
+	private function has_plans(): bool {
+		$products = function_exists( 'wc_get_products' ) ? \wc_get_products(
+			[
+				'type'    => [ 'subscription', 'variable-subscription' ],
+				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
+				'limit'   => 1,
+				'return'  => 'ids',
+			]
+		) : [];
+		return $products || $this->group_subscription_ids() || $this->network_subscription_index();
+	}
+
+	/**
 	 * Enqueue Subscribers wizard scripts and styles.
 	 */
 	public function enqueue_scripts_and_styles() {
@@ -3129,6 +3229,8 @@ class Subscribers_Wizard extends Wizard {
 					// is published here so there is one authority instead of two
 					// constants that can drift apart silently.
 					'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
+					'tracksDonations'         => Donations::is_platform_wc(),
+					'hasPlans'                => $this->has_plans(),
 				]
 			) . ';',
 			'before'

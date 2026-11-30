@@ -21,6 +21,8 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 
 	const ROUTE = '/newspack/v1/wizard/newspack-subscribers/subscribers';
 
+	const GROUP_META = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled';
+
 	/**
 	 * A token shared by every reader this test creates, so list queries can be
 	 * scoped to just them regardless of other users in the fixture database.
@@ -218,11 +220,12 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	 * @param string $status     Subscription status.
 	 * @param int    $product_id Optional product ID to link (so the plan filter can
 	 *                           match it via wcs_get_subscriptions_for_product).
+	 * @param array  $data       Optional further subscription data.
 	 *
 	 * @return WC_Subscription
 	 */
-	private function create_individual_subscription( int $owner_id, string $status = 'active', int $product_id = 0 ): WC_Subscription {
-		$data = [
+	private function create_individual_subscription( int $owner_id, string $status = 'active', int $product_id = 0, array $data = [] ): WC_Subscription {
+		$data += [
 			'customer_id'      => $owner_id,
 			'status'           => $status,
 			'billing_period'   => 'month',
@@ -763,16 +766,187 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 
 		$flags = function () use ( $donor_id, $plain_id ) {
 			$by_id = array_column( $this->dispatch()->get_data()['items'], null, 'id' );
-			return [ $by_id[ $donor_id ]['subscriptions'][0]['isDonation'], $by_id[ $plain_id ]['subscriptions'][0]['isDonation'] ];
+			return [ $by_id[ $donor_id ]['subscriptions'][0]['isDonation'], $by_id[ $plain_id ]['subscriptions'][0]['isDonation'], array_key_exists( 'donation', $by_id[ $donor_id ] ) ];
 		};
-		$this->assertSame( [ true, false ], $flags() );
+		$this->assertSame( [ true, false, true ], $flags() );
 
 		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, 'nrh' );
 		try {
-			$this->assertSame( [ false, false ], $flags() );
+			$this->assertSame( [ false, false, false ], $flags() );
 		} finally {
 			delete_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM );
 		}
+	}
+
+	/**
+	 * A reader's list row and profile.
+	 *
+	 * @param int $reader_id The test's only reader.
+	 *
+	 * @return array[]
+	 */
+	private function row_and_profile( int $reader_id ): array {
+		$profile = rest_get_server()->dispatch( new WP_REST_Request( 'GET', self::ROUTE . '/' . $reader_id ) );
+		return [ $this->dispatch()->get_data()['items'][0], $profile->get_data() ];
+	}
+
+	/**
+	 * Cases for test_support_and_donation().
+	 *
+	 * @return array[]
+	 */
+	public static function support_cases(): array {
+		$recent = gmdate( 'Y-m-d', strtotime( '-1 month' ) );
+		return [
+			'no records'                      => [ '', '', 'never', null ],
+			'expired plan'                    => [ 'expired', '', 'lapsed', null ],
+			'cancelled plan'                  => [ 'cancelled', '', 'cancelled', null ],
+			'plan elsewhere that expired'     => [ 'cancelled', '', 'cancelled', null, 'expired' ],
+			'live plan elsewhere'             => [ 'cancelled', '', 'active', null, 'pending-cancel' ],
+			'recurring donation'              => [ 'active', '', 'active', [ null, 'recurring', false ] ],
+			'recurring donation from a group' => [ 'active', '', 'active', [ null, 'recurring', false ], 'switched', [ self::GROUP_META => 'yes' ] ],
+			'recurring donation on hold'      => [ 'on-hold', '', 'active', [ null, 'recurring', true ] ],
+			'former donation'                 => [ 'expired', '', 'lapsed', [ '2026-06-01', 'former', false ] ],
+			'recent gift'                     => [ '', $recent, 'active', [ $recent, 'one-time', false ] ],
+			'older gift'                      => [ '', '2020-01-02', 'lapsed', [ '2020-01-02', 'one-time', false ] ],
+		];
+	}
+
+	/**
+	 * A reader's row and profile carry one Support value and at most one donation, linked to its own record.
+	 *
+	 * @dataProvider support_cases
+	 *
+	 * @param string     $status    Subscription status, or '' for no subscription.
+	 * @param string     $gift      Gift date, or '' for no gift.
+	 * @param string     $support   Expected Support value.
+	 * @param array|null $donation  Expected donation: date, kind and whether it's on hold.
+	 * @param string     $elsewhere Raw status of a subscription on another site, ending later. Switched counts for nothing.
+	 * @param array      $meta      Subscription meta.
+	 */
+	public function test_support_and_donation( string $status, string $gift, string $support, ?array $donation, string $elsewhere = 'switched', array $meta = [] ) {
+		$this->login_admin();
+		$reader_id  = $this->create_reader();
+		$product_id = $this->create_subscription_product( 'Donation' );
+		update_post_meta( $product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
+		$id      = 1000;
+		$dates   = [ 'end' => '2026-06-01 09:00:00' ];
+		$billing = [ 'end_date' => '2026-07-01 09:00:00' ];
+		$record  = $status ? $this->create_individual_subscription( $reader_id, $status, $donation ? $product_id : 0, compact( 'id', 'dates', 'meta' ) ) : null;
+		if ( $gift ) {
+			$record = wc_create_order(
+				[
+					'customer_id'  => $reader_id,
+					'status'       => 'completed',
+					'date_created' => $gift . ' 09:00:00',
+					'items'        => self::line_items_for( $product_id ),
+				]
+			);
+		}
+		$network  = compact( 'id', 'billing' ) + $this->network_index_row( $reader_id, $elsewhere, 'Fan Membership' );
+		$callback = fn() => [ $network ];
+		add_filter( 'newspack_subscribers_network_subscriptions', $callback );
+		$this->network_callbacks[] = [ 'newspack_subscribers_network_subscriptions', $callback ];
+
+		if ( $donation ) {
+			[ $date, $kind, $on_hold ] = $donation;
+			$donation = array_combine( [ 'date', 'id', 'kind', 'onHold', 'editUrl' ], [ $date, $record->get_id(), $kind, $on_hold, $record->get_edit_order_url() ] );
+		}
+		foreach ( $this->row_and_profile( $reader_id ) as $item ) {
+			$this->assertSame( [ $support, $donation ], [ $item['support'], $item['donation'] ] );
+		}
+	}
+
+	/**
+	 * A plan or group that ended says why and when, on the row and the profile.
+	 *
+	 * @testWith ["expired", "2026-06-01 09:00:00", "2026-05-01 09:00:00", "lapsed", "2026-06-01"]
+	 *           ["cancelled", 0, "2026-05-01 09:00:00", "cancelled", "2026-05-01"]
+	 *           ["cancelled", 0, 0, "cancelled", null]
+	 *           ["pending-cancel", "2027-06-01 09:00:00", 0, null, null]
+	 *
+	 * @param string      $status    Raw status.
+	 * @param string|int  $end       End date, or 0.
+	 * @param string|int  $cancelled Cancelled date, or 0.
+	 * @param string|null $reason    Expected reason, or null for a live subscription.
+	 * @param string|null $date      Expected date.
+	 */
+	public function test_ended( string $status, $end, $cancelled, ?string $reason, ?string $date ) {
+		$this->login_admin();
+		$reader_id = $this->create_reader();
+		$dates     = compact( 'end', 'cancelled' );
+		$this->create_individual_subscription( $reader_id, $status, 0, compact( 'dates' ) );
+		$this->create_individual_subscription( $reader_id, $status, 0, compact( 'dates' ) + [ 'meta' => [ self::GROUP_META => 'yes' ] ] );
+		foreach ( $this->row_and_profile( $reader_id ) as $item ) {
+			foreach ( [ $item['subscriptions'][0], $item['groups'][0] ] as $entry ) {
+				$this->assertSame( $reason ? compact( 'reason', 'date' ) : null, $entry['ended'] );
+				$this->assertSame( $reason ? 'cancelled' : 'active', $entry['status'] );
+			}
+		}
+	}
+
+	/**
+	 * A row leaves out a plan or group that ended unpaid, and the profile keeps it.
+	 *
+	 * @testWith ["cancelled", "failed", false]
+	 *           ["expired", "pending", false]
+	 *           ["on-hold", "failed", true]
+	 *           ["cancelled", "completed", true]
+	 *
+	 * @param string $status Subscription status.
+	 * @param string $parent Parent order status.
+	 * @param bool   $listed Whether the row lists it.
+	 */
+	public function test_row_leaves_out_what_ended_unpaid( string $status, string $parent, bool $listed ) {
+		$this->login_admin();
+		$reader_id = $this->create_reader();
+		$order     = wc_create_order( [ 'status' => $parent ] );
+		$data      = [
+			'parent_id'    => $order->get_id(),
+			'parent_order' => $order,
+		];
+		$this->create_individual_subscription( $reader_id, $status, 0, [ 'id' => 1000 ] + $data );
+		$this->create_individual_subscription( $reader_id, $status, 0, [ 'id' => 1001 ] + $data + [ 'meta' => [ self::GROUP_META => 'yes' ] ] );
+
+		[ $row, $profile ] = $this->row_and_profile( $reader_id );
+		$this->assertSame( [ $listed, $listed, $listed ], [ (bool) $row['subscriptions'], (bool) $row['groups'], 'never' !== $row['support'] ] );
+		$this->assertSame( [ 1, 1 ], [ count( $profile['subscriptions'] ), count( $profile['groups'] ) ] );
+	}
+
+	/**
+	 * A site has plans when it sells one that isn't a donation, or has a group or a network site.
+	 *
+	 * @testWith ["", "wc", false]
+	 *           ["donation", "wc", false]
+	 *           ["donation", "nrh", true]
+	 *           ["plan", "wc", true]
+	 *           ["group", "wc", true]
+	 *           ["network", "wc", true]
+	 *
+	 * @param string $fixture   What the site has.
+	 * @param string $platform  Donation platform.
+	 * @param bool   $has_plans Expected hasPlans.
+	 */
+	public function test_site_switches( string $fixture, string $platform, bool $has_plans ) {
+		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, $platform );
+		$reader_id = $this->create_reader();
+		$this->create_subscription_product( 'Tote bag', 'simple' );
+		match ( $fixture ) {
+			'donation' => update_post_meta( $this->create_subscription_product( 'Donation', 'variable-subscription' ), WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) ),
+			'plan'     => $this->create_subscription_product( 'Plan', 'subscription', 0, false, 'draft' ),
+			'group'    => $this->create_individual_subscription( $reader_id, 'cancelled', 0, [ 'meta' => [ self::GROUP_META => 'yes' ] ] ),
+			'network'  => $this->stub_network_index( [ $this->network_index_row( $reader_id, 'expired', 'Fan Membership' ) ] ),
+			default    => null,
+		};
+
+		// The page check reads the real request, which a test can't set.
+		$wizard = $this->createPartialMock( \Newspack\Subscribers_Wizard::class, [ 'is_wizard_page' ] );
+		$wizard->method( 'is_wizard_page' )->willReturn( true );
+		$wizard->enqueue_scripts_and_styles();
+		$config = implode( ' ', wp_scripts()->get_data( 'newspack-subscribers', 'before' ) );
+		wp_deregister_script( 'newspack-subscribers' );
+		$this->assertStringContainsString( '"tracksDonations":' . wp_json_encode( 'wc' === $platform ), $config );
+		$this->assertStringContainsString( '"hasPlans":' . wp_json_encode( $has_plans ), $config );
 	}
 
 	/**

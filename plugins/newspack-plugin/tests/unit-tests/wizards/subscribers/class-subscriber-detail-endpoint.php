@@ -584,12 +584,12 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 		$row = $items[0];
 
 		$this->assertSame(
-			[ 'editUrl', 'id', 'isComplimentary', 'isDonation', 'plan', 'status' ],
+			[ 'editUrl', 'ended', 'id', 'isComplimentary', 'isDonation', 'plan', 'status' ],
 			$this->sorted_keys( $row['subscriptions'][0] ),
 			'A list row\'s individual subscription is the lean shape — no billing keys.'
 		);
 		$this->assertSame(
-			[ 'editUrl', 'id', 'isComplimentary', 'plan', 'planName', 'role', 'status' ],
+			[ 'editUrl', 'ended', 'id', 'isComplimentary', 'plan', 'planName', 'role', 'status' ],
 			$this->sorted_keys( $row['groups'][0] ),
 			'A list row\'s group entry is the lean shape — no billing, owner, seats or joinedAt.'
 		);
@@ -911,6 +911,7 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 				'plan'            => 'Fan Membership (Node Daily)',
 				'planName'        => 'Fan Membership',
 				'status'          => 'active',
+				'ended'           => null,
 				'editUrl'         => 'https://node-b.example.test/wp-admin/post.php?post=500&action=edit',
 				'isComplimentary' => false,
 				'managedOn'       => [
@@ -1050,8 +1051,9 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 				),
 				$this->network_record(
 					[
-						'id'     => 2,
-						'status' => 'expired',
+						'id'      => 2,
+						'status'  => 'expired',
+						'billing' => [ 'end_date' => '2026-06-01 09:00:00' ],
 					]
 				),
 				$this->network_record(
@@ -1088,6 +1090,11 @@ class Test_Subscribers_Wizard_Subscriber_Detail_Endpoint extends WP_UnitTestCase
 			],
 			array_column( $subscriber['subscriptions'], 'status', 'id' )
 		);
+		$ended = [
+			'reason' => 'lapsed',
+			'date'   => '2026-06-01',
+		];
+		$this->assertSame( [ null, $ended, null, null, null ], array_column( $subscriber['subscriptions'], 'ended' ) );
 	}
 
 	/**

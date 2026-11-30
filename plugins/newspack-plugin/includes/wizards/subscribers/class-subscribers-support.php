@@ -20,15 +20,6 @@ final class Subscribers_Support {
 	const NEVER = 'never';
 
 	/**
-	 * Whether the site's donations are WooCommerce orders and subscriptions, which the facts can tell apart.
-	 *
-	 * @return bool
-	 */
-	public static function tracks_donations(): bool {
-		return Donations::is_platform_wc();
-	}
-
-	/**
 	 * How many months a one-time donation counts as support.
 	 *
 	 * @return int
@@ -59,7 +50,7 @@ final class Subscribers_Support {
 	}
 
 	/**
-	 * Classify readers from facts. A reader whose facts all count for nothing is left out.
+	 * Classify readers from facts. A reader with no entry reads as `never`, with no donation and no plan.
 	 *
 	 * @param array[] $subscriptions Rows shaped like Subscribers_Index::subscription_facts().
 	 * @param array[] $gifts         Rows shaped like Subscribers_Index::gift_facts().
@@ -70,7 +61,8 @@ final class Subscribers_Support {
 	public static function classify( array $subscriptions, array $gifts, int $now ): array {
 		$window  = '+' . self::gift_window_months() . ' months';
 		$readers = [];
-		// Arrays compare item by item, so max() keeps the latest ending and the donation of the highest rank, its first item.
+		// Support is [ when it ended, 1 for a cancellation, value ], and something live never ends. Donation is
+		// [ rank, date, ID, kind, on hold ]. max() compares same-length lists item by item, and [] loses to any.
 		$keep = function ( int $user_id, array $support, array $donation, bool $plan ) use ( &$readers ) {
 			$reader              = $readers[ $user_id ] ?? [ [], [], false ];
 			$readers[ $user_id ] = [ max( $reader[0], $support ), max( $reader[1], $donation ), $reader[2] || $plan ];
@@ -85,7 +77,6 @@ final class Subscribers_Support {
 				$row['user_id'],
 				match ( $status ) {
 					'active', 'on-hold' => [ PHP_INT_MAX, 0, 'active' ],
-					// The 1 settles a tie with a lapse.
 					'cancelled'         => 'expired' === $row['status'] ? [ $row['ended'], 0, 'lapsed' ] : [ $row['ended'], 1, 'cancelled' ],
 					default             => [],
 				},

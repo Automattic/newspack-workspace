@@ -960,7 +960,7 @@ function wc_create_mock_product( $data = [] ) {
  * Query the mock products database.
  *
  * Supports the arguments Newspack's callers actually pass: `type` (one type or a list of
- * them), `status`, `limit` and `return`. Registration order stands in for real
+ * them), `status`, `exclude`, `limit` and `return`. Registration order stands in for real
  * WooCommerce's ordering, which none of the callers depend on. Any other filtering
  * argument is fatal rather than ignored: this mock is defined unconditionally, so a
  * caller silently getting an unfiltered result is a test that passes for the wrong reason.
@@ -983,7 +983,7 @@ function wc_get_products( $args = [] ) {
 	// Not every consumer of this file registers a product, and the mock is defined
 	// unconditionally, so the global may still be unset when a caller lands here.
 	$products_database = $products_database ?? [];
-	$supported         = [ 'type', 'status', 'limit', 'return' ];
+	$supported         = [ 'type', 'status', 'exclude', 'limit', 'return' ];
 	// Passed by Donations, discarded by WooCommerce.
 	$inert             = [ 'only_get_newspack_subscriptions' ];
 	$unknown           = array_diff( array_keys( $args ), $supported, $inert );
@@ -994,14 +994,15 @@ function wc_get_products( $args = [] ) {
 	}
 	$types    = isset( $args['type'] ) ? (array) $args['type'] : [];
 	$statuses = isset( $args['status'] ) ? (array) $args['status'] : WC_PRODUCT_QUERY_DEFAULT_STATUSES;
+	$exclude  = $args['exclude'] ?? [];
 	$products = array_values(
 		array_filter(
 			$products_database,
-			function ( $product ) use ( $types, $statuses ) {
+			function ( $product ) use ( $types, $statuses, $exclude ) {
 				if ( ! empty( $types ) && ! $product->is_type( $types ) ) {
 					return false;
 				}
-				return in_array( $product->get_status(), $statuses, true );
+				return in_array( $product->get_status(), $statuses, true ) && ! in_array( $product->get_id(), $exclude, true );
 			}
 		)
 	);
