@@ -766,6 +766,27 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A host learns whether its page lists the reader's WooCommerce donations: only on
+	 * the hosting page, while they are appended there, for a reader who has made one.
+	 */
+	public function test_host_learns_whether_donations_are_appended() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->assertFalse( My_Account_Donations::appends_donations_to( 'donations', $user_id ) );
+
+		$host = $this->host_donations_on_integration();
+		$this->assertFalse( My_Account_Donations::appends_donations_to( $host, $user_id ), 'Not appended until the hook is registered.' );
+
+		My_Account_Donations::register_host_endpoint_hooks();
+		$other_reader = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->assertTrue( My_Account_Donations::appends_donations_to( $host, $user_id ) );
+		$this->assertFalse( My_Account_Donations::appends_donations_to( 'another-page', $user_id ) );
+		$this->assertFalse( My_Account_Donations::appends_donations_to( $host, $other_reader ) );
+
+		remove_action( 'woocommerce_account_' . $host . '_endpoint', [ My_Account_Donations::class, 'render_host_endpoint' ], 20 );
+	}
+
+	/**
 	 * Without an integration that hosts donations, nothing is added to another page.
 	 */
 	public function test_unhosted_donations_render_nowhere_else() {

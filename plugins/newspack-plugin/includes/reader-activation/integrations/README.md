@@ -161,7 +161,7 @@ class My_Integration extends Integration {
 | `supports_frontend_registration()` | Return `true` to expose this integration's registration key to the page and accept it on the frontend registration endpoint. Defaults to `false`. The capture built-ins (`form-capture`, `gravity-forms`) gate this on their enabled state so key, endpoint and script share one switch. |
 | `get_registration_key()` / `validate_registration_request()` | Override to implement custom registration key schemes. Default is timing-safe HMAC-SHA256 of the integration ID and a stored per-integration seed with the site's auth salt; `rotate_registration_key()` regenerates the seed without touching `AUTH_SALT`. The default validator still accepts the key from before the seed existed, so rotation does not fully revoke a key yet (see [Frontend Reader Registration](#frontend-reader-registration)). |
 | `handle_logged_in_user_registration( $user, $request )` | Called when a logged-in user attempts to register again via the frontend. Use to update user data, link the account, record a new event, etc. Default is a no-op. Runs only after every gate ahead of the logged-in branch has passed, including the integration's own `validate_registration_request()`. |
-| `get_my_account_menu_item()` | Return `[ 'slug' => ..., 'label' => ..., 'position' => ... ]` to add a tab to the My Account page: WooCommerce's, or Newspack's own when WooCommerce is inactive. Default returns `null` (no tab). See [My Account Endpoints](#my-account-endpoints). |
+| `get_my_account_menu_item()` | Return `[ 'slug' => ..., 'label' => ..., 'position' => ..., 'section' => ... ]` to add a tab to the My Account page: WooCommerce's, or Newspack's own when WooCommerce is inactive. Default returns `null` (no tab). `position` and `section` are optional; `section` hosts a Newspack section on the page (see [Hosting a section](#hosting-a-section)). See [My Account Endpoints](#my-account-endpoints). |
 | `render_my_account_page( $value )` | Echo markup for the integration's My Account page. Under WooCommerce it is called inside the account template with the endpoint value; on Newspack's own page `$value` is `''`. |
 | `supports_hard_delete()` | Return `true` alongside a `delete_contact()` implementation. Only then does the account-deletion setting offer `delete` mode (and default to it). Defaults to `false`. |
 | `delete_contact( $email )` | Remove the contact identified by `$email` from the external system. Default returns a `not_implemented` WP_Error. Required only if `supports_hard_delete()` returns `true`. When the system has no contact for `$email`, return a `WP_Error` whose only code is `Integration::CONTACT_NOT_FOUND_ERROR_CODE` (`ras_contact_not_found`): the reader is already gone there, so the deletion path ends as a benign `success` with no retry. The built-in ESP integration maps its providers' not-found errors onto this code. |
@@ -684,6 +684,35 @@ With WooCommerce, the registry handles rewrite endpoint registration, query var 
 Slug collisions between integrations resolve to first-wins in the order integrations were enabled; one enabled later silently skips. Pick a slug that no core WooCommerce endpoint or other plugin's My Account tab uses (`newsletters` belongs to Newspack Newsletters): the menu shows a single item, but the integration's page still renders under that endpoint, so two tab bodies show.
 
 Endpoints are only registered for integrations that are currently enabled.
+
+### Hosting a section
+
+A menu item can also declare `'section' => 'donations'` to make the integration's page the home of the reader's donations, in place of Newspack's own Donations tab:
+
+```php
+public function get_my_account_menu_item() {
+    return [
+        'slug'    => 'partner-donations',
+        'label'   => __( 'Donations', 'my-plugin' ),
+        'section' => 'donations',
+    ];
+}
+```
+
+Newspack then adds no Donations tab of its own, lists the reader's WooCommerce donations after the page's content, sends links to its Donations page here, and in its default account UI places the tab where its own would go. The first active integration to declare a section hosts it.
+
+The page should read as one list of donations, whichever system took them. Before printing an empty state, check whether Newspack will list donations below it:
+
+```php
+public function render_my_account_page( $value ) {
+    // ... the integration's own donations ...
+    $newspack_lists_donations = method_exists( '\Newspack\My_Account_Donations', 'appends_donations_to' )
+        && \Newspack\My_Account_Donations::appends_donations_to( 'partner-donations', get_current_user_id() );
+    if ( ! $has_own_donations && ! $newspack_lists_donations ) {
+        echo '<p>' . esc_html__( 'No donations to show.', 'my-plugin' ) . '</p>';
+    }
+}
+```
 
 ---
 

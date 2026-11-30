@@ -894,6 +894,11 @@ abstract class Integration {
 	 * default account UI places this tab where its own would go. The first active
 	 * integration to declare a section hosts it.
 	 *
+	 * The host's content comes first, so it reads as one list of donations with
+	 * what Newspack appends. Before printing an empty state, a host checks
+	 * `\Newspack\My_Account_Donations::appends_donations_to( $slug, $user_id )`,
+	 * which is true when Newspack will list that reader's donations below it.
+	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by
 	 * newspack-newsletters. A duplicate slug would render two tab bodies.

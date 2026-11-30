@@ -308,6 +308,25 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * Whether the reader's WooCommerce donations are listed after the content of an
+	 * integration's My Account page. True only on the page that hosts the donations
+	 * section, while this class lists donations there, for a reader who has made one.
+	 *
+	 * A host can check it to leave out its own empty state, so the page reads as one
+	 * list of donations.
+	 *
+	 * @param string $endpoint The integration page's endpoint slug.
+	 * @param int    $user_id  User ID.
+	 * @return bool
+	 */
+	public static function appends_donations_to( string $endpoint, int $user_id ): bool {
+		return self::is_hosted_by_integration()
+			&& self::get_host_endpoint() === $endpoint
+			&& false !== \has_action( 'woocommerce_account_' . $endpoint . '_endpoint', [ __CLASS__, 'render_host_endpoint' ] )
+			&& self::user_has_donations( $user_id );
+	}
+
+	/**
 	 * Whether the Orders page has anything to list for the reader.
 	 *
 	 * @param int $user_id User ID.
