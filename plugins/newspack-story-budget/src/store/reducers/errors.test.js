@@ -1,6 +1,7 @@
 import errors from './errors';
 import { clearSaveStoriesErrors } from '../actions';
 
+// Importing the actions loads the real control, which reads a page global on import.
 jest.mock( '../controls', () => ( {
 	apiFetch: request => ( { type: 'STORY_BUDGET_FETCH', request } ),
 } ) );
