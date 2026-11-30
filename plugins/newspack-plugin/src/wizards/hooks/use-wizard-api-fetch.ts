@@ -161,12 +161,13 @@ export function useWizardApiFetch( slug: string ) {
 	 * Makes an API fetch request using the wizard API.
 	 *
 	 * @template T
-	 * @param    opts        The options for the API fetch request.
-	 * @param    [callbacks] Optional callback functions for different stages of the fetch request.
-	 * @return               The result of the API fetch request.
+	 * @param    opts             The options for the API fetch request.
+	 * @param    [fetchCallbacks] Optional callback functions for different stages of the fetch request.
+	 * @return                    The result of the API fetch request.
 	 */
 	const apiFetch = useCallback(
-		async < T = unknown >( opts: ApiFetchOptions, callbacks: ApiFetchCallbacks< T > = {} ): Promise< T > => {
+		async < T = unknown >( opts: ApiFetchOptions, fetchCallbacks?: ApiFetchCallbacks< T > | null ): Promise< T > => {
+			const callbacks = fetchCallbacks ?? {};
 			const updateSettings = updateWizardData( opts.path );
 			const { path, method = 'GET' } = opts;
 			const cacheKeyPath = removeQueryArgs( path ?? '' );

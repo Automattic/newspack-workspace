@@ -121,7 +121,7 @@ const WizardsToggleHeaderCard = < T extends { active: boolean } >( {
 							continue;
 						}
 					}
-					// Validation applies to text fields only.
+					// The map names text fields only; the check narrows the value for the validators.
 					const fieldValue = settingsUpdates[ field ];
 					if ( typeof fieldValue !== 'string' ) {
 						continue;

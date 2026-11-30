@@ -7,7 +7,7 @@ declare module '*.png' {
 }
 
 /**
- * Wizard API fetch function
+ * Wizard API fetch function. `D` is the response type a call gets when it names none.
  */
 type WizardApiFetch< D = unknown > = < T = D >(
 	options: ApiFetchOptions,

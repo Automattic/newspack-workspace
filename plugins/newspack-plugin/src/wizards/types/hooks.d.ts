@@ -52,7 +52,7 @@ type WpFetchError = Error & {
 type WizardData = {
 	error: WizardApiErrorType | null;
 } & {
-	[key: string]: { [k in ApiMethods]?: Record<string, unknown> | null };
+	[key: string]: { [k in ApiMethods]?: unknown };
 };
 
 // Define the type for the selector's return value
@@ -84,12 +84,8 @@ type AudienceDonationsWizardData = {
 	donation_data:
 	| { errors: { [key: string]: string[] } }
 	| {
-		amounts: {
-			[Key in FrequencySlug as string]: [number, number, number, number];
-		};
-		disabledFrequencies: {
-			[Key in FrequencySlug as string]: boolean;
-		};
+		amounts: Record< string, [number, number, number, number] >;
+		disabledFrequencies: Record< string, boolean >;
 		currencySymbol: string;
 		tiered: boolean;
 		minimumDonation: string;

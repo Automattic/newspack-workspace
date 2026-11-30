@@ -31,7 +31,7 @@ function isValidGA4MeasurementID( measurementId = '' ) {
 	return ga4Pattern.test( measurementId );
 }
 
-let customEvents: Ga4Credentials = window.newspackSettings.connections.sections.customEvents;
+let { customEvents } = window.newspackSettings.connections.sections;
 
 /**
  * Analytics Custom Events screen.

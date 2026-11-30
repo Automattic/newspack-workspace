@@ -918,14 +918,14 @@ declare const wc_checkout_params: {
 						quantity: input.val(),
 						product_id: $quantity.find( 'input[name="product_id"]' ).val(),
 					};
-					$.ajax< AjaxEnvelope< { message?: string; checkout_data?: Record< string, unknown > & { quantity?: number } } > | 0 >( {
+					$.ajax< AjaxEnvelope< { message?: string; checkout_data?: Record< string, unknown > & { quantity?: number } } > | '0' >( {
 						type: 'POST',
 						url: newspackBlocksModalCheckout.ajax_url,
 						data,
 						success: response => {
-							// A malformed request returns bare (`0`), so there is no envelope
+							// A malformed request returns a bare `'0'`, so there is no envelope
 							// to read and nothing the reader could act on.
-							if ( ! response || typeof response.success === 'undefined' ) {
+							if ( ! response || typeof response !== 'object' || typeof response.success === 'undefined' ) {
 								showQuantityResult( false, newspackBlocksModalCheckout.quantity_error );
 								return;
 							}

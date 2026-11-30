@@ -1,4 +1,9 @@
 /**
+ * Props of the shared `ActionCard` component.
+ */
+type ActionCardProps = import( '../../../../../packages/components/src/action-card' ).ActionCardProps;
+
+/**
  * Wizard Action Card Props
  */
 type WizardActionCardProps = ActionCardProps;
@@ -77,9 +82,10 @@ type WizardsToggleHeaderCardProps<T> = {
 	namespace: string;
 	path: string;
 	defaultValue: T;
+	/** Validates text fields only: each entry names a field whose value is a string. */
 	fieldValidationMap: Array<
 		[
-			keyof T,
+			{ [K in keyof T]: T[K] extends string ? K : never }[keyof T],
 			{
 				callback?: 'isIntegerId' | 'isId' | ((v: string) => string);
 				dependsOn?: { [k in keyof T]?: string };

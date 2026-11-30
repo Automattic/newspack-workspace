@@ -22,8 +22,9 @@ import '../shared/js/public-path';
 const pageParam = new URLSearchParams( window.location.search ).get( 'page' ) ?? '';
 const rootElement = document.getElementById( pageParam );
 
-// `ElementType` rather than a no-props `ComponentType`: the `withWizard` wrappers below are
-// typed as requiring the props the HOC injects, though they render without any.
+// `ElementType` defaults its props to `any`. A no-props `ComponentType` would be exact, but the
+// `withWizard` wrappers below are typed as requiring the props the HOC injects, though they
+// render without any. Typing `withWizard`'s wrapper as omitting those props removes the need.
 const components: Record< string, { label: string; component: ElementType } > = {
 	/**
 	 * `page` param with `newspack-*`.

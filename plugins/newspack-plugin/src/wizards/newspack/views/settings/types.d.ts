@@ -30,7 +30,8 @@ type Endpoint = {
 	url: string;
 	label: string;
 	requests: {
-		errors: string[];
+		// An empty string until the request records its first error.
+		errors: string[] | '';
 		id: string;
 		status: 'pending' | 'finished' | 'killed';
 		scheduled: string;

@@ -265,7 +265,7 @@ function WizardsPluginCard( {
 		);
 	}
 
-	const conditionalProps: Partial< PluginCard > = {};
+	const conditionalProps: Partial< Pick< PluginCard, 'toggleChecked' | 'toggleOnChange' | 'disabled' > > = {};
 
 	// Add toggle specific props if the card is togglable.
 	if ( isTogglable ) {
