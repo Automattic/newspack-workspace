@@ -25,6 +25,7 @@ export { default as iframe } from './src/iframe';
 export { default as liveStreaming } from './src/live-streaming';
 export { default as logout } from './src/logout';
 export { default as mergeTags } from './src/merge-tags';
+export { default as moon } from './src/moon';
 export { default as newspack } from './src/newspack';
 export { default as newspaper } from './src/newspaper';
 export { default as overlayBottom } from './src/overlay-bottom';
