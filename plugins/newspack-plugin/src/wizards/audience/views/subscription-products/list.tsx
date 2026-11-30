@@ -10,20 +10,26 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { useState, useEffect, useCallback, useMemo } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
-import type { Action, Field, View } from '@wordpress/dataviews';
+import type { Action, Field, View, RenderModalProps } from '@wordpress/dataviews';
 import { Spinner, Notice, Button } from '@wordpress/components';
+import { gift, globe, lock } from '@wordpress/icons';
+import { Badge } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
-import { DataViews, Badge, Router } from '../../../../../packages/components/src';
+import { CellList, DataViews, Router, StatusBadge, StatusIndicator, WizardBanner } from '../../../../../packages/components/src';
+import { formatCount } from '../../../../../packages/components/src/breadcrumbs/format-count';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
-import { PolicyChips, EffectivePrice } from './policy-cells';
+import { audienceStatusLabel, postStatus } from '../../post-status';
+import { PolicyLinks, EffectivePrice } from './policy-cells';
+import { bundledLinks, gateLinks } from './item-links';
+import PromoUrlModal from './promo-url-modal';
 
 const { useHistory } = Router;
 
@@ -50,7 +56,45 @@ const inScope = ( item: SubscriptionProduct, scope: Scope ): boolean => {
 	return scope === 'donations' ? item.is_donation : ! item.is_donation;
 };
 
-const DEFAULT_VIEW: View = {
+// Availability is a configuration fact, not a problem, so Private is not a warning. Private
+// takes the `informational` the design system documents for it; Free takes `low` ("worth
+// noticing") so the three stay distinct. Public is the default state and stays quiet.
+export const AVAILABILITY_ICON = { free: gift, private: lock, public: globe } as const;
+
+// Breadcrumb leaf per scope. Kept in step with the tab labels in index.tsx.
+const SCOPE_LABELS: Record< Scope, string > = {
+	subscriptions: __( 'Subscriptions', 'newspack-plugin' ),
+	donations: __( 'Donations', 'newspack-plugin' ),
+	groups: __( 'Plan bundles', 'newspack-plugin' ),
+};
+
+// Each scope names what it counts, so the heading announces "12 donations" rather
+// than the generic "12 items" every other counted surface avoids. No "total": the
+// list ships a default status filter, so the number describes the current view.
+const SCOPE_COUNT_LABELS: Record< Scope, ( total: number ) => string > = {
+	subscriptions: total =>
+		sprintf(
+			/* translators: %s: number of subscription plans matching the current view. */
+			_n( '%s subscription', '%s subscriptions', total, 'newspack-plugin' ),
+			formatCount( total )
+		),
+	donations: total =>
+		sprintf(
+			/* translators: %s: number of donation products matching the current view. */
+			_n( '%s donation', '%s donations', total, 'newspack-plugin' ),
+			formatCount( total )
+		),
+	groups: total =>
+		sprintf(
+			/* translators: %s: number of plan bundles matching the current view. */
+			_n( '%s plan bundle', '%s plan bundles', total, 'newspack-plugin' ),
+			formatCount( total )
+		),
+};
+
+// `fields` is optional on `View`, but this default always declares it — the scope
+// filter below narrows it, so keep it non-optional here.
+const DEFAULT_VIEW: View & { fields: string[] } = {
 	type: 'table',
 	page: 1,
 	perPage: 25,
@@ -63,7 +107,7 @@ const DEFAULT_VIEW: View = {
 	//  - `category`: 4 of 6 sampled publishers leave subscription products uncategorized.
 	//  - `availability`: derived heuristic (placeholder for a real entitlement field), and
 	//    mostly "Public" for most publishers — low signal density for a default slot.
-	fields: [ 'price', 'active_subscriptions', 'unlocks', 'status', 'policies', 'effective_price' ],
+	fields: [ 'status', 'price', 'active_subscriptions', 'unlocks', 'policies', 'effective_price' ],
 	// Default to published only. The REST query returns every non-trashed status, so
 	// draft/private/pending products remain reachable behind the Status filter without
 	// cluttering the default view with "(TEST COPY)" drafts and hidden strategy products.
@@ -72,16 +116,21 @@ const DEFAULT_VIEW: View = {
 	titleField: 'name',
 };
 
+const FIT_COLUMNS = [ 'status', 'active_subscriptions' ];
+
 export default function SubscriptionProductsList( { scope = 'subscriptions' }: { scope?: Scope } ) {
-	const { setHeaderData, addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
+	const { setHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const history = useHistory();
 	const [ data, setData ] = useState< SubscriptionProduct[] >( [] );
 	const [ currency, setCurrency ] = useState< SubscriptionProductsCurrency >( DEFAULT_CURRENCY );
 	const [ policyIsMock, setPolicyIsMock ] = useState( false );
 	const [ isLoading, setIsLoading ] = useState( true );
+	const [ hasError, setHasError ] = useState( false );
 	const [ view, setView ] = useState< View >( () => ( {
 		...DEFAULT_VIEW,
-		fields: DEFAULT_VIEW.fields.filter( field => scope === 'subscriptions' || ( field !== 'policies' && field !== 'effective_price' ) ),
+		fields: DEFAULT_VIEW.fields
+			.map( field => ( scope === 'groups' && field === 'price' ? 'bundled' : field ) )
+			.filter( field => scope === 'subscriptions' || ( field !== 'policies' && field !== 'effective_price' ) ),
 	} ) );
 
 	const globals = window.newspackAudienceSubscriptionProducts;
@@ -99,7 +148,8 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				},
 				{
 					type: 'primary',
-					label: __( 'Add plan', 'newspack-plugin' ),
+					label: __( 'Add Plan', 'newspack-plugin' ),
+					mobileIcon: 'plus',
 					href: '#/new',
 				},
 			],
@@ -108,6 +158,7 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 
 	const fetchData = useCallback( () => {
 		setIsLoading( true );
+		setHasError( false );
 		apiFetch< SubscriptionProductsResponse >( { path: API_PATH } )
 			.then( response => {
 				setData( response.products || [] );
@@ -116,15 +167,9 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				}
 				setPolicyIsMock( Boolean( response.policy_source_is_mock ) );
 			} )
-			.catch( () => {
-				addNotice( {
-					message: __( 'Failed to load subscription products. Please refresh the page.', 'newspack-plugin' ),
-					type: 'error',
-					id: 'subscription-products-fetch-error',
-				} );
-			} )
+			.catch( () => setHasError( true ) )
 			.finally( () => setIsLoading( false ) );
-	}, [ addNotice ] );
+	}, [] );
 
 	useEffect( () => {
 		fetchData();
@@ -133,7 +178,7 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 	// Filter elements derived from the loaded data.
 	const statusElements = useMemo( () => {
 		const seen = new Map< string, string >();
-		data.forEach( item => seen.set( item.status, item.status_label ) );
+		data.forEach( item => seen.set( item.status, audienceStatusLabel( item.status, item.status_label ) ) );
 		return Array.from( seen, ( [ value, label ] ) => ( { value, label } ) );
 	}, [ data ] );
 
@@ -151,13 +196,21 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				enableGlobalSearch: true,
 				getValue: ( { item } ) => item.name,
 				render: ( { item } ) => (
-					<Button
-						variant="link"
-						className="newspack-subscription-products__name-link"
-						onClick={ () => history.push( `/edit/${ item.id }` ) }
-					>
-						<strong>{ item.name }</strong>
-					</Button>
+					<>
+						<Button
+							variant="link"
+							className="newspack-subscription-products__name-link"
+							onClick={ () => history.push( `/edit/${ item.id }` ) }
+						>
+							{ item.name }
+						</Button>
+						{ item.is_complimentary && (
+							<>
+								{ ' ' }
+								<Badge intent="informational">{ __( 'Complimentary', 'newspack-plugin' ) }</Badge>
+							</>
+						) }
+					</>
 				),
 			},
 			{
@@ -180,17 +233,9 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				// Sort by the numeric base price; render the human label.
 				getValue: ( { item } ) => ( item.base_price === null ? -1 : item.base_price ),
 				render: ( { item } ) => {
-					// Grouped products aren't priced themselves — show what they bundle instead.
-					if ( item.type === 'grouped' ) {
-						return item.bundled_products.length ? (
-							<div className="newspack-subscription-products__bundled">
-								{ item.bundled_products.map( bundled => (
-									<Badge key={ bundled.id } level="default" text={ bundled.name } />
-								) ) }
-							</div>
-						) : (
-							<span className="newspack-subscription-products__muted">&mdash;</span>
-						);
+					// A complimentary product isn't sold, so its $0 price would read as a free plan.
+					if ( item.is_complimentary ) {
+						return <span>{ __( 'Complimentary', 'newspack-plugin' ) }</span>;
 					}
 					const label = item.type === 'variable-subscription' && item.price_range_label ? item.price_range_label : item.price_label;
 					return label ? <span>{ label }</span> : <span className="newspack-subscription-products__muted">&mdash;</span>;
@@ -204,7 +249,7 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				enableSorting: false,
 				render: ( { item } ) =>
 					item.is_group_subscription ? (
-						<Badge level="info" text={ item.group_member_label } />
+						<span>{ item.group_member_label }</span>
 					) : (
 						<span className="newspack-subscription-products__muted">&mdash;</span>
 					),
@@ -216,11 +261,7 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				enableSorting: false,
 				render: ( { item } ) =>
 					item.bundled_products.length ? (
-						<div className="newspack-subscription-products__bundled">
-							{ item.bundled_products.map( bundled => (
-								<Badge key={ bundled.id } level="default" text={ bundled.name } />
-							) ) }
-						</div>
+						<CellList>{ bundledLinks( item.bundled_products ) }</CellList>
 					) : (
 						<span className="newspack-subscription-products__muted">&mdash;</span>
 					),
@@ -256,10 +297,9 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				id: 'availability',
 				label: __( 'Availability', 'newspack-plugin' ),
 				getValue: ( { item } ) => item.availability,
-				render: ( { item } ) => {
-					const levels = { free: 'info', private: 'warning', public: 'default' } as const;
-					return <Badge level={ levels[ item.availability ] } text={ item.availability_label } />;
-				},
+				render: ( { item } ) => (
+					<StatusIndicator icon={ AVAILABILITY_ICON[ item.availability ] ?? globe }>{ item.availability_label }</StatusIndicator>
+				),
 				elements: [
 					{ value: 'public', label: __( 'Public', 'newspack-plugin' ) },
 					{ value: 'private', label: __( 'Private', 'newspack-plugin' ) },
@@ -270,18 +310,13 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 			{
 				id: 'unlocks',
 				label: __( 'Unlocks', 'newspack-plugin' ),
-				// Content gates this product unlocks (Access control). Sortable/searchable by
-				// gate titles; rendered as chips linking to the gate editor.
+				// Content gates this product unlocks (Access control), searchable by title.
 				getValue: ( { item } ) => item.unlocks_label,
 				enableGlobalSearch: true,
 				enableSorting: false,
 				render: ( { item } ) =>
 					item.unlocks.length ? (
-						<div className="newspack-subscription-products__unlocks">
-							{ item.unlocks.map( gate => (
-								<Badge key={ gate.id } level="default" text={ gate.title } />
-							) ) }
-						</div>
+						<CellList>{ gateLinks( item.unlocks ) }</CellList>
 					) : (
 						<span className="newspack-subscription-products__muted">{ __( 'Nothing gated', 'newspack-plugin' ) }</span>
 					),
@@ -290,7 +325,9 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				id: 'status',
 				label: __( 'Status', 'newspack-plugin' ),
 				getValue: ( { item } ) => item.status,
-				render: ( { item } ) => <Badge level={ item.status === 'publish' ? 'success' : 'default' } text={ item.status_label } />,
+				render: ( { item } ) => (
+					<StatusBadge status={ postStatus( item.status ) }>{ audienceStatusLabel( item.status, item.status_label ) }</StatusBadge>
+				),
 				elements: statusElements,
 				filterBy: { operators: [ 'is' ] },
 			},
@@ -298,14 +335,19 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				id: 'policies',
 				label: __( 'Applied rules', 'newspack-plugin' ),
 				getValue: ( { item } ) => item.policy?.policies?.map( p => p.label ).join( ', ' ) || '',
-				render: ( { item } ) => <PolicyChips policy={ item.policy } />,
+				render: ( { item } ) => <PolicyLinks policy={ item.policy } />,
 				enableSorting: false,
 			},
 			{
 				id: 'effective_price',
 				label: __( 'Effective price', 'newspack-plugin' ),
 				getValue: ( { item } ) => item.policy?.effective_price ?? -1,
-				render: ( { item } ) => <EffectivePrice policy={ item.policy } currency={ currency } />,
+				render: ( { item } ) =>
+					item.is_complimentary ? (
+						<span className="newspack-subscription-products__muted">&mdash;</span>
+					) : (
+						<EffectivePrice policy={ item.policy } currency={ currency } />
+					),
 			},
 		],
 		[ statusElements, categoryElements, currency, history ]
@@ -319,28 +361,69 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				isPrimary: true,
 				callback: ( items: SubscriptionProduct[] ) => history.push( `/edit/${ items[ 0 ].id }` ),
 			},
+			{
+				id: 'promotional-url',
+				label: __( 'Get promotional link', 'newspack-plugin' ),
+				isEligible: ( item: SubscriptionProduct ) => item.status === 'publish' && globals?.promo_links_supported !== false,
+				modalHeader: __( 'Promotional link', 'newspack-plugin' ),
+				RenderModal: ( { items, closeModal }: RenderModalProps< SubscriptionProduct > ) => (
+					<PromoUrlModal item={ items[ 0 ] } closeModal={ closeModal } />
+				),
+			},
 		],
-		[ history ]
+		[ history, globals ]
 	);
 
 	// Applied-rule + effective-price columns only apply to subscription products —
 	// donations and plan bundles are engine-excluded, so they never carry a rule.
 	// Hide the two columns (and their column-picker entries) outside that scope.
-	const visibleFields = useMemo(
-		() => ( scope === 'subscriptions' ? fields : fields.filter( field => field.id !== 'policies' && field.id !== 'effective_price' ) ),
-		[ fields, scope ]
-	);
+	const visibleFields = useMemo( () => {
+		if ( scope === 'subscriptions' ) {
+			return fields;
+		}
+		const hidden = scope === 'groups' ? [ 'policies', 'effective_price', 'price' ] : [ 'policies', 'effective_price' ];
+		return fields.filter( field => ! hidden.includes( field.id ) );
+	}, [ fields, scope ] );
 
 	const { data: processedData, paginationInfo } = useMemo(
 		() => filterSortAndPaginate( scopedData, view, visibleFields ),
 		[ scopedData, view, visibleFields ]
 	);
 
+	// No count while the fetch is in flight or after it failed: a "(0)" would read as an empty scope.
+	const totalItems = paginationInfo.totalItems;
+	useEffect( () => {
+		setHeaderData( {
+			sectionName: [
+				{
+					label: SCOPE_LABELS[ scope ],
+					count: isLoading || hasError ? undefined : totalItems,
+					countLabel: SCOPE_COUNT_LABELS[ scope ]( totalItems ),
+				},
+			],
+		} );
+	}, [ setHeaderData, scope, totalItems, isLoading, hasError ] );
+
 	if ( isLoading ) {
 		return (
 			<div style={ { display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '48px' } }>
 				<Spinner />
 			</div>
+		);
+	}
+
+	if ( hasError ) {
+		return (
+			<WizardBanner>
+				<Notice
+					className="newspack-wizard__load-error"
+					status="error"
+					isDismissible={ false }
+					actions={ [ { label: __( 'Retry', 'newspack-plugin' ), onClick: fetchData } ] }
+				>
+					{ __( 'Could not load subscription products.', 'newspack-plugin' ) }
+				</Notice>
+			</WizardBanner>
 		);
 	}
 
@@ -355,6 +438,7 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				</Notice>
 			) }
 			<DataViews
+				countLabel={ SCOPE_COUNT_LABELS[ scope ] }
 				className="newspack-subscription-products__dataviews"
 				data={ processedData }
 				fields={ visibleFields }
@@ -365,7 +449,9 @@ export default function SubscriptionProductsList( { scope = 'subscriptions' }: {
 				defaultLayouts={ { table: {}, grid: {} } }
 				isLoading={ isLoading }
 				getItemId={ ( item: SubscriptionProduct ) => String( item.id ) }
+				fitColumns={ FIT_COLUMNS }
 				search
+				inlineFilters
 			/>
 		</div>
 	);

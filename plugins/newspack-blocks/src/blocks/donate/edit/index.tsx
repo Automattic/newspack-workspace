@@ -30,7 +30,7 @@ import { Icon, formatListBullets, grid } from '@wordpress/icons';
 /**
  * Internal dependencies
  */
-import { getMigratedAmount } from '../utils';
+import { getMigratedAmount, getMinimumDonation, toggleManualMode } from '../utils';
 import type { DonationSettings, DonationFrequencySlug, DonationAmountsArray, EditState, EditProps } from '../types';
 import TierBasedLayout from './TierBasedLayout';
 import FrequencyBasedLayout from './FrequencyBasedLayout';
@@ -40,18 +40,28 @@ import RedirectAfterSuccess from '../../../components/redirect-after-success';
 
 const TIER_LABELS = [ __( 'Low-tier', 'newspack-blocks' ), __( 'Mid-tier', 'newspack-blocks' ), __( 'High-tier', 'newspack-blocks' ) ];
 
+// Placeholders for the keys the settings fetch fills in. They are a complete
+// EditState so every read is defined even if the fetch fails or returns a
+// partial payload; the loading and error guards below mean they never reach
+// the rendered output.
+const INITIAL_SETTINGS: EditState = {
+	amounts: {
+		once: [ 0, 0, 0, 0 ],
+		month: [ 0, 0, 0, 0 ],
+		year: [ 0, 0, 0, 0 ],
+	},
+	currencySymbol: '$',
+	tiered: false,
+	disabledFrequencies: { once: false, month: false, year: false },
+	minimumDonation: 5,
+	platform: '',
+};
+
 const Edit = ( { attributes, setAttributes }: EditProps ) => {
 	const [ isLoading, setIsLoading ] = useState( true );
 	const [ error, setError ] = useState( '' );
 
-	const [ settings, setSettings ] = hooks.useObjectState< EditState >( {
-		amounts: {},
-		currencySymbol: '$',
-		tiered: false,
-		disabledFrequencies: {},
-		minimumDonation: 5,
-		platform: '',
-	} );
+	const [ settings, setSettings ] = hooks.useObjectState< EditState >( INITIAL_SETTINGS );
 
 	interface AudienceDonations {
 		donation_data: DonationSettings;
@@ -75,10 +85,6 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 					setAttributes( { disabledFrequencies: donationSettings.disabledFrequencies } );
 				}
 
-				if ( isEmpty( attributes.minimumDonation ) ) {
-					setAttributes( { minimumDonation: donationSettings.minimumDonation } );
-				}
-
 				// Migrate old attributes.
 				if ( isEmpty( attributes.amounts ) && attributes.suggestedAmounts && attributes.suggestedAmounts.length ) {
 					const untieredAmount = attributes.suggestedAmountUntiered || donationSettings.amounts.month[ 3 ];
@@ -95,7 +101,9 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 					setAttributes( { amounts: { ...donationSettings.amounts, ...attributes.amounts } } );
 				}
 			} )
-			.catch( setError )
+			// apiFetch rejects with the REST error object, not a string — take its
+			// message so the error Placeholder below actually renders.
+			.catch( ( e: { message?: string } ) => setError( e?.message || __( 'Could not fetch the donation settings.', 'newspack-blocks' ) ) )
 			.finally( () => setIsLoading( false ) );
 	}, [] );
 
@@ -167,7 +175,8 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 			`wpbnbd--${ isTierBasedLayoutEnabled ? 'tiers-based' : 'frequency-based' }`,
 			`wpbnbd--platform-${ settings.platform }`,
 			`wpbnbd-frequencies--${ availableFrequencies.length }`,
-			isTierBasedLayoutEnabled && `wpbnbd--tier-style-${ tierLayoutStyle }`
+			isTierBasedLayoutEnabled && `wpbnbd--tier-style-${ tierLayoutStyle }`,
+			window.newspackIsBlockTheme && 'wpbnbd--site-theme'
 		);
 
 	const tiersLayoutControls = [
@@ -185,9 +194,11 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 		},
 	];
 
-	const minimumDonation = isManual ? attributes.minimumDonation : settings.minimumDonation;
+	// The front end uses a manual block's own minimum, or the site-wide one when it has none.
+	const siteMinimumDonation = getMinimumDonation( settings.minimumDonation );
+	const minimumDonation = ( isManual ? getMinimumDonation( attributes.minimumDonation ) : undefined ) ?? siteMinimumDonation ?? 0;
 	const displayedAmounts = { ...amounts };
-	Object.keys( amounts ).forEach( frequency => {
+	( Object.keys( amounts ) as DonationFrequencySlug[] ).forEach( frequency => {
 		const amountsWithMinimum = amounts[ frequency ].map( amount => Math.max( amount, minimumDonation ) ) as DonationAmountsArray;
 		displayedAmounts[ frequency ] = amountsWithMinimum;
 	} );
@@ -195,6 +206,7 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 	const componentProps = {
 		attributes,
 		amounts,
+		minimumDonation,
 		availableFrequencies,
 		settings,
 		setAttributes,
@@ -254,7 +266,7 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 					<PanelBody title={ __( 'Suggested Donations', 'newspack-blocks' ) }>
 						<ToggleControl
 							checked={ Boolean( isManual ) }
-							onChange={ () => setAttributes( { manual: ! attributes.manual } ) }
+							onChange={ () => setAttributes( toggleManualMode( attributes.manual ) ) }
 							label={ __( 'Configure manually', 'newspack-blocks' ) }
 						/>
 						{ isManual ? (
@@ -329,9 +341,7 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 										<div className="wp-block-newspack-blocks-donate__panel-inputs">
 											{ FREQUENCY_SLUGS.reduce(
 												( acc: boolean, frequencySlug: DonationFrequencySlug ) =>
-													! amounts[ frequencySlug ][ 3 ] || amounts[ frequencySlug ][ 3 ] < attributes.minimumDonation
-														? true
-														: acc,
+													! amounts[ frequencySlug ][ 3 ] || amounts[ frequencySlug ][ 3 ] < minimumDonation ? true : acc,
 												false
 											) && renderMinAmountWarning() }
 
@@ -353,9 +363,11 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 									className="components-frequency-donations__minimum-donation"
 									type="number"
 									label={ __( 'Minimum donation', 'newspack-blocks' ) }
+									help={ __( 'Leave empty to use the site-wide minimum donation.', 'newspack-blocks' ) }
 									min={ 1 }
-									onChange={ ( value: number ) => setAttributes( { minimumDonation: value } ) }
-									value={ attributes.minimumDonation }
+									placeholder={ siteMinimumDonation === undefined ? undefined : String( siteMinimumDonation ) }
+									onChange={ ( value: string ) => setAttributes( { minimumDonation: getMinimumDonation( value ) } ) }
+									value={ attributes.minimumDonation ?? '' }
 								/>
 							</>
 						) : (
@@ -381,7 +393,7 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 					/>
 				</PanelBody>
 				{ settings.platform === 'nrh' && (
-					<PanelBody title={ __( 'News Revenue Hub Settings', 'newspack-blocks' ) } initialOpen={ false }>
+					<PanelBody title={ __( 'RevEngine Settings', 'newspack-blocks' ) } initialOpen={ false }>
 						<TextControl
 							label={ __( 'Campaign ID', 'newspack-blocks' ) }
 							value={ attributes.campaign || '' }
@@ -433,8 +445,8 @@ const Edit = ( { attributes, setAttributes }: EditProps ) => {
 					<FrequencyBasedLayout
 						isTiered={ isTiered }
 						canUseNameYourPrice={ canUseNameYourPrice }
-						amounts={ displayedAmounts }
 						{ ...componentProps }
+						amounts={ displayedAmounts }
 					/>
 				</div>
 			) }

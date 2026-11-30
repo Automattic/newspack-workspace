@@ -32,6 +32,13 @@ class Audience_Content_Gates extends Wizard {
 	protected $parent_slug = 'newspack-audience';
 
 	/**
+	 * Capability required to use this wizard. See Capabilities::MANAGE_ACCESS_CONTROL.
+	 *
+	 * @var string
+	 */
+	protected $capability = Capabilities::MANAGE_ACCESS_CONTROL;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -97,13 +104,23 @@ class Audience_Content_Gates extends Wizard {
 			'newspackAudienceContentGates',
 			array_merge(
 				[
-					'api'                     => '/' . NEWSPACK_API_NAMESPACE . '/wizard/' . $this->slug,
-					'available_access_rules'  => Access_Rules::get_access_rules_for_client(),
-					'available_content_rules' => Content_Rules::get_content_rules(),
-					'edit_gate_layout_url'    => Content_Gate::get_edit_gate_layout_url(),
-					'presave_checks_enabled'  => Content_Gate::get_presave_checks_enabled(),
-					'default_gate_status'     => Content_Gate::get_default_new_gate_status(),
-					'feed_restriction_modes'  => Content_Gate_Advanced_Settings::get_feed_restriction_mode_options(),
+					'api'                                 => '/' . NEWSPACK_API_NAMESPACE . '/wizard/' . $this->slug,
+					'available_access_rules'              => Access_Rules::get_access_rules_for_client(),
+					'available_content_rules'             => Content_Rules::get_content_rules(),
+					'edit_gate_layout_url'                => Content_Gate::get_edit_gate_layout_url(),
+					'presave_checks_enabled'              => Content_Gate::get_presave_checks_enabled(),
+					'default_gate_status'                 => Content_Gate::get_default_new_gate_status(),
+					'feed_restriction_modes'              => Content_Gate_Advanced_Settings::get_feed_restriction_mode_options(),
+					// While Memberships is active it governs feeds and Access Control
+					// stands down, so the feed controls below still save but change
+					// nothing until cutover. The wizard says so rather than hiding
+					// them: the stored value is what takes effect once Memberships is
+					// deactivated. See Content_Gate_Advanced_Settings::get_feed_restriction_mode().
+					'feeds_governed_by_memberships'       => Memberships::is_active(),
+					// Placeholder for the link text field, so an empty field shows what readers see.
+					'institutional_access_default_text'   => Institutional_Access_Prompt::get_default_text(),
+					// Placeholder for the comment restriction message field.
+					'comment_restriction_default_message' => Comment_Restriction::get_default_message(),
 				],
 				$this->get_audience_management_script_data()
 			)
@@ -119,11 +136,13 @@ class Audience_Content_Gates extends Wizard {
 					'can_use_gifting' => Content_Gifting::can_use_gifting(),
 					'has_metering'    => Content_Gate::is_metering_enabled(),
 				],
+				'content_banner'           => Content_Banner_Style::get_wizard_data(),
 			]
 		);
 
 		// Enqueue content banner CSS for previews.
 		wp_enqueue_style( 'newspack-content-banner', Newspack::plugin_url() . '/dist/content-banner.css', [], Newspack::asset_version( 'content-banner' ) );
+		Content_Banner_Style::enqueue_wizard_fonts();
 	}
 
 	/**
@@ -186,16 +205,34 @@ class Audience_Content_Gates extends Wizard {
 						// rejecting them makes that contract explicit.
 						'additionalProperties' => false,
 						'properties'           => [
-							'restrict_feeds'        => [ 'type' => 'boolean' ],
-							'feed_restriction_mode' => [
+							'restrict_feeds'              => [ 'type' => 'boolean' ],
+							'feed_restriction_mode'       => [
 								'type' => 'string',
 								'enum' => Content_Gate_Advanced_Settings::get_feed_restriction_modes(),
 							],
 							'newsletter_link_bypass_enabled' => [ 'type' => 'boolean' ],
+							'institutional_access_text'   => [
+								'type'      => 'string',
+								'maxLength' => 200,
+							],
+							'comment_restriction_gate_id' => [
+								'type'    => 'integer',
+								'minimum' => 0,
+							],
+							'comment_restriction_message' => [
+								'type'      => 'string',
+								'maxLength' => 200,
+							],
+							'comment_restriction_purchase_url' => [
+								'type'      => 'string',
+								// An empty string clears the link, so 'uri' format is too strict.
+								'maxLength' => 2000,
+							],
+							'comment_require_full_name'   => [ 'type' => 'boolean' ],
 						],
 						// Validate the whole object against the schema so the nested
 						// feed_restriction_mode enum is actually enforced (a bad value
-						// returns a 400 instead of being silently coerced to exclude).
+						// returns a 400 instead of being silently coerced to the default).
 						'validate_callback'    => 'rest_validate_request_arg',
 						'sanitize_callback'    => 'rest_sanitize_request_arg',
 					],
@@ -243,6 +280,50 @@ class Audience_Content_Gates extends Wizard {
 					],
 					'style'                => [
 						'type' => 'string',
+						'enum' => Content_Banner_Style::STYLES,
+					],
+					'bg_color'             => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_color'         => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'text_color'           => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_text_color'    => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'shadow'               => [
+						'type' => 'boolean',
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/site-meter',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ $this, 'update_site_meter' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'anonymous_count'  => [
+						'type'    => 'integer',
+						'minimum' => 0,
+					],
+					'registered_count' => [
+						'type'    => 'integer',
+						'minimum' => 0,
+					],
+					'period'           => [
+						'type' => 'string',
+						'enum' => [ 'week', 'month' ],
 					],
 				],
 			]
@@ -256,26 +337,46 @@ class Audience_Content_Gates extends Wizard {
 				'callback'            => [ $this, 'update_countdown_banner' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
-					'button_label'   => [
+					'button_label'      => [
 						'type' => 'string',
 					],
-					'cta_label'      => [
+					'cta_label'         => [
 						'type' => 'string',
 					],
-					'cta_product_id' => [
+					'cta_product_id'    => [
 						'type' => 'integer',
 					],
-					'cta_type'       => [
+					'cta_type'          => [
 						'type' => 'string',
 					],
-					'cta_url'        => [
+					'cta_url'           => [
 						'type' => 'string',
 					],
-					'enabled'        => [
+					'enabled'           => [
 						'type' => 'boolean',
 					],
-					'style'          => [
+					'style'             => [
 						'type' => 'string',
+						'enum' => Content_Banner_Style::STYLES,
+					],
+					'bg_color'          => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_color'      => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'text_color'        => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_text_color' => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'shadow'            => [
+						'type' => 'boolean',
 					],
 				],
 			]
@@ -406,10 +507,14 @@ class Audience_Content_Gates extends Wizard {
 	 * @return \WP_REST_Response
 	 */
 	public function get_config() {
+		// REST never fires `admin_init`, so a client reading the config before any
+		// wp-admin pageload would be told gates share an allowance not yet being served.
+		Site_Meter::maybe_adopt_gate_settings();
 		$advanced_settings_response = $this->prepare_advanced_settings_response( Content_Gate_Advanced_Settings::get_settings() );
 		$config = [
 			'gates'  => Content_Gate::get_gates(),
 			'config' => [
+				'site_meter'        => Site_Meter::get_settings(),
 				'countdown_banner'  => Metering_Countdown::get_settings(),
 				'content_gifting'   => Content_Gifting::get_settings(),
 				'advanced_settings' => $advanced_settings_response,
@@ -450,9 +555,14 @@ class Audience_Content_Gates extends Wizard {
 	 */
 	private function prepare_advanced_settings_response( $advanced ) {
 		return [
-			'restrict_feeds'                 => (bool) ( $advanced['restrict_feeds'] ?? false ),
-			'feed_restriction_mode'          => (string) ( $advanced['feed_restriction_mode'] ?? Content_Gate_Advanced_Settings::FEED_MODE_EXCLUDE ),
-			'newsletter_link_bypass_enabled' => (bool) ( $advanced['newsletter_link_bypass_enabled'] ?? false ),
+			'restrict_feeds'                   => (bool) ( $advanced['restrict_feeds'] ?? false ),
+			'feed_restriction_mode'            => (string) ( $advanced['feed_restriction_mode'] ?? Content_Gate_Advanced_Settings::FEED_MODE_TRUNCATE ),
+			'newsletter_link_bypass_enabled'   => (bool) ( $advanced['newsletter_link_bypass_enabled'] ?? false ),
+			'institutional_access_text'        => (string) ( $advanced['institutional_access_text'] ?? '' ),
+			'comment_restriction_gate_id'      => (int) ( $advanced['comment_restriction_gate_id'] ?? 0 ),
+			'comment_restriction_message'      => (string) ( $advanced['comment_restriction_message'] ?? '' ),
+			'comment_restriction_purchase_url' => (string) ( $advanced['comment_restriction_purchase_url'] ?? '' ),
+			'comment_require_full_name'        => (bool) ( $advanced['comment_require_full_name'] ?? false ),
 		];
 	}
 
@@ -499,6 +609,21 @@ class Audience_Content_Gates extends Wizard {
 		if ( isset( $args['style'] ) ) {
 			Content_Gifting_CTA::set_style( sanitize_text_field( $args['style'] ) );
 		}
+		if ( isset( $args['bg_color'] ) ) {
+			Content_Gifting_CTA::set_bg_color( $args['bg_color'] );
+		}
+		if ( isset( $args['button_color'] ) ) {
+			Content_Gifting_CTA::set_button_color( $args['button_color'] );
+		}
+		if ( isset( $args['text_color'] ) ) {
+			Content_Gifting_CTA::set_text_color( $args['text_color'] );
+		}
+		if ( isset( $args['button_text_color'] ) ) {
+			Content_Gifting_CTA::set_button_text_color( $args['button_text_color'] );
+		}
+		if ( isset( $args['shadow'] ) ) {
+			Content_Gifting_CTA::set_shadow( $args['shadow'] );
+		}
 		return rest_ensure_response( Content_Gifting::get_settings() );
 	}
 
@@ -512,6 +637,24 @@ class Audience_Content_Gates extends Wizard {
 	public function update_countdown_banner( $request ) {
 		$args = $request->get_params();
 		return rest_ensure_response( Metering_Countdown::update_settings( $args ) );
+	}
+
+	/**
+	 * Update the site meter settings.
+	 *
+	 * @param \WP_REST_Request $request The request object.
+	 *
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_site_meter( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		// Before the write, so a site that can adopt has adopted by the time the save
+		// lands (adoption defers while Woo Memberships is active). The seed is add-only,
+		// so an adoption run already in flight cannot overwrite what this request writes.
+		Site_Meter::maybe_adopt_gate_settings();
+		// Only what the request actually sent: forwarding an absent count as null would
+		// sanitize to zero and silently close the allowance site-wide.
+		$settings = array_intersect_key( $request->get_params(), Site_Meter::get_default_settings() );
+		return rest_ensure_response( Site_Meter::update_settings( $settings ) );
 	}
 
 	/**
@@ -537,7 +680,7 @@ class Audience_Content_Gates extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function delete_gate( $request ) {
-		$id = $request->get_param( 'id' );
+		$id = Content_Gate_API::get_route_gate_id( $request );
 		$gate = get_post( $id );
 		if ( ! $gate ) {
 			return new \WP_Error( 'invalid_gate_id', __( 'Invalid gate ID.', 'newspack-plugin' ), [ 'status' => 400 ] );
@@ -557,7 +700,7 @@ class Audience_Content_Gates extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function api_duplicate_gate( $request ) {
-		$id   = $request->get_param( 'id' );
+		$id   = Content_Gate_API::get_route_gate_id( $request );
 		$gate = get_post( $id );
 		if ( ! $gate ) {
 			return new \WP_Error( 'invalid_gate_id', __( 'Invalid gate ID.', 'newspack-plugin' ), [ 'status' => 400 ] );
@@ -585,7 +728,7 @@ class Audience_Content_Gates extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function update_gate( $request ) {
-		$gate = Content_Gate::update_gate_settings( $request->get_param( 'id' ), $request->get_param( 'gate' ) );
+		$gate = Content_Gate::update_gate_settings( Content_Gate_API::get_route_gate_id( $request ), $request->get_param( 'gate' ) );
 		if ( is_wp_error( $gate ) ) {
 			return $gate;
 		}

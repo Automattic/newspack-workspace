@@ -6,98 +6,89 @@
  * WordPress dependencies.
  */
 import { __, sprintf } from '@wordpress/i18n';
-import { __experimentalVStack as VStack } from '@wordpress/components'; // eslint-disable-line @wordpress/no-unsafe-wp-apis
 import { envelope, postList, settings } from '@wordpress/icons';
+import { EmptyState, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
-import { Card, Grid, SectionHeader } from '../../../../../packages/components/src';
+import { Card } from '../../../../../packages/components/src';
 import { contentLocked, emailPremium } from '../../../../../packages/icons';
 
 const ContentGatesOnboarding = ( { isNewsletter = false }: { isNewsletter?: boolean } ) => {
 	return (
-		<Grid columns={ 4 } noMargin>
-			<VStack data-start="2" data-end="4" spacing={ 8 }>
-				<SectionHeader
-					icon={ isNewsletter ? emailPremium : contentLocked }
-					title={ sprintf(
-						// translators: %s is the type of content to restrict.
-						__( 'Get started with %s', 'newspack-plugin' ),
-						isNewsletter ? __( 'premium newsletters', 'newspack-plugin' ) : __( 'access control', 'newspack-plugin' )
-					) }
-					description={
-						isNewsletter
-							? __(
-									'Set up premium newsletters to manage which lists readers can sign up for. Start by selecting which lists to restrict, then configure access through registered and/or paid options.',
-									'newspack-plugin'
-							  )
-							: __(
-									'Set up gates to manage what content readers can access across your site. Start by selecting which content to restrict, then configure access through registered and/or paid options (including metered rules).',
-									'newspack-plugin'
-							  )
-					}
-					pageHeader
-					noMargin
+		<Stack direction="column" align="center" gap="2xl">
+			<EmptyState.Root>
+				<EmptyState.Icon icon={ isNewsletter ? emailPremium : contentLocked } />
+				<EmptyState.Title>
+					{ isNewsletter ? __( 'No premium newsletters yet', 'newspack-plugin' ) : __( 'No content gates yet', 'newspack-plugin' ) }
+				</EmptyState.Title>
+				<EmptyState.Description>
+					{ isNewsletter
+						? __( 'Restrict newsletter lists to paying readers. Pick the lists, then choose who gets access.', 'newspack-plugin' )
+						: __(
+								'Gates control who can read which content. Pick what to restrict, then require registration, payment, or both.',
+								'newspack-plugin'
+						  ) }
+				</EmptyState.Description>
+			</EmptyState.Root>
+			<Stack direction="column" gap="lg" style={ { width: '100%', maxWidth: '487px' } }>
+				<Card
+					actionType="chevron"
+					isSmall
+					__experimentalCoreCard
+					__experimentalCoreProps={ {
+						as: 'a',
+						header: (
+							<>
+								<h3>
+									{ sprintf(
+										// translators: %s is the type of content to restrict.
+										__( 'Restrict all %s', 'newspack-plugin' ),
+										isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
+									) }
+								</h3>
+								<p>
+									{ isNewsletter
+										? __( 'All lists on your site will require access.', 'newspack-plugin' )
+										: __( 'All posts on your site will require access.', 'newspack-plugin' ) }
+								</p>
+							</>
+						),
+						href: '#/edit/new/all',
+						icon: isNewsletter ? envelope : postList,
+						iconBackgroundColor: true,
+					} }
 				/>
-				<VStack spacing={ 4 }>
-					<Card
-						actionType="chevron"
-						isSmall
-						__experimentalCoreCard
-						__experimentalCoreProps={ {
-							as: 'a',
-							header: (
-								<>
-									<h3>
-										{ sprintf(
-											// translators: %s is the type of content to restrict.
-											__( 'Restrict all %s', 'newspack-plugin' ),
-											isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
-										) }
-									</h3>
-									<p>
-										{ isNewsletter
-											? __( 'All lists on your site will require access.', 'newspack-plugin' )
-											: __( 'All posts on your site will require access.', 'newspack-plugin' ) }
-									</p>
-								</>
-							),
-							href: '#/edit/new/all',
-							icon: isNewsletter ? envelope : postList,
-							iconBackgroundColor: true,
-						} }
-					/>
-					<Card
-						actionType="chevron"
-						isSmall
-						__experimentalCoreCard
-						__experimentalCoreProps={ {
-							as: 'a',
-							header: (
-								<>
-									<h3>
-										{ sprintf(
-											// translators: %s is the type of content to restrict.
-											__( 'Choose specific %s', 'newspack-plugin' ),
-											isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
-										) }
-									</h3>
-									<p>
-										{ isNewsletter
-											? __( 'Select which lists to restrict using custom rules.', 'newspack-plugin' )
-											: __( 'Select which content to restrict using custom rules.', 'newspack-plugin' ) }
-									</p>
-								</>
-							),
-							href: '#/edit/new/custom',
-							icon: settings,
-							iconBackgroundColor: true,
-						} }
-					/>
-				</VStack>
-			</VStack>
-		</Grid>
+				<Card
+					actionType="chevron"
+					isSmall
+					__experimentalCoreCard
+					__experimentalCoreProps={ {
+						as: 'a',
+						header: (
+							<>
+								<h3>
+									{ sprintf(
+										// translators: %s is the type of content to restrict.
+										__( 'Choose specific %s', 'newspack-plugin' ),
+										isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
+									) }
+								</h3>
+								<p>
+									{ isNewsletter
+										? __( 'Select which lists to restrict using custom rules.', 'newspack-plugin' )
+										: __( 'Select which content to restrict using custom rules.', 'newspack-plugin' ) }
+								</p>
+							</>
+						),
+						href: '#/edit/new/custom',
+						icon: settings,
+						iconBackgroundColor: true,
+					} }
+				/>
+			</Stack>
+		</Stack>
 	);
 };
 

@@ -3,6 +3,7 @@
  */
 
 @use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/variables" as wp-vars;
 
 .newspack-autocomplete-tokenfield {
 	.components-spinner {
@@ -17,6 +18,18 @@
 
 		&.has-label .components-spinner {
 			top: 32px;
+		}
+
+		&.is-label-hidden .components-form-token-field__label {
+			border: 0;
+			clip-path: inset(50%);
+			height: 1px;
+			margin: -1px;
+			overflow: hidden;
+			padding: 0;
+			position: absolute;
+			white-space: nowrap;
+			width: 1px;
 		}
 	}
 
@@ -34,8 +47,9 @@
 
 	.newspack-autocomplete-tokenfield__help {
 		color: wp-colors.$gray-700;
-		font-size: inherit;
-		margin-top: 0;
+		font-size: wp-vars.$helptext-font-size;
+		line-height: wp-vars.$default-line-height;
+		margin: wp-vars.$grid-unit-10 0 0;
 	}
 
 	.components-form-token-field__suggestions-list {

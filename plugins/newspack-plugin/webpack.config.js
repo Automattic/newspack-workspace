@@ -41,12 +41,14 @@ const entry = {
 	'reader-auth': resolveSource( 'src', 'reader-activation-auth', 'index' ),
 	'newsletters-signup': resolveSource( 'src', 'reader-activation-newsletters', 'index' ),
 	'form-capture': resolveSource( 'src', 'reader-activation-form-capture', 'index' ),
+	'form-capture-editor': resolveSource( 'src', 'reader-activation-form-capture', 'editor' ),
 	'reader-registration-block': resolveSource( 'src', 'blocks', 'reader-registration', 'view' ),
 	'correction-box-block': resolveSource( 'src', 'blocks', 'correction-box', 'index' ),
 	'correction-item-block': resolveSource( 'src', 'blocks', 'correction-item', 'index' ),
 	'content-gate-countdown-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown', 'view' ),
 	'overlay-menu-block': resolveSource( 'src', 'blocks', 'overlay-menu', 'view' ),
 	'overlay-search-block': resolveSource( 'src', 'blocks', 'overlay-search', 'view' ),
+	'comments-panel-block': resolveSource( 'src', 'blocks', 'comments-panel', 'view' ),
 	'content-gate-countdown-box-block': resolveSource( 'src', 'blocks', 'content-gate', 'countdown-box', 'index' ),
 	'contribution-meter-block': resolveSource( 'src', 'blocks', 'contribution-meter', 'index' ),
 	'avatar-block': resolveSource( 'src', 'blocks', 'avatar', 'index' ),
@@ -61,6 +63,7 @@ const entry = {
 
 	// Newspack wizard assets.
 	...wizardsScriptFiles,
+	'handoff-banner-block-editor': resolveSource( 'src', 'wizards', 'handoff-banner', 'block-editor' ),
 	blocks: resolveSource( 'src', 'blocks', 'index' ),
 	'content-gate-editor': resolveSource( 'src', 'content-gate', 'editor', 'editor' ),
 	'content-gate-editor-memberships': resolveSource( 'src', 'content-gate', 'editor', 'memberships' ),
@@ -69,6 +72,7 @@ const entry = {
 	'content-gate-block-visibility': resolveSource( 'src', 'content-gate', 'editor', 'block-visibility' ),
 	'content-gate-post-settings': resolveSource( 'src', 'content-gate', 'editor', 'post-settings' ),
 	'content-banner': resolveSource( 'src', 'content-gate', 'content-banner' ),
+	'content-gifting-editor': resolveSource( 'src', 'content-gate', 'editor', 'gifting-sharing-button' ),
 	wizards: resolveSource( 'src', 'wizards', 'index' ),
 	'newspack-ui': resolveSource( 'src', 'newspack-ui', 'index' ),
 	bylines: resolveSource( 'src', 'bylines', 'index' ),
@@ -106,7 +110,7 @@ if ( miniCssExtractPlugin && miniCssExtractPlugin.options ) {
 // Overwrite default optimisation.
 webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	name: 'commons',
-	chunks: 'initial',
+	chunks: chunk => chunk.canBeInitial() && ! [ 'overlay-menu-block', 'overlay-search-block' ].includes( chunk.name ),
 	minChunks: 2,
 };
 

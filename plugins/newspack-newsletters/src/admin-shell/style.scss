@@ -2,9 +2,6 @@
 @use "~@wordpress/base-styles/variables" as wp-vars;
 @use "~newspack-components/colors/colors.module" as np-colors;
 
-/* stylelint-disable-next-line no-invalid-position-at-import-rule */
-@import "@wordpress/dataviews/build-style/style.css";
-
 @mixin inline-icon {
 	fill: currentcolor;
 	flex-shrink: 0;
@@ -37,14 +34,6 @@ body.newspack-newsletters-admin-screen {
 	.notice-info {
 		box-shadow: 0 0 0 1px wp-colors.$gray-300;
 	}
-
-	.newspack-section-header.newspack-section-header--page-header .newspack-section-header__icon {
-		background-color: np-colors.$primary-000;
-
-		svg {
-			fill: np-colors.$primary-600;
-		}
-	}
 }
 
 body.newspack-newsletters-admin-screen--bundled {
@@ -68,7 +57,7 @@ body.newspack-newsletters-admin-screen--bundled {
 	margin-top: wp-vars.$grid-unit-30;
 
 	body.newspack-newsletters-admin-screen--bundled & {
-		margin-top: wp-vars.$grid-unit-60;
+		margin-top: var(--newspack-page-content-gap, #{wp-vars.$grid-unit-60});
 	}
 }
 
@@ -124,7 +113,7 @@ body.newspack-newsletters-admin-screen--bundled {
 	}
 
 	.dataviews-wrapper {
-		margin-top: -#{wp-vars.$grid-unit-20};
+		margin-top: calc(-1 * var(--newspack-page-dataviews-offset, #{wp-vars.$grid-unit-20}));
 	}
 
 	&__placeholder {
@@ -139,6 +128,15 @@ body.newspack-newsletters-admin-screen--bundled {
 		display: flex;
 		justify-content: center;
 		min-height: 200px;
+
+		.components-spinner {
+			margin: 0;
+		}
+
+		p {
+			font-weight: wp-vars.$font-weight-medium;
+			margin: 0;
+		}
 	}
 
 	&__notices {
@@ -187,36 +185,6 @@ body.newspack-newsletters-admin-screen--bundled {
 	}
 }
 
-// Centered over the admin content while an "All" fetch walks the
-// collection (portalled to body — inside the DataViews tree every
-// ancestor stack is a positioning context, which would pin it to the
-// actions row). `left` is set inline from #wpbody's box. The delayed
-// fade keeps fast walks from flashing the overlay in and out.
-.newspack-newsletters-fetch-all-progress {
-	animation: newspack-newsletters-fetch-all-progress-in 150ms ease-in-out 300ms both;
-	left: 50%;
-	pointer-events: none;
-	position: fixed;
-	top: 50%;
-	transform: translate(-50%, -50%);
-	z-index: 10;
-
-	.components-spinner {
-		margin: 0;
-	}
-}
-
-@keyframes newspack-newsletters-fetch-all-progress-in {
-	from {
-		opacity: 0;
-	}
-
-	to {
-		opacity: 1;
-	}
-}
-
-
 body.newspack-newsletters-admin-screen .dataviews-view-table a:not(.newspack-newsletters-list__title) {
 	color: var(--wp-admin-theme-color);
 
@@ -224,13 +192,6 @@ body.newspack-newsletters-admin-screen .dataviews-view-table a:not(.newspack-new
 	&:hover {
 		color: var(--wp-admin-theme-color-darker-20);
 	}
-}
-
-// The funnel toggle is permanently disabled once a primary filter pins
-// the filter row open (core can't hide the row anymore) — drop it.
-body.newspack-newsletters-admin-screen .dataviews-filters__visibility-toggle:disabled,
-body.newspack-newsletters-admin-screen .dataviews-filters__visibility-toggle[aria-disabled="true"] {
-	display: none;
 }
 
 // Muted item count portalled next to the breadcrumbs page title.
@@ -241,32 +202,63 @@ body.newspack-newsletters-admin-screen .dataviews-filters__visibility-toggle[ari
 }
 
 .newspack-newsletters-list {
-	&__author,
-	&__status,
-	&__visibility {
-		align-items: center;
-		display: inline-flex;
-		gap: wp-vars.$grid-unit-10;
-	}
+	button#{&}__title {
+		background: none;
+		border: 0;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		margin: 0;
+		padding: 0;
+		text-align: left;
 
-	&__author-icon,
-	&__status-icon,
-	&__visibility-icon {
-		@include inline-icon;
-	}
-
-	&__author-avatar {
-		align-items: center;
-		display: inline-flex;
-		flex-shrink: 0;
-		height: 24px;
-		justify-content: center;
-		width: 24px;
-
-		img {
-			border-radius: 50%;
-			display: block;
+		&:hover {
+			color: var(--wp-admin-theme-color);
 		}
+
+		&:focus-visible {
+			outline: var(--wpds-border-width-focus, var(--wp-admin-border-width-focus, #{wp-vars.$border-width-focus-fallback})) solid var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
+			outline-offset: 2px;
+		}
+	}
+
+	&__status-tip {
+		background: none;
+		border: 0;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		padding: 0;
+		text-align: left;
+		text-decoration: underline dotted;
+		text-underline-offset: 0.2em;
+		white-space: nowrap;
+
+		&:hover {
+			color: var(--wp-admin-theme-color);
+		}
+
+		&:focus-visible {
+			outline: var(--wpds-border-width-focus, var(--wp-admin-border-width-focus, #{wp-vars.$border-width-focus-fallback})) solid var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
+			outline-offset: 2px;
+		}
+	}
+
+	&__title-cell,
+	&__locked {
+		min-width: 0;
+	}
+
+	&__locked {
+		color: wp-colors.$gray-700;
+		font-weight: wp-vars.$font-weight-regular;
+	}
+
+	&__secondary {
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+		font-size: wp-vars.$helptext-font-size;
+		font-weight: wp-vars.$font-weight-regular;
+		line-height: wp-vars.$default-line-height;
 	}
 }
 
@@ -423,21 +415,13 @@ body.newspack-newsletters-admin-screen .dataviews-filters__visibility-toggle[ari
 	}
 }
 
-// newspack-plugin's global commons bundle ships dataviews 10.x CSS that wrongly pins __col-first-data to 1%.
-// TODO: remove once newspack-plugin ships dataviews 16 — this override then degrades to a no-op.
-.dataviews-view-table col.dataviews-view-table__col-first-data {
-	width: auto !important;
-}
-
 // Trim the WP icon's 4px viewBox padding to its visible 16px footprint.
 .dataviews-view-table {
-	.newspack-newsletters-list__author-icon,
-	.newspack-newsletters-list__status-icon,
-	.newspack-newsletters-list__visibility-icon {
+	.newspack-newsletters-user-row__icon {
 		margin: -4px;
 	}
 
-	.newspack-newsletters-list__author-avatar {
+	.newspack-newsletters-user-row__avatar {
 		height: 16px;
 		width: 16px;
 	}

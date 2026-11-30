@@ -5,20 +5,21 @@
 /**
  * WordPress dependencies.
  */
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { useState, useEffect, useCallback, useMemo, Fragment } from '@wordpress/element';
 import { filterSortAndPaginate } from '@wordpress/dataviews';
 import type { Action, Field, View } from '@wordpress/dataviews';
-import { Button, __experimentalHStack as HStack } from '@wordpress/components'; // eslint-disable-line @wordpress/no-unsafe-wp-apis
+import { Notice } from '@wordpress/components';
+import { Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies.
  */
-import { Badge, DataViews, Notice, utils } from '../../../../../../packages/components/src';
+import { DataViews, StatusIndicator, utils } from '../../../../../../packages/components/src';
+import { postStatus } from '../../../post-status';
 import WizardsPluginCard from '../../../../wizards-plugin-card';
 import { useWizardApiFetch } from '../../../../hooks/use-wizard-api-fetch';
 import EmailPreview from './email-preview';
-import SettingsModal from './settings-modal';
 import './emails.scss';
 
 interface EmailItem {
@@ -57,7 +58,7 @@ const DEFAULT_VIEW: View = {
 	page: 1,
 	perPage: 50,
 	search: '',
-	fields: [ 'recipient', 'status' ],
+	fields: [ 'chip', 'recipient', 'status' ],
 	filters: [],
 	layout: {},
 	titleField: 'name',
@@ -69,17 +70,14 @@ const DEFAULT_VIEW: View = {
 
 const PageHeading = () => <h2 className="screen-reader-text">{ __( 'Emails', 'newspack-plugin' ) }</h2>;
 
-// The chip bar is a strict two-way toggle — every email belongs to exactly
-// one of these two groups. Defaults to 'reader-revenue' on first load.
-type ChipValue = 'reader-revenue' | 'auth-account';
-const CHIPS: { value: ChipValue; label: string }[] = [
+const TYPES: { value: EmailItem[ 'chip' ]; label: string }[] = [
 	{
 		value: 'reader-revenue',
-		label: __( 'Reader revenue', 'newspack-plugin' ),
+		label: __( 'Reader Revenue', 'newspack-plugin' ),
 	},
 	{
 		value: 'auth-account',
-		label: __( 'Authentication & account', 'newspack-plugin' ),
+		label: __( 'Authentication & Account', 'newspack-plugin' ),
 	},
 ];
 
@@ -99,21 +97,12 @@ const Emails = () => {
 	const initial = emailSettings.initial;
 	const [ data, setData ] = useState< EmailItem[] >( ( initial?.newspack_emails as EmailItem[] | undefined ) ?? [] );
 	const postType = initial?.post_type ?? emailSettings.postType;
-	const [ view, setView ] = useState< View >( DEFAULT_VIEW );
-	// The chip bar only earns its place on the Newspack platform, which has
-	// both groups. On RevEngine/Other the server returns only auth/account
-	// emails, so there's a single group and the chip bar is hidden entirely
-	// (a lone, always-pressed chip is a non-functional, confusing control).
+	// Only the Newspack platform has both types; elsewhere the server returns
+	// auth/account emails alone, so a Type filter would have one option.
 	const isNewspackPlatform = Boolean( emailSettings.isNewspackPlatform );
-	const [ activeChip, setActiveChip ] = useState< ChipValue >( 'reader-revenue' );
-	const [ showSettingsModal, setShowSettingsModal ] = useState( false );
-
-	const selectChip = ( chip: ChipValue ) => {
-		setActiveChip( chip );
-		// Reset search + pagination on chip switch so the user sees the new
-		// group from the top with no leftover query.
-		setView( prev => ( { ...prev, search: '', page: 1 } ) );
-	};
+	const [ view, setView ] = useState< View >( () =>
+		isNewspackPlatform ? DEFAULT_VIEW : { ...DEFAULT_VIEW, fields: DEFAULT_VIEW.fields?.filter( field => field !== 'chip' ) }
+	);
 
 	const { wizardApiFetch, isFetching, errorMessage, resetError } = useWizardApiFetch( 'newspack-settings/emails' );
 
@@ -273,7 +262,7 @@ const Emails = () => {
 				getValue: ( { item }: { item: EmailItem } ) => item.label,
 				render: ( { item }: { item: EmailItem } ) => (
 					<a href={ item.edit_link } className="newspack-emails__name-link">
-						<strong>{ item.label }</strong>
+						{ item.label }
 					</a>
 				),
 			},
@@ -288,27 +277,42 @@ const Emails = () => {
 				enableHiding: false,
 				enableSorting: false,
 			},
+			...( isNewspackPlatform
+				? [
+						{
+							id: 'chip',
+							label: __( 'Type', 'newspack-plugin' ),
+							getValue: ( { item }: { item: EmailItem } ) => item.chip,
+							render: ( { item }: { item: EmailItem } ) => <span>{ TYPES.find( type => type.value === item.chip )?.label }</span>,
+							elements: TYPES,
+							filterBy: { isPrimary: true, operators: [ 'isAny' as const ] },
+							enableSorting: false,
+						},
+				  ]
+				: [] ),
 			{
 				id: 'recipient',
 				label: __( 'Recipient', 'newspack-plugin' ),
-				enableGlobalSearch: true,
-				getValue: ( { item }: { item: EmailItem } ) =>
-					item.recipient === 'admin' ? __( 'Admin', 'newspack-plugin' ) : __( 'Reader', 'newspack-plugin' ),
+				getValue: ( { item }: { item: EmailItem } ) => item.recipient,
 				render: ( { item }: { item: EmailItem } ) => (
 					<span>{ item.recipient === 'admin' ? __( 'Admin', 'newspack-plugin' ) : __( 'Reader', 'newspack-plugin' ) }</span>
 				),
+				elements: [
+					{ value: 'reader', label: __( 'Reader', 'newspack-plugin' ) },
+					{ value: 'admin', label: __( 'Admin', 'newspack-plugin' ) },
+				],
+				filterBy: { isPrimary: true, operators: [ 'isAny' ] },
 			},
 			{
 				id: 'status',
 				label: __( 'Status', 'newspack-plugin' ),
-				getValue: ( { item }: { item: EmailItem } ) => item.status,
+				getValue: ( { item }: { item: EmailItem } ) => ( item.status === 'publish' ? 'publish' : 'draft' ),
 				render: ( { item }: { item: EmailItem } ) => {
 					const isEnabled = item.status === 'publish';
 					return (
-						<Badge
-							level={ isEnabled ? 'success' : 'default' }
-							text={ isEnabled ? __( 'Enabled', 'newspack-plugin' ) : __( 'Disabled', 'newspack-plugin' ) }
-						/>
+						<StatusIndicator status={ postStatus( item.status ) }>
+							{ isEnabled ? __( 'Enabled', 'newspack-plugin' ) : __( 'Disabled', 'newspack-plugin' ) }
+						</StatusIndicator>
 					);
 				},
 				elements: [
@@ -321,10 +325,10 @@ const Emails = () => {
 						label: __( 'Disabled', 'newspack-plugin' ),
 					},
 				],
-				filterBy: { isPrimary: false, operators: [ 'is' ] },
+				filterBy: { isPrimary: true, operators: [ 'isAny' ] },
 			},
 		],
-		[]
+		[ isNewspackPlatform ]
 	);
 
 	const actions: Action< EmailItem >[] = [
@@ -367,7 +371,6 @@ const Emails = () => {
 		{
 			id: 'reset',
 			label: __( 'Reset', 'newspack-plugin' ),
-			isDestructive: true,
 			// Source guard on reset only — WC emails aren't customized
 			// through the post editor, so reset has no meaning for them.
 			isEligible: ( item: EmailItem ) => item.source === 'newspack',
@@ -388,78 +391,30 @@ const Emails = () => {
 		},
 	];
 
-	// Search overrides chip scope: when the user is searching, results
-	// come from the full dataset (both chips) so a query can find any
-	// email. When search is empty, the active chip filter applies as a
-	// view scope. `activeChip` stays in state through a search and
-	// re-engages when search clears.
-	const isSearching = Boolean( view.search );
-	// Chip filtering only applies on the Newspack platform (where the chip
-	// bar is shown). Elsewhere the list is already auth/account-only from the
-	// server, so show it unfiltered.
-	const visibleData = useMemo(
-		() => ( isSearching || ! isNewspackPlatform ? data : data.filter( item => item.chip === activeChip ) ),
-		[ data, activeChip, isSearching, isNewspackPlatform ]
-	);
-	const { data: processedData, paginationInfo } = useMemo(
-		() => filterSortAndPaginate( visibleData, view, fields ),
-		[ visibleData, view, fields ]
-	);
-
-	// The `preview` media field belongs to the grid view (each card
-	// renders the iframe as its top tile). DataViews v14 also renders
-	// the media field as a leading thumbnail in table view, where the
-	// EmailPreview iframe is too constrained to actually show
-	// content — leaving an empty rounded square next to every row.
-	// Strip `mediaField` from the view passed to DataViews when
-	// the user has switched to table layout; the underlying state
-	// keeps the value so toggling back to grid restores the tile.
-	const effectiveView = useMemo< View >( () => {
-		if ( 'table' === view.type ) {
-			const { mediaField: _stripped, ...rest } = view;
-			return rest as View;
-		}
-		return view;
-	}, [ view ] );
-
-	// Normalize the view DataViews hands back before persisting it.
-	// `effectiveView` strips `mediaField` while in table layout, so
-	// without this a table→grid toggle would store a grid view that
-	// lost its preview tile, leaving grid cards with no media field.
-	// Grid always carries `mediaField: 'preview'`; table never does
-	// (it's stripped in `effectiveView` regardless, but drop it here
-	// too so the persisted state stays canonical). This keeps a
-	// grid→table→grid round-trip lossless.
-	const handleChangeView = useCallback( ( nextView: View ) => {
-		if ( 'grid' === nextView.type ) {
-			setView( { ...nextView, mediaField: 'preview' } );
-			return;
-		}
-		const { mediaField: _stripped, ...rest } = nextView;
-		setView( rest as View );
-	}, [] );
+	const { data: processedData, paginationInfo } = useMemo( () => filterSortAndPaginate( data, view, fields ), [ data, view, fields ] );
 
 	if ( false === pluginsReady ) {
 		return (
 			<Fragment>
 				<PageHeading />
-				<Notice
-					isError
-					noticeText={ __(
-						'Newspack uses Newspack Newsletters to handle editing email-type content. Please activate this plugin to proceed. Until this feature is configured, default receipts will be used.',
-						'newspack-plugin'
-					) }
-				/>
-				<WizardsPluginCard
-					slug="newspack-newsletters"
-					title={ __( 'Newspack Newsletters', 'newspack-plugin' ) }
-					description={ __( 'Newspack Newsletters is the plugin that powers Newspack email receipts.', 'newspack-plugin' ) }
-					onStatusChange={ ( statuses: Record< string, boolean > ) => {
-						if ( ! statuses.isLoading ) {
-							setPluginsReady( statuses.isSetup );
-						}
-					} }
-				/>
+				<Stack direction="column" gap="xl" className="newspack-emails__notices">
+					<Notice status="error" isDismissible={ false } spokenMessage="">
+						{ __(
+							'Newspack uses Newspack Newsletters to handle editing email-type content. Please activate this plugin to proceed. Until this feature is configured, default receipts will be used.',
+							'newspack-plugin'
+						) }
+					</Notice>
+					<WizardsPluginCard
+						slug="newspack-newsletters"
+						title={ __( 'Newspack Newsletters', 'newspack-plugin' ) }
+						description={ __( 'Newspack Newsletters is the plugin that powers Newspack email receipts.', 'newspack-plugin' ) }
+						onStatusChange={ ( statuses: Record< string, boolean > ) => {
+							if ( ! statuses.isLoading ) {
+								setPluginsReady( statuses.isSetup );
+							}
+						} }
+					/>
+				</Stack>
 			</Fragment>
 		);
 	}
@@ -467,56 +422,32 @@ const Emails = () => {
 	return (
 		<Fragment>
 			<PageHeading />
-			{ errorMessage && <Notice isError noticeText={ errorMessage } /> }
-			{ /* Chip bar only on the Newspack platform (the only one with both
-			     groups). Settings lives in the DataViews toolbar (see `header`
-			     below), so there's nothing to render here off-platform. */ }
-			{ isNewspackPlatform && (
-				<HStack
-					className="newspack-emails__chip-bar newspack-emails__chips"
-					role="group"
-					aria-label={ __( 'Filter emails by group', 'newspack-plugin' ) }
-					spacing={ 2 }
-					justify="flex-start"
-				>
-					{ CHIPS.map( chip => {
-						// During an active search, neither chip is filtering —
-						// render both as unpressed so the visual matches reality.
-						// Clicking either chip clears the search via selectChip
-						// and engages that chip's view.
-						const isActive = ! isSearching && activeChip === chip.value;
-						return (
-							<Button
-								key={ chip.value }
-								variant={ isActive ? 'primary' : 'secondary' }
-								aria-pressed={ isActive }
-								onClick={ () => selectChip( chip.value ) }
-								className="newspack-emails__chip"
-							>
-								{ chip.label }
-							</Button>
-						);
-					} ) }
-				</HStack>
+			{ errorMessage && (
+				<Stack direction="column" gap="xl" className="newspack-emails__notices">
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ errorMessage }
+					</Notice>
+				</Stack>
 			) }
-			<SettingsModal showModal={ showSettingsModal } closeModal={ () => setShowSettingsModal( false ) } />
 			<DataViews
+				countLabel={ ( count, formatted ) =>
+					sprintf(
+						/* translators: %s: number of emails. */
+						_n( '%s email', '%s emails', count, 'newspack-plugin' ),
+						formatted
+					)
+				}
 				className="newspack-emails"
 				data={ processedData }
 				fields={ fields }
-				view={ effectiveView }
-				onChangeView={ handleChangeView }
+				view={ view }
+				onChangeView={ setView }
 				actions={ actions }
 				paginationInfo={ paginationInfo }
-				defaultLayouts={ { table: {}, grid: {} } }
+				defaultLayouts={ { grid: {} } }
 				isLoading={ isFetching }
 				getItemId={ ( item: EmailItem ) => String( item.post_id ) }
-				search
-				header={
-					<Button variant="secondary" size="compact" onClick={ () => setShowSettingsModal( true ) }>
-						{ __( 'Settings', 'newspack-plugin' ) }
-					</Button>
-				}
+				inlineFilters
 			/>
 		</Fragment>
 	);

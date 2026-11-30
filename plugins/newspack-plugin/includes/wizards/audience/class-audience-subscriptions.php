@@ -18,6 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * being wired in here, so a tab can ship without touching the shell.
  */
 class Audience_Subscriptions extends Wizard {
+	use Wizards\Traits\Audience_Management_Dependency;
+
 	/**
 	 * Admin page slug.
 	 *
@@ -31,6 +33,24 @@ class Audience_Subscriptions extends Wizard {
 	 * @var string
 	 */
 	protected $parent_slug = 'newspack-audience';
+
+	/**
+	 * Capability required to use this wizard: its page, its own routes, and the
+	 * routes of every tab it hosts.
+	 *
+	 * Store staff, not only administrators: the tabs configure the store (subscriber
+	 * discounts, subscriber-only products), as WooCommerce Memberships lets the same
+	 * staff manage plan discounts. Granting it also shows store staff the Audience
+	 * menu, limited to the screens they can open.
+	 */
+	const CAPABILITY = 'manage_woocommerce';
+
+	/**
+	 * See {@see self::CAPABILITY}.
+	 *
+	 * @var string
+	 */
+	protected $capability = self::CAPABILITY;
 
 	/**
 	 * WooCommerce product types offered as "available to" suggestions.
@@ -59,15 +79,17 @@ class Audience_Subscriptions extends Wizard {
 		add_action( 'rest_api_init', [ $this, 'register_api_endpoints' ] );
 
 		self::register_tab(
-			'configuration',
+			'advanced-settings',
 			[
 				// Unescaped: the label is localized into a nested array, where
 				// wp_localize_script() doesn't decode entities, and React escapes
 				// it at render anyway. Escaping here would ship `&#8217;` to
 				// locales whose translation contains an apostrophe.
-				'label' => __( 'Configuration', 'newspack-plugin' ),
-				'path'  => '/configuration',
-				'order' => 10,
+				'label' => __( 'Advanced Settings', 'newspack-plugin' ),
+				'path'  => '/advanced-settings',
+				// Sits after every subscriber-commerce feature tab, which claim the
+				// lower orders.
+				'order' => 40,
 			]
 		);
 	}
@@ -322,14 +344,18 @@ class Audience_Subscriptions extends Wizard {
 	 */
 	private static function get_product_data( $product ) {
 		return [
-			'id'            => (int) $product->get_id(),
-			'name'          => $product->get_name(),
-			'parent_id'     => (int) $product->get_parent_id(),
-			'type_label'    => $product->get_parent_id() ? __( 'Variation', 'newspack-plugin' ) : __( 'Product', 'newspack-plugin' ),
-			'price'         => (string) $product->get_price(),
-			'regular_price' => (string) $product->get_regular_price(),
-			'sale_price'    => (string) $product->get_sale_price(),
-			'is_on_sale'    => (bool) $product->is_on_sale(),
+			'id'              => (int) $product->get_id(),
+			'name'            => $product->get_name(),
+			'parent_id'       => (int) $product->get_parent_id(),
+			'type_label'      => $product->get_parent_id() ? __( 'Variation', 'newspack-plugin' ) : __( 'Product', 'newspack-plugin' ),
+			'price'           => (string) $product->get_price(),
+			'regular_price'   => (string) $product->get_regular_price(),
+			'sale_price'      => (string) $product->get_sale_price(),
+			'is_on_sale'      => (bool) $product->is_on_sale(),
+			// A rule open to every subscriber never discounts a subscription, so the
+			// editor's price preview has to know which of the products it lists are
+			// ones. `type_label` is display copy and cannot answer that.
+			'is_subscription' => WooCommerce_Subscriptions::is_subscription_product( $product ),
 		];
 	}
 
@@ -385,7 +411,13 @@ class Audience_Subscriptions extends Wizard {
 			}
 			// Broader status filter when hydrating saved tokens, so the editor keeps
 			// showing products whose status changed since the rule was saved.
-			$args['post_status']    = [ 'publish', 'draft', 'pending', 'private', 'future' ];
+			// `trash` is included because a trashed product can still have active
+			// subscribers, which makes it a real audience the rule must keep
+			// naming — an id that resolves to nothing renders as a bare number.
+			// A trashed product stays undiscoverable regardless: `post__in` bounds
+			// the result to ids the caller already named, so this widens what a
+			// caller can resolve and never what it can find.
+			$args['post_status']    = [ 'publish', 'draft', 'pending', 'private', 'future', 'trash' ];
 			$args['post__in']       = $ids;
 			$args['posts_per_page'] = min( count( $ids ), 100 );
 			$args['orderby']        = 'post__in';
@@ -495,25 +527,26 @@ class Audience_Subscriptions extends Wizard {
 
 		parent::enqueue_scripts_and_styles();
 		wp_enqueue_script( 'newspack-wizards' );
-		wp_localize_script(
-			'newspack-wizards',
-			'newspackAudienceSubscriptions',
-			[
-				'tabs'                     => self::get_tabs(),
-				'memberships_url'          => admin_url( 'edit.php?post_type=wc_membership_plan' ),
-				'memberships_active'       => Memberships::is_active(),
-				'primary_product'          => $primary_product ? $primary_product->get_id() : '',
-				'eligible_products'        => array_map(
-					function ( $product ) {
-						return [
-							'id'    => $product->get_id(),
-							'title' => $product->get_title(),
-						];
-					},
-					Subscriptions_Tiers::get_tier_eligible_products()
-				),
-				'upgrade_subscription_url' => Subscriptions_Tiers::get_upgrade_subscription_url(),
-			]
-		);
+		$data = [
+			'tabs'                     => self::get_tabs(),
+			'memberships_url'          => admin_url( 'edit.php?post_type=wc_membership_plan' ),
+			'memberships_active'       => Memberships::is_active(),
+			'primary_product'          => $primary_product ? $primary_product->get_id() : '',
+			'eligible_products'        => array_map(
+				function ( $product ) {
+					return [
+						'id'    => $product->get_id(),
+						'title' => $product->get_title(),
+					];
+				},
+				Subscriptions_Tiers::get_tier_eligible_products()
+			),
+			'upgrade_subscription_url' => Subscriptions_Tiers::get_upgrade_subscription_url(),
+		];
+		// array_merge, not `+`: the trait's keys have to win a collision. With `+`
+		// a key added to the array above would silently shadow the prerequisite
+		// state and unblock the screen.
+		$data = array_merge( $data, $this->get_audience_management_script_data() );
+		wp_localize_script( 'newspack-wizards', 'newspackAudienceSubscriptions', $data );
 	}
 }

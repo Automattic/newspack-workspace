@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Network 2.21.2\n"
+"Project-Id-Version: Newspack Network 2.23.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-network\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-08-11T17:40:04+00:00\n"
+"POT-Creation-Date: 2026-11-23T14:31:50+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-network\n"
@@ -19,7 +19,7 @@ msgstr ""
 #: includes/class-admin.php:124
 #: includes/class-admin.php:125
 #: includes/woocommerce-memberships/class-admin.php:151
-#: includes/woocommerce/class-product-admin.php:70
+#: includes/woocommerce/class-product-admin.php:86
 msgid "Newspack Network"
 msgstr ""
 
@@ -55,7 +55,7 @@ msgstr ""
 msgid "This site acts as the Network Hub"
 msgstr ""
 
-#: includes/class-initializer.php:82
+#: includes/class-initializer.php:85
 msgid "Network Reader"
 msgstr ""
 
@@ -87,24 +87,24 @@ msgstr ""
 msgid "Network Original User"
 msgstr ""
 
-#: includes/class-users.php:86
+#: includes/class-users.php:89
 msgid "Last Activity"
 msgstr ""
 
-#: includes/class-users.php:89
+#: includes/class-users.php:92
 msgid "View all"
 msgstr ""
 
-#: includes/class-users.php:102
+#: includes/class-users.php:105
 msgid "View activity"
 msgstr ""
 
-#: includes/class-users.php:135
+#: includes/class-users.php:138
 msgid "Sync across network"
 msgstr ""
 
 #. translators: %d is the users count.
-#: includes/class-users.php:178
+#: includes/class-users.php:181
 #, php-format
 msgid "Scheduled %d user to be synced across the network."
 msgid_plural "Scheduled %d users to be synced across the network."
@@ -119,7 +119,7 @@ msgstr[1] ""
 #: dist/incoming-post.js:1
 #: dist/outgoing-post.js:1
 #: dist/outgoing-post.js:22
-#: src/content-distribution/content-distribution-panel/index.js:19
+#: src/content-distribution/content-distribution-panel/index.js:20
 #: src/content-distribution/outgoing-post/index.js:254
 msgid "Distribute"
 msgstr ""
@@ -203,22 +203,36 @@ msgstr ""
 msgid "Note: Editors will still be able to modify the status upon distribution of a post."
 msgstr ""
 
-#: includes/content-distribution/class-api.php:158
+#: includes/content-distribution/class-api.php:167
 msgid "A post received from the network cannot be distributed."
 msgstr ""
 
-#: includes/content-distribution/class-api.php:162
+#: includes/content-distribution/class-api.php:171
 msgid "Data Events class not found."
 msgstr ""
 
-#: includes/content-distribution/class-api.php:172
+#: includes/content-distribution/class-api.php:181
 #: includes/content-distribution/class-distributor-migrator.php:141
 #: includes/content-distribution/class-distributor-migrator.php:385
 msgid "Post not found."
 msgstr ""
 
-#: includes/content-distribution/class-api.php:175
+#: includes/content-distribution/class-api.php:184
 msgid "Post is currently an auto-draft. Save before distributing it."
+msgstr ""
+
+#: includes/content-distribution/class-api.php:352
+msgid "The payload post data must be an object."
+msgstr ""
+
+#: includes/content-distribution/class-api.php:381
+msgid "The payload must carry a post type unless it is a partial update."
+msgstr ""
+
+#. translators: unsupported post type for content distribution
+#: includes/content-distribution/class-api.php:399
+#, php-format
+msgid "Post type %s is not supported as a distributed incoming post."
 msgstr ""
 
 #: includes/content-distribution/class-cli.php:42
@@ -354,73 +368,73 @@ msgid_plural "This post has been distributed to %d network sites."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/content-distribution/class-incoming-post.php:130
+#: includes/content-distribution/class-incoming-post.php:131
 msgid "Missing email on incoming author creation"
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:217
+#: includes/content-distribution/class-incoming-post.php:218
 msgid "Invalid post payload."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:221
+#: includes/content-distribution/class-incoming-post.php:222
 msgid "Post is not configured for distribution."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:226
+#: includes/content-distribution/class-incoming-post.php:227
 msgid "Post is not configured for distribution on this site."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:252
+#: includes/content-distribution/class-incoming-post.php:253
 msgid "Partial payload requires an existing post."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:354
-#: includes/content-distribution/class-outgoing-post.php:42
+#: includes/content-distribution/class-incoming-post.php:355
+#: includes/content-distribution/class-outgoing-post.php:57
 msgid "Invalid post."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:564
+#: includes/content-distribution/class-incoming-post.php:568
 msgid "Mismatched post ID."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:664
+#: includes/content-distribution/class-incoming-post.php:668
 msgid "Linked post content is newer than the post payload."
 msgstr ""
 
-#: includes/content-distribution/class-incoming-post.php:799
+#: includes/content-distribution/class-incoming-post.php:846
 msgid "Error inserting post."
 msgstr ""
 
 #. translators: unsupported post type for content distribution
-#: includes/content-distribution/class-outgoing-post.php:47
+#: includes/content-distribution/class-outgoing-post.php:62
 #, php-format
 msgid "Post type %s is not supported as a distributed outgoing post."
 msgstr ""
 
-#: includes/content-distribution/class-outgoing-post.php:127
+#: includes/content-distribution/class-outgoing-post.php:175
 msgid "Cannot distribute to own site."
 msgstr ""
 
 #. translators: %s: list of non-networked URLs
-#: includes/content-distribution/class-outgoing-post.php:136
+#: includes/content-distribution/class-outgoing-post.php:184
 #, php-format
 msgid "Non-networked URLs were passed to config: %s"
 msgstr ""
 
-#: includes/content-distribution/class-outgoing-post.php:154
+#: includes/content-distribution/class-outgoing-post.php:202
 msgid "No site URLs provided."
 msgstr ""
 
-#: includes/content-distribution/class-outgoing-post.php:193
-#: includes/content-distribution/class-outgoing-post.php:238
+#: includes/content-distribution/class-outgoing-post.php:241
+#: includes/content-distribution/class-outgoing-post.php:286
 msgid "Failed to update post distribution."
 msgstr ""
 
-#: includes/content-distribution/class-outgoing-post.php:224
+#: includes/content-distribution/class-outgoing-post.php:272
 msgid "Site URL not found in post distribution."
 msgstr ""
 
-#: includes/content-distribution/class-outgoing-post.php:368
+#: includes/content-distribution/class-outgoing-post.php:427
 msgid "Key not found in payload."
 msgstr ""
 
@@ -477,7 +491,7 @@ msgstr ""
 msgid "Filter"
 msgstr ""
 
-#: includes/hub/admin/class-event-log-list-table.php:156
+#: includes/hub/admin/class-event-log-list-table.php:167
 #: includes/hub/admin/class-event-log.php:60
 msgid "Copy to clipboard"
 msgstr ""
@@ -505,7 +519,7 @@ msgstr ""
 
 #: includes/hub/admin/class-membership-plans-table.php:28
 #: includes/woocommerce-memberships/class-admin.php:168
-#: includes/woocommerce/class-product-admin.php:86
+#: includes/woocommerce/class-product-admin.php:102
 msgid "Network ID"
 msgstr ""
 
@@ -531,18 +545,18 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: includes/hub/admin/class-membership-plans.php:33
-#: includes/hub/admin/class-membership-plans.php:46
+#: includes/hub/admin/class-membership-plans.php:34
+#: includes/hub/admin/class-membership-plans.php:47
 msgid "Membership Plans"
 msgstr ""
 
 #. translators: last fetch date.
-#: includes/hub/admin/class-membership-plans.php:58
+#: includes/hub/admin/class-membership-plans.php:59
 #, php-format
 msgid "Plans were last fetched on %s."
 msgstr ""
 
-#: includes/hub/admin/class-membership-plans.php:219
+#: includes/hub/admin/class-membership-plans.php:220
 #: includes/woocommerce-memberships/class-admin.php:110
 msgid "Only displayed for plans with a Network ID."
 msgstr ""
@@ -578,7 +592,7 @@ msgid "Links"
 msgstr ""
 
 #. translators: %d - users on the Hub only, %d on the Node only
-#: includes/hub/admin/class-nodes-list.php:136
+#: includes/hub/admin/class-nodes-list.php:137
 #, php-format
 msgid "%1$d on the Hub only, %2$d on the Node only"
 msgstr ""
@@ -602,21 +616,21 @@ msgstr ""
 msgid "Total"
 msgstr ""
 
-#: includes/hub/admin/class-orders.php:80
+#: includes/hub/admin/class-orders.php:74
 #: includes/hub/database/class-orders.php:65
 msgid "Parent Order"
 msgstr ""
 
-#: includes/hub/admin/class-orders.php:83
-#: includes/hub/admin/class-orders.php:86
+#: includes/hub/admin/class-orders.php:77
+#: includes/hub/admin/class-orders.php:80
 msgid "Renewal Order"
 msgstr ""
 
-#: includes/hub/admin/class-orders.php:89
+#: includes/hub/admin/class-orders.php:83
 msgid "Resubscribe Order"
 msgstr ""
 
-#: includes/hub/admin/class-orders.php:92
+#: includes/hub/admin/class-orders.php:86
 msgid "Normal Order"
 msgstr ""
 
@@ -674,7 +688,7 @@ msgstr ""
 #: includes/hub/class-nodes.php:111
 #: includes/hub/class-nodes.php:112
 #: includes/hub/class-nodes.php:114
-#: includes/hub/class-nodes.php:136
+#: includes/hub/class-nodes.php:160
 msgid "Nodes"
 msgstr ""
 
@@ -782,19 +796,25 @@ msgstr ""
 msgid "Filter items list"
 msgstr ""
 
-#: includes/hub/class-nodes.php:137
+#: includes/hub/class-nodes.php:161
 msgid "Newspack Nodes"
 msgstr ""
 
-#: includes/hub/class-nodes.php:180
+#: includes/hub/class-nodes.php:205
 msgid "All Nodes"
 msgstr ""
 
-#: includes/hub/class-nodes.php:186
+#: includes/hub/class-nodes.php:211
 msgid "Hub (this site)"
 msgstr ""
 
-#: includes/hub/class-nodes.php:221
+#. translators: %s: the date the node was linked to the Hub
+#: includes/hub/class-nodes.php:243
+#, php-format
+msgid "Linked on %s."
+msgstr ""
+
+#: includes/hub/class-nodes.php:261
 msgid "Link the site"
 msgstr ""
 
@@ -978,8 +998,20 @@ msgstr ""
 msgid "Event triggered by %1$s on %2$s"
 msgstr ""
 
+#. translators: 1: member email, 2: Subscription ID, 3: seat status, 4: site url
+#: includes/hub/stores/event-log-items/class-group-seat-changed.php:26
+#, php-format
+msgid "Seat for %1$s on group subscription #%2$d is now %3$s on %4$s"
+msgstr ""
+
 #: includes/hub/stores/event-log-items/class-nodes-synced.php:23
 msgid "Node data synced"
+msgstr ""
+
+#. translators: 1: Order ID, 2: order status, 3: site url
+#: includes/hub/stores/event-log-items/class-one-time-purchase-changed.php:26
+#, php-format
+msgid "One-time purchase order #%1$d is now %2$s on %3$s"
 msgstr ""
 
 #. translators: 1: Order ID 2: Previous status, 3: New status, 4: site url
@@ -1180,6 +1212,19 @@ msgstr ""
 msgid "Error connecting the site"
 msgstr ""
 
+#: includes/utils/class-network.php:107
+msgid "Refused a sideload request to a private or reserved address."
+msgstr ""
+
+#: includes/utils/class-network.php:146
+msgid "Refused a request to a URL that is not a public http(s) address on an allowed port."
+msgstr ""
+
+#: includes/utils/class-network.php:260
+#: includes/utils/class-network.php:263
+msgid "Refused a sideload redirect to a private or reserved address."
+msgstr ""
+
 #: includes/utils/class-requests.php:73
 msgid "Bad request."
 msgstr ""
@@ -1192,23 +1237,23 @@ msgstr ""
 msgid "Bad request. Invalid signature."
 msgstr ""
 
-#: includes/utils/class-sites.php:122
+#: includes/utils/class-sites.php:210
 msgid "Dashboard"
 msgstr ""
 
-#: includes/utils/class-sites.php:134
+#: includes/utils/class-sites.php:222
 msgid "Posts"
 msgstr ""
 
-#: includes/utils/class-sites.php:138
+#: includes/utils/class-sites.php:226
 msgid "Users"
 msgstr ""
 
-#: includes/utils/class-sites.php:142
+#: includes/utils/class-sites.php:230
 msgid "Plugins"
 msgstr ""
 
-#: includes/utils/class-sites.php:146
+#: includes/utils/class-sites.php:234
 msgid "Settings"
 msgstr ""
 
@@ -1246,13 +1291,13 @@ msgstr ""
 msgid "Manage"
 msgstr ""
 
-#: includes/woocommerce/class-product-admin.php:88
-msgid "If set, this product will be linked to products with the same Network ID on other sites in the network. Users with an active subscription to any linked product will be granted access across all sites."
+#: includes/woocommerce/class-product-admin.php:104
+msgid "If set, this product will be linked to products with the same Network ID on other sites in the network. Users with an active subscription to, or a paid one-time purchase of, any linked product will be granted access across all sites."
 msgstr ""
 
 #. translators: %s is the number of network sites selected.
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:134
+#: src/content-distribution/admin-bar/index.js:126
 #, js-format
 msgid "Distribute this post to %s network site?"
 msgid_plural "Distribute this post to %s network sites?"
@@ -1260,12 +1305,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:136
+#: src/content-distribution/admin-bar/index.js:128
 msgid "This can’t be undone from here."
 msgstr ""
 
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:281
+#: src/content-distribution/admin-bar/index.js:241
 msgid "The site did not return a valid response."
 msgstr ""
 
@@ -1306,13 +1351,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: dist/admin-bar.js:11
-#: src/content-distribution/admin-bar/index.js:302
+#: src/content-distribution/admin-bar/index.js:262
 msgid "The request timed out. Please try again."
 msgstr ""
 
 #. translators: %s is the error message.
 #: dist/admin-bar.js:12
-#: src/content-distribution/admin-bar/index.js:304
+#: src/content-distribution/admin-bar/index.js:264
 #, js-format
 msgid "Could not distribute: %s"
 msgstr ""

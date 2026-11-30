@@ -40,7 +40,7 @@ class Donation extends Subscription {
 	 * @return string
 	 */
 	public static function get_section_name() {
-		return __( 'Donation', 'newspack' );
+		return __( 'Donation', 'newspack-plugin' );
 	}
 
 	/**
@@ -54,7 +54,7 @@ class Donation extends Subscription {
 			'Active_Donation_Count'         => 'Active Donation Count',
 			'Current_Donation_Start_Date'   => 'Current Donation Start Date',
 			'Current_Donation_End_Date'     => 'Current Donation End Date',
-			'Current_Donation_Cycle'        => 'Current Donation Cycle',
+			'Current_Donation_Frequency'    => 'Current Donation Frequency',
 			'Current_Recurring_Donation'    => 'Current Recurring Donation',
 			'Next_Donation_Date'            => 'Next Donation Date',
 			'Current_Donation_Product_Name' => 'Current Donation Product Name',
@@ -62,6 +62,76 @@ class Donation extends Subscription {
 			'Previous_Donation_Amount'      => 'Previous Donation Amount',
 			'Last_Donation_Amount'          => 'Last Donation Amount',
 			'Last_Donation_Date'            => 'Last Donation Date',
+		];
+	}
+
+	/**
+	 * Per-field configuration for the fields handled by this class.
+	 *
+	 * @return array
+	 */
+	public static function get_fields_config() {
+		return [
+			'Donor_Status'                  => [
+				'name'        => 'Donor Status',
+				'description' => __( 'Summarized donor label. One of: Monthly Donor, Yearly Donor, Ex-Monthly Donor, Ex-Yearly Donor, Donor (one-time/no active recurring)', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Active_Donation_Count'         => [
+				'name'        => 'Active Donation Count',
+				'description' => __( 'Number of currently active recurring donations the reader holds', 'newspack-plugin' ),
+				'status'      => 'new',
+			],
+			'Current_Donation_Start_Date'   => [
+				'name'        => 'Current Donation Start Date',
+				'description' => __( 'Start date of the most recent active recurring donation (YYYY-MM-DD HH:MM:SS)', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Current_Donation_End_Date'     => [
+				'name'        => 'Current Donation End Date',
+				'description' => __( 'End date of the most recent recurring donation, if there is one (YYYY-MM-DD HH:MM:SS)', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Current_Donation_Frequency'    => [
+				'name'        => 'Current Donation Frequency',
+				'description' => __( 'Donation frequency. One of: month, year', 'newspack-plugin' ),
+				'status'      => 'updated',
+			],
+			'Current_Recurring_Donation'    => [
+				'name'        => 'Current Recurring Donation',
+				'description' => __( 'Amount of the active recurring donation', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Next_Donation_Date'            => [
+				'name'        => 'Next Donation Date',
+				'description' => __( 'Date of next scheduled recurring donation (YYYY-MM-DD HH:MM:SS)', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Current_Donation_Product_Name' => [
+				'name'        => 'Current Donation Product Name',
+				'description' => __( 'Name of the donation product', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Previous_Donation_Product'     => [
+				'name'        => 'Previous Donation Product',
+				'description' => __( 'Donation product the reader contributed to before switching', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Previous_Donation_Amount'      => [
+				'name'        => 'Previous Donation Amount',
+				'description' => __( 'Donation amount before the reader switched to a new level', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Last_Donation_Amount'          => [
+				'name'        => 'Last Donation Amount',
+				'description' => __( 'Amount of the most recent donation', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
+			'Last_Donation_Date'            => [
+				'name'        => 'Last Donation Date',
+				'description' => __( 'Date of most recent donation (YYYY-MM-DD HH:MM:SS)', 'newspack-plugin' ),
+				'status'      => 'existing',
+			],
 		];
 	}
 
@@ -80,7 +150,7 @@ class Donation extends Subscription {
 			'Active_Donation_Count'         => $this->get_active_subscription_count(),
 			'Current_Donation_Start_Date'   => $this->get_current_subscription_start_date(),
 			'Current_Donation_End_Date'     => $this->get_current_subscription_end_date(),
-			'Current_Donation_Cycle'        => $this->get_current_subscription_billing_cycle(),
+			'Current_Donation_Frequency'    => $this->get_current_subscription_billing_frequency(),
 			'Current_Recurring_Donation'    => $this->get_current_subscription_recurring_payment(),
 			'Next_Donation_Date'            => $this->get_current_subscription_next_payment_date(),
 			'Current_Donation_Product_Name' => $this->get_current_donation_product_name(),
@@ -144,7 +214,7 @@ class Donation extends Subscription {
 			);
 
 			foreach ( $orders as $order ) {
-				if ( Donations::is_donation_order( $order ) ) {
+				if ( $this->is_one_time_donation_order( $order ) ) {
 					$this->one_time_donation_order_cache = $order;
 					return $this->one_time_donation_order_cache;
 				}
@@ -152,6 +222,31 @@ class Donation extends Subscription {
 		} while ( ! empty( $orders ) );
 
 		return null;
+	}
+
+	/**
+	 * Whether the order holds a one-time donation.
+	 *
+	 * Renewal, switch, and other subscription orders carry the recurring donation
+	 * product, so they also count as donation orders. Leaving them out keeps a
+	 * donation edit, whose switch order often totals 0.00, from passing as the
+	 * reader's latest gift.
+	 *
+	 * @param \WC_Order $order Order object.
+	 * @return bool
+	 */
+	private function is_one_time_donation_order( $order ) {
+		foreach ( $order->get_items() as $item ) {
+			$product_id = $item->get_product_id();
+			if ( ! Donations::is_donation_product( $product_id ) ) {
+				continue;
+			}
+			$product = \wc_get_product( $product_id );
+			if ( $product && ! \WC_Subscriptions_Product::is_subscription( $product ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -252,43 +347,55 @@ class Donation extends Subscription {
 	}
 
 	/**
-	 * Get the last donation amount, with fallback to one-time donation order.
+	 * Get the most recently paid donation order, recurring or one-time.
+	 *
+	 * Last Donation Amount and Last Donation Date both read this order, so they
+	 * always describe the same payment. A one-time gift paid after the recurring
+	 * donation's last payment wins, whether that donation lapsed or is active.
+	 *
+	 * @return \WC_Order|null
+	 */
+	protected function get_last_donation_order() {
+		$subscription = $this->get_current_subscription();
+		$orders       = array_filter(
+			[
+				$subscription ? $this->get_last_successful_order( $subscription ) : null,
+				$this->get_one_time_donation_order(),
+			]
+		);
+
+		$last_order     = null;
+		$last_timestamp = -1;
+		foreach ( $orders as $order ) {
+			$date_paid = $order->get_date_paid();
+			$timestamp = $date_paid ? $date_paid->getTimestamp() : 0;
+			if ( $timestamp > $last_timestamp ) {
+				$last_order     = $order;
+				$last_timestamp = $timestamp;
+			}
+		}
+
+		return $last_order;
+	}
+
+	/**
+	 * Get the amount of the most recent donation, recurring or one-time.
 	 *
 	 * @return string
 	 */
 	protected function get_last_donation_amount() {
-		$amount = $this->get_last_payment_amount();
-		if ( ! empty( $amount ) ) {
-			return $amount;
-		}
-
-		$one_time_order = $this->get_one_time_donation_order();
-		if ( $one_time_order ) {
-			return $one_time_order->get_total();
-		}
-
-		return '';
+		$order = $this->get_last_donation_order();
+		return $order ? $order->get_total() : '';
 	}
 
 	/**
-	 * Get the last donation date, with fallback to one-time donation order.
+	 * Get the date of the most recent donation, recurring or one-time.
 	 *
 	 * @return string
 	 */
 	protected function get_last_donation_date() {
-		$date = $this->get_last_payment_date();
-		if ( ! empty( $date ) ) {
-			return $date;
-		}
-
-		$one_time_order = $this->get_one_time_donation_order();
-		if ( $one_time_order ) {
-			$date_paid = $one_time_order->get_date_paid();
-			if ( ! empty( $date_paid ) ) {
-				return $date_paid->date( self::DATE_FORMAT );
-			}
-		}
-
-		return '';
+		$order     = $this->get_last_donation_order();
+		$date_paid = $order ? $order->get_date_paid() : null;
+		return $date_paid ? $date_paid->date( self::DATE_FORMAT ) : '';
 	}
 }

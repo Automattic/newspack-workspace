@@ -32,6 +32,13 @@ class Premium_Newsletters_Wizard extends Wizard {
 	protected $parent_slug = 'newspack-newsletters';
 
 	/**
+	 * Capability required to use this wizard. See Capabilities::MANAGE_ACCESS_CONTROL.
+	 *
+	 * @var string
+	 */
+	protected $capability = Capabilities::MANAGE_ACCESS_CONTROL;
+
+	/**
 	 * The parent menu item name.
 	 *
 	 * @var string
@@ -57,7 +64,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * Constructor.
 	 */
 	public function __construct() {
-		if ( ! defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) {
+		if ( ! defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Presence check for another Newspack plugin, not a configurable constant.
 			return;
 		}
 
@@ -322,8 +329,8 @@ class Premium_Newsletters_Wizard extends Wizard {
 		$config = [
 			'gates'  => Content_Gate::get_gates( Content_Gate::GATE_CPT, null, true ),
 			'config' => [
-				// Auto signup for restricted lists as soon as a user meets the access requirements. Defaults to true.
-				'auto_signup' => boolval( get_option( 'newspack_premium_newsletters_auto_signup', 1 ) ),
+				// Auto signup for restricted lists as soon as a user meets the access requirements.
+				'auto_signup' => Premium_Newsletters::is_site_auto_signup_on(),
 			],
 		];
 		return rest_ensure_response( $config );
@@ -338,7 +345,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 */
 	public function update_config( $request ) {
 		$config = $request->get_param( 'config' );
-		$updated = update_option( 'newspack_premium_newsletters_auto_signup', ( (bool) $config['auto_signup'] ? 1 : 0 ), false );
+		$updated = update_option( Premium_Newsletters::AUTO_SIGNUP_OPTION, ( (bool) $config['auto_signup'] ? 1 : 0 ), false );
 		return rest_ensure_response( $updated );
 	}
 
@@ -365,7 +372,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function delete_gate( $request ) {
-		$id   = $request->get_param( 'id' );
+		$id   = Content_Gate_API::get_route_gate_id( $request );
 		$gate = get_post( $id );
 		if ( ! $gate ) {
 			return new \WP_Error( 'invalid_gate_id', __( 'Invalid gate ID.', 'newspack-plugin' ), [ 'status' => 400 ] );
@@ -388,7 +395,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function api_duplicate_gate( $request ) {
-		$id   = $request->get_param( 'id' );
+		$id   = Content_Gate_API::get_route_gate_id( $request );
 		$gate = get_post( $id );
 		if ( ! $gate ) {
 			return new \WP_Error( 'invalid_gate_id', __( 'Invalid gate ID.', 'newspack-plugin' ), [ 'status' => 400 ] );
@@ -416,7 +423,7 @@ class Premium_Newsletters_Wizard extends Wizard {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function update_gate( $request ) {
-		$id   = $request->get_param( 'id' );
+		$id   = Content_Gate_API::get_route_gate_id( $request );
 		$gate = get_post( $id );
 		if ( ! $gate ) {
 			return new \WP_Error( 'invalid_gate_id', __( 'Invalid gate ID.', 'newspack-plugin' ), [ 'status' => 400 ] );

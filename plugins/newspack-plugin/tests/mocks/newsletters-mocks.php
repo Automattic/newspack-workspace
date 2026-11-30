@@ -109,7 +109,10 @@ if ( ! class_exists( 'Newspack_Newsletters_Contacts' ) ) {
 				'lists'           => $lists,
 				'context'         => $context,
 			];
-			return true;
+			// Honors $next_return like its siblings, so tests can drive the
+			// provider-error branches (e.g. the 'not supported' answer a
+			// provider without list management returns).
+			return null === self::$next_return ? true : self::$next_return;
 		}
 
 		public static function get_fields( $list_id = null ) {
@@ -120,7 +123,20 @@ if ( ! class_exists( 'Newspack_Newsletters_Contacts' ) ) {
 
 if ( ! class_exists( 'Newspack_Newsletters' ) ) {
 	class Newspack_Newsletters {
-		const EMAIL_HTML_META = 'newspack_email_html';
+		const EMAIL_HTML_META                   = 'newspack_email_html';
+		const NEWSPACK_NEWSLETTERS_PALETTE_META = 'newspack_newsletters_color_palette';
+
+		public static function update_color_palette( $palette ) {
+			return update_option(
+				self::NEWSPACK_NEWSLETTERS_PALETTE_META,
+				wp_json_encode(
+					array_merge(
+						json_decode( (string) get_option( self::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true ) ?? [],
+						$palette
+					)
+				)
+			);
+		}
 
 		/**
 		 * Default return value of is_service_provider_configured(). Tests that
@@ -172,9 +188,26 @@ if ( ! class_exists( 'Newspack_Newsletters_Subscription' ) ) {
 		 */
 		public static $contact_data = [];
 
+		/**
+		 * Configurable lists config returned by get_lists(). Null keeps the
+		 * default single list; a WP_Error is returned as-is.
+		 *
+		 * @var array|\WP_Error|null
+		 */
+		public static $lists = null;
+
+		/**
+		 * Number of get_lists() calls since the last reset.
+		 *
+		 * @var int
+		 */
+		public static $get_lists_calls = 0;
+
 		public static function reset_calls() {
-			self::$contact_lists = [];
-			self::$contact_data  = [];
+			self::$contact_lists   = [];
+			self::$contact_data    = [];
+			self::$lists           = null;
+			self::$get_lists_calls = 0;
 		}
 
 		public static function get_contact_lists( $email ) {
@@ -189,6 +222,10 @@ if ( ! class_exists( 'Newspack_Newsletters_Subscription' ) ) {
 		}
 
 		public static function get_lists() {
+			self::$get_lists_calls++;
+			if ( null !== self::$lists ) {
+				return self::$lists;
+			}
 			return [
 				[
 					'active' => true,

@@ -162,6 +162,7 @@ Defined in `webpack.config.js` using `newspack-scripts/config/getWebpackConfig`:
 - **`newspack-scripts`**: Shared toolchain (ESLint, Stylelint, Prettier, Babel, Webpack, commitlint, semantic-release)
 - **`newspack-components`**: Shared React UI components
 - **`newspack-colors`** / **`newspack-icons`**: Shared color palette and SVG icons
+- **`newspack-motion`**: Shared motion tokens, `prefersReducedMotion()` and `travelDuration()`; SCSS can `@use "newspack-motion"`
 - **`swiper`** (12.x): Carousel slider
 - **`redux`** + **`redux-saga`**: Homepage Articles block store
 
@@ -173,6 +174,7 @@ All endpoints use the `newspack-blocks/v1` namespace. Controllers live alongside
 |---|---|---|
 | `GET /articles` | `WP_REST_Newspack_Articles_Controller` | Public |
 | `GET /newspack-blocks-posts` | Same controller | `edit_posts` |
+| `POST /newspack-blocks-posts-batch` | Same controller; runs each query through `/newspack-blocks-posts` in document order, carrying the deduplication list from one query to the next. | `edit_posts` |
 | `GET /newspack-blocks-specific-posts` | Same controller | `edit_posts` |
 | `GET /authors` | `WP_REST_Newspack_Authors_Controller` | `edit_posts` |
 | `GET /author-list` | `WP_REST_Newspack_Author_List_Controller` | `edit_posts` |

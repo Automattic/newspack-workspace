@@ -9,6 +9,7 @@ namespace Newspack\Newsletters\Admin;
 
 defined( 'ABSPATH' ) || exit;
 
+use Newspack\Newsletters\Subscription_Lists;
 use Newspack_Newsletters;
 use WP_Post;
 
@@ -19,8 +20,15 @@ use WP_Post;
  * needs.
  */
 class Newsletters_List_REST {
+	use Rest_Author_Field;
 	use Rest_Status_Field;
+	use Rest_Terms_Field;
 	use Status_Filter_Builder;
+
+	/**
+	 * Taxonomies behind the Categories and Tags columns.
+	 */
+	const LIST_TAXONOMIES = [ 'category', 'post_tag' ];
 
 	const IS_PUBLIC_QUERY_PARAM = 'newspack_newsletters_is_public';
 	const SEND_LIST_QUERY_PARAM = 'newspack_newsletters_send_list_id';
@@ -121,9 +129,16 @@ class Newsletters_List_REST {
 		if ( empty( $values ) ) {
 			return $args;
 		}
+		$values = array_values( array_diff( $values, [ 'auto-draft' ] ) );
+		if ( empty( $values ) ) {
+			// Asked for auto-drafts and nothing else, so answer with nothing.
+			// Returning here instead would leave the posts controller's
+			// `post_status = auto-draft` running with no bucket clause.
+			return self::install_bucket_filter( $args, [ '1 = 0' ], '_newspack_nl_bucket_token' );
+		}
 
 		$wants_sent      = ! empty( array_intersect( $values, [ 'publish', 'private' ] ) );
-		$wants_draft     = ! empty( array_intersect( $values, [ 'draft', 'pending', 'auto-draft' ] ) );
+		$wants_draft     = ! empty( array_intersect( $values, [ 'draft', 'pending' ] ) );
 		$wants_scheduled = in_array( 'future', $values, true );
 		$wants_trash     = in_array( 'trash', $values, true );
 
@@ -133,15 +148,12 @@ class Newsletters_List_REST {
 			$widened = array_merge( $widened, [ 'publish', 'private' ] );
 		}
 		if ( $wants_draft || $wants_scheduled ) {
-			$widened = array_merge( $widened, [ 'draft', 'pending', 'auto-draft' ] );
+			$widened = array_merge( $widened, [ 'draft', 'pending' ] );
 		}
 		if ( $wants_scheduled ) {
 			$widened[] = 'future';
 		}
-		$widened = array_values( array_unique( $widened ) );
-		if ( $widened !== $values ) {
-			$args['post_status'] = $widened;
-		}
+		$args['post_status'] = array_values( array_unique( $widened ) );
 
 		global $wpdb;
 		$bucket_clauses = [];
@@ -168,11 +180,10 @@ class Newsletters_List_REST {
 		}
 		if ( $wants_draft ) {
 			$bucket_clauses[] = $wpdb->prepare(
-				"( NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value <> '' ) AND ( {$wpdb->posts}.post_status IN (%s, %s, %s) OR ( {$wpdb->posts}.post_status IN (%s, %s) AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value <> '' ) ) ) )",
+				"( NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value <> '' ) AND ( {$wpdb->posts}.post_status IN (%s, %s) OR ( {$wpdb->posts}.post_status IN (%s, %s) AND EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value <> '' ) ) ) )",
 				'sending_scheduled',
 				'draft',
 				'pending',
-				'auto-draft',
 				'publish',
 				'private',
 				'scheduling_error'
@@ -372,7 +383,7 @@ class Newsletters_List_REST {
 
 	/**
 	 * Distinct non-empty `send_list_id` meta values across in-scope
-	 * newsletters. Friendly-name resolution deferred; raw IDs ship.
+	 * newsletters, labelled with the stored list name where the site has one.
 	 *
 	 * @param string $user_scope_sql User-scope WHERE fragment.
 	 * @return array<array{id: string, label: string}>
@@ -401,7 +412,7 @@ class Newsletters_List_REST {
 			static function ( $id ) {
 				return [
 					'id'    => (string) $id,
-					'label' => (string) $id,
+					'label' => self::resolve_send_list_name( (string) $id ) ?? (string) $id,
 				];
 			},
 			$ids ? $ids : []
@@ -428,6 +439,73 @@ class Newsletters_List_REST {
 				],
 			]
 		);
+
+		self::register_author_field(
+			Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'newspack_newsletters_author'
+		);
+
+		register_rest_field(
+			Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'newspack_newsletters_send_list',
+			[
+				'get_callback' => [ __CLASS__, 'rest_get_send_list' ],
+				'schema'       => [
+					'context'    => [ 'edit' ],
+					'type'       => [ 'object', 'null' ],
+					'readonly'   => true,
+					'properties' => [
+						'list'    => [ 'type' => [ 'string', 'null' ] ],
+						'sublist' => [ 'type' => [ 'string', 'null' ] ],
+					],
+				],
+			]
+		);
+
+		self::register_terms_field(
+			Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'newspack_newsletters_terms',
+			self::LIST_TAXONOMIES
+		);
+	}
+
+	/**
+	 * The names of a newsletter's send list and sublist, so the list screen
+	 * shows them without asking the provider for every row.
+	 *
+	 * @param array $post_array Prepared post, as passed by the controller.
+	 * @return array|null { list, sublist }; a name is null when the provider can't give one.
+	 */
+	public static function rest_get_send_list( $post_array ): ?array {
+		$post_id = isset( $post_array['id'] ) ? (int) $post_array['id'] : 0;
+		$list_id = $post_id ? get_post_meta( $post_id, 'send_list_id', true ) : '';
+		if ( ! $list_id ) {
+			return null;
+		}
+		$sublist_id = get_post_meta( $post_id, 'send_sublist_id', true );
+		return [
+			'list'    => self::resolve_send_list_name( (string) $list_id ),
+			'sublist' => $sublist_id ? self::resolve_send_list_name( (string) $sublist_id ) : null,
+		];
+	}
+
+	/**
+	 * A send list's name from the lists already stored on this site.
+	 *
+	 * Never asks the service provider: it reads the stored subscription lists
+	 * (`Subscription_Lists`), keyed by the ID a newsletter records.
+	 *
+	 * @param string $id Send list or sublist ID.
+	 * @return string|null The name, or null when the site doesn't store one.
+	 */
+	private static function resolve_send_list_name( string $id ): ?string {
+		foreach ( Subscription_Lists::get_all() as $list ) {
+			$name = (string) $list->get_remote_name();
+			if ( '' !== $name && in_array( $id, [ (string) $list->get_public_id(), (string) $list->get_remote_id() ], true ) ) {
+				return $name;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -474,6 +552,13 @@ class Newsletters_List_REST {
 
 		if ( get_post_meta( $post->ID, 'sending_scheduled', true ) ) {
 			$payload['kind'] = 'scheduled';
+			// A send queued when its scheduled time arrived keeps that time as the
+			// post date. Only while published: a send that gave up is moved back to
+			// draft with the flag still set, and its date is no longer a promise.
+			$datetime = 'publish' === $post->post_status ? get_post_datetime( $post, 'date', 'gmt' ) : false;
+			if ( $datetime ) {
+				$payload['scheduled_at'] = $datetime->getTimestamp();
+			}
 			return $payload;
 		}
 

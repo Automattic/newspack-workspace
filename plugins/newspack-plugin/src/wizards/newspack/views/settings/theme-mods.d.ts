@@ -13,7 +13,6 @@ type NewspackThemes = `newspack-${ ThemeNames }`;
  */
 interface Etc {
 	post_count: string;
-	has_pwa_plugin?: boolean;
 }
 
 /**
@@ -33,6 +32,13 @@ type HomepagePattern = {
 	content: string;
 	image: string;
 };
+
+/**
+ * A logo theme mod: an empty string when unset, an attachment object once a
+ * logo is selected (via ImageUpload) or loaded from the server, or null when
+ * the upload is cleared.
+ */
+type ThemeModLogo = string | { id?: number; url?: string; width?: number; height?: number; [ key: string ]: unknown } | null;
 
 /**
  * Theme and Brand.
@@ -58,7 +64,7 @@ interface ThemeAndBrand {
 	header_simplified: boolean;
 	header_solid_background: boolean;
 	header_color_hex: string;
-	custom_logo: string;
+	custom_logo: ThemeModLogo;
 	logo_size: number;
 	header_text: boolean;
 	header_display_tagline: boolean;
@@ -67,7 +73,7 @@ interface ThemeAndBrand {
 	footer_copyright: string;
 	footer_color: string;
 	footer_color_hex: string;
-	newspack_footer_logo: string;
+	newspack_footer_logo: ThemeModLogo;
 	footer_logo_size: string;
 
 	// Homepage pattern.
@@ -126,39 +132,33 @@ interface AdvancedSettings {
 	newspack_image_credits_placeholder: number | null;
 	newspack_image_credits_auto_populate: boolean;
 
-	// Accessibility Statement.
-	accessibility_statement_page?: {
-		editUrl: string;
-		status: string;
-		pageUrl: string;
-	};
-
 	// Post Date.
 	post_time_ago: boolean;
 	post_time_ago_cut_off: number;
 	post_updated_date: boolean;
 	post_updated_date_threshold: number;
 
-	// PWA Display Mode.
+	// Web app display mode.
 	pwa_display_mode: string;
 
 	// Post content fallback image.
 	post_content_fallback_image?: string | null;
 
 	// Private Tags settings (present unless the feature is opted out via the NEWSPACK_PRIVATE_TAGS_DISABLED constant or the newspack_private_tags_enabled filter).
+	// Individual keys are optional because updates are deep-merged, so a single-key payload is a valid update.
 	newspack_private_tags_settings?: {
-		all: boolean;
-		archives: boolean;
-		feeds: boolean;
-		feed_terms: boolean;
-		tag_links: boolean;
-		tag_clouds: boolean;
-		css_classes: boolean;
-		gam_targeting: boolean;
-		yoast_metadata: boolean;
-		yoast_sitemap: boolean;
-		reader_data: boolean;
-		[ key: string ]: boolean;
+		all?: boolean;
+		archives?: boolean;
+		feeds?: boolean;
+		feed_terms?: boolean;
+		tag_links?: boolean;
+		tag_clouds?: boolean;
+		css_classes?: boolean;
+		gam_targeting?: boolean;
+		yoast_metadata?: boolean;
+		yoast_sitemap?: boolean;
+		reader_data?: boolean;
+		[ key: string ]: boolean | undefined;
 	};
 }
 

@@ -1,3 +1,105 @@
+## newspack-listings [3.7.14](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.13...newspack-listings@3.7.14) (2026-11-24)
+
+
+### Bug Fixes
+
+* **listings:** only return listing post types from the listings API ([#1448](https://github.com/Automattic/newspack-workspace/issues/1448)) ([11a372c](https://github.com/Automattic/newspack-workspace/commit/11a372c2395dfc9f5f91db6009f1efb35adf2bd9))
+
+## newspack-listings [3.7.13](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.12...newspack-listings@3.7.13) (2026-11-23)
+
+
+### Bug Fixes
+
+* **listings:** tie customer editing access to the listing's edit screen ([#1300](https://github.com/Automattic/newspack-workspace/issues/1300)) ([b3ca2c8](https://github.com/Automattic/newspack-workspace/commit/b3ca2c80d9a556bd0e2971143448b6b428a536f2))
+* **listings:** validate the load-more fetch target ([#1285](https://github.com/Automattic/newspack-workspace/issues/1285)) ([bf8d816](https://github.com/Automattic/newspack-workspace/commit/bf8d8160aeac8a8942fa98ac9badc794f919bab8))
+* version plugin scripts and styles by file content (NPPM-3618) ([#1305](https://github.com/Automattic/newspack-workspace/issues/1305)) ([12ec555](https://github.com/Automattic/newspack-workspace/commit/12ec555ceaf06596045911a44eb36620cf21c3d8))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-listings [3.7.12](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.11...newspack-listings@3.7.12) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-listings [3.7.11](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.10...newspack-listings@3.7.11) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
+## newspack-listings [3.7.10](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.9...newspack-listings@3.7.10) (2026-10-14)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.11.0
+
+## newspack-listings [3.7.9](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.8...newspack-listings@3.7.9) (2026-10-12)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.10.0
+* **newspack-scripts:** upgraded to 5.12.0
+
+## newspack-listings [3.7.8](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.7...newspack-listings@3.7.8) (2026-09-28)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.2
+
+## newspack-listings [3.7.7](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.6...newspack-listings@3.7.7) (2026-09-28)
+
+
+### Bug Fixes
+
+* **content-gate:** withhold restricted bodies outside the article (NPPD-2172, [#913](https://github.com/Automattic/newspack-workspace/issues/913)) ([56a4761](https://github.com/Automattic/newspack-workspace/commit/56a4761ec9a8e9c8edcaf186baee3c77bae3ab18))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.0
+
+## newspack-listings [3.7.6](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.5...newspack-listings@3.7.6) (2026-09-14)
+
+
+### Bug Fixes
+
+* **listings:** pin expiration dates to site midnight ([#865](https://github.com/Automattic/newspack-workspace/issues/865)) ([292405b](https://github.com/Automattic/newspack-workspace/commit/292405bbc8d0a012d12e393e6ac8f556c290a7c9))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.8.0
+
+## newspack-listings [3.7.5](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.4...newspack-listings@3.7.5) (2026-08-31)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.7.0
+
+## newspack-listings [3.7.4](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.3...newspack-listings@3.7.4) (2026-08-20)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.6.3
+
+## newspack-listings [3.7.3](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.2...newspack-listings@3.7.3) (2026-08-19)
+
+
+### Bug Fixes
+
+* **listings:** resolve event dates in the site timezone (NPPM-3125) ([#863](https://github.com/Automattic/newspack-workspace/issues/863)) ([194963e](https://github.com/Automattic/newspack-workspace/commit/194963ef3bec7fe21e366829c221970dcb1650ec))
+
 ## newspack-listings [3.7.2](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.1...newspack-listings@3.7.2) (2026-08-18)
 
 

@@ -26,6 +26,16 @@ final class Ads {
 	const ADVERTISER_TAX = 'newspack_nl_advertiser';
 
 	/**
+	 * Statuses an advertiser's term count covers. Must stay equal to the union
+	 * of the non-trash `post_status` sets in `Ads_List_REST::filter_rest_query`,
+	 * or the count disagrees with the list it describes. Bump the recount
+	 * sentinel in `maybe_recount_advertiser_terms` whenever this changes.
+	 *
+	 * @var string[]
+	 */
+	const COUNTED_STATUSES = [ 'publish', 'private', 'future', 'draft', 'pending' ];
+
+	/**
 	 * Ads already inserted in the newsletter.
 	 *
 	 * @var array[] Ad ids mapped by newsletter id.
@@ -42,6 +52,8 @@ final class Ads {
 		add_action( 'admin_init', [ __CLASS__, 'maybe_recount_advertiser_terms' ] );
 		add_action( 'save_post_' . self::CPT, [ __CLASS__, 'ad_default_fields' ], 10, 3 );
 		add_action( 'rest_api_init', [ __CLASS__, 'rest_api_init' ] );
+		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_rest_reads' ], 10, 3 );
+		add_filter( 'rest_term_search_query', [ __CLASS__, 'restrict_term_search' ] );
 		add_action( 'admin_menu', [ __CLASS__, 'add_ads_page' ] );
 		add_action( 'current_screen', [ __CLASS__, 'prevent_direct_taxonomy_access' ] );
 		add_filter( 'get_post_metadata', [ __CLASS__, 'migrate_diable_ads' ], 10, 4 );
@@ -79,6 +91,88 @@ final class Ads {
 				'permission_callback' => [ 'Newspack_Newsletters', 'api_authoring_permissions_check' ],
 			]
 		);
+	}
+
+	/**
+	 * Limit reads of ads, advertisers and ad placements through the core REST routes to
+	 * users who can edit ads.
+	 *
+	 * The post type and its taxonomies are in REST for the block editor and the ads and
+	 * advertisers lists, but an ad's price, campaign dates and delivery counts, and the
+	 * advertiser and placement terms with their counts, are for the people managing them,
+	 * and nothing reads them from a logged-out request. Refusing the whole response rather
+	 * than each field keeps fields added later behind the same check. The match is on
+	 * the controller the request was dispatched to, not the route text, because
+	 * core matches routes case-insensitively. The search route lists terms through its
+	 * own controller, so restrict_term_search() covers it.
+	 *
+	 * @param mixed           $response Earlier filter result; passed through if non-null.
+	 * @param array           $handler  Route handler details.
+	 * @param WP_REST_Request $request  Incoming REST request.
+	 * @return mixed WP_Error when the current user cannot edit ads, otherwise $response.
+	 */
+	public static function restrict_rest_reads( $response, $handler, $request ) {
+		if ( null !== $response || ! $request instanceof \WP_REST_Request ) {
+			return $response;
+		}
+
+		if ( ! in_array( $request->get_method(), [ 'GET', 'HEAD' ], true ) ) {
+			return $response;
+		}
+
+		$post_type = get_post_type_object( self::CPT );
+		$callback  = $handler['callback'] ?? null;
+		if ( ! $post_type || ! is_array( $callback ) ) {
+			return $response;
+		}
+
+		$controllers = [ $post_type->get_rest_controller() ];
+		foreach ( [ self::ADVERTISER_TAX, Ads_Placements::TAXONOMY ] as $taxonomy_name ) {
+			$taxonomy = get_taxonomy( $taxonomy_name );
+			if ( $taxonomy ) {
+				$controllers[] = $taxonomy->get_rest_controller();
+			}
+		}
+		if ( ! in_array( $callback[0], array_filter( $controllers ), true ) ) {
+			return $response;
+		}
+
+		if ( current_user_can( $post_type->cap->edit_posts ) ) {
+			return $response;
+		}
+
+		return new \WP_Error(
+			'rest_forbidden',
+			__( 'Sorry, you are not allowed to view newsletter ad data.', 'newspack-newsletters' ),
+			[ 'status' => rest_authorization_required_code() ]
+		);
+	}
+
+	/**
+	 * Leave advertisers and ad placements out of core REST term searches by users who
+	 * cannot edit ads.
+	 *
+	 * The search route lists the terms of every public taxonomy to anyone, so without
+	 * this it would return the names restrict_rest_reads() withholds. Other taxonomies
+	 * stay searchable. A search that asked only for these taxonomies matches nothing,
+	 * because an empty taxonomy list would make the term query search every taxonomy.
+	 *
+	 * @param array $query_args Term query arguments.
+	 * @return array
+	 */
+	public static function restrict_term_search( $query_args ) {
+		$post_type = get_post_type_object( self::CPT );
+		if ( ! $post_type || current_user_can( $post_type->cap->edit_posts ) ) {
+			return $query_args;
+		}
+
+		$taxonomies = array_values( array_diff( (array) ( $query_args['taxonomy'] ?? [] ), [ self::ADVERTISER_TAX, Ads_Placements::TAXONOMY ] ) );
+		if ( empty( $taxonomies ) ) {
+			$query_args['include'] = [ 0 ];
+		} else {
+			$query_args['taxonomy'] = $taxonomies;
+		}
+		return $query_args;
 	}
 
 	/**
@@ -219,7 +313,7 @@ final class Ads {
 				$newsletter_ad_post_type_object->cap->edit_posts,
 				'edit.php?post_type=' . self::CPT,
 				null,
-				'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M3 7c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm2-.5h14c.3 0 .5.2.5.5v1L12 13.5 4.5 7.9V7c0-.3.2-.5.5-.5Zm-.5 3.3V17c0 .3.2.5.5.5h14c.3 0 .5-.2.5-.5V9.8L12 15.4 4.5 9.8Z"></path></svg>' )
+				Newspack_Newsletters::get_menu_icon()
 			);
 
 		} else {
@@ -413,8 +507,6 @@ final class Ads {
 		global $wpdb;
 
 		$taxonomy_name = is_object( $taxonomy ) ? $taxonomy->name : $taxonomy;
-		// Include auto-draft to match the Ads list's draft bucket.
-		$statuses = [ 'publish', 'private', 'future', 'draft', 'pending', 'auto-draft' ];
 
 		foreach ( $terms as $tt_id ) {
 			$tt_id = (int) $tt_id;
@@ -424,15 +516,14 @@ final class Ads {
 					INNER JOIN {$wpdb->posts} p ON p.ID = tr.object_id
 					WHERE tr.term_taxonomy_id = %d
 					AND p.post_type = %s
-					AND p.post_status IN ( %s, %s, %s, %s, %s, %s )",
+					AND p.post_status IN ( %s, %s, %s, %s, %s )",
 					$tt_id,
 					self::CPT,
-					$statuses[0],
-					$statuses[1],
-					$statuses[2],
-					$statuses[3],
-					$statuses[4],
-					$statuses[5]
+					self::COUNTED_STATUSES[0],
+					self::COUNTED_STATUSES[1],
+					self::COUNTED_STATUSES[2],
+					self::COUNTED_STATUSES[3],
+					self::COUNTED_STATUSES[4]
 				)
 			);
 
@@ -445,14 +536,23 @@ final class Ads {
 	/**
 	 * One-time recount of existing advertiser terms so counts predating
 	 * the custom count callback refresh without waiting for the next edit.
-	 * Bump the sentinel whenever the counted statuses change so already
-	 * recounted sites pick up the new semantics (v3: added auto-draft).
 	 */
 	public static function maybe_recount_advertiser_terms() {
-		$option = 'newspack_nl_advertiser_count_recounted_v3';
+		$option = 'newspack_nl_advertiser_count_recounted_v4';
 		if ( get_option( $option ) ) {
 			return;
 		}
+		// `admin_init` also fires on admin-ajax.php, including for logged-out
+		// requests, so gate on the taxonomy's own management capability.
+		$taxonomy = get_taxonomy( self::ADVERTISER_TAX );
+		if ( ! $taxonomy || ! current_user_can( $taxonomy->cap->manage_terms ) ) {
+			return;
+		}
+		// Claim before the work. The recount is one `COUNT(*)` plus one `UPDATE`
+		// per term, so a concurrent burst would otherwise run it once each, and a
+		// pass that times out would re-arm it on every later request.
+		update_option( $option, 1 );
+		delete_option( 'newspack_nl_advertiser_count_recounted_v3' );
 
 		$term_ids = get_terms(
 			[
@@ -461,13 +561,10 @@ final class Ads {
 				'fields'     => 'tt_ids',
 			]
 		);
-		if ( is_wp_error( $term_ids ) ) {
+		if ( is_wp_error( $term_ids ) || empty( $term_ids ) ) {
 			return;
 		}
-		if ( ! empty( $term_ids ) ) {
-			wp_update_term_count_now( $term_ids, self::ADVERTISER_TAX );
-		}
-		update_option( $option, 1 );
+		wp_update_term_count_now( $term_ids, self::ADVERTISER_TAX );
 	}
 
 	/**
@@ -1105,4 +1202,7 @@ final class Ads {
 		return $output;
 	}
 }
-Ads::init_hooks();
+// Boot only when the main plugin file loaded this, not another plugin's autoloader.
+if ( defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, set by the main plugin file.
+	Ads::init_hooks();
+}

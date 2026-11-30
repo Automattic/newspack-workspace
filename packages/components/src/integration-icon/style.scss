@@ -21,22 +21,36 @@
 		background: #004cff;
 	}
 
-	&--mailchimp {
-		background: #ffe01b;
+	&--beehiiv {
+		background: #060419;
 	}
 
 	&--constant-contact {
 		background: wp-colors.$gray-100;
 	}
 
+	&--fundraiseup {
+		background: #2bb77b;
+	}
+
+	&--gravity-forms {
+		background: #ff4f00;
+	}
+
+	&--mailchimp {
+		background: #ffe01b;
+	}
+
 	&--manual {
 		background: wp-colors.$gray-800;
 		color: wp-colors.$white;
 
-		// Set the fill on the path directly so the card's active/hover state
-		// (which recolours header svgs) can't override the white manual mark.
 		svg path {
-			fill: currentcolor;
+			stroke: wp-colors.$white;
 		}
+	}
+
+	&--salesforce {
+		background: #0d9dda;
 	}
 }

@@ -7,6 +7,8 @@
 
 use Newspack\WooCommerce_Subscriptions;
 use Newspack\Reader_Activation;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Settings;
 
 require_once __DIR__ . '/../../../mocks/wc-mocks.php';
 require_once __DIR__ . '/class-newspack-test-modal-checkout.php';
@@ -18,10 +20,20 @@ require_once __DIR__ . '/class-newspack-test-modal-checkout.php';
  */
 class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 	/**
+	 * Load the gifting stub the subscription-readers tests lean on.
+	 */
+	public static function set_up_before_class() {
+		parent::set_up_before_class();
+		require_once dirname( __DIR__, 3 ) . '/mocks/wcs-gifting-mock.php';
+	}
+
+	/**
 	 * Reset the global mock databases before each test.
 	 */
 	public function set_up() {
 		parent::set_up();
+		// The gifting stub's recipient map is static and shared across test classes.
+		\WCS_Gifting::$recipients = [];
 		global $subscriptions_database, $products_database, $orders_database, $wcs_mock_total_paid_including_signup_fee, $wcs_mock_last_calculate_total_paid_args, $wcs_mock_order_items, $wcs_mock_items_sign_up_fee, $wcs_mock_prices_include_tax, $wcs_mock_last_items_sign_up_fee_tax, $wcs_mock_cart_switches, $wcs_mock_product_switchable;
 		$subscriptions_database                   = [];
 		$products_database                        = [];
@@ -54,8 +66,12 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 		$wcs_mock_cart_switches                   = null;
 		$wcs_mock_product_switchable              = null;
 		remove_all_filters( 'newspack_wc_subs_switch_include_signup_fee' );
+		remove_all_filters( 'woocommerce_cart_item_removed_message' );
+		unset( $_GET['pay_for_order'], $GLOBALS['wp']->query_vars['order-pay'] );
 		wp_set_current_user( 0 );
 		unset( $_POST['billing_email'], $_POST['post_data'], $_REQUEST['modal_checkout'], $_REQUEST['post_data'] );
+		\WCS_Gifting::$recipients = [];
+		remove_all_filters( 'newspack_group_subscription_members' );
 		parent::tear_down();
 	}
 
@@ -1436,5 +1452,395 @@ class Newspack_Test_WooCommerce_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 40, has_action( 'woocommerce_store_api_checkout_order_processed', [ WooCommerce_Subscriptions::class, 'maybe_reactivate_pending_cancel_switch' ] ) );
 		$this->assertSame( 10, has_action( 'woocommerce_order_status_failed', [ WooCommerce_Subscriptions::class, 'maybe_revert_reactivation_on_failed_switch' ] ) );
 		$this->assertSame( 10, has_action( 'woocommerce_order_status_cancelled', [ WooCommerce_Subscriptions::class, 'maybe_revert_reactivation_on_failed_switch' ] ) );
+	}
+
+	/**
+	 * Set up a reader with a pending subscription to a product limited to one
+	 * active subscription, plus the unpaid parent order an admin creates for it.
+	 *
+	 * @param string $order_status Status of the parent order.
+	 *
+	 * @return array{user_id: int, product: WC_Product, order: WC_Order, subscription: WC_Subscription}
+	 */
+	private function create_pending_limited_subscription( $order_status = 'pending' ) {
+		$user_id      = $this->factory->user->create();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 300,
+				'meta' => [ '_subscription_limit' => 'active' ],
+			]
+		);
+		$order        = wc_create_order(
+			[
+				'customer_id' => $user_id,
+				'status'      => $order_status,
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'   => $user_id,
+				'status'        => 'pending',
+				'parent_id'     => $order->get_id(),
+				'products'      => [ $product->get_id() ],
+				'needs_payment' => true,
+			]
+		);
+		return compact( 'user_id', 'product', 'order', 'subscription' );
+	}
+
+	/**
+	 * Simulate the pay-for-order request for an order.
+	 *
+	 * @param WC_Order $order The order being paid.
+	 */
+	private function set_paying_for_order( $order ) {
+		global $wp;
+		$_GET['pay_for_order']       = 'true';
+		$wp->query_vars['order-pay'] = $order->get_id();
+	}
+
+	/**
+	 * Simulate the checkout request that follows: WooCommerce Subscriptions has
+	 * stored the order in the session and the URL no longer names it.
+	 *
+	 * Only callable from `@runInSeparateProcess` tests, because defining WC()
+	 * in the main suite process would flip every later `function_exists( 'WC' )` gate.
+	 *
+	 * @param WC_Order $order The order being paid.
+	 */
+	private function set_order_awaiting_payment_in_session( $order ) {
+		if ( ! $this->isInIsolation() ) {
+			$this->fail( 'set_order_awaiting_payment_in_session() may only be called from @runInSeparateProcess tests.' );
+		}
+		if ( ! function_exists( 'WC' ) ) {
+			/**
+			 * Mock WC() exposing only a session.
+			 *
+			 * @return object
+			 */
+			function WC() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionNameInvalid, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce global, isolated to a separate test process.
+				global $newspack_test_wc;
+				return $newspack_test_wc;
+			}
+		}
+		$GLOBALS['newspack_test_wc'] = (object) [
+			'session' => new class( $order->get_id() ) {
+				/**
+				 * Session data.
+				 *
+				 * @var array
+				 */
+				private $data;
+
+				/**
+				 * Constructor.
+				 *
+				 * @param int $order_id Order awaiting payment.
+				 */
+				public function __construct( $order_id ) {
+					$this->data = [ 'order_awaiting_payment' => $order_id ];
+				}
+
+				/**
+				 * Get a session value.
+				 *
+				 * @param string $key Key.
+				 */
+				public function get( $key ) {
+					return $this->data[ $key ] ?? null;
+				}
+			},
+		];
+	}
+
+	/**
+	 * A reader paying for their own pending subscription is not blocked by it.
+	 *
+	 * WooCommerce Subscriptions 9 sets the subscription being paid for aside
+	 * when it evaluates the limit, so our pending-status check has to as well.
+	 */
+	public function test_limit_ignores_pending_subscription_being_paid_for() {
+		$fixture = $this->create_pending_limited_subscription();
+		$this->set_paying_for_order( $fixture['order'] );
+
+		$this->assertFalse(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'] ),
+			'The subscription being paid for should not count toward the limit.'
+		);
+	}
+
+	/**
+	 * At checkout the order being paid comes from the session, not the URL.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_limit_ignores_pending_subscription_awaiting_payment_in_session() {
+		$fixture = $this->create_pending_limited_subscription();
+		$this->set_order_awaiting_payment_in_session( $fixture['order'] );
+
+		$this->assertFalse(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'] ),
+			'The subscription on the order in the session should not count toward the limit.'
+		);
+	}
+
+	/**
+	 * Paying for one order does not exempt a different pending subscription.
+	 */
+	public function test_limit_counts_other_pending_subscription_while_paying() {
+		$fixture = $this->create_pending_limited_subscription();
+		wcs_create_subscription(
+			[
+				'customer_id'   => $fixture['user_id'],
+				'status'        => 'pending',
+				'products'      => [ $fixture['product']->get_id() ],
+				'needs_payment' => true,
+			]
+		);
+		$this->set_paying_for_order( $fixture['order'] );
+
+		$this->assertTrue(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'] ),
+			'Another pending subscription to the product should still count toward the limit.'
+		);
+	}
+
+	/**
+	 * Outside of paying for an order, a pending subscription still counts.
+	 */
+	public function test_limit_counts_pending_subscription_when_not_paying() {
+		$fixture = $this->create_pending_limited_subscription();
+
+		$this->assertTrue(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'] ),
+			'A pending subscription should count toward the limit when no order is being paid.'
+		);
+	}
+
+	/**
+	 * When Subscriptions passes the subscriptions being paid for, those are the ones set aside.
+	 */
+	public function test_limit_ignores_subscriptions_passed_by_subscriptions() {
+		$fixture = $this->create_pending_limited_subscription();
+
+		$this->assertFalse(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'], [ $fixture['subscription']->get_id() ] ),
+			'A subscription Subscriptions passes as being paid for should not count toward the limit.'
+		);
+	}
+
+	/**
+	 * A list from Subscriptions is used as given, even an empty one: the fallback lookup
+	 * is only for versions that don't pass the list at all.
+	 */
+	public function test_limit_prefers_empty_list_passed_by_subscriptions_over_fallback() {
+		$fixture = $this->create_pending_limited_subscription();
+		$this->set_paying_for_order( $fixture['order'] );
+
+		$this->assertTrue(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'], [] ),
+			'An empty list from Subscriptions should not fall back to the mirrored lookup.'
+		);
+	}
+
+	/**
+	 * Retrying a failed parent order is paying for it too.
+	 */
+	public function test_limit_ignores_subscription_on_failed_order_being_paid() {
+		$fixture = $this->create_pending_limited_subscription( 'failed' );
+		$this->set_paying_for_order( $fixture['order'] );
+
+		$this->assertFalse(
+			WooCommerce_Subscriptions::maybe_limit_subscription_product_for_user( false, $fixture['product'], $fixture['user_id'] ),
+			'The subscription on a failed order being paid should not count toward the limit.'
+		);
+	}
+
+	/**
+	 * Create a subscription for the readers tests.
+	 *
+	 * @param int  $purchaser_id Customer who bought it.
+	 * @param bool $is_group     Whether the subscription is a group subscription.
+	 *
+	 * @return \WC_Subscription
+	 */
+	private function create_readers_subscription( int $purchaser_id, bool $is_group = false ) {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $purchaser_id,
+				'status'      => 'active',
+				'products'    => [ 101 ],
+			]
+		);
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', $is_group ? 'yes' : 'no' );
+		return $subscription;
+	}
+
+	/**
+	 * Add a user to a group subscription, as joining the group does.
+	 *
+	 * @param int              $user_id      User ID.
+	 * @param \WC_Subscription $subscription Group subscription.
+	 */
+	private function add_group_member( int $user_id, $subscription ): void {
+		add_user_meta( $user_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		Group_Subscription::reset_cache();
+	}
+
+	/**
+	 * A plain subscription affects its customer and nobody else.
+	 */
+	public function test_get_subscription_readers_plain_subscription() {
+		$purchaser_id = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id );
+
+		$this->assertSame(
+			[
+				'purchaser' => $purchaser_id,
+				'recipient' => 0,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription )
+		);
+		$this->assertSame(
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription ),
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription->get_id() ),
+			'A subscription ID resolves to the same subscription.'
+		);
+	}
+
+	/**
+	 * A gift names its buyer and its recipient. The buyer stays listed because a
+	 * change to the gift can mean the buyer no longer holds what they used to.
+	 */
+	public function test_get_subscription_readers_gift() {
+		$purchaser_id = $this->factory->user->create();
+		$recipient_id = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient_id;
+
+		$this->assertSame(
+			[
+				'purchaser' => $purchaser_id,
+				'recipient' => $recipient_id,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription )
+		);
+	}
+
+	/**
+	 * A gift whose recipient account is gone has no recipient to name.
+	 */
+	public function test_get_subscription_readers_gift_with_deleted_recipient() {
+		$purchaser_id = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = 987654321;
+
+		$this->assertSame(
+			[
+				'purchaser' => $purchaser_id,
+				'recipient' => 0,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription )
+		);
+	}
+
+	/**
+	 * An enabled group lists each member once, managers included, and leaves out
+	 * the purchaser even when they joined their own group.
+	 */
+	public function test_get_subscription_readers_enabled_group() {
+		$purchaser_id = $this->factory->user->create();
+		$member_id    = $this->factory->user->create();
+		$manager_id   = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id, true );
+
+		$this->add_group_member( $purchaser_id, $subscription );
+		$this->add_group_member( $member_id, $subscription );
+		// A promoted manager keeps the member meta and gains the manager meta.
+		$this->add_group_member( $manager_id, $subscription );
+		add_user_meta( $manager_id, Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY, $subscription->get_id() );
+		Group_Subscription::reset_cache();
+
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+
+		$this->assertSame( $purchaser_id, $readers['purchaser'] );
+		$this->assertSame( 0, $readers['recipient'] );
+		$this->assertEqualsCanonicalizing( [ $member_id, $manager_id ], $readers['members'], 'Members and managers are listed, the purchaser is not.' );
+		$this->assertCount( 2, $readers['members'] );
+	}
+
+	/**
+	 * Members come back as unique positive integers, whatever the members list
+	 * holds, and neither the purchaser nor a gift recipient repeats among them.
+	 */
+	public function test_get_subscription_readers_group_members_are_unique_positive_ints() {
+		$purchaser_id = $this->factory->user->create();
+		$recipient_id = $this->factory->user->create();
+		$member_id    = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id, true );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient_id;
+
+		add_filter(
+			'newspack_group_subscription_members',
+			function () use ( $purchaser_id, $recipient_id, $member_id ) {
+				return [ (string) $member_id, $member_id, 0, -4, 'not-an-id', $purchaser_id, (string) $recipient_id ];
+			}
+		);
+
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+
+		$this->assertSame( [ $member_id ], $readers['members'] );
+	}
+
+	/**
+	 * A group that is switched off has no members to name, even if member rows
+	 * are still on file.
+	 */
+	public function test_get_subscription_readers_disabled_group() {
+		$purchaser_id = $this->factory->user->create();
+		$member_id    = $this->factory->user->create();
+		$subscription = $this->create_readers_subscription( $purchaser_id, false );
+		$this->add_group_member( $member_id, $subscription );
+
+		$this->assertSame(
+			[
+				'purchaser' => $purchaser_id,
+				'recipient' => 0,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( $subscription )
+		);
+	}
+
+	/**
+	 * An ID that matches no subscription names no readers.
+	 */
+	public function test_get_subscription_readers_unknown_id() {
+		$this->assertSame(
+			[
+				'purchaser' => 0,
+				'recipient' => 0,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( 424242 )
+		);
+	}
+
+	/**
+	 * Something that isn't a subscription names no readers, rather than throwing.
+	 */
+	public function test_get_subscription_readers_non_subscription_object() {
+		$this->assertSame(
+			[
+				'purchaser' => 0,
+				'recipient' => 0,
+				'members'   => [],
+			],
+			WooCommerce_Subscriptions::get_subscription_readers( new \stdClass() )
+		);
 	}
 }

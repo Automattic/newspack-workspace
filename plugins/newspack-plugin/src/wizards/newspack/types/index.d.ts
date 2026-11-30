@@ -1,5 +1,6 @@
 import 'react';
 import icons from '../components/icons';
+import type { Tool } from '../views/settings/experimental-tools/types';
 
 declare module 'react' {
 	interface CSSProperties {
@@ -47,10 +48,6 @@ declare global {
 					}[];
 				};
 			};
-			settings: {
-				siteName: string;
-				headerBgColor: string;
-			};
 		};
 		newspackSettings: {
 			social: WizardTab & {
@@ -68,7 +65,7 @@ declare global {
 			};
 			connections: WizardTab;
 			syndication: WizardTab;
-			'theme-and-brand': WizardTab;
+			'theme-and-brand'?: WizardTab;
 			seo: WizardTab;
 			print: WizardTab;
 			'additional-brands': WizardTab & {
@@ -82,18 +79,19 @@ declare global {
 						}[];
 						menuLocations: Record< string, string >;
 						menus: { label: string; value: number }[];
+						blockTheme?: BlockThemeData | null;
 					};
 				};
 			};
 			'advanced-settings': WizardTab;
 			collections: WizardTab;
 			privacy: WizardTab;
-		};
-		newspack_aux_data: {
-			is_debug_mode: boolean;
-		};
-		newspack_urls: {
-			site: string;
+			// Present only when experimental tools are registered; consumers guard with `in` checks and optional chaining.
+			'experimental-tools'?: WizardTab & {
+				sections: {
+					tools: Tool[];
+				};
+			};
 		};
 	}
 }

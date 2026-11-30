@@ -1,3 +1,131 @@
+# newspack-story-budget [1.4.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.11...newspack-story-budget@1.4.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **components:** tighten the gap below the page header on mobile ([#1323](https://github.com/Automattic/newspack-workspace/issues/1323)) ([153e91e](https://github.com/Automattic/newspack-workspace/commit/153e91efb00c49516f2740a8197253c9ebe330ed))
+
+
+### Features
+
+* **components:** fit the mobile page header on one row (DSGNEWS-241) ([#1326](https://github.com/Automattic/newspack-workspace/issues/1326)) ([fc9ac34](https://github.com/Automattic/newspack-workspace/commit/fc9ac349bfe3a2c11636490b9f512ec8c95f1b2d))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-story-budget [1.3.11](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.10...newspack-story-budget@1.3.11) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-story-budget [1.3.10](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.9...newspack-story-budget@1.3.10) (2026-11-16)
+
+
+### Bug Fixes
+
+* **story-budget:** build field registry only when it is read ([#1454](https://github.com/Automattic/newspack-workspace/issues/1454)) ([9087911](https://github.com/Automattic/newspack-workspace/commit/90879116288361c03d933534e9d3aa7359c91dbb))
+
+## newspack-story-budget [1.3.9](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.8...newspack-story-budget@1.3.9) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
+## newspack-story-budget [1.3.8](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.7...newspack-story-budget@1.3.8) (2026-10-22)
+
+
+### Bug Fixes
+
+* **story-budget:** show other users' changes on refresh ([#1396](https://github.com/Automattic/newspack-workspace/issues/1396)) ([7d2b0cb](https://github.com/Automattic/newspack-workspace/commit/7d2b0cbf03b74b25947eff9a456bb8c04a53d080))
+
+## newspack-story-budget [1.3.7](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.6...newspack-story-budget@1.3.7) (2026-10-14)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.11.0
+
+## newspack-story-budget [1.3.6](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.5...newspack-story-budget@1.3.6) (2026-10-12)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.10.0
+* **newspack-scripts:** upgraded to 5.12.0
+
+## newspack-story-budget [1.3.5](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.4...newspack-story-budget@1.3.5) (2026-10-05)
+
+
+### Bug Fixes
+
+* **story-budget:** count images without rendering content on save ([#1223](https://github.com/Automattic/newspack-workspace/issues/1223)) ([98f5c07](https://github.com/Automattic/newspack-workspace/commit/98f5c07efd8e09241994f7046622953eb1c0e269))
+
+## newspack-story-budget [1.3.4](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.3...newspack-story-budget@1.3.4) (2026-09-28)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.2
+
+## newspack-story-budget [1.3.3](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.2...newspack-story-budget@1.3.3) (2026-09-28)
+
+
+### Bug Fixes
+
+* **story-budget:** match custom-field search terms literally ([#1134](https://github.com/Automattic/newspack-workspace/issues/1134)) ([e6e0174](https://github.com/Automattic/newspack-workspace/commit/e6e0174057501744ee74eb524e1531a9302b77b2))
+
+## newspack-story-budget [1.3.2](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.1...newspack-story-budget@1.3.2) (2026-09-28)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.9.0
+
+## newspack-story-budget [1.3.1](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.0...newspack-story-budget@1.3.1) (2026-09-15)
+
+
+### Bug Fixes
+
+* **story-budget:** restore budget management for editors (NPPM-3199) ([#1072](https://github.com/Automattic/newspack-workspace/issues/1072)) ([e64be9f](https://github.com/Automattic/newspack-workspace/commit/e64be9f394c36f1b8240d23b26753f7f56d92dee))
+
+# newspack-story-budget [1.3.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.2.5...newspack-story-budget@1.3.0) (2026-09-14)
+
+
+### Features
+
+* **components:** adopt design system badges (DSGNEWS-215) ([fc4c8f7](https://github.com/Automattic/newspack-workspace/commit/fc4c8f73ccba6ec4075e09578a43938a40eda60f))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.8.0
+
+## newspack-story-budget [1.2.5](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.2.4...newspack-story-budget@1.2.5) (2026-09-09)
+
+
+### Bug Fixes
+
+* **story-budget:** stop contributors from altering budgets ([#1051](https://github.com/Automattic/newspack-workspace/issues/1051)) ([22083cc](https://github.com/Automattic/newspack-workspace/commit/22083cc9befab20fbaa506881776b4d10ce0f25b))
+
+## newspack-story-budget [1.2.4](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.2.3...newspack-story-budget@1.2.4) (2026-08-31)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.7.0
+
+## newspack-story-budget [1.2.3](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.2.2...newspack-story-budget@1.2.3) (2026-08-20)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.6.3
+
 ## newspack-story-budget [1.2.2](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.2.1...newspack-story-budget@1.2.2) (2026-08-17)
 
 

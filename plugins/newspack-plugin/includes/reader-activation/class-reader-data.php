@@ -76,7 +76,7 @@ final class Reader_Data {
 
 		// is_donor is only read-only when the platform has a secure server-side
 		// mechanism to manage donor status. Currently only WooCommerce has this
-		// via the donation_new data event. Non-Woo platforms (NRH, other) rely
+		// via the donation_new data event. Non-Woo platforms (RevEngine, other) rely
 		// on client-side writes from the donor landing page.
 		//
 		// Note: when is_donor is NOT read-only, any authenticated reader can
@@ -102,6 +102,34 @@ final class Reader_Data {
 	}
 
 	/**
+	 * Enumerate browser-only keys.
+	 *
+	 * These keys change on most page views and nothing on the server reads them,
+	 * so sending them would cost a REST request per logged-in page view. The
+	 * browser store never sends them, and never hydrates them, so a copy stored
+	 * before a key became browser-only can't overwrite the browser's.
+	 *
+	 * `pageviews` is the Campaigns prompt-frequency counter, so a logged-in
+	 * reader's prompt frequency counts per device, as an anonymous reader's
+	 * always has.
+	 *
+	 * @return string[] Names of browser-only keys.
+	 */
+	public static function get_local_keys(): array {
+		/**
+		 * Filters the list of browser-only reader data keys.
+		 *
+		 * Only list a key nothing on the server reads: its stored value stops updating.
+		 *
+		 * @param string[] $keys Names of browser-only keys.
+		 */
+		$keys = apply_filters( 'newspack_reader_data_local_keys', [ 'pageviews', 'referrer' ] );
+		// Removing a default leaves a gap in the keys, which would reach the
+		// browser as a JSON object instead of a list and break the store.
+		return array_values( (array) $keys );
+	}
+
+	/**
 	 * Register all data event handlers.
 	 */
 	public static function register_data_event_handlers() {
@@ -119,9 +147,11 @@ final class Reader_Data {
 	}
 
 	/**
-	 * Add config to the data script.
+	 * The browser store's configuration.
+	 *
+	 * @return array
 	 */
-	public static function config_script() {
+	public static function get_config(): array {
 		/**
 		 * Filters the localStorage store item prefix.
 		 *
@@ -132,27 +162,41 @@ final class Reader_Data {
 			sprintf( 'np_reader_%d_', \get_current_blog_id() )
 		);
 
+		$is_switched_session = self::is_switched_session();
+
 		/**
 		 * Allows for "temporary" reader data for things like previews.
-		 * If true, the store will use sessionStorage instead of localStorage.
+		 * If true, the store will use sessionStorage instead of localStorage and
+		 * skip hydration, which is why a switched session has its own flag: it
+		 * must still hydrate the reader's stored data.
 		 */
 		$is_temporary = apply_filters( 'newspack_reader_data_store_is_temp_session', false );
 
 		$config = [
-			'store_prefix'    => $store_prefix,
-			'is_temporary'    => $is_temporary,
-			'reader_activity' => self::$reader_activity,
-			'read_only_keys'  => self::get_read_only_keys(),
-			'api_url'         => \get_rest_url( null, NEWSPACK_API_NAMESPACE . '/reader-data' ),
-			'session_url'     => \get_rest_url( null, NEWSPACK_API_NAMESPACE . '/reader/session' ),
+			'store_prefix'        => $store_prefix,
+			'is_temporary'        => (bool) $is_temporary,
+			'is_switched_session' => $is_switched_session,
+			'reader_activity'     => self::$reader_activity,
+			'read_only_keys'      => self::get_read_only_keys(),
+			'local_keys'          => self::get_local_keys(),
+			'api_url'             => \get_rest_url( null, NEWSPACK_API_NAMESPACE . '/reader-data' ),
+			'session_url'         => \get_rest_url( null, NEWSPACK_API_NAMESPACE . '/reader/session' ),
+			'nonce_url'           => \admin_url( 'admin-ajax.php?action=' . Reader_Activation\Session_Hydration::NONCE_ACTION ),
 		];
 
 		if ( \is_user_logged_in() ) {
-			$config['nonce'] = \wp_create_nonce( 'wp_rest' );
+			$config = array_merge( $config, Reader_Activation\Session_Hydration::get_nonce_data() );
 			$config['items'] = self::get_data( \get_current_user_id() );
 		}
 
-		wp_localize_script( Reader_Activation::SCRIPT_HANDLE, 'newspack_reader_data', $config );
+		return $config;
+	}
+
+	/**
+	 * Add config to the data script.
+	 */
+	public static function config_script() {
+		wp_localize_script( Reader_Activation::SCRIPT_HANDLE, 'newspack_reader_data', self::get_config() );
 	}
 
 	/**
@@ -172,6 +216,13 @@ final class Reader_Data {
 					],
 					'value' => [
 						'type' => 'string',
+					],
+					'items' => [
+						'type'          => 'object',
+						// Bounds one request's work. Core rejects a larger batch whole, and
+						// the browser keeps every key of a rejected request pending, so this
+						// must stay well above what one sync tick sends: a handful of keys.
+						'maxProperties' => self::MAX_ITEMS,
 					],
 				],
 			]
@@ -193,10 +244,34 @@ final class Reader_Data {
 	}
 
 	/**
-	 * Whether the current user can access the API.
+	 * Whether an admin is browsing as this reader through the User Switching
+	 * plugin. Such a session reads the reader's stored data but must never write
+	 * it: the browser it runs in carries the admin's own history and device, so
+	 * anything it computes describes the admin, not the reader.
+	 *
+	 * @return bool
 	 */
-	public static function permission_callback() {
-		return \is_user_logged_in();
+	public static function is_switched_session(): bool {
+		return function_exists( 'current_user_switched' ) && (bool) \current_user_switched();
+	}
+
+	/**
+	 * Whether the current user can write reader data through the API.
+	 *
+	 * @return bool|WP_Error
+	 */
+	public static function permission_callback(): bool|\WP_Error {
+		if ( ! \is_user_logged_in() ) {
+			return false;
+		}
+		if ( self::is_switched_session() ) {
+			return new \WP_Error(
+				'newspack_reader_data_switched_session',
+				__( 'Reader data cannot be changed while switched into this account.', 'newspack-plugin' ),
+				[ 'status' => 403 ]
+			);
+		}
+		return true;
 	}
 
 	/**
@@ -238,6 +313,23 @@ final class Reader_Data {
 	}
 
 	/**
+	 * Whether the reader's boolean data item is true.
+	 *
+	 * Booleans are stored JSON-encoded, so a false comes back from get_data() as
+	 * the string "false", which PHP treats as true. This decodes it the way the
+	 * browser store does, so a flag reads the same on both sides.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $key     Key.
+	 *
+	 * @return bool Whether the stored value decodes to a truthy value. False when the item was never set.
+	 */
+	public static function get_bool( int $user_id, string $key ): bool {
+		$value = self::get_data( $user_id, $key );
+		return is_string( $value ) && (bool) json_decode( $value );
+	}
+
+	/**
 	 * The reader's last-known matching segment IDs (term IDs as strings), or [].
 	 *
 	 * Client-computed snapshot: a best-effort record of the reader's segment
@@ -259,6 +351,89 @@ final class Reader_Data {
 		// malformed `[[1,2],3]` payload) before stringifying, so a bad payload can't
 		// raise an "Array to string conversion" warning or yield "Array" entries.
 		return array_values( array_map( 'strval', array_filter( $ids, 'is_scalar' ) ) );
+	}
+
+	/**
+	 * The reader's stored newsletter list IDs (as strings), or null when unknown.
+	 *
+	 * Null means the selection cannot be trusted: nothing was ever stored, or the
+	 * stored value is not a plain JSON list. A list that lost its shape (a JSON
+	 * object left by an earlier writer) may also have dropped later changes, so a
+	 * consumer that publishes the selection, like the Newsletter Selection ESP
+	 * field, must treat it as unknown rather than as a partial answer. The
+	 * newsletter data event handler repairs such a value on the next change.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string[]|null List IDs (possibly empty), or null when unknown.
+	 */
+	public static function get_newsletter_subscribed_lists( int $user_id ): ?array {
+		$raw = self::get_data( $user_id, 'newsletter_subscribed_lists' );
+		if ( false === $raw ) {
+			return null;
+		}
+		$ids = is_string( $raw ) ? json_decode( $raw, true ) : $raw;
+		// array_is_list() is PHP 8.1+ and the plugin's floor is 8.0.
+		if ( ! is_array( $ids ) || $ids !== array_values( $ids ) ) {
+			return null;
+		}
+		return array_values( array_map( 'strval', array_filter( $ids, 'is_scalar' ) ) );
+	}
+
+	/**
+	 * The product IDs of the non-donation subscriptions the reader holds, or [].
+	 *
+	 * Holding means owning the subscription, being the recipient of a gift, or
+	 * having a seat in an enabled group subscription. A gift's buyer does not hold
+	 * it.
+	 *
+	 * The list is stored JSON-encoded, so once the reader's last subscription
+	 * ends, get_data() returns the string "[]", which PHP treats as non-empty.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return array Product IDs. Empty when the reader has none, or the item was never set.
+	 */
+	public static function get_active_subscriptions( int $user_id ): array {
+		return self::decode_item_list( self::get_data( $user_id, 'active_subscriptions' ) );
+	}
+
+	/**
+	 * Decode a stored list-type reader data item (active_memberships,
+	 * active_subscriptions) into an array of IDs.
+	 *
+	 * Values written through update_item() are JSON arrays, but legacy writers
+	 * stored a bare scalar (`123`) or a comma-separated list (`123,456`) — the
+	 * shapes the sync-memberships CLI produced before NPPM-3205. Recover those
+	 * instead of letting a data event handler fatal on them: the handler then
+	 * writes the list back through update_item(), repairing the stored value.
+	 *
+	 * @param mixed $value Stored item value.
+	 *
+	 * @return array List of IDs.
+	 */
+	private static function decode_item_list( mixed $value ): array {
+		// A writer that handed update_user_meta() a real array gets it back
+		// unserialized; pass it through rather than resetting the reader's list.
+		if ( is_array( $value ) ) {
+			return array_values( array_filter( $value, 'is_scalar' ) );
+		}
+		// Explicit empty-string check: a stored "0" is a value, not an absence,
+		// matching the falsy-zero contract documented on validate_prepared_item().
+		if ( ! is_string( $value ) || '' === $value ) {
+			return [];
+		}
+		$decoded = json_decode( $value );
+		if ( is_array( $decoded ) ) {
+			return array_values( array_filter( $decoded, 'is_scalar' ) );
+		}
+		if ( is_numeric( $decoded ) ) {
+			return [ $decoded ];
+		}
+		if ( preg_match( '/^\d+(,\d+)*$/', $value ) ) {
+			return array_map( 'intval', explode( ',', $value ) );
+		}
+		return [];
 	}
 
 	/**
@@ -446,13 +621,17 @@ final class Reader_Data {
 	}
 
 	/**
-	 * API callback to update an item.
+	 * API callback to update an item, or a batch of items.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 *
 	 * @return WP_REST_Response
 	 */
 	public static function api_update_item( $request ) {
+		$items = $request->get_param( 'items' );
+		if ( null !== $items ) {
+			return self::api_update_items( $items );
+		}
 		$key   = $request->get_param( 'key' );
 		$value = $request->get_param( 'value' );
 		if ( ! $key || ! $value ) {
@@ -470,6 +649,50 @@ final class Reader_Data {
 			return $res;
 		}
 		return new \WP_REST_Response( [ 'success' => true ] );
+	}
+
+	/**
+	 * Apply a batch of item writes, as the browser store sends every pending key
+	 * in one request. A null value deletes the key.
+	 *
+	 * Keys are applied independently and rejections are reported per key in a
+	 * successful response. A rejected key stays pending in the browser, so failing
+	 * the whole batch would hold every other key back on each page load.
+	 *
+	 * @param mixed $items Map of keys to stringified JSON values; a null value deletes its key.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function api_update_items( mixed $items ): \WP_REST_Response|\WP_Error {
+		if ( ! is_array( $items ) || empty( $items ) ) {
+			return new \WP_Error( 'invalid_params', __( 'Invalid parameters.', 'newspack' ), [ 'status' => 400 ] );
+		}
+		$user_id        = \get_current_user_id();
+		$read_only_keys = self::get_read_only_keys();
+		$errors         = [];
+		foreach ( $items as $key => $value ) {
+			$key = (string) $key;
+			if ( '' === $key ) {
+				$errors[ $key ] = 'invalid_params';
+			} elseif ( in_array( $key, $read_only_keys, true ) ) {
+				$errors[ $key ] = 'read_only_key';
+			} elseif ( null === $value ) {
+				self::delete_item( $user_id, $key );
+			} elseif ( ! is_string( $value ) || null === json_decode( $value ) ) {
+				$errors[ $key ] = 'invalid_value';
+			} else {
+				$result = self::update_item( $user_id, $key, $value );
+				if ( \is_wp_error( $result ) ) {
+					$errors[ $key ] = $result->get_error_code();
+				}
+			}
+		}
+		return new \WP_REST_Response(
+			[
+				'success' => true,
+				'errors'  => (object) $errors,
+			]
+		);
 	}
 
 	/**
@@ -492,7 +715,25 @@ final class Reader_Data {
 	}
 
 	/**
-	 * Set the user as a newsletter subscriber.
+	 * Keep the reader's newsletter lists in step with the newsletter data events.
+	 *
+	 * `lists` (newsletter_subscribed) and `lists_added` (newsletter_updated)
+	 * both mean "now on these lists": subscribe() is additive at the ESP and
+	 * fires for contacts that already exist, so neither replaces the stored
+	 * set. The result is always re-indexed, because array_diff() keeps keys and
+	 * a keyed array encodes as a JSON object that get_newsletter_subscribed_lists()
+	 * does not accept as a list. A value an earlier removal left in that shape
+	 * (`{"1":"list-2"}`) still carries the IDs as its values, so it is decoded
+	 * as an array and repaired here rather than reset.
+	 *
+	 * A removal-only event for a reader with no known stored set records
+	 * nothing. "No longer on X" says nothing about the other lists, while a
+	 * stored empty list means "on no lists", which the Newsletter Selection
+	 * field publishes as a blank value over whatever the ESP holds. A reader on
+	 * a list at the ESP with nothing stored here (an account that predates the
+	 * item, or a subscription made at the ESP) reaches this path when they
+	 * leave that list. The selection stays unknown until a login or a subscribe
+	 * event establishes it.
 	 *
 	 * @param int   $timestamp Timestamp.
 	 * @param array $data      Data.
@@ -501,34 +742,22 @@ final class Reader_Data {
 		if ( ! isset( $data['user_id'] ) ) {
 			return;
 		}
-		if ( ! empty( $data['lists'] ) ) {
-			self::update_item( $data['user_id'], 'is_newsletter_subscriber', true );
-			self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $data['lists'] ) );
+		// Payload entries are held to the same shape as the stored value: a
+		// nested array would reach array_diff() and raise a notice.
+		$as_list = static fn( $lists ) => is_array( $lists ) ? array_filter( $lists, 'is_scalar' ) : [];
+		$added   = array_merge( $as_list( $data['lists'] ?? null ), $as_list( $data['lists_added'] ?? null ) );
+		$removed = $as_list( $data['lists_removed'] ?? null );
+		if ( empty( $added ) && empty( $removed ) ) {
+			return;
 		}
-		if ( ! empty( $data['lists_added'] ) ) {
-			$newsletter_subscribed_lists = self::get_data( $data['user_id'], 'newsletter_subscribed_lists' );
-			if ( ! empty( $newsletter_subscribed_lists ) && gettype( $newsletter_subscribed_lists ) === 'string' ) {
-				$newsletter_subscribed_lists = json_decode( $newsletter_subscribed_lists );
-			}
-			if ( ! empty( $newsletter_subscribed_lists ) && is_array( $newsletter_subscribed_lists ) ) {
-				$newsletter_subscribed_lists = array_merge( $newsletter_subscribed_lists, $data['lists_added'] );
-			} else {
-				$newsletter_subscribed_lists = $data['lists_added'];
-			}
-			self::update_item( $data['user_id'], 'is_newsletter_subscriber', true );
-			self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $newsletter_subscribed_lists ) );
+		$stored = self::get_data( $data['user_id'], 'newsletter_subscribed_lists' );
+		$stored = is_string( $stored ) ? json_decode( $stored, true ) : $stored;
+		if ( empty( $added ) && ! is_array( $stored ) ) {
+			return;
 		}
-		if ( ! empty( $data['lists_removed'] ) ) {
-			$newsletter_subscribed_lists = self::get_data( $data['user_id'], 'newsletter_subscribed_lists' );
-			if ( ! empty( $newsletter_subscribed_lists ) && gettype( $newsletter_subscribed_lists ) === 'string' ) {
-				$newsletter_subscribed_lists = json_decode( $newsletter_subscribed_lists );
-			}
-			if ( ! empty( $newsletter_subscribed_lists ) && is_array( $newsletter_subscribed_lists ) ) {
-				$newsletter_subscribed_lists = array_diff( $newsletter_subscribed_lists, $data['lists_removed'] );
-			}
-			self::update_item( $data['user_id'], 'is_newsletter_subscriber', ! empty( $newsletter_subscribed_lists ) );
-			self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $newsletter_subscribed_lists ) );
-		}
+		$lists = array_values( array_unique( array_merge( array_diff( $as_list( $stored ), $removed ), $added ) ) );
+		self::update_item( $data['user_id'], 'is_newsletter_subscriber', ! empty( $lists ) );
+		self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $lists ) );
 	}
 
 	/**
@@ -611,39 +840,47 @@ final class Reader_Data {
 			return;
 		}
 		$subscribed_lists = \Newspack_Newsletters_Subscription::get_contact_lists( $data['email'] );
-		if ( ! is_wp_error( $subscribed_lists ) && is_array( $subscribed_lists ) ) {
-			self::update_item( $data['user_id'], 'is_newsletter_subscriber', ! empty( $subscribed_lists ) );
-			self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $subscribed_lists ) );
+		if ( is_wp_error( $subscribed_lists ) || ! is_array( $subscribed_lists ) ) {
+			return;
 		}
+		// The providers answer [] for a failed contact lookup as well as for a
+		// contact on no lists. Only trust an empty read when the contact itself
+		// is readable; otherwise a transient ESP error would store "unsubscribed
+		// from everything" and the next sync would push that to the ESP. The
+		// second lookup only happens for readers on no lists. A contact that
+		// does not exist is treated like one that could not be read, so a reader
+		// deleted at the ESP keeps their stored lists: the conservative side,
+		// since a blank pushed by mistake cannot be recovered. Known gap:
+		// ActiveCampaign fetches the lists in a second request and answers []
+		// when that one fails, which this check cannot tell from a real empty.
+		if ( empty( $subscribed_lists ) && is_wp_error( \Newspack_Newsletters_Subscription::get_contact_data( $data['email'] ) ) ) {
+			return;
+		}
+		self::update_item( $data['user_id'], 'is_newsletter_subscriber', ! empty( $subscribed_lists ) );
+		self::update_item( $data['user_id'], 'newsletter_subscribed_lists', wp_json_encode( $subscribed_lists ) );
 	}
 
 	/**
-	 * Data event handler to update a user's list of active non-donation subscriptions.
-	 * The active_subscriptions key stores an array of the user's active non-donation subscriptions.
+	 * Data event handler for `product_subscription_changed`: update the
+	 * `active_subscriptions` lists the change affects. See
+	 * Active_Subscriptions_Reader_Data::handle_product_subscription_changed().
+	 *
+	 * This method stays because Data_Events stores its callable in the Action
+	 * Scheduler args of a failed handler's retry, and drops a queued retry whose
+	 * handler is no longer callable.
 	 *
 	 * @param int   $timestamp Timestamp.
 	 * @param array $data      Data.
 	 */
 	public static function update_active_subscriptions( $timestamp, $data ) {
-		if ( empty( $data['user_id'] ) || empty( $data['subscription_id'] ) || empty( $data['product_ids'] ) || empty( $data['status_after'] ) ) {
-			return;
-		}
-
-		$existing_subscriptions = self::get_data( $data['user_id'], 'active_subscriptions' );
-		$active_subscriptions   = $existing_subscriptions ? json_decode( $existing_subscriptions ) : [];
-		if ( WooCommerce_Connection::is_subscription_active( $data['status_after'] ) ) {
-			$active_subscriptions = array_merge( $active_subscriptions, $data['product_ids'] );
-		} else {
-			$active_subscriptions = array_values( array_diff( $active_subscriptions, $data['product_ids'] ) );
-		}
-
-		$active_subscriptions = array_values( array_unique( $active_subscriptions ) );
-		self::update_item( $data['user_id'], 'active_subscriptions', $active_subscriptions );
+		Active_Subscriptions_Reader_Data::handle_product_subscription_changed( (array) $data );
 	}
 
 	/**
-	 * Data event handler to check if the user has active subscriptions and
-	 * set the data item on login.
+	 * Data event handler to recompute a user's `active_subscriptions` list on
+	 * login, so a subscription that ended without an event (an edit made in the
+	 * database, or a gift's recipient being cleared) stops being listed. See
+	 * Active_Subscriptions_Reader_Data::refresh().
 	 *
 	 * @param int   $timestamp Timestamp.
 	 * @param array $data      Data.
@@ -653,27 +890,7 @@ final class Reader_Data {
 			return;
 		}
 
-		if ( ! function_exists( 'wcs_get_subscriptions' ) ) {
-			return;
-		}
-
-		$active_subscriptions = \wcs_get_subscriptions(
-			[
-				'customer_id'         => $data['user_id'],
-				'subscription_status' => WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES,
-			]
-		);
-
-		if ( empty( $active_subscriptions ) ) {
-			return;
-		}
-
-		$subscription_products = [];
-		foreach ( $active_subscriptions as $subscription ) {
-			$subscription_products = array_merge( $subscription_products, \Newspack\WooCommerce_Connection::get_products_for_order( $subscription->get_id() ) );
-		}
-		$subscription_products = array_values( array_unique( $subscription_products ) );
-		self::update_item( $data['user_id'], 'active_subscriptions', $subscription_products );
+		Active_Subscriptions_Reader_Data::refresh( (int) $data['user_id'] );
 	}
 
 	/**
@@ -687,8 +904,7 @@ final class Reader_Data {
 			return;
 		}
 
-		$existing_memberships = self::get_data( $data['user_id'], 'active_memberships' );
-		$active_memberships   = $existing_memberships ? json_decode( $existing_memberships ) : [];
+		$active_memberships = self::decode_item_list( self::get_data( $data['user_id'], 'active_memberships' ) );
 		if ( ! isset( $data['status_after'] ) || in_array( $data['status_after'], Memberships::$active_statuses, true ) ) {
 			$active_memberships[] = $data['plan_id'];
 		} else {

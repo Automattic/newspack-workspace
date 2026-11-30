@@ -18,7 +18,10 @@ defined( 'ABSPATH' ) || exit;
  * Every rule carries the base fields:
  *
  *   id                       Unique rule ID (string).
- *   subscription_product_ids Subscription products whose subscribers the rule applies to.
+ *   subscription_targeting   'subscriptions' | 'all' — whether the rule names its
+ *                            subscriptions or reaches every active subscriber.
+ *   subscription_product_ids Subscription products whose subscribers the rule applies to
+ *                            ('subscriptions' targeting).
  *   targeting                'products' | 'category' | 'all' (see Product_Targeting).
  *   product_ids              Targeted product IDs ('products' targeting).
  *   category_ids             Targeted product category IDs ('category' targeting).
@@ -29,6 +32,16 @@ defined( 'ABSPATH' ) || exit;
  * Features extend this shape with their own fields.
  */
 class Subscriber_Commerce {
+
+	/**
+	 * Audience mode: the rule reaches subscribers of the subscriptions it names.
+	 */
+	const SUBSCRIPTION_TARGETING_SPECIFIC = 'subscriptions';
+
+	/**
+	 * Audience mode: the rule reaches every reader holding an active subscription.
+	 */
+	const SUBSCRIPTION_TARGETING_ALL = 'all';
 
 	/**
 	 * Whether subscriber-commerce rules can be configured.
@@ -47,14 +60,27 @@ class Subscriber_Commerce {
 	/**
 	 * Whether subscriber-commerce rules are enforced at all.
 	 *
+	 * Two things stand enforcement down, and they differ in what the publisher can
+	 * still do about it:
+	 *
 	 * While WooCommerce Memberships is active it owns purchase restriction and
 	 * member discounts, and enforcing ours on top would double-apply on a site
-	 * mid-migration — so every subscriber-commerce feature stands down.
+	 * mid-migration. The admin stays reachable throughout, because configuring
+	 * the rules first and deactivating Memberships afterwards is the migration.
+	 *
+	 * Without Audience Management there is nowhere to send a reader who is
+	 * refused. Registration, sign-in, account emails and My Account all belong
+	 * to it, so a blocked purchase would leave the reader at a notice naming a
+	 * subscription they have no way to buy. Content gates go inert in the same
+	 * state ({@see Content_Gate::is_gating_active()}), and subscriber-commerce
+	 * matches them rather than half-working alongside. Here the admin closes too:
+	 * the Subscriptions screen shows the Audience Management prerequisite instead
+	 * of its tabs, so there is nothing to author until the dependency is met.
 	 *
 	 * @return bool
 	 */
 	public static function is_enforcement_active(): bool {
-		$active = self::is_admin_available() && ! Memberships::is_active();
+		$active = self::is_admin_available() && Reader_Activation::is_enabled() && ! Memberships::is_active();
 
 		/**
 		 * Filters whether subscriber-commerce rules (subscriber-only products,
@@ -85,6 +111,14 @@ class Subscriber_Commerce {
 			$targeting = Product_Targeting::TARGETING_PRODUCTS;
 		}
 
+		// Absent or unrecognized reads as the narrow mode. A rule stored before
+		// this field existed named its subscriptions, and garbage must never be
+		// what widens a rule to every subscriber.
+		$subscription_targeting = $rule['subscription_targeting'] ?? self::SUBSCRIPTION_TARGETING_SPECIFIC;
+		if ( ! in_array( $subscription_targeting, [ self::SUBSCRIPTION_TARGETING_SPECIFIC, self::SUBSCRIPTION_TARGETING_ALL ], true ) ) {
+			$subscription_targeting = self::SUBSCRIPTION_TARGETING_SPECIFIC;
+		}
+
 		$sanitize_ids = function ( $ids ) {
 			return array_values( array_unique( array_filter( array_map( 'absint', (array) $ids ) ) ) );
 		};
@@ -108,14 +142,109 @@ class Subscriber_Commerce {
 
 		return [
 			'id'                       => $id ? $id : self::generate_rule_id(),
-			'subscription_product_ids' => $sanitize_ids( $rule['subscription_product_ids'] ?? [] ),
+			'subscription_targeting'   => $subscription_targeting,
+			// Under 'all' the ids say nothing about who the rule reaches, so they are
+			// dropped rather than carried: a rule switched back to named subscriptions
+			// must not silently resume matching on a list nobody has seen since.
+			'subscription_product_ids' => self::SUBSCRIPTION_TARGETING_ALL === $subscription_targeting ? [] : $sanitize_ids( $rule['subscription_product_ids'] ?? [] ),
 			'targeting'                => $targeting,
 			'product_ids'              => $sanitize_ids( $rule['product_ids'] ?? [] ),
 			'category_ids'             => $sanitize_ids( $rule['category_ids'] ?? [] ),
 			'excluded_product_ids'     => $sanitize_ids( $rule['excluded_product_ids'] ?? [] ),
 			'active'                   => ! empty( $rule['active'] ),
-			'created_at'               => $created_at ? $created_at : gmdate( 'Y-m-d' ),
+			'created_at'               => $created_at ? $created_at : wp_date( 'Y-m-d' ),
 		];
+	}
+
+	/**
+	 * The names a list of rules needs to render its rows, keyed by ID.
+	 *
+	 * Sent with the rules so a list renders finished rows from one response
+	 * instead of naming IDs through follow-up requests.
+	 *
+	 * @param array[] $rules Sanitized rules.
+	 *
+	 * @return array{products: array<int,string>, categories: array<int,string>, subscriptions: array<int,string>}
+	 */
+	public static function get_rule_names( array $rules ): array {
+		$product_ids      = [];
+		$category_ids     = [];
+		$subscription_ids = [];
+		foreach ( $rules as $rule ) {
+			$product_ids      = array_merge( $product_ids, $rule['product_ids'] ?? [], $rule['excluded_product_ids'] ?? [] );
+			$category_ids     = array_merge( $category_ids, $rule['category_ids'] ?? [] );
+			$subscription_ids = array_merge( $subscription_ids, $rule['subscription_product_ids'] ?? [] );
+		}
+
+		$product_ids      = array_unique( array_map( 'absint', $product_ids ) );
+		$category_ids     = array_unique( array_map( 'absint', $category_ids ) );
+		$subscription_ids = array_unique( array_map( 'absint', $subscription_ids ) );
+		_prime_post_caches( array_merge( $product_ids, $subscription_ids ), true, true );
+		_prime_term_caches( $category_ids );
+
+		$decode       = function ( $name ) {
+			return html_entity_decode( (string) $name, ENT_QUOTES, get_bloginfo( 'charset' ) );
+		};
+		$product_name = function ( $id ) use ( $decode ) {
+			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $id ) : null;
+			return $product ? $decode( $product->get_name() ) : '';
+		};
+
+		$names = [
+			'products'      => [],
+			'categories'    => [],
+			'subscriptions' => [],
+		];
+		foreach ( $product_ids as $id ) {
+			$name = $product_name( $id );
+			if ( '' !== $name ) {
+				$names['products'][ $id ] = $name;
+			}
+		}
+		foreach ( $subscription_ids as $id ) {
+			$name = $product_name( $id );
+			if ( '' !== $name ) {
+				$names['subscriptions'][ $id ] = $name;
+			}
+		}
+		foreach ( $category_ids as $id ) {
+			$term = get_term( $id, Product_Targeting::PRODUCT_CATEGORY_TAXONOMY );
+			if ( $term && ! is_wp_error( $term ) ) {
+				$names['categories'][ $id ] = $decode( $term->name );
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * Whether a rule reaches every active subscriber rather than the
+	 * subscriptions it names.
+	 *
+	 * @param array $rule The rule.
+	 *
+	 * @return bool
+	 */
+	public static function covers_all_subscriptions( array $rule ): bool {
+		return self::SUBSCRIPTION_TARGETING_ALL === ( $rule['subscription_targeting'] ?? self::SUBSCRIPTION_TARGETING_SPECIFIC );
+	}
+
+	/**
+	 * Whether a rule names an audience at all.
+	 *
+	 * A rule under the default mode naming no subscription names no way in, so
+	 * purchase restrictions skip it rather than making its products unbuyable.
+	 *
+	 * This asks the question of a rule already stored. Discounts reject the same
+	 * shape at the door instead, and deliberately do not call this: validation runs
+	 * on the raw REST payload and re-sanitizes the ids, so a list of `['abc']`
+	 * is refused there, where the `! empty()` below would wave it through.
+	 *
+	 * @param array $rule The rule.
+	 *
+	 * @return bool
+	 */
+	public static function has_audience( array $rule ): bool {
+		return self::covers_all_subscriptions( $rule ) || ! empty( $rule['subscription_product_ids'] );
 	}
 
 	/**

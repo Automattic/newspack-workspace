@@ -925,6 +925,24 @@ final class GAM_Model {
 	}
 
 	/**
+	 * Get the template slug a post is targeted by.
+	 *
+	 * A block theme "no featured image" template sends the same targeting value
+	 * as the template it copies, so hiding a post's image does not change which
+	 * line items match. The twins of single.html and the newsletter template
+	 * send none, as their parents do.
+	 *
+	 * @param string $template_slug The post's template slug.
+	 * @return string The slug to target by, or an empty string for none.
+	 */
+	private static function get_targeting_template_slug( $template_slug ) {
+		if ( in_array( $template_slug, [ 'single/no-featured-image', 'single/newsletter--no-featured-image' ], true ) ) {
+			return '';
+		}
+		return (string) preg_replace( '/--no-featured-image$/', '', (string) $template_slug );
+	}
+
+	/**
 	 * Get ad targeting params for the current post or archive.
 	 *
 	 * @param array $ad_unit Ad unit to get targeting for.
@@ -941,20 +959,38 @@ final class GAM_Model {
 		if ( \is_user_logged_in() && method_exists( 'Newspack\Reader_Activation', 'is_user_reader' ) && \Newspack\Reader_Activation::is_user_reader( \wp_get_current_user() ) ) {
 			$targeting['reader_status'][] = 'logged_in'; // The currently logged-in user is a reader.
 			if ( method_exists( 'Newspack\Reader_Data', 'get_data' ) ) {
-				$reader_data = \Newspack\Reader_Data::get_data( get_current_user_id() );
+				$user_id     = get_current_user_id();
+				$reader_data = \Newspack\Reader_Data::get_data( $user_id );
+
+				// Reader data stores booleans JSON-encoded, so a stored false is the truthy
+				// string "false" until get_bool() decodes it. A Newspack plugin that predates
+				// get_bool() keeps the previous read rather than losing every reader status.
+				$has_flag = function( $key ) use ( $user_id, $reader_data ) {
+					if ( method_exists( 'Newspack\Reader_Data', 'get_bool' ) ) {
+						return \Newspack\Reader_Data::get_bool( $user_id, $key );
+					}
+					return ! empty( $reader_data[ $key ] );
+				};
 
 				// If the reader is signed up for any newsletters.
-				if ( ! empty( $reader_data['is_newsletter_subscriber'] ) ) {
+				if ( $has_flag( 'is_newsletter_subscriber' ) ) {
 					$targeting['reader_status'][] = 'newsletter_subscriber';
 				}
 
-				// If reader has donated.
-				if ( ! empty( $reader_data['is_donor'] ) ) {
+				// If the reader is a donor. Cancelling a recurring donation makes them a former donor instead.
+				if ( $has_flag( 'is_donor' ) ) {
 					$targeting['reader_status'][] = 'donor';
 				}
 
-				// If reader has any currently active non-donation subscriptions.
-				if ( ! empty( $reader_data['active_subscriptions'] ) ) {
+				// If the reader holds a non-donation subscription product (owned, received as a gift,
+				// or a seat in an enabled group). The list is stored JSON-encoded, so an emptied one is
+				// the truthy string "[]" until get_active_subscriptions() decodes it. A Newspack plugin
+				// that predates that method keeps the previous read, which still counts a former
+				// subscriber, rather than dropping the status for current ones.
+				$has_active_subscriptions = method_exists( 'Newspack\Reader_Data', 'get_active_subscriptions' )
+					? ! empty( \Newspack\Reader_Data::get_active_subscriptions( $user_id ) )
+					: ! empty( $reader_data['active_subscriptions'] );
+				if ( $has_active_subscriptions ) {
 					$targeting['reader_status'][] = 'subscriber';
 				}
 			}
@@ -967,7 +1003,7 @@ final class GAM_Model {
 				$targeting['slug'] = sanitize_text_field( $slug );
 			}
 
-			$template_slug = get_page_template_slug();
+			$template_slug = self::get_targeting_template_slug( get_page_template_slug() );
 			if ( ! empty( $template_slug ) ) {
 				$targeting['template'] = sanitize_title( basename( $template_slug, '.php' ) );
 			}

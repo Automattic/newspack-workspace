@@ -1,11 +1,3 @@
-/**
- * Subscription Products page styles.
- *
- * Deliberately minimal — the page inherits the wizard chrome, DataViews layout, and
- * Badge styling from the shared component library. These rules only cover the
- * bundled-plan/unlocks chips, the create/edit form, and a few muted states.
- */
-
 @use "~@wordpress/base-styles/colors" as wp-colors;
 
 .newspack-subscription-products {
@@ -21,11 +13,9 @@
 		text-decoration: none;
 	}
 
-	// Bundled-plan chips (grouped "Plan bundle" products).
-	&__bundled {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
+	&__field {
+		flex: 1;
+		min-width: 0;
 	}
 
 	// A variable plan row (label + remove, then price/every/period) — separated so each
@@ -43,13 +33,6 @@
 		padding: 12px;
 	}
 
-	// "Unlocks" — content gates this product unlocks (Access control).
-	&__unlocks {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-
 	// Plan-detail caption (e.g. the read-only "Unlocks" label in the edit form).
 	&__modal-label {
 		color: wp-colors.$gray-700;
@@ -57,23 +40,6 @@
 	}
 
 	// --- Applied rules + effective price ---
-
-	&__policy-chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-
-	// Each chip links to the rule's edit view — the Badge stays the visual; the
-	// only link affordance is an underline on the label on hover/focus.
-	&__policy-chip {
-		text-decoration: none;
-
-		&:hover .newspack-badge,
-		&:focus-visible .newspack-badge {
-			text-decoration: underline;
-		}
-	}
 
 	// Per-plan label in the edit form's read-only policy list (variable subscriptions).
 	&__policy-plan-label {

@@ -24,6 +24,11 @@ class Memberships {
 	const SKIP_RESTRICTION_IN_RSS_OPTION_NAME = 'newspack_skip_content_restriction_in_rss_feeds';
 
 	/**
+	 * Nonce action prefix for the "Reevaluate status" meta box action. The membership ID is appended.
+	 */
+	const REEVALUATE_NONCE_ACTION = 'newspack_reevaluate_membership_';
+
+	/**
 	 * Membership statuses that should grant access to restricted content.
 	 * See: https://woocommerce.com/document/woocommerce-memberships-user-memberships/#section-4
 	 *
@@ -504,9 +509,19 @@ class Memberships {
 
 		// Remove the default restriction handler from 'SkyVerge\WooCommerce\Memberships\Restrictions\Posts::restrict_post'.
 		$restriction_instance = \wc_memberships()->get_restrictions_instance()->get_posts_restrictions_instance();
-		\remove_action( 'wp', spl_object_hash( $restriction_instance ) . 'handle_restriction_modes', 9 );
-		\remove_action( 'wp', spl_object_hash( $restriction_instance ) . 'handle_restriction_modes' ); // For compatibility with Woo Memberships < 1.27.2.
+		self::remove_posts_restriction_handler( $restriction_instance );
 		\add_filter( 'wc_memberships_restrictable_comment_types', '__return_empty_array' );
+	}
+
+	/**
+	 * Remove WooCommerce Memberships' default posts restriction handler.
+	 *
+	 * @param object $restriction_instance WooCommerce Memberships posts restriction instance.
+	 */
+	public static function remove_posts_restriction_handler( $restriction_instance ) {
+		$callback = [ $restriction_instance, 'handle_restriction_modes' ];
+		\remove_action( 'wp', $callback, 9 );
+		\remove_action( 'wp', $callback ); // For compatibility with Woo Memberships < 1.27.2.
 	}
 
 	/**
@@ -743,15 +758,23 @@ class Memberships {
 	/**
 	 * Remove content restriction on the front page and archives, to increase performance.
 	 * The only thing Memberships would really do on these pages is add a "You need a membership"-type message in excerpts.
+	 *
+	 * A feed is the exception: an archive requested as a feed is still an archive,
+	 * but its items carry whole post bodies, so the two callbacks that blank a
+	 * restricted body stay registered there. The taxonomy term notice goes either
+	 * way — it echoes markup a feed would emit between the channel head and the
+	 * first item.
 	 */
 	public static function remove_unnecessary_content_restriction() {
 		if ( ( is_front_page() || is_archive() ) && function_exists( 'wc_memberships' ) ) {
 			$memberships = wc_memberships();
 			$restrictions_instance = $memberships->get_restrictions_instance();
 			$posts_restrictions_instance = $restrictions_instance->get_posts_restrictions_instance();
-			remove_action( 'the_post', [ $posts_restrictions_instance, 'restrict_post' ], 0 );
-			remove_filter( 'the_content', [ $posts_restrictions_instance, 'handle_restricted_post_content_filtering' ], 999 );
 			remove_action( 'loop_start', [ $posts_restrictions_instance, 'display_restricted_taxonomy_term_notice' ], 1 );
+			if ( ! is_feed() ) {
+				remove_action( 'the_post', [ $posts_restrictions_instance, 'restrict_post' ], 0 );
+				remove_filter( 'the_content', [ $posts_restrictions_instance, 'handle_restricted_post_content_filtering' ], 999 );
+			}
 		}
 	}
 
@@ -1005,28 +1028,33 @@ class Memberships {
 	 * resync the membership status after relinking the subscription.
 	 */
 	public static function handle_reevaluation_request() {
-		if ( isset( $_GET['reevaluate'] ) && isset( $_GET['post'] ) && function_exists( 'wcs_get_subscription' ) && function_exists( 'wc_memberships_get_user_membership' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$subscription = \wcs_get_subscription( absint( $_GET['reevaluate'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$membership = \wc_memberships_get_user_membership( absint( $_GET['post'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! isset( $_GET['reevaluate'] ) || ! isset( $_GET['post'] ) || ! function_exists( 'wcs_get_subscription' ) || ! function_exists( 'wc_memberships_get_user_membership' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return;
+		}
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			return;
+		}
+		$membership_id = absint( $_GET['post'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		check_admin_referer( self::REEVALUATE_NONCE_ACTION . $membership_id );
 
-			if ( $subscription instanceof \WC_Subscription && $membership ) {
-				$integrations = wc_memberships()->get_integrations_instance();
-				$integration  = $integrations ? $integrations->get_subscriptions_instance() : null;
-				if ( $integration ) {
-					$has_same_status = $integration->has_subscription_same_status( $subscription, $membership );
-					if ( ! $has_same_status ) {
-						$integration->update_related_membership_status(
-							$subscription,
-							$membership,
-							$subscription->get_status()
-						);
-					}
-				}
+		$membership   = \wc_memberships_get_user_membership( $membership_id );
+		$integrations = wc_memberships()->get_integrations_instance();
+		$integration  = $integrations ? $integrations->get_subscriptions_instance() : null;
 
-				wp_safe_redirect( remove_query_arg( 'reevaluate' ) );
-				exit;
+		// Only resync against the subscription this membership is linked to.
+		$subscription = ( $membership && $integration ) ? $integration->get_subscription_from_membership( $membership_id ) : null;
+		if ( $subscription instanceof \WC_Subscription && (int) $subscription->get_id() === absint( $_GET['reevaluate'] ) ) {
+			if ( ! $integration->has_subscription_same_status( $subscription, $membership ) ) {
+				$integration->update_related_membership_status(
+					$subscription,
+					$membership,
+					$subscription->get_status()
+				);
 			}
 		}
+
+		wp_safe_redirect( remove_query_arg( [ 'reevaluate', '_wpnonce' ] ) );
+		exit;
 	}
 
 	/**
@@ -1040,11 +1068,12 @@ class Memberships {
 		$integration  = wc_memberships()->get_integrations_instance()->get_subscriptions_instance();
 		$subscription = $integration ? $integration->get_subscription_from_membership( $user_membership_id ) : null;
 
-		if ( $subscription instanceof \WC_Subscription ) {
-				$actions = array_merge(
+		if ( $subscription instanceof \WC_Subscription && current_user_can( 'manage_woocommerce' ) ) {
+				$reevaluate_url = admin_url( 'post.php?post=' . $user_membership_id . '&action=edit&reevaluate=' . $subscription->get_id() );
+				$actions        = array_merge(
 					[
 						'reevaluate' => [
-							'link'              => admin_url( 'post.php?post=' . $user_membership_id . '&action=edit&reevaluate=' . $subscription->get_id() ),
+							'link'              => add_query_arg( '_wpnonce', wp_create_nonce( self::REEVALUATE_NONCE_ACTION . $user_membership_id ), $reevaluate_url ),
 							'text'              => __( 'Reevaluate status', 'newspack-plugin' ),
 							'custom_attributes' => [
 								'title' => __( 'Reevaluate status based on subscription status.', 'newspack-plugin' ),

@@ -14,8 +14,11 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Trait Audience_Management_Dependency
  *
- * Audience Management is a hard prerequisite for the wizards that surface the
- * content gate editor (Audience Access Control and Premium Newsletters).
+ * Audience Management is a hard prerequisite for the wizards that depend on it:
+ * the two that surface the content gate editor (Audience Access Control and
+ * Premium Newsletters), and Subscriptions, whose subscriber-commerce features
+ * are enforced only while it is on
+ * ({@see \Newspack\Subscriber_Commerce::is_enforcement_active()}).
  * Everything a gate hands the reader off to is gated on it: reader
  * registration, magic link login, account emails, session hydration and My
  * Account. A gate enforced without Audience Management locks readers out and
@@ -27,8 +30,8 @@ defined( 'ABSPATH' ) || exit;
  * other half of that — it keeps the publisher from authoring new gating that
  * would do nothing, and points them at the setting that makes it work.
  *
- * Shared by both surfaces so the dependency cannot be enforced on one and
- * forgotten on the other.
+ * Shared by every such surface so the dependency cannot be enforced on one and
+ * forgotten on the next.
  */
 trait Audience_Management_Dependency {
 	/**
@@ -67,14 +70,15 @@ trait Audience_Management_Dependency {
 	 *
 	 * The screen renders its blocked state entirely from these two keys. The URL
 	 * is where the admin is sent to satisfy the prerequisite, so it points at the
-	 * Audience Management setup flow rather than this screen.
+	 * Audience Management setup flow rather than this screen, and is empty for a
+	 * user who can't open that flow.
 	 *
 	 * @return array{audience_management_enabled: bool, audience_management_url: string}
 	 */
 	public function get_audience_management_script_data(): array {
 		return [
 			'audience_management_enabled' => $this->has_audience_management(),
-			'audience_management_url'     => \admin_url( 'admin.php?page=newspack-audience#/' ),
+			'audience_management_url'     => \current_user_can( \Newspack\Audience_Wizard::CAPABILITY ) ? \admin_url( 'admin.php?page=newspack-audience#/' ) : '',
 		];
 	}
 

@@ -1,6 +1,6 @@
 /**
  * Shared semantic-release config for the workspace's published npm libraries:
- * newspack-scripts, newspack-components, newspack-colors, newspack-icons.
+ * newspack-scripts, newspack-components, newspack-colors, newspack-icons, newspack-motion.
  *
  * Mirrors config/release.js (used by the plugins) but without a PHP version
  * file — a library's version lives only in package.json. @semantic-release/git
@@ -28,7 +28,9 @@ module.exports = {
 		'@semantic-release/commit-analyzer',
 		'@semantic-release/release-notes-generator',
 		'@semantic-release/npm',
-		[ '@semantic-release/github', { successComment: false, releasedLabels: false, failComment: false, failTitle: false } ],
+		// A release failure is surfaced by the workflow itself, so semantic-release
+		// does not also open an issue for it.
+		[ '@semantic-release/github', { failComment: false, failTitle: false } ],
 	],
 	prepare: [
 		'@semantic-release/changelog',

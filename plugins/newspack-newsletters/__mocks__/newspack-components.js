@@ -5,8 +5,8 @@
  * not on Jest's `transformIgnorePatterns` allow-list, so a direct import
  * fails to parse during tests. Jest auto-loads `__mocks__/<pkg>.js` from
  * the project root for node_modules without requiring an explicit
- * `jest.mock()` call — this stub keeps tests that transitively import
- * `newspack-components` (via the screen registry, the empty state, etc.)
+ * `jest.mock()` call, so this stub keeps tests that transitively import
+ * `newspack-components` (via the screen registry, etc.)
  * loadable without rendering the real components.
  *
  * The exports are deliberately minimal: each component is a pass-through
@@ -14,9 +14,41 @@
  * test that needs to inspect the rendered output of a `newspack-components`
  * component should mock the relevant export inline with richer behaviour
  * via `jest.mock('newspack-components', () => …)`.
+ *
+ * Member access yields another stub so compound components survive. Without
+ * it a compound component such as `Card.Header` is `undefined`, and a screen
+ * rendering it fails with "Element type is invalid", which reads as a broken component
+ * rather than a gap in this file.
  */
 
-const passthrough = () => null;
+// Only capitalised string properties stand in for nested components. React reads
+// `$$typeof`, `displayName` and friends off the element type, and those must read
+// through to the function rather than becoming stubs of their own.
+const isComponentName = prop => typeof prop === 'string' && /^[A-Z]/.test( prop );
+
+const createStub = () => {
+	const members = new Map();
+	return new Proxy( () => null, {
+		get( target, prop ) {
+			if ( ! isComponentName( prop ) ) {
+				return target[ prop ];
+			}
+			if ( ! members.has( prop ) ) {
+				members.set( prop, createStub() );
+			}
+			return members.get( prop );
+		},
+	} );
+};
+
+// The date helpers are plain functions whose output the list tests assert on, so
+// they are the real ones rather than stubs.
+const dateHelpers = {
+	...require( 'newspack-components/src/dataviews/format-date' ),
+	...require( 'newspack-components/src/breadcrumbs/format-count' ),
+};
+
+const stubs = new Map();
 
 module.exports = new Proxy(
 	{},
@@ -28,7 +60,13 @@ module.exports = new Proxy(
 			if ( prop === '__esModule' ) {
 				return true;
 			}
-			return passthrough;
+			if ( Object.prototype.hasOwnProperty.call( dateHelpers, prop ) ) {
+				return dateHelpers[ prop ];
+			}
+			if ( ! stubs.has( prop ) ) {
+				stubs.set( prop, createStub() );
+			}
+			return stubs.get( prop );
 		},
 	}
 );

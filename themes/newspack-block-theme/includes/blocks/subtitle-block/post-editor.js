@@ -27,7 +27,7 @@ const getEditorCanvas = () => {
 };
 
 const appendSubtitleToTitleDOMElement = ( subtitle, editorDoc, callback ) => {
-	const titleWrapperEl = editorDoc.querySelector( '.edit-post-visual-editor__post-title-wrapper' );
+	const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
 
 	if ( titleWrapperEl ) {
 		let subtitleEl = editorDoc.getElementById( SUBTITLE_ID );
@@ -90,13 +90,13 @@ const NewspackSubtitlePanel = () => {
 		subtitleRef.current = subtitle;
 	}, [ subtitle ] );
 	// Mount effect: poll for canvas, then create element.
-	const timeoutRef = useRef();
+	const timeoutRef = useRef( undefined );
 	useEffect( () => {
 		let retryCount = 0;
 		const maxRetries = 50; // 5 seconds at 100ms intervals.
 		const tryAppend = () => {
 			const editorDoc = getEditorCanvas();
-			const titleWrapperEl = editorDoc.querySelector( '.edit-post-visual-editor__post-title-wrapper' );
+			const titleWrapperEl = editorDoc.querySelector( '.editor-visual-editor__post-title-wrapper' );
 			if ( titleWrapperEl ) {
 				appendSubtitleToTitleDOMElement( subtitleRef.current, editorDoc, saveSubtitle );
 			} else if ( retryCount < maxRetries ) {

@@ -1,6 +1,8 @@
 @use "~@wordpress/base-styles/variables" as wp-vars;
 @use "~@wordpress/base-styles/colors" as wp-colors;
 @use "~@wordpress/base-styles/breakpoints" as wp-breakpoints;
+@use "~@wordpress/base-styles/mixins" as wp-mixins;
+@use "~@wordpress/base-styles/z-index" as wp-z;
 
 // Section-header descriptions are plain strings (SectionHeader renders them
 // inside a `<p>`, so markup there would be invalid nesting). Honour their line
@@ -17,6 +19,12 @@
 	position: fixed;
 	transform: translateX( -50% );
 	z-index: 100000;
+
+	// A refusal must not look like a confirmation: error toasts get the alert
+	// red the components' error notices use.
+	&--error .components-snackbar {
+		background-color: wp-colors.$alert-red;
+	}
 }
 
 .newspack-subscribers__card-icon {
@@ -32,17 +40,25 @@
 	visibility: hidden;
 }
 
-.newspack-subscribers__email,
-.newspack-subscribers__muted {
-	color: wp-colors.$gray-700;
-	font-size: wp-vars.$helptext-font-size;
-	line-height: wp-vars.$default-line-height;
-	font-weight: normal;
+.newspack-subscribers__owner-role {
+	color: var(--wpds-color-foreground-content-success-weak, currentcolor);
+	font-weight: var(--wpds-typography-font-weight-emphasis, #{wp-vars.$font-weight-medium});
 }
 
-.newspack-subscribers__header-count {
-	color: wp-colors.$gray-700;
-	font-weight: normal;
+.newspack-subscribers__manager-role {
+	color: var(--wpds-color-foreground-content-success-weak, currentcolor);
+}
+
+.newspack-subscribers__email,
+.newspack-subscribers__muted {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	font-size: wp-vars.$helptext-font-size;
+	line-height: wp-vars.$default-line-height;
+	font-weight: wp-vars.$font-weight-regular;
+}
+
+.newspack-dataviews .newspack-subscribers__muted:not(:first-child) {
+	margin-top: var(--newspack-dataviews-stack-gap);
 }
 
 // Center the loading spinner in the content area while data resolves.
@@ -64,6 +80,32 @@
 	}
 }
 
+// Covers the whole wizard while a refetch is in flight with rows showing, and
+// blocks clicks until it settles. Fixed to the screen, beside the admin menu and
+// under the admin bar, so the spinner stays centred at any scroll position. It
+// stacks above popovers, so an open filter or column menu is covered too.
+.newspack-subscribers__loading-overlay {
+	align-items: center;
+	background: rgba( wp-colors.$white, 0.6 );
+	bottom: 0;
+	cursor: wait;
+	display: flex;
+	justify-content: center;
+	position: fixed;
+	right: 0;
+	top: var(--wp-admin--admin-bar--height, 0);
+	z-index: wp-z.z-index(".components-popover") + 1;
+
+	// At this width the admin bar scrolls away with the page, so its height would
+	// leave an uncovered strip at the top of the screen. Start at the top edge
+	// instead, covering the bar while it's in view.
+	@media ( max-width: wp-breakpoints.$break-small ) {
+		top: 0;
+	}
+}
+
+@include wp-mixins.editor-left(".newspack-subscribers__loading-overlay");
+
 .newspack-subscribers__avatar {
 	width: wp-vars.$grid-unit-40;
 	height: wp-vars.$grid-unit-40;
@@ -71,6 +113,19 @@
 	flex-shrink: 0;
 	object-fit: cover;
 	background: wp-colors.$gray-100;
+}
+
+.dataviews-column-primary__media:has( > .newspack-subscribers__avatar ) {
+	align-self: center;
+	border-radius: 50%;
+
+	&::after {
+		display: none;
+	}
+
+	> .newspack-subscribers__avatar {
+		display: block;
+	}
 }
 
 // Profile header avatar, portaled into the wizard section header, top-right.
@@ -141,32 +196,9 @@
 	}
 }
 
-// Custom section header row: heading (+ light-gray seat count) on the left,
-// actions on the right. Matches the SectionHeader title type scale.
-.newspack-subscribers__section-head {
-	margin-block: wp-vars.$grid-unit-30 wp-vars.$grid-unit-15;
-}
-
-.newspack-subscribers__section-title {
-	font-size: wp-vars.$font-size-x-large;
-	font-weight: wp-vars.$font-weight-medium;
-	line-height: wp-vars.$font-line-height-x-large;
-	margin: 0;
-}
-
-// A standalone section heading (no surrounding flex row) carries both classes;
-// this beats section-title's margin reset so section-head's block spacing applies.
-.newspack-subscribers__section-title.newspack-subscribers__section-head {
-	margin-block: wp-vars.$grid-unit-30 wp-vars.$grid-unit-15;
-}
-
-// Seat count beside the "Members" heading: same size/line-height as the title,
-// lighter weight and gray so it reads as secondary.
 .newspack-subscribers__seat-count {
 	color: wp-colors.$gray-700;
-	font-size: wp-vars.$font-size-x-large;
 	font-weight: normal;
-	line-height: wp-vars.$font-line-height-x-large;
 }
 
 .newspack-subscribers__note-card.newspack-card--core {
@@ -262,63 +294,8 @@
 	}
 }
 
-.newspack-subscribers__profile {
-	// The "could not load" / "not found" notices carry their retry and back links
-	// as notice actions; give them room and a consistent button metric.
-	.components-notice__actions {
-		margin-top: wp-vars.$grid-unit-15;
-
-		.components-button {
-			height: wp-vars.$grid-unit-40;
-			line-height: 1;
-			margin-left: 0;
-			margin-right: 0;
-			padding: 0 wp-vars.$grid-unit-15;
-		}
-	}
-
-	// Inline (non-full-width) DataViews inherit a -48px horizontal bleed from the
-	// wizard content style; cancel it so the member/invitation tables align with
-	// the rest of the section.
-	.newspack-dataviews {
-		margin-left: 0 !important;
-		margin-right: 0 !important;
-	}
-
-	// Tighten the default 48px edge padding on the group detail tables.
-	.dataviews-view-table {
-		tr td:first-child,
-		tr th:first-child {
-			padding-left: wp-vars.$grid-unit-15 !important;
-		}
-		tr td:last-child,
-		tr th:last-child {
-			padding-right: wp-vars.$grid-unit-15 !important;
-		}
-	}
-
-	// The footer ships its own 48px horizontal padding; tighten it to match the
-	// table cells so the pagination and bulk-action bar line up with the content.
-	.dataviews-footer {
-		padding-left: wp-vars.$grid-unit-15 !important;
-		padding-right: wp-vars.$grid-unit-15 !important;
-	}
-
-	// These fixed profile tables have no search or actions, so drop the now-empty
-	// DataViews view-actions toolbar. Column-header sorting still works. The
-	// members table opts back in below, since it has search.
-	.dataviews__view-actions {
-		display: none;
-	}
-}
-
-// The members table enables search, so restore its view-actions toolbar (hidden
-// for the other fixed profile tables above) and drop its horizontal padding so
-// the search field lines up with the table edge.
-.newspack-subscribers__members-dataviews .dataviews__view-actions {
-	display: flex;
-	padding-left: 0 !important;
-	padding-right: 0 !important;
+.newspack-subscribers__no-toolbar .dataviews__view-actions {
+	display: none;
 }
 
 .newspack-subscribers__modal-text {
@@ -439,14 +416,6 @@
 	text-transform: uppercase;
 }
 
-.newspack-subscribers__sub-detail-value {
-	// The Badge ships display: block, so it would stretch to the full row width
-	// here; keep it hugging its label (e.g. the status pill).
-	.newspack-badge {
-		display: inline-block;
-	}
-}
-
 // Pinned action bar at the bottom of the drawer: the same subscription CTAs as
 // the person-profile group card. Mirrors the newspack-newsletters quick-edit
 // footer (white, sticky, no divider, buttons split 50/50).
@@ -483,4 +452,43 @@
 
 .newspack-subscribers__card-value {
 	margin: 0;
+}
+
+// One-time donations on the person profile. The table runs to the TableCard's
+// edges, so its outer columns take the card's own padding; the column headers
+// share the card rows' label style; every row keeps one height whether or not
+// it carries a status badge.
+.newspack-subscribers__donations {
+	border-collapse: collapse;
+	width: 100%;
+
+	th,
+	td {
+		padding: var(--wpds-dimension-padding-sm, #{wp-vars.$grid-unit-10}) var(--wpds-dimension-padding-md, #{wp-vars.$grid-unit-15});
+		text-align: start;
+
+		&:first-child {
+			padding-inline-start: var(--wpds-dimension-padding-2xl, #{wp-vars.$grid-unit-30});
+		}
+
+		&:last-child {
+			padding-inline-end: var(--wpds-dimension-padding-2xl, #{wp-vars.$grid-unit-30});
+		}
+	}
+
+	th {
+		color: wp-colors.$gray-900;
+		font-size: wp-vars.$font-size-x-small;
+		font-weight: wp-vars.$font-weight-medium;
+		text-transform: uppercase;
+	}
+
+	td {
+		border-top: var(--wpds-border-width-xs, #{wp-vars.$border-width}) solid var(--wpds-color-stroke-surface-neutral-weak, #{wp-colors.$gray-200});
+		height: wp-vars.$grid-unit-60;
+	}
+
+	td:first-child {
+		white-space: nowrap;
+	}
 }
