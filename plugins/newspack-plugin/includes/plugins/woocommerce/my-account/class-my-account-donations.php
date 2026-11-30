@@ -482,7 +482,7 @@ class My_Account_Donations {
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
 		$user_id        = \get_current_user_id();
-		$current_page   = empty( $current_page ) ? 1 : \absint( $current_page );
+		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
 		$one_off        = self::get_user_orders( $user_id )['donations'];
 		$max_num_pages  = (int) max( 1, ceil( count( $one_off ) / $per_page ) );
