@@ -68,6 +68,37 @@ class My_Account_Donations {
 		\add_filter( 'wcs_my_account_redirect_to_single_subscription', [ __CLASS__, 'redirect_to_single_subscription' ], PHP_INT_MAX );
 		\add_filter( 'woocommerce_get_endpoint_url', [ __CLASS__, 'subscriptions_endpoint_url' ], 11, 2 );
 		\add_action( 'template_redirect', [ __CLASS__, 'redirect_hidden_endpoints' ] );
+		\add_action( 'init', [ __CLASS__, 'register_host_endpoint_hooks' ], 7 );
+	}
+
+	/**
+	 * The endpoint that hosts a reader's donations: an integration's page that
+	 * declares the `donations` section, or else the Donations endpoint.
+	 *
+	 * @return string
+	 */
+	public static function get_host_endpoint(): string {
+		$host = Reader_Activation\Integrations::get_my_account_section_endpoint( self::ENDPOINT );
+		return $host ? $host : self::ENDPOINT;
+	}
+
+	/**
+	 * Whether an integration's page hosts the reader's donations.
+	 *
+	 * @return bool
+	 */
+	public static function is_hosted_by_integration(): bool {
+		return self::ENDPOINT !== self::get_host_endpoint();
+	}
+
+	/**
+	 * List the reader's donations after the content of the integration page that
+	 * hosts them. Runs once integrations have registered their endpoints.
+	 */
+	public static function register_host_endpoint_hooks() {
+		if ( self::is_hosted_by_integration() ) {
+			\add_action( 'woocommerce_account_' . self::get_host_endpoint() . '_endpoint', [ __CLASS__, 'render_host_endpoint' ], 20 );
+		}
 	}
 
 	/**
@@ -107,15 +138,16 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Add "Donations" for a reader who has made a donation. Runs before Newspack's base
-	 * menu filter, so the verification gate and `newspack_my_account_disabled_pages`
-	 * apply to it like any other item; the v1 menu filter then places it.
+	 * Add "Donations" for a reader who has made a donation, unless an integration's
+	 * page hosts donations. Runs before Newspack's base menu filter, so the
+	 * verification gate and `newspack_my_account_disabled_pages` apply to it like any
+	 * other item; the v1 menu filter then places it.
 	 *
 	 * @param array $items Menu items.
 	 * @return array
 	 */
 	public static function add_menu_item( $items ) {
-		if ( self::user_has_donations( \get_current_user_id() ) ) {
+		if ( ! self::is_hosted_by_integration() && self::user_has_donations( \get_current_user_id() ) ) {
 			$items[ self::ENDPOINT ] = __( 'Donations', 'newspack-plugin' );
 		}
 		return $items;
@@ -379,15 +411,15 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * The section of My Account a subscription or order belongs to: `donations`,
-	 * `subscriptions` or `orders`.
+	 * The section of My Account a subscription or order belongs to: the endpoint that
+	 * hosts donations, `subscriptions` or `orders`.
 	 *
 	 * @param \WC_Order|\WC_Subscription $order Order or subscription.
 	 * @return string
 	 */
 	public static function get_section( $order ): string {
 		if ( function_exists( 'wcs_is_subscription' ) && \wcs_is_subscription( $order ) ) {
-			return self::is_donation_subscription( $order ) ? self::ENDPOINT : 'subscriptions';
+			return self::is_donation_subscription( $order ) ? self::get_host_endpoint() : 'subscriptions';
 		}
 		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
 		if ( ! empty( $subscriptions ) ) {
@@ -396,9 +428,9 @@ class My_Account_Donations {
 					return 'subscriptions';
 				}
 			}
-			return self::ENDPOINT;
+			return self::get_host_endpoint();
 		}
-		return self::is_donation_only_order( $order ) ? self::ENDPOINT : 'orders';
+		return self::is_donation_only_order( $order ) ? self::get_host_endpoint() : 'orders';
 	}
 
 	/**
@@ -500,9 +532,22 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Send readers away from My Account pages whose tab is hidden: the Donations page when
-	 * they have made no donation, and the Subscriptions page to Donations when their only
-	 * subscriptions are recurring donations and it lists no memberships.
+	 * Render the reader's donations after the content of the integration page that
+	 * hosts them, when they have made a donation through WooCommerce.
+	 *
+	 * @param int|string $current_page Page number, from the endpoint's value.
+	 */
+	public static function render_host_endpoint( $current_page = 1 ) {
+		if ( self::user_has_donations( \get_current_user_id() ) ) {
+			self::render_endpoint( $current_page );
+		}
+	}
+
+	/**
+	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
+	 * the integration page that hosts donations, or, when none does, to My Account for a
+	 * reader who has made no donation; and the Subscriptions page to Donations when their
+	 * only subscriptions are recurring donations and it lists no memberships.
 	 */
 	public static function redirect_hidden_endpoints() {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -511,6 +556,10 @@ class My_Account_Donations {
 		global $wp;
 		$current_url = \trailingslashit( \home_url( $wp->request ) );
 		$user_id     = \get_current_user_id();
+		if ( isset( $wp->query_vars[ self::ENDPOINT ] ) && self::is_hosted_by_integration() ) {
+			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
+			exit;
+		}
 		if ( \trailingslashit( \wc_get_account_endpoint_url( self::ENDPOINT ) ) === $current_url && ! self::user_has_donations( $user_id ) ) {
 			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
 			exit;
@@ -521,7 +570,7 @@ class My_Account_Donations {
 			&& ! self::current_user_has_subscriptions_page()
 			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
 		) {
-			\wp_safe_redirect( \wc_get_account_endpoint_url( self::ENDPOINT ) );
+			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;
 		}
 	}

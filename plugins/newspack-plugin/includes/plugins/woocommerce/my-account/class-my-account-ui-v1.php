@@ -421,18 +421,20 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Place "Donations" after "Subscriptions" and the group entry that belongs with it,
-	 * or else after "Newsletters" or "Account settings".
+	 * Place "Donations", or the integration page that hosts donations, after
+	 * "Subscriptions" and the group entry that belongs with it, or else after
+	 * "Newsletters" or "Account settings".
 	 *
 	 * @param array $items Menu items.
 	 * @return array Menu items.
 	 */
 	private static function position_donations_menu_item( array $items ): array {
-		if ( ! isset( $items[ My_Account_Donations::ENDPOINT ] ) ) {
+		$donations = My_Account_Donations::get_host_endpoint();
+		if ( ! isset( $items[ $donations ] ) ) {
 			return $items;
 		}
-		$entry = [ My_Account_Donations::ENDPOINT => $items[ My_Account_Donations::ENDPOINT ] ];
-		unset( $items[ My_Account_Donations::ENDPOINT ] );
+		$entry = [ $donations => $items[ $donations ] ];
+		unset( $items[ $donations ] );
 		$keys  = array_keys( $items );
 		$after = null;
 		foreach ( [ 'group', 'subscriptions', 'newsletters', 'edit-account' ] as $candidate ) {
@@ -502,9 +504,9 @@ class My_Account_UI_V1 {
 			return null;
 		}
 		$labels = [
-			My_Account_Donations::ENDPOINT => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
-			'orders'                       => __( 'Back to orders', 'newspack-plugin' ),
+			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
+			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
+			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
 		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
@@ -622,13 +624,13 @@ class My_Account_UI_V1 {
 			$has_recurring
 			&& ! empty( My_Account_Donations::get_user_subscriptions( $user->ID )['donations'] )
 			&& function_exists( 'wc_get_account_menu_items' )
-			&& isset( \wc_get_account_menu_items()[ My_Account_Donations::ENDPOINT ] )
+			&& isset( \wc_get_account_menu_items()[ My_Account_Donations::get_host_endpoint() ] )
 		) {
 			$alternative_rows[] = [
 				'title'       => __( 'Donations', 'newspack-plugin' ),
 				'description' => __( 'Review and cancel recurring donations.', 'newspack-plugin' ),
 				'button'      => __( 'Manage donations', 'newspack-plugin' ),
-				'href'        => My_Account::get_endpoint_url( My_Account_Donations::ENDPOINT ),
+				'href'        => My_Account::get_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			];
 		}
 		if ( ! empty( $newsletter_subscriptions ) ) {

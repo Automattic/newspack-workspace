@@ -67,6 +67,16 @@ class Integrations {
 	private static $my_account_endpoints = [];
 
 	/**
+	 * Map of My Account section to the integration endpoint slug that hosts it.
+	 *
+	 * Populated during `register_my_account_endpoints()` from the optional
+	 * `section` key of a menu item declaration.
+	 *
+	 * @var array<string, string>
+	 */
+	private static $my_account_sections = [];
+
+	/**
 	 * Option storing the last set of registered My Account endpoint slugs,
 	 * used to trigger a rewrite rules flush when the set changes.
 	 */
@@ -669,6 +679,7 @@ class Integrations {
 	 */
 	public static function register_my_account_endpoints() {
 		self::$my_account_endpoints = [];
+		self::$my_account_sections  = [];
 
 		// When WooCommerce owns the My Account shell, this method owns the rewrite
 		// registration (and flush) for integration slugs on the WooCommerce
@@ -695,6 +706,11 @@ class Integrations {
 				continue;
 			}
 			self::$my_account_endpoints[ $slug ] = $integration->get_id();
+
+			$section = isset( $item['section'] ) && is_string( $item['section'] ) ? sanitize_key( $item['section'] ) : '';
+			if ( '' !== $section && ! isset( self::$my_account_sections[ $section ] ) ) {
+				self::$my_account_sections[ $section ] = $slug;
+			}
 
 			if ( ! $woo_owns_shell ) {
 				continue;
@@ -736,6 +752,16 @@ class Integrations {
 			flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 			update_option( self::MY_ACCOUNT_ENDPOINTS_OPTION, $current );
 		}
+	}
+
+	/**
+	 * The slug of the integration My Account endpoint that hosts a section.
+	 *
+	 * @param string $section Section, such as `donations`.
+	 * @return string|null The endpoint slug, or null when no active integration hosts the section.
+	 */
+	public static function get_my_account_section_endpoint( string $section ): ?string {
+		return self::$my_account_sections[ sanitize_key( $section ) ] ?? null;
 	}
 
 	/**

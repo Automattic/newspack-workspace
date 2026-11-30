@@ -3128,6 +3128,7 @@ function wc_get_template( $template_name, $args = [] ) {
 	$map = [
 		'myaccount/group-picker.php' => $templates_dir . 'group-picker.php',
 		'myaccount/group.php'        => $templates_dir . 'group.php',
+		'myaccount/my-donations.php' => $templates_dir . 'my-donations.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

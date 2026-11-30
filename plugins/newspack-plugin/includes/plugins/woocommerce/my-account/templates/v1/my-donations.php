@@ -95,10 +95,10 @@ defined( 'ABSPATH' ) || exit;
 	<?php if ( 1 < $max_num_pages ) : ?>
 		<div class="woocommerce-pagination woocommerce-pagination--without-numbers woocommerce-Pagination">
 			<?php if ( 1 !== $current_page ) : ?>
-				<a class="woocommerce-button woocommerce-button--previous woocommerce-Button woocommerce-Button--previous button" href="<?php echo esc_url( wc_get_endpoint_url( My_Account_Donations::ENDPOINT, $current_page - 1 ) ); ?>"><?php esc_html_e( 'Previous', 'newspack-plugin' ); ?></a>
+				<a class="woocommerce-button woocommerce-button--previous woocommerce-Button woocommerce-Button--previous button" href="<?php echo esc_url( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), $current_page - 1 ) ); ?>"><?php esc_html_e( 'Previous', 'newspack-plugin' ); ?></a>
 			<?php endif; ?>
 			<?php if ( $max_num_pages !== $current_page ) : ?>
-				<a class="woocommerce-button woocommerce-button--next woocommerce-Button woocommerce-Button--next button" href="<?php echo esc_url( wc_get_endpoint_url( My_Account_Donations::ENDPOINT, $current_page + 1 ) ); ?>"><?php esc_html_e( 'Next', 'newspack-plugin' ); ?></a>
+				<a class="woocommerce-button woocommerce-button--next woocommerce-Button woocommerce-Button--next button" href="<?php echo esc_url( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), $current_page + 1 ) ); ?>"><?php esc_html_e( 'Next', 'newspack-plugin' ); ?></a>
 			<?php endif; ?>
 		</div>
 	<?php endif; ?>
@@ -111,7 +111,7 @@ defined( 'ABSPATH' ) || exit;
 	printf(
 		// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
 		esc_html__( 'You have reached the end of your donations. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
-		'<a href="' . esc_url( wc_get_endpoint_url( My_Account_Donations::ENDPOINT, 1 ) ) . '">',
+		'<a href="' . esc_url( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), 1 ) ) . '">',
 		'</a>'
 	);
 	?>

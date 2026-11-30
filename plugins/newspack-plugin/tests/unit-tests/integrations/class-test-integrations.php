@@ -1543,6 +1543,41 @@ class Test_Integrations extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A menu item's optional section names the endpoint that hosts it, until the
+	 * integration that declares it is disabled.
+	 *
+	 * @group integrations
+	 */
+	public function test_my_account_section_endpoint() {
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		$this->register_active_integration_with_menu(
+			'plain',
+			[
+				'slug'  => 'plain-page',
+				'label' => 'Plain',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( 'host-donations', Integrations::get_my_account_section_endpoint( 'donations' ) );
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'subscriptions' ) );
+
+		Integrations::disable( 'host' );
+		Integrations::register_my_account_endpoints();
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
 	 * Test menu insertion: positioned items sort by position, unpositioned
 	 * items append above customer-logout, and existing slugs are not overwritten.
 	 */

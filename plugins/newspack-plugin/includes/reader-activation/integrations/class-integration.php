@@ -877,6 +877,7 @@ abstract class Integration {
 	 *     'slug'     => 'rewards',              // endpoint slug, unique across integrations.
 	 *     'label'    => __( 'Rewards', 'newspack-plugin' ),
 	 *     'position' => 2,                      // optional, zero-based index into WooCommerce's menu.
+	 *     'section'  => 'donations',            // optional, the Newspack My Account section this page hosts.
 	 *   ]
 	 *
 	 * The index applies to WooCommerce's menu as it stands before Newspack's
@@ -885,6 +886,13 @@ abstract class Integration {
 	 * out on WooCommerce's own account page; Newspack's default account UI moves
 	 * Log out to its footer, so there the item is last. Newspack's My Account
 	 * page without WooCommerce ignores the position and appends the item.
+	 *
+	 * A `section` makes this page the home of a section Newspack would otherwise
+	 * show on its own page. `donations` is the only section: Newspack then adds
+	 * no Donations tab of its own, lists the reader's WooCommerce donations after
+	 * this page's content, sends links to its Donations page here, and in its
+	 * default account UI places this tab where its own would go. The first active
+	 * integration to declare a section hosts it.
 	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by

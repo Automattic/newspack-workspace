@@ -9,6 +9,7 @@
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Activation\Integrations;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
@@ -16,6 +17,8 @@ use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
+require_once __DIR__ . '/../integrations/class-sample-integration.php';
 
 if ( ! function_exists( 'is_account_page' ) ) {
 	/**
@@ -74,6 +77,13 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	private $next_subscription_id = 9500;
 
 	/**
+	 * The Integrations state each test starts from, restored after it.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private $integrations_state = [];
+
+	/**
 	 * Set up products.
 	 */
 	public function set_up() {
@@ -93,12 +103,21 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
 		update_post_meta( self::DONATION_ONCE, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
 		My_Account_Donations::reset_cache();
+		foreach ( [ 'integrations', 'my_account_endpoints', 'my_account_sections' ] as $property ) {
+			$this->integrations_state[ $property ] = $this->integrations_property( $property )->getValue();
+		}
+		add_filter( 'newspack_test_wc_account_url', [ $this, 'account_endpoint_url' ], 10, 2 );
 	}
 
 	/**
 	 * Tear down.
 	 */
 	public function tear_down() {
+		foreach ( $this->integrations_state as $property => $value ) {
+			$this->integrations_property( $property )->setValue( null, $value );
+		}
+		remove_filter( 'newspack_test_wc_account_url', [ $this, 'account_endpoint_url' ], 10 );
+		remove_all_filters( 'newspack_test_wc_account_menu_items' );
 		global $wc_memberships_active_memberships;
 		$wc_memberships_active_memberships = [];
 		delete_option( 'newspack_memberships_show_on_subscription_tab' );
@@ -106,6 +125,47 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_Donations::reset_cache();
 		wp_set_current_user( 0 );
 		parent::tear_down();
+	}
+
+	/**
+	 * A private property of Integrations, made accessible.
+	 *
+	 * @param string $name Property name.
+	 * @return ReflectionProperty
+	 */
+	private function integrations_property( string $name ): ReflectionProperty {
+		$property = ( new ReflectionClass( Integrations::class ) )->getProperty( $name );
+		$property->setAccessible( true );
+		return $property;
+	}
+
+	/**
+	 * Give each endpoint its own URL in the account URL mock.
+	 *
+	 * @param string $url      Default URL.
+	 * @param string $endpoint Endpoint.
+	 * @return string
+	 */
+	public function account_endpoint_url( $url, $endpoint ) {
+		return $url . '/' . $endpoint . '/';
+	}
+
+	/**
+	 * Register an active integration whose My Account page hosts donations.
+	 *
+	 * @return string The page's endpoint slug.
+	 */
+	private function host_donations_on_integration(): string {
+		$integration                       = new Sample_Integration( 'donations-host', 'Donations host' );
+		$integration->my_account_menu_item = [
+			'slug'    => 'partner-donations',
+			'label'   => 'Donations',
+			'section' => 'donations',
+		];
+		Integrations::register( $integration );
+		Integrations::enable( 'donations-host' );
+		Integrations::register_my_account_endpoints();
+		return 'partner-donations';
 	}
 
 	/**
@@ -622,6 +682,166 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertSame( 'orders', My_Account_Donations::get_section( $tote ) );
 		$this->assertSame( 'donations', My_Account_Donations::get_section( reset( $donation_renewal ) ) );
 		$this->assertSame( 'subscriptions', My_Account_Donations::get_section( reset( $digital_renewal ) ) );
+	}
+
+	/**
+	 * Without an integration that declares the donations section, donations live on
+	 * the Donations endpoint.
+	 */
+	public function test_donations_endpoint_hosts_donations_by_default() {
+		$this->assertSame( 'donations', My_Account_Donations::get_host_endpoint() );
+		$this->assertFalse( My_Account_Donations::is_hosted_by_integration() );
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
+	 * The first active integration whose menu item declares the donations section
+	 * hosts it.
+	 */
+	public function test_integration_declaring_donations_section_hosts_donations() {
+		$host  = $this->host_donations_on_integration();
+		$other = new Sample_Integration( 'second-host', 'Second host' );
+
+		$other->my_account_menu_item = [
+			'slug'    => 'other-donations',
+			'label'   => 'Other donations',
+			'section' => 'donations',
+		];
+		Integrations::register( $other );
+		Integrations::enable( 'second-host' );
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( $host, Integrations::get_my_account_section_endpoint( 'donations' ) );
+		$this->assertSame( $host, My_Account_Donations::get_host_endpoint() );
+		$this->assertTrue( My_Account_Donations::is_hosted_by_integration() );
+	}
+
+	/**
+	 * When an integration hosts donations, a donor sees its page in place of the
+	 * Donations tab, after Subscriptions.
+	 */
+	public function test_hosted_donations_add_no_donations_tab() {
+		$host    = $this->host_donations_on_integration();
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$menu = array_merge( [ $host => 'Donations' ], self::MENU );
+
+		$keys = array_keys( My_Account_UI_V1::my_account_menu_items( My_Account_Donations::add_menu_item( $menu ) ) );
+
+		$this->assertNotContains( 'donations', $keys );
+		$this->assertSame( [ 'edit-account', 'subscriptions', $host, 'payment-methods' ], $keys );
+	}
+
+	/**
+	 * The reader's WooCommerce donations follow the hosting page's own content, and
+	 * only for a reader who has made one.
+	 */
+	public function test_hosted_donations_render_after_host_content() {
+		$host    = $this->host_donations_on_integration();
+		$user_id = $this->sign_in_reader();
+		$hook    = 'woocommerce_account_' . $host . '_endpoint';
+		$host_content = function() {
+			echo '<p>Partner donations</p>';
+		};
+		add_action( $hook, $host_content );
+		My_Account_Donations::register_host_endpoint_hooks();
+
+		ob_start();
+		do_action( $hook, '' );
+		$without_donations = ob_get_clean();
+
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		My_Account_Donations::reset_cache();
+		ob_start();
+		do_action( $hook, '' );
+		$with_donations = ob_get_clean();
+
+		remove_action( $hook, $host_content );
+		remove_action( $hook, [ My_Account_Donations::class, 'render_host_endpoint' ], 20 );
+
+		$this->assertSame( '<p>Partner donations</p>', $without_donations );
+		$this->assertStringStartsWith( '<p>Partner donations</p>', $with_donations );
+		$this->assertStringContainsString( 'One-time donations', $with_donations );
+	}
+
+	/**
+	 * Without an integration that hosts donations, nothing is added to another page.
+	 */
+	public function test_unhosted_donations_render_nowhere_else() {
+		My_Account_Donations::register_host_endpoint_hooks();
+
+		$this->assertFalse( has_action( 'woocommerce_account_donations_endpoint', [ My_Account_Donations::class, 'render_host_endpoint' ] ) );
+	}
+
+	/**
+	 * When an integration hosts donations, donations belong to its page: the menu
+	 * highlights it and back links lead to it.
+	 */
+	public function test_hosted_donations_section_and_back_link() {
+		$host     = $this->host_donations_on_integration();
+		$user_id  = $this->sign_in_reader();
+		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$one_off  = $this->make_order( $user_id, self::DONATION_ONCE );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL );
+		add_filter(
+			'newspack_test_wc_account_menu_items',
+			function( $items ) use ( $host ) {
+				return $items + [ $host => 'Donations' ];
+			}
+		);
+
+		$this->assertSame( $host, My_Account_Donations::get_section( $donation ) );
+		$this->assertSame( $host, My_Account_Donations::get_section( $one_off ) );
+		$this->assertSame( 'subscriptions', My_Account_Donations::get_section( $digital ) );
+		$this->assertSame(
+			[
+				'url'   => wc_get_account_endpoint_url( $host ),
+				'label' => 'Back to donations',
+			],
+			My_Account_UI_V1::get_back_link( $donation )
+		);
+	}
+
+	/**
+	 * When an integration hosts donations, the Donations page and a recurring donor's
+	 * Subscriptions page both send the reader to its page.
+	 */
+	public function test_hosted_donations_redirects() {
+		$host    = $this->host_donations_on_integration();
+		$user_id = $this->sign_in_reader();
+
+		$this->assertSame( wc_get_account_endpoint_url( $host ), $this->redirect_target( 'my-account/donations', [ 'donations' => '' ] ) );
+		$this->assertSame( wc_get_account_endpoint_url( $host ), $this->redirect_target( 'my-account/donations/2', [ 'donations' => '2' ] ) );
+		$this->assertNull( $this->redirect_target( 'my-account/' . $host, [ $host => '' ] ) );
+
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->assertSame( wc_get_account_endpoint_url( $host ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+	}
+
+	/**
+	 * When an integration hosts donations, the delete-account modal points a recurring
+	 * donor at its page.
+	 */
+	public function test_hosted_donations_delete_account_modal() {
+		$host    = $this->host_donations_on_integration();
+		$user_id = $this->sign_in_reader();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		add_filter(
+			'newspack_test_wc_account_menu_items',
+			function( $items ) use ( $host ) {
+				return $items + [ $host => 'Donations' ];
+			}
+		);
+
+		ob_start();
+		My_Account_UI_V1::delete_account_modal();
+		$modal = ob_get_clean();
+
+		$this->assertStringContainsString( 'Manage donations', $modal );
+		$this->assertStringContainsString( 'href="' . esc_url( \Newspack\My_Account::get_endpoint_url( $host ) ) . '"', $modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
 	/**
