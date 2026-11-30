@@ -68,7 +68,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 						actions: [ { label: __( 'Undo', 'newspack-plugin' ), onClick: () => updateConfig.current?.( initialConfig ) } ],
 					} );
 				},
-				onError: ( fetchError: WpFetchError ) => {
+				onError: ( fetchError: WizardApiErrorType ) => {
 					addNotice( {
 						message: decodeEntities( fetchError.message ),
 						type: 'error',

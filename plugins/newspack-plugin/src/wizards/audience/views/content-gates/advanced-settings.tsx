@@ -135,7 +135,7 @@ const AdvancedSettings = ( { closeModal, showModal }: { closeModal: () => void; 
 						],
 					} );
 				},
-				onError: ( fetchError: WpFetchError ) => {
+				onError: ( fetchError: WizardApiErrorType ) => {
 					addNotice( {
 						message: decodeEntities( fetchError.message ),
 						type: 'error',

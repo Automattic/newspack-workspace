@@ -4,7 +4,7 @@ Every plugin, theme and shared package in this monorepo has its source in TypeSc
 
 ## Conventions
 
-- No `@ts-ignore` or `@ts-expect-error`. Where a value's type is genuinely unknown, type it `unknown` and narrow. `@typescript-eslint/no-explicit-any` is a lint warning, not an error: `any` is allowed but discouraged, and the warnings mark the spots worth tightening later.
+- No `@ts-ignore` or `@ts-expect-error`. Where a value's type is genuinely unknown, type it `unknown` and narrow. `@typescript-eslint/no-explicit-any` is a lint error. `.d.ts` files are the exception: ESLint ignores them, and `skipLibCheck` hides their type errors, so an explicit `any` or a type name that doesn't resolve there goes unflagged.
 - A single `as` assertion is for a real boundary only — a WordPress global, `window.*`, an untyped third-party module, a DOM `querySelector` generic. Never `as unknown as`. Narrow immediately after.
 - Declaration files (`*.d.ts`) hold ambient globals and the shapes of untyped dependencies. A declaration that supplies types for an untyped npm module (`declare module '…'`) must sit in a file with no top-level `import`/`export`, or TypeScript treats it as an augmentation of the real module instead of its type source.
 - Test files keep the `.js`/`.jsx` extension. They are outside the `allowJs:false` type program, so a `.test.js` never has to convert. A test that reads a source file by path, or imports one by an explicit `.js` specifier, is the exception that does need the new extension.
