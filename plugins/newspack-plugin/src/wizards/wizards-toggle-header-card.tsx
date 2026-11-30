@@ -80,7 +80,7 @@ function validationErrorHandler( { setError }: { setError: ( value: WizardErrorT
  * @param props.onToggle           Callback for the toggle
  * @param props.onChecked          Callback for the checked state
  */
-const WizardsToggleHeaderCard = < T extends Record< string, any > >( {
+const WizardsToggleHeaderCard = < T extends { active: boolean } >( {
 	title,
 	description,
 	namespace,
@@ -121,12 +121,17 @@ const WizardsToggleHeaderCard = < T extends Record< string, any > >( {
 							continue;
 						}
 					}
+					// The map names text fields only; the check narrows the value for the validators.
+					const fieldValue = settingsUpdates[ field ];
+					if ( typeof fieldValue !== 'string' ) {
+						continue;
+					}
 					if ( typeof validate.callback === 'string' ) {
-						if ( ! fieldValidations[ validate.callback ]( settingsUpdates[ field ] ) ) {
+						if ( ! fieldValidations[ validate.callback ]( fieldValue ) ) {
 							return;
 						}
 					} else if ( typeof validate.callback === 'function' ) {
-						const validationError = validate.callback( settingsUpdates[ field ] );
+						const validationError = validate.callback( fieldValue );
 						if ( validationError ) {
 							setError( new WizardError( validationError, `invalid_${ field.toString() }` ) );
 							return;

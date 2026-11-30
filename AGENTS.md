@@ -68,6 +68,8 @@ Most cross-plugin coupling runs through `newspack-plugin`. Before changing somet
 
 **Standards** — PHP: WordPress-Extra, WordPress-Docs, WordPress-VIP-Go; short array syntax allowed, Yoda conditions not required. JS/TS: ESLint; SCSS: Stylelint; both via `newspack-scripts`. Formatting uses the `wp-prettier` fork (WordPress style needs `parenSpacing`, e.g. `( value )`), pinned workspace-wide via a pnpm override, config at `packages/scripts/config/prettier.config.js`. See [docs/code-formatting.md](docs/code-formatting.md) for the editor settings that keep IDE formatting and CI lint in agreement.
 
+**TypeScript** — every plugin, theme and package has its source in TypeScript, type-checked per unit by `typescript:check` with `allowJs:false`, so a new source file is `.ts`/`.tsx`, not `.js`. Test files stay `.js`. See [docs/typescript.md](docs/typescript.md) for the conventions, the parts deliberately left as JavaScript, and the `.git-blame-ignore-revs` that keeps blame off the conversion commits.
+
 **Commits** — Conventional commits (`<type>(<scope>): <subject>`), enforced by commitlint. Subject on one line, max 72 chars, no body; `Co-Authored-By` trailers after a blank line. `feat` triggers a minor release and `fix` a patch release via semantic-release, so use those only for publisher-visible change; otherwise `chore`, `ci`, `docs`, `test`, `refactor`, `perf`, `build`, `style`, `revert`. Reference issue numbers in commits and PR descriptions.
 
 **Never modify** changelog files, which CI generates. Do not hand-edit translation files either: every release attempts to regenerate all units' `.pot` (and the derived `.po`/`.mo`/`.json` where they exist) via `.github/scripts/update-translations.sh`. A unit that fails to regenerate keeps its committed files and the release continues, so a template can still lag; the failed units are named in the Slack message that stable and alpha releases post, and in the workflow log on every channel. Only a stable release on `release` commits the result, and only for the units it released. The `i18n` workflow (`workflow_dispatch`) runs the same script on demand and opens a PR when anything changed. Do not run the per-package generators that predate it (`republication-tracker-tool`'s `grunt i18n`, `newspack-blocks`' `i18n` script); they produce different output, and `grunt i18n` will also rewrite text domains in any `vendor/` or test file carrying a gettext call.
@@ -144,7 +146,7 @@ The main container is `newspack_dev`; an isolated env is `newspack_env_<name>`, 
 
 ## Local environment
 
-**Services** — `wordpress` (`newspack_dev`, Apache + PHP), `db` (MariaDB 11.8.6), `mailpit` (http://localhost:8025), `adminer` (http://localhost:8088). Memcached object cache and Batcache page cache are enabled. Xdebug is on port 9003 with IDE key `DOCKERDEBUG`, mapping `/newspack-plugins/<project>` to `plugins/<project>`.
+**Services** — `wordpress` (`newspack_dev`, Apache + PHP), `proxy` (`newspack_proxy`, Traefik, the only container that publishes ports 80 and 443), `db` (MariaDB 11.8.6), `mailpit` (http://localhost:8025), `adminer` (http://localhost:8088). Memcached object cache and Batcache page cache are enabled. Xdebug is on port 9003 with IDE key `DOCKERDEBUG`, mapping `/newspack-plugins/<project>` to `plugins/<project>`.
 
 **`custom-redirects.php`**: when present in a site's root it runs before WordPress on every request, as in production. The env wires this via PHP's `auto_prepend_file` (`config/php.ini` → `bin/auto-prepend.php`) for `html/`, additional sites and each env's `html/`, for web requests and for `wp` run from the site root. Baked into the image, so it takes effect after `./build-image.sh`.
 
@@ -164,7 +166,7 @@ n env which [name] [--porcelain]   # Env serving the current worktree
 n env cleanup                 # Interactive bulk cleanup
 ```
 
-- Reachable at `https://<name>.test` (mkcert HTTPS) on its own loopback IP. `n start` pre-creates the aliases so envs can be created without sudo; `./bin/setup-networking.sh` removes the remaining password prompts.
+- Reachable at `https://<name>.test` (mkcert HTTPS). One proxy container (`newspack_proxy`) listens on ports 80 and 443 for every site and routes by hostname, passing TLS through to the env, so any number of envs run next to the main site. An env needs only an `/etc/hosts` entry pointing at `127.0.0.1`; `./bin/setup-networking.sh` lets `n` add it without a password prompt.
 - Own database (`wordpress_<name>`), own `WP_CACHE_KEY_SALT`, own `envs/<name>/html/`.
 - Worktrees override individual plugins while the rest are shared. Monorepo worktrees live in `worktrees/<branch>/`; standalone `repos/` worktrees in `worktrees-repos/<name>/<branch>/`, mounted over just that path so other envs keep the base checkout. Destroying a monorepo worktree deletes its branch unless you pass `--keep-branch`; a `repos/` worktree keeps it.
 - All env containers share the `newspack_envs` bridge network with their domain as a DNS alias, so they can reach each other (hub/node setups).
