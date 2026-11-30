@@ -33,11 +33,14 @@ defined( 'ABSPATH' ) || exit;
 				$next_payment  = $hide_billing ? '—' : $subscription->get_date_to_display( 'next_payment' );
 				$no_next_date  = $hide_billing || 0 === $subscription->get_time( 'next_payment' );
 				$label         = My_Account_Donations::get_frequency_label( $subscription );
+				$amount        = $hide_billing ? '' : wp_strip_all_tags( wc_price( $subscription->get_total(), [ 'currency' => $subscription->get_currency() ] ) );
+				/* translators: 1: how often the donation renews, for example "Monthly donation". 2: the amount of each payment. */
+				$link_label    = $amount ? sprintf( __( '%1$s of %2$s', 'newspack-plugin' ), $label, $amount ) : $label;
 				$shows_payment = ! $hide_billing && ! $subscription->is_manual() && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Donation', 'newspack-plugin' ); ?>">
-					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>"><?php echo esc_html( $label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" aria-label="<?php echo esc_attr( $link_label ); ?>"><?php echo esc_html( $label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
