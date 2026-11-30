@@ -36,8 +36,10 @@ To add a new icon:
 
 ## Building
 
+Type declarations are generated from `index.ts` when the package is published. To generate them locally:
+
 ```bash
-npm run build
+npm run build-types
 ```
 
 ## License
