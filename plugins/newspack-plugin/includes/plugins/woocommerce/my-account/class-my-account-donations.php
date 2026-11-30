@@ -19,11 +19,6 @@ class My_Account_Donations {
 	const ENDPOINT = 'donations';
 
 	/**
-	 * Option recording that the rewrite rules include the Donations endpoint.
-	 */
-	const REWRITE_RULES_OPTION = 'newspack_my_account_donations_rewrite_rules_v1';
-
-	/**
 	 * Per-request memo of each reader's subscriptions, split by type.
 	 *
 	 * @var array<int, array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}>
@@ -64,7 +59,7 @@ class My_Account_Donations {
 		}
 		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_var' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'add_menu_item' ], 999 );
-		\add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ], 20 );
+		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_flush_rewrite_rules' ] );
 		\add_filter( 'woocommerce_endpoint_' . self::ENDPOINT . '_title', [ __CLASS__, 'endpoint_title' ] );
 		\add_action( 'woocommerce_account_' . self::ENDPOINT . '_endpoint', [ __CLASS__, 'render_endpoint' ] );
 		\add_action( 'woocommerce_account_subscriptions_endpoint', [ __CLASS__, 'start_excluding_donation_subscriptions' ], 1 );
@@ -76,13 +71,28 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Flush the rewrite rules once, so the Donations endpoint resolves.
+	 * Generate the Donations endpoint's rewrite rule whenever the stored rules lack one.
+	 *
+	 * Checks for the rule rather than recording that a flush ran, because any later
+	 * flush while the endpoint is not registered drops the rule again. Skips when the
+	 * endpoint is not registered, which would otherwise flush on every request.
 	 */
-	public static function flush_rewrite_rules() {
-		if ( false === \get_option( self::REWRITE_RULES_OPTION ) ) {
-			\flush_rewrite_rules(); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
-			\update_option( self::REWRITE_RULES_OPTION, true );
+	public static function maybe_flush_rewrite_rules() {
+		global $wp_rewrite;
+		if ( ! $wp_rewrite instanceof \WP_Rewrite || ! in_array( self::ENDPOINT, array_column( (array) $wp_rewrite->endpoints, 1 ), true ) ) {
+			return;
 		}
+		$rules = \get_option( 'rewrite_rules' );
+		if ( empty( $rules ) || ! is_array( $rules ) ) {
+			return;
+		}
+		$needle = '/' . self::ENDPOINT . '(';
+		foreach ( array_keys( $rules ) as $pattern ) {
+			if ( str_contains( (string) $pattern, $needle ) ) {
+				return;
+			}
+		}
+		\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 	}
 
 	/**
