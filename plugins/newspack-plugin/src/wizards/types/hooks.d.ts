@@ -10,7 +10,7 @@ interface ApiFetchOptions {
 	path: string;
 	method?: ApiMethods;
 	/** Data to send along with request */
-	data?: any;
+	data?: unknown;
 	/** Display simplified loading status during request */
 	isQuietFetch?: boolean;
 	quiet?: boolean;
@@ -30,7 +30,7 @@ interface ApiFetchOptions {
 interface ApiFetchCallbacks<T> {
 	onStart?: () => void;
 	onSuccess?: (data: T) => void;
-	onError?: (error: any) => void;
+	onError?: (error: WizardApiErrorType) => void;
 	onFinally?: () => void;
 }
 
@@ -50,9 +50,9 @@ type WpFetchError = Error & {
  * Wizard store schema
  */
 type WizardData = {
-	error: WizardApiError | null;
+	error: WizardApiErrorType | null;
 } & {
-	[key: string]: { [k in ApiMethods]?: Record<string, any> | null };
+	[key: string]: { [k in ApiMethods]?: Record<string, unknown> | null };
 };
 
 // Define the type for the selector's return value

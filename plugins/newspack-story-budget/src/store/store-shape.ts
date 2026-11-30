@@ -13,9 +13,11 @@
 import type * as actionsModule from './actions';
 import type * as selectorsModule from './selectors';
 
-/** Removes the first parameter (the injected `state`) from a selector's signature. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type CurriedSelector< F > = F extends ( state: any, ...rest: infer P ) => infer R ? ( ...args: P ) => R : never;
+/**
+ * Removes the first parameter (the injected `state`) from a selector's signature.
+ * `state: never` matches any state type, since parameters are compared contravariantly.
+ */
+type CurriedSelector< F > = F extends ( state: never, ...rest: infer P ) => infer R ? ( ...args: P ) => R : never;
 
 /** `select( NAMESPACE )`'s shape: every export of `selectors.ts`, minus its `state` parameter. */
 export type StoreSelectors = { [ K in keyof typeof selectorsModule ]: CurriedSelector< ( typeof selectorsModule )[ K ] > };

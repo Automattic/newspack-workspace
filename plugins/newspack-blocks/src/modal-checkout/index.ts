@@ -33,19 +33,33 @@ interface JQueryEventHandlerEntry {
 	selector?: string;
 }
 
+/**
+ * A jQuery event handler. `A` is the extra parameters the event's trigger passes after the event.
+ */
+type JQueryEventHandler< A extends unknown[] > = ( this: HTMLElement, event: Event, ...args: A ) => void;
+
+/**
+ * The `wp_send_json_success()` / `wp_send_json_error()` response envelope.
+ */
+interface AjaxEnvelope< D > {
+	success: boolean;
+	data: D;
+}
+
 interface JQueryXHR {
 	abort: () => void;
 }
 
-interface JQueryAjaxSettings {
+/**
+ * `R` is the response shape the caller expects from the endpoint it requests.
+ */
+interface JQueryAjaxSettings< R = unknown > {
 	url?: string;
 	type?: string;
 	method?: string;
 	dataType?: string;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	data?: any;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	success?: ( response: any ) => void;
+	data?: unknown;
+	success?: ( response: R ) => void;
 	error?: ( jqXHR: JQueryXHR, textStatus: string, errorThrown: string ) => void;
 	complete?: () => void;
 }
@@ -85,11 +99,9 @@ interface JQueryInstance< T extends Element = HTMLElement > {
 	show: () => this;
 	focus: () => this;
 	change: ( handler: () => void ) => this;
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	on: ( ( event: string, handler: ( this: HTMLElement, ...args: any[] ) => void ) => this ) &
-		( ( event: string, selector: string, handler: ( this: HTMLElement, ...args: any[] ) => void ) => this );
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	off: ( event: string, handler?: ( ...args: any[] ) => void ) => this;
+	on: ( < A extends unknown[] = [] >( event: string, handler: JQueryEventHandler< A > ) => this ) &
+		( < A extends unknown[] = [] >( event: string, selector: string, handler: JQueryEventHandler< A > ) => this );
+	off: < A extends unknown[] = [] >( event: string, handler?: JQueryEventHandler< A > ) => this;
 	trigger: ( event: string, extraParams?: unknown ) => this;
 	triggerHandler: ( event: string, extraParams?: unknown ) => unknown;
 	data: ( ( key: string ) => unknown ) & ( ( key: string, value: unknown ) => this );
@@ -106,7 +118,7 @@ interface JQueryStatic {
 	( selector: string | Document | Element | JQueryInstance | null ): JQueryInstance;
 	( selector: string, context: JQueryInstance | Element ): JQueryInstance;
 	_data: ( element: Element, key: string ) => Record< string, JQueryEventHandlerEntry[] > | undefined;
-	ajax: ( settings: JQueryAjaxSettings ) => JQueryXHR;
+	ajax: < R = unknown >( settings: JQueryAjaxSettings< R > ) => JQueryXHR;
 }
 
 declare const jQuery: JQueryStatic;
@@ -366,7 +378,7 @@ declare const wc_checkout_params: {
 						container.dispatchEvent( placeOrderErrorEvent );
 					}
 				} );
-				$form.on( 'checkout_place_order_success', function ( event, result ) {
+				$form.on( 'checkout_place_order_success', function ( event, result?: { redirect?: string } ) {
 					placedOrder = false;
 					container.dispatchEvent( placeOrderSuccessEvent );
 					if ( isSameDocumentRedirect( result?.redirect, window.location.href ) ) {
@@ -462,7 +474,7 @@ declare const wc_checkout_params: {
 					placeFormNotices();
 				} );
 
-				$( document.body ).on( 'checkout_error', function ( event, errors ) {
+				$( document.body ).on( 'checkout_error', function ( event, errors?: string ) {
 					// A gateway step that fails or is canceled reports its error here, after the order was placed.
 					if ( ! placedOrder && ! awaitingGatewayAction ) {
 						return;
@@ -525,7 +537,7 @@ declare const wc_checkout_params: {
 				 * Handle order review table appearance.
 				 */
 				let orderSummary: Element | null = null;
-				$( document ).on( 'updated_checkout', function ( event, data ) {
+				$( document ).on( 'updated_checkout', function ( event, data?: { fragments?: Record< string, string > } ) {
 					orderSummary = placeOrderSummary( document, orderSummary, data?.fragments?.[ '.woocommerce-checkout-review-order-table' ] );
 					if ( ! orderSummary ) {
 						return;
@@ -566,7 +578,8 @@ declare const wc_checkout_params: {
 					if ( cartTotalRequest ) {
 						cartTotalRequest.abort();
 					}
-					const request = $.ajax( {
+					// The endpoint prints the formatted total as text.
+					const request = $.ajax< string >( {
 						url: newspackBlocksModalCheckout.ajax_url,
 						method: 'POST',
 						data: {
@@ -756,7 +769,7 @@ declare const wc_checkout_params: {
 						coupon_code: $coupon.find( 'input[name="coupon_code"]' ).val(),
 					};
 					// Ajax request.
-					$.ajax( {
+					$.ajax< string >( {
 						type: 'POST',
 						url: wc_checkout_params.wc_ajax_url.toString().replace( '%%endpoint%%', 'apply_coupon' ),
 						data,
@@ -821,7 +834,7 @@ declare const wc_checkout_params: {
 						product_id: $nyp.find( 'input[name="product_id"]' ).val(),
 						newspack_checkout_name_your_price: $nyp.find( 'input[name="newspack_checkout_name_your_price"]' ).val(),
 					};
-					$.ajax( {
+					$.ajax< AjaxEnvelope< { message?: string } > >( {
 						type: 'POST',
 						url: newspackBlocksModalCheckout.ajax_url,
 						data,
@@ -905,7 +918,7 @@ declare const wc_checkout_params: {
 						quantity: input.val(),
 						product_id: $quantity.find( 'input[name="product_id"]' ).val(),
 					};
-					$.ajax( {
+					$.ajax< AjaxEnvelope< { message?: string; checkout_data?: Record< string, unknown > & { quantity?: number } } > | 0 >( {
 						type: 'POST',
 						url: newspackBlocksModalCheckout.ajax_url,
 						data,
@@ -1172,7 +1185,7 @@ declare const wc_checkout_params: {
 					// Add 'update totals' parameter so it just performs validation.
 					serializedForm.push( { name: 'newspack_blocks_checkout_action', value: '1' } );
 					// Ajax request.
-					$.ajax( {
+					$.ajax< string >( {
 						type: 'POST',
 						url: wc_checkout_params.checkout_url,
 						data: serializedForm,

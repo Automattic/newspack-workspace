@@ -81,7 +81,7 @@ type WizardsToggleHeaderCardProps<T> = {
 		[
 			keyof T,
 			{
-				callback?: 'isIntegerId' | 'isId' | ((v: any) => string);
+				callback?: 'isIntegerId' | 'isId' | ((v: string) => string);
 				dependsOn?: { [k in keyof T]?: string };
 			},
 		]

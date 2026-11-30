@@ -9,6 +9,7 @@
  */
 import { __ } from '@wordpress/i18n';
 import { createRoot, lazy, Suspense } from '@wordpress/element';
+import type { ElementType } from 'react';
 // eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 import { __experimentalVStack as VStack } from '@wordpress/components';
 
@@ -21,7 +22,9 @@ import '../shared/js/public-path';
 const pageParam = new URLSearchParams( window.location.search ).get( 'page' ) ?? '';
 const rootElement = document.getElementById( pageParam );
 
-const components: Record< string, any > = {
+// `ElementType` rather than a no-props `ComponentType`: the `withWizard` wrappers below are
+// typed as requiring the props the HOC injects, though they render without any.
+const components: Record< string, { label: string; component: ElementType } > = {
 	/**
 	 * `page` param with `newspack-*`.
 	 */

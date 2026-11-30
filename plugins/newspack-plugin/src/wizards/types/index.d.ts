@@ -9,9 +9,9 @@ declare module '*.png' {
 /**
  * Wizard API fetch function
  */
-type WizardApiFetch< T = {} > = (
+type WizardApiFetch< D = unknown > = < T = D >(
 	options: ApiFetchOptions,
-	callbacks?: ApiFetchCallbacks< any >
+	callbacks?: ApiFetchCallbacks< T >
 ) => Promise< T >;
 
 /**
@@ -72,4 +72,5 @@ interface Attachment {
 	};
 	alt_text: string;
 	media_type: string;
+	source_url: string;
 }
