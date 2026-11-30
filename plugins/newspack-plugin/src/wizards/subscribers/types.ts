@@ -296,7 +296,6 @@ export interface ListQueryParams {
 	plan?: string[];
 	access?: string[];
 	managed_on?: string[];
-	donor?: string[];
 	product?: string[];
 }
 

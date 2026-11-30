@@ -494,4 +494,33 @@ final class Subscribers_Index {
 		$ids = $wpdb->get_col( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array_values( array_filter( array_map( 'intval', $ids ) ) );
 	}
+
+	/**
+	 * The products whose subscriptions are donations: the legacy donation product's children plus every flagged product.
+	 *
+	 * Trashed flagged products count, as Donations::is_donation_product() reads the flag whatever the product's status.
+	 *
+	 * @return int[]
+	 */
+	public static function donation_product_ids(): array {
+		if ( ! function_exists( 'wc_get_product' ) ) {
+			return [];
+		}
+		$flagged_ids = get_posts(
+			[
+				'post_type'      => 'product',
+				'post_status'    => [ 'any', 'trash' ],
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Donation-flagged products only; small meta-filtered set.
+				'fields'         => 'ids',
+				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => WooCommerce_Products::DONATION_FLAG_META_KEY,
+						'value' => wc_bool_to_string( true ),
+					],
+				],
+			]
+		);
+		$ids         = array_merge( array_values( Donations::get_donation_product_child_products_ids() ), $flagged_ids );
+		return array_values( array_unique( array_filter( array_map( 'intval', $ids ), fn( $id ) => $id > 0 ) ) );
+	}
 }
