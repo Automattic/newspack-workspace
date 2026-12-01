@@ -150,7 +150,7 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Add "Donations" for a reader who has made a donation, unless an integration's
+	 * Add "Donations" for a reader who has a donation to list, unless an integration's
 	 * page hosts donations. Runs before Newspack's base menu filter, so the
 	 * verification gate and `newspack_my_account_disabled_pages` apply to it like any
 	 * other item; the v1 menu filter then places it.
@@ -311,7 +311,7 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Whether the reader has made a donation, recurring or one-off.
+	 * Whether the reader has a donation to list, recurring or one-off.
 	 *
 	 * @param int $user_id User ID.
 	 * @return bool
@@ -324,7 +324,7 @@ class My_Account_Donations {
 	/**
 	 * Whether the reader's WooCommerce donations are listed after the content of an
 	 * integration's My Account page. True only on the page that hosts the donations
-	 * section, while this class lists donations there, for a reader who has made one.
+	 * section, while this class lists donations there, for a reader who has a donation to list.
 	 *
 	 * A host can check it to leave out its own empty state, so the page reads as one
 	 * list of donations.
@@ -541,8 +541,8 @@ class My_Account_Donations {
 
 	/**
 	 * The reader's donations as listed on the Donations page: recurring donations
-	 * still in progress, and previous donations (paid one-off orders and recurring
-	 * donations that ended after at least one payment), newest first.
+	 * still in progress, and previous donations (every one-time order except checkout drafts,
+	 * and every recurring donation that has ended, whatever its status), newest first.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array{recurring: \WC_Subscription[], previous: array<\WC_Order|\WC_Subscription>}
@@ -554,22 +554,13 @@ class My_Account_Donations {
 		$recurring = [];
 		$previous  = [];
 		foreach ( self::get_user_orders( $user_id )['donations'] as $order ) {
-			if ( $order->has_status( self::get_paid_order_statuses() ) ) {
-				$previous[] = [ self::get_history_timestamp( $order ), $order ];
-			}
+			$previous[] = [ self::get_history_timestamp( $order ), $order ];
 		}
 		foreach ( self::get_user_subscriptions( $user_id )['donations'] as $subscription ) {
-			if ( $subscription->has_status( 'pending' ) ) {
-				if ( self::get_history_timestamp( $subscription ) ) {
-					$recurring[] = $subscription;
-				}
-			} elseif ( $subscription->has_status( self::LIVE_STATUSES ) ) {
+			if ( $subscription->has_status( self::LIVE_STATUSES ) ) {
 				$recurring[] = $subscription;
 			} else {
-				$paid_at = self::get_history_timestamp( $subscription );
-				if ( $paid_at ) {
-					$previous[] = [ $paid_at, $subscription ];
-				}
+				$previous[] = [ self::get_history_timestamp( $subscription ), $subscription ];
 			}
 		}
 		usort(
@@ -586,7 +577,7 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Order statuses that mean a donation was paid: the paid statuses, and refunded.
+	 * Order statuses that mean a payment was taken: the paid statuses, and refunded.
 	 *
 	 * @return string[]
 	 */
@@ -595,11 +586,11 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * When a past donation last took money: the date of a subscription's latest paid
-	 * parent or renewal order; an order's date.
+	 * When a past donation happened: the date of a subscription's latest paid parent,
+	 * renewal or switch order, or its start when it was never paid; an order's date.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
-	 * @return int Timestamp, or 0 when a subscription was never paid.
+	 * @return int Timestamp, or 0 when an order has no date.
 	 */
 	public static function get_history_timestamp( $donation ): int {
 		if ( is_a( $donation, 'WC_Subscription' ) ) {
@@ -612,7 +603,7 @@ class My_Account_Donations {
 					}
 				}
 			}
-			return $latest;
+			return $latest ? $latest : (int) $donation->get_time( 'date_created' );
 		}
 		$created = $donation->get_date_created();
 		return $created ? $created->getTimestamp() : 0;
@@ -709,7 +700,7 @@ class My_Account_Donations {
 	/**
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
-	 * reader who has made no donation; and the Subscriptions page to Donations when their
+	 * reader who has no donation to list; and the Subscriptions page to Donations when their
 	 * only subscriptions are recurring donations and it lists no memberships.
 	 */
 	public static function redirect_hidden_endpoints() {

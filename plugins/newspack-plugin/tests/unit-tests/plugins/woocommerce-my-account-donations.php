@@ -868,21 +868,13 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only donations that took money are listed: unpaid one-off orders and recurring donations that never paid stay out, refunded ones and ended ones with a payment stay in.
+	 * Previous donations are a full history: one-time orders in any status except checkout drafts, and every ended recurring donation, paid or not.
 	 */
-	public function test_previous_donations_list_only_paid_donations() {
-		$user_id = $this->sign_in_reader();
-		$paid    = $this->make_order( $user_id, self::DONATION_ONCE );
-		$refund  = new WC_Order(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'refunded',
-				'total'       => 10,
-				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
-			]
-		);
-		foreach ( [ 'failed', 'pending', 'cancelled', 'on-hold' ] as $status ) {
-			new WC_Order(
+	public function test_previous_donations_list_every_status() {
+		$user_id  = $this->sign_in_reader();
+		$expected = [];
+		foreach ( [ 'completed', 'refunded', 'failed', 'pending', 'cancelled', 'on-hold' ] as $status ) {
+			$order      = new WC_Order(
 				[
 					'customer_id' => $user_id,
 					'status'      => $status,
@@ -890,6 +882,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
 				]
 			);
+			$expected[] = $order->get_id();
 		}
 		$unpaid_parent = new WC_Order(
 			[
@@ -899,7 +892,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
 			]
 		);
-		wcs_create_subscription(
+		$never_paid    = wcs_create_subscription(
 			[
 				'id'               => $this->next_subscription_id++,
 				'customer_id'      => $user_id,
@@ -911,8 +904,10 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'related_orders'   => [ 'parent' => [ $unpaid_parent ] ],
 			]
 		);
-		$ended_paid_once = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'date_created' => strtotime( '2026-01-02 10:00:00 UTC' ) ] );
-		$ended_paid_once->set_status( 'cancelled' );
+		$expected[]    = $never_paid->get_id();
+		$ended_paid    = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'date_created' => strtotime( '2026-01-02 10:00:00 UTC' ) ] );
+		$ended_paid->set_status( 'cancelled' );
+		$expected[] = $ended_paid->get_id();
 		My_Account_Donations::reset_cache();
 
 		$listed = My_Account_Donations::get_listed_donations( $user_id );
@@ -924,16 +919,15 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 			$listed['previous']
 		);
 		sort( $ids );
-		$expected = [ $paid->get_id(), $refund->get_id(), $ended_paid_once->get_id() ];
 		sort( $expected );
 		$this->assertSame( $expected, $ids );
 		$this->assertSame( [], $listed['recurring'] );
 	}
 
 	/**
-	 * A reader whose only donation attempts failed has no donations to list, and sees no Donations tab.
+	 * A reader whose only donation is a failed or cancelled attempt still has donations to list.
 	 */
-	public function test_unpaid_donations_alone_do_not_count_as_donations() {
+	public function test_unpaid_donation_alone_counts_as_donation() {
 		$user_id = $this->sign_in_reader();
 		new WC_Order(
 			[
@@ -945,15 +939,35 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		);
 		My_Account_Donations::reset_cache();
 
-		$this->assertFalse( My_Account_Donations::user_has_donations( $user_id ) );
+		$this->assertTrue( My_Account_Donations::user_has_donations( $user_id ) );
 	}
 
 	/**
-	 * A recurring donation still waiting for its first payment is not listed, and a pending one that was paid is a live card.
+	 * A pending recurring donation is a live card even when its first payment never happened, and one that has ended is dated by its start when it never took a payment.
 	 */
-	public function test_pending_recurring_donation_is_listed_only_once_paid() {
+	public function test_pending_recurring_donation_is_live_and_unpaid_ended_one_is_dated_by_its_start() {
 		$user_id = $this->sign_in_reader();
-		$unpaid  = new WC_Order(
+		$abandoned = new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'pending',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+			]
+		);
+		$pending   = wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'pending',
+				'parent_id'        => $abandoned->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $abandoned ] ],
+			]
+		);
+		$unpaid = new WC_Order(
 			[
 				'customer_id' => $user_id,
 				'status'      => 'failed',
@@ -961,38 +975,44 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
 			]
 		);
-		wcs_create_subscription(
+		$ended  = wcs_create_subscription(
 			[
 				'id'               => $this->next_subscription_id++,
 				'customer_id'      => $user_id,
-				'status'           => 'pending',
+				'status'           => 'cancelled',
 				'parent_id'        => $unpaid->get_id(),
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
+				'times'            => [ 'date_created' => strtotime( '2026-02-03 10:00:00 UTC' ) ],
 				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
 				'related_orders'   => [ 'parent' => [ $unpaid ] ],
 			]
 		);
 		My_Account_Donations::reset_cache();
-		$this->assertFalse( My_Account_Donations::user_has_donations( $user_id ) );
-
-		$paid = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
-		$paid->set_status( 'pending' );
-		My_Account_Donations::reset_cache();
 		$listed = My_Account_Donations::get_listed_donations( $user_id );
 
-		$this->assertSame( [ $paid ], $listed['recurring'] );
+		$this->assertSame( [ $pending ], $listed['recurring'] );
+		$this->assertSame( [ $ended ], $listed['previous'] );
+		$this->assertSame( strtotime( '2026-02-03 10:00:00 UTC' ), My_Account_Donations::get_history_timestamp( $ended ) );
 	}
 
 	/**
-	 * Previous donations paginate over the paid donations only.
+	 * Previous donations paginate over every listed donation, and checkout drafts are not listed.
 	 */
-	public function test_previous_donations_paginate_over_paid_donations() {
+	public function test_previous_donations_paginate_over_listed_donations() {
 		$user_id = $this->sign_in_reader();
 		$per_page = get_option( 'posts_per_page' );
 		update_option( 'posts_per_page', 1 );
 		$this->make_order( $user_id, self::DONATION_ONCE );
 		$this->make_order( $user_id, self::DONATION_ONCE );
+		new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'checkout-draft',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+			]
+		);
 		new WC_Order(
 			[
 				'customer_id' => $user_id,
@@ -1007,13 +1027,13 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_Donations::render_endpoint( '2' );
 		$second_page = ob_get_clean();
 		ob_start();
-		My_Account_Donations::render_endpoint( '3' );
-		$third_page = ob_get_clean();
+		My_Account_Donations::render_endpoint( '4' );
+		$fourth_page = ob_get_clean();
 		update_option( 'posts_per_page', $per_page );
 
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $second_page );
-		$this->assertStringNotContainsString( 'woocommerce-Button--next', $second_page );
-		$this->assertStringContainsString( 'You have reached the end of your donations', $third_page );
+		$this->assertStringContainsString( 'woocommerce-Button--next', $second_page );
+		$this->assertStringContainsString( 'You have reached the end of your donations', $fourth_page );
 	}
 
 	/**
