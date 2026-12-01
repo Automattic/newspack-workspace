@@ -102,10 +102,10 @@ final class My_Account_Avatar {
 	 * @codeCoverageIgnore
 	 */
 	public static function init(): void {
-		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ] );
+		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 10, 0 );
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
-		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ] );
-		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ] );
+		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
+		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
 	}
 
 	/**
@@ -127,7 +127,7 @@ final class My_Account_Avatar {
 	 *
 	 * @return object|null
 	 */
-	public static function get_simple_local_avatars() {
+	public static function get_simple_local_avatars(): ?object {
 		global $simple_local_avatars;
 		if (
 			is_object( $simple_local_avatars )
@@ -316,7 +316,7 @@ final class My_Account_Avatar {
 	 *
 	 * @return true|\WP_Error
 	 */
-	public static function handle_upload( int $user_id, array $file ) {
+	public static function handle_upload( int $user_id, array $file ): bool|\WP_Error {
 		if ( ! isset( $file['error'], $file['tmp_name'], $file['name'] ) || is_array( $file['error'] ) ) {
 			return new \WP_Error( 'no_file' );
 		}
@@ -347,7 +347,7 @@ final class My_Account_Avatar {
 	 *
 	 * @return true|\WP_Error
 	 */
-	public static function set_avatar( int $user_id, string $file_path, string $file_name ) {
+	public static function set_avatar( int $user_id, string $file_path, string $file_name ): bool|\WP_Error {
 		if ( ! self::is_enabled() ) {
 			return new \WP_Error( 'disabled' );
 		}
