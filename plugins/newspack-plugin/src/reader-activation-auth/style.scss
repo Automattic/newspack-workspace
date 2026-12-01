@@ -118,12 +118,8 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		line-height: var(--newspack-ui-line-height-body);
 	}
 
-	.newspack-ui__modal__header {
-		padding: var(--newspack-ui-spacer-4) var(--newspack-ui-spacer-5) 0;
-
-		.newspack-ui__modal__close {
-			--newspack-ui-modal-close-block-margin: 0;
-		}
+	.newspack-ui__modal__header .newspack-ui__modal__close {
+		--newspack-ui-modal-close-block-margin: 0;
 	}
 
 	.newspack-ui__modal__content {
