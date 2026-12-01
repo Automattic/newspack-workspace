@@ -421,7 +421,9 @@ class My_Account_Invoices {
 	 * with their own tax: never the other products, their tax, fees or shipping. Refunds
 	 * on the donation lines come off them, and so does any refund of an amount rather
 	 * than of lines, up to the donation's amount, so a tax document errs low rather
-	 * than high. Refunds on other lines leave the donation whole.
+	 * than high. Refunds on other lines leave the donation whole. The amount never
+	 * exceeds what the order took, so a discount such as a gift card can lower it
+	 * without showing as a refund.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return array {
@@ -465,7 +467,7 @@ class My_Account_Invoices {
 			$amount      = round( max( 0, min( $paid - $refunded, self::get_net_amount( $order ) ) ), $decimals );
 			$amounts     = [
 				'amount'   => $amount,
-				'refunded' => round( $paid - $amount, $decimals ),
+				'refunded' => round( $refunded, $decimals ),
 			];
 		}
 		self::$statement_amounts[ $order_id ] = $amounts;

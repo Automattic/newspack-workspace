@@ -367,18 +367,20 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A line item.
+	 * An order line.
 	 *
-	 * @param int   $id         Item ID.
-	 * @param int   $product_id Product ID.
-	 * @param float $total      Total before tax.
-	 * @param float $tax        Tax on the item.
+	 * @param int    $id         Item ID.
+	 * @param int    $product_id Product ID.
+	 * @param float  $total      Total before tax.
+	 * @param float  $tax        Tax on the item.
+	 * @param string $type       Item type: `line_item`, `shipping` or `fee`.
 	 * @return WC_Order_Item_Product
 	 */
-	private static function item( int $id, int $product_id, float $total, float $tax = 0 ): WC_Order_Item_Product {
+	private static function item( int $id, int $product_id, float $total, float $tax = 0, string $type = 'line_item' ): WC_Order_Item_Product {
 		return new WC_Order_Item_Product(
 			[
 				'id'         => $id,
+				'type'       => $type,
 				'product_id' => $product_id,
 				'total'      => $total,
 				'taxes'      => [
@@ -496,6 +498,26 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'all of the donation'  => [ 50.0, 0.0, 50.0 ],
 			'more than donated'    => [ 60.0, 0.0, 50.0 ],
 		];
+	}
+
+	/**
+	 * A gift card that leaves a mixed order taking less than its donation lowers what
+	 * the statement counts, without showing as a refund.
+	 */
+	public function test_gift_card_on_a_mixed_order_is_not_a_refund() {
+		$order = $this->create_order(
+			[
+				'total' => 30,
+				'items' => [ self::item( 901, $this->once_product_id, 50 ), self::item( 902, $this->other_product_id, 20 ), self::item( 903, 0, -40, 0, 'fee' ) ],
+			]
+		);
+		$this->assertSame(
+			[
+				'amount'   => 30.0,
+				'refunded' => 0.0,
+			],
+			My_Account_Invoices::get_statement_amounts( $order )
+		);
 	}
 
 	/**
