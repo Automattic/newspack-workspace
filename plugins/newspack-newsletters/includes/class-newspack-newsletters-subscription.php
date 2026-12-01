@@ -1550,7 +1550,6 @@ class Newspack_Newsletters_Subscription {
 		$email    = get_userdata( $user_id )->user_email;
 		$verified = self::is_email_verified();
 		?>
-		<div class="newspack-newsletters__user-subscription newspack-newsletters__manage">
 			<?php if ( ! $verified && ! isset( $_GET['verification_sent'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
 				<p>
 					<?php esc_html_e( 'Please verify your email address before managing your newsletters subscriptions.', 'newspack-newsletters' ); ?>
@@ -1582,7 +1581,6 @@ class Newspack_Newsletters_Subscription {
 				self::render_manage_lists( self::get_manageable_lists(), self::get_contact_lists( $email ) );
 				?>
 			<?php endif; ?>
-		</div>
 		<?php
 	}
 
@@ -1647,14 +1645,14 @@ class Newspack_Newsletters_Subscription {
 
 		if ( '' !== $page_title || '' !== $page_intro ) :
 			?>
-			<header class="newspack-newsletters__manage-header">
+			<div class="newspack-newsletters__manage-header">
 				<?php if ( '' !== $page_title ) : ?>
 					<h2 class="newspack-ui__font--m"><?php echo esc_html( $page_title ); ?></h2>
 				<?php endif; ?>
 				<?php if ( '' !== $page_intro ) : ?>
 					<p class="newspack-newsletters__manage-intro"><?php echo nl2br( esc_html( $page_intro ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 				<?php endif; ?>
-			</header>
+			</div>
 			<?php
 		endif;
 
