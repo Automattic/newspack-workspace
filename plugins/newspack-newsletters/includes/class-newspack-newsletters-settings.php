@@ -371,9 +371,10 @@ class Newspack_Newsletters_Settings {
 		$product_id         = absint( $setting['value'] );
 		if ( $product_id && 'product' === get_post_type( $product_id ) && ! in_array( $setting['value'], wp_list_pluck( $setting['options'], 'value' ), true ) ) {
 			$status               = get_post_status_object( (string) get_post_status( $product_id ) );
-			$name                 = html_entity_decode( get_post_field( 'post_title', $product_id, 'raw' ), ENT_QUOTES, 'UTF-8' );
+			$name                 = self::get_product_name( $product_id );
 			$setting['options'][] = [
-				'name'  => $status && 'publish' !== $status->name ? sprintf( '%1$s (%2$s)', $name, $status->label ) : $name,
+				/* translators: 1: product name, 2: product status, such as Draft. */
+				'name'  => $status && 'publish' !== $status->name ? sprintf( __( '%1$s (%2$s)', 'newspack-newsletters' ), $name, $status->label ) : $name,
 				'value' => $setting['value'],
 			];
 		}
@@ -382,11 +383,22 @@ class Newspack_Newsletters_Settings {
 		}
 		if ( $product_id && 'product' === get_post_type( $product_id ) && 'publish' !== get_post_status( $product_id ) ) {
 			/* translators: %s: product name. */
-			$setting['help'] = sprintf( __( "%s isn't published, so readers don't see the link.", 'newspack-newsletters' ), get_post_field( 'post_title', $product_id ) );
+			$setting['help'] = sprintf( __( "%s isn't published, so readers don't see the link.", 'newspack-newsletters' ), self::get_product_name( $product_id ) );
 		} elseif ( count( $setting['options'] ) < 2 ) {
 			$setting['help'] = __( 'The link needs WooCommerce and a subscription product. Until then, use a landing page.', 'newspack-newsletters' );
 		}
 		return $setting;
+	}
+
+	/**
+	 * A product's name as plain text, for the settings screens.
+	 *
+	 * @param int $product_id Product ID.
+	 *
+	 * @return string
+	 */
+	private static function get_product_name( int $product_id ): string {
+		return html_entity_decode( (string) get_post_field( 'post_title', $product_id, 'raw' ), ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

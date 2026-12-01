@@ -1323,6 +1323,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 			],
 			end( $setting['options'] )
 		);
+		$this->assertSame( "Members & Friends isn't published, so readers don't see the link.", $setting['help'] );
 		$this->assertSame( (string) $draft, $setting['value'] );
 	}
 
