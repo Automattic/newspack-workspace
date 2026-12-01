@@ -614,6 +614,32 @@ class WooCommerce_Connection {
 	}
 
 	/**
+	 * The text of a receipt email's link to the invoice. Emails saved before the link
+	 * pointed to the invoice still read "…a copy of this receipt at %s", so they keep
+	 * "My Account", which reads correctly there.
+	 *
+	 * @param string $email_type Email type.
+	 *
+	 * @return string
+	 */
+	private static function get_receipt_link_text( $email_type ) {
+		if ( self::has_invoice() && Emails::supports_emails() ) {
+			$email_config = Emails::get_email_config_by_type( $email_type );
+			$sentence     = sprintf(
+				/* Translators: 1: site admin email address. 2: a link reading "your invoice", or "My Account" on sites without invoices. */
+				__( 'If you have any questions, you can reach us at %1$s. You can download a copy of this receipt from %2$s.', 'newspack-plugin' ),
+				'*CONTACT_EMAIL*',
+				'*RECEIPT_URL*'
+			);
+			if ( ! empty( $email_config['html_payload'] ) && str_contains( $email_config['html_payload'], $sentence ) ) {
+				/* Translators: link text completing "You can download a copy of this receipt from %s." */
+				return __( 'your invoice', 'newspack-plugin' );
+			}
+		}
+		return __( 'My Account', 'newspack-plugin' );
+	}
+
+	/**
 	 * Get a human-readable payment method label for an order.
 	 *
 	 * Prefers the card brand and last four digits from a saved payment token —
@@ -880,7 +906,7 @@ class WooCommerce_Connection {
 			],
 			[
 				'template' => '*RECEIPT_URL*',
-				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), self::has_invoice() ? __( 'your invoice', 'newspack-plugin' ) : __( 'My Account', 'newspack-plugin' ) ),
+				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), self::get_receipt_link_text( $email_type ) ),
 			],
 			[
 				'template' => '*ACCOUNT_URL*',

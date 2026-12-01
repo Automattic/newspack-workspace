@@ -516,6 +516,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		update_option( 'blogname', 'Riverbend Gazette' );
 		My_Account_Invoices::render_statement( $this->reader_id, '2025' );
 		$this->assertSame( '2025 billing history, Riverbend Gazette', wp_get_document_title() );
+		My_Account_Invoices::render_statement( $this->reader_id, 'all' );
+		$this->assertSame( 'All-time billing history, Riverbend Gazette', wp_get_document_title() );
 	}
 
 	/**

@@ -721,7 +721,7 @@ class My_Account_Invoices {
 			? __( 'All-time billing history', 'newspack-plugin' )
 			/* translators: %s: a year. */
 			: sprintf( __( '%s billing history', 'newspack-plugin' ), $period );
-		$title   = sprintf(
+		$title = sprintf(
 			/* translators: 1: a year, or "All-time". 2: the site name. Also the saved PDF's default file name. */
 			__( '%1$s billing history, %2$s', 'newspack-plugin' ),
 			self::ALL_TIME === $period ? _x( 'All-time', 'statement period in the page title', 'newspack-plugin' ) : $period,
