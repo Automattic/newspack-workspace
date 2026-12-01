@@ -431,8 +431,8 @@ class My_Account {
 	}
 
 	/**
-	 * Handle the native delete-account request (Woo absent): send the existing
-	 * deletion email if available, else delete after confirmation.
+	 * Handle the native delete-account request (Woo absent): email the reader
+	 * the link that deletes the account.
 	 */
 	public static function handle_delete_request(): void {
 		if ( ! \is_user_logged_in() ) {
@@ -834,8 +834,7 @@ class My_Account {
 	 * flow), the password form, and the delete-account section.
 	 */
 	protected static function render_account_settings(): void {
-		// When arriving from the account-deletion email link, show the confirmation form.
-		if ( isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce is verified in render_delete_confirmation().
+		if ( isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
 			self::render_delete_confirmation();
 			return;
 		}
@@ -909,43 +908,14 @@ class My_Account {
 	}
 
 	/**
-	 * Render the account-deletion confirmation form (Woo absent).
+	 * Render the message for a deletion link that was refused.
 	 *
-	 * Reached when the reader clicks the link in the account-deletion email,
-	 * which lands on the edit-account endpoint carrying the deletion nonce and
-	 * token. Mirrors the safe happy-path of the Woo delete-account template but
-	 * uses no WooCommerce functions. Submitting the form is processed by
-	 * WooCommerce_My_Account::handle_delete_account() on template_redirect.
+	 * A valid link from the account-deletion email deletes the account on
+	 * `template_redirect` (see WooCommerce_My_Account::handle_delete_account()),
+	 * so a request that still carries the link's parameters could not be used.
 	 */
 	protected static function render_delete_confirmation(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- nonce is verified below before any output of the form.
-		$nonce = isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) : '';
-		if ( ! \wp_verify_nonce( $nonce, WooCommerce_My_Account::DELETE_ACCOUNT_FORM ) ) {
-			echo '<p>' . \esc_html__( 'Invalid request.', 'newspack-plugin' ) . '</p>';
-			return;
-		}
-
-		$token           = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : '';
-		$transient_token = \get_transient( 'np_reader_account_delete_' . \get_current_user_id() );
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			echo '<p>' . \esc_html__( 'Invalid request.', 'newspack-plugin' ) . '</p>';
-			return;
-		}
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		?>
-		<section id="delete-account-confirm">
-			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Confirm to delete your account permanently.', 'newspack-plugin' ); ?></p>
-			<p><?php \esc_html_e( 'Deleting your account will also cancel any newsletter subscriptions and recurring payments.', 'newspack-plugin' ); ?></p>
-			<p><strong><?php \esc_html_e( 'Caution, this action is irreversible!', 'newspack-plugin' ); ?></strong></p>
-			<form method="post">
-				<input type="hidden" name="<?php echo \esc_attr( WooCommerce_My_Account::DELETE_ACCOUNT_FORM ); ?>" value="<?php echo \esc_attr( $nonce ); ?>" />
-				<input type="hidden" name="token" value="<?php echo \esc_attr( $token ); ?>" />
-				<input type="hidden" name="confirm_delete" value="1" />
-				<button type="submit" class="newspack-ui__button newspack-ui__button--destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></button>
-			</form>
-		</section>
-		<?php
+		echo '<p>' . \esc_html__( "This link has expired or can't be used. Select Delete account to request a new one.", 'newspack-plugin' ) . '</p>';
 	}
 
 	/**
