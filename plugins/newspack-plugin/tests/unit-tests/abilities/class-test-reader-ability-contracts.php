@@ -488,6 +488,19 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader whose only record is an approval nobody spent is still found and
+	 * erased: requesting an approval writes no audit row.
+	 */
+	public function test_erasure_finds_a_reader_with_only_an_approval() {
+		$approval = Approvals::request( self::REFUND, $this->refund_input() );
+
+		$erased = Audit_Log::erase( get_userdata( $this->reader_id )->user_email );
+
+		$this->assertTrue( $erased['items_removed'] );
+		$this->assertSame( '{}', Approvals::get( $approval['id'] )['input'] );
+	}
+
+	/**
 	 * Deleting a reader's account erases them from the records too: once the
 	 * account is gone, an erasure request can no longer find them by email.
 	 */

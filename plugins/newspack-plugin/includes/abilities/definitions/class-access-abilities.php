@@ -377,6 +377,7 @@ final class Access_Abilities {
 		if ( is_wp_error( $subscription ) ) {
 			return $subscription;
 		}
+		$activation_started = false;
 		try {
 			$item = new \WC_Order_Item_Product();
 			$item->set_product( $product );
@@ -388,6 +389,7 @@ final class Access_Abilities {
 			if ( $length_days > 0 ) {
 				$subscription->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + $length_days * DAY_IN_SECONDS ) ] );
 			}
+			$activation_started = true;
 			$subscription->update_status(
 				'active',
 				/* translators: %s: who granted access. */
@@ -397,9 +399,10 @@ final class Access_Abilities {
 		} catch ( \Throwable $e ) {
 			\Newspack\Logger::error( 'Complimentary grant failed: ' . $e->getMessage(), 'NEWSPACK-READER-ABILITIES' );
 			// A grant that failed before activation is a pending subscription the
-			// reader never gets. One that activated has already run its hooks, so
-			// it stays for staff to review rather than vanishing.
-			if ( $subscription->has_status( 'pending' ) ) {
+			// reader never gets. Once activation started, its hooks may have run
+			// even if WooCommerce Subscriptions rolled the status back to pending,
+			// so the subscription stays for staff to review rather than vanishing.
+			if ( ! $activation_started ) {
 				$subscription->delete( true );
 				return new WP_Error( 'newspack_access_grant_failed', __( 'The complimentary access could not be granted.', 'newspack-plugin' ), [ 'status' => 500 ] );
 			}
