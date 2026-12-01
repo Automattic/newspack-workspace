@@ -199,29 +199,27 @@ export const BillingDocuments = () => {
 				description={ __( 'Readers can print invoices and yearly statements of their donations from My Account.', 'newspack-plugin' ) }
 			/>
 			<SplitSection.Content>
-				<VStack spacing={ 6 }>
-					<ImageUpload
-						withMargin={ false }
-						label={ __( 'Invoice Logo', 'newspack-plugin' ) }
-						help={ __(
-							'Shown at the top of invoices and statements. Use a version that reads clearly on a white background.',
-							'newspack-plugin'
-						) }
-						image={ wizardData.billing_data.logo }
-						onChange={ changeHandler( 'logo' ) }
-					/>
-					<TextareaControl
-						__nextHasNoMarginBottom
-						label={ __( 'Billing and Invoice Footer', 'newspack-plugin' ) }
-						help={ __(
-							'Shown at the bottom of invoices and statements. Use it for details such as your tax ID, or a statement that no goods or services were provided in exchange for a donation.',
-							'newspack-plugin'
-						) }
-						value={ wizardData.billing_data.footer }
-						onChange={ changeHandler( 'footer' ) }
-						rows={ 4 }
-					/>
-				</VStack>
+				<ImageUpload
+					withMargin={ false }
+					label={ __( 'Invoice Logo', 'newspack-plugin' ) }
+					help={ __(
+						'Shown at the top of invoices and statements. Use a version that reads clearly on a white background.',
+						'newspack-plugin'
+					) }
+					image={ wizardData.billing_data.logo }
+					onChange={ changeHandler( 'logo' ) }
+				/>
+				<TextareaControl
+					__nextHasNoMarginBottom
+					label={ __( 'Billing and Invoice Footer', 'newspack-plugin' ) }
+					help={ __(
+						'Shown at the bottom of invoices and statements. Use it for details such as your tax ID, or a statement that no goods or services were provided in exchange for a donation.',
+						'newspack-plugin'
+					) }
+					value={ wizardData.billing_data.footer }
+					onChange={ changeHandler( 'footer' ) }
+					rows={ 4 }
+				/>
 			</SplitSection.Content>
 		</SplitSection.Root>
 	);
