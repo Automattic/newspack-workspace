@@ -209,7 +209,7 @@ final class My_Account_Avatar {
 				return sprintf(
 					/* translators: %s: largest accepted file size, such as "5 MB". */
 					\__( 'That photo is over %s. Try a smaller one.', 'newspack-plugin' ),
-					\size_format( self::get_max_file_size() )
+					self::get_max_file_size_label()
 				);
 			case 'too_many_pixels':
 				return \__( 'That photo is too large to use. Try a smaller version of it.', 'newspack-plugin' );
@@ -533,7 +533,7 @@ final class My_Account_Avatar {
 		$hint       = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
 			\__( 'Shows next to your comments. Up to %s.', 'newspack-plugin' ),
-			\size_format( self::get_max_file_size() )
+			self::get_max_file_size_label()
 		);
 		?>
 		<form class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-start newspack-ui__stack--gap-5" method="post" action="" enctype="multipart/form-data">
@@ -602,6 +602,15 @@ final class My_Account_Avatar {
 	private static function get_max_file_size(): int {
 		$server_max = (int) \wp_max_upload_size();
 		return $server_max > 0 ? min( self::MAX_FILE_SIZE, $server_max ) : self::MAX_FILE_SIZE;
+	}
+
+	/**
+	 * The largest accepted file size for display, such as "5 MB", kept on one line.
+	 *
+	 * @return string
+	 */
+	private static function get_max_file_size_label(): string {
+		return str_replace( ' ', "\u{00A0}", (string) \size_format( self::get_max_file_size() ) );
 	}
 
 	/**
