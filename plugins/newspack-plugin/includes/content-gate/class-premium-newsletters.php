@@ -27,6 +27,14 @@ class Premium_Newsletters {
 	private static $gates = null;
 
 	/**
+	 * Gated lists each reader passed just before their integration data
+	 * changed, keyed by user ID. Lives for the one store call it brackets.
+	 *
+	 * @var array<int, int[]>
+	 */
+	private static $lists_passed_before_change = [];
+
+	/**
 	 * Cache of restricted lists.
 	 *
 	 * @var string[]
@@ -90,6 +98,10 @@ class Premium_Newsletters {
 	 * two statuses that both grant it leaves access as it was, so adding lists
 	 * there would only re-add lists the reader had left;
 	 * maybe_enqueue_access_check() covers the plan-switch and access-kept cases.
+	 * A change to a reader's integration data is told apart the same way: it
+	 * queues an access-gained entry only when the reader now passes a list they
+	 * did not before, a remove-only access-lost entry when they only stopped
+	 * passing some, and nothing when their lists are as they were.
 	 */
 	const SOURCE_RENEWAL                 = 'renewal';
 	const SOURCE_SUBSCRIPTION_CHANGED    = 'subscription_changed';
@@ -102,6 +114,8 @@ class Premium_Newsletters {
 	const SOURCE_GIFT_RECEIVED           = 'gift_received';
 	const SOURCE_GIFT_REMOVED            = 'gift_removed';
 	const SOURCE_ACCESS_KEPT             = 'access_kept';
+	const SOURCE_INTEGRATION_ACCESS_GAINED = 'integration_access_gained';
+	const SOURCE_INTEGRATION_ACCESS_LOST   = 'integration_access_lost';
 
 	/**
 	 * WP option key for how far the one-time purchase lapse sweep has checked.
@@ -170,6 +184,10 @@ class Premium_Newsletters {
 
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
+
+		// Re-check a reader whose integration data changed which lists they pass.
+		add_action( 'newspack_integration_contact_data_before_change', [ __CLASS__, 'handle_integration_data_before_change' ], 10, 3 );
+		add_action( 'newspack_integration_contact_data_changed', [ __CLASS__, 'handle_integration_data_changed' ], 10, 3 );
 
 		// Register the scheduled-event callback (works for both WP cron and ActionScheduler).
 		add_action( 'init', [ __CLASS__, 'register_access_check_event' ] );
@@ -524,6 +542,107 @@ class Premium_Newsletters {
 	}
 
 	/**
+	 * Remember which gated lists a reader passes before their integration data
+	 * changes, so the change can be judged by what it did to their access.
+	 *
+	 * @param int                                     $user_id     Reader whose data is about to change.
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys about to change.
+	 *
+	 * @return void
+	 */
+	public static function handle_integration_data_before_change( $user_id, $integration, $keys ) {
+		unset( self::$lists_passed_before_change[ $user_id ] );
+		if ( ! self::can_integration_data_change_access( $integration, $keys ) ) {
+			return;
+		}
+		self::$lists_passed_before_change[ $user_id ] = self::get_lists_reader_passes( (int) $user_id );
+	}
+
+	/**
+	 * Queue an access check for a reader whose integration data changed which
+	 * gated lists they pass.
+	 *
+	 * A reader who gained a list gets a full check, so auto-signup can add it.
+	 * One who only lost lists gets a remove-only check. One whose lists are as
+	 * they were gets none: a full check adds every auto-signup list the reader
+	 * passes and is not on, so running it for a change that left access alone
+	 * would sign readers back up to lists they had left.
+	 *
+	 * @param int                                     $user_id     Reader whose data changed.
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys that changed.
+	 *
+	 * @return void
+	 */
+	public static function handle_integration_data_changed( $user_id, $integration, $keys ) {
+		if ( ! isset( self::$lists_passed_before_change[ $user_id ] ) ) {
+			return;
+		}
+		$before = self::$lists_passed_before_change[ $user_id ];
+		unset( self::$lists_passed_before_change[ $user_id ] );
+
+		$after = self::get_lists_reader_passes( (int) $user_id );
+		if ( ! empty( array_diff( $after, $before ) ) ) {
+			self::add_user_to_queue( $user_id, self::SOURCE_INTEGRATION_ACCESS_GAINED );
+		} elseif ( ! empty( array_diff( $before, $after ) ) ) {
+			self::add_user_to_queue( $user_id, self::SOURCE_INTEGRATION_ACCESS_LOST );
+		}
+	}
+
+	/**
+	 * Whether a change to these fields of an integration can change a reader's
+	 * access: gates govern access on this site, a list is gated, and one of the
+	 * fields is exposed as an access rule.
+	 *
+	 * @param \Newspack\Reader_Activation\Integration $integration The integration the data came from.
+	 * @param string[]                                $keys        Field keys.
+	 *
+	 * @return bool
+	 */
+	private static function can_integration_data_change_access( $integration, $keys ): bool {
+		if ( ! $integration instanceof \Newspack\Reader_Activation\Integration || empty( $keys ) ) {
+			return false;
+		}
+		if ( ! self::is_access_control_active() || empty( self::get_restricted_lists() ) ) {
+			return false;
+		}
+		foreach ( $integration->get_enabled_incoming_fields() as $field ) {
+			if ( $field->is_access_rule() && in_array( $field->get_key(), $keys, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The gated lists a reader passes right now.
+	 *
+	 * Asked twice in one request, either side of a change, so each answer has
+	 * to be worked out afresh: the restriction check remembers a refusal for
+	 * the rest of the request, which would hide access the change just granted
+	 * and would hand the earlier refusal to an access check run later in the
+	 * same request.
+	 *
+	 * @param int $user_id Reader.
+	 *
+	 * @return int[] List post IDs.
+	 */
+	private static function get_lists_reader_passes( int $user_id ): array {
+		return Content_Restriction_Control::with_gate_resolution_isolated(
+			function () use ( $user_id ) {
+				$passed = [];
+				foreach ( self::get_restricted_lists() as $list_id ) {
+					if ( ! Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
+						$passed[] = (int) $list_id;
+					}
+				}
+				return $passed;
+			}
+		);
+	}
+
+	/**
 	 * Whether a queue entry from this source may only remove lists. See the
 	 * SOURCE_* constants.
 	 *
@@ -532,7 +651,7 @@ class Premium_Newsletters {
 	 * @return bool
 	 */
 	private static function is_remove_only_source( string $source ): bool {
-		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED, self::SOURCE_GIFT_REMOVED, self::SOURCE_ACCESS_KEPT ], true );
+		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED, self::SOURCE_GIFT_REMOVED, self::SOURCE_ACCESS_KEPT, self::SOURCE_INTEGRATION_ACCESS_LOST ], true );
 	}
 
 	/**
