@@ -61,6 +61,7 @@
 				min-height: 0;
 				padding: 0;
 				position: static;
+				transform: none;
 				width: 0;
 
 				&::after {
@@ -70,6 +71,7 @@
 				}
 
 				&:focus-visible {
+					box-shadow: none;
 					outline: 0;
 				}
 
