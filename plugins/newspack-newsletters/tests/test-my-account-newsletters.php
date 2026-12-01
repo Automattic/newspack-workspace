@@ -442,6 +442,27 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed batch reports the lists the ESP did drop as a successful update, so the
+	 * `newsletter_updated` Data Event, which skips failed updates, still carries them.
+	 */
+	public function test_unsubscribe_from_all_reports_lists_removed_before_a_failure_as_an_update() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		Newspack_Newsletters_Test_ESP::$fail_after_removals = 1;
+		$successful_updates = [];
+		$record_update      = function ( $provider, $email, $lists_added, $lists_removed, $result ) use ( &$successful_updates ) {
+			if ( true === $result ) {
+				$successful_updates[] = [ $lists_added, $lists_removed ];
+			}
+		};
+		add_action( 'newspack_newsletters_update_contact_lists', $record_update, 10, 5 );
+
+		Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+		remove_action( 'newspack_newsletters_update_contact_lists', $record_update, 10 );
+
+		$this->assertSame( [ [ [], [ $this->id( 'morning' ) ] ] ], $successful_updates );
+	}
+
+	/**
 	 * When the read after a failed update also fails, no list is reported as removed,
 	 * so the page doesn't show the reader as off lists they may still be on.
 	 */

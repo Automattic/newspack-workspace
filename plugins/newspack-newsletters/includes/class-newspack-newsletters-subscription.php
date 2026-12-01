@@ -2226,14 +2226,20 @@ class Newspack_Newsletters_Subscription {
 			return new WP_Error( 'newspack_newsletters_no_lists_to_remove', __( "We couldn't find any newsletters to unsubscribe you from. Reload the page to check your newsletters.", 'newspack-newsletters' ), [ 'removed' => [] ] );
 		}
 
-		$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], $to_remove, 'User unsubscribed from all lists on My Account page' );
+		$context = 'User unsubscribed from all lists on My Account page';
+		$result  = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], $to_remove, $context );
 		if ( is_wp_error( $result ) ) {
 			$lists_after = self::get_contact_lists( $email );
 			// Providers report a failed read as no lists, so an empty read can't confirm a removal.
-			$removed = is_array( $lists_after ) && ! empty( $lists_after ) ? array_values( array_diff( $to_remove, array_map( 'strval', $lists_after ) ) ) : [];
+			$removed  = is_array( $lists_after ) && ! empty( $lists_after ) ? array_values( array_diff( $to_remove, array_map( 'strval', $lists_after ) ) ) : [];
+			$provider = Newspack_Newsletters::get_service_provider();
+			if ( ! empty( $removed ) && $provider ) {
+				// The failed update fired no `newsletter_updated` Data Event, so report the lists the ESP did drop.
+				/** This action is documented in includes/class-newspack-newsletters-contacts.php */
+				do_action( 'newspack_newsletters_update_contact_lists', $provider->service, $email, [], $removed, true, $context );
+			}
 			if ( empty( $removed ) ) {
-				$provider = Newspack_Newsletters::get_service_provider();
-				$message  = $provider
+				$message = $provider
 					? $provider->get_reader_error_message(
 						[
 							'email' => $email,
