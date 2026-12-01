@@ -32,6 +32,10 @@ if ( ! empty( $actions['cancel'] ) ) {
 	$actions['cancel'] = $cancel_action;
 }
 
+if ( ! empty( $actions['resubscribe'] ) && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+	$actions['resubscribe']['name'] = __( 'Restart donation', 'newspack-plugin' );
+}
+
 // Rename the 'Change payment' action, keeping the distinction WCS makes: a
 // subscription with no gateway yet needs a card added, not an existing one
 // updated. Telling a reader with nothing on file to "update" their payment
