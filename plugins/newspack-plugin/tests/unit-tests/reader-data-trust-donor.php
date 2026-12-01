@@ -8,6 +8,7 @@
 
 use Newspack\Access_Rules;
 use Newspack\Donations;
+use Newspack\My_Account_Donations;
 use Newspack\Reader_Data;
 use Newspack\Reader_Data_Trust;
 use Newspack\WooCommerce_Products;
@@ -298,6 +299,23 @@ class Newspack_Test_Reader_Data_Trust_Donor extends WP_UnitTestCase {
 		$this->create_recurring_donation( 'active' );
 
 		$this->assertTrue( Donations::compute_is_donor( $this->user_id ) );
+	}
+
+	/**
+	 * The Subscriptions page hides recurring donations from its own list. A donor
+	 * check made while it renders must still see them, or the gate would store a
+	 * marked false for the reader.
+	 */
+	public function test_recurring_donor_recomputed_true_while_subscriptions_page_hides_donations() {
+		$this->set_tracking( true );
+		$this->create_recurring_donation( 'active' );
+
+		My_Account_Donations::start_excluding_donation_subscriptions();
+		try {
+			$this->assertSame( 'true', Reader_Data_Trust::get_trusted_value( $this->user_id, 'is_donor' ) );
+		} finally {
+			My_Account_Donations::stop_excluding_donation_subscriptions();
+		}
 	}
 
 	/**

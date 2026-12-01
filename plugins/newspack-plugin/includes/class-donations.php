@@ -1022,15 +1022,13 @@ class Donations {
 			return null;
 		}
 
-		if ( function_exists( 'wcs_get_users_subscriptions' ) ) {
-			foreach ( \wcs_get_users_subscriptions( $user_id ) as $subscription ) {
-				if ( ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
-					continue;
-				}
-				foreach ( $subscription->get_items() as $item ) {
-					if ( self::is_donation_product( $item->get_product_id() ) ) {
-						return true;
-					}
+		foreach ( My_Account_Donations::get_users_subscriptions_with_donations( $user_id ) as $subscription ) {
+			if ( ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+				continue;
+			}
+			foreach ( $subscription->get_items() as $item ) {
+				if ( self::is_donation_product( $item->get_product_id() ) ) {
+					return true;
 				}
 			}
 		}

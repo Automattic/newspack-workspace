@@ -220,22 +220,37 @@ class My_Account_Donations {
 			'donations'     => [],
 			'subscriptions' => [],
 		];
-		if ( $user_id && function_exists( 'wcs_get_users_subscriptions' ) ) {
-			// The split must still see recurring donations while the Subscriptions page's exclusion filter is active.
-			$scoped_priority = \has_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ] );
-			if ( false !== $scoped_priority ) {
-				\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
-			}
-			$subscriptions = \wcs_get_users_subscriptions( $user_id );
-			if ( false !== $scoped_priority ) {
-				\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
-			}
-			foreach ( (array) $subscriptions as $subscription_id => $subscription ) {
-				$split[ self::is_donation_subscription( $subscription ) ? 'donations' : 'subscriptions' ][ $subscription_id ] = $subscription;
-			}
+		foreach ( self::get_users_subscriptions_with_donations( $user_id ) as $subscription_id => $subscription ) {
+			$split[ self::is_donation_subscription( $subscription ) ? 'donations' : 'subscriptions' ][ $subscription_id ] = $subscription;
 		}
 		self::$subscriptions_cache[ $user_id ] = $split;
 		return $split;
+	}
+
+	/**
+	 * Every subscription WooCommerce Subscriptions lists for the reader, recurring
+	 * donations included even while the Subscriptions page is leaving them out.
+	 *
+	 * Code that decides something about the reader, such as whether they are a
+	 * donor, reads this instead of wcs_get_users_subscriptions(), so the answer
+	 * does not depend on which page is rendering.
+	 *
+	 * @param int $user_id User ID.
+	 * @return \WC_Subscription[] Keyed by subscription ID.
+	 */
+	public static function get_users_subscriptions_with_donations( int $user_id ): array {
+		if ( $user_id <= 0 || ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+			return [];
+		}
+		$scoped_priority = \has_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ] );
+		if ( false !== $scoped_priority ) {
+			\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
+		}
+		$subscriptions = \wcs_get_users_subscriptions( $user_id );
+		if ( false !== $scoped_priority ) {
+			\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
+		}
+		return (array) $subscriptions;
 	}
 
 	/**
