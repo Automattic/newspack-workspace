@@ -827,7 +827,8 @@ class Premium_Newsletters {
 	 * @return string
 	 */
 	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
-		if ( '' !== $button || ! function_exists( 'wc_get_product' ) ) {
+		// Both the checkout and the upgrade flow open in newspack-blocks' modal checkout.
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
 			return $button;
 		}
 		$product = \wc_get_product( $product_id );
