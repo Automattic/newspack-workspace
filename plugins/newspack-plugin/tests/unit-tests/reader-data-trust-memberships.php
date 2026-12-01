@@ -103,6 +103,15 @@ class Newspack_Test_Reader_Data_Trust_Memberships extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader with no memberships gets a marked empty list, which matches no plan.
+	 */
+	public function test_non_member_gets_marked_empty_list() {
+		$this->set_active_plans( [] );
+		$this->assertSame( '[]', Reader_Data_Trust::get_trusted_value( $this->user_id, 'active_memberships' ) );
+		$this->assertFalse( Access_Rules::has_reader_data( $this->user_id, 'active_memberships=[5]' ) );
+	}
+
+	/**
 	 * Without WooCommerce Memberships, an unmarked list is left alone and does not match.
 	 */
 	public function test_unmarked_list_without_memberships_is_not_trusted() {

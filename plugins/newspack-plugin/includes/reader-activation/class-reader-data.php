@@ -1122,7 +1122,7 @@ final class Reader_Data {
 			return;
 		}
 
-		$active_memberships = \wc_memberships_get_user_memberships( $data['user_id'], Memberships::$active_statuses );
+		$active_memberships = \wc_memberships_get_user_memberships( $data['user_id'], [ 'status' => Memberships::$active_statuses ] );
 		if ( empty( $active_memberships ) ) {
 			return;
 		}
@@ -1147,7 +1147,9 @@ final class Reader_Data {
 	 *
 	 * @param int $user_id User ID.
 	 *
-	 * @return array|null Plan IDs, or null when WooCommerce Memberships is unavailable.
+	 * @return array<int|string>|null Plan IDs, which keep their stored form when
+	 *                                the stored list is returned, or null when
+	 *                                WooCommerce Memberships is unavailable.
 	 */
 	public static function compute_active_memberships( int $user_id ): ?array {
 		if ( $user_id <= 0 ) {
@@ -1167,7 +1169,7 @@ final class Reader_Data {
 				return null;
 			}
 			$plan_ids = [];
-			foreach ( \wc_memberships_get_user_memberships( $user_id, Memberships::$active_statuses ) as $membership ) {
+			foreach ( \wc_memberships_get_user_memberships( $user_id, [ 'status' => Memberships::$active_statuses ] ) as $membership ) {
 				$plan_ids[] = $membership->get_plan_id();
 			}
 		}
