@@ -45,6 +45,7 @@ class Newspack_Newsletters_Subscription {
 	const CONFIRM_UNSUBSCRIBE = 'newspack_newsletters_confirm_unsubscribe';
 	const PREMIUM_UNSUBSCRIBE = 'newspack_newsletters_premium_unsubscribe';
 	const PREMIUM_CTA_MESSAGE_ID = 'newspack-newsletters-premium-cta-message';
+	const NOTICE_TRANSIENT_PREFIX = 'newspack_newsletters_notice_';
 
 	/**
 	 * Memoized lists config. Null is the cache-miss sentinel (see get_lists_config()).
@@ -82,6 +83,7 @@ class Newspack_Newsletters_Subscription {
 		add_filter( 'newspack_my_account_endpoints', [ __CLASS__, 'add_native_my_account_endpoint' ] );
 		add_action( 'newspack_my_account_content', [ __CLASS__, 'render_native_my_account_content' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_subscription_update' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'show_update_notice' ] );
 		add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ] );
 
 		// The Newspack wizard saves these with update_option(), which skips the settings API.
@@ -2438,14 +2440,8 @@ class Newspack_Newsletters_Subscription {
 			return;
 		}
 		// Scope to the My Account page so this template_redirect handler doesn't
-		// process the POST on unrelated requests. My_Account::is_account_page()
-		// covers both the WooCommerce and native shells; without newspack-plugin,
-		// WooCommerce's own check applies.
-		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
-			if ( ! \Newspack\My_Account::is_account_page() ) {
-				return;
-			}
-		} elseif ( function_exists( 'is_account_page' ) && ! is_account_page() ) {
+		// process the POST on unrelated requests.
+		if ( ! self::is_account_request() ) {
 			return;
 		}
 		$wants_json = isset( $_POST[ self::RESPONSE_FIELD ] ) && 'json' === $_POST[ self::RESPONSE_FIELD ];
@@ -2487,11 +2483,9 @@ class Newspack_Newsletters_Subscription {
 				wp_send_json_success( $result );
 			}
 			if ( is_wp_error( $result ) ) {
-				self::add_account_notice( $result->get_error_message(), 'error' );
-			} else {
-				self::add_account_notice( $result['message'], 'success' );
+				self::redirect_to_newsletters_page( $result->get_error_message(), 'error' );
 			}
-			return;
+			self::redirect_to_newsletters_page( $result['message'] );
 		}
 
 		if ( isset( $_POST[ self::LIST_ID_FIELD ], $_POST[ self::LIST_ACTION_FIELD ] ) ) {
@@ -2509,47 +2503,89 @@ class Newspack_Newsletters_Subscription {
 				wp_send_json_success( $result );
 			}
 			if ( is_wp_error( $result ) && 'newspack_newsletters_confirm_required' === $result->get_error_code() ) {
-				wp_safe_redirect( add_query_arg( self::CONFIRM_UNSUBSCRIBE, rawurlencode( $list_id ), remove_query_arg( self::SUBSCRIPTION_UPDATE . '_subscribed', wp_get_referer() ) ) . '#newspack-newsletters-confirm-unsubscribe' );
-				exit;
+				self::redirect_to_newsletters_page( '', 'success', [ self::CONFIRM_UNSUBSCRIBE => rawurlencode( $list_id ) ], '#newspack-newsletters-confirm-unsubscribe' );
 			}
 			if ( is_wp_error( $result ) ) {
-				self::add_account_notice( $result->get_error_message(), 'error' );
-				return;
+				self::redirect_to_newsletters_page( $result->get_error_message(), 'error' );
 			}
-			self::add_account_notice( $result['message'], 'success' );
-			self::redirect_after_subscription_update( $result['lists_to_add'] );
-			return;
+			self::redirect_to_newsletters_page( $result['message'], 'success', self::get_subscribed_query_args( $result['lists_to_add'] ) );
 		}
 
 		$lists  = isset( $_POST['lists'] ) && is_array( $_POST['lists'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['lists'] ) ) : [];
 		$result = self::save_reader_lists( $email, $lists );
 		if ( is_wp_error( $result ) ) {
-			self::add_account_notice( $result->get_error_message(), 'error' );
-		} elseif ( false === $result['result'] ) {
-			self::add_account_notice( __( 'You must select newsletters to update.', 'newspack-newsletters' ), 'error' );
-		} else {
-			self::add_account_notice( __( 'Your subscriptions were updated.', 'newspack-newsletters' ), 'success' );
-			self::redirect_after_subscription_update( $result['lists_to_add'] );
+			self::redirect_to_newsletters_page( $result->get_error_message(), 'error' );
 		}
+		if ( false === $result['result'] ) {
+			self::redirect_to_newsletters_page( __( 'You must select newsletters to update.', 'newspack-newsletters' ), 'error' );
+		}
+		self::redirect_to_newsletters_page( __( 'Your subscriptions were updated.', 'newspack-newsletters' ), 'success', self::get_subscribed_query_args( $result['lists_to_add'] ) );
 	}
 
 	/**
-	 * Redirect back to the Newsletters page after a sign-up, flagging the new
-	 * lists so the page can report the sign-up activity.
+	 * The query args that flag the lists a reader just joined, so the page can
+	 * report the sign-up activity.
 	 *
 	 * @param string[] $lists_to_add Lists the reader just joined.
+	 *
+	 * @return array
 	 */
-	private static function redirect_after_subscription_update( $lists_to_add ) {
-		if ( empty( $lists_to_add ) ) {
+	private static function get_subscribed_query_args( $lists_to_add ) {
+		return empty( $lists_to_add ) ? [] : [ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', $lists_to_add ) ];
+	}
+
+	/**
+	 * Finish an update posted without JavaScript: keep its notice for the next page
+	 * load and redirect to the Newsletters page, so a reload can't post it again.
+	 *
+	 * @param string $message    Notice for the reader, or '' for none.
+	 * @param string $type       Notice type: 'success' | 'error'.
+	 * @param array  $query_args Query args to add to the page URL.
+	 * @param string $fragment   Fragment to add to the page URL, with its `#`.
+	 */
+	private static function redirect_to_newsletters_page( $message, $type = 'success', $query_args = [], $fragment = '' ) {
+		if ( '' !== $message ) {
+			set_transient(
+				self::NOTICE_TRANSIENT_PREFIX . get_current_user_id(),
+				[
+					'message' => $message,
+					'type'    => $type,
+				],
+				MINUTE_IN_SECONDS
+			);
+		}
+		wp_safe_redirect( add_query_arg( $query_args, self::get_newsletters_page_url() ) . $fragment );
+		exit;
+	}
+
+	/**
+	 * Whether this request is for the My Account page. My_Account::is_account_page()
+	 * covers both the WooCommerce and native shells; without newspack-plugin,
+	 * WooCommerce's own check applies.
+	 *
+	 * @return bool
+	 */
+	private static function is_account_request() {
+		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
+			return \Newspack\My_Account::is_account_page();
+		}
+		return ! function_exists( 'is_account_page' ) || is_account_page();
+	}
+
+	/**
+	 * Show the notice an update left before its redirect.
+	 */
+	public static function show_update_notice() {
+		if ( ! is_user_logged_in() || ! self::is_account_request() ) {
 			return;
 		}
-		wp_safe_redirect(
-			add_query_arg(
-				[ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', $lists_to_add ) ],
-				remove_query_arg( self::SUBSCRIPTION_UPDATE, wp_get_referer() )
-			)
-		);
-		exit;
+		$key    = self::NOTICE_TRANSIENT_PREFIX . get_current_user_id();
+		$notice = get_transient( $key );
+		if ( ! is_array( $notice ) || empty( $notice['message'] ) ) {
+			return;
+		}
+		delete_transient( $key );
+		self::add_account_notice( (string) $notice['message'], isset( $notice['type'] ) ? (string) $notice['type'] : 'success' );
 	}
 
 	/**

@@ -324,6 +324,37 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without JavaScript, every update redirects to the Newsletters page, whatever the
+	 * referer, and keeps its notice for that page load: a request's own notices are
+	 * gone once it redirects, and a page left on the POST would post again on reload.
+	 */
+	public function test_update_posted_without_javascript_redirects_to_the_page_with_its_notice() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$notice_key = Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id();
+
+		$location = $this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD => $this->id( 'morning' ),
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'unsubscribe',
+				'_wp_http_referer' => '/my-account/edit-account/',
+			]
+		);
+
+		$this->assertSame( home_url(), $location, 'Without WooCommerce or newspack-plugin, the Newsletters page URL falls back to the home page.' );
+		$this->assertSame(
+			[
+				'message' => "You've unsubscribed from Morning.",
+				'type'    => 'success',
+			],
+			get_transient( $notice_key )
+		);
+
+		Newspack_Newsletters_Subscription::show_update_notice();
+		$this->assertFalse( get_transient( $notice_key ), 'The notice shows once.' );
+	}
+
+	/**
 	 * Post a single-list change asking for JSON, as the page script does, and return
 	 * the decoded response.
 	 *
