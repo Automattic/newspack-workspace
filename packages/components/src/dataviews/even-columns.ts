@@ -42,7 +42,7 @@ function getShares( view: View, fitColumns: string[] = [] ): { columns: string[]
  * @param fitColumns Columns sized to their content.
  * @return The field ids, empty when there is nothing to measure.
  */
-export function visibleFitColumns( view: View, fitColumns: string[] = [] ): string[] {
+export function fitColumnsToMeasure( view: View, fitColumns: string[] = [] ): string[] {
 	const { columns, fitted } = getShares( view, fitColumns );
 	return view.type === 'table' && columns.length ? fitted : [];
 }
@@ -65,7 +65,7 @@ export function fixedLayout(
 	fitColumns: string[] = [],
 	widths: Record< string, number > = {}
 ): { columns: number; fitted: string[]; titleShare: number } | undefined {
-	const fitted = visibleFitColumns( view, fitColumns );
+	const fitted = fitColumnsToMeasure( view, fitColumns );
 	if ( ! fitted.length || fitted.some( id => ! widths[ id ] ) ) {
 		return undefined;
 	}
@@ -87,15 +87,14 @@ export function fixedLayout(
  * content and take no share, so the other columns split the space they free.
  * Percentages alone can't hold that: the browser's automatic layout widens a
  * column for a long value and squeezes the rest, and a fitted column's real
- * width comes on top of the shares. Once the fitted columns are measured, they
- * get that width and the other columns get none, for a table with a fixed layout.
+ * width comes on top of the shares. The shared DataViews component measures the
+ * fitted columns and moves to `fixedColumns` once it has.
  *
  * @param view       The DataViews view.
  * @param fitColumns Columns sized to their content.
- * @param widths     The fitted columns' measured widths in pixels, by field id.
  * @return The view with column widths, unchanged for any layout but a table.
  */
-export function evenColumns< V extends View >( view: V, fitColumns: string[] = [], widths: Record< string, number > = {} ): V {
+export function evenColumns< V extends View >( view: V, fitColumns: string[] = [] ): V {
 	if ( view.type !== 'table' ) {
 		return view;
 	}
@@ -104,18 +103,26 @@ export function evenColumns< V extends View >( view: V, fitColumns: string[] = [
 		return view;
 	}
 	const styles: ColumnStyles = {};
-	if ( fixedLayout( view, fitColumns, widths ) ) {
-		fitted.forEach( id => {
-			styles[ id ] = { width: `${ widths[ id ] }px` };
-		} );
-		return { ...view, layout: { ...view.layout, styles } };
-	}
 	columns.forEach( id => {
 		styles[ id ] = { width: percent( columnShare ) };
 	} );
 	fitted.forEach( id => {
 		styles[ id ] = { width: FIT_WIDTH };
 	} );
+	return { ...view, layout: { ...view.layout, styles } };
+}
+
+/**
+ * Gives each fitted column its measured width and the others none, for a table
+ * with a fixed layout, where the browser splits the rest evenly.
+ *
+ * @param view   The DataViews view.
+ * @param fitted The fitted columns on show, all measured.
+ * @param widths Their widths in pixels, by field id.
+ * @return The view with column widths.
+ */
+export function fixedColumns< V extends View >( view: V, fitted: string[], widths: Record< string, number > ): V {
+	const styles: ColumnStyles = Object.fromEntries( fitted.map( id => [ id, { width: `${ widths[ id ] }px` } ] ) );
 	return { ...view, layout: { ...view.layout, styles } };
 }
 
@@ -139,10 +146,11 @@ export function titleColumnWidth( view: View, fitColumns: string[] = [] ): strin
 /**
  * The width each column beside the title gets from `evenColumns`, as a share
  * of the table's container, for capping cell content so text wraps at its
- * column's share rather than widening the column. Columns fitted to their
- * content still count here: the share is of the whole container, and a fitted
- * column's real width isn't known, so leaving it out would let text grow into
- * space the fitted column still takes and push the table wider.
+ * column's share rather than widening the column. It is for the automatic
+ * layout, where columns fitted to their content still count: the share is of the
+ * whole container, and a fitted column's real width isn't known, so leaving it
+ * out would let text grow into space that column still takes and push the table
+ * wider.
  *
  * @param view The DataViews view.
  * @return The width in container query units, or undefined when the view has

@@ -158,26 +158,34 @@ describe( 'measureColumns', () => {
 } );
 
 describe( 'growWidths', () => {
-	const widths = { fitted: { status: 97 }, checkbox: 40, actions: 80 };
+	const widths = { fitted: { status: 97 }, checkbox: 40, actions: 80, controls: 120 };
 
 	it( 'takes a wider column', () => {
 		expect( growWidths( widths, { fitted: { status: 120 }, checkbox: 40, actions: 90 } ) ).toEqual( {
 			fitted: { status: 120 },
 			checkbox: 40,
 			actions: 90,
+			controls: 130,
 		} );
 	} );
 
 	it( 'never narrows a column', () => {
-		expect( growWidths( widths, { fitted: { status: 60 }, checkbox: 0, actions: 10 } ) ).toBe( widths );
+		expect( growWidths( widths, { fitted: { status: 60 }, checkbox: 20, actions: 10 } ) ).toBe( widths );
 	} );
 
 	it( 'keeps a column that is no longer shown', () => {
 		expect( growWidths( widths, { fitted: { count: 50 }, checkbox: 40, actions: 80 } ).fitted ).toEqual( { status: 97, count: 50 } );
 	} );
 
+	it( 'counts the checkbox and actions columns only while they are shown, and gives them back the width they had', () => {
+		const hidden = growWidths( widths, { fitted: { status: 97 }, checkbox: 0, actions: 80 } );
+		expect( hidden ).toEqual( { ...widths, controls: 80 } );
+		expect( growWidths( hidden, { fitted: { status: 97 }, checkbox: 20, actions: 80 } ) ).toEqual( widths );
+		expect( growWidths( widths, { fitted: { status: 97 }, checkbox: 40, actions: 0 } ).controls ).toBe( 40 );
+	} );
+
 	it( 'returns the same widths when nothing grew or nothing was measured', () => {
-		expect( growWidths( widths, { ...widths, fitted: { status: 97 } } ) ).toBe( widths );
+		expect( growWidths( widths, { fitted: { status: 97 }, checkbox: 40, actions: 80 } ) ).toBe( widths );
 		expect( growWidths( widths, undefined ) ).toBe( widths );
 	} );
 } );

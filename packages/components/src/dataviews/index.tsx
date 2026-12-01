@@ -19,7 +19,7 @@ import classnames from 'classnames';
 /**
  * Internal dependencies
  */
-import { columnShareWidth, evenColumns, fixedLayout, titleColumnWidth, visibleFitColumns, withoutColumnStyles } from './even-columns';
+import { columnShareWidth, evenColumns, fitColumnsToMeasure, fixedColumns, fixedLayout, titleColumnWidth, withoutColumnStyles } from './even-columns';
 import { useColumnWidths } from './measure-columns';
 import CountFooter, { type CountLabel } from './count-footer';
 import { TableCardContext } from '../table-card/context';
@@ -127,15 +127,23 @@ function DataViews( {
 	);
 	const isInCard = useContext( TableCardContext );
 	const titledView = useMemo( () => ( view.titleField && view.showTitle === false ? { ...view, showTitle: true } : view ), [ view ] );
-	// DataViews shows no column for an id without a field, so it would never be measured.
-	const knownFitColumns = useMemo( () => fitColumns?.filter( id => fields.some( field => field.id === id ) ), [ fitColumns, fields ] );
+	// DataViews shows no column for an id without a field, so a fixed layout leaves
+	// it no room. The automatic one counts every id, as a caller that applies
+	// `evenColumns` itself does.
+	const shownView = useMemo(
+		() => ( { ...titledView, fields: titledView.fields?.filter( id => fields.some( field => field.id === id ) ) } ),
+		[ titledView, fields ]
+	);
 	const listRef = useRef< HTMLDivElement >( null );
-	const measured = useColumnWidths( listRef, visibleFitColumns( titledView, knownFitColumns ) );
-	const fixed = useMemo( () => fixedLayout( titledView, knownFitColumns, measured.fitted ), [ titledView, knownFitColumns, measured ] );
-	const evenView = useMemo( () => evenColumns( titledView, knownFitColumns, measured.fitted ), [ titledView, knownFitColumns, measured ] );
+	const measured = useColumnWidths( listRef, fitColumnsToMeasure( shownView, fitColumns ) );
+	const fixed = useMemo( () => fixedLayout( shownView, fitColumns, measured.fitted ), [ shownView, fitColumns, measured ] );
+	const evenView = useMemo(
+		() => ( fixed ? fixedColumns( titledView, fixed.fitted, measured.fitted ) : evenColumns( titledView, fitColumns ) ),
+		[ titledView, fitColumns, fixed, measured ]
+	);
 	const columnWidths = useMemo( () => {
 		const widths: Record< string, string > = {};
-		const titleWidth = titleColumnWidth( titledView, knownFitColumns );
+		const titleWidth = titleColumnWidth( titledView, fitColumns );
 		const columnWidth = columnShareWidth( titledView );
 		if ( titleWidth ) {
 			widths[ '--newspack-dataviews-title-width' ] = titleWidth;
@@ -145,7 +153,7 @@ function DataViews( {
 		}
 		if ( fixed ) {
 			const { columns, fitted, titleShare } = fixed;
-			const fixedWidth = fitted.reduce( ( total, id ) => total + measured.fitted[ id ], measured.checkbox + measured.actions );
+			const fixedWidth = fitted.reduce( ( total, id ) => total + measured.fitted[ id ], measured.controls );
 			widths[ '--newspack-dataviews-checkbox-width' ] = `${ measured.checkbox }px`;
 			widths[ '--newspack-dataviews-actions-width' ] = `${ measured.actions }px`;
 			widths[ '--newspack-dataviews-fixed-width' ] = `${ fixedWidth }px`;
@@ -155,7 +163,7 @@ function DataViews( {
 			}
 		}
 		return Object.keys( widths ).length ? ( widths as React.CSSProperties ) : undefined;
-	}, [ titledView, knownFitColumns, fixed, measured ] );
+	}, [ titledView, fitColumns, fixed, measured ] );
 	const footer =
 		countLabel && ! evenView.infiniteScrollEnabled ? (
 			<CountFooter

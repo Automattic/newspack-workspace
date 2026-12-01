@@ -7,7 +7,7 @@
  */
 import { flushSync, useLayoutEffect, useState } from '@wordpress/element';
 
-export type ColumnWidths = {
+type MeasuredWidths = {
 	/** Each fitted column's width in pixels, by field id. */
 	fitted: Record< string, number >;
 	/** The checkbox column's width, 0 when the table has none. */
@@ -16,9 +16,15 @@ export type ColumnWidths = {
 	actions: number;
 };
 
-const NO_WIDTHS: ColumnWidths = { fitted: {}, checkbox: 0, actions: 0 };
+/** The widest each column has been. */
+export type ColumnWidths = MeasuredWidths & {
+	/** What the checkbox and row actions columns take together, counting only those on show. */
+	controls: number;
+};
 
-// The hundredths are dropped first, so a floating point error never adds a pixel.
+const NO_WIDTHS: ColumnWidths = { fitted: {}, checkbox: 0, actions: 0, controls: 0 };
+
+// What is finer than a hundredth goes first, so a floating point error never adds a pixel.
 const wholePixels = ( width: number ) => Math.ceil( Math.round( width * 100 ) / 100 );
 
 /**
@@ -29,7 +35,7 @@ const wholePixels = ( width: number ) => Math.ceil( Math.round( width * 100 ) / 
  * @param element The element.
  * @return The width in pixels.
  */
-function innerWidth( element: Element ): number {
+function contentWidth( element: Element ): number {
 	const range = element.ownerDocument.createRange();
 	const boxes = Array.from( element.childNodes ).flatMap( node => {
 		if ( node instanceof Element ) {
@@ -50,7 +56,7 @@ function innerWidth( element: Element ): number {
  * @return The width in pixels.
  */
 const fittedContent = ( cell: HTMLTableCellElement ) =>
-	cell.tagName === 'TD' && cell.firstElementChild ? cell.firstElementChild.getBoundingClientRect().width : innerWidth( cell );
+	cell.tagName === 'TD' && cell.firstElementChild ? cell.firstElementChild.getBoundingClientRect().width : contentWidth( cell );
 
 /**
  * A checkbox or actions cell's controls. Most sit in a container that fills the
@@ -62,7 +68,7 @@ const fittedContent = ( cell: HTMLTableCellElement ) =>
 function controlsContent( cell: HTMLTableCellElement ): number {
 	const container = cell.firstElementChild;
 	const fillsCell = container && ! window.getComputedStyle( container ).display.startsWith( 'inline' );
-	return innerWidth( fillsCell ? container : cell );
+	return contentWidth( fillsCell ? container : cell );
 }
 
 /**
@@ -76,7 +82,7 @@ function controlsContent( cell: HTMLTableCellElement ): number {
  * @return The widths, or undefined while the table isn't laid out, such as in a
  *         hidden tab.
  */
-export function measureColumns( table: HTMLTableElement, fitColumns: string[] ): ColumnWidths | undefined {
+export function measureColumns( table: HTMLTableElement, fitColumns: string[] ): MeasuredWidths | undefined {
 	const tableWidth = table.getBoundingClientRect().width;
 	if ( ! tableWidth ) {
 		return undefined;
@@ -109,7 +115,7 @@ export function measureColumns( table: HTMLTableElement, fitColumns: string[] ):
 			controlsContent
 		);
 
-	const fitted: ColumnWidths[ 'fitted' ] = {};
+	const fitted: MeasuredWidths[ 'fitted' ] = {};
 	fitColumns.forEach( id => {
 		const index = columns.findIndex( column => column.classList.contains( `dataviews-view-table__col-${ id }` ) );
 		if ( index >= 0 ) {
@@ -126,25 +132,25 @@ export function measureColumns( table: HTMLTableElement, fitColumns: string[] ):
 
 /**
  * Takes each measured width that is wider than the one before it. A width never
- * shrinks, so a column doesn't jump back when the viewer pages or filters.
+ * shrinks, so a column doesn't jump back when the viewer pages or filters. The
+ * checkbox column comes and goes with the page's bulk actions, so its room does.
  *
  * @param widths   The widths so far.
  * @param measured The widths just measured.
  * @return The widths, the same object when none grew.
  */
-export function growWidths( widths: ColumnWidths, measured?: ColumnWidths ): ColumnWidths {
+export function growWidths( widths: ColumnWidths, measured?: MeasuredWidths ): ColumnWidths {
 	if ( ! measured ) {
 		return widths;
 	}
 	const grown = Object.entries( measured.fitted ).filter( ( [ id, width ] ) => width > ( widths.fitted[ id ] ?? 0 ) );
-	if ( ! grown.length && measured.checkbox <= widths.checkbox && measured.actions <= widths.actions ) {
+	const checkbox = Math.max( widths.checkbox, measured.checkbox );
+	const actions = Math.max( widths.actions, measured.actions );
+	const controls = ( measured.checkbox ? checkbox : 0 ) + ( measured.actions ? actions : 0 );
+	if ( ! grown.length && checkbox === widths.checkbox && actions === widths.actions && controls === widths.controls ) {
 		return widths;
 	}
-	return {
-		fitted: { ...widths.fitted, ...Object.fromEntries( grown ) },
-		checkbox: Math.max( widths.checkbox, measured.checkbox ),
-		actions: Math.max( widths.actions, measured.actions ),
-	};
+	return { fitted: { ...widths.fitted, ...Object.fromEntries( grown ) }, checkbox, actions, controls };
 }
 
 /**
@@ -181,12 +187,12 @@ export function useColumnWidths( listRef: React.RefObject< HTMLElement >, fitCol
 		contentObserver.observe( list, { childList: true, characterData: true, subtree: true } );
 
 		// The gutters follow the container's width, and a hidden list has none.
-		const sizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver( measure );
-		sizeObserver?.observe( list );
+		const sizeObserver = new ResizeObserver( measure );
+		sizeObserver.observe( list );
 
 		return () => {
 			contentObserver.disconnect();
-			sizeObserver?.disconnect();
+			sizeObserver.disconnect();
 		};
 	}, [ listRef, fitKey ] );
 

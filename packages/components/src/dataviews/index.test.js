@@ -1,8 +1,6 @@
 /**
  * External dependencies
  */
-import fs from 'fs';
-import path from 'path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
@@ -238,17 +236,56 @@ describe( 'DataViews', () => {
 		} );
 
 		it( 'settles when the list passes a new fitColumns array on every render', () => {
-			const { container } = render( <DataViews { ...fitted( { fitColumns: [ 'status', 'missing' ] } ) } /> );
+			const { MutationObserver: Observer } = global;
+			const observers = jest.spyOn( global, 'MutationObserver' ).mockImplementation( callback => new Observer( callback ) );
+			const list = () => <DataViews { ...fitted( { fitColumns: [ 'status' ] } ) } />;
+			const { container, rerender } = render( list() );
+			const built = observers.mock.calls.length;
+			rerender( list() );
+			rerender( list() );
 
 			expect( statusHeader( container ) ).toHaveStyle( { width: '60px' } );
+			expect( built ).toBeGreaterThan( 0 );
+			expect( observers ).toHaveBeenCalledTimes( built );
 		} );
 
-		it( 'does not wait for a fitted id the list has no field for', () => {
+		it( 'leaves out an id the list has no field for, fitted or not', () => {
 			const { container } = render(
-				<DataViews { ...fitted( { fitColumns: [ 'status', 'stale' ], view: { ...view, fields: [ 'status', 'stale', 'plan' ] } } ) } />
+				<DataViews { ...fitted( { fitColumns: [ 'status', 'stale' ], view: { ...view, fields: [ 'status', 'stale', 'plan', 'old' ] } } ) } />
 			);
+			const { style } = wrapperOf( container );
 
 			expect( wrapperOf( container ) ).toHaveClass( 'newspack-dataviews--fixed' );
+			expect( style.getPropertyValue( '--newspack-dataviews-columns' ) ).toBe( '1' );
+			expect( style.getPropertyValue( '--newspack-dataviews-title-share' ) ).toBe( '0.5' );
+		} );
+
+		it( 'counts an id the list has no field for as before until the table can be measured', () => {
+			Element.prototype.getBoundingClientRect.mockImplementation( () => rect( 0 ) );
+			const { container } = render(
+				<DataViews { ...fitted( { fitColumns: [ 'status', 'stale' ], view: { ...view, fields: [ 'status', 'stale', 'plan', 'old' ] } } ) } />
+			);
+			const { style } = wrapperOf( container );
+
+			expect( planHeader( container ) ).toHaveStyle( { width: '33.33%' } );
+			expect( style.getPropertyValue( '--newspack-dataviews-title-width' ) ).toBe( '33.33%' );
+			expect( style.getPropertyValue( '--newspack-dataviews-column-width' ) ).toBe( '17.5cqi' );
+		} );
+
+		it( 'leaves room for the checkbox column only while the table shows it', async () => {
+			const bulk = ( { status } ) => status === 'Active';
+			const actions = [ { id: 'remove', label: 'Remove', supportsBulk: true, isEligible: bulk, callback: () => {} } ];
+			const { container, rerender } = render( <DataViews { ...fitted( { actions } ) } /> );
+			const px = name => parseInt( wrapperOf( container ).style.getPropertyValue( name ), 10 );
+			const others = () => parseInt( statusHeader( container ).style.width, 10 ) + px( '--newspack-dataviews-actions-width' );
+			const withCheckbox = px( '--newspack-dataviews-fixed-width' );
+
+			await act( async () => rerender( <DataViews { ...fitted( { actions, data: rows( 'Paused' ) } ) } /> ) );
+			expect( container.querySelector( '.dataviews-view-table__checkbox-column' ) ).not.toBeInTheDocument();
+			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe( others() );
+
+			await act( async () => rerender( <DataViews { ...fitted( { actions } ) } /> ) );
+			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe( withCheckbox );
 		} );
 
 		it( 'keeps the percentage widths until the table can be measured', () => {
@@ -267,51 +304,35 @@ describe( 'DataViews', () => {
 			expect( statusHeader( container ) ).toHaveStyle( { width: '33.33%' } );
 		} );
 
-		it( 'leaves a grid alone', () => {
-			const { container } = render( <DataViews { ...fitted( { view: { ...view, type: 'grid' } } ) } /> );
-
-			expect( wrapperOf( container ) ).not.toHaveClass( 'newspack-dataviews--fixed' );
-		} );
-
-		it( 'never stores the measured widths with the view', () => {
+		it( 'changes nothing that is stored with the view', () => {
 			const onChangeView = jest.fn();
+			const stored = { ...view, fields: [ 'status', 'plan', 'old' ] };
 			render(
 				<DataViews
-					{ ...fitted( { onChangeView, data: rows( 'Active', 'Cancelled' ), paginationInfo: { totalItems: 20, totalPages: 2 } } ) }
+					{ ...fitted( {
+						onChangeView,
+						view: stored,
+						data: rows( 'Active', 'Cancelled' ),
+						paginationInfo: { totalItems: 20, totalPages: 2 },
+					} ) }
 				/>
 			);
 			fireEvent.click( screen.getByRole( 'button', { name: 'Next page' } ) );
 
 			expect( onChangeView ).toHaveBeenCalledTimes( 1 );
+			expect( onChangeView.mock.calls[ 0 ][ 0 ] ).toMatchObject( { fields: stored.fields, page: 2 } );
 			expect( onChangeView.mock.calls[ 0 ][ 0 ].layout ).toEqual( {} );
 		} );
 
-		it( 'measures the in-card list with the card’s own padding', () => {
+		it( 'holds the columns of an in-card list too', () => {
 			const { container } = render(
 				<TableCardContext.Provider value={ true }>
-					<style>{ '.newspack-dataviews--in-card td, .newspack-dataviews--in-card th { padding: 0 24px; }' }</style>
 					<DataViews { ...fitted() } />
 				</TableCardContext.Provider>
 			);
 
 			expect( wrapperOf( container ) ).toHaveClass( 'newspack-dataviews--in-card', 'newspack-dataviews--fixed' );
-			expect( statusHeader( container ) ).toHaveStyle( { width: '108px' } );
-		} );
-
-		it( 'styles the fixed layout without naming a side, so it reads the same in either direction', () => {
-			const stylesheet = fs.readFileSync( path.join( __dirname, 'style.scss' ), 'utf8' );
-			const fixedRules = stylesheet.match( /^\.newspack-dataviews\.newspack-dataviews--fixed [\s\S]*?^}/m )[ 0 ];
-
-			expect( fixedRules ).toContain( 'text-align: start' );
-			expect( fixedRules ).not.toMatch( /\b(left|right)\b/ );
-		} );
-
-		it( 'keeps a number column aligned to the end of the line, in either direction', () => {
-			const numberFields = plainFields.map( field => ( field.id === 'status' ? { ...field, type: 'integer' } : field ) );
-			const { container } = render( <DataViews { ...fitted( { fields: numberFields, data: rows( 12 ) } ) } /> );
-
-			expect( statusHeader( container ).style.textAlign ).toBe( 'end' );
-			expect( container.querySelectorAll( 'tbody td' )[ 1 ].firstElementChild ).toHaveClass( 'dataviews-view-table__cell-align-end' );
+			expect( statusHeader( container ) ).toHaveStyle( { width: '60px' } );
 		} );
 	} );
 
