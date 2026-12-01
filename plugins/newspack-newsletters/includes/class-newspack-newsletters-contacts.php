@@ -57,6 +57,50 @@ class Newspack_Newsletters_Contacts {
 	}
 
 	/**
+	 * The lists a contact may opt in to, out of those requested.
+	 *
+	 * @param string[] $lists   Public IDs of the lists requested.
+	 * @param array    $contact Contact information, with an `email` key.
+	 * @param string   $context Context of the sign-up, for logging.
+	 *
+	 * @return string[] The requested lists the `newspack_newsletters_subscribe_lists` filter kept.
+	 */
+	public static function get_allowed_lists( array $lists, array $contact, string $context ): array {
+		$lists = array_values( array_map( 'strval', array_filter( $lists, 'is_scalar' ) ) );
+		if ( empty( $lists ) ) {
+			return [];
+		}
+		/**
+		 * Filters the lists a contact is opting in to.
+		 *
+		 * This runs for every reader opt-in: subscribe(), the entry point for sign-up
+		 * forms, the registration hook and a first sign-up from My Account, and the
+		 * My Account Newsletters page's own sign-ups. This is where a list the reader
+		 * may not join gets refused. upsert() is not filtered this way: it also carries
+		 * system writes that must go through. One system caller does come through
+		 * subscribe(): the Woo Memberships sync command, which runs with no reader
+		 * session. A callback that refuses sign-ups must stand down while that
+		 * integration is active, as Access Control's does.
+		 *
+		 * A callback may only remove lists. Anything it adds is dropped.
+		 *
+		 * A callback that decides who may join a list should judge the requester,
+		 * meaning the current session, and not the account behind the contact's
+		 * email. A result that depends on someone else's account tells the
+		 * requester something about that account.
+		 *
+		 * @param string[] $lists   Public IDs of the lists requested.
+		 * @param array    $contact Contact information. Always has an `email` key.
+		 * @param string   $context Context of the sign-up, for logging.
+		 */
+		$allowed = apply_filters( 'newspack_newsletters_subscribe_lists', $lists, $contact, $context );
+		$allowed = is_array( $allowed ) ? array_filter( $allowed, 'is_scalar' ) : [];
+		// Opting a contact in to a list they never asked for is a consent problem,
+		// so a callback's result can only narrow the request.
+		return array_values( array_intersect( $lists, array_map( 'strval', $allowed ) ) );
+	}
+
+	/**
 	 * Subscribe a contact to lists.
 	 *
 	 * This method uses an upsert strategy, which means the contact will be
@@ -102,37 +146,7 @@ class Newspack_Newsletters_Contacts {
 		// the check off.
 		if ( true !== $lists_checked && false !== $lists && [] !== $lists ) {
 			$requested_lists = self::get_requested_list_ids( $lists );
-			$allowed_lists   = [];
-			if ( ! empty( $requested_lists ) ) {
-				/**
-				 * Filters the lists a contact is opting in to.
-				 *
-				 * This runs in subscribe() because it is the entry point for reader opt-ins
-				 * (sign-up forms, the registration hook, a first sign-up from My Account),
-				 * so this is where a list the reader may not join gets refused. upsert() is
-				 * not filtered this way: it also carries system writes that must go through.
-				 * One system caller does come through subscribe(): the Woo Memberships sync
-				 * command, which runs with no reader session. A callback that refuses
-				 * sign-ups must stand down while that integration is active, as Access
-				 * Control's does.
-				 *
-				 * A callback may only remove lists. Anything it adds is dropped.
-				 *
-				 * A callback that decides who may join a list should judge the requester,
-				 * meaning the current session, and not the account behind the contact's
-				 * email. A result that depends on someone else's account tells the
-				 * requester something about that account.
-				 *
-				 * @param string[] $lists   Public IDs of the lists requested.
-				 * @param array    $contact Contact information. Always has an `email` key.
-				 * @param string   $context Context of the sign-up, for logging.
-				 */
-				$allowed_lists = apply_filters( 'newspack_newsletters_subscribe_lists', $requested_lists, $contact, $context );
-				$allowed_lists = is_array( $allowed_lists ) ? array_filter( $allowed_lists, 'is_scalar' ) : [];
-				// Opting a contact in to a list they never asked for is a consent problem,
-				// so a callback's result can only narrow the request.
-				$allowed_lists = array_values( array_intersect( $requested_lists, array_map( 'strval', $allowed_lists ) ) );
-			}
+			$allowed_lists   = self::get_allowed_lists( $requested_lists, $contact, $context );
 			// A refusal and a narrowing report the same details, in the shape upsert()
 			// reports its writes. The plain log lines below leave the address out; this
 			// carries it, as upsert()'s does.

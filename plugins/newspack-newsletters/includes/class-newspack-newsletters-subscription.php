@@ -1710,6 +1710,19 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
+	 * Whether the reader may sign up for a list: the page offers it, and no access
+	 * gate keeps them out of it.
+	 *
+	 * @param array  $page_lists The page's lists, from get_page_lists().
+	 * @param string $list_id    Public ID of the list.
+	 *
+	 * @return bool
+	 */
+	private static function can_join_list( array $page_lists, string $list_id ): bool {
+		return isset( $page_lists['lists'][ $list_id ] ) && ! isset( $page_lists['locked'][ $list_id ] );
+	}
+
+	/**
 	 * Sanitize the subscribe link URL: an http(s) or root-relative URL, or empty.
 	 *
 	 * @param mixed $url Submitted URL.
@@ -2558,8 +2571,7 @@ class Newspack_Newsletters_Subscription {
 	public static function update_reader_list( $email, $list_id, $action, $confirmed = false ) {
 		$page_lists = self::get_page_lists();
 		$lists      = is_wp_error( $page_lists ) ? $page_lists : $page_lists['lists'];
-		$is_locked  = ! is_wp_error( $page_lists ) && isset( $page_lists['locked'][ (string) $list_id ] );
-		if ( is_wp_error( $lists ) || ! isset( $lists[ $list_id ] ) || ! in_array( $action, [ 'subscribe', 'unsubscribe' ], true ) || ( $is_locked && 'subscribe' === $action ) ) {
+		if ( is_wp_error( $lists ) || ! isset( $lists[ $list_id ] ) || ! in_array( $action, [ 'subscribe', 'unsubscribe' ], true ) || ( 'subscribe' === $action && ! self::can_join_list( $page_lists, $list_id ) ) ) {
 			return new WP_Error( 'newspack_newsletters_invalid_list', __( "This newsletter isn't available anymore. Reload the page to see the current list.", 'newspack-newsletters' ) );
 		}
 
@@ -2654,10 +2666,7 @@ class Newspack_Newsletters_Subscription {
 		if ( $is_new ) {
 			return Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], [ $list_id ], false, $context );
 		}
-		/** This filter is documented in includes/class-newspack-newsletters-contacts.php */
-		$allowed = apply_filters( 'newspack_newsletters_subscribe_lists', [ $list_id ], [ 'email' => $email ], $context );
-		$allowed = is_array( $allowed ) ? array_map( 'strval', array_filter( $allowed, 'is_scalar' ) ) : [];
-		if ( ! in_array( $list_id, $allowed, true ) ) {
+		if ( ! in_array( $list_id, Newspack_Newsletters_Contacts::get_allowed_lists( [ $list_id ], [ 'email' => $email ], $context ), true ) ) {
 			Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
 			do_action(
 				'newspack_log',
