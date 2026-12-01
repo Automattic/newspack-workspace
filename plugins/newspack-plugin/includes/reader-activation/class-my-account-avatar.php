@@ -23,13 +23,15 @@ defined( 'ABSPATH' ) || exit;
  */
 final class My_Account_Avatar {
 	/**
-	 * User meta holding the uploaded photo when Simple Local Avatars is not active:
-	 * paths of the full and small copies, relative to the uploads directory.
+	 * User option holding the uploaded photo when Simple Local Avatars is not active:
+	 * paths of the full and small copies, relative to the site's uploads directory.
+	 * Stored per site, like the files.
 	 */
 	const META_KEY = 'newspack_reader_avatar';
 
 	/**
-	 * User meta Simple Local Avatars stores its avatar in.
+	 * User meta Simple Local Avatars stores its avatar in, read directly only
+	 * while that plugin is inactive.
 	 */
 	const SIMPLE_LOCAL_AVATARS_META_KEY = 'simple_local_avatar';
 
@@ -103,7 +105,7 @@ final class My_Account_Avatar {
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ] );
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ] );
-		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_user_avatar' ] );
+		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ] );
 	}
 
 	/**
@@ -132,6 +134,7 @@ final class My_Account_Avatar {
 			&& is_a( $simple_local_avatars, 'Simple_Local_Avatars' )
 			&& method_exists( $simple_local_avatars, 'assign_new_user_avatar' )
 			&& method_exists( $simple_local_avatars, 'avatar_delete' )
+			&& method_exists( $simple_local_avatars, 'get_user_local_avatar' )
 		) {
 			return $simple_local_avatars;
 		}
@@ -185,8 +188,8 @@ final class My_Account_Avatar {
 			return true;
 		}
 		if ( self::get_simple_local_avatars() ) {
-			$meta = \get_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY, true );
-			return is_array( $meta ) && ! empty( $meta['full'] );
+			$meta = self::get_simple_local_avatar_meta( $user_id );
+			return ! empty( $meta['full'] );
 		}
 		return false;
 	}
@@ -387,7 +390,7 @@ final class My_Account_Avatar {
 		if ( $simple_local_avatars ) {
 			$simple_local_avatars->assign_new_user_avatar( self::get_url( $files['full'] ), $user_id );
 		} else {
-			\update_user_meta( $user_id, self::META_KEY, $files );
+			\update_user_option( $user_id, self::META_KEY, $files );
 		}
 
 		/**
@@ -412,10 +415,10 @@ final class My_Account_Avatar {
 		foreach ( self::get_stored_paths( $user_id ) as $relative_path ) {
 			self::delete_file( $relative_path );
 		}
-		\delete_user_meta( $user_id, self::META_KEY );
+		\delete_user_option( $user_id, self::META_KEY );
 
-		$meta = \get_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY, true );
-		if ( ! is_array( $meta ) || empty( $meta['full'] ) || ! is_string( $meta['full'] ) ) {
+		$meta = self::get_simple_local_avatar_meta( $user_id );
+		if ( empty( $meta['full'] ) || ! is_string( $meta['full'] ) ) {
 			return;
 		}
 		$is_own = null !== self::get_relative_path( $meta['full'] );
@@ -439,12 +442,30 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Delete a user's uploaded photo along with their account.
+	 * Delete a user's uploaded photo along with their account. On multisite this
+	 * hook only removes the user from one site, so deletion is left to
+	 * `wpmu_delete_user`.
 	 *
 	 * @param int $user_id User ID.
 	 */
 	public static function delete_user_avatar( $user_id ): void {
+		if ( \is_multisite() ) {
+			return;
+		}
 		self::remove_avatar( (int) $user_id, false );
+	}
+
+	/**
+	 * Delete a network user's uploaded photos on every site they belong to.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public static function delete_network_user_avatar( $user_id ): void {
+		foreach ( \get_blogs_of_user( (int) $user_id ) as $site ) {
+			\switch_to_blog( (int) $site->userblog_id );
+			self::remove_avatar( (int) $user_id, false );
+			\restore_current_blog();
+		}
 	}
 
 	/**
@@ -739,7 +760,7 @@ final class My_Account_Avatar {
 	 * @return array<string, string>
 	 */
 	public static function get_stored_paths( int $user_id ): array {
-		$meta = \get_user_meta( $user_id, self::META_KEY, true );
+		$meta = \get_user_option( self::META_KEY, $user_id );
 		if ( ! is_array( $meta ) || empty( $meta['full'] ) ) {
 			return [];
 		}
@@ -750,6 +771,22 @@ final class My_Account_Avatar {
 			}
 		}
 		return isset( $paths['full'] ) ? $paths : [];
+	}
+
+	/**
+	 * The user's Simple Local Avatars data: through the plugin when it is active,
+	 * otherwise straight from its user meta.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return array
+	 */
+	private static function get_simple_local_avatar_meta( int $user_id ): array {
+		$simple_local_avatars = self::get_simple_local_avatars();
+		$meta                 = $simple_local_avatars
+			? $simple_local_avatars->get_user_local_avatar( $user_id )
+			: \get_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY, true );
+		return is_array( $meta ) ? $meta : [];
 	}
 
 	/**

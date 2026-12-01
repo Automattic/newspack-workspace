@@ -129,7 +129,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 900, 600 ), 'portrait.jpg' );
 		$this->assertTrue( $result );
 
-		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$this->assertIsArray( $meta );
 		$this->assertStringStartsWith( My_Account_Avatar::DIRECTORY . '/', $meta['full'] );
 		$this->assertStringEndsWith( '.jpg', $meta['full'] );
@@ -189,7 +189,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_set_avatar_keeps_small_images_and_types() {
 		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 80, 'png' ), 'me.png' ) );
-		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$this->assertStringEndsWith( '.png', $meta['full'] );
 		$this->assertArrayNotHasKey( 'small', $meta );
 		$size = getimagesize( $this->uploads_path( $meta['full'] ) );
@@ -199,7 +199,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 			return;
 		}
 		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300, 'webp' ), 'me.webp' ) );
-		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$this->assertStringEndsWith( '.webp', $meta['full'] );
 	}
 
@@ -223,7 +223,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'invalid_type', $result->get_error_code() );
 
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 	}
 
 	/**
@@ -342,7 +342,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertSame( 'no_file', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_NO_FILE ] )->get_error_code() );
 		$this->assertSame( 'too_large', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_INI_SIZE ] )->get_error_code() );
 		$this->assertSame( 'upload_failed', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_OK ] )->get_error_code() );
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 	}
 
 	/**
@@ -350,9 +350,9 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_replace_deletes_previous_files() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
-		$first = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$first = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'b.jpg' );
-		$second = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$second = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 
 		$this->assertNotSame( $first['full'], $second['full'] );
 		$this->assertFileDoesNotExist( $this->uploads_path( $first['full'] ) );
@@ -365,11 +365,11 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_remove_avatar() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
-		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 
 		My_Account_Avatar::remove_avatar( $this->user_id );
 
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 		$this->assertFileDoesNotExist( $this->uploads_path( $meta['full'] ) );
 		$this->assertFileDoesNotExist( $this->uploads_path( $meta['small'] ) );
 		$this->assertFalse( My_Account_Avatar::has_avatar( $this->user_id ) );
@@ -383,7 +383,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$outside = trailingslashit( $uploads['basedir'] ) . 'keep-me.txt';
 		file_put_contents( $outside, 'keep' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
 		$this->temp_files[] = $outside;
-		update_user_meta( $this->user_id, My_Account_Avatar::META_KEY, [ 'full' => My_Account_Avatar::DIRECTORY . '/../keep-me.txt' ] );
+		update_user_option( $this->user_id, My_Account_Avatar::META_KEY, [ 'full' => My_Account_Avatar::DIRECTORY . '/../keep-me.txt' ] );
 
 		$this->assertStringNotContainsString( 'keep-me', get_avatar_url( $this->user_id ) );
 		My_Account_Avatar::remove_avatar( $this->user_id );
@@ -395,7 +395,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 */
 	public function test_deleting_user_deletes_avatar() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
-		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$this->assertFileExists( $this->uploads_path( $meta['full'] ) );
 
 		wp_set_current_user( 0 );
@@ -414,7 +414,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'gravatar.com', get_avatar_url( $this->user_id ) );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 600, 600 ), 'a.jpg' );
-		$meta    = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$meta    = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$uploads = wp_get_upload_dir();
 
 		$this->assertSame( trailingslashit( $uploads['baseurl'] ) . $meta['small'], get_avatar_url( $this->user_id, [ 'size' => 64 ] ) );
@@ -441,7 +441,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$GLOBALS['simple_local_avatars'] = $stub;
 
 		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 600, 400 ), 'a.jpg' ) );
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 
 		$sla       = get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true );
 		$directory = My_Account_Avatar::get_directory();
@@ -487,6 +487,16 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$stub->deleted = [];
 		My_Account_Avatar::delete_user_avatar( $author );
 		$this->assertNotContains( $author, $stub->deleted );
+	}
+
+	/**
+	 * The fallback photo is stored per site, like its files.
+	 */
+	public function test_fallback_paths_are_stored_per_site() {
+		global $wpdb;
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$this->assertNotEmpty( get_user_meta( $this->user_id, $wpdb->get_blog_prefix() . My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
 	}
 
 	/**
@@ -548,7 +558,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$result = My_Account_Avatar::process_request();
 
 		$this->assertSame( 'success', $result['type'] );
-		$this->assertNotEmpty( get_user_meta( $other, My_Account_Avatar::META_KEY, true ) );
+		$this->assertNotEmpty( get_user_option( My_Account_Avatar::META_KEY, $other ) );
 	}
 
 	/**
@@ -564,7 +574,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		];
 		$result = My_Account_Avatar::process_request();
 		$this->assertSame( 'error', $result['type'] );
-		$this->assertNotEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertNotEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 
 		$_POST = [ 'action' => 'save_account_details' ];
 		$this->assertNull( My_Account_Avatar::process_request() );
@@ -576,7 +586,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		];
 		$result = My_Account_Avatar::process_request();
 		$this->assertSame( 'success', $result['type'] );
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertEmpty( get_user_option( My_Account_Avatar::META_KEY, $this->user_id ) );
 	}
 
 	/**

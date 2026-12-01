@@ -41,6 +41,18 @@ class Simple_Local_Avatars {
 	}
 
 	/**
+	 * The user's avatar data.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return array
+	 */
+	public function get_user_local_avatar( $user_id ) {
+		$meta = get_user_meta( $user_id, 'simple_local_avatar', true );
+		return is_array( $meta ) ? $meta : [];
+	}
+
+	/**
 	 * Delete an avatar.
 	 *
 	 * @param int $user_id User ID.
