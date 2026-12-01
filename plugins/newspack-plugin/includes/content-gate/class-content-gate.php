@@ -3456,6 +3456,72 @@ class Content_Gate {
 	}
 
 	/**
+	 * Get the markup of a button that opens the modal checkout for a product.
+	 *
+	 * Enqueues what the modal checkout needs. Returns an empty string when
+	 * newspack-blocks or WooCommerce is unavailable.
+	 *
+	 * @param \WC_Product $product Product to check out.
+	 * @param string      $label   Button label, as plain text.
+	 * @param string      $classes Button classes.
+	 * @param string      $icon    Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function get_modal_checkout_button( $product, $label, $classes, $icon = '' ) {
+		if ( ! $product || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) ) {
+			return '';
+		}
+		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
+		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
+		return self::render_modal_checkout_button( $product->get_id(), \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product ), $label, $classes, $icon );
+	}
+
+	/**
+	 * Render the form newspack-blocks' checkout button script turns into a modal checkout.
+	 *
+	 * @param int    $product_id    Product ID.
+	 * @param array  $checkout_data Checkout data from newspack-blocks.
+	 * @param string $label         Button label, as plain text.
+	 * @param string $classes       Button classes.
+	 * @param string $icon          Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function render_modal_checkout_button( $product_id, $checkout_data, $label, $classes, $icon = '' ) {
+		ob_start();
+		?>
+		<div class="wp-block-newspack-blocks-checkout-button">
+			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
+				<input type="hidden" name="newspack_checkout" value="1" />
+				<input type="hidden" name="modal_checkout" value="1" />
+				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( $label, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+			</form>
+		</div>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Escape a label and, when there is an icon, wrap the last word with it so a
+	 * wrapping label never leaves the icon alone on a line.
+	 *
+	 * @param string $label Label, as plain text.
+	 * @param string $icon  Icon markup, or empty for none.
+	 *
+	 * @return string
+	 */
+	public static function get_label_with_icon( $label, $icon = '' ) {
+		if ( '' === $icon ) {
+			return esc_html( $label );
+		}
+		$words = preg_split( '/\s+/u', trim( $label ) );
+		$last  = array_pop( $words );
+		return ( $words ? esc_html( implode( ' ', $words ) ) . ' ' : '' ) . '<span>' . esc_html( (string) $last ) . wp_kses( $icon, Newspack_UI_Icons::sanitize_svgs() ) . '</span>';
+	}
+
+	/**
 	 * Get an array of tier-eligible subscription product options, formatted for select controls.
 	 *
 	 * @return array Array of subscription product options.
