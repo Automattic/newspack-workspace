@@ -2506,9 +2506,24 @@ function wc_prices_include_tax() {
 function wc_get_is_paid_statuses() {
 	return [ 'processing', 'completed' ];
 }
+if ( ! function_exists( 'wc_get_order_statuses' ) ) {
+	function wc_get_order_statuses() {
+		return [
+			'wc-pending'        => 'Pending payment',
+			'wc-processing'     => 'Processing',
+			'wc-on-hold'        => 'On hold',
+			'wc-completed'      => 'Completed',
+			'wc-cancelled'      => 'Cancelled',
+			'wc-refunded'       => 'Refunded',
+			'wc-failed'         => 'Failed',
+			'wc-checkout-draft' => 'Draft',
+		];
+	}
+}
 function wc_get_orders( $args ) {
-	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page;
-	$wc_mocks_get_orders_calls = (int) $wc_mocks_get_orders_calls + 1;
+	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page, $wc_mocks_get_orders_last_args;
+	$wc_mocks_get_orders_calls     = (int) $wc_mocks_get_orders_calls + 1;
+	$wc_mocks_get_orders_last_args = $args;
 	$orders                    = $orders_database;
 	if ( isset( $args['type'] ) ) {
 		// Real WC defaults to every order type, refunds included; a caller has to ask
@@ -2557,6 +2572,16 @@ function wc_get_orders( $args ) {
 					}
 				}
 				return false;
+			}
+		);
+	}
+	if ( ! empty( $args['exclude'] ) ) {
+		// Both order stores leave out the given order IDs.
+		$excluded = array_map( 'intval', (array) $args['exclude'] );
+		$orders   = array_filter(
+			$orders,
+			function( $order ) use ( $excluded ) {
+				return ! in_array( (int) $order->get_id(), $excluded, true );
 			}
 		);
 	}
@@ -3103,6 +3128,7 @@ function wc_get_template( $template_name, $args = [] ) {
 	$map = [
 		'myaccount/group-picker.php' => $templates_dir . 'group-picker.php',
 		'myaccount/group.php'        => $templates_dir . 'group.php',
+		'myaccount/my-donations.php' => $templates_dir . 'my-donations.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

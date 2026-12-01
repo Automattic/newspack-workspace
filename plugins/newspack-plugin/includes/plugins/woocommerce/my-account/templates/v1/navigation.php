@@ -50,8 +50,7 @@ if ( $team ) {
 			'url'        => \Newspack\My_Account::get_endpoint_url( $endpoint ),
 			'label'      => $label,
 			'classes'    => wc_get_account_menu_item_classes( $endpoint ),
-			// Highlight subscriptions menu item if viewing a single subscription.
-			'is_current' => wc_is_current_account_menu_item( $endpoint ) || My_Account_UI_V1::is_subscription_page( $endpoint ),
+			'is_current' => My_Account_UI_V1::is_current_menu_item( $endpoint ),
 		];
 	}
 }

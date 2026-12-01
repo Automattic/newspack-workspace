@@ -8,9 +8,11 @@
 use Newspack\Active_Subscriptions_Reader_Data;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
+use Newspack\WooCommerce_Products;
 
 /**
  * Test what the delete-account modal tells a reader about their donations and
@@ -34,6 +36,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
+		require_once dirname( __DIR__, 2 ) . '/mocks/wc-account-menu-items.php';
 	}
 
 	/**
@@ -41,10 +44,12 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database;
+		global $subscriptions_database, $orders_database;
 		$subscriptions_database   = [];
+		$orders_database          = [];
 		\WCS_Gifting::$recipients = [];
 		Group_Subscription::reset_cache();
+		My_Account_Donations::reset_cache();
 		$this->reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
 		wp_set_current_user( $this->reader_id );
@@ -55,10 +60,13 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	 * stub's recipient map, which is static and shared across test classes.
 	 */
 	public function tear_down() {
-		global $subscriptions_database;
+		global $subscriptions_database, $orders_database;
 		$subscriptions_database   = [];
+		$orders_database          = [];
 		\WCS_Gifting::$recipients = [];
 		Group_Subscription::reset_cache();
+		My_Account_Donations::reset_cache();
+		remove_all_filters( 'newspack_test_wc_account_menu_items' );
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -95,14 +103,13 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A former donor has no recurring donation left, so the modal neither warns
-	 * about cancelling one nor points them at their subscriptions.
+	 * A former donor has no recurring donation left, so the modal no longer warns
+	 * about cancelling one.
 	 */
 	public function test_former_donor_is_not_warned_about_recurring_payments() {
 		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$donor_modal = $this->render_delete_account_modal();
 		$this->assertStringContainsString( 'recurring payments will be cancelled', $donor_modal );
-		$this->assertStringContainsString( 'Manage subscriptions', $donor_modal );
 
 		Reader_Data::set_is_former_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$former_donor_modal = $this->render_delete_account_modal();
@@ -237,6 +244,81 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		$modal = $this->render_delete_account_modal();
 
 		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
+	}
+
+	/**
+	 * Show the Donations page in the stubbed account menu.
+	 */
+	private function show_donations_in_menu() {
+		add_filter(
+			'newspack_test_wc_account_menu_items',
+			function ( $items ) {
+				return $items + [ My_Account_Donations::ENDPOINT => 'Donations' ];
+			}
+		);
+	}
+
+	/**
+	 * Create a donation product.
+	 *
+	 * @param int $product_id Product ID.
+	 */
+	private function create_donation_product( int $product_id ) {
+		wc_create_mock_product( [ 'id' => $product_id ] );
+		update_post_meta( $product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+	}
+
+	/**
+	 * A reader whose only subscriptions are recurring donations is pointed at the
+	 * Donations page. One who also has another subscription, whatever its status,
+	 * is pointed at both pages, since Subscriptions no longer lists donations.
+	 */
+	public function test_recurring_donor_is_pointed_at_donations() {
+		$this->create_donation_product( 9201 );
+		\wcs_create_subscription(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+				'items'       => [ new \WC_Order_Item_Product( [ 'product_id' => 9201 ] ) ],
+			]
+		);
+		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
+		$this->show_donations_in_menu();
+
+		$donor_modal = $this->render_delete_account_modal();
+		My_Account_Donations::reset_cache();
+		$this->create_subscription( $this->reader_id, 'expired' );
+		$mixed_modal = $this->render_delete_account_modal();
+
+		$this->assertStringContainsString( 'Manage donations', $donor_modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $donor_modal );
+		$this->assertStringContainsString( 'Manage subscriptions', $mixed_modal );
+		$this->assertStringContainsString( 'Manage donations', $mixed_modal );
+	}
+
+	/**
+	 * A reader whose donations were all one-off has no recurring donation to cancel,
+	 * so the modal offers no Donations row.
+	 */
+	public function test_one_off_donor_is_not_pointed_at_donations() {
+		$this->create_donation_product( 9202 );
+		new \WC_Order(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'completed',
+				'total'       => 10,
+				'items'       => [ new \WC_Order_Item_Product( [ 'product_id' => 9202 ] ) ],
+			]
+		);
+		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
+		$this->show_donations_in_menu();
+
+		$modal = $this->render_delete_account_modal();
+
+		$this->assertTrue( My_Account_Donations::user_has_donations( $this->reader_id ) );
+		$this->assertStringNotContainsString( 'Manage donations', $modal );
+		$this->assertStringNotContainsString( 'cancel recurring donations', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
