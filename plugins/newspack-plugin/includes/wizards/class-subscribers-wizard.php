@@ -2480,7 +2480,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * SOURCE OF TRUTH for the status-reduction rule. The rule is:
 	 *
-	 *   Rank statuses active → pending → on-hold → cancelled, and drop
+	 *   Rank statuses active → on-hold → pending → cancelled, and drop
 	 *   `cancelled` entirely whenever the reader still holds any live
 	 *   (non-cancelled) subscription; a reader with no subscription at all has
 	 *   no status.
@@ -2494,7 +2494,7 @@ class Subscribers_Wizard extends Wizard {
 	 *   - displayStatuses() in src/wizards/subscribers/status.js — the row's
 	 *     status badges.
 	 *   - visiblePlanEntries in src/wizards/subscribers/screens/SubscriberList.jsx
-	 *     — the Subscription column.
+	 *     — the Subscription column, donations aside.
 	 *
 	 * Network subscriptions feed the rule too; customer_ids_for_*() mirror them
 	 * through the network index.
@@ -2520,8 +2520,8 @@ class Subscribers_Wizard extends Wizard {
 		}
 		$rank = [
 			'active'    => 0,
-			'pending'   => 1,
-			'on-hold'   => 2,
+			'on-hold'   => 1,
+			'pending'   => 2,
 			'cancelled' => 3,
 		];
 		$live = array_filter( $statuses, fn( $status ) => 'cancelled' !== $status );

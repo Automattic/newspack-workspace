@@ -220,12 +220,27 @@ export interface Subscriber {
 	donationsMore?: boolean;
 }
 
+/** Why and when a subscription ended. */
+export interface EndedRef {
+	reason: 'cancelled' | 'lapsed';
+	date?: string | null;
+}
+
+/** A subscriber-list row's donation. */
+export interface DonationRef {
+	kind: 'one-time' | 'recurring' | 'former';
+	date?: string | null;
+	onHold?: boolean;
+	editUrl?: string;
+}
+
 /** A subscriber-list row's group membership, embedded flat on the item. */
 export interface GroupMembershipRef {
 	id: number | string;
 	plan: string;
 	planName?: string;
 	status?: string;
+	ended?: EndedRef | null;
 	role?: string;
 	editUrl?: string;
 	isComplimentary?: boolean;
@@ -233,11 +248,14 @@ export interface GroupMembershipRef {
 
 /** A subscriber-list row's individual subscription, embedded flat on the item. */
 export interface SubscriptionRef {
+	id?: number | string;
 	plan?: string;
 	planName?: string;
 	status?: string;
+	ended?: EndedRef | null;
 	editUrl?: string;
 	isComplimentary?: boolean;
+	isDonation?: boolean;
 	managedOn?: NetworkRef | null;
 }
 
@@ -248,6 +266,8 @@ export interface SubscriberRow {
 	name: string;
 	email: string;
 	status: string;
+	support: string;
+	donation?: DonationRef | null;
 	lastPayment?: string;
 	memberSince?: string;
 	lastSeen?: string;
@@ -293,7 +313,12 @@ export interface ListQueryParams {
 	order: 'asc' | 'desc';
 	search?: string;
 	status?: string | string[];
+	support?: string[];
+	support_exclude?: string[];
 	plan?: string[];
+	plan_exclude?: string[];
+	donation?: string[];
+	donation_exclude?: string[];
 	access?: string[];
 	managed_on?: string[];
 	product?: string[];

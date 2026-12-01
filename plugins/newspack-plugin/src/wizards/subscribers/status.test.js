@@ -1,8 +1,9 @@
 /**
  * Internal dependencies
  */
-import { displayStatuses, STATUS_BADGE_INTENT, STATUS_INDICATORS, STATUS_LABELS } from './status';
+import { displayStatuses, STATUS_BADGE_INTENT, STATUS_INDICATORS, STATUS_LABELS, SUPPORT_INDICATORS, SUPPORT_LABELS } from './status';
 import { postStatus } from '../audience/post-status';
+import { statusBadgeIntent } from '../../../packages/components/src/status-badge';
 import { statusGlyph } from '../../../packages/components/src/status-indicator';
 
 // The status-reduction rule these assertions pin is documented on the PHP side,
@@ -10,7 +11,7 @@ import { statusGlyph } from '../../../packages/components/src/status-indicator';
 // resolves against the same rule, so the badge and the filter must agree.
 describe( 'displayStatuses', () => {
 	it( 'orders distinct statuses active-first', () => {
-		expect( displayStatuses( [ 'on-hold', 'active', 'pending' ], '' ) ).toEqual( [ 'active', 'pending', 'on-hold' ] );
+		expect( displayStatuses( [ 'pending', 'active', 'on-hold' ], '' ) ).toEqual( [ 'active', 'on-hold', 'pending' ] );
 	} );
 
 	it( 'collapses duplicates', () => {
@@ -92,5 +93,17 @@ describe( 'STATUS_BADGE_INTENT', () => {
 	it( 'gives no two statuses the same intent', () => {
 		const intents = Object.values( STATUS_BADGE_INTENT );
 		expect( new Set( intents ).size ).toBe( intents.length );
+	} );
+} );
+
+describe( 'SUPPORT_LABELS', () => {
+	it.each( [
+		[ 'active', 'Active', 'stable' ],
+		[ 'cancelled', 'Cancelled', 'high' ],
+		[ 'lapsed', 'Lapsed', 'medium' ],
+		[ 'never', 'Never', 'draft' ],
+	] )( 'names and colors %s', ( support, label, intent ) => {
+		expect( SUPPORT_LABELS[ support ] ).toBe( label );
+		expect( statusBadgeIntent( SUPPORT_INDICATORS[ support ] ) ).toBe( intent );
 	} );
 } );

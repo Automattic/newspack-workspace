@@ -1634,6 +1634,10 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$churned_id = $this->create_reader( 'Churned' );
 		$this->create_individual_subscription( $churned_id, 'cancelled' );
 
+		$on_hold_id = $this->create_reader( 'OnHold' );
+		$this->create_individual_subscription( $on_hold_id, 'pending' );
+		$this->create_individual_subscription( $on_hold_id, 'on-hold' );
+
 		$free_id = $this->create_reader( 'Free' );
 
 		$by_id = [];
@@ -1641,6 +1645,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 			$by_id[ $item['id'] ] = $item;
 		}
 
+		$this->assertSame( 'on-hold', $by_id[ $on_hold_id ]['status'], 'On hold outranks pending.' );
 		$this->assertSame( 'active', $by_id[ $mixed_id ]['status'], 'A live plan wins over a cancelled one.' );
 		$this->assertSame( 'cancelled', $by_id[ $churned_id ]['status'], 'A fully churned reader reads cancelled.' );
 		$this->assertSame( '', $by_id[ $free_id ]['status'], 'A reader with no subscription has no status.' );

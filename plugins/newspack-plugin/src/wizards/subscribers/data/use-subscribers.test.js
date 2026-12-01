@@ -93,6 +93,20 @@ describe( 'viewToParams', () => {
 		expect( params.plan ).toEqual( [ 'Acme Team', 'Digital Monthly' ] );
 	} );
 
+	it.each( [
+		[ 'support', 'isAny', 'support' ],
+		[ 'support', 'isNone', 'support_exclude' ],
+		[ 'plans', 'isAny', 'plan' ],
+		[ 'plans', 'isNone', 'plan_exclude' ],
+		[ 'donation', 'isAny', 'donation' ],
+		[ 'donation', 'isNone', 'donation_exclude' ],
+	] )( 'sends the %s filter with %s as `%s`, unless it is empty', ( field, operator, param ) => {
+		const paramsFor = value => viewToParams( { ...baseView, filters: [ { field, operator, value } ] } );
+
+		expect( paramsFor( [ 'a', 'b' ] ) ).toEqual( { ...viewToParams( baseView ), [ param ]: [ 'a', 'b' ] } );
+		expect( paramsFor( [] ) ).toEqual( viewToParams( baseView ) );
+	} );
+
 	// An empty selection must not reach the endpoint: `status=` / `plan=` with no
 	// values filters to nobody rather than to everybody.
 	it.each( [
