@@ -363,6 +363,14 @@ class Newspack_Newsletters_Settings {
 		$setting['options'] = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
 		$setting['value']   = (string) absint( $setting['value'] ?? 0 );
 		$product_id         = absint( $setting['value'] );
+		if ( $product_id && 'product' === get_post_type( $product_id ) && ! in_array( $setting['value'], wp_list_pluck( $setting['options'], 'value' ), true ) ) {
+			$status               = get_post_status_object( (string) get_post_status( $product_id ) );
+			$name                 = html_entity_decode( get_post_field( 'post_title', $product_id, 'raw' ), ENT_QUOTES, 'UTF-8' );
+			$setting['options'][] = [
+				'name'  => $status && 'publish' !== $status->name ? sprintf( '%1$s (%2$s)', $name, $status->label ) : $name,
+				'value' => $setting['value'],
+			];
+		}
 		if ( ! $product_id ) {
 			$product_id = Newspack_Newsletters_Subscription::get_premium_cta_default_product();
 		}

@@ -1164,4 +1164,36 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
 		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
 	}
+
+	/**
+	 * A saved product the choices leave out, because it was unpublished after it was
+	 * picked, stays a choice, marked with its status: otherwise the select shows
+	 * another product than the one saved, and saving the classic settings page stores
+	 * that one instead.
+	 */
+	public function test_saved_product_left_out_of_the_choices_stays_selectable() {
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => 'Members & Friends',
+			]
+		);
+
+		$setting = Newspack_Newsletters_Settings::with_field_options(
+			[
+				'key'   => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION,
+				'value' => $draft,
+			]
+		);
+
+		$this->assertSame(
+			[
+				'name'  => 'Members & Friends (Draft)',
+				'value' => (string) $draft,
+			],
+			end( $setting['options'] )
+		);
+		$this->assertSame( (string) $draft, $setting['value'] );
+	}
 }
