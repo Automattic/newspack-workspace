@@ -947,6 +947,54 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A full-set post from a reader on no list, naming only lists they can't join,
+	 * writes nothing to the ESP, not even an empty contact, and reports an error.
+	 */
+	public function test_full_set_post_with_nothing_to_join_creates_no_contact() {
+		$this->gate( 'recap', true );
+
+		$this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				'lists' => [ $this->id( 'recap' ) ],
+			]
+		);
+
+		$this->assertArrayNotHasKey( $this->email, get_option( Newspack_Newsletters_Test_ESP::CONTACTS_OPTION, [] ) );
+		$this->assertSame( 'error', get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )['type'] );
+	}
+
+	/**
+	 * When the sign-up filter refuses every list a subscriber's full-set post adds, the
+	 * post is refused with the same error as the page's own Sign up button.
+	 */
+	public function test_full_set_post_refused_by_the_sign_up_filter_reports_the_refusal() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$evening = $this->id( 'evening' );
+		$refuse  = function ( $lists ) use ( $evening ) {
+			return array_values( array_diff( (array) $lists, [ $evening ] ) );
+		};
+		add_filter( 'newspack_newsletters_subscribe_lists', $refuse );
+
+		$this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				'lists' => [ $evening ],
+			]
+		);
+		remove_filter( 'newspack_newsletters_subscribe_lists', $refuse );
+
+		$this->assertSame( [ $this->id( 'morning' ) ], $this->reader_lists() );
+		$this->assertSame(
+			[
+				'message' => "The selected newsletters aren't available for this email address.",
+				'type'    => 'error',
+			],
+			get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )
+		);
+	}
+
+	/**
 	 * A reader still on a list they no longer have access to sees it as locked, and
 	 * can leave it with its own button or with "Unsubscribe from all".
 	 */

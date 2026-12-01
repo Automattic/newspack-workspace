@@ -2753,25 +2753,21 @@ class Newspack_Newsletters_Subscription {
 		if ( $is_new ) {
 			return Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], [ $list_id ], false, $context );
 		}
-		if ( ! in_array( $list_id, Newspack_Newsletters_Contacts::get_allowed_lists( [ $list_id ], [ 'email' => $email ], $context ), true ) ) {
-			Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
-			do_action(
-				'newspack_log',
-				'newspack_newsletters_sign_up_lists_refused',
-				$context,
-				[
-					'type'       => 'debug',
-					'data'       => [
-						'requested' => [ $list_id ],
-						'allowed'   => [],
-					],
-					'user_email' => $email,
-					'file'       => 'newspack_esp_sync',
-				]
-			);
-			return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( "The selected newsletters aren't available for this email address.", 'newspack-newsletters' ) );
+		$allowed = Newspack_Newsletters_Contacts::get_allowed_lists( [ $list_id ], [ 'email' => $email ], $context );
+		Newspack_Newsletters_Contacts::log_sign_up_lists( [ $list_id ], $allowed, $email, $context );
+		if ( ! in_array( $list_id, $allowed, true ) ) {
+			return self::get_lists_not_allowed_error();
 		}
 		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [ $list_id ], [], $context );
+	}
+
+	/**
+	 * The error for a sign-up the access rules refuse.
+	 *
+	 * @return WP_Error
+	 */
+	private static function get_lists_not_allowed_error() {
+		return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( "The selected newsletters aren't available for this email address.", 'newspack-newsletters' ) );
 	}
 
 	/**
@@ -2803,17 +2799,26 @@ class Newspack_Newsletters_Subscription {
 				$lists_to_add[] = (string) $list_id;
 			}
 		}
-		if ( false === self::is_newsletter_subscriber( $email ) ) {
-			$result = Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], $lists_to_add, false, 'User subscribed on My Account page' );
-		} else {
-			$context       = 'User updated their subscriptions on My Account page';
+		$is_subscriber = false !== self::is_newsletter_subscriber( $email );
+		$context       = $is_subscriber ? 'User updated their subscriptions on My Account page' : 'User subscribed on My Account page';
+		$current_lists = [];
+		if ( $is_subscriber ) {
 			$current_lists = self::get_contact_lists( $email );
 			if ( ! is_array( $current_lists ) ) {
 				return new WP_Error( 'newspack_newsletters_contact_lists_unavailable', __( "We couldn't update your newsletters. Reload the page and try again.", 'newspack-newsletters' ) );
 			}
 			$current_lists = array_map( 'strval', $current_lists );
-			$lists_to_add  = Newspack_Newsletters_Contacts::get_allowed_lists( array_diff( $lists_to_add, $current_lists ), [ 'email' => $email ], $context );
-			$result        = Newspack_Newsletters_Contacts::update_lists( $email, array_merge( array_intersect( $lists, $current_lists ), $lists_to_add ), $context );
+		}
+		$requested    = array_values( array_diff( $lists_to_add, $current_lists ) );
+		$lists_to_add = Newspack_Newsletters_Contacts::get_allowed_lists( $requested, [ 'email' => $email ], $context );
+		Newspack_Newsletters_Contacts::log_sign_up_lists( $requested, $lists_to_add, $email, $context );
+		if ( ! empty( $requested ) && empty( $lists_to_add ) ) {
+			return self::get_lists_not_allowed_error();
+		}
+		if ( ! $is_subscriber ) {
+			$result = empty( $lists_to_add ) ? false : Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], $lists_to_add, false, $context, true );
+		} else {
+			$result = Newspack_Newsletters_Contacts::update_lists( $email, array_merge( array_intersect( $lists, $current_lists ), $lists_to_add ), $context );
 		}
 		if ( is_wp_error( $result ) ) {
 			$provider = Newspack_Newsletters::get_service_provider();

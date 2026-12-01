@@ -101,6 +101,43 @@ class Newspack_Newsletters_Contacts {
 	}
 
 	/**
+	 * Log a sign-up the `newspack_newsletters_subscribe_lists` filter refused or
+	 * narrowed. A sign-up that lost only some of its lists still reports success to
+	 * the reader, so these lines are the only trace of it.
+	 *
+	 * @param string[] $requested Public IDs of the lists requested.
+	 * @param string[] $allowed   Public IDs of the lists the filter kept.
+	 * @param string   $email     Contact email address.
+	 * @param string   $context   Context of the sign-up, for logging.
+	 */
+	public static function log_sign_up_lists( array $requested, array $allowed, string $email, string $context ): void {
+		if ( empty( $requested ) ) {
+			return;
+		}
+		// The plain log lines leave the address out; the newspack_log entry carries it,
+		// in the shape upsert() reports its writes.
+		$log_details = [
+			'type'       => 'debug',
+			'data'       => [
+				'requested' => array_values( $requested ),
+				'allowed'   => array_values( $allowed ),
+			],
+			'user_email' => $email,
+			'file'       => 'newspack_esp_sync',
+		];
+		if ( empty( $allowed ) ) {
+			Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
+			do_action( 'newspack_log', 'newspack_newsletters_sign_up_lists_refused', $context, $log_details );
+			return;
+		}
+		$dropped = array_values( array_diff( $requested, $allowed ) );
+		if ( ! empty( $dropped ) ) {
+			Newspack_Newsletters_Logger::log( 'Sign-up narrowed: dropped ' . implode( ', ', $dropped ) . ' from the requested lists. Context: ' . $context );
+			do_action( 'newspack_log', 'newspack_newsletters_sign_up_lists_narrowed', $context, $log_details );
+		}
+	}
+
+	/**
 	 * Subscribe a contact to lists.
 	 *
 	 * This method uses an upsert strategy, which means the contact will be
@@ -147,32 +184,12 @@ class Newspack_Newsletters_Contacts {
 		if ( true !== $lists_checked && false !== $lists && [] !== $lists ) {
 			$requested_lists = self::get_requested_list_ids( $lists );
 			$allowed_lists   = self::get_allowed_lists( $requested_lists, $contact, $context );
-			// A refusal and a narrowing report the same details, in the shape upsert()
-			// reports its writes. The plain log lines below leave the address out; this
-			// carries it, as upsert()'s does.
-			$log_details = [
-				'type'       => 'debug',
-				'data'       => [
-					'requested' => $requested_lists,
-					'allowed'   => $allowed_lists,
-				],
-				'user_email' => $contact['email'] ?? '',
-				'file'       => 'newspack_esp_sync',
-			];
+			self::log_sign_up_lists( $requested_lists, $allowed_lists, (string) ( $contact['email'] ?? '' ), $context );
 			if ( empty( $allowed_lists ) ) {
-				Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
-				do_action( 'newspack_log', 'newspack_newsletters_sign_up_lists_refused', $context, $log_details );
 				return new WP_Error(
 					'newspack_newsletters_lists_not_allowed',
 					__( 'The selected lists are not available for this email address.', 'newspack-newsletters' )
 				);
-			}
-			// A sign-up that lost only some of its lists still reports success to the
-			// reader, so these two lines are the only trace of it.
-			$dropped_lists = array_values( array_diff( $requested_lists, $allowed_lists ) );
-			if ( ! empty( $dropped_lists ) ) {
-				Newspack_Newsletters_Logger::log( 'Sign-up narrowed: dropped ' . implode( ', ', $dropped_lists ) . ' from the requested lists. Context: ' . $context );
-				do_action( 'newspack_log', 'newspack_newsletters_sign_up_lists_narrowed', $context, $log_details );
 			}
 			$lists = $allowed_lists;
 		}
