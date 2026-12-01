@@ -28,6 +28,7 @@ import { reset as resetIcon } from '@wordpress/icons';
  * Internal dependencies.
  */
 import { Button, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
+import { formatList } from '../../../../utils';
 
 const blockThemeData: BlockThemeData | null = window.newspackSettings[ 'additional-brands' ].sections.additionalBrands.blockTheme || null;
 
@@ -41,13 +42,6 @@ type SectionProps = {
 	updateMeta: UpdateMeta;
 	wizardApiFetch: WizardApiFetch;
 };
-
-/**
- * "A", "A and B", "A, B and C", in the site language.
- *
- * @param names Names.
- */
-const listNames = ( names: string[] ) => new Intl.ListFormat( document.documentElement.lang || 'en', { type: 'conjunction' } ).format( names );
 
 /**
  * Block theme brand meta comes back from REST as an empty array when nothing is saved.
@@ -88,7 +82,7 @@ const withEdited = ( brand: Brand, brands: Brand[] ) => [ brand, ...brands.filte
 const usageText = ( main: boolean, others: string[] ) => {
 	if ( others.length ) {
 		/* translators: %s: list of brand names. */
-		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), listNames( others ) );
+		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), formatList( others ) );
 	}
 	return main ? '' : __( 'Only this brand uses it.', 'newspack-plugin' );
 };
@@ -380,7 +374,7 @@ export function BlockThemeMenus( { brand, brands, updateMeta, wizardApiFetch }: 
 									'newspack-plugin'
 								),
 								part.title,
-								listNames(
+								formatList(
 									part.navs.map( nav =>
 										nav.fallback
 											? /* translators: %s: menu name. */ sprintf(
@@ -547,10 +541,10 @@ export function BlockThemeParts( { brand, brands, updateMeta, wizardApiFetch }: 
 	let status: string = __( 'Uses the main site’s header, footer and sidebar.', 'newspack-plugin' );
 	if ( owned.length === blockThemeData.slots.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), formatList( owned ) );
 	} else if ( owned.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), formatList( owned ) );
 	}
 
 	return (

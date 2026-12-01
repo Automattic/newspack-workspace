@@ -12,7 +12,7 @@ import { Stack } from '@wordpress/ui';
  */
 import { Button, Divider, SplitSection, useUnsavedChangesDialog, withWizardScreen } from '../../../../../../packages/components/src';
 import WizardsTab from '../../../../wizards-tab';
-import { formatList } from '../../campaigns/ab-tests/utils';
+import { formatList } from '../../../../utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 

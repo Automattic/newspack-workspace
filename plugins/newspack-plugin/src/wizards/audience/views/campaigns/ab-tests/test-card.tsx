@@ -25,7 +25,6 @@ import {
 	canEndTest,
 	canEndTestFromMenu,
 	formatDay,
-	formatList,
 	getStatusIntent,
 	getStatusLabel,
 	getTestStatus,
@@ -33,6 +32,7 @@ import {
 	openVersionB,
 	splitSummary,
 } from './utils';
+import { formatList } from '../../../../utils';
 
 // MenuItem forwards unknown props to its Button but types only the button
 // variant; this alias restores the `href` link prop it supports at runtime.
