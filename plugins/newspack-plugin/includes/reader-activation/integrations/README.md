@@ -354,7 +354,7 @@ Two actions announce a change, so code that depends on a reader's integration da
 
 Neither fires on a dry run or when no stored value differs from the new one. Passing `'announce' => false` in `$args` (or `false` as the last argument of `pull_single_integration()`) turns them off; the backfill CLI does, see below.
 
-**Premium newsletter lists follow these actions.** When a changed field is one the integration exposes as an access rule, `Premium_Newsletters` compares which gated lists the reader passes before and after. A reader who gained a list is queued for a full access check, so auto-signup can add it. A reader who only lost lists is queued for a remove-only check. A reader whose lists are as they were is not queued, so a value that changes often never signs a reader back up to a list they left. A pull does not push the reader to other integrations: Newspack pushes the data it owns and does not forward one integration's fields to another.
+**Premium newsletter lists follow these actions.** When a changed field is one the integration exposes as an access rule, `Premium_Newsletters` compares which gated lists the reader passes before and after. A reader who gained lists is queued for a check that can add those lists and no others, so auto-signup reaches the new list without re-adding one the reader already had access to and had left. A reader who only lost lists is queued for a remove-only check. A reader whose lists are as they were is not queued, so a value that changes often never signs a reader back up to a list they left. A pull does not push the reader to other integrations: Newspack pushes the data it owns and does not forward one integration's fields to another.
 
 ### When pulls are triggered
 
@@ -460,8 +460,12 @@ wp newspack integrations backfill --direction=both --integration=esp --create-mi
 - A backfill pull stores without firing the change actions (see
   [The store step](#the-store-step)), so it does not re-check premium
   newsletter list access: what listens to those actions works per reader, and
-  a backfill can cover the whole reader base. A reader whose access the
-  backfill changed is checked by the next event that queues them.
+  a backfill can cover the whole reader base. This is a real gap for a site
+  that gates a list on an integration field: once the backfill has stored a
+  value, later pulls see it as unchanged and announce nothing, so a reader
+  whose access the backfill changed is not added to or removed from the list
+  until the value changes again or a subscription, order or verification
+  event queues them.
 - Readers no pull target has a contact for (`ras_contact_not_found`) are tallied
   as skipped, not as errors: a pull cannot create the missing contact, so
   re-running could never clear them and a partially-synced site would never

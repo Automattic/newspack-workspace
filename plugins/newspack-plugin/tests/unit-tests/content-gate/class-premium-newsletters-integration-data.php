@@ -189,6 +189,23 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	}
 
 	/**
+	 * Forget the gated lists Premium_Newsletters cached, after a test adds a gate.
+	 */
+	private function reset_restricted_lists() {
+		foreach (
+			[
+				'restricted_lists' => [],
+				'gates'            => null,
+			] as $property => $value
+		) {
+			$reflection = new \ReflectionProperty( Premium_Newsletters::class, $property );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, $value );
+		}
+		$this->reset_restriction_cache();
+	}
+
+	/**
 	 * Store integration data for the reader, as a pull or a webhook would.
 	 *
 	 * @param array $data Field values.
@@ -238,6 +255,64 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
 		$this->assertCount( 1, $calls );
 		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * Gaining one list must not sign the reader back up to another they
+	 * already had access to and had left.
+	 */
+	public function test_gaining_a_list_does_not_re_add_a_list_the_reader_already_passed() {
+		$list_already_passed = $this->create_list_for_levels( 'gold,silver' );
+		$this->store( [ 'level' => 'silver' ] );
+		Premium_Newsletters::process_access_check_queue();
+		// The reader then left that list: they are on nothing at the ESP.
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$list_gained = $this->create_list_for_levels( 'gold' );
+		$this->reset_restricted_lists();
+
+		$this->store( [ 'level' => 'gold' ] );
+		$this->assertSame( Premium_Newsletters::SOURCE_INTEGRATION_ACCESS_GAINED, $this->get_queued_source() );
+		Premium_Newsletters::process_access_check_queue();
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertSame( [ 'newspack-' . $list_gained ], $calls[0]['lists_to_add'] );
+		$this->assertNotContains( 'newspack-' . $list_already_passed, $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * Two gains queued before the check runs are both honoured.
+	 */
+	public function test_lists_gained_in_separate_changes_are_all_added() {
+		$first  = $this->create_list_for_levels( 'silver,gold' );
+		$second = $this->create_list_for_levels( 'gold' );
+
+		$this->store( [ 'level' => 'silver' ] );
+		$this->store( [ 'level' => 'gold' ] );
+		Premium_Newsletters::process_access_check_queue();
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertEqualsCanonicalizing( [ 'newspack-' . $first, 'newspack-' . $second ], $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * A check another event queued can add any list. A gain from integration
+	 * data queued after it must not narrow it to the gained list.
+	 */
+	public function test_a_gain_does_not_narrow_a_full_check_already_queued() {
+		$already_passed = $this->create_list_for_levels( 'gold,silver' );
+		Reader_Data::update_item( $this->user_id, 'level', wp_json_encode( 'silver' ) );
+		$gained = $this->create_list_for_levels( 'gold' );
+		Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $this->user_id ], null, Premium_Newsletters::SOURCE_READER_VERIFIED );
+
+		$this->store( [ 'level' => 'gold' ] );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_READER_VERIFIED, $this->get_queued_source() );
+		Premium_Newsletters::process_access_check_queue();
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertEqualsCanonicalizing( [ 'newspack-' . $already_passed, 'newspack-' . $gained ], $calls[0]['lists_to_add'] );
 	}
 
 	/**

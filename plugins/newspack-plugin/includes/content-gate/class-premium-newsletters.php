@@ -563,8 +563,9 @@ class Premium_Newsletters {
 	 * Queue an access check for a reader whose integration data changed which
 	 * gated lists they pass.
 	 *
-	 * A reader who gained a list gets a full check, so auto-signup can add it.
-	 * One who only lost lists gets a remove-only check. One whose lists are as
+	 * A reader who gained lists gets a check that can add those lists and no
+	 * others, so auto-signup reaches the new one without touching a list they
+	 * already had access to. One who only lost lists gets a remove-only check. One whose lists are as
 	 * they were gets none: a full check adds every auto-signup list the reader
 	 * passes and is not on, so running it for a change that left access alone
 	 * would sign readers back up to lists they had left.
@@ -582,9 +583,10 @@ class Premium_Newsletters {
 		$before = self::$lists_passed_before_change[ $user_id ];
 		unset( self::$lists_passed_before_change[ $user_id ] );
 
-		$after = self::get_lists_reader_passes( (int) $user_id );
-		if ( ! empty( array_diff( $after, $before ) ) ) {
-			self::add_user_to_queue( $user_id, self::SOURCE_INTEGRATION_ACCESS_GAINED );
+		$after  = self::get_lists_reader_passes( (int) $user_id );
+		$gained = array_values( array_diff( $after, $before ) );
+		if ( ! empty( $gained ) ) {
+			self::add_users_to_queue( [ (int) $user_id ], self::SOURCE_INTEGRATION_ACCESS_GAINED, $gained );
 		} elseif ( ! empty( array_diff( $before, $after ) ) ) {
 			self::add_user_to_queue( $user_id, self::SOURCE_INTEGRATION_ACCESS_LOST );
 		}
@@ -1291,10 +1293,12 @@ class Premium_Newsletters {
 	 * @param string $source  The originating event source for this queue entry.
 	 *                        One of the SOURCE_* constants, or empty string for
 	 *                        legacy/untagged entries.
+	 * @param int[]  $lists   For SOURCE_INTEGRATION_ACCESS_GAINED, the lists the
+	 *                        reader gained: the only ones the check may add.
 	 *
 	 * @return void
 	 */
-	private static function check_access( $user_id, $source = '' ) {
+	private static function check_access( $user_id, $source = '', $lists = [] ) {
 		// Bail before any per-user or per-list lookup: see is_access_control_active().
 		if ( ! self::is_access_control_active() ) {
 			return;
@@ -1338,6 +1342,11 @@ class Premium_Newsletters {
 			if ( Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
 				$lists_to_remove[] = $list_id;
 			} elseif ( $can_add_lists && self::is_auto_signup_list( (int) $list_id, (int) $user_id ) ) {
+				// The reader passed every other list before the change too, so
+				// not being on one of them is their choice.
+				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source && ! in_array( (int) $list_id, $lists, true ) ) {
+					continue;
+				}
 				if ( ! is_array( $subscribed_lists ) ) {
 					$lists_to_add[] = $list_id;
 				} elseif (
@@ -1370,13 +1379,15 @@ class Premium_Newsletters {
 	 *
 	 * @param mixed $entry Queue entry.
 	 *
-	 * @return array{0:int,1:string} [ user_id, source ]. user_id is 0 for invalid entries.
+	 * @return array{0:int,1:string,2:int[]} [ user_id, source, lists ]. user_id is 0 for
+	 *                                       invalid entries; lists is only set on an
+	 *                                       access-gained entry.
 	 */
 	private static function normalize_queue_entry( $entry ) {
 		if ( is_array( $entry ) ) {
-			return [ (int) ( $entry['user_id'] ?? 0 ), (string) ( $entry['source'] ?? '' ) ];
+			return [ (int) ( $entry['user_id'] ?? 0 ), (string) ( $entry['source'] ?? '' ), array_map( 'intval', (array) ( $entry['lists'] ?? [] ) ) ];
 		}
-		return [ (int) $entry, '' ];
+		return [ (int) $entry, '', [] ];
 	}
 
 	/**
@@ -1404,13 +1415,18 @@ class Premium_Newsletters {
 	 * an existing entry either, so it can't cancel a pending check that would add
 	 * lists.
 	 *
+	 * An access-gained entry may add only the lists it names, so it yields to
+	 * any entry already queued that can add every list, and two of them for the
+	 * same user merge their lists.
+	 *
 	 * @param int[]  $user_ids The IDs of the users to schedule the access check for.
 	 * @param string $source   Source event tag (one of the SOURCE_* constants, or
 	 *                         empty string for an untagged enqueue).
+	 * @param int[]  $lists    For SOURCE_INTEGRATION_ACCESS_GAINED, the lists gained.
 	 *
 	 * @return void
 	 */
-	private static function add_users_to_queue( array $user_ids, string $source = '' ): void {
+	private static function add_users_to_queue( array $user_ids, string $source = '', array $lists = [] ): void {
 		// Guarded at the chokepoint rather than per handler: the renewal handler
 		// reaches this directly rather than through maybe_enqueue_access_check(), and
 		// any new entry point would otherwise have to remember on its own. Nothing
@@ -1430,11 +1446,13 @@ class Premium_Newsletters {
 			// Find an existing entry for this user (handles legacy int entries too).
 			$existing_index  = null;
 			$existing_source = '';
+			$existing_lists  = [];
 			foreach ( $queue as $i => $entry ) {
-				[ $entry_user_id, $entry_source ] = self::normalize_queue_entry( $entry );
+				[ $entry_user_id, $entry_source, $entry_lists ] = self::normalize_queue_entry( $entry );
 				if ( $entry_user_id === $user_id ) {
 					$existing_index  = $i;
 					$existing_source = $entry_source;
+					$existing_lists  = $entry_lists;
 					break;
 				}
 			}
@@ -1443,9 +1461,20 @@ class Premium_Newsletters {
 				'user_id' => $user_id,
 				'source'  => $source,
 			];
+			if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
+				$new_entry['lists'] = array_values( array_unique( array_map( 'intval', $lists ) ) );
+			}
 
 			if ( null === $existing_index ) {
 				$queue[] = $new_entry;
+			} elseif ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
+				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $existing_source ) {
+					$new_entry['lists']       = array_values( array_unique( array_merge( $existing_lists, $new_entry['lists'] ) ) );
+					$queue[ $existing_index ] = $new_entry;
+				} elseif ( self::is_remove_only_source( $existing_source ) ) {
+					$queue[ $existing_index ] = $new_entry;
+				}
+				// Any other entry can already add every list, these included.
 			} elseif ( self::SOURCE_RENEWAL !== $existing_source && ! self::is_remove_only_source( $source ) ) {
 				// Never downgrade an existing renewal entry, and never let a remove-only
 				// entry replace a check that can add lists.
@@ -1563,12 +1592,12 @@ class Premium_Newsletters {
 			return;
 		}
 		foreach ( $queue as $entry ) {
-			[ $user_id, $source ] = self::normalize_queue_entry( $entry );
+			[ $user_id, $source, $lists ] = self::normalize_queue_entry( $entry );
 			if ( ! $user_id ) {
 				continue;
 			}
 			try {
-				self::check_access( $user_id, $source );
+				self::check_access( $user_id, $source, $lists );
 			} catch ( \Throwable $e ) {
 				Logger::log(
 					sprintf(

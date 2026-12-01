@@ -87,6 +87,33 @@ class Test_Contact_Pull_Store extends WP_UnitTestCase {
 		$this->assertSame( [], Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'field_a' => 'gold' ] ) );
 	}
 
+	/**
+	 * What is stored is not the encoded value byte for byte: it is sanitized,
+	 * and every meta write unslashes it. A comparison that ignored either
+	 * would report these values as changed on every pull.
+	 *
+	 * @dataProvider values_stored_differently_from_how_they_encode
+	 *
+	 * @param mixed $value A value a provider can return.
+	 */
+	public function test_storing_the_same_value_twice_reports_no_change( $value ) {
+		$this->assertSame( [ 'field_a' ], Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'field_a' => $value ] ) );
+		$this->events = [];
+		$this->assertSame( [], Contact_Pull::store_contact_data( $this->user_id, $this->integration, [ 'field_a' => $value ] ) );
+		$this->assertSame( [], $this->events );
+	}
+
+	public function values_stored_differently_from_how_they_encode() {
+		return [
+			'non-ASCII text' => [ 'café' ],
+			'a URL'          => [ 'https://example.com/a/b' ],
+			'a list'         => [ [ 'one', 'two/three' ] ],
+			'markup'         => [ '<b>Gold</b> member' ],
+			'a number'       => [ 12.5 ],
+			'a boolean'      => [ true ],
+		];
+	}
+
 	public function test_store_reports_only_the_keys_whose_value_changed() {
 		Contact_Pull::store_contact_data(
 			$this->user_id,

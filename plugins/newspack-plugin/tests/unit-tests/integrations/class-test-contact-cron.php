@@ -125,6 +125,18 @@ class Test_Contact_Cron extends WP_UnitTestCase {
 		$this->assertNotFalse( get_transient( Contact_Cron::PULL_LOCK ), 'A run that did not take the lock must not release it.' );
 	}
 
+	public function test_lock_is_held_while_the_batch_pulls() {
+		$this->stage( 100 );
+		$held     = null;
+		$observer = function () use ( &$held ) {
+			$held = false !== get_transient( Contact_Cron::PULL_LOCK );
+		};
+		add_action( 'newspack_reader_data_updated', $observer );
+		Contact_Cron::handle_batch();
+		remove_action( 'newspack_reader_data_updated', $observer );
+		$this->assertTrue( $held, 'A pull in progress holds the lock that keeps a second run out.' );
+	}
+
 	public function test_lock_is_released_after_a_run() {
 		$this->stage( 100 );
 		Contact_Cron::handle_batch();
