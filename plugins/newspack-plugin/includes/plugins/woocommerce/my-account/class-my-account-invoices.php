@@ -161,9 +161,11 @@ class My_Account_Invoices {
 
 	/**
 	 * Claim the right to flush the rewrite rules for the next ten minutes. The claim is
-	 * atomic, so requests racing to heal the same missing rules flush once: an add to
-	 * the object cache where one persists, otherwise an option holding the claim's time,
-	 * which a later request takes over only by replacing that exact time.
+	 * atomic, so requests racing to heal the same missing rules flush once. Where an
+	 * object cache persists, it is an add to that cache, which only one request wins.
+	 * Otherwise it is a row in the options table holding the claim's time, inserted only
+	 * when none exists; once that claim is ten minutes old, a later request takes it over
+	 * only by replacing that exact time.
 	 *
 	 * @return bool Whether this request may flush.
 	 */
@@ -171,16 +173,19 @@ class My_Account_Invoices {
 		if ( \wp_using_ext_object_cache() ) {
 			return \wp_cache_add( self::REWRITE_FLUSH_LOCK, 1, self::CACHE_GROUP, 10 * MINUTE_IN_SECONDS );
 		}
+		global $wpdb;
 		$now = time();
-		if ( \add_option( self::REWRITE_FLUSH_LOCK, $now, '', false ) ) {
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- An atomic claim, which the options API can't make.
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::REWRITE_FLUSH_LOCK, (string) $now ) );
+		if ( 1 === $inserted ) {
+			self::forget_cached_flush_claim();
 			return true;
 		}
-		$claimed = (int) \get_option( self::REWRITE_FLUSH_LOCK );
+		$claimed = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::REWRITE_FLUSH_LOCK ) );
 		if ( $now - $claimed < 10 * MINUTE_IN_SECONDS ) {
 			return false;
 		}
-		global $wpdb;
-		$taken = (bool) $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-set on the claim, which update_option() can't do.
+		$taken = 1 === $wpdb->update(
 			$wpdb->options,
 			[ 'option_value' => (string) $now ],
 			[
@@ -188,8 +193,17 @@ class My_Account_Invoices {
 				'option_value' => (string) $claimed,
 			]
 		);
-		\wp_cache_delete( self::REWRITE_FLUSH_LOCK, 'options' );
+		// phpcs:enable
+		self::forget_cached_flush_claim();
 		return $taken;
+	}
+
+	/**
+	 * Drop any cached read of the flush claim's option, which the claim writes directly.
+	 */
+	private static function forget_cached_flush_claim(): void {
+		\wp_cache_delete( self::REWRITE_FLUSH_LOCK, 'options' );
+		\wp_cache_delete( 'notoptions', 'options' );
 	}
 
 	/**

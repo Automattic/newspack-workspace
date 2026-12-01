@@ -1416,11 +1416,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		My_Account_Invoices::maybe_flush_rewrite_rules();
 		$first_request = $flushed->count;
 		update_option( 'rewrite_rules', $rules );
-		$flushed->count = $first_request;
+		$flushed->count = 0;
 		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$second_request = $flushed->count;
 		wp_using_ext_object_cache( $using_cache );
 
-		$this->assertSame( 1, $flushed->count );
+		$this->assertSame( 1, $first_request, 'The first request claims the flush.' );
+		$this->assertSame( 0, $second_request, 'A second request within ten minutes must not flush again.' );
 		$this->assertFalse( get_option( My_Account_Invoices::REWRITE_FLUSH_LOCK ) );
 	}
 
