@@ -5,6 +5,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
 import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
+import { Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -240,7 +241,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const { confirmDialog } = useUnsavedChangesDialog( { when: isDirty && ! isSaving } );
 
 	const headerActions = (
-		<Button variant="primary" onClick={ save } isBusy={ isSaving } disabled={ isBusy || ! isDirty }>
+		<Button variant="primary" onClick={ save } isBusy={ isSaving } disabled={ isBusy || ! isDirty } accessibleWhenDisabled>
 			{ __( 'Save', 'newspack-plugin' ) }
 		</Button>
 	);
@@ -474,23 +475,26 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		>
 			{ confirmDialog }
 			<WizardsTab isFetching={ isBusy }>
-				{ loadFailures.length > 0 && (
-					<Notice status="error" isDismissible={ false } politeness="polite">
-						{ sprintf(
-							/* translators: %s: names of the settings sections that couldn't be loaded. */
-							__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
-							listSections( loadFailures )
-						) }
-					</Notice>
-				) }
-				{ saveFailure && (
-					<Notice status="error" isDismissible={ false } politeness="polite">
-						{ saveFailureText }
-					</Notice>
-				) }
-				{ sections.map( ( section, index ) => (
+				<Stack direction="column" gap="2xl">
+					{ loadFailures.length > 0 && (
+						<Notice status="error" isDismissible={ false } politeness="polite">
+							{ sprintf(
+								/* translators: %s: names of the settings sections that couldn't be loaded. */
+								__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
+								listSections( loadFailures )
+							) }
+						</Notice>
+					) }
+					{ saveFailure && (
+						<Notice status="error" isDismissible={ false } politeness="polite">
+							{ saveFailureText }
+						</Notice>
+					) }
+					{ sections[ 0 ].content }
+				</Stack>
+				{ sections.slice( 1 ).map( section => (
 					<Fragment key={ section.key }>
-						{ index > 0 && <Divider alignment="full-width" variant="tertiary" /> }
+						<Divider alignment="full-width" variant="tertiary" />
 						{ section.content }
 					</Fragment>
 				) ) }

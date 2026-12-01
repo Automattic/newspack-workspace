@@ -133,7 +133,7 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveAttribute( 'placeholder', 'Thanks for your support.' );
 		expect( screen.queryByRole( 'heading', { name: 'Profile' } ) ).not.toBeInTheDocument();
-		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled();
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' );
 	} );
 
 	it( 'hides the side panel on block themes and shows profile photos there', async () => {
@@ -179,7 +179,7 @@ describe( 'Audience > My Account tab', () => {
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Memberships Without a Subscription' } ) );
 		fireEvent.change( screen.getByLabelText( 'Cancellation Message' ), { target: { value: 'Sorry to see you go.' } } );
 		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
-		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeEnabled();
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).not.toHaveAttribute( 'aria-disabled' );
 
 		await save();
 
@@ -215,7 +215,7 @@ describe( 'Audience > My Account tab', () => {
 		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
 		expect( posts ).toHaveLength( 1 );
 		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { footer: 'Tax ID 456' } } ) );
-		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled() );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Save' } ) ).toHaveAttribute( 'aria-disabled', 'true' ) );
 	} );
 
 	it( 'sends one save request at a time, so concurrent option writes cannot drop each other', async () => {
@@ -261,7 +261,7 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByText( "Couldn't save Donations. Your other changes were saved. Try again.", VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveValue( 'Sorry to see you go.' );
 		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
-		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeEnabled();
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).not.toHaveAttribute( 'aria-disabled' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
 	} );
 
