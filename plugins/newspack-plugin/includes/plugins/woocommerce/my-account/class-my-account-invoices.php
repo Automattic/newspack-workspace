@@ -463,29 +463,22 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * How often a statement order's donation recurs: the subscription's period for a
-	 * first payment or renewal, one-time otherwise.
+	 * How often a statement order's donation recurs: the subscription's frequency, named
+	 * as the rest of the product names it, for a first payment or renewal; one-time
+	 * otherwise.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
 	public static function get_frequency_label( $order ): string {
-		$period = 'once';
 		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
 			$subscriptions = \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal' ] ] );
 			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
 			if ( $subscription ) {
-				$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : 'recurring';
+				return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
 			}
 		}
-		return match ( $period ) {
-			'once'  => __( 'One-time', 'newspack-plugin' ),
-			'day'   => __( 'Daily', 'newspack-plugin' ),
-			'week'  => __( 'Weekly', 'newspack-plugin' ),
-			'month' => __( 'Monthly', 'newspack-plugin' ),
-			'year'  => __( 'Annual', 'newspack-plugin' ),
-			default => __( 'Recurring', 'newspack-plugin' ),
-		};
+		return __( 'One-time', 'newspack-plugin' );
 	}
 
 	/**

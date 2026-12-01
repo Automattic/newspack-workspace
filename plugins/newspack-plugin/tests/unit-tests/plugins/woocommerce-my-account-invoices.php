@@ -364,6 +364,32 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Statements name a donation's frequency as the rest of the product does: Yearly
+	 * for an annual donation, and One-time without a subscription.
+	 */
+	public function test_frequency_labels() {
+		$order = $this->create_order( [ 'product_id' => $this->monthly_product_id ] );
+		$this->assertSame( 'One-time', My_Account_Invoices::get_frequency_label( $order ) );
+
+		$labels = [
+			'year'  => 'Yearly',
+			'month' => 'Monthly',
+		];
+		foreach ( $labels as $period => $label ) {
+			$subscription = wcs_create_subscription(
+				[
+					'customer_id'      => $this->reader_id,
+					'status'           => 'active',
+					'billing_period'   => $period,
+					'billing_interval' => 1,
+				]
+			);
+			$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+			$this->assertSame( $label, My_Account_Invoices::get_frequency_label( $renewal ) );
+		}
+	}
+
+	/**
 	 * Amounts in different currencies are totalled apart, the store's currency first.
 	 */
 	public function test_statement_totals_by_currency() {
