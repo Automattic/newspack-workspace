@@ -19,6 +19,11 @@ class My_Account_Donations {
 	const ENDPOINT = 'donations';
 
 	/**
+	 * Subscription statuses that still count as a recurring donation in progress.
+	 */
+	const LIVE_STATUSES = [ 'active', 'on-hold', 'pending-cancel', 'pending' ];
+
+	/**
 	 * Per-request memo of each reader's subscriptions, split by type.
 	 *
 	 * @var array<int, array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}>
@@ -526,7 +531,72 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Render the Donations page: recurring donations, then one-off donations, paginated.
+	 * When a past donation happened: a subscription's end date, else its start; an order's date.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return int Timestamp.
+	 */
+	public static function get_history_timestamp( $donation ): int {
+		if ( is_a( $donation, 'WC_Subscription' ) ) {
+			$ended = (int) $donation->get_time( 'end' );
+			return $ended ? $ended : (int) $donation->get_time( 'date_created' );
+		}
+		$created = $donation->get_date_created();
+		return $created ? $created->getTimestamp() : 0;
+	}
+
+	/**
+	 * The date of a past donation, formatted for the site.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return string
+	 */
+	public static function get_history_date_label( $donation ): string {
+		return self::format_timestamp( self::get_history_timestamp( $donation ) );
+	}
+
+	/**
+	 * A timestamp as an absolute date in the site's format and timezone.
+	 *
+	 * @param int $timestamp Timestamp.
+	 * @return string Empty when there is no timestamp.
+	 */
+	public static function format_timestamp( int $timestamp ): string {
+		if ( ! $timestamp ) {
+			return '';
+		}
+		$date = new \WC_DateTime( '@' . $timestamp );
+		$date->setTimezone( \wp_timezone() );
+		return \wc_format_datetime( $date );
+	}
+
+	/**
+	 * How often a past donation recurs, for the Frequency column.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return string
+	 */
+	public static function get_frequency_column_label( $donation ): string {
+		if ( ! is_a( $donation, 'WC_Subscription' ) ) {
+			return _x( 'One-time', 'donation frequency', 'newspack-plugin' );
+		}
+		$period = 1 === (int) $donation->get_billing_interval() ? $donation->get_billing_period() : '';
+		switch ( $period ) {
+			case 'day':
+				return __( 'Daily', 'newspack-plugin' );
+			case 'week':
+				return __( 'Weekly', 'newspack-plugin' );
+			case 'month':
+				return __( 'Monthly', 'newspack-plugin' );
+			case 'year':
+				return __( 'Annually', 'newspack-plugin' );
+			default:
+				return _x( 'Recurring', 'donation frequency', 'newspack-plugin' );
+		}
+	}
+
+	/**
+	 * Render the Donations page: live recurring donations, then previous donations, paginated.
 	 *
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
@@ -544,16 +614,30 @@ class My_Account_Donations {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
-		$one_off        = self::get_user_orders( $user_id )['donations'];
-		$max_num_pages  = (int) max( 1, ceil( count( $one_off ) / $per_page ) );
-		$recurring      = 1 === $current_page ? array_values( self::get_user_subscriptions( $user_id )['donations'] ) : [];
-		$one_off_orders = array_slice( $one_off, ( $current_page - 1 ) * $per_page, $per_page );
+		$previous       = self::get_user_orders( $user_id )['donations'];
+		$recurring      = [];
+		foreach ( self::get_user_subscriptions( $user_id )['donations'] as $subscription ) {
+			if ( $subscription->has_status( self::LIVE_STATUSES ) ) {
+				$recurring[] = $subscription;
+			} else {
+				$previous[] = $subscription;
+			}
+		}
+		usort(
+			$previous,
+			function ( $a, $b ) {
+				return self::get_history_timestamp( $b ) <=> self::get_history_timestamp( $a );
+			}
+		);
+		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
+		$recurring     = 1 === $current_page ? $recurring : [];
+		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
 
 		\wc_get_template(
 			'myaccount/my-donations.php',
 			[
 				'recurring_donations' => $recurring,
-				'one_off_donations'   => $one_off_orders,
+				'previous_donations'  => $previous,
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
 				'heading_level'       => $heading_level,

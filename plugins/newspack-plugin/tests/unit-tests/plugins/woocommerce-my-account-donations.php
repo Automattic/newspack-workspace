@@ -780,7 +780,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertSame( '<p>Partner donations</p>', $without_donations );
 		$this->assertStringStartsWith( '<p>Partner donations</p>', $with_donations );
-		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">One-time donations</h3>', $with_donations );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">Previous donations</h3>', $with_donations );
 	}
 
 	/**
@@ -798,10 +798,39 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_Donations::render_host_endpoint( '' );
 		$host_page = ob_get_clean();
 
-		$this->assertStringContainsString( '<h2>One-time donations</h2>', $own_page );
+		$this->assertStringContainsString( '<h2>Previous donations</h2>', $own_page );
 		$this->assertStringNotContainsString( '<h3', $own_page );
-		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">One-time donations</h3>', $host_page );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">Previous donations</h3>', $host_page );
 		$this->assertStringNotContainsString( '<h2', $host_page );
+	}
+
+	/**
+	 * The Frequency column reads "One-time" for an order and the billing period for a subscription.
+	 */
+	public function test_frequency_column_label() {
+		$user_id = $this->sign_in_reader();
+
+		$this->assertSame( 'One-time', My_Account_Donations::get_frequency_column_label( $this->make_order( $user_id, self::DONATION_ONCE ) ) );
+		$this->assertSame( 'Monthly', My_Account_Donations::get_frequency_column_label( $this->make_subscription( $user_id, self::DONATION_MONTHLY ) ) );
+	}
+
+	/**
+	 * An ended recurring donation is listed under Previous donations, not as a card.
+	 */
+	public function test_ended_recurring_donation_is_listed_as_previous() {
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$subscription->set_status( 'cancelled' );
+		My_Account_Donations::reset_cache();
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( '<h2>Previous donations</h2>', $output );
+		$this->assertStringContainsString( 'Monthly', $output );
+		$this->assertStringNotContainsString( 'newspack-my-account__donation-card', $output );
+		$this->assertStringNotContainsString( 'Recurring donations', $output );
 	}
 
 	/**
