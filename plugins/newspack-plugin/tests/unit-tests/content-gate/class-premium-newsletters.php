@@ -2350,6 +2350,26 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift's former recipient who is also a member of its group keeps the access they
+	 * had, so a check that could add lists would only re-add ones they left.
+	 */
+	public function test_former_recipient_in_the_group_gets_a_remove_only_check() {
+		$purchaser_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id = $this->create_group_member();
+		$new_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		Group_Subscription::update_members( $subscription, [ $old_recipient_id ] );
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $old_recipient_id ) );
+	}
+
+	/**
 	 * Turning a group on gives its members a check that can add lists, as joining it
 	 * does. Turning it off gives them one that can only take lists away.
 	 *
@@ -2367,7 +2387,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', $enabled );
 		delete_option( Premium_Newsletters::QUEUE_OPTION );
 
-		do_action( 'newspack_subscription_readers_changed', [ $member_id ], $subscription );
+		do_action( 'newspack_subscription_readers_changed', [ $member_id ], $subscription, true );
 
 		$this->assertSame( [ $member_id ], $this->get_queued_user_ids() );
 		$this->assertSame( $expected_source, $this->get_queued_source( $member_id ) );

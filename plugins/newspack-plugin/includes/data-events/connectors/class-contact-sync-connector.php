@@ -9,7 +9,6 @@ namespace Newspack\Data_Events\Connectors;
 
 use Newspack\Access_Rules;
 use Newspack\Data_Events;
-use Newspack\Group_Subscription;
 use Newspack\Reader_Activation\Contact_Sync;
 use Newspack\WooCommerce_Connection;
 use Newspack\WooCommerce_Subscriptions;
@@ -56,7 +55,7 @@ class Contact_Sync_Connector {
 		}
 
 		// Changes to who holds a gift or a group seat that no data event reports.
-		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'subscription_readers_changed' ], 10, 2 );
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'subscription_readers_changed' ], 10, 3 );
 		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'group_memberships_changed' ] );
 	}
 
@@ -246,12 +245,14 @@ class Contact_Sync_Connector {
 	 * Sync the readers a gift or group moved. A group's members only when Content
 	 * Access is sent: it holds the only fields of theirs a toggle changes.
 	 *
-	 * @param int[]            $user_ids     Readers who may have gained or lost the subscription.
-	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
 	 */
-	public static function subscription_readers_changed( $user_ids, $subscription ) {
-		$members = self::is_content_access_pushed() ? [] : (array) Group_Subscription::get_members( $subscription );
-		self::schedule_syncs( array_diff( (array) $user_ids, $members ), sprintf( 'RAS Subscription %d readers changed', $subscription->get_id() ) );
+	public static function subscription_readers_changed( $user_ids, $subscription, $is_group_toggle = false ) {
+		if ( ! $is_group_toggle || self::is_content_access_pushed() ) {
+			self::schedule_syncs( (array) $user_ids, sprintf( 'RAS Subscription %d readers changed', $subscription->get_id() ) );
+		}
 	}
 
 	/**

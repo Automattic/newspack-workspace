@@ -33,7 +33,7 @@ final class Available_Deals_Bridge {
 		$done = true;
 		add_filter( 'newspack_reader_data_read_only_keys', [ __CLASS__, 'register_read_only_key' ] );
 		add_action( 'init', [ __CLASS__, 'register_data_event_handlers' ] );
-		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'refresh_readers' ], 10, 2 );
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'refresh_readers' ], 10, 3 );
 		add_filter( 'newspack_popups_default_criteria', [ __CLASS__, 'register_criteria' ] );
 	}
 
@@ -86,16 +86,16 @@ final class Available_Deals_Bridge {
 	 * subscription event fires when a gift changes hands. Group members own
 	 * nothing, so turning a group on or off leaves their deals as they were.
 	 *
-	 * @param int[]            $user_ids     Readers who may have gained or lost the subscription.
-	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
 	 */
-	public static function refresh_readers( $user_ids, $subscription ): void {
-		if ( ! class_exists( self::QUERY_CLASS ) ) {
+	public static function refresh_readers( $user_ids, $subscription, $is_group_toggle = false ): void {
+		if ( $is_group_toggle ) {
 			return;
 		}
-		$member_ids = array_map( 'intval', (array) Group_Subscription::get_members( $subscription ) );
-		foreach ( array_diff( array_map( 'intval', (array) $user_ids ), $member_ids ) as $user_id ) {
-			self::refresh( $user_id );
+		foreach ( (array) $user_ids as $user_id ) {
+			self::refresh( (int) $user_id );
 		}
 	}
 

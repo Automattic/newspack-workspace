@@ -343,35 +343,36 @@ class Newspack_Test_Contact_Sync_Connector extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Readers a change of holder names, as [ whether they are the group's members, fields, whether synced ].
+	 * Changes of holder, as [ whether a group was toggled, fields, whether synced ].
 	 *
 	 * @return array[]
 	 */
 	public function data_readers_changed() {
 		return [
-			'gift readers, Content Access sent'     => [ false, [ 'Content Access' ], true ],
-			'gift readers, no Content Access sent'  => [ false, [ 'Registration Date' ], true ],
-			'group members, Content Access sent'    => [ true, [ 'Content Access' ], true ],
-			'group members, no Content Access sent' => [ true, [ 'Registration Date' ], false ],
+			'gift moved, Content Access sent'       => [ false, [ 'Content Access' ], true ],
+			'gift moved, no Content Access sent'    => [ false, [ 'Registration Date' ], true ],
+			'group toggled, Content Access sent'    => [ true, [ 'Content Access' ], true ],
+			'group toggled, no Content Access sent' => [ true, [ 'Registration Date' ], false ],
 		];
 	}
 
 	/**
-	 * The readers a change of holder names are synced in the background. A group's
-	 * members only when a Content Access field is sent: a toggle changes nothing else.
+	 * The readers a change of holder names are synced in the background, after a group
+	 * toggle only when a Content Access field is sent: it changes nothing else. A gift
+	 * that moves syncs its readers even when they are also the group's members.
 	 *
 	 * @dataProvider data_readers_changed
 	 *
-	 * @param bool     $are_members Whether the readers are the group's members.
-	 * @param string[] $fields      Outgoing field labels.
-	 * @param bool     $synced      Whether the readers are synced.
+	 * @param bool     $is_group_toggle Whether a group was turned on or off.
+	 * @param string[] $fields          Outgoing field labels.
+	 * @param bool     $synced          Whether the readers are synced.
 	 */
-	public function test_readers_changed_schedules_their_syncs( $are_members, $fields, $synced ) {
+	public function test_readers_changed_schedules_their_syncs( $is_group_toggle, $fields, $synced ) {
 		$this->register_connector( $fields );
 		$reader_ids   = self::factory()->user->create_many( 2 );
-		$subscription = $this->create_group( ...( $are_members ? $reader_ids : [] ) );
+		$subscription = $this->create_group( ...$reader_ids );
 
-		do_action( 'newspack_subscription_readers_changed', $reader_ids, $subscription );
+		do_action( 'newspack_subscription_readers_changed', $reader_ids, $subscription, $is_group_toggle );
 
 		$this->assertEqualsCanonicalizing( $synced ? $reader_ids : [], array_column( $this->get_scheduled_syncs(), 0 ) );
 	}

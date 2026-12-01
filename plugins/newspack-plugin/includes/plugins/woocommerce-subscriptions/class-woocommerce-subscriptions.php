@@ -1258,7 +1258,7 @@ class WooCommerce_Subscriptions {
 	 */
 	public static function handle_group_settings_updated( $subscription, $changed_keys ): void {
 		if ( in_array( 'enabled', (array) $changed_keys, true ) ) {
-			self::announce_readers_changed( (array) Group_Subscription::get_members( $subscription ), $subscription );
+			self::announce_readers_changed( (array) Group_Subscription::get_members( $subscription ), $subscription, true );
 		}
 	}
 
@@ -1300,10 +1300,11 @@ class WooCommerce_Subscriptions {
 	/**
 	 * Fire `newspack_subscription_readers_changed` for the readers given.
 	 *
-	 * @param int[]            $user_ids     User IDs.
-	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int[]            $user_ids        User IDs.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
 	 */
-	private static function announce_readers_changed( array $user_ids, $subscription ): void {
+	private static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
 		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), fn( $user_id ) => $user_id > 0 ) ) );
 		if ( empty( $user_ids ) ) {
 			return;
@@ -1313,10 +1314,14 @@ class WooCommerce_Subscriptions {
 		 * event reports: a gift's recipient changes or is cleared, or a group
 		 * subscription is turned on or off.
 		 *
-		 * @param int[]            $user_ids     Readers who may have gained or lost the subscription.
-		 * @param \WC_Subscription $subscription The subscription.
+		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+		 * @param \WC_Subscription $subscription    The subscription.
+		 * @param bool             $is_group_toggle Whether a group was turned on or off, which names
+		 *                                          its members. Otherwise a gift's recipient changed. A
+		 *                                          reader can be both a recipient and a member, so
+		 *                                          membership alone doesn't tell the two apart.
 		 */
-		\do_action( 'newspack_subscription_readers_changed', $user_ids, $subscription );
+		\do_action( 'newspack_subscription_readers_changed', $user_ids, $subscription, $is_group_toggle );
 	}
 
 	/**

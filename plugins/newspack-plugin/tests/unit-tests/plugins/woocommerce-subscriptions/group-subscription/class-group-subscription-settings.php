@@ -124,7 +124,8 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 
 	/**
 	 * Turning a group on or off announces its members, read from the group itself
-	 * since a group that is off lists none. Other settings announce no one.
+	 * since a group that is off lists none, and says it was a toggle. Other settings
+	 * announce no one.
 	 *
 	 * @dataProvider data_group_setting_saves
 	 *
@@ -139,14 +140,16 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$calls = [];
 		add_action(
 			'newspack_subscription_readers_changed',
-			function ( $user_ids ) use ( &$calls ) {
-				$calls[] = $user_ids;
-			}
+			function ( $user_ids, $announced_subscription, $is_group_toggle = null ) use ( &$calls ) {
+				$calls[] = [ $user_ids, $is_group_toggle ];
+			},
+			10,
+			3
 		);
 
 		Group_Subscription_Settings::update_subscription_settings( $subscription, $settings );
 
-		$this->assertSame( $announced ? [ [ $member_id ] ] : [], $calls );
+		$this->assertSame( $announced ? [ [ [ $member_id ], true ] ] : [], $calls );
 	}
 
 	/**

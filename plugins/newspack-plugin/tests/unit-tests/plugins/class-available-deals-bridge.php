@@ -51,20 +51,28 @@ class Newspack_Test_Available_Deals_Bridge extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift changing hands fires no subscription event, so the readers it moved
-	 * between are recomputed when the holder change is announced. Group members
-	 * named alongside them own nothing, so theirs are not.
+	 * A gift changing hands fires no subscription event, so the readers it moved between
+	 * are recomputed when the change is announced, group members or not. A group being
+	 * turned on or off changes nothing its members own.
+	 *
+	 * @testWith [false, true]
+	 *           [true, false]
+	 *
+	 * @param bool $is_group_toggle Whether a group was turned on or off.
+	 * @param bool $refreshed       Whether the readers' deals are recomputed.
 	 */
-	public function test_holder_change_refreshes_the_readers_but_not_group_members() {
+	public function test_holder_change_refreshes_the_readers_a_gift_moved_between( $is_group_toggle, $refreshed ) {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		require_once dirname( __DIR__, 2 ) . '/mocks/available-deals-query-mock.php';
-		[ $buyer_id, $old_recipient_id, $new_recipient_id, $member_id ] = self::factory()->user->create_many( 4 );
+		[ $buyer_id, $old_recipient_id, $new_recipient_id ] = self::factory()->user->create_many( 3 );
 		$gift = wcs_create_subscription( [ 'customer_id' => $buyer_id ] );
-		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $gift->get_id() );
+		foreach ( [ $old_recipient_id, $new_recipient_id ] as $user_id ) {
+			add_user_meta( $user_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $gift->get_id() );
+		}
 
-		do_action( 'newspack_subscription_readers_changed', [ $new_recipient_id, $old_recipient_id, $member_id ], $gift );
+		do_action( 'newspack_subscription_readers_changed', [ $new_recipient_id, $old_recipient_id ], $gift, $is_group_toggle );
 
-		$this->assertSame( [ $new_recipient_id, $old_recipient_id ], Available_Deals_Query::$customer_ids );
+		$this->assertSame( $refreshed ? [ $new_recipient_id, $old_recipient_id ] : [], Available_Deals_Query::$customer_ids );
 	}
 }
