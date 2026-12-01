@@ -114,6 +114,8 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-action-scheduler.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-integrations.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-drawer.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-promoted-fields.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-session-hydration.php';
 		include_once NEWSPACK_ABSPATH . 'includes/data-events/class-utils.php';
@@ -128,10 +130,14 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-api.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-profile.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-recaptcha.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-registration-warnings.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-magic-link.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/stripe/class-stripe-connection.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-woocommerce-connection.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-donations.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-subscriptions.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-invoices.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/class-reader-revenue-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth-transients.php';

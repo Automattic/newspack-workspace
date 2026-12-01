@@ -102,6 +102,8 @@ class Audience_Wizard extends Wizard {
 			'can_use_salesforce'      => ! empty( $salesforce_settings['client_id'] ),
 			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
 			'available_products'      => Content_Gate::get_purchasable_product_options(),
+			'my_account_links_menus'  => My_Account_Links::get_choices(),
+			'is_block_theme'          => wp_is_block_theme(),
 		];
 
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {

@@ -16,6 +16,7 @@ import { __ } from '@wordpress/i18n';
 import { notifyError } from '../../notices';
 import { errorMessage } from '../../utils/errors';
 import { getLocalListModalExtensions } from '../../../wizard-bridge/extensions';
+import ImageUpload from 'newspack-components/dist/esm/image-upload';
 
 import type { ReactNode } from 'react';
 import type { ListKind, SubscriptionListRow } from './types';
@@ -69,6 +70,10 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ title, setTitle ] = useState( list?.title || '' );
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
+	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
+	const [ section, setSection ] = useState( list?.section || '' );
+	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
+	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
 	const [ audienceLabel, setAudienceLabel ] = useState< string >( __( 'List', 'newspack-newsletters' ) );
 	const [ audienceHelp, setAudienceHelp ] = useState( '' );
@@ -136,6 +141,8 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
+		const display = { frequency: frequency.trim(), section: section.trim(), image_id: imageId };
+
 		let path;
 		let method;
 		let data;
@@ -143,16 +150,16 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 			// Reachable only once the `! list?.db_id` guard above has passed.
 			path = `${ LISTS_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description };
+			data = { title: trimmedTitle, description, ...display };
 		} else if ( isEdit ) {
 			// `isEdit` is `isEsp || Boolean(list?.db_id)`; the `isEsp` branch is handled above, so here it's the `db_id` disjunct.
 			path = `${ LOCAL_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		} else {
 			path = LOCAL_PATH;
 			method = 'POST';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		}
 
 		try {
@@ -243,6 +250,44 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 								__next40pxDefaultSize
 							/>
 						) }
+						<TextControl
+							label={ __( 'Frequency', 'newspack-newsletters' ) }
+							help={ __( 'Tells readers how often to expect it, for example "Weekly".', 'newspack-newsletters' ) }
+							value={ frequency }
+							onChange={ setFrequency }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<TextControl
+							label={ __( 'Section Heading', 'newspack-newsletters' ) }
+							help={ __(
+								'Lists with the same heading appear together on the Newsletters page in My Account. Leave empty to show this list at the top.',
+								'newspack-newsletters'
+							) }
+							value={ section }
+							onChange={ setSection }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<ImageUpload
+							className="newspack-newsletters-local-list-modal__image-upload"
+							withMargin={ false }
+							label={ __( 'Image', 'newspack-newsletters' ) }
+							help={ __( 'Shown as a square next to the list on larger screens.', 'newspack-newsletters' ) }
+							image={ imageId > 0 && imageUrl ? { id: imageId, url: imageUrl } : null }
+							buttonLabel={ __( 'Upload Image', 'newspack-newsletters' ) }
+							actionLabels={ {
+								upload: __( 'Upload Image', 'newspack-newsletters' ),
+								replace: __( 'Replace Image', 'newspack-newsletters' ),
+								remove: __( 'Remove Image', 'newspack-newsletters' ),
+							} }
+							disabled={ isBusy }
+							onChange={ image => {
+								const sizes = image?.sizes as Record< string, { url?: string } > | undefined;
+								setImageId( image?.id || 0 );
+								setImageUrl( image ? sizes?.thumbnail?.url || image.url : '' );
+							} }
+						/>
 						{ extensions.map( ( ext, index ) => {
 							const render = ext.render as ExtensionRender | undefined;
 							return (

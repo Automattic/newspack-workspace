@@ -107,4 +107,10 @@ type AudienceDonationsWizardData = {
 	product_validation: {
 		[key: string]: ProductValidation;
 	};
+	billing_data?: AudienceBillingData;
+};
+type AudienceBillingData = {
+	footer: string;
+	cancel_message: string;
+	cancel_message_default: string;
 };

@@ -10,6 +10,7 @@ use Newspack\My_Account_UI_V1;
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
 
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
@@ -42,22 +43,6 @@ if ( ! function_exists( 'woocommerce_order_again_button' ) ) {
 	 * @param WC_Order $order Order.
 	 */
 	function woocommerce_order_again_button( $order ) {}
-}
-
-if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_menu_items(): the default account menu.
-	 *
-	 * @return string[]
-	 */
-	function wc_get_account_menu_items() {
-		return [
-			'dashboard'       => 'Dashboard',
-			'orders'          => 'Orders',
-			'edit-account'    => 'Account details',
-			'customer-logout' => 'Log out',
-		];
-	}
 }
 
 if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
@@ -288,7 +273,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( 'your annual donation', My_Account_UI_V1::get_subscription_reference( $annual ) );
+		$this->assertSame( 'your yearly donation', My_Account_UI_V1::get_subscription_reference( $annual ) );
 		$this->assertSame( 'your recurring donation', My_Account_UI_V1::get_subscription_reference( $quarterly ) );
 	}
 
@@ -308,7 +293,11 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 			];
 			return $actions;
 		};
+		$with_donations = function ( $items ) {
+			return $items + [ 'donations' => 'Donations' ];
+		};
 		add_filter( 'woocommerce_my_account_my_orders_actions', $extra_action );
+		add_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 
 		ob_start();
 		load_template(
@@ -321,6 +310,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		);
 		$html = ob_get_clean();
 		remove_filter( 'woocommerce_my_account_my_orders_actions', $extra_action );
+		remove_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 		unset( $GLOBALS['teams_mock_subscriptions'] );
 
 		[ $header, $notice ] = explode( '</header>', $html );
@@ -331,6 +321,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://example.test/listing/renew/">Renew listing</a>', $header );
 		$this->assertStringNotContainsString( '>View</a>', $html );
 		$this->assertStringContainsString( 'Renewal for <a class="newspack-ui__link"', $header );
-		$this->assertStringContainsString( 'aria-label="Back to orders"', $header );
+		$this->assertStringContainsString( 'href="' . esc_url( wc_get_account_endpoint_url( 'donations' ) ) . '"', $header );
+		$this->assertStringContainsString( 'aria-label="Back to donations"', $header );
 	}
 }

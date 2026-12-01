@@ -73,7 +73,7 @@ export default ( {
 	);
 
 	const story = useStory( storyId ) as Story;
-	const field = useStoryField( storyId, fieldId ) as Field;
+	const field = useStoryField( storyId, fieldId ) as Field | null;
 
 	const { saveStoryField, clearErrors, fetchStory } = useDispatch( storeNamespace );
 
@@ -98,9 +98,7 @@ export default ( {
 		return truncate && isLongValue ? `${ displayValue!.slice( 0, 67 ) }...` : null;
 	}, [ displayValue, truncate, isLongValue ] );
 
-	// Pre-existing hazard (not introduced here): this reads `field.is_editable` before the
-	// `!field` guard below, so a falsy `field` on an early render would throw.
-	const canEdit = useMemo( () => allowEdit && canEditStory && field.is_editable, [ allowEdit, canEditStory, field ] );
+	const canEdit = useMemo( () => allowEdit && canEditStory && field?.is_editable, [ allowEdit, canEditStory, field ] );
 
 	if ( ! field ) {
 		return null;

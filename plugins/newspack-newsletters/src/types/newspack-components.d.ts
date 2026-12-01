@@ -1,7 +1,7 @@
 /**
  * `newspack-components` (`packages/components`) builds to `dist/esm` with no
  * accompanying `.d.ts` (no `types`/`typings` field in its package.json), so its
- * public shape is re-declared here for the two components this unit imports,
+ * public shape is re-declared here for the components this unit imports,
  * mirroring their real prop types in `packages/components/src`.
  */
 declare module 'newspack-components' {
@@ -229,4 +229,37 @@ declare module 'newspack-components/dist/esm/reorder-modal' {
 	}
 
 	export default function ReorderModal( props: ReorderModalProps ): import( 'react' ).JSX.Element;
+}
+
+/**
+ * Mirrors `packages/components/src/image-upload`'s props.
+ */
+declare module 'newspack-components/dist/esm/image-upload' {
+	interface ImageAttachment {
+		id?: number;
+		url?: string;
+	}
+
+	interface SelectedImageAttachment {
+		id: number;
+		url: string;
+		[ key: string ]: unknown;
+	}
+
+	interface ImageUploadProps {
+		actionLabels?: { replace?: string; remove?: string; upload?: string };
+		buttonLabel?: import( 'react' ).ReactNode;
+		className?: string;
+		disabled?: boolean;
+		help?: import( 'react' ).ReactNode;
+		image?: ImageAttachment | string | number | null;
+		imageStyle?: import( 'react' ).CSSProperties;
+		isCovering?: boolean;
+		label?: import( 'react' ).ReactNode;
+		onChange: ( image: SelectedImageAttachment | null ) => void;
+		style?: import( 'react' ).CSSProperties;
+		withMargin?: boolean;
+	}
+
+	export default function ImageUpload( props: ImageUploadProps ): import( 'react' ).JSX.Element;
 }

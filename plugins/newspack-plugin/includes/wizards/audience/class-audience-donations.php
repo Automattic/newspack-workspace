@@ -123,6 +123,37 @@ class Audience_Donations extends Wizard {
 				],
 			]
 		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/billing',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ $this, 'api_update_billing_settings' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'footer'         => [
+						'required' => false,
+						'type'     => 'string',
+					],
+					'cancel_message' => [
+						'required' => false,
+						'type'     => 'string',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * API endpoint for saving the invoice and statement settings.
+	 *
+	 * @param WP_REST_Request $request Request containing settings.
+	 * @return WP_REST_Response with the latest settings.
+	 */
+	public function api_update_billing_settings( $request ) {
+		My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message' ] ) ) );
+		return \rest_ensure_response( $this->fetch_all_data() );
 	}
 
 	/**
@@ -166,6 +197,9 @@ class Audience_Donations extends Wizard {
 			'product_validation' => $this->validate_donation_products(),
 		];
 		if ( 'wc' === $platform ) {
+			if ( Reader_Activation::is_enabled() && My_Account_Invoices::is_available() ) {
+				$args['billing_data'] = My_Account_Invoices::get_settings();
+			}
 			$plugin_status    = true;
 			$managed_plugins  = Plugin_Manager::get_managed_plugins();
 			$required_plugins = [
