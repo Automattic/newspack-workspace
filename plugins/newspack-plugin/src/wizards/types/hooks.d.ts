@@ -111,4 +111,5 @@ type AudienceDonationsWizardData = {
 };
 type AudienceBillingData = {
 	footer: string;
+	cancel_message: string;
 };

@@ -24,6 +24,28 @@ if ( ! function_exists( 'is_account_page' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wcs_order_contains_subscription' ) ) {
+	/**
+	 * Stub for WooCommerce Subscriptions wcs_order_contains_subscription().
+	 *
+	 * @return bool
+	 */
+	function wcs_order_contains_subscription() {
+		return true;
+	}
+}
+
+if ( ! function_exists( 'wcs_can_user_resubscribe_to' ) ) {
+	/**
+	 * Stub for WooCommerce Subscriptions wcs_can_user_resubscribe_to().
+	 *
+	 * @return bool
+	 */
+	function wcs_can_user_resubscribe_to() {
+		return true;
+	}
+}
+
 if ( ! function_exists( 'wc_get_order_types' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_order_types().
@@ -1098,6 +1120,72 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<h2>', $html );
 
 		$this->assertSame( '', self::render_billing_history() );
+	}
+
+	/**
+	 * The cancel message is plain text, and falls back to the default when empty.
+	 */
+	public function test_cancel_message_is_plain_text_with_a_default() {
+		$default = 'We appreciate your generous support, even if you can no longer donate at this time.';
+		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
+		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
+		$this->assertSame( '', My_Account_Invoices::get_settings()['cancel_message'] );
+
+		$saved = My_Account_Invoices::update_settings( [ 'cancel_message' => "  Thank you <b>so</b> much.<script>alert(1)</script>\nCome back soon.  " ] );
+		$this->assertSame( "Thank you so much.\nCome back soon.", $saved['cancel_message'] );
+		$this->assertSame( "Thank you so much.\nCome back soon.", My_Account_Invoices::get_cancel_message() );
+
+		My_Account_Invoices::update_settings( [ 'cancel_message' => '   ' ] );
+		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
+
+		My_Account_Invoices::update_settings( [ 'cancel_message' => [ 'not a string' ] ] );
+		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
+	}
+
+	/**
+	 * Saving the footer alone leaves the cancel message as it was.
+	 */
+	public function test_saving_the_footer_keeps_the_cancel_message() {
+		My_Account_Invoices::update_settings( [ 'cancel_message' => 'Thank you.' ] );
+		My_Account_Invoices::update_settings( [ 'footer' => 'Tax ID 123' ] );
+		$this->assertSame( 'Thank you.', My_Account_Invoices::get_settings()['cancel_message'] );
+	}
+
+	/**
+	 * The renew button says "Restart donation" for a donation and "Renew subscription" otherwise.
+	 */
+	public function test_order_again_button_wording() {
+		$plain_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		foreach ( [ $this->once_product_id, $plain_product_id ] as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'subscription',
+				]
+			);
+		}
+		$expected = [
+			$this->once_product_id => 'Restart donation',
+			$plain_product_id      => 'Renew subscription',
+		];
+		foreach ( $expected as $product_id => $label ) {
+			global $subscriptions_database;
+			$subscriptions_database = [];
+			$order                  = $this->create_order( [ 'product_id' => $product_id ] );
+			wcs_create_subscription(
+				[
+					'customer_id' => $this->reader_id,
+					'status'      => 'cancelled',
+					'parent_id'   => $order->get_id(),
+					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				]
+			);
+			$order_again_url = 'https://example.org/?order_again=1';
+			ob_start();
+			include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/order-again.php';
+			$html = ob_get_clean();
+			$this->assertStringContainsString( '>' . $label . '</a>', $html );
+		}
 	}
 
 	/**

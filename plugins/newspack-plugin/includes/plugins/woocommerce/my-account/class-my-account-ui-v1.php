@@ -822,8 +822,30 @@ class My_Account_UI_V1 {
 			)
 		) {
 			$next_payment_date = $next_payment ? $subscription->get_date_to_display( 'next_payment' ) : null;
+			$is_donation       = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
 			ob_start();
-			?>
+			if ( $is_donation ) :
+				?>
+			<p>
+				<?php echo esc_html( My_Account_Invoices::get_cancel_message() ); ?>
+			</p>
+			<p>
+				<?php
+				echo wp_kses_post(
+					sprintf(
+						// Translators: %s is the next payment date.
+						__( 'If you cancel now, your donation will continue until %s.', 'newspack-plugin' ),
+						'<strong>' . esc_html( $next_payment_date ) . '</strong>'
+					)
+				);
+				?>
+			</p>
+			<p class="newspack-ui__color-text-gray">
+				<?php esc_html_e( 'After that, no further payments will be taken.', 'newspack-plugin' ); ?>
+			</p>
+				<?php
+			else :
+				?>
 			<p>
 				<?php
 				echo wp_kses_post(
@@ -838,21 +860,22 @@ class My_Account_UI_V1 {
 			<p class="newspack-ui__color-text-gray">
 				<?php esc_html_e( 'After this, your subscription access will end unless you choose to renew.', 'newspack-plugin' ); ?>
 			</p>
-			<?php
+				<?php
+			endif;
 			$content = ob_get_clean();
 			Newspack_UI::generate_modal(
 				[
 					'id'      => 'confirm-subscription-cancellation',
-					'title'   => __( 'Cancel subscription', 'newspack-plugin' ),
+					'title'   => $is_donation ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' ),
 					'content' => $content,
 					'actions' => [
 						'confirm' => [
-							'label' => __( 'Cancel subscription', 'newspack-plugin' ),
+							'label' => $is_donation ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' ),
 							'type'  => 'destructive',
 							'url'   => \wcs_get_users_change_status_link( $subscription->get_id(), 'cancelled' ),
 						],
 						'cancel'  => [
-							'label'  => __( 'Keep subscription', 'newspack-plugin' ),
+							'label'  => $is_donation ? __( 'Keep donation', 'newspack-plugin' ) : __( 'Keep subscription', 'newspack-plugin' ),
 							'type'   => 'outline',
 							'action' => 'close',
 						],

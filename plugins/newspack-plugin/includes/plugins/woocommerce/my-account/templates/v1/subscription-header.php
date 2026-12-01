@@ -27,7 +27,7 @@ $is_group_owner_subscription  = $is_group_subscription
 // Ensure the cancel action is shown last.
 if ( ! empty( $actions['cancel'] ) ) {
 	$cancel_action         = $actions['cancel'];
-	$cancel_action['name'] = __( 'Cancel subscription', 'newspack-plugin' );
+	$cancel_action['name'] = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' );
 	unset( $actions['cancel'] );
 	$actions['cancel'] = $cancel_action;
 }

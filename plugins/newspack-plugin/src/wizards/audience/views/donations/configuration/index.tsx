@@ -213,6 +213,17 @@ export const BillingDocuments = () => {
 					onChange={ changeHandler( 'footer' ) }
 					rows={ 4 }
 				/>
+				<TextareaControl
+					__nextHasNoMarginBottom
+					label={ __( 'Cancel Recurring Donation Message', 'newspack-plugin' ) }
+					help={ __(
+						'Shown when a reader cancels a recurring donation. Plain text only. Leave empty to use the default message.',
+						'newspack-plugin'
+					) }
+					value={ wizardData.billing_data.cancel_message }
+					onChange={ changeHandler( 'cancel_message' ) }
+					rows={ 3 }
+				/>
 			</SplitSection.Content>
 		</SplitSection.Root>
 	);
