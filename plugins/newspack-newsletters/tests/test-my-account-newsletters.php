@@ -1039,6 +1039,26 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Newspack wizard saves options directly, so it sanitizes them through the
+	 * settings screen's callbacks first, and drops anything that isn't a setting.
+	 */
+	public function test_settings_saved_outside_the_settings_screen_are_sanitized_like_it() {
+		$this->assertSame(
+			[
+				'newspack_newsletters_public_posts_slug' => 'our-letters',
+				Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION => 'Our newsletters',
+			],
+			Newspack_Newsletters_Settings::sanitize_settings(
+				[
+					Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION => '<script>x</script>Our <b>newsletters</b>',
+					'newspack_newsletters_public_posts_slug' => 'Our Letters!',
+					'blogname' => 'Not a newsletters setting',
+				]
+			)
+		);
+	}
+
+	/**
 	 * The settings are sanitized on save, whichever screen saves them, and both
 	 * settings screens group them with the page title and intro, showing the product
 	 * or the URL field to match the link's action. The product choices are built

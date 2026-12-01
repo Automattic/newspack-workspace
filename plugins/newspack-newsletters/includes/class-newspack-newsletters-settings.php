@@ -102,8 +102,6 @@ class Newspack_Newsletters_Settings {
 				'sanitize_callback' => 'boolval',
 				'onboarding'        => true,
 			),
-			// Stored raw when saved via the wizard's REST path (update_settings() writes
-			// the option directly); sanitized with wp_kses_post at output.
 			array(
 				'description'       => esc_html__( 'Resubscribe error message', 'newspack-newsletters' ),
 				'key'               => 'newspack_newsletters_mailchimp_resubscribe_message',
@@ -754,6 +752,31 @@ class Newspack_Newsletters_Settings {
 
 		Newspack_Newsletters::register_cpt();
 		flush_rewrite_rules(); // phpcs:ignore
+	}
+
+	/**
+	 * Sanitize a settings update the way the settings screen does: each setting
+	 * through its own sanitize callback, or sanitize_text_field(). Keys that aren't
+	 * settings are dropped.
+	 *
+	 * @param array $settings Values keyed by setting key.
+	 *
+	 * @return array
+	 */
+	public static function sanitize_settings( $settings ): array {
+		$sanitized = [];
+		if ( ! is_array( $settings ) ) {
+			return $sanitized;
+		}
+		foreach ( self::get_settings_list() as $setting ) {
+			$key = isset( $setting['key'] ) ? $setting['key'] : '';
+			if ( '' === $key || ! array_key_exists( $key, $settings ) ) {
+				continue;
+			}
+			$callback          = ! empty( $setting['sanitize_callback'] ) && is_callable( $setting['sanitize_callback'] ) ? $setting['sanitize_callback'] : 'sanitize_text_field';
+			$sanitized[ $key ] = call_user_func( $callback, is_scalar( $settings[ $key ] ) ? $settings[ $key ] : '' );
+		}
+		return $sanitized;
 	}
 
 	/**
