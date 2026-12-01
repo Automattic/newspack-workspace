@@ -50,6 +50,9 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 		if ( ! $this->is_configured() ) {
 			return [];
 		}
+		if ( method_exists( 'Newspack_Newsletters_Settings', 'get_settings_list_with_options' ) ) {
+			return \Newspack_Newsletters_Settings::get_settings_list_with_options();
+		}
 		return \Newspack_Newsletters_Settings::get_settings_list();
 	}
 

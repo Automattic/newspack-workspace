@@ -125,6 +125,55 @@
 	}
 }
 
+.newspack-newsletters__manage-section > h2.newspack-ui__font--m:has(+ .newspack-newsletters__manage-premium-cta) {
+	margin-bottom: 0;
+}
+
+.newspack-newsletters__manage-section > .newspack-newsletters__manage-premium-cta {
+	color: var(--newspack-ui-color-text-muted);
+	margin: var(--newspack-ui-spacer-1) 0 var(--newspack-ui-spacer-5);
+
+	.wp-block-newspack-blocks-checkout-button,
+	form {
+		display: inline;
+		margin: 0;
+	}
+}
+
+.newspack-newsletters__manage-premium-cta .newspack-newsletters__manage-premium-cta-link {
+	display: inline;
+	font-size: inherit;
+	font-weight: var(--newspack-ui-font-weight-strong);
+	line-height: inherit;
+	padding: 0;
+	text-align: start;
+	white-space: normal;
+
+	span {
+		white-space: nowrap;
+	}
+
+	svg {
+		height: 1.25em;
+		margin-inline-start: var(--newspack-ui-spacer-half);
+		vertical-align: middle;
+		width: 1.25em;
+	}
+}
+
+.newspack-newsletters__manage-list .newspack-newsletters__manage-list-confirm {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--newspack-ui-spacer-2);
+	grid-column: 1 / -1;
+	margin: 0;
+
+	p {
+		flex: 1 1 100%;
+		margin: 0;
+	}
+}
+
 .newspack-newsletters__manage-unsubscribe-all .newspack-newsletters__manage-unsubscribe-all-confirm {
 	display: flex;
 	flex-wrap: wrap;
@@ -159,7 +208,8 @@
 		background: var(--newspack-ui-color-surface-sunken);
 	}
 
-	.newspack-newsletters__manage-list-form .newspack-ui__button {
+	.newspack-newsletters__manage-list-form .newspack-ui__button,
+	.newspack-newsletters__manage-list-locked .newspack-ui__button {
 		min-width: calc(var(--newspack-ui-spacer-base) * 18);
 	}
 

@@ -55,6 +55,7 @@ export type NewslettersSetting = {
 	options?: NewslettersSettingOption[];
 	provider?: string;
 	group?: string;
+	show_if?: Record< string, string > | null;
 	type?: string;
 	value?: NewslettersSettingValue;
 	onboarding?: boolean;

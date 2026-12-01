@@ -1,4 +1,11 @@
-import { initManageLists, submitListForm, submitUnsubscribeAll } from './manage-lists';
+import {
+	initManageLists,
+	setListState,
+	submitListForm,
+	submitPremiumUnsubscribe,
+	submitUnsubscribeAll,
+	updateUnsubscribeAllVisibility,
+} from './manage-lists';
 
 beforeEach( () => {
 	jest.useRealTimers();
@@ -255,5 +262,194 @@ describe( 'opening Unsubscribe from all', () => {
 		opener.click();
 
 		expect( modal.dataset.state ).toBe( 'closed' );
+	} );
+} );
+
+function renderPremiumPage( { withDialog = true } = {} ) {
+	const row = ( id, action, extra ) => `
+		<form class="newspack-newsletters__manage-list-form" method="post" ${ extra }>
+			<input type="hidden" name="newspack_newsletters_list" value="${ id }" />
+			<input type="hidden" name="newspack_newsletters_list_action" value="${ action }" />
+			<button type="submit" class="newspack-ui__button newspack-ui__button--secondary"
+				data-subscribe-label="Sign up" data-subscribe-name="Sign up for ${ id }"
+				data-unsubscribe-label="Unsubscribe" data-unsubscribe-name="Unsubscribe from ${ id }"
+			><span>Unsubscribe</span></button>
+		</form>`;
+	document.body.innerHTML = `
+		${ row( 'la-fourchette', 'unsubscribe', 'data-premium-title="Unsubscribe from La Fourchette?"' ) }
+		<div class="row">
+			<div class="newspack-newsletters__manage-list-locked" hidden>
+				<button type="button" aria-disabled="true" aria-label="Sign up for weekend-kitchen"><span>Sign up</span></button>
+			</div>
+			${ row( 'weekend-kitchen', 'unsubscribe', 'data-locked="true"' ) }
+		</div>
+		<section class="newspack-newsletters__manage-unsubscribe-all">
+			<span class="newspack-newsletters__manage-unsubscribe-all-premium"></span>
+		</section>
+		${
+			withDialog
+				? `<dialog class="newspack-ui__modal-container" data-state="closed">
+			<header class="newspack-ui__modal__header"><h2>Unsubscribe</h2></header>
+			<form class="newspack-newsletters__manage-premium-unsubscribe-form" method="post">
+				<p class="newspack-newsletters__manage-premium-unsubscribe-description">This newsletter is included in your subscription.</p>
+				<input type="hidden" name="newspack_newsletters_list" value="" />
+				<input type="hidden" name="newspack_newsletters_list_action" value="unsubscribe" />
+				<input type="hidden" name="newspack_newsletters_confirm" value="1" />
+				<button type="submit" class="newspack-ui__modal__close"><span>Cancel</span></button>
+				<button type="submit" class="confirm"><span>Unsubscribe</span></button>
+			</form>
+		</dialog>`
+				: ''
+		}`;
+	const forms = document.querySelectorAll( '.newspack-newsletters__manage-list-form' );
+	return {
+		premium: forms[ 0 ],
+		locked: forms[ 1 ],
+		lockedSignUp: document.querySelector( '.newspack-newsletters__manage-list-locked' ),
+		modal: document.querySelector( 'dialog' ),
+		dialogForm: document.querySelector( '.newspack-newsletters__manage-premium-unsubscribe-form' ),
+		note: document.querySelector( '.newspack-newsletters__manage-unsubscribe-all-premium' ),
+	};
+}
+
+function submit( form ) {
+	const event = new Event( 'submit', { bubbles: true, cancelable: true } );
+	form.dispatchEvent( event );
+	return event;
+}
+
+describe( 'leaving a subscriber-only list', () => {
+	let createNotice;
+
+	beforeEach( () => {
+		createNotice = jest.fn();
+		window.newspackUI = { notices: { createNotice } };
+		window.fetch = jest.fn();
+	} );
+
+	it( 'opens the confirmation dialog for the list instead of posting', () => {
+		const { premium, modal, dialogForm } = renderPremiumPage();
+		initManageLists();
+
+		const event = submit( premium );
+
+		expect( event.defaultPrevented ).toBe( true );
+		expect( window.fetch ).not.toHaveBeenCalled();
+		expect( modal.dataset.state ).toBe( 'open' );
+		expect( modal.querySelector( 'h2' ).textContent ).toBe( 'Unsubscribe from La Fourchette?' );
+		expect( dialogForm.querySelector( '[name="newspack_newsletters_list"]' ).value ).toBe( 'la-fourchette' );
+		expect( modal.getAttribute( 'aria-describedby' ) ).toBe( 'newspack-newsletters-premium-unsubscribe-description' );
+	} );
+
+	it( 'posts the confirmation from the dialog, then updates the row and closes the dialog', async () => {
+		const { premium, modal, dialogForm, note } = renderPremiumPage();
+		initManageLists();
+		submit( premium );
+		respondWith( { success: true, data: { subscribed: false, message: "You've unsubscribed from La Fourchette." } } );
+
+		submit( dialogForm );
+		await new Promise( resolve => setTimeout( resolve ) );
+
+		const body = window.fetch.mock.calls[ 0 ][ 1 ].body;
+		expect( body.get( 'newspack_newsletters_list' ) ).toBe( 'la-fourchette' );
+		expect( body.get( 'newspack_newsletters_confirm' ) ).toBe( '1' );
+		expect( premium.querySelector( '[name="newspack_newsletters_list_action"]' ).value ).toBe( 'subscribe' );
+		expect( premium.querySelector( 'button' ).getAttribute( 'aria-label' ) ).toBe( 'Sign up for la-fourchette' );
+		expect( modal.dataset.state ).toBe( 'closed' );
+		expect( note.hidden ).toBe( true );
+		expect( createNotice ).toHaveBeenCalledWith( "You've unsubscribed from La Fourchette.", 'success' );
+	} );
+
+	it( 'keeps the row as it was when the server refuses', async () => {
+		const { premium, dialogForm } = renderPremiumPage();
+		respondWith( { success: false, data: { message: "We couldn't update your newsletters." } } );
+
+		await submitPremiumUnsubscribe( dialogForm, premium );
+
+		expect( premium.querySelector( '[name="newspack_newsletters_list_action"]' ).value ).toBe( 'unsubscribe' );
+		expect( createNotice ).toHaveBeenCalledWith( "We couldn't update your newsletters.", 'error' );
+	} );
+
+	it( 'posts the dialog the regular way when the response is not JSON', async () => {
+		const { premium, dialogForm } = renderPremiumPage();
+		dialogForm.submit = jest.fn();
+		window.fetch = jest.fn().mockResolvedValue( { json: () => Promise.reject( new SyntaxError( 'Unexpected token <' ) ) } );
+
+		await submitPremiumUnsubscribe( dialogForm, premium );
+
+		expect( dialogForm.submit ).toHaveBeenCalled();
+	} );
+
+	it( 'signs up for a subscriber-only list straight away', () => {
+		const { premium, modal } = renderPremiumPage();
+		premium.querySelector( '[name="newspack_newsletters_list_action"]' ).value = 'subscribe';
+		respondWith( { success: true, data: { subscribed: true, message: 'ok', lists_to_add: [ 'la-fourchette' ] } } );
+		initManageLists();
+
+		submit( premium );
+
+		expect( window.fetch ).toHaveBeenCalled();
+		expect( modal.dataset.state ).toBe( 'closed' );
+	} );
+
+	it( 'lets the form post to the confirmation step when the page has no dialog', () => {
+		const { premium } = renderPremiumPage( { withDialog: false } );
+		initManageLists();
+
+		const event = submit( premium );
+
+		expect( event.defaultPrevented ).toBe( false );
+		expect( window.fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'a subscriber-only list the reader cannot join', () => {
+	it( 'swaps to its disabled Sign up button once the reader leaves it', () => {
+		const { locked, lockedSignUp } = renderPremiumPage();
+
+		setListState( locked, false );
+
+		expect( locked.hidden ).toBe( true );
+		expect( lockedSignUp.hidden ).toBe( false );
+		expect( locked.querySelector( '[name="newspack_newsletters_list_action"]' ).value ).toBe( 'subscribe' );
+	} );
+
+	it( 'moves focus to the disabled Sign up button once the reader leaves it', async () => {
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		const { locked, lockedSignUp } = renderPremiumPage();
+		locked.querySelector( 'button' ).focus();
+		respondWith( { success: true, data: { subscribed: false, message: "You've unsubscribed from Weekend Kitchen." } } );
+
+		await submitListForm( locked );
+
+		expect( document.activeElement ).toBe( lockedSignUp.querySelector( 'button' ) );
+	} );
+
+	it( 'is skipped when focus moves to the first row after Unsubscribe from all', async () => {
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		jest.useFakeTimers();
+		const { form } = renderPageWithUnsubscribeAll();
+		const first = document.querySelector( '.newspack-newsletters__manage-list-form' );
+		first.dataset.locked = 'true';
+		respondWith( { success: true, data: { removed: [ 'the-morning', 'the-evening' ], message: 'done' } } );
+
+		await submitUnsubscribeAll( form );
+		jest.runAllTimers();
+
+		expect( first.hidden ).toBe( true );
+		expect( document.activeElement ).toBe( document.querySelectorAll( '.newspack-newsletters__manage-list-form button' )[ 1 ] );
+	} );
+} );
+
+describe( 'the Unsubscribe from all note about subscriber-only lists', () => {
+	it( 'shows only while the reader is on a subscriber-only list', () => {
+		const { premium, note } = renderPremiumPage();
+
+		updateUnsubscribeAllVisibility();
+		expect( note.hidden ).toBe( false );
+
+		setListState( premium, false );
+		updateUnsubscribeAllVisibility();
+		expect( note.hidden ).toBe( true );
 	} );
 } );

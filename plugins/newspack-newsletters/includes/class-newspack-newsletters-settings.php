@@ -230,6 +230,69 @@ class Newspack_Newsletters_Settings {
 				'group'             => 'my_account',
 				'onboarding'        => false,
 			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Message for Non-Subscribers', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION,
+				'sanitize_callback' => 'sanitize_textarea_field',
+				'type'              => 'textarea',
+				'group'             => 'my_account',
+				'placeholder'       => Newspack_Newsletters_Subscription::get_premium_cta_default_message(),
+				'help'              => __( "Shown once on the page to readers who can't sign up for subscriber-only newsletters.", 'newspack-newsletters' ),
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Subscribe Link Label', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION,
+				'sanitize_callback' => 'sanitize_text_field',
+				'type'              => 'text',
+				'group'             => 'my_account',
+				'placeholder'       => Newspack_Newsletters_Subscription::get_premium_cta_default_label(),
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => 'product',
+				'description'       => esc_html__( 'Subscribe Link Action', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_premium_cta_type' ],
+				'type'              => 'toggle',
+				'options'           => [
+					[
+						'name'  => __( 'Product', 'newspack-newsletters' ),
+						'value' => 'product',
+					],
+					[
+						'name'  => __( 'Landing page', 'newspack-newsletters' ),
+						'value' => 'url',
+					],
+				],
+				'help'              => __( 'Whether the subscribe link starts a product checkout or goes to a landing page.', 'newspack-newsletters' ),
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '0',
+				'description'       => esc_html__( 'Subscribe Link Product', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION,
+				'sanitize_callback' => 'absint',
+				'type'              => 'select',
+				'options'           => [],
+				'show_if'           => [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION => 'product' ],
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Subscribe Link URL', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_premium_cta_url' ],
+				'type'              => 'text',
+				'help'              => __( 'Landing page the subscribe link goes to.', 'newspack-newsletters' ),
+				'show_if'           => [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION => 'url' ],
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
 		);
 
 		if ( class_exists( 'Jetpack' ) && \Jetpack::is_module_active( 'related-posts' ) ) {
@@ -275,6 +338,43 @@ class Newspack_Newsletters_Settings {
 		);
 
 		return $settings_list;
+	}
+
+	/**
+	 * The settings list, with the choices that need a query filled in. Use it
+	 * only where the fields are shown: get_settings_list() runs on every admin
+	 * request.
+	 *
+	 * @return array[]
+	 */
+	public static function get_settings_list_with_options(): array {
+		return array_map( [ __CLASS__, 'with_field_options' ], self::get_settings_list() );
+	}
+
+	/**
+	 * Fill in the choices of a field that builds them on demand.
+	 *
+	 * @param array $setting Field from get_settings_list().
+	 *
+	 * @return array
+	 */
+	public static function with_field_options( array $setting ): array {
+		if ( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION !== ( $setting['key'] ?? '' ) ) {
+			return $setting;
+		}
+		$setting['options'] = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
+		$setting['value']   = (string) absint( $setting['value'] ?? 0 );
+		$product_id         = absint( $setting['value'] );
+		if ( ! $product_id ) {
+			$product_id = Newspack_Newsletters_Subscription::get_premium_cta_default_product();
+		}
+		if ( $product_id && 'product' === get_post_type( $product_id ) && 'publish' !== get_post_status( $product_id ) ) {
+			/* translators: %s: product name. */
+			$setting['help'] = sprintf( __( "%s isn't published, so readers don't see the link.", 'newspack-newsletters' ), get_post_field( 'post_title', $product_id ) );
+		} elseif ( count( $setting['options'] ) < 2 ) {
+			$setting['help'] = __( 'The link needs WooCommerce and a subscription product. Until then, use a landing page.', 'newspack-newsletters' );
+		}
+		return $setting;
 	}
 
 	/**
@@ -584,17 +684,18 @@ class Newspack_Newsletters_Settings {
 	 * @param string $setting Setting key.
 	 */
 	public static function newspack_newsletters_settings_callback( $setting ) {
+		$setting     = self::with_field_options( $setting );
 		$key         = $setting['key'];
 		$type        = $setting['type'];
 		$description = $setting['description'];
 		$value       = empty( $setting['value'] ) && ! empty( $setting['default'] ) ? $setting['default'] : $setting['value'];
 
-		if ( 'select' === $type ) {
+		if ( 'select' === $type || 'toggle' === $type ) {
 			$options     = $setting['options'];
 			$add_options = '';
 
 			foreach ( $options as $option ) {
-				$add_options .= '<option ' . ( $value === $option['value'] ? 'selected' : '' ) . ' value="' . esc_attr( $option['value'] ) . '">' . esc_html( $option['name'] ) . '</option>';
+				$add_options .= '<option ' . ( (string) $value === (string) $option['value'] ? 'selected' : '' ) . ' value="' . esc_attr( $option['value'] ) . '">' . esc_html( $option['name'] ) . '</option>';
 			}
 
 			$allowed_html = array(

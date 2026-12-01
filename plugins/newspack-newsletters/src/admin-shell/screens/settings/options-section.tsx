@@ -7,6 +7,8 @@ import {
 	SelectControl,
 	TextControl,
 	TextareaControl,
+	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
@@ -49,6 +51,10 @@ export default function OptionsSection( {
 		}
 		return options?.[ key ];
 	};
+	const resolveText = ( key: string ): string => {
+		const value = resolveValue( key );
+		return value === false || value === null || value === undefined ? '' : String( value );
+	};
 
 	return (
 		<Card>
@@ -65,13 +71,38 @@ export default function OptionsSection( {
 						if ( field.provider && field.provider !== activeProvider ) {
 							return null;
 						}
+						if (
+							field.show_if &&
+							! Object.entries( field.show_if ).every( ( [ dependency, expected ] ) => resolveText( dependency ) === expected )
+						) {
+							return null;
+						}
 						const value = resolveValue( field.key );
+						if ( field.type === 'toggle' ) {
+							return (
+								<ToggleGroupControl
+									key={ field.key }
+									label={ field.label }
+									value={ resolveText( field.key ) || String( field.default ?? '' ) }
+									help={ field.help || '' }
+									onChange={ next => onChange( field.key, String( next ?? '' ) ) }
+									disabled={ disabled }
+									isBlock
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+								>
+									{ ( field.options || [] ).map( option => (
+										<ToggleGroupControlOption key={ option.value } label={ option.name } value={ option.value } />
+									) ) }
+								</ToggleGroupControl>
+							);
+						}
 						if ( field.type === 'select' ) {
 							return (
 								<SelectControl
 									key={ field.key }
 									label={ field.label }
-									value={ ( value ?? field.default ?? '' ) as string }
+									value={ resolveText( field.key ) || String( field.default ?? '' ) }
 									options={ ( field.options || [] ).map( option => ( { label: option.name, value: option.value } ) ) }
 									help={ field.help || '' }
 									onChange={ next => onChange( field.key, next ) }
