@@ -680,6 +680,18 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The statement opens in a new tab, and its button says so to screen readers, as View invoice does.
+	 */
+	public function test_view_statement_says_it_opens_a_new_tab() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$html = self::render_billing_history();
+		$this->assertMatchesRegularExpression( '#target="_blank"#', $html );
+		$this->assertMatchesRegularExpression( '#<button type="submit"[^>]*>\s*View statement\s*<span class="screen-reader-text">\(opens in a new tab\)</span>\s*</button>#', $html );
+	}
+
+	/**
 	 * Under a host page's own title, the section heading steps down a level.
 	 */
 	public function test_billing_history_heading_under_host_page() {

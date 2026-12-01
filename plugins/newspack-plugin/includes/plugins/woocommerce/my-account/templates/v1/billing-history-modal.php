@@ -75,6 +75,7 @@ $render_option = function( $value, $label, $totals ) use ( $selected ) {
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
 		<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide">
 			<?php \esc_html_e( 'View statement', 'newspack-plugin' ); ?>
+			<span class="screen-reader-text"><?php \esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
 		</button>
 		<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__modal__close">
 			<?php \esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
