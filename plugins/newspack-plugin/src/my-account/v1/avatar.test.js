@@ -15,7 +15,7 @@ function renderForm() {
 		<form class="newspack-my-account__avatar-form" method="post" enctype="multipart/form-data">
 			<label for="newspack_avatar">Profile photo</label>
 			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
-			<span id="newspack_avatar_hint">JPG or PNG, up to 5 MB.</span>
+			<span id="newspack_avatar_hint">Up to 5 MB.</span>
 			<button type="submit" name="newspack_avatar_action" value="upload">Upload photo</button>
 			<button type="submit" name="newspack_avatar_action" value="remove">Remove photo</button>
 		</form>
@@ -93,7 +93,7 @@ describe( 'enhanceAvatarForm', () => {
 				<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical">
 					<label for="newspack_avatar">Profile photo</label>
 					<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
-					<span class="newspack-ui__helper-text" id="newspack_avatar_hint">JPG or PNG, up to 5 MB.</span>
+					<span class="newspack-ui__helper-text" id="newspack_avatar_hint">Up to 5 MB.</span>
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal">
 						<button type="submit" name="newspack_avatar_action" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small">Change photo</button>
 						<button type="submit" name="newspack_avatar_action" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">Remove photo</button>

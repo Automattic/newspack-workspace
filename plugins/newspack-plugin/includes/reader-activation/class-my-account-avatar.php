@@ -612,7 +612,7 @@ final class My_Account_Avatar {
 		$hint_id    = self::FILE_FIELD . '_hint';
 		$hint       = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
-			\__( 'JPG or PNG, up to %s.', 'newspack-plugin' ),
+			\__( 'Up to %s.', 'newspack-plugin' ),
 			self::get_max_file_size_label()
 		);
 		?>

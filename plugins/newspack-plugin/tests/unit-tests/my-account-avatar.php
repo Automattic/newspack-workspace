@@ -1160,8 +1160,9 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'enctype="multipart/form-data"', $html );
 		$this->assertStringContainsString( 'Upload photo', $html );
-		$this->assertStringContainsString( 'JPG or PNG, up to', $html );
+		$this->assertMatchesRegularExpression( '/>Up to [^<]+\.</', $html );
 		$this->assertStringNotContainsString( 'comment', $html );
+		$this->assertStringNotContainsString( 'PNG', $html );
 		$this->assertStringNotContainsString( 'Remove photo', $html );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
