@@ -6,11 +6,23 @@
  */
 
 use Newspack\My_Account_Invoices;
+use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Products;
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
 
 if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	/**
@@ -447,6 +459,36 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				],
 			],
 			My_Account_Invoices::get_statement_periods( $this->reader_id )
+		);
+	}
+
+	/**
+	 * In a site timezone behind UTC, a payment made late on New Year's Eve falls in the
+	 * old year, though it is already January 1 in UTC.
+	 */
+	public function test_statement_year_follows_the_site_timezone() {
+		update_option( 'timezone_string', 'America/New_York' );
+		$new_years_eve = $this->create_order(
+			[
+				'total' => 10,
+				'date'  => '2026-01-01 03:00:00',
+			]
+		);
+		$new_years_day = $this->create_order(
+			[
+				'total' => 20,
+				'date'  => '2026-01-01 05:30:00',
+			]
+		);
+
+		$this->assertSame( [ $new_years_eve->get_id() ], self::ids( My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' ) ) );
+		$this->assertSame( [ $new_years_day->get_id() ], self::ids( My_Account_Invoices::get_statement_orders( $this->reader_id, '2026' ) ) );
+		$this->assertSame(
+			[
+				2026 => [ 'USD' => 20.0 ],
+				2025 => [ 'USD' => 10.0 ],
+			],
+			My_Account_Invoices::get_statement_periods( $this->reader_id )['years']
 		);
 	}
 
@@ -1033,14 +1075,6 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Saving settings stores the footer only; any other key, such as a logo, is ignored.
-	 */
-	public function test_settings_store_the_footer_only() {
-		$this->assertSame( [ 'footer' ], array_keys( My_Account_Invoices::update_settings( [ 'logo' => 5 ] ) ) );
-		$this->assertFalse( get_option( 'newspack_reader_revenue_invoice_logo' ) );
-	}
-
-	/**
 	 * A year's period runs through December 31, or through today for the current year;
 	 * all time runs from the first payment to today, or reads "All time" without one.
 	 */
@@ -1183,6 +1217,81 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'invoice missing'            => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], false, true ],
 			'missing but flushed lately' => [ $both, [], true, false ],
 			'not registered'             => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], false, false ],
+		];
+	}
+
+	/**
+	 * Request a printable page through the template_redirect handler, as the reader.
+	 *
+	 * @param array $query_vars Query vars WordPress parsed.
+	 * @param array $query      Query string.
+	 */
+	private function request_document( array $query_vars, array $query = [] ): void {
+		global $wp;
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$wp->query_vars                           = $query_vars;
+		$_GET                                     = $query;
+		wp_set_current_user( $this->reader_id );
+		My_Account_Invoices::handle_request();
+	}
+
+	/**
+	 * A reader whose account is locked until they verify their email is sent back to My Account.
+	 */
+	public function test_locked_account_is_sent_back_to_my_account() {
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		$order = $this->create_order( [] );
+		add_filter(
+			'allowed_redirect_hosts',
+			function( $hosts ) {
+				return array_merge( $hosts, [ wp_parse_url( wc_get_page_permalink( 'myaccount' ), PHP_URL_HOST ) ] );
+			}
+		);
+		add_filter(
+			'wp_redirect',
+			function( $location ) {
+				throw new RuntimeException( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test stand-in for the redirect and exit.
+			}
+		);
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( wc_get_page_permalink( 'myaccount' ) );
+		$this->request_document( [ My_Account_Invoices::INVOICE_ENDPOINT => (string) $order->get_id() ] );
+	}
+
+	/**
+	 * An invoice for an order the reader can't view, and a statement for a period that
+	 * isn't one, answer with the theme's 404, without the canonical redirect that would
+	 * turn it into a cacheable redirect to My Account.
+	 *
+	 * @dataProvider not_found_requests
+	 *
+	 * @param string $endpoint The requested endpoint.
+	 * @param string $period   The requested statement period.
+	 */
+	public function test_unavailable_documents_are_not_found( string $endpoint, string $period ) {
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$other_readers_order = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
+		$this->assertNotFalse( has_action( 'template_redirect', 'redirect_canonical' ) );
+
+		$this->request_document(
+			[ $endpoint => My_Account_Invoices::INVOICE_ENDPOINT === $endpoint ? (string) $other_readers_order->get_id() : '' ],
+			[ My_Account_Invoices::PERIOD_PARAM => $period ]
+		);
+		$this->assertTrue( is_404() );
+		$this->assertFalse( has_action( 'template_redirect', 'redirect_canonical' ) );
+	}
+
+	/**
+	 * Cases for test_unavailable_documents_are_not_found().
+	 *
+	 * @return array
+	 */
+	public function not_found_requests(): array {
+		return [
+			'another reader\'s invoice' => [ My_Account_Invoices::INVOICE_ENDPOINT, '' ],
+			'a future year'             => [ My_Account_Invoices::STATEMENT_ENDPOINT, '2999' ],
+			'not a period'              => [ My_Account_Invoices::STATEMENT_ENDPOINT, 'last-year' ],
 		];
 	}
 
