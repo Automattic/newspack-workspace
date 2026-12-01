@@ -42,8 +42,9 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 		: __( 'Add payment method', 'newspack-plugin' );
 }
 
-if ( ! empty( $actions['reactivate']['name'] ) && My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
-	$actions['reactivate']['name'] = __( 'Keep subscription', 'newspack-plugin' );
+$dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] );
+if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
+	unset( $dropdown_actions['reactivate'] );
 }
 
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
@@ -172,7 +173,7 @@ if ( ! empty( $actions['reactivate']['name'] ) && My_Account_Subscriptions::show
 		?>
 		</div>
 		<?php // Group owners always get "View group" here, even when WooCommerce has no actions of its own. ?>
-		<?php if ( ! empty( $actions ) || $is_group_owner_subscription ) : ?>
+		<?php if ( ! empty( $dropdown_actions ) || $is_group_owner_subscription ) : ?>
 		<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
 			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
 				<?php echo esc_html( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>
@@ -193,7 +194,6 @@ if ( ! empty( $actions['reactivate']['name'] ) && My_Account_Subscriptions::show
 							</a>
 						</li>
 					<?php endif; ?>
-					<?php $dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] ); ?>
 					<?php foreach ( $dropdown_actions as $key => $action_link ) : ?>
 						<?php
 						$classes = [
