@@ -6,6 +6,7 @@
  */
 
 use Newspack\My_Account_Invoices;
+use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Products;
 
@@ -21,28 +22,6 @@ if ( ! function_exists( 'is_account_page' ) ) {
 	 */
 	function is_account_page() {
 		return $GLOBALS['newspack_test_is_account_page'] ?? false;
-	}
-}
-
-if ( ! function_exists( 'wcs_order_contains_subscription' ) ) {
-	/**
-	 * Stub for WooCommerce Subscriptions wcs_order_contains_subscription().
-	 *
-	 * @return bool
-	 */
-	function wcs_order_contains_subscription() {
-		return true;
-	}
-}
-
-if ( ! function_exists( 'wcs_can_user_resubscribe_to' ) ) {
-	/**
-	 * Stub for WooCommerce Subscriptions wcs_can_user_resubscribe_to().
-	 *
-	 * @return bool
-	 */
-	function wcs_can_user_resubscribe_to() {
-		return true;
 	}
 }
 
@@ -1164,27 +1143,64 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				]
 			);
 		}
+		wp_set_current_user( $this->reader_id );
 		$expected = [
-			$this->once_product_id => 'Restart donation',
-			$plain_product_id      => 'Renew subscription',
+			[ 'Restart donation', [ $this->once_product_id ] ],
+			[ 'Renew subscription', [ $plain_product_id ] ],
+			[ 'Renew subscription', [ $this->once_product_id, $plain_product_id ] ],
 		];
-		foreach ( $expected as $product_id => $label ) {
+		foreach ( $expected as [ $label, $product_ids ] ) {
 			global $subscriptions_database;
 			$subscriptions_database = [];
-			$order                  = $this->create_order( [ 'product_id' => $product_id ] );
-			wcs_create_subscription(
-				[
-					'customer_id' => $this->reader_id,
-					'status'      => 'cancelled',
-					'parent_id'   => $order->get_id(),
-					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
-				]
-			);
+			$order                  = $this->create_order( [ 'product_id' => $product_ids[0] ] );
+			foreach ( $product_ids as $product_id ) {
+				wcs_create_subscription(
+					[
+						'customer_id' => $this->reader_id,
+						'status'      => 'cancelled',
+						'parent_id'   => $order->get_id(),
+						'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+					]
+				);
+			}
 			$order_again_url = 'https://example.org/?order_again=1';
 			ob_start();
 			include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/order-again.php';
 			$html = ob_get_clean();
 			$this->assertStringContainsString( '>' . $label . '</a>', $html );
+		}
+	}
+
+	/**
+	 * Cancelling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
+	 */
+	public function test_cancelled_notice_uses_donation_wording() {
+		global $wc_mock_notices, $subscriptions_database;
+		$subscriptions_database = [];
+		$cases                  = [
+			$this->once_product_id  => 'Your donation has been cancelled.',
+			$this->other_product_id => 'Your subscription has been cancelled.',
+		];
+		foreach ( array_keys( $cases ) as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'subscription',
+				]
+			);
+		}
+		foreach ( $cases as $product_id => $expected ) {
+			$wc_mock_notices = [];
+			wc_add_notice( 'Your subscription has been cancelled.', 'success' );
+			$subscription = wcs_create_subscription(
+				[
+					'customer_id' => $this->reader_id,
+					'status'      => 'cancelled',
+					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				]
+			);
+			My_Account_UI_V1::use_donation_cancelled_notice( $subscription );
+			$this->assertSame( [ $expected ], wp_list_pluck( $wc_mock_notices, 'notice' ) );
 		}
 	}
 
