@@ -1726,6 +1726,24 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
+	 * The message readers without access see when the publisher hasn't set one.
+	 *
+	 * @return string
+	 */
+	public static function get_premium_cta_default_message() {
+		return __( 'With a subscription, you can sign up for the newsletters below.', 'newspack-newsletters' );
+	}
+
+	/**
+	 * The subscribe link's label when the publisher hasn't set one.
+	 *
+	 * @return string
+	 */
+	public static function get_premium_cta_default_label() {
+		return __( 'Subscribe', 'newspack-newsletters' );
+	}
+
+	/**
 	 * The product the subscribe button checks out when the publisher hasn't picked one.
 	 *
 	 * @return int Product ID, or 0 for none.
@@ -1771,8 +1789,8 @@ class Newspack_Newsletters_Subscription {
 		$message = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, '' ) ) );
 		$label   = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, '' ) ) );
 		return [
-			'message'    => '' !== $message ? $message : __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
-			'label'      => '' !== $label ? $label : __( 'Subscribe now', 'newspack-newsletters' ),
+			'message'    => '' !== $message ? $message : self::get_premium_cta_default_message(),
+			'label'      => '' !== $label ? $label : self::get_premium_cta_default_label(),
 			'type'       => self::sanitize_premium_cta_type( get_option( self::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'product' ) ),
 			'product_id' => absint( get_option( self::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, self::get_premium_cta_default_product() ) ),
 			'url'        => self::sanitize_premium_cta_url( (string) get_option( self::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, '' ) ),
@@ -1780,14 +1798,14 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * The subscribe button's markup, or an empty string when it has nowhere to go.
+	 * The subscribe link's markup, or an empty string when it has nowhere to go.
 	 *
 	 * @param array $cta The message and button, from get_premium_cta().
 	 *
 	 * @return string
 	 */
 	public static function get_premium_cta_button( $cta ) {
-		$classes = 'newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile';
+		$classes = 'newspack-ui__link newspack-newsletters__manage-premium-cta-link';
 		if ( 'product' === $cta['type'] ) {
 			if ( ! $cta['product_id'] ) {
 				return '';
@@ -1806,7 +1824,14 @@ class Newspack_Newsletters_Subscription {
 		if ( '' === $cta['url'] ) {
 			return '';
 		}
-		return sprintf( '<a href="%1$s" class="%2$s"><span>%3$s</span></a>', esc_url( $cta['url'] ), esc_attr( $classes ), esc_html( $cta['label'] ) );
+		$icon = method_exists( 'Newspack\Newspack_UI_Icons', 'get_svg' ) ? (string) \Newspack\Newspack_UI_Icons::get_svg( 'arrowRight' ) : '';
+		return sprintf(
+			'<a href="%1$s" class="%2$s"><span>%3$s</span>%4$s</a>',
+			esc_url( $cta['url'] ),
+			esc_attr( $classes ),
+			esc_html( $cta['label'] ),
+			'' !== $icon ? wp_kses( $icon, \Newspack\Newspack_UI_Icons::sanitize_svgs() ) : ''
+		);
 	}
 
 	/**
@@ -1934,14 +1959,14 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Render the message and button for readers who can't sign up for some premium
-	 * lists. Shown once, at the top of the first section that has one.
+	 * Render the message and subscribe link for readers who can't sign up for some
+	 * premium lists, as the intro of the first section that has one.
 	 */
 	private static function render_premium_cta() {
 		$cta = self::get_premium_cta();
 		?>
-		<div class="newspack-ui__box newspack-newsletters__manage-premium-cta">
-			<p id="<?php echo esc_attr( self::PREMIUM_CTA_MESSAGE_ID ); ?>"><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+		<div class="newspack-newsletters__manage-premium-cta">
+			<span id="<?php echo esc_attr( self::PREMIUM_CTA_MESSAGE_ID ); ?>"><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 			<?php echo self::get_premium_cta_button( $cta ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 		<?php

@@ -806,7 +806,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Render the Newsletters page's subscribe button as a modal checkout for the
+	 * Render the Newsletters page's subscribe link as a modal checkout for the
 	 * picked product, the way the countdown banner's button works.
 	 *
 	 * @param string $button     Button markup so far.
@@ -834,7 +834,7 @@ class Premium_Newsletters {
 				<input type="hidden" name="newspack_checkout" value="1" />
 				<input type="hidden" name="modal_checkout" value="1" />
 				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>" />
-				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><span><?php echo esc_html( $label ); ?></span></button>
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><span><?php echo esc_html( $label ); ?></span><?php Newspack_UI_Icons::print_svg( 'arrowRight' ); ?></button>
 			</form>
 		</div>
 		<?php

@@ -793,14 +793,15 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Recap</span>', $html );
 		$this->assertSame( 2, substr_count( $html, '>Subscriber-only</span>' ) );
 		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-premium-cta' ), 'The message shows once, however many lists are locked.' );
-		$this->assertStringContainsString( 'Newsletters marked Subscriber-only come with a subscription.', $html );
+		$this->assertStringContainsString( '<span id="newspack-newsletters-premium-cta-message">With a subscription, you can sign up for the newsletters below.</span>', $html );
+		$this->assertMatchesRegularExpression( '/<h2 id="newspack-newsletters-section-\d+" class="newspack-ui__font--m">Subscriber-only newsletters<\/h2>\s*<div class="newspack-newsletters__manage-premium-cta">/', $html, 'The message is the intro of the section holding the locked lists.' );
 		$this->assertStringNotContainsString( 'value="' . $this->id( 'recap' ) . '"', $html, 'A locked list never prints its ID.' );
 		$this->assertStringNotContainsString( 'value="' . $this->id( 'evening' ) . '"', $html );
 		$this->assertMatchesRegularExpression( '/<button\s+type="button"[^>]*aria-disabled="true"\s+aria-label="Sign up for Recap"\s+aria-describedby="newspack-newsletters-premium-badge-\d+ newspack-newsletters-premium-cta-message"/', $html, 'A locked list shows its Sign up button, disabled and explained.' );
 		$this->assertSame( 2, substr_count( $html, 'aria-disabled="true"' ) );
 		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-list-form' ), 'Only the open list has a form.' );
 		$this->assertStringContainsString( 'id="newspack-newsletters-premium-cta-message"', $html );
-		$this->assertStringNotContainsString( 'Subscribe now', $html, 'No product, no button.' );
+		$this->assertStringNotContainsString( 'manage-premium-cta-link', $html, 'No product, no link.' );
 	}
 
 	/**
@@ -915,8 +916,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	 */
 	public function test_premium_message_and_button_settings() {
 		$cta = Newspack_Newsletters_Subscription::get_premium_cta();
-		$this->assertSame( 'Newsletters marked Subscriber-only come with a subscription.', $cta['message'] );
-		$this->assertSame( 'Subscribe now', $cta['label'] );
+		$this->assertSame( 'With a subscription, you can sign up for the newsletters below.', $cta['message'] );
+		$this->assertSame( 'Subscribe', $cta['label'] );
 		$this->assertSame( 'product', $cta['type'] );
 		$this->assertSame( 0, $cta['product_id'] );
 		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta_button( $cta ), 'No product, no button.' );
@@ -929,9 +930,9 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		};
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10, 3 );
-		$this->assertSame( '<button data-product="42">Subscribe now</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ) );
+		$this->assertSame( '<button data-product="42">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ) );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 7 );
-		$this->assertSame( '<button data-product="7">Subscribe now</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A picked product wins over the default.' );
+		$this->assertSame( '<button data-product="7">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A picked product wins over the default.' );
 
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "Join today.\nIt's quick." );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, 'Become a member' );

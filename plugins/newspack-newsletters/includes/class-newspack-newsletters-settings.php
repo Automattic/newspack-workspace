@@ -237,7 +237,7 @@ class Newspack_Newsletters_Settings {
 				'sanitize_callback' => 'sanitize_textarea_field',
 				'type'              => 'textarea',
 				'group'             => 'my_account',
-				'placeholder'       => __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
+				'placeholder'       => Newspack_Newsletters_Subscription::get_premium_cta_default_message(),
 				'help'              => __( "Shown once on the page to readers who can't sign up for subscriber-only newsletters.", 'newspack-newsletters' ),
 				'onboarding'        => false,
 			),
@@ -248,7 +248,7 @@ class Newspack_Newsletters_Settings {
 				'sanitize_callback' => 'sanitize_text_field',
 				'type'              => 'text',
 				'group'             => 'my_account',
-				'placeholder'       => __( 'Subscribe now', 'newspack-newsletters' ),
+				'placeholder'       => Newspack_Newsletters_Subscription::get_premium_cta_default_label(),
 				'onboarding'        => false,
 			),
 			array(
