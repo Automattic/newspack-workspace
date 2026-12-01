@@ -5,10 +5,12 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Complimentary_Access;
 use Newspack\Donations;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\Subscribers_Index;
+use Newspack\Subscribers_Wizard;
 use Newspack\WooCommerce_Products;
 
 /**
@@ -798,17 +800,16 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	public static function support_cases(): array {
 		$recent = gmdate( 'Y-m-d', strtotime( '-1 month' ) );
 		return [
-			'no records'                      => [ '', '', 'never', null ],
-			'expired plan'                    => [ 'expired', '', 'lapsed', null ],
-			'cancelled plan'                  => [ 'cancelled', '', 'cancelled', null ],
-			'plan elsewhere that expired'     => [ 'cancelled', '', 'cancelled', null, 'expired' ],
-			'live plan elsewhere'             => [ 'cancelled', '', 'active', null, 'pending-cancel' ],
-			'recurring donation'              => [ 'active', '', 'active', [ null, 'recurring', false ] ],
-			'recurring donation from a group' => [ 'active', '', 'active', [ null, 'recurring', false ], 'switched', [ self::GROUP_META => 'yes' ] ],
-			'recurring donation on hold'      => [ 'on-hold', '', 'active', [ null, 'recurring', true ] ],
-			'former donation'                 => [ 'expired', '', 'lapsed', [ '2026-06-01', 'former', false ] ],
-			'recent gift'                     => [ '', $recent, 'active', [ $recent, 'one-time', false ] ],
-			'older gift'                      => [ '', '2020-01-02', 'lapsed', [ '2020-01-02', 'one-time', false ] ],
+			'no records'                  => [ '', '', 'never', null ],
+			'expired plan'                => [ 'expired', '', 'lapsed', null ],
+			'cancelled plan'              => [ 'cancelled', '', 'cancelled', null ],
+			'plan elsewhere that expired' => [ 'cancelled', '', 'cancelled', null, 'expired' ],
+			'live plan elsewhere'         => [ 'cancelled', '', 'active', null, 'pending-cancel' ],
+			'recurring donation'          => [ 'active', '', 'active', [ null, 'recurring', false ] ],
+			'recurring donation on hold'  => [ 'on-hold', '', 'active', [ null, 'recurring', true ] ],
+			'former donation'             => [ 'expired', '', 'lapsed', [ '2026-06-01', 'former', false ] ],
+			'recent gift'                 => [ '', $recent, 'active', [ $recent, 'one-time', false ] ],
+			'older gift'                  => [ '', '2020-01-02', 'lapsed', [ '2020-01-02', 'one-time', false ] ],
 		];
 	}
 
@@ -822,9 +823,8 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	 * @param string     $support   Expected Support value.
 	 * @param array|null $donation  Expected donation: date, kind and whether it's on hold.
 	 * @param string     $elsewhere Raw status of a subscription on another site, ending later. Switched counts for nothing.
-	 * @param array      $meta      Subscription meta.
 	 */
-	public function test_support_and_donation( string $status, string $gift, string $support, ?array $donation, string $elsewhere = 'switched', array $meta = [] ) {
+	public function test_support_and_donation( string $status, string $gift, string $support, ?array $donation, string $elsewhere = 'switched' ) {
 		$this->login_admin();
 		$reader_id  = $this->create_reader();
 		$product_id = $this->create_subscription_product( 'Donation' );
@@ -832,7 +832,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$id      = 1000;
 		$dates   = [ 'end' => '2026-06-01 09:00:00' ];
 		$billing = [ 'end_date' => '2026-07-01 09:00:00' ];
-		$record  = $status ? $this->create_individual_subscription( $reader_id, $status, $donation ? $product_id : 0, compact( 'id', 'dates', 'meta' ) ) : null;
+		$record  = $status ? $this->create_individual_subscription( $reader_id, $status, $donation ? $product_id : 0, compact( 'id', 'dates' ) ) : null;
 		if ( $gift ) {
 			$record = wc_create_order(
 				[
@@ -2079,6 +2079,243 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$this->assertSame( [], $data['items'] );
 		$this->assertSame( 0, $data['total'] );
 		$this->assertSame( 0, $data['pages'] );
+	}
+
+	/**
+	 * Create readers who support the site, or don't, in every way the filters tell apart.
+	 */
+	private function create_supporters() {
+		$this->login_admin();
+		// The donation goes by the plan's name, so a filter on that name has to tell them apart.
+		[ $plan, $donation ] = [ $this->create_subscription_product( 'Digital' ), $this->create_subscription_product( 'Digital' ) ];
+		update_post_meta( $donation, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
+		$print  = $this->create_subscription_product( 'Print' );
+		$failed = wc_create_order( [ 'status' => 'failed' ] );
+		$unpaid = [
+			'parent_id'    => $failed->get_id(),
+			'parent_order' => $failed,
+		];
+		$comp   = [ Complimentary_Access::META_KEY => 'yes' ];
+		$people = [
+			'Nobody'             => [],
+			'Comp'               => [ [ 'active', $plan, [ 'meta' => $comp ] ] ],
+			'Unpaid, on hold'    => [ [ 'on-hold', $plan, $unpaid ] ],
+			'Pending'            => [ [ 'pending', $plan ] ],
+			'Cancelled'          => [ [ 'cancelled', $plan ] ],
+			'Expired'            => [ [ 'expired', $plan ] ],
+			'Moved'              => [ [ 'cancelled', $plan, [ 'meta' => $comp ] ], [ 'active', $print ] ],
+			'Abandoned checkout' => [ [ 'cancelled', $plan, $unpaid + [ 'meta' => $comp ] ] ],
+			'Abandoned group'    => [ [ 'expired', $plan, $unpaid + [ 'meta' => $comp + [ self::GROUP_META => 'yes' ] ] ] ],
+			'Donor'              => [ [ 'active', $donation, [ 'meta' => $comp ] ] ],
+			'Donor on hold'      => [ [ 'on-hold', $donation ] ],
+			'Former donor'       => [ [ 'expired', $donation ] ],
+			'Gave again'         => [ [ 'cancelled', $donation ] ],
+			'Lost plan, gives'   => [ [ 'cancelled', $plan, [ 'meta' => $comp ] ], [ 'active', $donation ] ],
+			'Lost away, gives'   => [ [ 'active', $donation ] ],
+			'Gave'               => [],
+			'Gave long ago'      => [],
+			'Elsewhere'          => [],
+			'Lapsed elsewhere'   => [],
+			'Owner'              => [],
+			'Member'             => [],
+			'Purchaser'          => [],
+			'Recipient'          => [],
+		];
+		$ids    = [];
+		foreach ( $people as $name => $subscriptions ) {
+			$ids[ $name ] = $this->create_reader( $name );
+			foreach ( $subscriptions as $args ) {
+				// Numbered apart from the mock orders.
+				$this->create_individual_subscription( $ids[ $name ], $args[0], $args[1], ( $args[2] ?? [] ) + [ 'id' => 1000 + count( $GLOBALS['subscriptions_database'] ) ] );
+			}
+		}
+		$group = $this->create_group_subscription( $ids['Owner'] );
+		add_user_meta( $ids['Member'], Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		$this->create_gifted_subscription( $ids['Purchaser'], $ids['Recipient'], 'active', $plan );
+
+		$status = 'completed';
+		$items  = self::line_items_for( $donation );
+		foreach ( [ 'Gave again', 'Gave', 'Gave long ago' ] as $name ) {
+			$customer_id  = $ids[ $name ];
+			$date_created = 'Gave long ago' === $name ? '2020-01-02 09:00:00' : gmdate( 'Y-m-d H:i:s', strtotime( '-1 month' ) );
+			wc_create_order( compact( 'customer_id', 'status', 'date_created', 'items' ) );
+		}
+		$statuses = array_combine( [ 'Elsewhere', 'Lapsed elsewhere', 'Lost away, gives' ], [ 'pending-cancel', 'expired', 'cancelled' ] );
+		$records  = array_map( fn( $name ) => $this->network_index_row( $ids[ $name ], $statuses[ $name ], 'Fan' ), array_keys( $statuses ) );
+		$callback = fn( $existing, $user_id ) => array_merge( $existing, wp_list_filter( $records, compact( 'user_id' ) ) );
+		add_filter( 'newspack_subscribers_network_subscriptions', $callback, 10, 2 );
+		$this->network_callbacks[] = [ 'newspack_subscribers_network_subscriptions', $callback ];
+		$this->stub_network_index( $records );
+	}
+
+	/**
+	 * Every value a row shows, by filter.
+	 *
+	 * @param array $row A list row.
+	 *
+	 * @return array[]
+	 */
+	private static function shown( array $row ): array {
+		$entries = array_merge( $row['subscriptions'], $row['groups'] );
+		// A cancelled entry shows only when none is live.
+		$visible = fn( $all ) => array_filter( $all, fn( $entry ) => 'cancelled' !== $entry['status'] || ! array_diff( array_column( $all, 'status' ), [ 'cancelled' ] ) );
+		$plans   = $visible( array_filter( $entries, fn( $entry ) => empty( $entry['isDonation'] ) ) );
+		return [
+			'support'    => [ $row['support'] ],
+			'donation'   => [ $row['donation']['kind'] ?? 'never' ],
+			'plan'       => $plans ? array_map( fn( $entry ) => isset( $entry['role'] ) ? $entry['planName'] : $entry['plan'], $plans ) : [ 'newspack-never-subscribed' ],
+			'status'     => array_column( $visible( $entries ), 'status' ),
+			'access'     => array_map( fn( $entry ) => $entry['isComplimentary'] ? 'complimentary' : '', $plans ),
+			'managed_on' => array_map( fn( $entry ) => $entry['managedOn']['name'] ?? 'this-site', $plans ),
+		];
+	}
+
+	/**
+	 * The names of all the readers a request lists.
+	 *
+	 * @param array $params Query params.
+	 *
+	 * @return string[]
+	 */
+	private function names( array $params ): array {
+		return array_column( $this->dispatch( $params + [ 'per_page' => 100 ] )->get_data()['items'], 'name' );
+	}
+
+	/**
+	 * A filter lists exactly the readers whose own row shows one of its values, and its exclusion lists the rest.
+	 *
+	 * @testWith ["support", ["active"]]
+	 *           ["support", ["cancelled"]]
+	 *           ["support", ["lapsed"]]
+	 *           ["support", ["never"]]
+	 *           ["donation", ["one-time"]]
+	 *           ["donation", ["recurring"]]
+	 *           ["donation", ["former"]]
+	 *           ["donation", ["never"]]
+	 *           ["plan", ["Digital"]]
+	 *           ["plan", ["Fan (Node Daily)", "Team Plan"]]
+	 *           ["plan", ["newspack-never-subscribed"]]
+	 *           ["plan", ["newspack-never-subscribed", "Digital"]]
+	 *           ["status", ["cancelled"]]
+	 *           ["status", ["on-hold"]]
+	 *           ["access", ["complimentary"]]
+	 *           ["managed_on", ["this-site"]]
+	 *           ["managed_on", ["Node Daily"]]
+	 *
+	 * @param string   $filter Filter.
+	 * @param string[] $values Values.
+	 */
+	public function test_filters_agree_with_rows( string $filter, array $values ) {
+		$this->create_supporters();
+		$rows   = $this->dispatch( [ 'per_page' => 100 ] )->get_data()['items'];
+		$listed = array_column( array_filter( $rows, fn( $row ) => array_intersect( self::shown( $row )[ $filter ], $values ) ), 'name' );
+		$this->assertNotEmpty( $listed );
+		$this->assertEqualsCanonicalizing( $listed, $this->names( [ $filter => $values ] ) );
+		if ( in_array( $filter, [ 'support', 'donation', 'plan' ], true ) ) {
+			$this->assertEqualsCanonicalizing( array_diff( array_column( $rows, 'name' ), $listed ), $this->names( [ $filter . '_exclude' => $values ] ) );
+		}
+	}
+
+	/**
+	 * Two filters list the readers each of them lists alone.
+	 */
+	public function test_filters_combine() {
+		$this->create_supporters();
+		$filters = [
+			'support'          => [ 'active', 'never' ],
+			'support_exclude'  => [ 'lapsed' ],
+			'donation'         => [ 'recurring', 'one-time' ],
+			'donation_exclude' => [ 'one-time' ],
+			'plan'             => [ 'Digital', 'newspack-never-subscribed' ],
+			'plan_exclude'     => [ 'Print' ],
+			'status'           => [ 'active', 'cancelled' ],
+			'access'           => [ 'complimentary' ],
+			'managed_on'       => [ 'this-site' ],
+		];
+		$alone   = [];
+		foreach ( $filters as $filter => $values ) {
+			$alone[ $filter ] = $this->names( [ $filter => $values ] );
+			foreach ( array_diff_key( $alone, [ $filter => true ] ) as $other => $names ) {
+				$both = $this->names( array_intersect_key( $filters, array_flip( [ $filter, $other ] ) ) );
+				$this->assertEqualsCanonicalizing( array_intersect( $alone[ $filter ], $names ), $both, "$other and $filter" );
+			}
+		}
+	}
+
+	/**
+	 * A filter that leaves readers out leaves out all of them, however many the list can include.
+	 *
+	 * @testWith [{"support": ["never"]}]
+	 *           [{"plan": ["newspack-never-subscribed", "Digital"]}]
+	 *           [{"plan_exclude": ["Digital"]}]
+	 *
+	 * @param array $params Query params.
+	 */
+	public function test_exclusion_ignores_the_cap( array $params ) {
+		$this->create_supporters();
+		$listed = $this->names( $params );
+		$wizard = new class() extends Subscribers_Wizard {
+			const FILTER_INCLUDE_CAP = 1;
+		};
+		add_filter( 'rest_dispatch_request', fn( $result, $request ) => $wizard->api_get_subscribers( $request ), 10, 2 );
+		$this->assertCount( 1, $this->names( [ 'support' => [ 'active' ] ] + [ 'plan_exclude' => [ 'Team Plan' ] ] ) );
+		$this->assertEqualsCanonicalizing( $listed, $this->names( $params ) );
+	}
+
+	/**
+	 * A value the list doesn't know is an error.
+	 *
+	 * @testWith ["support"]
+	 *           ["support_exclude"]
+	 *           ["donation"]
+	 *           ["donation_exclude"]
+	 *
+	 * @param string $param Query param.
+	 */
+	public function test_unknown_filter_value( string $param ) {
+		$this->login_admin();
+		$this->assertSame( 400, $this->dispatch( [ $param => [ 'unknown' ] ] )->get_status() );
+	}
+
+	/**
+	 * The facts are read for the page's rows, and once more when a filter needs everyone's.
+	 *
+	 * @testWith [{"plan": ["Digital"], "plan_exclude": ["Print"], "status": ["active"]}, 1]
+	 *           [{"support": ["never"], "donation_exclude": ["former"], "plan": ["newspack-never-subscribed"]}, 2]
+	 *
+	 * @param array $params Query params.
+	 * @param int   $reads  Expected reads.
+	 */
+	public function test_facts_reads( array $params, int $reads ) {
+		$this->create_supporters();
+		$queries = new ArrayObject();
+		add_filter( 'query', fn( $query ) => $queries->append( $query ) ?? $query );
+		$this->assertNotEmpty( $this->names( $params ) );
+		$this->assertCount( $reads, preg_grep( '/^SELECT p\.user_id/', (array) $queries ) );
+	}
+
+	/**
+	 * A donation product is a plan, and the Donation filter does nothing, when another platform takes the donations.
+	 *
+	 * @testWith ["wc", ["Print"], 0, 1]
+	 *           ["nrh", ["Donation", "Print"], 1, 2]
+	 *
+	 * @param string   $platform Donation platform.
+	 * @param string[] $plans    Expected plans.
+	 * @param int      $holders  How many of two readers the plan filter lists.
+	 * @param int      $donors   How many of them the Donation filter lists.
+	 */
+	public function test_plans_and_donations_by_platform( string $platform, array $plans, int $holders, int $donors ) {
+		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, $platform );
+		$this->login_admin();
+		$this->create_reader();
+		$this->create_subscription_product( 'Print' );
+		$product_id = $this->create_subscription_product( 'Donation' );
+		update_post_meta( $product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
+		$this->create_individual_subscription( $this->create_reader(), 'active', $product_id );
+		$this->assertSame( $plans, $this->dispatch_plans()->get_data()['items'] );
+		$this->assertCount( $holders, $this->names( [ 'plan' => [ 'Donation' ] ] ) );
+		$this->assertCount( $donors, $this->names( [ 'donation' => [ 'recurring' ] ] ) );
 	}
 
 	/**

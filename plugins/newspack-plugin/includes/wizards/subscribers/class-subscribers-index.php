@@ -230,7 +230,7 @@ final class Subscribers_Index {
 
 	/**
 	 * The derived table of group rows: id, status, mapped_status, created,
-	 * customer_id, name, product, complimentary.
+	 * customer_id, name, product, complimentary, unpaid.
 	 *
 	 * @param int[] $group_ids Candidate group subscription IDs. Must not be empty.
 	 *
@@ -269,7 +269,8 @@ final class Subscribers_Index {
 				COALESCE( NULLIF( {$meta( $prefix . 'name' )}, '' ), NULLIF( TRIM( {$product} ), '' ), {$label_sql} ) AS name,
 				{$product} AS product,
 				COALESCE( NULLIF( TRIM( {$product} ), '' ), TRIM( COALESCE( NULLIF( {$meta( $prefix . 'name' )}, '' ), {$label_sql} ) ) ) AS plan_name,
-				IF( {$meta( $comp_key )} IN ( 'yes', '1', 'true' ), 1, 0 ) AS complimentary
+				IF( {$meta( $comp_key )} IN ( 'yes', '1', 'true' ), 1, 0 ) AS complimentary,
+				{$store['unpaid']} AS unpaid
 			FROM {$store['from']}
 			LEFT JOIN ( " . self::first_product_sql( $ids ) . " ) fp ON fp.order_id = {$id_col}
 			WHERE {$id_col} IN ({$ids})
@@ -288,6 +289,7 @@ final class Subscribers_Index {
 	 *     @type string[] $names         Exact group names, compared trimmed.
 	 *     @type string[] $plan_names    Exact plan names, as plan_names() lists them.
 	 *     @type bool     $complimentary Only groups carrying the complimentary stamp.
+	 *     @type bool     $paid          Leave out groups whose parent order was never paid.
 	 * }
 	 *
 	 * @return string SQL, starting with WHERE.
@@ -317,6 +319,9 @@ final class Subscribers_Index {
 		}
 		if ( ! empty( $where['complimentary'] ) ) {
 			$clauses[] = 'g.complimentary = 1';
+		}
+		if ( ! empty( $where['paid'] ) ) {
+			$clauses[] = 'NOT g.unpaid';
 		}
 		return 'WHERE ' . implode( ' AND ', $clauses );
 	}
@@ -603,6 +608,8 @@ final class Subscribers_Index {
 		$people          = "SELECT {$user} AS user_id, {$store['id']} AS id FROM {$store['from']} {$join} WHERE {$store['type']} AND {$store['id']} {$of}";
 		if ( ! empty( $group_ids ) ) {
 			$people .= ' UNION ' . self::people_sql( $group_ids, $in, $of );
+			// A group is always a plan.
+			$donation .= " AND {$store['id']} NOT IN (" . self::id_list( $group_ids ) . ')';
 		}
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared

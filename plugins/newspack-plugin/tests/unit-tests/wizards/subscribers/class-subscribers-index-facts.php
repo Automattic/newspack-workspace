@@ -219,13 +219,20 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A subscription to a donation product is a donation, and `exclude_product_ids` leaves it out.
+	 * A subscription to a donation product is a donation unless it's a group, and `exclude_product_ids` leaves it out.
 	 */
 	public function test_donation_subscription() {
-		$giver = self::factory()->user->create();
+		[ $giver, $owner ] = self::factory()->user->create_many( 2 );
+		$this->subscribe(
+			[
+				'customer_id' => $owner,
+				'meta'        => [ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ],
+			],
+			$this->donation
+		);
 		$this->subscribe();
 		$this->subscribe( [ 'customer_id' => $giver ], $this->donation );
-		$this->assertSame( [ false, true ], array_column( $this->facts( 'subscription_facts', [ $this->reader, $giver ] ), 'donation' ) );
+		$this->assertSame( [ false, true, false ], array_column( $this->facts( 'subscription_facts', [ $this->reader, $giver, $owner ] ), 'donation' ) );
 		$this->assertSame( [ $this->reader ], Subscribers_Index::holder_ids( [ 'exclude_product_ids' => [ $this->donation ] ], 10 ) );
 	}
 

@@ -20,6 +20,14 @@ final class Subscribers_Support {
 	const NEVER = 'never';
 
 	/**
+	 * The values the Support and Donation filters take.
+	 */
+	const FILTERS = [
+		'support'  => [ 'active', 'cancelled', 'lapsed', self::NEVER ],
+		'donation' => [ 'one-time', 'recurring', 'former', self::NEVER ],
+	];
+
+	/**
 	 * How many months a one-time donation counts as support.
 	 *
 	 * @return int
@@ -37,11 +45,13 @@ final class Subscribers_Support {
 	 * Classify readers from the site's records, as of now.
 	 *
 	 * @param int[]|null $user_ids     Readers, or null for everyone.
-	 * @param array[]    $network_rows Their subscriptions on other network sites, shaped like subscription facts.
+	 * @param array[]    $network_rows { user_id: int, raw_status: string } rows of their subscriptions on other network sites.
 	 *
 	 * @return array<int,array{support:string,donation:?array,planEver:bool}> See classify().
 	 */
 	public static function for_users( ?array $user_ids, array $network_rows = [] ): array {
+		// Network rows have no dates, because the index the filters read has none.
+		$network_rows = array_map( fn( $row ) => [ 'status' => $row['raw_status'] ] + $row + array_fill_keys( [ 'id', 'donation', 'unpaid', 'ended' ], 0 ), $network_rows );
 		return self::classify(
 			array_merge( Subscribers_Index::subscription_facts( $user_ids ), $network_rows ),
 			Subscribers_Index::gift_facts( $user_ids ),

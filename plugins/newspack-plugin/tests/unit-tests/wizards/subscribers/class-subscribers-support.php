@@ -43,11 +43,11 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 	 * @param bool   $donation Whether it's a donation.
 	 * @param bool   $unpaid   Whether its parent order was never paid.
 	 * @param int    $id       Subscription ID.
-	 * @param int    $user_id  Reader.
 	 *
 	 * @return array
 	 */
-	private static function sub( string $status, string $ended = '', bool $donation = false, bool $unpaid = false, int $id = 1, int $user_id = 7 ): array {
+	private static function sub( string $status, string $ended = '', bool $donation = false, bool $unpaid = false, int $id = 1 ): array {
+		$user_id = 7;
 		return compact( 'user_id', 'id', 'status', 'donation', 'unpaid' ) + [ 'ended' => (int) strtotime( $ended ) ];
 	}
 
@@ -163,9 +163,10 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 				'items'          => $items,
 			]
 		);
+		$row   = array_combine( [ 'user_id', 'raw_status' ], [ $elsewhere, 'active' ] );
 		$read  = fn( ?array $user_ids ) => array_map(
 			fn( $reader ) => [ $reader['support'], $reader['donation']['kind'] ?? null, $reader['planEver'] ],
-			Subscribers_Support::for_users( $user_ids, [ self::sub( 'active', user_id: $elsewhere ) ] )
+			Subscribers_Support::for_users( $user_ids, [ $row ] )
 		);
 		$gave  = [ 'lapsed', 'one-time', false ];
 		$gives = [ 'active', 'recurring', false ];
