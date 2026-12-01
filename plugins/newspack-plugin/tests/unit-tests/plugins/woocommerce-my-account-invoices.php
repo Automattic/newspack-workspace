@@ -24,6 +24,17 @@ if ( ! function_exists( 'is_account_page' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_order_types' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_order_types().
+	 *
+	 * @return string[]
+	 */
+	function wc_get_order_types() {
+		return [ 'shop_order', 'shop_order_refund' ];
+	}
+}
+
 if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_order_status_name().
@@ -735,8 +746,46 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'status change'   => [ 'woocommerce_order_status_changed', [ 'order_id', 'pending', 'completed', 'order' ] ],
 			'refund'          => [ 'woocommerce_order_refunded', [ 'order_id', 9001 ] ],
 			'refund deletion' => [ 'woocommerce_refund_deleted', [ 9001, 'order_id' ] ],
+			'new order'       => [ 'woocommerce_new_order', [ 'order_id', 'order' ] ],
 			'order save'      => [ 'woocommerce_update_order', [ 'order_id', 'order' ] ],
+			'trash'           => [ 'woocommerce_trash_order', [ 'order_id' ] ],
+			'untrash'         => [ 'woocommerce_untrash_order', [ 'order_id', 'completed' ] ],
+			'before delete'   => [ 'woocommerce_before_delete_order', [ 'order_id', 'order' ] ],
 		];
+	}
+
+	/**
+	 * Moving an order to another reader clears the previous reader's cached periods.
+	 */
+	public function test_reassigned_order_clears_the_previous_readers_periods() {
+		My_Account_Invoices::register_hooks();
+		$order = $this->create_order( [ 'total' => 10 ] );
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+
+		$order->changes = [ 'customer_id' => $this->other_reader_id ];
+		do_action( 'woocommerce_before_order_object_save', $order, null );
+		$order->set_customer_id( $this->other_reader_id );
+		self::start_new_request();
+		$this->assertSame( [], My_Account_Invoices::get_statement_periods( $this->reader_id ) );
+	}
+
+	/**
+	 * A refund's changes clear the cached periods of the reader whose order it refunds,
+	 * including when a store that keeps orders as posts trashes the refund's post.
+	 */
+	public function test_refund_changes_clear_the_refunded_readers_periods() {
+		My_Account_Invoices::register_hooks();
+		$this->create_order( [ 'total' => 10 ] );
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+
+		$order  = $this->create_order( [ 'total' => 5 ] );
+		$refund = new WC_Order_Refund( [ 'parent_id' => $order->get_id() ] );
+		$post   = self::factory()->post->create( [ 'post_type' => 'shop_order_refund' ] );
+		$refund->data['id'] = $post;
+		self::start_new_request();
+		do_action( 'trashed_post', $post );
+		self::start_new_request();
+		$this->assertSame( [ 'USD' => 15.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
 	}
 
 	/**

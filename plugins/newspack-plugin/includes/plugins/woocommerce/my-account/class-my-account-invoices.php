@@ -30,6 +30,7 @@ class My_Account_Invoices {
 	const VISIBLE_YEARS           = 2;
 	const CACHE_GROUP             = 'newspack';
 	const PERIODS_CACHE_KEY       = 'my_account_statement_periods_';
+	const LAST_CHANGED_KEY        = 'my_account_statement_last_changed_';
 	const REWRITE_FLUSH_LOCK      = 'newspack_my_account_invoices_rewrite_flush';
 
 	/**
@@ -92,13 +93,17 @@ class My_Account_Invoices {
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
 		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
-		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order' ] as $order_hook ) {
+		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_untrash_order' ] as $order_hook ) {
 			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ] );
 		}
 		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_before_delete_order' ] as $order_hook ) {
 			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ], 10, 2 );
 		}
 		\add_action( 'woocommerce_refund_deleted', [ __CLASS__, 'flush_statement_cache_for_refund' ], 10, 2 );
+		\add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'flush_previous_customer' ] );
+		foreach ( [ 'trashed_post', 'untrashed_post', 'before_delete_post' ] as $post_hook ) {
+			\add_action( $post_hook, [ __CLASS__, 'flush_statement_cache_for_post' ] );
+		}
 	}
 
 	/**
@@ -563,7 +568,10 @@ class My_Account_Invoices {
 	 * The periods a reader can get a statement for, with their totals: all time, then
 	 * each year they paid in, newest first. Kept in the object cache for each reader,
 	 * since the Donations tab asks on every view and working it out loads every paid
-	 * order; any change to one of the reader's orders or refunds clears it.
+	 * order. Any change to one of the reader's orders or refunds starts a new entry, as
+	 * does a change of site timezone. A change to a product's donation flag, to what the
+	 * statement filter includes, or to the store's currency or price decimals does not;
+	 * the entry expires after a day.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array {
@@ -574,8 +582,9 @@ class My_Account_Invoices {
 	 * }
 	 */
 	public static function get_statement_periods( int $user_id ): array {
-		$timezone = \wp_timezone_string();
-		$cached   = \wp_cache_get( self::PERIODS_CACHE_KEY . $user_id, self::CACHE_GROUP );
+		$timezone  = \wp_timezone_string();
+		$cache_key = self::get_periods_cache_key( $user_id );
+		$cached    = \wp_cache_get( $cache_key, self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['timezone'] ?? null ) === $timezone && is_array( $cached['periods'] ?? null ) ) {
 			return $cached['periods'];
 		}
@@ -593,7 +602,7 @@ class My_Account_Invoices {
 			];
 		}
 		\wp_cache_set(
-			self::PERIODS_CACHE_KEY . $user_id,
+			$cache_key,
 			[
 				'timezone' => $timezone,
 				'periods'  => $periods,
@@ -605,22 +614,64 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Forget a reader's statement periods and loaded statement orders when one of their
-	 * orders changes.
+	 * The cache key of a reader's statement periods. It carries when the reader's orders
+	 * last changed, so totals worked out from orders read before a change are stored
+	 * under a key no later request reads.
 	 *
-	 * @param int            $order_id The order's ID.
-	 * @param \WC_Order|null $order    The order, when the hook passes it.
+	 * @param int $user_id The reader.
+	 * @return string
+	 */
+	private static function get_periods_cache_key( int $user_id ): string {
+		$last_changed = \wp_cache_get( self::LAST_CHANGED_KEY . $user_id, self::CACHE_GROUP );
+		if ( ! $last_changed ) {
+			$last_changed = self::new_last_changed( $user_id );
+		}
+		return self::PERIODS_CACHE_KEY . $user_id . ':' . $last_changed;
+	}
+
+	/**
+	 * Store a new time a reader's orders last changed.
+	 *
+	 * @param int $user_id The reader.
+	 * @return string The time, as a cache key part.
+	 */
+	private static function new_last_changed( int $user_id ): string {
+		$last_changed = str_replace( '.', '', (string) microtime( true ) );
+		\wp_cache_set( self::LAST_CHANGED_KEY . $user_id, $last_changed, self::CACHE_GROUP );
+		return $last_changed;
+	}
+
+	/**
+	 * Record that a reader's orders changed, so their statement periods are worked out again.
+	 *
+	 * @param int $user_id The reader.
+	 */
+	private static function touch_reader( int $user_id ): void {
+		unset( self::$statement_orders[ $user_id ] );
+		self::new_last_changed( $user_id );
+	}
+
+	/**
+	 * Forget a reader's statement periods and loaded statement orders when one of their
+	 * orders, or a refund of one, changes.
+	 *
+	 * @param int                     $order_id The order's or refund's ID.
+	 * @param \WC_Abstract_Order|null $order    The order, when the hook passes it.
 	 */
 	public static function flush_statement_cache( $order_id, $order = null ): void {
-		$order = $order instanceof \WC_Order ? $order : \wc_get_order( \absint( $order_id ) );
+		if ( ! $order instanceof \WC_Order && ! $order instanceof \WC_Order_Refund ) {
+			$order = \wc_get_order( \absint( $order_id ) );
+		}
+		if ( $order instanceof \WC_Order_Refund ) {
+			$order = \wc_get_order( $order->get_parent_id() );
+		}
 		if ( ! $order instanceof \WC_Order ) {
 			return;
 		}
 		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
 		$user_id = (int) $order->get_customer_id();
 		if ( $user_id ) {
-			unset( self::$statement_orders[ $user_id ] );
-			\wp_cache_delete( self::PERIODS_CACHE_KEY . $user_id, self::CACHE_GROUP );
+			self::touch_reader( $user_id );
 		}
 	}
 
@@ -632,6 +683,34 @@ class My_Account_Invoices {
 	 */
 	public static function flush_statement_cache_for_refund( $refund_id, $order_id ): void {
 		self::flush_statement_cache( (int) $order_id );
+	}
+
+	/**
+	 * Forget the statement periods of an order's previous reader when it moves to another one.
+	 *
+	 * @param \WC_Abstract_Order $order The order about to be saved.
+	 */
+	public static function flush_previous_customer( $order ): void {
+		if ( ! $order instanceof \WC_Order || ! array_key_exists( 'customer_id', (array) $order->get_changes() ) ) {
+			return;
+		}
+		$previous = (int) ( $order->get_data()['customer_id'] ?? 0 );
+		if ( $previous ) {
+			self::touch_reader( $previous );
+		}
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader when the order's post is trashed,
+	 * restored or deleted, for stores that keep orders as posts. Runs before deletion,
+	 * while the order can still be read.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function flush_statement_cache_for_post( $post_id ): void {
+		if ( function_exists( 'wc_get_order_types' ) && in_array( \get_post_type( $post_id ), (array) \wc_get_order_types(), true ) ) {
+			self::flush_statement_cache( (int) $post_id );
+		}
 	}
 
 	/**

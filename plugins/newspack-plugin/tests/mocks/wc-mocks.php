@@ -1081,6 +1081,18 @@ class WC_Order {
 	public function get_edit_order_url() {
 		return admin_url( 'post.php?post=' . $this->get_id() . '&action=edit' );
 	}
+	/**
+	 * Unsaved changes, as WC_Data keeps them apart from the stored data.
+	 *
+	 * @var array
+	 */
+	public $changes = [];
+	public function get_changes() {
+		return $this->changes;
+	}
+	public function get_data() {
+		return $this->data;
+	}
 	public function get_customer_id() {
 		// Real WC returns 0 for a guest order; a fixture built without a
 		// customer must read the same way when another suite's query walks it.
@@ -1311,6 +1323,9 @@ class WC_Order_Refund {
 	}
 	public function get_type() {
 		return 'shop_order_refund';
+	}
+	public function get_parent_id() {
+		return (int) ( $this->data['parent_id'] ?? 0 );
 	}
 	public function get_status() {
 		return 'completed';
