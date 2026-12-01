@@ -1876,7 +1876,7 @@ class Newspack_Newsletters_Subscription {
 		$cta = self::get_premium_cta();
 		?>
 		<div class="newspack-ui__box newspack-newsletters__manage-premium-cta">
-			<p id="newspack-newsletters-premium-cta"><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<p><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 			<?php if ( '' !== $cta['url'] ) : ?>
 				<a href="<?php echo esc_url( $cta['url'] ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"><span><?php echo esc_html( $cta['label'] ); ?></span></a>
 			<?php endif; ?>
@@ -2092,7 +2092,7 @@ class Newspack_Newsletters_Subscription {
 	 * @param bool   $subscribed Whether the reader is on the list.
 	 * @param string $nonce      Subscription update nonce.
 	 * @param bool   $with_image_column Whether other lists on the page have an image, so a list without one keeps its place.
-	 * @param array  $premium {
+	 * @param array  $gate_state {
 	 *     How the list is gated, if it is.
 	 *
 	 *     @type bool $premium    Whether an access gate restricts the list.
@@ -2100,9 +2100,9 @@ class Newspack_Newsletters_Subscription {
 	 *     @type bool $confirming Whether to show the step that confirms unsubscribing, in place of the button.
 	 * }
 	 */
-	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $premium = [] ) {
-		$premium   = wp_parse_args(
-			$premium,
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [] ) {
+		$gate_state = wp_parse_args(
+			$gate_state,
 			[
 				'premium'    => false,
 				'locked'     => false,
@@ -2137,9 +2137,9 @@ class Newspack_Newsletters_Subscription {
 			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
 		}
 		$form_data = '';
-		if ( $premium['locked'] ) {
+		if ( $gate_state['locked'] ) {
 			$form_data = ' data-locked="true"';
-		} elseif ( $premium['premium'] ) {
+		} elseif ( $gate_state['premium'] ) {
 			/* translators: %s: Newsletter name. */
 			$form_data = ' data-premium-title="' . esc_attr( sprintf( __( 'Unsubscribe from %s?', 'newspack-newsletters' ), $title ) ) . '"';
 		}
@@ -2152,7 +2152,7 @@ class Newspack_Newsletters_Subscription {
 					<?php if ( '' !== $frequency ) : ?>
 						<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $frequency ); ?></span>
 					<?php endif; ?>
-					<?php if ( $premium['premium'] ) : ?>
+					<?php if ( $gate_state['premium'] ) : ?>
 						<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php esc_html_e( 'Subscriber-only', 'newspack-newsletters' ); ?></span>
 					<?php endif; ?>
 				</p>
@@ -2161,14 +2161,14 @@ class Newspack_Newsletters_Subscription {
 				<?php endif; ?>
 			</div>
 			<?php
-			if ( $premium['locked'] && ! $subscribed ) :
+			if ( $gate_state['locked'] && ! $subscribed ) :
 				// The list ID stays out of the markup: nothing on this row can be submitted.
 				?>
 			</li>
 				<?php
 				return;
 			endif;
-			if ( $premium['confirming'] ) :
+			if ( $gate_state['confirming'] ) :
 				$page_url = remove_query_arg( [ self::CONFIRM_UNSUBSCRIBE, self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
 				?>
 				<form method="post" action="<?php echo esc_url( $page_url ); ?>" id="newspack-newsletters-confirm-unsubscribe" class="newspack-newsletters__manage-list-confirm">

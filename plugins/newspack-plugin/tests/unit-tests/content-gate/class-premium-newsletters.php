@@ -3141,25 +3141,28 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	 */
 	public function test_my_account_cta_defaults_to_the_primary_subscription_checkout() {
 		global $products_database;
+		require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
 		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_default_url', [ Premium_Newsletters::class, 'filter_my_account_cta_default_url' ] ) );
 
-		delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
-		$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_default_url( '' ), 'No primary subscription, no default.' );
+		try {
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_default_url( '' ), 'No primary subscription, no default.' );
 
-		$products_database[501] = new \WC_Product(
-			[
-				'id'   => 501,
-				'name' => 'Digital Subscription',
-				'type' => 'subscription',
-			]
-		);
-		update_option( 'newspack_subscriptions_primary_subscription_tier_product', 501 );
+			$products_database[501] = new \WC_Product(
+				[
+					'id'   => 501,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 501 );
 
-		$this->assertSame( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url(), Premium_Newsletters::filter_my_account_cta_default_url( '' ) );
-		$this->assertSame( 'https://example.com/join', Premium_Newsletters::filter_my_account_cta_default_url( 'https://example.com/join' ), 'A URL set earlier is kept.' );
-
-		unset( $products_database[501] );
-		delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+			$this->assertSame( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url(), Premium_Newsletters::filter_my_account_cta_default_url( '' ) );
+			$this->assertSame( 'https://example.com/join', Premium_Newsletters::filter_my_account_cta_default_url( 'https://example.com/join' ), 'A URL set earlier is kept.' );
+		} finally {
+			unset( $products_database[501] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
 	}
 
 	// =========================================================================
