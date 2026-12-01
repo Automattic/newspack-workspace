@@ -229,23 +229,156 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A signed-in reader gets a labelled drawer dialog with their name, the account
-	 * pages and sign out.
+	 * A signed-in reader gets a labelled drawer dialog with a greeting and sign out,
+	 * and a place to load their account pages into. Building those pages is costly, so
+	 * rendering the page never does it.
 	 */
-	public function test_drawer_renders_for_signed_in_reader() {
+	public function test_drawer_renders_without_building_the_account_pages() {
 		$this->sign_in_reader( [ 'first_name' => 'Avery' ] );
-		$html = $this->render();
+		$tab_builds = $this->count_tab_builds();
+		$html       = $this->render();
 
+		$this->assertSame( 0, $tab_builds->count );
 		$this->assertStringContainsString( 'id="' . My_Account_Drawer::ELEMENT_ID . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
 		$this->assertStringContainsString( '<h2>Welcome back, Avery.</h2>', $html );
 		$this->assertStringContainsString( 'reader@<wbr>example.test', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
+		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );
+		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
+		$this->assertStringContainsString( 'data-account-url="' . esc_url( My_Account::get_endpoint_url() ) . '"', $html );
+		$this->assertStringContainsString( 'newspack-ui__spinner', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__list', $html );
+	}
 
-		foreach ( My_Account_Drawer::get_menu_items() as $item ) {
-			$this->assertStringContainsString( 'href="' . esc_url( $item['url'] ) . '"', $html );
-		}
+	/**
+	 * Count how many times the account pages are built, through the native tab filter.
+	 *
+	 * @return object With a `count` property.
+	 */
+	private function count_tab_builds() {
+		$counter = (object) [ 'count' => 0 ];
+		add_filter(
+			'newspack_my_account_tabs',
+			function( $tabs ) use ( $counter ) {
+				$counter->count++;
+				return $tabs;
+			}
+		);
+		return $counter;
+	}
+
+	/**
+	 * Request the reader's account pages from the drawer's route.
+	 *
+	 * @param array $params Query parameters.
+	 * @return WP_REST_Response
+	 */
+	private function request_items( array $params = [] ) {
+		$request = new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE );
+		$request->set_query_params( $params );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Only a signed-in visitor can list account pages.
+	 */
+	public function test_items_route_requires_sign_in() {
+		$this->assertSame( 401, $this->request_items()->get_status() );
+	}
+
+	/**
+	 * The route lists the signed-in reader's own pages, as the My Account navigation
+	 * does, marks the page the reader is on, and is never stored by a cache.
+	 */
+	public function test_items_route_lists_the_readers_own_pages() {
+		$other = self::factory()->user->create();
+		add_filter(
+			'newspack_my_account_tabs',
+			function( $tabs ) use ( $other ) {
+				if ( get_current_user_id() === $other ) {
+					$tabs['other-readers-page'] = 'Another reader’s page';
+				}
+				return $tabs;
+			}
+		);
+		$this->sign_in_reader();
+		$expected = My_Account_Drawer::get_menu_items();
+
+		$response = $this->request_items( [ 'url' => My_Account::get_endpoint_url( 'edit-account' ) ] );
+		$items    = $response->get_data()['items'];
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
+		$this->assertSame( array_keys( $expected ), wp_list_pluck( $items, 'endpoint' ) );
+		$this->assertSame( array_column( $expected, 'url' ), wp_list_pluck( $items, 'url' ) );
+		$this->assertNotContains( 'other-readers-page', wp_list_pluck( $items, 'endpoint' ) );
+		$current = wp_list_filter( $items, [ 'current' => true ] );
+		$this->assertSame( [ 'edit-account' ], array_values( wp_list_pluck( $current, 'endpoint' ) ) );
+	}
+
+	/**
+	 * The pages are built once and served from the object cache after that, until an
+	 * order, subscription or membership of that reader changes, or they verify.
+	 */
+	public function test_items_are_cached_until_the_readers_account_changes() {
+		$reader     = $this->sign_in_reader();
+		$tab_builds = $this->count_tab_builds();
+		$owned      = new class( $reader->ID ) {
+			/**
+			 * Owner.
+			 *
+			 * @var int
+			 */
+			private $user_id;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param int $user_id Owner.
+			 */
+			public function __construct( $user_id ) {
+				$this->user_id = $user_id;
+			}
+
+			/**
+			 * Owner, as WooCommerce orders report it.
+			 *
+			 * @return int
+			 */
+			public function get_customer_id() {
+				return $this->user_id;
+			}
+
+			/**
+			 * Owner, as subscriptions and memberships report it.
+			 *
+			 * @return int
+			 */
+			public function get_user_id() {
+				return $this->user_id;
+			}
+		};
+
+		$this->request_items();
+		$this->request_items();
+		$this->assertSame( 1, $tab_builds->count );
+
+		$this->assertSame( 10, has_action( 'woocommerce_order_status_changed', [ My_Account_Drawer::class, 'bust_for_order' ] ) );
+		My_Account_Drawer::bust_for_order( 123, 'pending', 'processing', $owned );
+		$this->request_items();
+		$this->assertSame( 2, $tab_builds->count );
+
+		$this->assertSame( 10, has_action( 'woocommerce_subscription_status_updated', [ My_Account_Drawer::class, 'bust_for_owner' ] ) );
+		$this->assertSame( 10, has_action( 'wc_memberships_user_membership_status_changed', [ My_Account_Drawer::class, 'bust_for_owner' ] ) );
+		My_Account_Drawer::bust_for_owner( $owned );
+		$this->request_items();
+		$this->assertSame( 3, $tab_builds->count );
+
+		do_action( 'newspack_reader_verified', $reader );
+		$this->request_items();
+		$this->assertSame( 4, $tab_builds->count );
 	}
 
 	/**

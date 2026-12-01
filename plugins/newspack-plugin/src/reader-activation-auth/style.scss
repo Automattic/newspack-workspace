@@ -120,6 +120,11 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		overflow-wrap: anywhere;
 	}
 
+	.newspack-reader-account-drawer__nav {
+		min-height: var(--newspack-ui-spacer-9);
+		position: relative;
+	}
+
 	.newspack-reader-account-drawer__list,
 	.newspack-reader-account-drawer__footer-list {
 		list-style: none;

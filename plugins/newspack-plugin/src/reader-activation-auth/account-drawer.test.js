@@ -1,10 +1,12 @@
 /**
  * For a signed-in reader, a plain click on an account link opens the My Account
  * drawer. Modified clicks, and every click when the page has no drawer or the
- * drawer isn't set up, follow the link.
+ * drawer isn't set up, follow the link. The reader's account pages load once, when
+ * the reader reaches for a trigger or opens the drawer, and a link to the My Account
+ * page stands in when they can't be loaded.
  */
 
-import { initAccountDrawer, isPlainClick } from './account-drawer';
+import { initAccountDrawer, isPlainClick, loadAccountItems } from './account-drawer';
 
 const ACCOUNT_URL = 'https://example.test/my-account/';
 
@@ -47,8 +49,49 @@ function click( element, init = {} ) {
 
 const getDrawer = () => document.getElementById( 'newspack-reader-account-drawer' );
 
+const ITEMS_URL = 'https://example.test/wp-json/newspack/v1/my-account/drawer-items';
+
+/**
+ * Render a ready drawer whose account pages are still to load, and its triggers.
+ */
+function renderLazyPage() {
+	document.body.innerHTML = `
+		<a class="newspack-reader__account-link" href="${ ACCOUNT_URL }">My Account</a>
+		<a id="menu-link" href="${ ACCOUNT_URL }">My account</a>
+		<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
+			<div class="newspack-ui__modal">
+				<h2 tabindex="-1">Welcome back.</h2>
+				<nav class="newspack-reader-account-drawer__nav" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
+					<div class="newspack-ui__spinner"><span></span></div>
+				</nav>
+			</div>
+		</dialog>
+	`;
+}
+
+/**
+ * Replace fetch with one whose response the test settles.
+ *
+ * @return {{ resolve: Function, reject: Function }} Settles the pending request.
+ */
+function deferFetch() {
+	const control = {};
+	global.fetch = jest.fn(
+		() =>
+			new Promise( ( resolve, reject ) => {
+				control.resolve = body => resolve( { ok: true, json: () => Promise.resolve( body ) } );
+				control.fail = status => resolve( { ok: false, status, json: () => Promise.resolve( {} ) } );
+				control.reject = reject;
+			} )
+	);
+	return control;
+}
+
+const getNavLinks = () => [ ...document.querySelectorAll( '.newspack-reader-account-drawer__nav a' ) ];
+
 afterEach( () => {
 	document.body.innerHTML = '';
+	delete global.fetch;
 } );
 
 describe( 'isPlainClick', () => {
@@ -105,5 +148,71 @@ describe( 'initAccountDrawer', () => {
 		const link = document.querySelector( '.newspack-reader__account-link' );
 		expect( link.hasAttribute( 'aria-controls' ) ).toBe( false );
 		expect( click( link ).defaultPrevented ).toBe( false );
+	} );
+} );
+
+describe( 'account pages', () => {
+	const ITEMS = [
+		{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/`, current: false },
+		{ endpoint: 'donations', label: 'Donations', url: `${ ACCOUNT_URL }donations/`, current: true },
+	];
+
+	it( 'load once, when the reader first reaches for a trigger', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		document.querySelector( '.newspack-reader__account-link' ).dispatchEvent( new Event( 'pointerenter' ) );
+		document.getElementById( 'menu-link' ).dispatchEvent( new Event( 'focus' ) );
+		document.getElementById( 'menu-link' ).dispatchEvent( new Event( 'touchstart' ) );
+		click( document.getElementById( 'menu-link' ) );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, options ] = global.fetch.mock.calls[ 0 ];
+		expect( url.startsWith( `${ ITEMS_URL }?url=` ) ).toBe( true );
+		expect( options.headers[ 'X-WP-Nonce' ] ).toBe( 'nonce-123' );
+
+		request.resolve( { items: ITEMS } );
+		await loadAccountItems( getDrawer() );
+		expect( getNavLinks().map( link => [ link.textContent, link.getAttribute( 'href' ), link.getAttribute( 'aria-current' ) ] ) ).toEqual( [
+			[ 'Account settings', `${ ACCOUNT_URL }edit-account/`, null ],
+			[ 'Donations', `${ ACCOUNT_URL }donations/`, 'page' ],
+		] );
+	} );
+
+	it( 'load when the drawer opens first, and appear without moving focus', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		expect( getDrawer().dataset.state ).toBe( 'open' );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( document.querySelector( '.newspack-ui__spinner' ) ).not.toBeNull();
+
+		const heading = getDrawer().querySelector( 'h2' );
+		heading.focus();
+		request.resolve( { items: ITEMS } );
+		await loadAccountItems( getDrawer() );
+
+		expect( getNavLinks() ).toHaveLength( 2 );
+		expect( document.querySelector( '.newspack-ui__spinner' ) ).toBeNull();
+		expect( document.activeElement ).toBe( heading );
+	} );
+
+	it.each( [
+		[ 'the request fails', request => request.reject( new Error( 'offline' ) ) ],
+		[ 'the server refuses it', request => request.fail( 403 ) ],
+		[ 'it lists no pages', request => request.resolve( { items: [] } ) ],
+	] )( 'fall back to a link to the My Account page when %s', async ( _, settle ) => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		settle( request );
+		await loadAccountItems( getDrawer() );
+
+		expect( getNavLinks().map( link => [ link.textContent, link.getAttribute( 'href' ) ] ) ).toEqual( [ [ 'My Account', ACCOUNT_URL ] ] );
 	} );
 } );
