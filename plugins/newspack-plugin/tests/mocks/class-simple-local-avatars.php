@@ -1,8 +1,9 @@
 <?php
 /**
  * Stand-in for the Simple Local Avatars plugin, which is not part of the test
- * environment, with the storage behavior the My Account avatar upload relies on:
- * assigning writes the user meta, deleting unlinks non-media files under uploads.
+ * environment. Like the real plugin, it serves an avatar from the user's
+ * `simple_local_avatar` meta through `pre_get_avatar_data` at priority 10,
+ * resolving a numeric ID to a user whatever `user_type` the caller passed.
  *
  * @package Newspack\Tests
  */
@@ -16,66 +17,47 @@ if ( class_exists( 'Simple_Local_Avatars' ) ) {
  */
 class Simple_Local_Avatars {
 	/**
-	 * User IDs avatar_delete() ran for.
-	 *
-	 * @var int[]
+	 * Hook in, as the plugin does when it loads.
 	 */
-	public $deleted = [];
-
-	/**
-	 * Assign an avatar.
-	 *
-	 * @param string|int $url_or_media_id URL or attachment ID.
-	 * @param int        $user_id         User ID.
-	 */
-	public function assign_new_user_avatar( $url_or_media_id, $user_id ) {
-		$this->avatar_delete( $user_id );
-		$meta = [];
-		if ( is_numeric( $url_or_media_id ) ) {
-			$meta['media_id'] = $url_or_media_id;
-			$url_or_media_id  = wp_get_attachment_url( $url_or_media_id );
-		}
-		$meta['full']    = $url_or_media_id;
-		$meta['blog_id'] = get_current_blog_id();
-		update_user_meta( $user_id, 'simple_local_avatar', $meta );
+	public function __construct() {
+		add_filter( 'pre_get_avatar_data', [ $this, 'get_avatar_data' ], 10, 2 );
+		$GLOBALS['simple_local_avatars'] = $this;
 	}
 
 	/**
-	 * The user's avatar data.
+	 * Unhook, as if the plugin were deactivated.
+	 */
+	public function remove() {
+		remove_filter( 'pre_get_avatar_data', [ $this, 'get_avatar_data' ], 10 );
+		unset( $GLOBALS['simple_local_avatars'] );
+	}
+
+	/**
+	 * Serve the user's local avatar.
 	 *
-	 * @param int $user_id User ID.
+	 * @param array $args        Avatar data arguments.
+	 * @param mixed $id_or_email User ID, email or WP_User.
 	 *
 	 * @return array
 	 */
-	public function get_user_local_avatar( $user_id ) {
-		$meta = get_user_meta( $user_id, 'simple_local_avatar', true );
-		return is_array( $meta ) ? $meta : [];
-	}
-
-	/**
-	 * Delete an avatar.
-	 *
-	 * @param int $user_id User ID.
-	 */
-	public function avatar_delete( $user_id ) {
-		$this->deleted[] = (int) $user_id;
-		$meta            = get_user_meta( $user_id, 'simple_local_avatar', true );
-		if ( ! is_array( $meta ) || empty( $meta ) ) {
-			return;
+	public function get_avatar_data( $args, $id_or_email ) {
+		if ( ! empty( $args['force_default'] ) ) {
+			return $args;
 		}
-		if ( array_key_exists( 'media_id', $meta ) ) {
-			unset( $meta['media_id'], $meta['full'] );
+		$user_id = 0;
+		if ( is_numeric( $id_or_email ) ) {
+			$user_id = (int) $id_or_email;
+		} elseif ( $id_or_email instanceof WP_User ) {
+			$user_id = $id_or_email->ID;
+		} elseif ( is_string( $id_or_email ) ) {
+			$user    = get_user_by( 'email', $id_or_email );
+			$user_id = $user ? $user->ID : 0;
 		}
-		unset( $meta['blog_id'] );
-		$uploads = wp_get_upload_dir();
-		foreach ( $meta as $url ) {
-			if ( 0 === strpos( $url, $uploads['baseurl'] ) ) {
-				$path = str_replace( $uploads['baseurl'], $uploads['basedir'], $url );
-				if ( file_exists( $path ) ) {
-					wp_delete_file( $path );
-				}
-			}
+		$meta = $user_id ? get_user_meta( $user_id, 'simple_local_avatar', true ) : [];
+		if ( is_array( $meta ) && ! empty( $meta['full'] ) ) {
+			$args['url']          = $meta['full'];
+			$args['found_avatar'] = true;
 		}
-		delete_user_meta( $user_id, 'simple_local_avatar' );
+		return $args;
 	}
 }

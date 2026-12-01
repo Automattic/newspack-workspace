@@ -46,7 +46,6 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
 		$this->user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $this->user_id );
-		$GLOBALS['simple_local_avatars'] = null;
 	}
 
 	/**
@@ -70,7 +69,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		foreach ( $reader_photos as $attachment_id ) {
 			wp_delete_attachment( $attachment_id, true );
 		}
-		unset( $GLOBALS['simple_local_avatars'], $GLOBALS['pagenow'], $_GET[ My_Account_Avatar::LIST_FILTER_PARAM ] );
+		unset( $GLOBALS['pagenow'], $_GET[ My_Account_Avatar::LIST_FILTER_PARAM ] );
 		$_POST = [];
 		switch_theme( $this->original_theme );
 		parent::tear_down();
@@ -717,70 +716,54 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With Simple Local Avatars active, the photo's attachment is assigned there
-	 * too, so that plugin sizes and serves it.
+	 * Reader photos are never written to Simple Local Avatars, and are served by
+	 * our own filter while that plugin is active.
 	 */
-	public function test_simple_local_avatars_storage() {
-		$stub                            = new Simple_Local_Avatars();
-		$GLOBALS['simple_local_avatars'] = $stub;
-
-		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 600, 400 ), 'a.jpg' ) );
-		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
-		$this->assertGreaterThan( 0, $attachment_id );
-
-		$sla = get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true );
-		$this->assertSame( $attachment_id, (int) $sla['media_id'] );
-		$this->assertSame( wp_get_attachment_url( $attachment_id ), $sla['full'] );
-		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
-
-		My_Account_Avatar::remove_avatar( $this->user_id );
-		$this->assertContains( $this->user_id, $stub->deleted );
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true ) );
-		$this->assertNull( get_post( $attachment_id ) );
-	}
-
-	/**
-	 * Deleting an account removes the reader's photo, but an avatar someone
-	 * assigned from the media library is left to Simple Local Avatars.
-	 */
-	public function test_simple_local_avatars_user_deletion() {
-		$stub                            = new Simple_Local_Avatars();
-		$GLOBALS['simple_local_avatars'] = $stub;
-
-		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
-		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
-		My_Account_Avatar::delete_user_avatar( $this->user_id );
-		$this->assertNull( get_post( $attachment_id ) );
-
-		$author = self::factory()->user->create( [ 'role' => 'author' ] );
-		update_user_meta(
-			$author,
-			My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY,
-			[
-				'media_id' => 123,
-				'full'     => 'https://example.test/wp-content/uploads/2026/12/author.jpg',
-			]
-		);
-		$stub->deleted = [];
-		My_Account_Avatar::delete_user_avatar( $author );
-		$this->assertNotContains( $author, $stub->deleted );
-	}
-
-	/**
-	 * A photo assigned through Simple Local Avatars keeps showing after that
-	 * plugin is deactivated.
-	 */
-	public function test_photo_survives_simple_local_avatars_deactivation() {
-		$GLOBALS['simple_local_avatars'] = new Simple_Local_Avatars();
+	public function test_reader_photos_stay_out_of_simple_local_avatars() {
+		$simple_local_avatars = new Simple_Local_Avatars();
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 
-		$GLOBALS['simple_local_avatars'] = null;
-		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
+		$this->assertEmpty( get_user_meta( $this->user_id, 'simple_local_avatar', true ) );
 		$this->assertSame( wp_get_attachment_url( $attachment_id ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		$simple_local_avatars->remove();
+	}
 
+	/**
+	 * A staff member's Simple Local Avatars avatar wins over a reader photo, and
+	 * removing the reader photo leaves it alone.
+	 */
+	public function test_simple_local_avatar_wins_and_is_left_alone() {
+		$simple_local_avatars = new Simple_Local_Avatars();
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		update_user_meta( $this->user_id, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
+
+		$this->assertSame( 'https://example.test/wp-content/uploads/staff.jpg', get_avatar_url( $this->user_id ) );
 		My_Account_Avatar::remove_avatar( $this->user_id );
-		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true ) );
+		$this->assertSame( 'https://example.test/wp-content/uploads/staff.jpg', get_user_meta( $this->user_id, 'simple_local_avatar', true )['full'] );
+		$simple_local_avatars->remove();
+	}
+
+	/**
+	 * With Simple Local Avatars active, a guest author lookup whose ID matches a
+	 * reader's user ID never returns the reader's photo.
+	 */
+	public function test_guest_author_lookup_never_returns_reader_photo() {
+		$simple_local_avatars = new Simple_Local_Avatars();
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$photo = pathinfo( get_attached_file( My_Account_Avatar::get_attachment_id( $this->user_id ) ), PATHINFO_FILENAME );
+
+		foreach ( [ 32, 256 ] as $size ) {
+			$url = get_avatar_url(
+				$this->user_id,
+				[
+					'size'      => $size,
+					'user_type' => 'guest-user',
+				]
+			);
+			$this->assertStringNotContainsString( $photo, $url );
+		}
+		$simple_local_avatars->remove();
 	}
 
 	/**

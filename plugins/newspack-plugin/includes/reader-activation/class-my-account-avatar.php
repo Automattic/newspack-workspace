@@ -8,8 +8,8 @@
  * EXIF, XMP or IPTC metadata. The result is then added to the media library as an
  * attachment authored by the reader, so offload, CDN and backup tools handle it
  * like any other upload, and hidden from the library's listings unless an editor
- * asks for reader photos. The attachment is served through `pre_get_avatar_data`,
- * and also assigned in Simple Local Avatars when that plugin is active.
+ * asks for reader photos. The attachment is served through `pre_get_avatar_data`
+ * only, never through Simple Local Avatars, whose own avatars still win.
  *
  * @package Newspack
  */
@@ -53,12 +53,6 @@ final class My_Account_Avatar {
 	 * Media Library list query parameter that lists reader photos.
 	 */
 	const LIST_FILTER_PARAM = 'newspack_reader_photos';
-
-	/**
-	 * User meta Simple Local Avatars stores its avatar in, read directly only
-	 * while that plugin is inactive.
-	 */
-	const SIMPLE_LOCAL_AVATARS_META_KEY = 'simple_local_avatar';
 
 	/**
 	 * Form fields.
@@ -199,25 +193,6 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * The Simple Local Avatars instance, when that plugin is active.
-	 *
-	 * @return object|null
-	 */
-	public static function get_simple_local_avatars(): ?object {
-		global $simple_local_avatars;
-		if (
-			is_object( $simple_local_avatars )
-			&& is_a( $simple_local_avatars, 'Simple_Local_Avatars' )
-			&& method_exists( $simple_local_avatars, 'assign_new_user_avatar' )
-			&& method_exists( $simple_local_avatars, 'avatar_delete' )
-			&& method_exists( $simple_local_avatars, 'get_user_local_avatar' )
-		) {
-			return $simple_local_avatars;
-		}
-		return null;
-	}
-
-	/**
 	 * Whether the user can change the photo of the given account: only their own,
 	 * and not while My Account is locked pending email verification. Uploading
 	 * also needs the site to show avatars; removing does not.
@@ -240,21 +215,14 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Whether the user has a photo of their own rather than the Gravatar or default.
+	 * Whether the user has uploaded a photo.
 	 *
 	 * @param int $user_id User ID.
 	 *
 	 * @return bool
 	 */
 	public static function has_avatar( int $user_id ): bool {
-		if ( self::get_attachment_id( $user_id ) ) {
-			return true;
-		}
-		if ( self::get_simple_local_avatars() ) {
-			$meta = self::get_simple_local_avatar_meta( $user_id );
-			return ! empty( $meta['full'] );
-		}
-		return false;
+		return (bool) self::get_attachment_id( $user_id );
 	}
 
 	/**
@@ -459,10 +427,6 @@ final class My_Account_Avatar {
 
 		$previous_id = self::get_attachment_id( $user_id );
 		\update_user_option( $user_id, self::META_KEY, $attachment_id );
-		$simple_local_avatars = self::get_simple_local_avatars();
-		if ( $simple_local_avatars ) {
-			$simple_local_avatars->assign_new_user_avatar( $attachment_id, $user_id );
-		}
 		if ( $previous_id && $previous_id !== $attachment_id ) {
 			\wp_delete_attachment( $previous_id, true );
 		}
@@ -479,24 +443,10 @@ final class My_Account_Avatar {
 	/**
 	 * Remove the user's photo and delete its attachment.
 	 *
-	 * A Simple Local Avatars avatar set elsewhere, such as from the media library
-	 * in wp-admin, is unassigned when $include_assigned is true; its media is kept.
-	 *
-	 * @param int  $user_id          User ID.
-	 * @param bool $include_assigned Whether to also unassign a Simple Local Avatars avatar we did not upload.
+	 * @param int $user_id User ID.
 	 */
-	public static function remove_avatar( int $user_id, bool $include_assigned = true ): void {
+	public static function remove_avatar( int $user_id ): void {
 		$attachment_id = self::get_attachment_id( $user_id );
-		$meta          = self::get_simple_local_avatar_meta( $user_id );
-		$is_own        = $attachment_id && ! empty( $meta['media_id'] ) && (int) $meta['media_id'] === $attachment_id;
-		if ( ! empty( $meta ) && ( $is_own || $include_assigned ) ) {
-			$simple_local_avatars = self::get_simple_local_avatars();
-			if ( $simple_local_avatars ) {
-				$simple_local_avatars->avatar_delete( $user_id );
-			} elseif ( $is_own ) {
-				\delete_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY );
-			}
-		}
 		\delete_user_option( $user_id, self::META_KEY );
 		if ( $attachment_id ) {
 			\wp_delete_attachment( $attachment_id, true );
@@ -514,7 +464,7 @@ final class My_Account_Avatar {
 		if ( \is_multisite() ) {
 			return;
 		}
-		self::remove_avatar( (int) $user_id, false );
+		self::remove_avatar( (int) $user_id );
 	}
 
 	/**
@@ -525,14 +475,15 @@ final class My_Account_Avatar {
 	public static function delete_network_user_avatar( $user_id ): void {
 		foreach ( \get_blogs_of_user( (int) $user_id ) as $site ) {
 			\switch_to_blog( (int) $site->userblog_id );
-			self::remove_avatar( (int) $user_id, false );
+			self::remove_avatar( (int) $user_id );
 			\restore_current_blog();
 		}
 	}
 
 	/**
-	 * Serve the uploaded photo through `get_avatar()` when Simple Local Avatars
-	 * has not already supplied one, including after that plugin is deactivated.
+	 * Serve the uploaded photo through `get_avatar()` when no earlier filter, such
+	 * as Simple Local Avatars for a staff member, has supplied one. Guest author
+	 * lookups are skipped, since a guest author's ID can match a reader's.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -942,15 +893,6 @@ final class My_Account_Avatar {
 		if ( (int) \get_user_option( self::META_KEY, $user_id ) === $post_id ) {
 			\delete_user_option( $user_id, self::META_KEY );
 		}
-		$meta = self::get_simple_local_avatar_meta( $user_id );
-		if ( ! empty( $meta['media_id'] ) && (int) $meta['media_id'] === $post_id ) {
-			$simple_local_avatars = self::get_simple_local_avatars();
-			if ( $simple_local_avatars ) {
-				$simple_local_avatars->avatar_delete( $user_id );
-			} else {
-				\delete_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY );
-			}
-		}
 	}
 
 	/**
@@ -1102,22 +1044,6 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * The user's Simple Local Avatars data: through the plugin when it is active,
-	 * otherwise straight from its user meta.
-	 *
-	 * @param int $user_id User ID.
-	 *
-	 * @return array
-	 */
-	private static function get_simple_local_avatar_meta( int $user_id ): array {
-		$simple_local_avatars = self::get_simple_local_avatars();
-		$meta                 = $simple_local_avatars
-			? $simple_local_avatars->get_user_local_avatar( $user_id )
-			: \get_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY, true );
-		return is_array( $meta ) ? $meta : [];
-	}
-
-	/**
 	 * Register the personal data exporter for reader photos.
 	 *
 	 * @param array $exporters Exporters.
@@ -1188,7 +1114,7 @@ final class My_Account_Avatar {
 		$user          = \get_user_by( 'email', (string) $email_address );
 		$attachment_id = $user ? self::get_attachment_id( (int) $user->ID ) : 0;
 		if ( $attachment_id ) {
-			self::remove_avatar( (int) $user->ID, false );
+			self::remove_avatar( (int) $user->ID );
 		}
 		return [
 			'items_removed'  => (bool) $attachment_id,
