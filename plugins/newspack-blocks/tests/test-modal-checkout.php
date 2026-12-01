@@ -569,6 +569,9 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		if ( property_exists( \Newspack\WooCommerce_My_Account::class, 'is_from_my_account' ) ) {
 			\Newspack\WooCommerce_My_Account::$is_from_my_account = false;
 		}
+		$session_before_validation = new \ReflectionProperty( \Newspack_Blocks\Modal_Checkout::class, 'session_before_validation' );
+		$session_before_validation->setAccessible( true );
+		$session_before_validation->setValue( null, null );
 		remove_all_filters( 'woocommerce_cart_item_removed_message' );
 		remove_all_filters( 'newspack_blocks_donate_billing_fields_keys' );
 		remove_all_filters( 'newspack_blocks_modal_checkout_quantity_field' );
@@ -2214,6 +2217,47 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * An empty storage read at shutdown means another request destroyed the
+	 * session, which the merge respects, unless the query failed: merging a failed
+	 * read would unset the reader's cart.
+	 *
+	 * @dataProvider empty_storage_reads
+	 *
+	 * @param string     $db_error      The read's database error, if any.
+	 * @param array|null $expected_cart The cart after the merge.
+	 */
+	public function test_validation_request_merges_an_empty_read_only_without_a_db_error( $db_error, $expected_cart ) {
+		global $wpdb;
+		$session                 = $this->set_mock_session( [ 'cart' => [ 'line' => 1 ] ] );
+		$snapshot_session_method = new \ReflectionMethod( \Newspack_Blocks\Modal_Checkout::class, 'snapshot_session_before_validation' );
+		$snapshot_session_method->setAccessible( true );
+		$snapshot_session_method->invoke( null );
+
+		$session->stored     = [];
+		$previous_last_error = $wpdb->last_error;
+		$wpdb->last_error    = $db_error;
+		try {
+			\Newspack_Blocks\Modal_Checkout::merge_concurrent_session_writes();
+		} finally {
+			$wpdb->last_error = $previous_last_error;
+		}
+
+		$this->assertSame( $expected_cart, $session->get( 'cart' ) );
+	}
+
+	/**
+	 * Empty storage reads: a concurrent session destroy, and a failed query.
+	 *
+	 * @return array
+	 */
+	public function empty_storage_reads() {
+		return [
+			'session destroyed by another request' => [ '', null ],
+			'failed query'                         => [ 'Lost connection to server', [ 'line' => 1 ] ],
+		];
+	}
+
+	/**
 	 * Helper: clear the request-scoped validation-only trust between tests.
 	 */
 	private function reset_validation_only_request() {
@@ -2277,6 +2321,7 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$_POST['is_validation_only']              = '1';
 		$_POST['newspack_blocks_checkout_action'] = '1';
 		$_POST['newspack_checkout_nonce']         = 'not-a-nonce';
+		$this->set_mock_session();
 
 		// Outside AJAX, wp_send_json_error() calls the plain PHP die() and would halt the test
 		// runner; forcing AJAX routes it through wp_die(), which this handler turns into a
@@ -2303,6 +2348,7 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 		$this->assertTrue( \Newspack_Blocks\Modal_Checkout::cart_needs_payment( true ) );
 		$this->assertArrayNotHasKey( 'woocommerce_checkout_update_totals', $_POST );
+		$this->assertFalse( has_action( 'shutdown', [ \Newspack_Blocks\Modal_Checkout::class, 'merge_concurrent_session_writes' ] ) );
 	}
 
 	// Runs the handler to completion, which defines WOOCOMMERCE_CHECKOUT process-globally
