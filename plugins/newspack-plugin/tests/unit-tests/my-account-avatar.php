@@ -227,6 +227,55 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Write bytes to a temporary file.
+	 *
+	 * @param string $bytes Contents.
+	 *
+	 * @return string Path.
+	 */
+	private function write_temp( string $bytes ): string {
+		$path = wp_tempnam( 'avatar-test' );
+		file_put_contents( $path, $bytes ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
+		$this->temp_files[] = $path;
+		return $path;
+	}
+
+	/**
+	 * A PNG chunk.
+	 *
+	 * @param string $type Chunk type.
+	 * @param string $data Chunk data.
+	 *
+	 * @return string
+	 */
+	private function png_chunk( string $type, string $data ): string {
+		return pack( 'N', strlen( $data ) ) . $type . $data . pack( 'N', crc32( $type . $data ) );
+	}
+
+	/**
+	 * Animated PNGs and WebPs are refused: only their first frame would be measured
+	 * and processed.
+	 */
+	public function test_set_avatar_rejects_animated_images() {
+		$png   = file_get_contents( $this->create_image( 100, 100, 'png' ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$ihdr  = 8 + 8 + 13 + 4;
+		$apng  = substr( $png, 0, $ihdr ) . $this->png_chunk( 'acTL', pack( 'NN', 2, 0 ) ) . substr( $png, $ihdr );
+		$error = My_Account_Avatar::set_avatar( $this->user_id, $this->write_temp( $apng ), 'animated.png' );
+		$this->assertWPError( $error );
+		$this->assertSame( 'invalid_image', $error->get_error_code() );
+
+		$vp8x  = 'VP8X' . pack( 'V', 10 ) . chr( 0x02 ) . "\0\0\0" . substr( pack( 'V', 99 ), 0, 3 ) . substr( pack( 'V', 99 ), 0, 3 );
+		$anim  = 'ANIM' . pack( 'V', 6 ) . pack( 'V', 0 ) . pack( 'v', 0 );
+		$body  = 'WEBP' . $vp8x . $anim;
+		$webp  = 'RIFF' . pack( 'V', strlen( $body ) ) . $body;
+		$this->assertTrue( My_Account_Avatar::is_animated( $this->write_temp( $webp ), 'image/webp' ) );
+		$this->assertFalse( My_Account_Avatar::is_animated( $this->create_image( 50, 50, 'webp' ), 'image/webp' ) );
+		$this->assertFalse( My_Account_Avatar::is_animated( $this->create_image( 50, 50, 'png' ), 'image/png' ) );
+
+		$this->assertEmpty( My_Account_Avatar::get_stored_paths( $this->user_id ) );
+	}
+
+	/**
 	 * Files over the size cap are refused.
 	 */
 	public function test_set_avatar_rejects_large_files() {

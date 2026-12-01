@@ -369,6 +369,9 @@ final class My_Account_Avatar {
 		if ( $image[0] * $image[1] > self::MAX_PIXELS ) {
 			return new \WP_Error( 'too_many_pixels' );
 		}
+		if ( self::is_animated( $file_path, $image['mime'] ) ) {
+			return new \WP_Error( 'invalid_image' );
+		}
 
 		self::record_upload( $user_id );
 
@@ -597,6 +600,43 @@ final class My_Account_Avatar {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Whether a PNG or WebP is animated. The image size functions only read the
+	 * first frame, so an animation would pass the checks above and then be
+	 * processed in full.
+	 *
+	 * @param string $file_path Image path.
+	 * @param string $mime_type Image MIME type.
+	 *
+	 * @return bool
+	 */
+	public static function is_animated( string $file_path, string $mime_type ): bool {
+		if ( 'image/png' !== $mime_type && 'image/webp' !== $mime_type ) {
+			return false;
+		}
+		$contents = file_get_contents( $file_path ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		if ( false === $contents ) {
+			return true;
+		}
+		if ( 'image/webp' === $mime_type ) {
+			return 'VP8X' === substr( $contents, 12, 4 ) && ( ord( $contents[20] ?? "\0" ) & 0x02 );
+		}
+		$offset = 8;
+		$length = strlen( $contents );
+		while ( $offset + 8 <= $length ) {
+			$chunk = unpack( 'Nlength', substr( $contents, $offset, 4 ) );
+			$type  = substr( $contents, $offset + 4, 4 );
+			if ( 'acTL' === $type ) {
+				return true;
+			}
+			if ( 'IDAT' === $type || 'IEND' === $type ) {
+				return false;
+			}
+			$offset += 12 + $chunk['length'];
+		}
+		return false;
 	}
 
 	/**
