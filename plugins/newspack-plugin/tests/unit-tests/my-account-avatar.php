@@ -29,6 +29,13 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	private $original_theme;
 
 	/**
+	 * Simple Local Avatars stand-in, while a test has it active.
+	 *
+	 * @var Simple_Local_Avatars|null
+	 */
+	private $simple_local_avatars;
+
+	/**
 	 * Temporary files to clean up.
 	 *
 	 * @var string[]
@@ -68,6 +75,10 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		);
 		foreach ( $reader_photos as $attachment_id ) {
 			wp_delete_attachment( $attachment_id, true );
+		}
+		if ( $this->simple_local_avatars ) {
+			$this->simple_local_avatars->remove();
+			$this->simple_local_avatars = null;
 		}
 		unset( $GLOBALS['pagenow'], $_GET[ My_Account_Avatar::LIST_FILTER_PARAM ] );
 		$_POST = [];
@@ -645,6 +656,18 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Activate the Simple Local Avatars stand-in for this test.
+	 *
+	 * @param array $options Plugin settings.
+	 *
+	 * @return Simple_Local_Avatars
+	 */
+	private function activate_simple_local_avatars( array $options = [] ): Simple_Local_Avatars {
+		$this->simple_local_avatars = new Simple_Local_Avatars( $options );
+		return $this->simple_local_avatars;
+	}
+
+	/**
 	 * Add a reader photo attachment for a user outside the upload flow, as a
 	 * failed replace could leave behind.
 	 *
@@ -686,7 +709,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 				$this->assertTrue( My_Account_Avatar::erase_personal_data( get_userdata( $reader )->user_email )['items_removed'] );
 			} else {
 				wp_set_current_user( 0 );
-				wp_delete_user( $reader );
+				wp_delete_user( $reader, $other );
 			}
 
 			$this->assertNull( get_post( $current ), "$path: current photo" );
@@ -773,13 +796,12 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 * our own filter while that plugin is active.
 	 */
 	public function test_reader_photos_stay_out_of_simple_local_avatars() {
-		$simple_local_avatars = new Simple_Local_Avatars();
+		$this->activate_simple_local_avatars();
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 
 		$this->assertEmpty( get_user_meta( $this->user_id, 'simple_local_avatar', true ) );
 		$this->assertSame( wp_get_attachment_url( $attachment_id ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
-		$simple_local_avatars->remove();
 	}
 
 	/**
@@ -787,14 +809,13 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 * removing the reader photo leaves it alone.
 	 */
 	public function test_simple_local_avatar_wins_and_is_left_alone() {
-		$simple_local_avatars = new Simple_Local_Avatars();
+		$this->activate_simple_local_avatars();
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		update_user_meta( $this->user_id, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
 
 		$this->assertSame( 'https://example.test/wp-content/uploads/staff.jpg', get_avatar_url( $this->user_id ) );
 		My_Account_Avatar::remove_avatar( $this->user_id );
 		$this->assertSame( 'https://example.test/wp-content/uploads/staff.jpg', get_user_meta( $this->user_id, 'simple_local_avatar', true )['full'] );
-		$simple_local_avatars->remove();
 	}
 
 	/**
@@ -803,7 +824,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 * Avatars avatar and a URL set by another filter still win.
 	 */
 	public function test_reader_photo_shows_with_simple_local_avatars_local_only() {
-		$simple_local_avatars = new Simple_Local_Avatars( [ 'only' => 1 ] );
+		$simple_local_avatars = $this->activate_simple_local_avatars( [ 'only' => 1 ] );
 		$staff                = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$no_photo             = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_user_meta( $staff, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
@@ -822,7 +843,6 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		add_filter( 'pre_get_avatar_data', $other_filter, 15 );
 		$this->assertSame( 'https://cdn.example.test/avatar.png', get_avatar_url( $this->user_id ) );
 		remove_filter( 'pre_get_avatar_data', $other_filter, 15 );
-		$simple_local_avatars->remove();
 	}
 
 	/**
@@ -830,7 +850,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 * reader's user ID never returns the reader's photo.
 	 */
 	public function test_guest_author_lookup_never_returns_reader_photo() {
-		$simple_local_avatars = new Simple_Local_Avatars();
+		$this->activate_simple_local_avatars();
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$photo = pathinfo( get_attached_file( My_Account_Avatar::get_attachment_id( $this->user_id ) ), PATHINFO_FILENAME );
 
@@ -844,7 +864,6 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 			);
 			$this->assertStringNotContainsString( $photo, $url );
 		}
-		$simple_local_avatars->remove();
 	}
 
 	/**
@@ -949,7 +968,10 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$photo_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 
-		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'status', [ 'inherit', 'private' ] );
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
 		$this->assertNotContains( $photo_id, wp_list_pluck( $response->get_data(), 'id' ) );
 	}
 
@@ -1111,6 +1133,9 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'Change photo', $html );
 		$this->assertStringContainsString( 'Remove photo', $html );
+		$this->assertMatchesRegularExpression( '/<button[^>]*value="upload"[^>]*>/', $html );
+		preg_match( '/<button[^>]*value="upload"[^>]*>/', $html, $upload_button );
+		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $upload_button[0] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		ob_start();

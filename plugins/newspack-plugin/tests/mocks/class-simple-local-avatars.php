@@ -90,6 +90,32 @@ class Simple_Local_Avatars {
 	}
 
 	/**
+	 * Assign an avatar to a user, writing the meta the plugin reads.
+	 *
+	 * @param int|string $url_or_media_id Attachment ID or URL.
+	 * @param int        $user_id         User ID.
+	 */
+	public function assign_new_user_avatar( $url_or_media_id, $user_id ) {
+		$meta = [];
+		if ( is_numeric( $url_or_media_id ) ) {
+			$meta['media_id'] = (int) $url_or_media_id;
+			$url_or_media_id  = wp_get_attachment_url( (int) $url_or_media_id );
+		}
+		$meta['full']    = $url_or_media_id;
+		$meta['blog_id'] = get_current_blog_id();
+		update_user_meta( $user_id, 'simple_local_avatar', $meta );
+	}
+
+	/**
+	 * Remove a user's avatar.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public function avatar_delete( $user_id ) {
+		delete_user_meta( $user_id, 'simple_local_avatar' );
+	}
+
+	/**
 	 * The default avatar URL for a size.
 	 *
 	 * @param int $size Requested avatar size.
