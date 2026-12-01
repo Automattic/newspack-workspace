@@ -9,7 +9,7 @@ use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
 
 /**
- * The drawer renders only for a signed-in reader, with their own name, the My
+ * The drawer renders only for a signed-in user, with their own name, the My
  * Account pages and sign out.
  */
 class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
@@ -187,6 +187,35 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertSame( [ 'edit-account', 'subscriptions' ], array_keys( $items ) );
 		$this->assertSame( 'https://example.test/my-account/subscriptions/', $items['subscriptions']['url'] );
 		$this->assertStringContainsString( rawurlencode( 'https://example.test/my-account/customer-logout/' ), My_Account_Drawer::get_sign_out_url() );
+	}
+
+	/**
+	 * A page carrying the drawer is never page-cached, so one user's name and email
+	 * can't be served to another visitor.
+	 *
+	 * Runs in a separate process so the stubbed batcache_cancel() doesn't leak into
+	 * the rest of the suite.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_page_carrying_the_drawer_is_not_page_cached() {
+		if ( ! function_exists( 'batcache_cancel' ) ) {
+			/**
+			 * Stub: Batcache's cancel, recording each call.
+			 */
+			function batcache_cancel() {
+				$GLOBALS['newspack_test_batcache_cancelled'] = ( $GLOBALS['newspack_test_batcache_cancelled'] ?? 0 ) + 1;
+			}
+		}
+		$GLOBALS['newspack_test_batcache_cancelled'] = 0;
+
+		$this->render();
+		$this->assertSame( 0, $GLOBALS['newspack_test_batcache_cancelled'] );
+
+		$this->sign_in_reader();
+		$this->assertNotSame( '', $this->render() );
+		$this->assertSame( 1, $GLOBALS['newspack_test_batcache_cancelled'] );
 	}
 
 	/**
