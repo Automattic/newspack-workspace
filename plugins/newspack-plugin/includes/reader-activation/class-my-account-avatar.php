@@ -140,6 +140,16 @@ final class My_Account_Avatar {
 	private static $processing = false;
 
 	/**
+	 * Whether reader photos are enabled on each site, before the
+	 * `newspack_my_account_avatar_enabled` filter, kept for the rest of the
+	 * request because `get_avatar()` asks on every call. Keyed by site ID, and
+	 * emptied whenever an option or theme it depends on changes.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static $enabled_by_site = [];
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
@@ -153,6 +163,14 @@ final class My_Account_Avatar {
 		\add_filter( 'intermediate_image_sizes_advanced', [ __CLASS__, 'filter_image_sizes' ], 10, 3 );
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
+		foreach ( [ Reader_Activation::OPTIONS_PREFIX . self::SETTING, 'show_avatars' ] as $option ) {
+			\add_action( "add_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+			\add_action( "update_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+			\add_action( "delete_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+		}
+		foreach ( [ 'switch_theme', 'start_previewing_theme', 'stop_previewing_theme' ] as $hook ) {
+			\add_action( $hook, [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+		}
 		if ( self::has_reader_avatars() ) {
 			self::register_reader_avatar_hooks();
 		}
@@ -219,12 +237,18 @@ final class My_Account_Avatar {
 	 * Whether readers can upload a photo: only on a block theme, while the
 	 * publisher allows it and the site shows avatars. With uploads off, stored
 	 * photos are kept but not shown, and Account settings offers no photo
-	 * controls; turning uploads back on shows the photos again.
+	 * controls; turning uploads back on shows the photos again. The settings and
+	 * theme are read once per request and site, since `get_avatar()` asks on
+	 * every call; the filter below still runs every time.
 	 *
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
-		$enabled = self::is_available() && (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+		$site_id = \get_current_blog_id();
+		if ( ! isset( self::$enabled_by_site[ $site_id ] ) ) {
+			self::$enabled_by_site[ $site_id ] = self::is_available() && (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+		}
+		$enabled = self::$enabled_by_site[ $site_id ];
 
 		/**
 		 * Filters whether readers can upload a profile photo in My Account.
@@ -233,6 +257,14 @@ final class My_Account_Avatar {
 		 *                      Reader Profile Photos and "Show Avatars" settings both on.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', $enabled );
+	}
+
+	/**
+	 * Forget whether reader photos are enabled, so the next check reads the
+	 * settings and theme again.
+	 */
+	public static function reset_enabled_cache(): void {
+		self::$enabled_by_site = [];
 	}
 
 	/**

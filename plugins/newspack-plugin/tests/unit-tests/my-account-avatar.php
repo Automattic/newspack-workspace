@@ -484,6 +484,56 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Since `get_avatar()` asks on every call, the settings are read once and
+	 * read again only after a setting or the theme changes, while the enabled
+	 * filter still runs on every call.
+	 */
+	public function test_enabled_check_reads_settings_once_until_they_change() {
+		$setting_reads = 0;
+		$count_reads   = function ( $value, $name ) use ( &$setting_reads ) {
+			if ( My_Account_Avatar::SETTING === $name ) {
+				++$setting_reads;
+			}
+			return $value;
+		};
+		add_filter( 'newspack_reader_activation_setting', $count_reads, 10, 2 );
+		My_Account_Avatar::reset_enabled_cache();
+
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertSame( 1, $setting_reads );
+
+		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+
+		$option = \Newspack\Reader_Activation::OPTIONS_PREFIX . My_Account_Avatar::SETTING;
+		update_option( $option, 0 );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Setting updated' );
+		update_option( $option, 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Setting updated back' );
+		delete_option( $option );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Setting deleted' );
+		add_option( $option, 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Setting added' );
+		update_option( 'show_avatars', 0 );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Show Avatars off' );
+		update_option( 'show_avatars', 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Show Avatars on' );
+
+		register_theme_directory( DIR_TESTDATA . '/themedir1' );
+		search_theme_directories( true );
+		switch_theme( 'theme1' );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Classic theme' );
+		switch_theme( 'twentytwentyfive' );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Block theme' );
+
+		remove_filter( 'newspack_reader_activation_setting', $count_reads, 10 );
+	}
+
+	/**
 	 * On a classic theme uploads are off whatever the settings: a stored photo is
 	 * kept but not shown, Account settings has no photo controls, and the photo
 	 * shows again on a block theme.
