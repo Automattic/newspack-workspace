@@ -30,6 +30,7 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		global $wp_styles;
 		parent::set_up();
 		$this->original_styles = $wp_styles;
+		$wp_styles             = new WP_Styles(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	/**
