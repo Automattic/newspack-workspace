@@ -125,18 +125,12 @@
 		margin-bottom: var(--newspack-ui-spacer-8);
 
 		del {
-			color: var(--newspack-ui-color-text-muted);
 			font-weight: var(--newspack-ui-font-weight-regular);
 		}
 	}
 
 	&__nowrap {
 		white-space: nowrap;
-	}
-
-	ins {
-		background: none;
-		text-decoration: none;
 	}
 
 	.newspack-billing-document-page.newspack-ui & {
