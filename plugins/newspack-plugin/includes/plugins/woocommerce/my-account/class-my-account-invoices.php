@@ -25,7 +25,6 @@ class My_Account_Invoices {
 	const PERIOD_PARAM            = 'period';
 	const ALL_TIME                = 'all';
 	const FOOTER_OPTION           = 'newspack_reader_revenue_invoice_footer';
-	const LOGO_OPTION             = 'newspack_reader_revenue_invoice_logo';
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
@@ -51,7 +50,6 @@ class My_Account_Invoices {
 	 */
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
-		\add_filter( 'sanitize_option_' . self::LOGO_OPTION, [ __CLASS__, 'sanitize_logo' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -577,79 +575,43 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Sanitize the logo setting: an image attachment ID, or 0.
+	 * The site icon for the top of invoices and statements, from the same source as
+	 * My Account's navigation, at a size that stays crisp in print.
 	 *
-	 * @param mixed $value Attachment ID.
-	 * @return int
+	 * @return string Image URL, or an empty string when the site has no icon.
 	 */
-	public static function sanitize_logo( $value ): int {
-		$attachment_id = is_numeric( $value ) ? \absint( $value ) : 0;
-		return $attachment_id && \wp_attachment_is_image( $attachment_id ) ? $attachment_id : 0;
-	}
-
-	/**
-	 * The logo the publisher set for invoices and statements.
-	 *
-	 * @return int Attachment ID, or 0 when there is none.
-	 */
-	public static function get_logo_id(): int {
-		return self::sanitize_logo( \get_option( self::LOGO_OPTION, 0 ) );
-	}
-
-	/**
-	 * The logo's image markup.
-	 *
-	 * @return string Image markup, or an empty string when there is no logo.
-	 */
-	public static function get_logo_html(): string {
-		$logo_id = self::get_logo_id();
-		if ( ! $logo_id ) {
-			return '';
-		}
-		return \wp_get_attachment_image(
-			$logo_id,
-			'medium_large',
-			false,
-			[
-				'class'   => 'newspack-billing-document__logo',
-				'alt'     => \get_bloginfo( 'name' ),
-				'loading' => 'eager',
-			]
-		);
+	public static function get_site_icon_url(): string {
+		/**
+		 * Filters the site icon URL My Account shows, here and in its navigation.
+		 *
+		 * @param string $url Site icon URL, or an empty string.
+		 */
+		$url = \apply_filters( 'newspack_my_account_site_logo_url', \get_site_icon_url( 192 ) );
+		return is_string( $url ) ? $url : '';
 	}
 
 	/**
 	 * The invoice and statement settings, for the Audience wizard.
 	 *
 	 * @return array {
-	 *     @type string     $footer Footer HTML.
-	 *     @type array|null $logo   The logo's `id` and `url`, or null.
+	 *     @type string $footer Footer HTML.
 	 * }
 	 */
 	public static function get_settings(): array {
-		$logo_id = self::get_logo_id();
 		return [
 			'footer' => self::get_footer(),
-			'logo'   => $logo_id ? [
-				'id'  => $logo_id,
-				'url' => \wp_get_attachment_image_url( $logo_id, 'medium' ),
-			] : null,
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML, and `logo` as the attachment, its ID, or empty to remove it.
+	 * @param array $settings Settings: `footer` HTML.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
 		if ( array_key_exists( 'footer', $settings ) ) {
 			\update_option( self::FOOTER_OPTION, self::sanitize_footer( $settings['footer'] ), false );
-		}
-		if ( array_key_exists( 'logo', $settings ) ) {
-			$logo = $settings['logo'];
-			\update_option( self::LOGO_OPTION, self::sanitize_logo( is_array( $logo ) ? ( $logo['id'] ?? 0 ) : $logo ), false );
 		}
 		return self::get_settings();
 	}
@@ -660,7 +622,10 @@ class My_Account_Invoices {
 	 * name, so it takes precedence over SEO plugins' titles.
 	 *
 	 * @param string $template Body template, in templates/v1.
-	 * @param array  $args     Template arguments.
+	 * @param array  $args     Template arguments, including `document_title`, `heading`,
+	 *                         `details` (pairs of a label and escaped value markup),
+	 *                         `customer`, `totals` (rows of `label` and `value` markup)
+	 *                         and `page_footer`.
 	 * @return string The page markup.
 	 */
 	private static function render_document( string $template, array $args ): string {
@@ -682,12 +647,81 @@ class My_Account_Invoices {
 				[
 					'body_template' => __DIR__ . '/templates/v1/' . $template,
 					'publisher'     => self::get_publisher_details(),
-					'logo'          => self::get_logo_html(),
+					'site_icon_url' => self::get_site_icon_url(),
 					'footer'        => self::get_footer(),
+					'page_css'      => self::get_page_footer_css( $args['page_footer'] ?? '' ),
 				]
 			)
 		);
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Print styles that put a line of text and the page count in the margin of every
+	 * printed page. Browsers without page margin boxes leave them out.
+	 *
+	 * @param string $text Plain text for the start of the page footer.
+	 * @return string CSS.
+	 */
+	public static function get_page_footer_css( string $text ): string {
+		/* translators: 1: the current page number. 2: the number of pages. */
+		$parts   = preg_split( '/(%1\$s|%2\$s)/', __( 'Page %1$s of %2$s', 'newspack-plugin' ), -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
+		$counter = [];
+		foreach ( (array) $parts as $part ) {
+			$counter[] = match ( $part ) {
+				'%1$s'  => 'counter(page)',
+				'%2$s'  => 'counter(pages)',
+				default => self::css_string( $part ),
+			};
+		}
+		$css = '@bottom-right{content:' . implode( ' ', $counter ) . '}';
+		if ( '' !== trim( $text ) ) {
+			$css = '@bottom-left{content:' . self::css_string( $text ) . '}' . $css;
+		}
+		return '@media print{@page{' . $css . '}}';
+	}
+
+	/**
+	 * Quote text as a CSS string, escaping everything but letters, digits and spaces so
+	 * it can't close the string or the style element.
+	 *
+	 * @param string $text Text.
+	 * @return string The quoted string.
+	 */
+	private static function css_string( string $text ): string {
+		return '"' . preg_replace_callback(
+			'/[^\p{L}\p{N} ]/u',
+			function( $matches ) {
+				return sprintf( '\\%06X', mb_ord( $matches[0], 'UTF-8' ) );
+			},
+			$text
+		) . '"';
+	}
+
+	/**
+	 * Price markup as plain text, for the printed page footer.
+	 *
+	 * @param string $markup Markup from wc_price().
+	 * @return string
+	 */
+	private static function price_text( string $markup ): string {
+		return trim( html_entity_decode( \wp_strip_all_tags( $markup ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	}
+
+	/**
+	 * An invoice's totals rows, as WooCommerce lists them, without the payment method,
+	 * which the invoice states above, and without a subtotal that only repeats the total.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
+	 */
+	public static function get_invoice_totals( $order ): array {
+		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
+		unset( $totals['payment_method'] );
+		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
+			unset( $totals['cart_subtotal'] );
+		}
+		return $totals;
 	}
 
 	/**
@@ -697,14 +731,71 @@ class My_Account_Invoices {
 	 * @return string The page markup.
 	 */
 	public static function render_invoice( $order ): string {
+		$number         = _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number();
+		$date_created   = $order->get_date_created();
+		$payment_method = $order->get_payment_method_title();
+		ob_start();
+		My_Account_UI_V1::render_status( $order->get_status(), My_Account_UI_V1::get_order_status_label( $order ) );
+		$status  = (string) ob_get_clean();
+		$details = [
+			[ __( 'Invoice number', 'newspack-plugin' ), \esc_html( $number ) ],
+		];
+		if ( $date_created ) {
+			$details[] = [ __( 'Invoice date', 'newspack-plugin' ), \esc_html( \wc_format_datetime( $date_created ) ) ];
+		}
+		$details[] = [ __( 'Status', 'newspack-plugin' ), $status ];
+		if ( $payment_method ) {
+			$details[] = [ __( 'Payment method', 'newspack-plugin' ), \esc_html( $payment_method ) ];
+		}
 		return self::render_document(
 			'invoice.php',
 			[
-				/* translators: %s: the invoice number. */
-				'document_title' => sprintf( __( 'Invoice #%s', 'newspack-plugin' ), $order->get_order_number() ) . ' – ' . \get_bloginfo( 'name' ),
+				'document_title' => sprintf(
+					/* translators: 1: the invoice number. 2: the site name. Also the saved PDF's default file name. */
+					__( 'Invoice #%1$s, %2$s', 'newspack-plugin' ),
+					$order->get_order_number(),
+					\get_bloginfo( 'name' )
+				),
 				'heading'        => __( 'Invoice', 'newspack-plugin' ),
+				'details'        => $details,
+				'customer'       => [
+					'lines' => self::get_billing_lines( $order ),
+					'email' => $order->get_billing_email(),
+				],
+				'totals'         => self::get_invoice_totals( $order ),
+				'page_footer'    => $number . ' · ' . self::price_text( \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ) ),
 				'order'          => $order,
 			]
+		);
+	}
+
+	/**
+	 * The dates a statement covers: the year, up to today for the current year, or from
+	 * the first payment to today for all time.
+	 *
+	 * @param string      $period A year, or 'all' for all time.
+	 * @param \WC_Order[] $orders The statement's orders, newest first.
+	 * @return string The period, or "All time" when there are no payments to date it from.
+	 */
+	public static function get_period_label( string $period, array $orders ): string {
+		$timezone = \wp_timezone();
+		$today    = new \DateTimeImmutable( 'now', $timezone );
+		if ( self::ALL_TIME === $period ) {
+			$first = $orders ? self::get_payment_date( end( $orders ) ) : null;
+			if ( ! $first ) {
+				return __( 'All time', 'newspack-plugin' );
+			}
+			$start = ( new \DateTimeImmutable( '@' . $first->getTimestamp() ) )->setTimezone( $timezone );
+			$end   = $today;
+		} else {
+			$start = new \DateTimeImmutable( $period . '-01-01', $timezone );
+			$end   = min( new \DateTimeImmutable( $period . '-12-31', $timezone ), $today );
+		}
+		return sprintf(
+			/* translators: 1: the first date of a statement period. 2: its last date. */
+			__( '%1$s – %2$s', 'newspack-plugin' ),
+			\wp_date( \wc_date_format(), $start->getTimestamp(), $timezone ),
+			\wp_date( \wc_date_format(), $end->getTimestamp(), $timezone )
 		);
 	}
 
@@ -716,25 +807,39 @@ class My_Account_Invoices {
 	 * @return string The page markup.
 	 */
 	public static function render_statement( int $user_id, string $period ): string {
-		$orders  = self::get_statement_orders( $user_id, $period );
-		$heading = self::ALL_TIME === $period
-			? __( 'All-time billing history', 'newspack-plugin' )
+		$orders = self::get_statement_orders( $user_id, $period );
+		$totals = self::get_totals( $orders );
+		$site   = \get_bloginfo( 'name' );
+		if ( self::ALL_TIME === $period ) {
+			$heading = __( 'All-time statement', 'newspack-plugin' );
+			/* translators: %s: the site name. Also the saved PDF's default file name. */
+			$title = sprintf( __( 'All-time statement, %s', 'newspack-plugin' ), $site );
+		} else {
 			/* translators: %s: a year. */
-			: sprintf( __( '%s billing history', 'newspack-plugin' ), $period );
-		$title = sprintf(
-			/* translators: 1: a year, or "All-time". 2: the site name. Also the saved PDF's default file name. */
-			__( '%1$s billing history, %2$s', 'newspack-plugin' ),
-			self::ALL_TIME === $period ? _x( 'All-time', 'statement period in the page title', 'newspack-plugin' ) : $period,
-			\get_bloginfo( 'name' )
-		);
+			$heading = sprintf( __( '%s statement', 'newspack-plugin' ), $period );
+			/* translators: 1: a year. 2: the site name. Also the saved PDF's default file name. */
+			$title = sprintf( __( '%1$s statement, %2$s', 'newspack-plugin' ), $period, $site );
+		}
+		$formatted_totals = $totals ? self::format_totals( $totals ) : [ \wc_price( 0 ) ];
 		return self::render_document(
 			'billing-statement.php',
 			[
-				'document_title' => $title,
-				'heading'        => $heading,
-				'orders'         => $orders,
-				'totals'         => self::get_totals( $orders ),
-				'customer'       => self::get_statement_customer( $user_id, $orders ),
+				'document_title'   => $title,
+				'heading'          => $heading,
+				'details'          => [
+					[ __( 'Statement date', 'newspack-plugin' ), \esc_html( \wp_date( \wc_date_format() ) ) ],
+					[ __( 'Period', 'newspack-plugin' ), \esc_html( self::get_period_label( $period, $orders ) ) ],
+				],
+				'page_footer'      => implode( ' · ', array_merge( [ $heading ], array_map( [ __CLASS__, 'price_text' ], $formatted_totals ) ) ),
+				'orders'           => $orders,
+				'formatted_totals' => $formatted_totals,
+				'totals'           => $orders ? [
+					'order_total' => [
+						'label' => _x( 'Total', 'statement total', 'newspack-plugin' ),
+						'value' => implode( '<br />', $formatted_totals ),
+					],
+				] : [],
+				'customer'         => self::get_statement_customer( $user_id, $orders ),
 			]
 		);
 	}

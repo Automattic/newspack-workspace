@@ -2,6 +2,7 @@
 /**
  * Content of the Billing history modal: all time and each year the reader paid in,
  * with their totals. The latest years show first, the rest behind "Show all years". The
+ * latest complete year is chosen to start with, or all time when there is none. The
  * chosen statement opens in a new tab.
  *
  * @package Newspack
@@ -16,13 +17,21 @@ $years         = array_keys( $periods['years'] );
 $visible_years = array_slice( $years, 0, $args['visible_years'] );
 $older_years   = array_slice( $years, $args['visible_years'] );
 $form_action   = $args['action'];
+$current_year  = (int) wp_date( 'Y' );
+$complete      = array_filter(
+	$years,
+	function( $period_year ) use ( $current_year ) {
+		return (int) $period_year < $current_year;
+	}
+);
+$selected      = $complete ? (string) reset( $complete ) : My_Account_Invoices::ALL_TIME;
 $action_query  = [];
 wp_parse_str( (string) wp_parse_url( $form_action, PHP_URL_QUERY ), $action_query );
 
-$render_option = function( $value, $label, $totals ) {
+$render_option = function( $value, $label, $totals ) use ( $selected ) {
 	?>
 	<label class="newspack-ui__input-card">
-		<input type="radio" name="<?php echo \esc_attr( My_Account_Invoices::PERIOD_PARAM ); ?>" value="<?php echo \esc_attr( $value ); ?>" required>
+		<input type="radio" name="<?php echo \esc_attr( My_Account_Invoices::PERIOD_PARAM ); ?>" value="<?php echo \esc_attr( $value ); ?>" required<?php checked( $selected, $value ); ?>>
 		<strong><?php echo \esc_html( $label ); ?></strong>
 		<span class="newspack-ui__helper-text">
 			<?php
@@ -42,7 +51,7 @@ $render_option = function( $value, $label, $totals ) {
 		<legend class="screen-reader-text"><?php \esc_html_e( 'Period', 'newspack-plugin' ); ?></legend>
 		<?php $render_option( My_Account_Invoices::ALL_TIME, __( 'All time', 'newspack-plugin' ), $periods['all'] ); ?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
-			<h3 class="newspack-ui__font--xs newspack-ui__font--bold"><?php \esc_html_e( 'By year', 'newspack-plugin' ); ?></h3>
+			<h3 class="newspack-my-account__billing-history-label"><?php \esc_html_e( 'By year', 'newspack-plugin' ); ?></h3>
 			<?php
 			foreach ( $visible_years as $period_year ) {
 				$render_option( (string) $period_year, (string) $period_year, $periods['years'][ $period_year ] );

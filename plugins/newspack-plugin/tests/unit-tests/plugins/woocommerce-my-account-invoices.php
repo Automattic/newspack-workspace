@@ -36,8 +36,8 @@ if ( ! function_exists( 'wc_format_datetime' ) ) {
 }
 
 /**
- * Invoices and statements: who may see an invoice, what a statement counts, and
- * the publisher's footer and logo.
+ * Invoices and statements: who may see an invoice, what a statement counts, how
+ * the documents are titled and laid out, and the publisher's footer.
  *
  * Runs in separate processes so the WooCommerce stubs stay out of other suites.
  *
@@ -514,10 +514,225 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			99
 		);
 		update_option( 'blogname', 'Riverbend Gazette' );
-		My_Account_Invoices::render_statement( $this->reader_id, '2025' );
-		$this->assertSame( '2025 billing history, Riverbend Gazette', wp_get_document_title() );
-		My_Account_Invoices::render_statement( $this->reader_id, 'all' );
-		$this->assertSame( 'All-time billing history, Riverbend Gazette', wp_get_document_title() );
+		$html = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertSame( '2025 statement, Riverbend Gazette', wp_get_document_title() );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">2025 statement</h1>', $html );
+		$html = My_Account_Invoices::render_statement( $this->reader_id, 'all' );
+		$this->assertSame( 'All-time statement, Riverbend Gazette', wp_get_document_title() );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">All-time statement</h1>', $html );
+	}
+
+	/**
+	 * Create an order that renders as an invoice, with WooCommerce's totals rows.
+	 *
+	 * @param array $totals Totals rows, keyed as WooCommerce keys them.
+	 * @param array $data   Order data, as for create_order().
+	 * @return WC_Order
+	 */
+	private function create_invoice_order( array $totals, array $data = [] ): WC_Order {
+		$order = $this->create_order( $data );
+		return new class( $order->data, $totals ) extends WC_Order {
+			/**
+			 * Totals rows.
+			 *
+			 * @var array
+			 */
+			private $totals;
+
+			/**
+			 * Wrap an order's data.
+			 *
+			 * @param array $data   Order data.
+			 * @param array $totals Totals rows.
+			 */
+			public function __construct( $data, $totals ) {
+				global $orders_database;
+				$this->data   = $data;
+				$this->meta   = $data['meta'] ?? [];
+				$this->totals = $totals;
+				foreach ( $orders_database as $index => $stored ) {
+					if ( $stored->get_id() === $this->get_id() ) {
+						$orders_database[ $index ] = $this;
+					}
+				}
+			}
+
+			/**
+			 * Totals rows, as WooCommerce lists them.
+			 *
+			 * @return array
+			 */
+			public function get_order_item_totals() {
+				return $this->totals;
+			}
+
+			/**
+			 * A line item's subtotal.
+			 *
+			 * @param WC_Order_Item_Product $item Line item.
+			 * @return string
+			 */
+			public function get_formatted_line_subtotal( $item ) {
+				return wc_price( $this->get_total() );
+			}
+		};
+	}
+
+	/**
+	 * The invoice is titled "Invoice", and its page title names the invoice and the site.
+	 */
+	public function test_invoice_titles() {
+		wp_set_current_user( $this->reader_id );
+		update_option( 'blogname', 'Riverbend Gazette' );
+		$order = $this->create_invoice_order( [] );
+		$html  = My_Account_Invoices::render_invoice( $order );
+		$this->assertSame( 'Invoice #' . $order->get_order_number() . ', Riverbend Gazette', wp_get_document_title() );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">Invoice</h1>', $html );
+	}
+
+	/**
+	 * The totals leave out the payment method, stated above them, and a subtotal that
+	 * only repeats the total; a subtotal that differs from the total stays.
+	 */
+	public function test_invoice_totals_hide_a_repeated_subtotal() {
+		$row   = function( $label, $value ) {
+			return [
+				'label' => $label,
+				'value' => $value,
+			];
+		};
+		$order = $this->create_invoice_order(
+			[
+				'cart_subtotal'  => $row( 'Subtotal:', wc_price( 10 ) ),
+				'order_total'    => $row( 'Total:', wc_price( 10 ) ),
+				'payment_method' => $row( 'Payment method:', 'Credit card' ),
+			]
+		);
+		$this->assertSame( [ 'order_total' ], array_keys( My_Account_Invoices::get_invoice_totals( $order ) ) );
+
+		wp_set_current_user( $this->reader_id );
+		$html = My_Account_Invoices::render_invoice( $order );
+		$this->assertStringNotContainsString( 'total-row--cart_subtotal', $html );
+		$this->assertStringContainsString( 'total-row--order_total', $html );
+
+		$refunded = $this->create_invoice_order(
+			[
+				'cart_subtotal' => $row( 'Subtotal:', wc_price( 10 ) ),
+				'refund_0'      => $row( 'Refund:', '-' . wc_price( 10 ) ),
+				'order_total'   => $row( 'Total:', '<del>' . wc_price( 10 ) . '</del> <ins>' . wc_price( 0 ) . '</ins>' ),
+			]
+		);
+		$this->assertSame( [ 'cart_subtotal', 'refund_0', 'order_total' ], array_keys( My_Account_Invoices::get_invoice_totals( $refunded ) ) );
+	}
+
+	/**
+	 * The summary line states the amount and the day it was paid.
+	 */
+	public function test_invoice_summary() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_invoice_order( [], [ 'total' => 50 ] );
+		$this->assertMatchesRegularExpression( '/class="newspack-billing-document__summary">\s*\$50\.00 paid on June 1, 2025\s*</', My_Account_Invoices::render_invoice( $order ) );
+	}
+
+	/**
+	 * The site icon comes from the same filter as My Account's navigation, with an empty
+	 * alt since the publisher's name is printed beside it; without one, nothing renders.
+	 */
+	public function test_site_icon() {
+		wp_set_current_user( $this->reader_id );
+		$this->assertSame( '', My_Account_Invoices::get_site_icon_url() );
+		$this->assertStringNotContainsString( 'newspack-billing-document__site-icon', My_Account_Invoices::render_statement( $this->reader_id, 'all' ) );
+
+		add_filter(
+			'newspack_my_account_site_logo_url',
+			function() {
+				return 'https://example.test/icon.png';
+			}
+		);
+		$this->assertSame( 'https://example.test/icon.png', My_Account_Invoices::get_site_icon_url() );
+		$this->assertStringContainsString(
+			'<img class="newspack-billing-document__site-icon" src="https://example.test/icon.png" alt="" />',
+			My_Account_Invoices::render_statement( $this->reader_id, 'all' )
+		);
+	}
+
+	/**
+	 * The settings hold the footer only: there is no logo setting to save.
+	 */
+	public function test_settings_have_no_logo() {
+		$this->assertSame( [ 'footer' ], array_keys( My_Account_Invoices::get_settings() ) );
+		$this->assertSame( [ 'footer' ], array_keys( My_Account_Invoices::update_settings( [ 'logo' => 5 ] ) ) );
+		$this->assertFalse( get_option( 'newspack_reader_revenue_invoice_logo' ) );
+		$this->assertFalse( defined( My_Account_Invoices::class . '::LOGO_OPTION' ) );
+	}
+
+	/**
+	 * A year's period runs through December 31, or through today for the current year;
+	 * all time runs from the first payment to today, or reads "All time" without one.
+	 */
+	public function test_period_label() {
+		$this->assertSame( 'January 1, 2025 – December 31, 2025', My_Account_Invoices::get_period_label( '2025', [] ) );
+
+		$today = wp_date( 'F j, Y' );
+		$year  = wp_date( 'Y' );
+		$this->assertSame( 'January 1, ' . $year . ' – ' . $today, My_Account_Invoices::get_period_label( $year, [] ) );
+
+		$this->assertSame( 'All time', My_Account_Invoices::get_period_label( 'all', [] ) );
+		$this->create_order( [ 'date' => '2024-03-05 12:00:00' ] );
+		$this->create_order( [ 'date' => '2025-06-01 12:00:00' ] );
+		$orders = My_Account_Invoices::get_statement_orders( $this->reader_id );
+		$this->assertSame( 'March 5, 2024 – ' . $today, My_Account_Invoices::get_period_label( 'all', $orders ) );
+
+		wp_set_current_user( $this->reader_id );
+		$html = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertStringContainsString( '<dt>Period</dt>', $html );
+		$this->assertStringContainsString( '<dd>January 1, 2025 – December 31, 2025</dd>', $html );
+	}
+
+	/**
+	 * The printed page footer carries the document's line and the page count, with the
+	 * text escaped so it can't leave its CSS string or the style element.
+	 */
+	public function test_page_footer_css() {
+		$css = My_Account_Invoices::get_page_footer_css( '#79 · $50.00' );
+		$this->assertStringStartsWith( '@media print{@page{@bottom-left{content:"', $css );
+		$this->assertStringContainsString( 'counter(page)', $css );
+		$this->assertStringContainsString( 'counter(pages)', $css );
+
+		$hostile = My_Account_Invoices::get_page_footer_css( '"}</style><script>alert(1)</script>' );
+		$this->assertStringNotContainsString( '<', $hostile );
+		$this->assertStringContainsString( 'content:"\\000022\\00007D', $hostile );
+
+		$this->assertStringNotContainsString( '@bottom-left', My_Account_Invoices::get_page_footer_css( '' ) );
+	}
+
+	/**
+	 * The Billing history modal starts on the latest complete year, so its button never
+	 * asks for a choice; with no complete year yet, it starts on all time.
+	 */
+	public function test_billing_history_preselects_latest_complete_year() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$year = (int) wp_date( 'Y' );
+		$this->create_order( [ 'date' => $year . '-01-02 12:00:00' ] );
+		$this->create_order( [ 'date' => ( $year - 2 ) . '-06-01 12:00:00' ] );
+		wp_set_current_user( $this->reader_id );
+
+		$html = self::render_billing_history();
+		$this->assertSame( 1, substr_count( $html, "checked='checked'" ) );
+		$this->assertMatchesRegularExpression( '/value="' . ( $year - 2 ) . '" required checked/', $html );
+	}
+
+	/**
+	 * With payments in the current year only, the modal starts on all time.
+	 */
+	public function test_billing_history_preselects_all_time_without_a_complete_year() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [ 'date' => wp_date( 'Y' ) . '-01-02 12:00:00' ] );
+		wp_set_current_user( $this->reader_id );
+
+		$html = self::render_billing_history();
+		$this->assertSame( 1, substr_count( $html, "checked='checked'" ) );
+		$this->assertMatchesRegularExpression( '/value="all" required checked/', $html );
 	}
 
 	/**
@@ -622,36 +837,5 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	public function test_no_footer_by_default() {
 		wp_set_current_user( $this->reader_id );
 		$this->assertStringNotContainsString( 'newspack-billing-document__footer', My_Account_Invoices::render_statement( $this->reader_id, 'all' ) );
-	}
-
-	/**
-	 * No logo renders by default, nor for an attachment that isn't an image; an image logo
-	 * renders, and removing it removes it.
-	 */
-	public function test_logo() {
-		wp_set_current_user( $this->reader_id );
-		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
-		$this->assertSame( '', My_Account_Invoices::get_logo_html() );
-		$this->assertStringNotContainsString( 'newspack-billing-document__logo', My_Account_Invoices::render_statement( $this->reader_id, 'all' ) );
-
-		$document = self::factory()->attachment->create(
-			[
-				'file'           => 'terms.pdf',
-				'post_mime_type' => 'application/pdf',
-			]
-		);
-		My_Account_Invoices::update_settings( [ 'logo' => $document ] );
-		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
-
-		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
-		My_Account_Invoices::update_settings( [ 'logo' => [ 'id' => $image ] ] );
-		$this->assertSame( $image, My_Account_Invoices::get_logo_id() );
-		$this->assertSame( $image, My_Account_Invoices::get_settings()['logo']['id'] );
-
-		$html = My_Account_Invoices::render_statement( $this->reader_id, 'all' );
-		$this->assertStringContainsString( 'class="newspack-billing-document__logo"', $html );
-
-		My_Account_Invoices::update_settings( [ 'logo' => null ] );
-		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
 	}
 }
