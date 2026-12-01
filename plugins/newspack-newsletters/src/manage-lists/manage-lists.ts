@@ -98,6 +98,18 @@ export function updateUnsubscribeAllVisibility(): void {
 }
 
 /**
+ * Move focus to the nearest list button still shown, after a list's own button hides.
+ *
+ * @param form The list's form, now hidden.
+ */
+function focusNearestListButton( form: HTMLFormElement ): void {
+	const forms = [ ...document.querySelectorAll< HTMLFormElement >( FORM_SELECTOR ) ];
+	const index = forms.indexOf( form );
+	const nearest = [ ...forms.slice( index + 1 ), ...forms.slice( 0, Math.max( index, 0 ) ).reverse() ].find( candidate => ! candidate.hidden );
+	nearest?.querySelector< HTMLButtonElement >( 'button[type="submit"]' )?.focus();
+}
+
+/**
  * Report a sign-up to Audience Management, as the full-page flow does after its redirect.
  *
  * @param lists Lists the reader just joined.
@@ -172,6 +184,9 @@ export async function submitListForm( form: HTMLFormElement ): Promise< void > {
 	}
 	setListState( form, Boolean( response.data?.subscribed ) );
 	updateUnsubscribeAllVisibility();
+	if ( form.hidden ) {
+		focusNearestListButton( form );
+	}
 	if ( snackbar ) {
 		snackbar( message, 'success' );
 	} else {
@@ -345,13 +360,15 @@ export function initManageLists( container: ParentNode = document ): void {
 		if ( ! event.persisted ) {
 			return;
 		}
-		document.querySelectorAll< HTMLFormElement >( `${ FORM_SELECTOR }, ${ UNSUBSCRIBE_ALL_FORM }` ).forEach( form => {
-			delete form.dataset.busy;
-			form.querySelectorAll< HTMLButtonElement >( 'button[type="submit"]' ).forEach( button => {
-				button.classList.remove( LOADING_CLASS );
-				button.removeAttribute( 'aria-busy' );
+		document
+			.querySelectorAll< HTMLFormElement >( `${ FORM_SELECTOR }, ${ UNSUBSCRIBE_ALL_FORM }, ${ PREMIUM_UNSUBSCRIBE_FORM }` )
+			.forEach( form => {
+				delete form.dataset.busy;
+				form.querySelectorAll< HTMLButtonElement >( 'button[type="submit"]' ).forEach( button => {
+					button.classList.remove( LOADING_CLASS );
+					button.removeAttribute( 'aria-busy' );
+				} );
 			} );
-		} );
 	} );
 	const openPremiumUnsubscribe = initPremiumUnsubscribe();
 	forms.forEach( form => {

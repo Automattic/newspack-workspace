@@ -407,6 +407,21 @@ describe( 'a subscriber-only list the reader cannot join', () => {
 		expect( locked.querySelector( '[name="newspack_newsletters_list_action"]' ).value ).toBe( 'subscribe' );
 	} );
 
+	it( 'hands focus to the next list once the reader leaves it with its own button', async () => {
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		const { premium, locked } = renderPremiumPage();
+		const extra = premium.cloneNode( true );
+		extra.removeAttribute( 'data-premium-title' );
+		document.body.insertBefore( extra, locked.nextSibling );
+		locked.querySelector( 'button' ).focus();
+		respondWith( { success: true, data: { subscribed: false, message: "You've unsubscribed from Weekend Kitchen." } } );
+
+		await submitListForm( locked );
+
+		expect( locked.hidden ).toBe( true );
+		expect( document.activeElement ).toBe( extra.querySelector( 'button' ) );
+	} );
+
 	it( 'is skipped when focus moves to the first row after Unsubscribe from all', async () => {
 		window.newspackUI = { notices: { createNotice: jest.fn() } };
 		jest.useFakeTimers();
