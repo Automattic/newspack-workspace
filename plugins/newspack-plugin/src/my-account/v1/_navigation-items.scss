@@ -81,13 +81,7 @@
 			white-space: nowrap;
 		}
 
-		.newspack-my-account__sign-out-link {
-			align-items: center;
-			display: inline-flex;
-			min-height: var(--newspack-ui-touch-target);
-		}
-
-		.newspack-my-account__signed-in:dir(rtl) .newspack-my-account__signed-in-email {
+		.newspack-my-account__signed-in:dir(rtl) .newspack-my-account__signed-in-email[dir="ltr"] {
 			text-align: end;
 		}
 	}
