@@ -71,7 +71,7 @@ final class Subscribers_Index {
 	];
 
 	/**
-	 * Statuses of a parent order that was never paid. Subscribers_Wizard::ended_unpaid() reads them too.
+	 * Statuses of a parent order that was never paid.
 	 */
 	const UNPAID_STATUSES = [ 'pending', 'failed', 'cancelled', 'checkout-draft' ];
 
@@ -114,9 +114,8 @@ final class Subscribers_Index {
 	 * `meta` reads one meta value as a scalar subquery rather than a join, so a
 	 * subscription carrying a key twice still yields one row.
 	 *
-	 * `unpaid` is a subscription whose parent order was never paid, `one_time` an
-	 * order that is no subscription's parent, and `of_users` selects the IDs of the
-	 * orders whose customer or gift recipient matches a condition.
+	 * `one_time` is an order that is no subscription's parent, and `of_users` selects
+	 * the IDs of the orders whose customer or gift recipient matches a condition.
 	 *
 	 * @return array{from:string,id:string,type:string,status:string,created:string,customer:string,meta:callable,updated:string,unpaid:string,one_time:string,of_users:callable}
 	 */
@@ -463,13 +462,13 @@ final class Subscribers_Index {
 		$ids        = self::id_list( $group_ids );
 		$store      = self::store();
 		$owners_sql = "SELECT {$store['customer']} AS user_id, {$store['id']} AS id FROM {$store['from']} WHERE {$store['id']} IN ({$ids}) AND {$store['id']} {$of}";
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$members_sql = $wpdb->prepare(
 			"SELECT user_id, CAST( meta_value AS UNSIGNED ) FROM {$wpdb->usermeta} WHERE meta_key IN ( %s, %s ) AND CAST( meta_value AS UNSIGNED ) IN ({$ids}) AND user_id {$in}",
 			Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY,
 			Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY
 		);
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return "{$owners_sql} UNION {$members_sql}";
 	}
 
@@ -685,7 +684,6 @@ final class Subscribers_Index {
 	 * The products whose subscriptions are donations: the legacy donation product's children plus every flagged product.
 	 *
 	 * Trashed flagged products count, as Donations::is_donation_product() reads the flag whatever the product's status.
-	 * There are none unless WooCommerce is the donation platform.
 	 *
 	 * @return int[]
 	 */

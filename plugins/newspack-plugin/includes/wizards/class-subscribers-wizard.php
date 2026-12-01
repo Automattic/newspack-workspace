@@ -318,8 +318,7 @@ class Subscribers_Wizard extends Wizard {
 		$filter_args = [ 'plan_exclude' => $list_arg ];
 		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
 			$list_arg['items']['enum'] = $values;
-
-			$filter_args += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
+			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
 		}
 
 		register_rest_route(
@@ -1638,9 +1637,8 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Cost note: every lookup here is per row. wcs_get_users_subscriptions() and
 	 * last_payment_date()'s wc_get_orders() cost a WooCommerce query each, plus one
-	 * order lookup per gift a reader holds and per subscription that ended.
-	 * get_group_memberships() adds, per group the reader is in, a subscription
-	 * load, its settings, and a manager query. The
+	 * order lookup per gift and ended subscription. get_group_memberships() adds, per group
+	 * the reader is in, a subscription load, its settings, and a manager query. The
 	 * two WooCommerce lookups are
 	 * "newest/owned rows for one subscriber" lookups that WooCommerce can't answer
 	 * per-subscriber in a single batched query: batching last_payment_date() over
@@ -1944,9 +1942,9 @@ class Subscribers_Wizard extends Wizard {
 			if ( null === $network ) {
 				continue;
 			}
-
 			$billing = $this->network_billing( $record['billing'] ?? [] );
-			$out[]   = [
+
+			$out[] = [
 				'id'              => $network['id'],
 				'plan'            => $network['plan_label'],
 				'planName'        => $network['plan_name'],
@@ -2488,9 +2486,8 @@ class Subscribers_Wizard extends Wizard {
 	 * It is re-encoded in these places, each of which must be changed in step or
 	 * the endpoint's filters will contradict the badge and column they filter on:
 	 *   - customer_ids_for_statuses() below — the endpoint's `status` filter.
-	 *   - customer_ids_for_plans(), customer_ids_for_complimentary() and
-	 *     customer_ids_for_managed_on() below — the `plan`, `access` and `managed_on`
-	 *     filters, which drop a cancelled plan the same way, donations aside.
+	 *   - customer_ids_for_plans() and customer_ids_for_complimentary() below —
+	 *     the `plan` and `access` filters, which drop a cancelled plan the same way, donations aside.
 	 *   - displayStatuses() in src/wizards/subscribers/status.js — the row's
 	 *     status badges.
 	 *   - visiblePlanEntries in src/wizards/subscribers/screens/SubscriberList.jsx
@@ -2754,14 +2751,15 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * @return array{?int[],int[]} Holder IDs to include, or null when no filter limits the list to some, and IDs to exclude.
 	 */
-	private function resolve_filter_include( $request ): array {
+	private function resolve_filter_include( $request ) {
 		$status_filter = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'status' ) ) );
 		$access_filter  = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'access' ) ) );
 		$managed_filter = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'managed_on' ) ) );
 
 		$readers = null;
 		$results = [];
-		$sets    = [];
+
+		$sets = [];
 		if ( ! empty( $status_filter ) ) {
 			$sets[] = $this->customer_ids_for_statuses( $status_filter );
 		}
@@ -2858,7 +2856,7 @@ class Subscribers_Wizard extends Wizard {
 		if ( empty( $prototype_statuses ) ) {
 			return [];
 		}
-		// Memoized per status set and scope: the plan, access and Managed on filters
+		// Memoized per status set and scope: the status, plan and Managed on filters
 		// ask for overlapping sets in one request, each of which would otherwise
 		// repeat the full subscription scan below.
 		sort( $prototype_statuses );
@@ -2912,8 +2910,7 @@ class Subscribers_Wizard extends Wizard {
 	 * Without the reduction a reader who cancelled one plan and bought another comes
 	 * back under the cancelled plan's filter displaying only the plan they moved to,
 	 * which is the round trip api_get_plans() exists to guarantee.
-	 * customer_ids_for_statuses() applies the same rule on the status axis, where
-	 * donations count too.
+	 * customer_ids_for_statuses() applies the same rule on the status axis, where donations count too.
 	 *
 	 * @param string[] $plan_names Plan display names.
 	 * @param int      $limit      Most individual holders to read, shared out per product.
@@ -3015,8 +3012,8 @@ class Subscribers_Wizard extends Wizard {
 			}
 		}
 
-		// The live set is the one customer_ids_for_raw_statuses() memoizes for the access
-		// and Managed on filters, so this costs no extra scan when they are active too.
+		// The live set is the one customer_ids_for_raw_statuses() memoizes for the
+		// access filter, so this costs no extra scan when both filters are active.
 		if ( ! empty( $cancelled_ids ) ) {
 			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
@@ -3281,7 +3278,7 @@ class Subscribers_Wizard extends Wizard {
 					// is published here so there is one authority instead of two
 					// constants that can drift apart silently.
 					'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
-					'tracksDonations'         => Donations::is_platform_wc(),
+					'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
 					'hasPlans'                => $this->has_plans(),
 				]
 			) . ';',

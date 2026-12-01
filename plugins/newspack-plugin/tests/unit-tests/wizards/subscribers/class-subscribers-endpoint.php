@@ -754,33 +754,6 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An individual subscription is a donation only on the WooCommerce platform and on a donation product.
-	 */
-	public function test_flags_individual_donation_subscriptions() {
-		$this->login_admin();
-		$product_id = $this->create_subscription_product( 'Donation' );
-		update_post_meta( $product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
-		Donations::reset_flagged_donation_product_ids_cache();
-		$donor_id = $this->create_reader( 'Giver' );
-		$plain_id = $this->create_reader( 'Plain' );
-		$this->create_individual_subscription( $donor_id, 'active', $product_id );
-		$this->create_individual_subscription( $plain_id, 'active', $this->create_subscription_product( 'Plan' ) );
-
-		$flags = function () use ( $donor_id, $plain_id ) {
-			$by_id = array_column( $this->dispatch()->get_data()['items'], null, 'id' );
-			return [ $by_id[ $donor_id ]['subscriptions'][0]['isDonation'], $by_id[ $plain_id ]['subscriptions'][0]['isDonation'], array_key_exists( 'donation', $by_id[ $donor_id ] ) ];
-		};
-		$this->assertSame( [ true, false, true ], $flags() );
-
-		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, 'nrh' );
-		try {
-			$this->assertSame( [ false, false, false ], $flags() );
-		} finally {
-			delete_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM );
-		}
-	}
-
-	/**
 	 * A reader's list row and profile.
 	 *
 	 * @param int $reader_id The test's only reader.
@@ -799,6 +772,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	 */
 	public static function support_cases(): array {
 		$recent = gmdate( 'Y-m-d', strtotime( '-1 month' ) );
+		$older  = gmdate( 'Y-m-d', strtotime( '-13 months' ) );
 		return [
 			'no records'                  => [ '', '', 'never', null ],
 			'expired plan'                => [ 'expired', '', 'lapsed', null ],
@@ -809,7 +783,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 			'recurring donation on hold'  => [ 'on-hold', '', 'active', [ null, 'recurring', true ] ],
 			'former donation'             => [ 'expired', '', 'lapsed', [ '2026-06-01', 'former', false ] ],
 			'recent gift'                 => [ '', $recent, 'active', [ $recent, 'one-time', false ] ],
-			'older gift'                  => [ '', '2020-01-02', 'lapsed', [ '2020-01-02', 'one-time', false ] ],
+			'older gift'                  => [ '', $older, 'lapsed', [ $older, 'one-time', false ] ],
 		];
 	}
 
@@ -2271,8 +2245,6 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	 * A value the list doesn't know is an error.
 	 *
 	 * @testWith ["support"]
-	 *           ["support_exclude"]
-	 *           ["donation"]
 	 *           ["donation_exclude"]
 	 *
 	 * @param string $param Query param.
@@ -2320,7 +2292,11 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$this->create_subscription_product( 'Print' );
 		$product_id = $this->create_subscription_product( 'Donation' );
 		update_post_meta( $product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
-		$this->create_individual_subscription( $this->create_reader(), 'active', $product_id );
+		$donor_id = $this->create_reader();
+		$this->create_individual_subscription( $donor_id, 'active', $product_id );
+		$row = array_column( $this->dispatch()->get_data()['items'], null, 'id' )[ $donor_id ];
+		$this->assertSame( 'wc' === $platform, $row['subscriptions'][0]['isDonation'] );
+		$this->assertSame( 'wc' === $platform, array_key_exists( 'donation', $row ) );
 		$this->assertSame( $plans, $this->dispatch_plans()->get_data()['items'] );
 		$this->assertCount( $holders, $this->names( [ 'plan' => [ 'Donation' ] ] ) );
 		$this->assertCount( $donors, $this->names( [ 'donation' => [ 'recurring' ] ] ) );

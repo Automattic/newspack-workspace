@@ -5,7 +5,7 @@
  * Server-paginated: filtering, sorting, search and paging run against the REST
  * endpoint (via useSubscribers), not a client-side array, so the table scales to
  * large reader bases. Each row's group memberships arrive embedded on the item
- * (item.groups), so the Status/Subscription/Group-role columns resolve without a
+ * (item.groups), so the Plan status/Subscription/Group-role columns resolve without a
  * second lookup. Click targets follow the rule both tabs share: the row (and the
  * subscriber name in it) opens that person, while a plan name in the Subscription
  * column opens that subscription. The person now resolves in-wizard to their
@@ -43,7 +43,7 @@ import { STATUS_INDICATORS, STATUS_LABELS, SUPPORT_INDICATORS, SUPPORT_LABELS, d
 import type { MouseEvent } from 'react';
 import type { Field, View } from '../../../../packages/components/src/dataviews';
 import type { Operator } from '@wordpress/dataviews';
-import type { DonationRef, GroupMembershipRef, SubscriberRow, SubscriptionRef } from '../types';
+import type { DonationRef, EndedRef, GroupMembershipRef, SubscriberRow } from '../types';
 
 const FIT_COLUMNS = [ 'support', 'status' ];
 
@@ -68,7 +68,15 @@ interface GroupEntry {
 }
 
 // One plan entry in the Subscription column: a group cohort or an individual plan.
-interface PlanEntry extends SubscriptionRef {
+interface PlanEntry {
+	id?: number | string;
+	plan?: string;
+	planName?: string;
+	status?: string;
+	ended?: EndedRef | null;
+	editUrl?: string;
+	isComplimentary?: boolean;
+	isDonation?: boolean;
 	role?: string | null;
 	site?: string | null;
 }
@@ -88,17 +96,31 @@ const groupEntriesOf = ( item: SubscriberRow ): GroupEntry[] =>
 // Each entry carries its own status so the column can show them independently.
 // `groupEntries` is the subscriber's [{ group, role }] memberships.
 const planEntries = ( item: SubscriberRow, groupEntries: GroupEntry[] ): PlanEntry[] => {
-	const cohorts = ( groupEntries || [] ).map( ( { group, role } ) => ( { ...group, plan: group.planName, role } ) );
+	const cohorts = ( groupEntries || [] ).map( ( { group, role } ) => ( {
+		id: group.id,
+		plan: group.planName,
+		planName: group.planName,
+		status: group.status,
+		ended: group.ended,
+		editUrl: group.editUrl,
+		isComplimentary: group.isComplimentary,
+		role,
+	} ) );
 	const individual = ( item.subscriptions || [] ).map( s => ( {
-		...s,
+		id: s.id,
+		plan: s.plan,
 		planName: s.planName || s.plan,
 		site: s.managedOn?.name || null,
+		status: s.status,
+		ended: s.ended,
+		editUrl: s.editUrl,
 		isComplimentary: !! s.isComplimentary,
+		isDonation: s.isDonation,
 		role: null,
 	} ) );
 	// By status, then newest first: by end date once ended, by ID until then.
 	return [ ...cohorts, ...individual ].sort(
-		( a: PlanEntry, b: PlanEntry ) =>
+		( a, b ) =>
 			statusRank( a.status ) - statusRank( b.status ) ||
 			( b.ended?.date || '' ).localeCompare( a.ended?.date || '' ) ||
 			Number( b.id ) - Number( a.id )
@@ -142,18 +164,17 @@ const managedOnValues = ( item: SubscriberRow ): string[] => {
 const { useHistory, useLocation } = Router;
 
 // The line under a plan's name: when it ended, or a live status other than Active.
-const planNote = ( { status, ended }: PlanEntry ): string => {
-	if ( ! ended ) {
-		return 'active' === status ? '' : STATUS_LABELS[ status as string ];
+const PlanNote = ( { status, ended }: PlanEntry ) => {
+	let note = ended ? SUPPORT_LABELS[ ended.reason ] : STATUS_LABELS[ status as string ];
+	if ( ended?.date ) {
+		note =
+			'lapsed' === ended.reason
+				? /* translators: %s: the date a subscription expired. */
+				  sprintf( __( 'Lapsed %s', 'newspack-plugin' ), fmtDate( ended.date ) )
+				: /* translators: %s: the date a subscription was cancelled. */
+				  sprintf( __( 'Cancelled %s', 'newspack-plugin' ), fmtDate( ended.date ) );
 	}
-	if ( ! ended.date ) {
-		return SUPPORT_LABELS[ ended.reason ];
-	}
-	return 'lapsed' === ended.reason
-		? /* translators: %s: the date a subscription expired. */
-		  sprintf( __( 'Lapsed %s', 'newspack-plugin' ), fmtDate( ended.date ) )
-		: /* translators: %s: the date a subscription was cancelled. */
-		  sprintf( __( 'Cancelled %s', 'newspack-plugin' ), fmtDate( ended.date ) );
+	return note && 'active' !== status ? <div className="newspack-subscribers__muted">{ note }</div> : null;
 };
 
 /**
@@ -216,7 +237,7 @@ const PlanEntries = ( { entries, expandedIds, id }: { entries: PlanEntry[]; expa
 					{ e.role && <>&nbsp;{ `(${ GROUP_LABEL })` }</> }
 					{ e.site && <>&nbsp;{ `(${ e.site })` }</> }
 				</div>
-				{ planNote( e ) && <div className="newspack-subscribers__muted">{ planNote( e ) }</div> }
+				<PlanNote { ...e } />
 			</div>
 		) ) }
 	</CellList>

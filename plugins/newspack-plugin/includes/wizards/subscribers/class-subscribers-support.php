@@ -28,20 +28,6 @@ final class Subscribers_Support {
 	];
 
 	/**
-	 * How many months a one-time donation counts as support.
-	 *
-	 * @return int
-	 */
-	public static function gift_window_months(): int {
-		/**
-		 * Filters how many months a one-time donation counts as support.
-		 *
-		 * @param int $months Number of months, at least 1.
-		 */
-		return max( 1, (int) apply_filters( 'newspack_subscribers_gift_window_months', 12 ) );
-	}
-
-	/**
 	 * Classify readers from the site's records, as of now.
 	 *
 	 * @param int[]|null $user_ids     Readers, or null for everyone.
@@ -69,7 +55,12 @@ final class Subscribers_Support {
 	 * @return array<int,array{support:string,donation:?array{date:int,id:int,kind:string,onHold:bool},planEver:bool}> By user ID.
 	 */
 	public static function classify( array $subscriptions, array $gifts, int $now ): array {
-		$window  = '+' . self::gift_window_months() . ' months';
+		/**
+		 * Filters how many months a one-time donation counts as support.
+		 *
+		 * @param int $months Number of months, at least 1.
+		 */
+		$window  = '+' . max( 1, (int) apply_filters( 'newspack_subscribers_gift_window_months', 12 ) ) . ' months';
 		$readers = [];
 		// Support is [ when it ended, 1 for a cancellation, value ], and something live never ends. Donation is
 		// [ rank, date, ID, kind, on hold ]. max() compares same-length lists item by item, and [] loses to any.

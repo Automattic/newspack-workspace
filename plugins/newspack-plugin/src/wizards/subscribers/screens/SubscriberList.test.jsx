@@ -789,26 +789,30 @@ describe( 'the Support, Subscription and Donation columns', () => {
 		expect( screen.queryAllByText( /Could not load the plan list/ ) ).toHaveLength( planNotices );
 	} );
 
-	it( 'shows support as one badge', async () => {
+	it.each( [
+		[ 'active', 'Active', 'active' ],
+		[ 'cancelled', 'Cancelled', 'cancelled' ],
+		[ 'lapsed', 'Lapsed', 'attention' ],
+	] )( 'shows %s support as one badge', async ( support, label, status ) => {
 		await mount( PLAN_LIST );
-		const { container } = renderCell( 'support', { support: 'lapsed', subscriptions: [ plan( 1 ), plan( 2, 'on-hold' ) ] } );
+		const { container } = renderCell( 'support', { support, subscriptions: [ plan( 1 ), plan( 2, 'on-hold' ) ] } );
 
-		expect( container.textContent ).toBe( 'Lapsed' );
-		expect( container.querySelectorAll( '[data-status="attention"]' ) ).toHaveLength( 1 );
+		expect( container.textContent ).toBe( label );
+		expect( container.querySelectorAll( `[data-status="${ status }"]` ) ).toHaveLength( 1 );
 	} );
 
 	it.each( [
 		[
 			'live plans by status, newest first, without the ended ones',
-			[ plan( 2, 'pending' ), plan( 3, 'on-hold' ), plan( 5, 'on-hold' ), plan( 1 ), plan( 4 ), plan( 9, 'cancelled', 'cancelled' ) ],
+			[ plan( 3, 'on-hold' ), plan( 2, 'pending' ), plan( 5, 'on-hold' ), plan( 1 ), plan( 4 ), plan( 9, 'cancelled', 'cancelled' ) ],
 			[ 'Plan 4', 'Plan 1', 'Plan 5', 'On hold', 'Plan 3', 'On hold', 'Plan 2', 'Pending' ],
 		],
 		[
 			'ended plans, most recently ended first',
 			[
-				plan( 8, 'cancelled', 'cancelled', null ),
-				plan( 3, 'cancelled', 'lapsed', '2025-12-31' ),
 				plan( 9, 'cancelled', 'lapsed', null ),
+				plan( 3, 'cancelled', 'lapsed', '2025-12-31' ),
+				plan( 8, 'cancelled', 'cancelled', null ),
 				plan( 2, 'cancelled', 'cancelled', '2026-05-01' ),
 			],
 			[ 'Plan 2', 'Cancelled May 1, 2026', 'Plan 3', 'Lapsed December 31, 2025', 'Plan 9', 'Lapsed', 'Plan 8', 'Cancelled' ],

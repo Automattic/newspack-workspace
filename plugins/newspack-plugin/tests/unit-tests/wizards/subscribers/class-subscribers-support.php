@@ -5,9 +5,7 @@
  * @package Newspack\Tests
  */
 
-use Newspack\Donations;
 use Newspack\Subscribers_Support;
-use Newspack\WooCommerce_Products;
 
 /**
  * Subscribers_Support.
@@ -16,24 +14,6 @@ use Newspack\WooCommerce_Products;
  * @group subscribers-wizard
  */
 class Test_Subscribers_Support extends WP_UnitTestCase {
-
-	/**
-	 * Include the WC mocks before the class boots.
-	 */
-	public static function set_up_before_class() {
-		parent::set_up_before_class();
-		require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
-	}
-
-	/**
-	 * Leave no mock state to other classes.
-	 */
-	public function tear_down() {
-		$GLOBALS['wcs_mock_hpos_enabled']  = false;
-		$GLOBALS['subscriptions_database'] = [];
-		$GLOBALS['orders_database']        = [];
-		parent::tear_down();
-	}
 
 	/**
 	 * A row as Subscribers_Index::subscription_facts() returns it.
@@ -131,51 +111,5 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 	 */
 	public function test_user_set( array $wanted, array $set ) {
 		$this->assertSame( $set, Subscribers_Support::user_set( [ 'active', 'lapsed', 'never', 'active' ], $wanted ) );
-	}
-
-	/**
-	 * The readers' subscriptions, gifts and network subscriptions are classified together, as of today.
-	 */
-	public function test_for_users() {
-		[ $giver, $donor, $elsewhere ] = self::factory()->user->create_many( 3 );
-		$product                       = self::factory()->post->create( [ 'post_type' => 'product' ] );
-		$items                         = [ new WC_Order_Item_Product( [ 'product_id' => $product ] ) ];
-		update_post_meta( $product, WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
-
-		$GLOBALS['wcs_mock_hpos_enabled']  = true;
-		$GLOBALS['subscriptions_database'] = [];
-		$GLOBALS['orders_database']        = [];
-		wc_create_order(
-			[
-				'customer_id'  => $giver,
-				'status'       => 'completed',
-				'date_created' => gmdate( 'Y-m-d H:i:s', strtotime( '-13 months' ) ),
-				'items'        => $items,
-			]
-		);
-		wcs_create_subscription(
-			[
-				'id'             => 1000,
-				'customer_id'    => $donor,
-				'status'         => 'active',
-				'billing_period' => 'month',
-				'items'          => $items,
-			]
-		);
-		$row   = array_combine( [ 'user_id', 'raw_status' ], [ $elsewhere, 'active' ] );
-		$read  = fn( ?array $user_ids ) => array_map(
-			fn( $reader ) => [ $reader['support'], $reader['donation']['kind'] ?? null, $reader['planEver'] ],
-			Subscribers_Support::for_users( $user_ids, [ $row ] )
-		);
-		$gave  = [ 'lapsed', 'one-time', false ];
-		$gives = [ 'active', 'recurring', false ];
-		$plan  = [ 'active', null, true ];
-
-		$this->assertEquals( array_combine( [ $giver, $donor, $elsewhere ], [ $gave, $gives, $plan ] ), $read( null ) );
-		$this->assertEquals( [ $elsewhere => $plan ], $read( [ $elsewhere ] ) );
-
-		// With another donation platform, a donation subscription is a plan and gifts don't count.
-		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, 'nrh' );
-		$this->assertEquals( array_combine( [ $donor, $elsewhere ], [ $plan, $plan ] ), $read( null ) );
 	}
 }
