@@ -2586,7 +2586,7 @@ class Newspack_Newsletters_Subscription {
 	 * @param array  $query_args Query args to add to the page URL.
 	 * @param string $fragment   Fragment to add to the page URL, with its `#`.
 	 */
-	private static function redirect_to_newsletters_page( $message, $type = 'success', $query_args = [], $fragment = '' ) {
+	private static function redirect_to_newsletters_page( $message, $type = 'success', $query_args = [], $fragment = '' ): never {
 		if ( '' !== $message ) {
 			set_transient(
 				self::NOTICE_TRANSIENT_PREFIX . get_current_user_id(),
@@ -2608,7 +2608,7 @@ class Newspack_Newsletters_Subscription {
 	 *
 	 * @return bool
 	 */
-	private static function is_account_request() {
+	private static function is_account_request(): bool {
 		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
 			return \Newspack\My_Account::is_account_page();
 		}
@@ -2618,7 +2618,7 @@ class Newspack_Newsletters_Subscription {
 	/**
 	 * Show the notice an update left before its redirect.
 	 */
-	public static function show_update_notice() {
+	public static function show_update_notice(): void {
 		if ( ! is_user_logged_in() || ! self::is_account_request() ) {
 			return;
 		}

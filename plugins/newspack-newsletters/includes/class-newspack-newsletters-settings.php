@@ -797,11 +797,11 @@ class Newspack_Newsletters_Settings {
 	 * through its own sanitize callback, or sanitize_text_field(). Keys that aren't
 	 * settings are dropped.
 	 *
-	 * @param array $settings Values keyed by setting key.
+	 * @param mixed $settings Values keyed by setting key.
 	 *
 	 * @return array
 	 */
-	public static function sanitize_settings( $settings ): array {
+	public static function sanitize_settings( mixed $settings ): array {
 		$sanitized = [];
 		if ( ! is_array( $settings ) ) {
 			return $sanitized;
