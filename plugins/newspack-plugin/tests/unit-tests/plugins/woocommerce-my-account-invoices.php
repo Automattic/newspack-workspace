@@ -1238,16 +1238,16 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The printed page footer carries the document's line and the page count, with the
-	 * text escaped so it can't leave its CSS string or the style element.
+	 * The document's printed pages carry its margins, its line and the page count, with
+	 * the text escaped so it can't leave its CSS string or the style element.
 	 */
 	public function test_page_footer_css() {
 		$css = My_Account_Invoices::get_page_footer_css( '#79 · $50.00' );
-		$this->assertStringStartsWith( '@media print{@page billing-document{@bottom-left{content:"', $css );
+		$this->assertStringStartsWith( '@media print{@page{margin:16mm 14mm 20mm;@bottom-left{content:"', $css );
 		$this->assertStringContainsString( 'counter(page)', $css );
 		$this->assertStringContainsString( 'counter(pages)', $css );
 
-		$this->assertStringContainsString( '@bottom-left{content:"\\23 79 \\B7  \\24 50\\2E 00"}', $css );
+		$this->assertStringContainsString( '@bottom-left{content:"\\23 79 \\B7  \\24 50\\2E 00";', $css );
 
 		$hostile = My_Account_Invoices::get_page_footer_css( '"}</style><script>alert(1)</script>' );
 		$this->assertStringNotContainsString( '<', $hostile );

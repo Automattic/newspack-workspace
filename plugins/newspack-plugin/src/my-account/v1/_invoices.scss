@@ -294,22 +294,6 @@
 }
 
 @media print {
-	@page billing-document {
-		margin: 16mm 14mm 20mm;
-
-		@bottom-left {
-			color: var(--newspack-ui-color-text);
-			font-family: var(--newspack-ui-font-family-body);
-			font-size: var(--newspack-ui-font-size-2xs);
-		}
-
-		@bottom-right {
-			color: var(--newspack-ui-color-text);
-			font-family: var(--newspack-ui-font-family-body);
-			font-size: var(--newspack-ui-font-size-2xs);
-		}
-	}
-
 	.newspack-billing-document-page.newspack-ui {
 		background: none;
 
@@ -321,7 +305,6 @@
 	.newspack-billing-document {
 		max-width: none;
 		padding: 0;
-		page: billing-document;
 
 		&__print {
 			display: none !important;

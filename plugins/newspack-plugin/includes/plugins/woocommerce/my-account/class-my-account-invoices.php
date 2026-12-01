@@ -999,9 +999,10 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Print styles that put a line of text and the page count in the margin of every
-	 * printed page of the document, which prints on its own named page so the margins
-	 * stay off other pages. Browsers without page margin boxes leave them out.
+	 * Print styles for the document's pages: their margins, and a line of text and the
+	 * page count in the margin of every page. They print inline on the document's own
+	 * page, so other pages keep the browser's margins. Browsers without page margin
+	 * boxes leave the line and the count out.
 	 *
 	 * @param string $text Plain text for the start of the page footer.
 	 * @return string CSS.
@@ -1017,11 +1018,12 @@ class My_Account_Invoices {
 				default => self::css_string( $part ),
 			};
 		}
-		$css = '@bottom-right{content:' . implode( ' ', $counter ) . '}';
+		$box_style = 'color:var(--newspack-ui-color-text);font-family:var(--newspack-ui-font-family-body);font-size:var(--newspack-ui-font-size-2xs)';
+		$css       = '@bottom-right{content:' . implode( ' ', $counter ) . ';' . $box_style . '}';
 		if ( '' !== trim( $text ) ) {
-			$css = '@bottom-left{content:' . self::css_string( $text ) . '}' . $css;
+			$css = '@bottom-left{content:' . self::css_string( $text ) . ';' . $box_style . '}' . $css;
 		}
-		return '@media print{@page billing-document{' . $css . '}}';
+		return '@media print{@page{margin:16mm 14mm 20mm;' . $css . '}}';
 	}
 
 	/**
