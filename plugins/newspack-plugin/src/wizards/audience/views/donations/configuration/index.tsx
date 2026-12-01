@@ -227,7 +227,7 @@ export const CancelDonationMessage = () => {
 	return (
 		<SplitSection.Root>
 			<SplitSection.Header
-				title={ __( 'Cancelling Recurring Donations', 'newspack-plugin' ) }
+				title={ __( 'Canceling Recurring Donations', 'newspack-plugin' ) }
 				description={ __( 'Readers see a thank-you message before they confirm. Replace the default with your own.', 'newspack-plugin' ) }
 			/>
 			<SplitSection.Content>
@@ -235,7 +235,7 @@ export const CancelDonationMessage = () => {
 					__nextHasNoMarginBottom
 					label={ __( 'Cancel Recurring Donation Message', 'newspack-plugin' ) }
 					help={ __(
-						'Shown before a reader confirms cancelling a recurring donation. Plain text only. Leave empty to use the default message.',
+						'Shown before a reader confirms canceling a recurring donation. Plain text only. Leave empty to use the default message.',
 						'newspack-plugin'
 					) }
 					placeholder={ wizardData.billing_data.cancel_message_default }

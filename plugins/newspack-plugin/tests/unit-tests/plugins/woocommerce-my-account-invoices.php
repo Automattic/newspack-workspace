@@ -1172,13 +1172,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Cancelling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
+	 * Canceling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
 	 */
 	public function test_cancelled_notice_uses_donation_wording() {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		$cases                  = [
-			$this->once_product_id  => 'Your donation has been cancelled.',
+			$this->once_product_id  => 'Your donation has been canceled.',
 			$this->other_product_id => 'Your subscription has been cancelled.',
 		];
 		foreach ( array_keys( $cases ) as $product_id ) {

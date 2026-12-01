@@ -813,8 +813,8 @@ class My_Account_UI_V1 {
 			$text = is_array( $notice ) ? ( $notice['notice'] ?? '' ) : $notice;
 			if ( 'Your subscription has been cancelled.' === $text ) {
 				$notices['success'][ $index ] = is_array( $notice )
-					? array_merge( $notice, [ 'notice' => __( 'Your donation has been cancelled.', 'newspack-plugin' ) ] )
-					: __( 'Your donation has been cancelled.', 'newspack-plugin' );
+					? array_merge( $notice, [ 'notice' => __( 'Your donation has been canceled.', 'newspack-plugin' ) ] )
+					: __( 'Your donation has been canceled.', 'newspack-plugin' );
 			}
 		}
 		\wc_set_notices( $notices );
