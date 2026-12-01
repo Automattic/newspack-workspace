@@ -2049,7 +2049,7 @@ class Newspack_Newsletters_Subscription {
 					$cta_shown = true;
 				}
 				?>
-				<ul class="newspack-newsletters__manage-lists">
+				<ul class="newspack-newsletters__manage-lists" role="list">
 					<?php
 					foreach ( $group['lists'] as $list_id => $list ) {
 						$subscribed  = isset( $user_lists[ (string) $list_id ] );
