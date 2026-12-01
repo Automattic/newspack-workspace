@@ -6,6 +6,7 @@ import values from 'lodash/values';
 import mapValues from 'lodash/mapValues';
 import property from 'lodash/property';
 import isEmpty from 'lodash/isEmpty';
+import omitBy from 'lodash/omitBy';
 import once from 'lodash/once';
 
 /**
@@ -18,11 +19,8 @@ import { sprintf, __ } from '@wordpress/i18n';
 import {
 	ExternalLink,
 	Notice as WpNotice,
-	SelectControl as CoreSelectControl,
 	TextareaControl,
 	ToggleControl,
-	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
@@ -82,11 +80,16 @@ import type {
 	SubscriptionList,
 } from '../../types';
 import Tracking from './tracking';
+import MyAccountFields from './my-account-fields';
 
 import './style.scss';
 
 const LETTERHEAD_KEY = 'newspack_newsletters_letterhead_api_key';
 const MY_ACCOUNT_GROUP = 'my_account';
+const isMyAccountSetting = ( setting?: { group?: string } ) => setting?.group === MY_ACCOUNT_GROUP;
+// With Audience Management on, the Audience wizard's My Account tab edits these settings, so this screen neither shows nor saves them.
+const isMyAccountTabEnabled = () =>
+	typeof newspack_newsletters_wizard !== 'undefined' && Boolean( newspack_newsletters_wizard.is_audience_management_enabled );
 
 // Signature over a provider's settings (keys sourced from the settings
 // metadata), so any credential change — key, URL, secret — is detected.
@@ -111,7 +114,7 @@ type SettingsProps = {
 	onLabels?: ( labels: NewslettersLabels ) => void;
 	/** Called with the Letterhead API key setting's metadata, when present. */
 	onLetterheadSetting?: ( setting: NewslettersSetting ) => void;
-	/** Called with the settings that belong to the reader My Account page, when present. */
+	/** Called with the settings for the reader's Newsletters page in My Account, when this screen edits them. */
 	onMyAccountSettings?: ( settings: NewslettersSetting[] ) => void;
 	/** The current flat key → value config, sent on save. */
 	newslettersConfig?: NewslettersConfigValues;
@@ -209,7 +212,8 @@ export const Settings = ( {
 	const performConfigUpdate = ( update: ObjectStateUpdate< NewslettersWizardData > ) => {
 		updateConfig( update );
 		if ( onUpdate ) {
-			onUpdate( mapValues( update.settings, property( 'value' ) ) as NewslettersConfigValues );
+			const settings = isMyAccountTabEnabled() ? omitBy( update.settings, isMyAccountSetting ) : update.settings;
+			onUpdate( mapValues( settings, property( 'value' ) ) as NewslettersConfigValues );
 		}
 	};
 	const fetchConfiguration = () => {
@@ -229,8 +233,8 @@ export const Settings = ( {
 				if ( onLetterheadSetting && response?.settings?.[ LETTERHEAD_KEY ] ) {
 					onLetterheadSetting( response.settings[ LETTERHEAD_KEY ] );
 				}
-				if ( onMyAccountSettings ) {
-					onMyAccountSettings( values( response?.settings ).filter( setting => setting.group === MY_ACCOUNT_GROUP ) );
+				if ( onMyAccountSettings && ! isMyAccountTabEnabled() ) {
+					onMyAccountSettings( values( response?.settings ).filter( isMyAccountSetting ) );
 				}
 			} )
 			.catch( setError );
@@ -288,7 +292,7 @@ export const Settings = ( {
 
 	const isESPSetting = ( setting: NewslettersSetting ) => setting.key === ESP_PROVIDER_KEY || !! setting.provider;
 	const isPostSetting = ( setting: NewslettersSetting ) =>
-		! setting.provider && setting.key !== ESP_PROVIDER_KEY && setting.key !== LETTERHEAD_KEY && setting.group !== MY_ACCOUNT_GROUP;
+		! setting.provider && setting.key !== ESP_PROVIDER_KEY && setting.key !== LETTERHEAD_KEY && ! isMyAccountSetting( setting );
 
 	const renderSettingControl = ( setting: NewslettersSetting ) => {
 		if ( isOnboarding && ! setting.onboarding ) {
@@ -1007,81 +1011,15 @@ const NewslettersSettings = () => {
 							title={ __( 'My Account', 'newspack-plugin' ) }
 							description={ __( 'Optional. What readers see on the Newsletters page in My Account.', 'newspack-plugin' ) }
 						/>
-						<SplitSection.Content className="newspack-newsletters-settings-stack">
-							{ myAccountSettings.map( setting => {
-								const valueOf = ( key: string ) => {
-									const raw = newslettersConfig?.[ key ];
-									return raw === false || raw === null || raw === undefined ? '' : String( raw );
-								};
-								const shown = Object.entries( setting.show_if || {} ).every(
-									( [ dependency, expected ] ) => valueOf( dependency ) === expected
-								);
-								if ( ! shown ) {
-									return null;
-								}
-								const value = valueOf( setting.key );
-								const onChange = ( next: string ) => updateConfiguration( { newslettersConfig: { [ setting.key ]: next } } );
-								if ( setting.type === 'toggle' ) {
-									return (
-										<ToggleGroupControl
-											key={ setting.key }
-											label={ setting.description || '' }
-											value={ value }
-											help={ setting.help }
-											onChange={ next => onChange( String( next ?? '' ) ) }
-											disabled={ inFlight }
-											isBlock
-											__nextHasNoMarginBottom
-											__next40pxDefaultSize
-										>
-											{ ( setting.options || [] ).map( option => (
-												<ToggleGroupControlOption key={ option.value } label={ option.name } value={ option.value } />
-											) ) }
-										</ToggleGroupControl>
-									);
-								}
-								if ( setting.type === 'select' ) {
-									return (
-										<CoreSelectControl
-											key={ setting.key }
-											label={ setting.description }
-											value={ value }
-											options={ ( setting.options || [] ).map( option => ( { label: option.name, value: option.value } ) ) }
-											help={ setting.help }
-											onChange={ onChange }
-											disabled={ inFlight }
-											__next40pxDefaultSize
-											__nextHasNoMarginBottom
-										/>
-									);
-								}
-								return setting.type === 'textarea' ? (
-									<TextareaControl
-										key={ setting.key }
-										label={ setting.description }
-										value={ value }
-										placeholder={ setting.placeholder }
-										help={ setting.help }
-										onChange={ onChange }
-										disabled={ inFlight }
-										rows={ 3 }
-										__nextHasNoMarginBottom
-									/>
-								) : (
-									<TextControl
-										key={ setting.key }
-										label={ setting.description }
-										value={ value }
-										placeholder={ setting.placeholder }
-										help={ setting.help }
-										onChange={ onChange }
-										disabled={ inFlight }
-										withMargin={ false }
-										__next40pxDefaultSize
-										__nextHasNoMarginBottom
-									/>
-								);
-							} ) }
+						<SplitSection.Content>
+							<MyAccountFields
+								settings={ myAccountSettings }
+								values={ mapValues( newslettersConfig || {}, value =>
+									value === false || value === null || value === undefined ? '' : String( value )
+								) }
+								onChange={ ( key, value ) => updateConfiguration( { newslettersConfig: { [ key ]: value } } ) }
+								disabled={ inFlight }
+							/>
 						</SplitSection.Content>
 					</SplitSection.Root>
 				</>

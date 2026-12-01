@@ -423,26 +423,59 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		);
 	} );
 
-	it( 'renders my_account settings in their own section, outside Newsletter posts', async () => {
-		apiFetch.mockResolvedValue( {
-			...SETTINGS_FIXTURE,
-			settings: {
-				...SETTINGS_FIXTURE.settings,
-				newspack_newsletters_post_setting: { key: 'newspack_newsletters_post_setting', description: 'Post option', type: 'text', value: '' },
-				newspack_newsletters_my_account_title: {
-					key: 'newspack_newsletters_my_account_title',
-					description: 'Newsletters Page Title',
-					type: 'text',
-					group: 'my_account',
-					value: 'Newsletters',
-				},
+	const MY_ACCOUNT_FIXTURE = {
+		...SETTINGS_FIXTURE,
+		settings: {
+			...SETTINGS_FIXTURE.settings,
+			newspack_newsletters_post_setting: { key: 'newspack_newsletters_post_setting', description: 'Post option', type: 'text', value: '' },
+			newspack_newsletters_my_account_title: {
+				key: 'newspack_newsletters_my_account_title',
+				description: 'Newsletters Page Title',
+				type: 'text',
+				group: 'my_account',
+				value: 'Newsletters',
 			},
+		},
+	};
+
+	const savePayload = async () => {
+		fireEvent.change( screen.getByLabelText( 'Post option' ), { target: { value: 'changed' } } );
+		await waitFor( () => expect( getSaveAction() ).toEqual( expect.objectContaining( { disabled: false } ) ) );
+		await act( async () => {
+			await getSaveAction().action();
 		} );
-		renderWithRouter( <NewslettersSettings /> );
-		await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
-		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Newsletters' );
-		expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument();
-		expect( screen.getAllByLabelText( /Newsletters Page Title/ ) ).toHaveLength( 1 );
+		return apiFetch.mock.calls.find( ( [ args ] ) => args.method === 'POST' && args.path.endsWith( '/settings' ) )[ 0 ].data;
+	};
+
+	describe( 'Newsletters page settings for My Account', () => {
+		afterEach( () => {
+			delete global.newspack_newsletters_wizard.is_audience_management_enabled;
+		} );
+
+		it( 'leaves them to the Audience My Account tab when Audience Management is on, on screen and in the saved payload', async () => {
+			global.newspack_newsletters_wizard.is_audience_management_enabled = true;
+			apiFetch.mockResolvedValue( MY_ACCOUNT_FIXTURE );
+			renderWithRouter( <NewslettersSettings /> );
+			await waitFor( () => expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument() );
+			expect( screen.queryByText( 'My Account' ) ).not.toBeInTheDocument();
+			expect( screen.queryByLabelText( 'Newsletters Page Title' ) ).not.toBeInTheDocument();
+
+			const payload = await savePayload();
+			expect( payload ).toHaveProperty( 'newspack_newsletters_post_setting', 'changed' );
+			expect( payload ).not.toHaveProperty( 'newspack_newsletters_my_account_title' );
+		} );
+
+		it( 'edits and saves them here when Audience Management is off', async () => {
+			apiFetch.mockResolvedValue( MY_ACCOUNT_FIXTURE );
+			renderWithRouter( <NewslettersSettings /> );
+			await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
+			expect( screen.getAllByLabelText( 'Newsletters Page Title' ) ).toHaveLength( 1 );
+			expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Newsletters' );
+			fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Our newsletters' } } );
+
+			const payload = await savePayload();
+			expect( payload ).toHaveProperty( 'newspack_newsletters_my_account_title', 'Our newsletters' );
+		} );
 	} );
 
 	it( 'does not render Tracking until the wizard endpoint reports configured=true', async () => {
