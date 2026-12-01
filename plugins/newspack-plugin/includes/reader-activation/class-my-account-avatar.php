@@ -613,15 +613,34 @@ final class My_Account_Avatar {
 				'fields'           => 'ids',
 				'posts_per_page'   => 100,
 				'no_found_rows'    => true,
-				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Query filters, such as a translation plugin's, must not hide any of the reader's photos.
+				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Stops posts_* clause filters, such as a translation plugin's, hiding the reader's photos.
 			]
 		);
-		foreach ( $attachment_ids as $attachment_id ) {
-			if ( \wp_delete_attachment( (int) $attachment_id, true ) ) {
+		foreach ( array_map( 'intval', $attachment_ids ) as $attachment_id ) {
+			if ( ! self::is_reader_photo_of( $attachment_id, $user_id ) ) {
+				continue;
+			}
+			if ( \wp_delete_attachment( $attachment_id, true ) ) {
 				++$deleted;
 			}
 		}
 		return $deleted;
+	}
+
+	/**
+	 * Whether an attachment is a reader photo authored by the user. Checked
+	 * before serving or deleting one, since the user option can point anywhere
+	 * and a `pre_get_posts` filter can widen the search for a reader's photos.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @param int $user_id       User ID.
+	 *
+	 * @return bool
+	 */
+	private static function is_reader_photo_of( int $attachment_id, int $user_id ): bool {
+		return 'attachment' === \get_post_type( $attachment_id )
+			&& (int) \get_post_field( 'post_author', $attachment_id ) === $user_id
+			&& (bool) \get_post_meta( $attachment_id, self::ATTACHMENT_FLAG, true );
 	}
 
 	/**
@@ -1205,16 +1224,7 @@ final class My_Account_Avatar {
 	 */
 	public static function get_attachment_id( int $user_id ): int {
 		$attachment_id = (int) \get_user_option( self::META_KEY, $user_id );
-		if ( ! $attachment_id ) {
-			return 0;
-		}
-		$attachment = \get_post( $attachment_id );
-		if (
-			! $attachment
-			|| 'attachment' !== $attachment->post_type
-			|| (int) $attachment->post_author !== $user_id
-			|| ! \get_post_meta( $attachment_id, self::ATTACHMENT_FLAG, true )
-		) {
+		if ( ! $attachment_id || ! self::is_reader_photo_of( $attachment_id, $user_id ) ) {
 			return 0;
 		}
 		return $attachment_id;

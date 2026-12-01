@@ -830,6 +830,39 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A `pre_get_posts` filter that widens the sweep, dropping its author and
+	 * reader photo constraints, does not make Remove delete anything other than
+	 * the reader's own photos.
+	 */
+	public function test_removal_deletes_only_reader_photos_when_the_sweep_is_widened() {
+		$other         = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$others_photo  = $this->create_leftover_photo( $other );
+		$library_image = $this->create_library_attachment( 200 );
+		wp_update_post(
+			[
+				'ID'          => $library_image,
+				'post_author' => $this->user_id,
+			]
+		);
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$leftover = $this->create_leftover_photo( $this->user_id );
+
+		$widen = function ( $query ) {
+			$query->set( 'author', '' );
+			$query->set( 'meta_key', '' );
+		};
+		add_action( 'pre_get_posts', $widen );
+		$removed = My_Account_Avatar::remove_avatar( $this->user_id );
+		remove_action( 'pre_get_posts', $widen );
+
+		$this->assertSame( 2, $removed );
+		$this->assertNull( get_post( $leftover ) );
+		$this->assertNotNull( get_post( $library_image ), "The reader's other upload is kept" );
+		$this->assertNotNull( get_post( $others_photo ), "Another reader's photo is kept" );
+		wp_delete_attachment( $library_image, true );
+	}
+
+	/**
 	 * An option pointing at an attachment that is not this reader's photo is never
 	 * served or deleted.
 	 */
