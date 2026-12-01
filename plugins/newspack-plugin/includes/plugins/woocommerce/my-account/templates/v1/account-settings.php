@@ -90,7 +90,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 			<label for="<?php echo \esc_attr( $is_email_change_enabled ? 'newspack_account_email' : 'account_email_display' ); ?>">
 				<?php
 				\esc_html_e( 'Email address', 'newspack-plugin' );
-				if ( $is_email_change_enabled ) {
+				if ( $is_email_change_enabled && ! $is_pending_email_change ) {
 					echo '&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">' . \esc_html__( 'Required', 'newspack-plugin' ) . '</span>';
 				}
 				?>

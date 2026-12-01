@@ -55,7 +55,8 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	/**
 	 * First and last name are optional on save, so they are not announced as
 	 * required; Email address is, and its label says so the way the password
-	 * labels do, tied to the field a reader types in.
+	 * labels do, tied to the field a reader types in, unless a pending change
+	 * has locked the field.
 	 */
 	public function test_required_markers_match_what_saving_requires() {
 		$user = get_userdata( self::factory()->user->create( [ 'role' => 'editor' ] ) );
@@ -70,6 +71,21 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			'<label for="newspack_account_email">Email address&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">Required</span></label>',
 			$html
 		);
+
+		update_user_meta(
+			$user->ID,
+			WooCommerce_My_Account::PENDING_EMAIL_CHANGE_TOKENS_META,
+			[
+				'from'    => $user->user_email,
+				'email'   => 'new@example.test',
+				'verify'  => 'verify-token',
+				'cancel'  => 'cancel-token',
+				'expires' => time() + HOUR_IN_SECONDS,
+			]
+		);
+		$html = $this->render_template( $user );
+		delete_user_meta( $user->ID, WooCommerce_My_Account::PENDING_EMAIL_CHANGE_TOKENS_META );
+		$this->assertStringContainsString( '<label for="newspack_account_email">Email address</label>', $html, 'A pending change locks the field, so it is not marked required.' );
 
 		add_filter( 'newspack_email_change_enabled', '__return_false' );
 		$html = $this->render_template( $user );
