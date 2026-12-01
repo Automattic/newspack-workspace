@@ -10,11 +10,11 @@ import { addFilter } from '@wordpress/hooks';
  * Set in JS rather than through block editor settings because block themes
  * rebuild those settings from global styles once the editor loads.
  *
- * @param {*}      value Setting value from earlier filters.
- * @param {string} path  Setting path, e.g. 'typography.textShadow'.
- * @return {*} Override for hidden options, otherwise the value unchanged.
+ * @param value Setting value from earlier filters.
+ * @param path  Setting path, e.g. 'typography.textShadow'.
+ * @return Override for hidden options, otherwise the value unchanged.
  */
-export const hideUnsupportedTypographySettings = ( value, path ) => {
+export const hideUnsupportedTypographySettings = ( value: unknown, path?: string ): unknown => {
 	if ( 'typography.textShadow' === path ) {
 		return false;
 	}
