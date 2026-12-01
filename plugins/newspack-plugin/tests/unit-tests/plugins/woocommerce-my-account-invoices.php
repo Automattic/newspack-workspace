@@ -12,6 +12,18 @@ use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 
+if ( ! function_exists( 'wc_get_order_status_name' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_order_status_name().
+	 *
+	 * @param string $status Status, without the `wc-` prefix.
+	 * @return string
+	 */
+	function wc_get_order_status_name( $status ) {
+		return ucfirst( str_replace( 'wc-', '', $status ) );
+	}
+}
+
 if ( ! function_exists( 'wc_format_datetime' ) ) {
 	/**
 	 * Stub for WooCommerce wc_format_datetime().
@@ -877,18 +889,31 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both documents state the status as plain text, without the status icon My Account shows.
+	 * Both documents state the status as plain text, without the status icon My Account
+	 * shows, and as "Paid" for every paid status, an order WooCommerce is still
+	 * processing included. A refunded order says so.
 	 */
-	public function test_status_is_plain_text() {
+	public function test_status_is_plain_text_and_paid_for_every_paid_status() {
 		wp_set_current_user( $this->reader_id );
-		$order = $this->create_invoice_order( [] );
-		$html  = My_Account_Invoices::render_invoice( $order );
-		$this->assertStringContainsString( '<dd>Paid</dd>', $html );
-		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+		foreach ( [ 'completed', 'processing' ] as $status ) {
+			$html = My_Account_Invoices::render_invoice( $this->create_invoice_order( [], [ 'status' => $status ] ) );
+			$this->assertStringContainsString( '<dd>Paid</dd>', $html, $status );
+			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $status );
+		}
 
 		$statement = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
-		$this->assertStringContainsString( '<td>Paid</td>', $statement );
+		$this->assertSame( 2, substr_count( $statement, '<td>Paid</td>' ) );
+		$this->assertStringNotContainsString( 'Processing', $statement );
 		$this->assertStringNotContainsString( 'newspack-ui__status', $statement );
+
+		$refunded = $this->create_invoice_order(
+			[],
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
+			]
+		);
+		$this->assertStringContainsString( '<dd>Refunded</dd>', My_Account_Invoices::render_invoice( $refunded ) );
 	}
 
 	/**

@@ -211,6 +211,18 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * The status invoices and statements give an order. They only list paid orders, so
+	 * every paid status reads "Paid", including an order WooCommerce is still processing;
+	 * any other status, such as Refunded, keeps its own name.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return string
+	 */
+	public static function get_status_label( \WC_Order $order ): string {
+		return $order->has_status( self::get_paid_statuses() ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
+	}
+
+	/**
 	 * An order the current reader may see an invoice for: their own paid order, not a
 	 * subscription or a refund, and one WooCommerce lets them view.
 	 *
@@ -955,7 +967,7 @@ class My_Account_Invoices {
 		if ( $date_created ) {
 			$details[] = [ __( 'Invoice date', 'newspack-plugin' ), \esc_html( \wc_format_datetime( $date_created ) ) ];
 		}
-		$details[] = [ __( 'Status', 'newspack-plugin' ), \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ) ];
+		$details[] = [ __( 'Status', 'newspack-plugin' ), \esc_html( self::get_status_label( $order ) ) ];
 		if ( $payment_method ) {
 			$details[] = [ __( 'Payment method', 'newspack-plugin' ), \esc_html( $payment_method ) ];
 		}

@@ -49,7 +49,7 @@ $formatted_totals = $args['formatted_totals'];
 					<td><?php echo \esc_html( \wc_format_datetime( My_Account_Invoices::get_payment_date( $order ) ) ); ?></td>
 					<td><?php echo \esc_html( _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number() ); ?></td>
 					<td><?php echo \esc_html( My_Account_Invoices::get_frequency_label( $order ) ); ?></td>
-					<td><?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?></td>
+					<td><?php echo \esc_html( My_Account_Invoices::get_status_label( $order ) ); ?></td>
 					<td class="newspack-billing-document__amount-cell">
 						<?php echo \wp_kses_post( \wc_price( $amounts['amount'], [ 'currency' => $order->get_currency() ] ) ); ?>
 						<?php if ( $amounts['refunded'] > 0 ) : ?>
