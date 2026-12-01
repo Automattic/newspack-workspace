@@ -1,0 +1,484 @@
+<?php
+/**
+ * Tests for the My Account avatar upload.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\My_Account_Avatar;
+
+require_once ABSPATH . 'wp-admin/includes/user.php';
+require_once __DIR__ . '/../mocks/class-simple-local-avatars.php';
+
+/**
+ * Test the My_Account_Avatar class.
+ */
+class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
+	/**
+	 * Reader whose avatar the tests change.
+	 *
+	 * @var int
+	 */
+	private $user_id;
+
+	/**
+	 * Temporary files to clean up.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = [];
+
+	/**
+	 * Set up.
+	 */
+	public function set_up() {
+		parent::set_up();
+		update_option( 'show_avatars', 1 );
+		$this->user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $this->user_id );
+		$GLOBALS['simple_local_avatars'] = null;
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		foreach ( $this->temp_files as $file ) {
+			if ( file_exists( $file ) ) {
+				wp_delete_file( $file );
+			}
+		}
+		$directory = My_Account_Avatar::get_directory();
+		foreach ( glob( $directory['path'] . '/*' ) as $file ) {
+			wp_delete_file( $file );
+		}
+		unset( $GLOBALS['simple_local_avatars'] );
+		$_POST = [];
+		parent::tear_down();
+	}
+
+	/**
+	 * Create an image file.
+	 *
+	 * @param int    $width  Width.
+	 * @param int    $height Height.
+	 * @param string $type   'jpeg', 'png', 'webp' or 'gif'.
+	 *
+	 * @return string Path.
+	 */
+	private function create_image( int $width, int $height, string $type = 'jpeg' ): string {
+		$image = imagecreatetruecolor( $width, $height );
+		imagefill( $image, 0, 0, imagecolorallocate( $image, 200, 30, 90 ) );
+		$path = wp_tempnam( 'avatar-test' );
+		switch ( $type ) {
+			case 'png':
+				imagepng( $image, $path );
+				break;
+			case 'webp':
+				imagewebp( $image, $path );
+				break;
+			case 'gif':
+				imagegif( $image, $path );
+				break;
+			default:
+				imagejpeg( $image, $path );
+		}
+		$this->temp_files[] = $path;
+		return $path;
+	}
+
+	/**
+	 * Absolute path of a stored file.
+	 *
+	 * @param string $relative_path Path relative to uploads.
+	 *
+	 * @return string
+	 */
+	private function uploads_path( string $relative_path ): string {
+		$uploads = wp_get_upload_dir();
+		return trailingslashit( $uploads['basedir'] ) . $relative_path;
+	}
+
+	/**
+	 * A JPEG is cropped to a centered square, resized, and stored in our meta.
+	 */
+	public function test_set_avatar_stores_square_crop() {
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 900, 600 ), 'portrait.jpg' );
+		$this->assertTrue( $result );
+
+		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$this->assertIsArray( $meta );
+		$this->assertStringStartsWith( My_Account_Avatar::DIRECTORY . '/', $meta['full'] );
+		$this->assertStringEndsWith( '.jpg', $meta['full'] );
+		$this->assertFileExists( $this->uploads_path( $meta['full'] ) );
+		$this->assertFileExists( $this->uploads_path( $meta['small'] ) );
+
+		$full = getimagesize( $this->uploads_path( $meta['full'] ) );
+		$this->assertSame( [ 512, 512 ], [ $full[0], $full[1] ] );
+		$small = getimagesize( $this->uploads_path( $meta['small'] ) );
+		$this->assertSame( [ 128, 128 ], [ $small[0], $small[1] ] );
+		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
+	}
+
+	/**
+	 * A small image is not scaled up, and PNG and WebP keep their type.
+	 */
+	public function test_set_avatar_keeps_small_images_and_types() {
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 80, 'png' ), 'me.png' ) );
+		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$this->assertStringEndsWith( '.png', $meta['full'] );
+		$this->assertArrayNotHasKey( 'small', $meta );
+		$size = getimagesize( $this->uploads_path( $meta['full'] ) );
+		$this->assertSame( [ 80, 80 ], [ $size[0], $size[1] ] );
+
+		if ( ! wp_image_editor_supports( [ 'mime_type' => 'image/webp' ] ) ) {
+			return;
+		}
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300, 'webp' ), 'me.webp' ) );
+		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$this->assertStringEndsWith( '.webp', $meta['full'] );
+	}
+
+	/**
+	 * Files that are not JPEG, PNG or WebP images are refused.
+	 */
+	public function test_set_avatar_rejects_other_types() {
+		$text = wp_tempnam( 'avatar-test' );
+		file_put_contents( $text, 'not an image' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
+		$this->temp_files[] = $text;
+
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $text, 'photo.jpg' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_type', $result->get_error_code() );
+
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 50, 50, 'gif' ), 'photo.gif' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_type', $result->get_error_code() );
+
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 50, 50 ), 'photo.php' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_type', $result->get_error_code() );
+
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+	}
+
+	/**
+	 * Files over the size cap are refused.
+	 */
+	public function test_set_avatar_rejects_large_files() {
+		$limit = function () {
+			return 100;
+		};
+		add_filter( 'upload_size_limit', $limit );
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'photo.jpg' );
+		remove_filter( 'upload_size_limit', $limit );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'too_large', $result->get_error_code() );
+	}
+
+	/**
+	 * Nothing is stored while the site does not show avatars.
+	 */
+	public function test_set_avatar_requires_show_avatars() {
+		update_option( 'show_avatars', 0 );
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'disabled', $result->get_error_code() );
+		$this->assertFalse( My_Account_Avatar::can_change( $this->user_id ) );
+	}
+
+	/**
+	 * Uploads beyond the hourly limit are refused.
+	 */
+	public function test_set_avatar_rate_limit() {
+		$limit = function () {
+			return 2;
+		};
+		add_filter( 'newspack_my_account_avatar_upload_limit', $limit );
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'a.jpg' ) );
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'b.jpg' ) );
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'c.jpg' );
+		remove_filter( 'newspack_my_account_avatar_upload_limit', $limit );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'rate_limited', $result->get_error_code() );
+	}
+
+	/**
+	 * Upload errors from PHP map to their messages, and a file that did not come
+	 * through an HTTP upload is refused.
+	 */
+	public function test_handle_upload_errors() {
+		$this->assertSame( 'no_file', My_Account_Avatar::handle_upload( $this->user_id, [] )->get_error_code() );
+		$base = [
+			'name'     => 'photo.jpg',
+			'tmp_name' => $this->create_image( 100, 100 ),
+		];
+		$this->assertSame( 'no_file', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_NO_FILE ] )->get_error_code() );
+		$this->assertSame( 'too_large', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_INI_SIZE ] )->get_error_code() );
+		$this->assertSame( 'upload_failed', My_Account_Avatar::handle_upload( $this->user_id, $base + [ 'error' => UPLOAD_ERR_OK ] )->get_error_code() );
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+	}
+
+	/**
+	 * Replacing a photo deletes the previous files.
+	 */
+	public function test_replace_deletes_previous_files() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$first = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'b.jpg' );
+		$second = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+
+		$this->assertNotSame( $first['full'], $second['full'] );
+		$this->assertFileDoesNotExist( $this->uploads_path( $first['full'] ) );
+		$this->assertFileDoesNotExist( $this->uploads_path( $first['small'] ) );
+		$this->assertFileExists( $this->uploads_path( $second['full'] ) );
+	}
+
+	/**
+	 * Removing the photo deletes its files and meta.
+	 */
+	public function test_remove_avatar() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+		$this->assertFileDoesNotExist( $this->uploads_path( $meta['full'] ) );
+		$this->assertFileDoesNotExist( $this->uploads_path( $meta['small'] ) );
+		$this->assertFalse( My_Account_Avatar::has_avatar( $this->user_id ) );
+	}
+
+	/**
+	 * Meta pointing outside the photos directory is never deleted or served.
+	 */
+	public function test_meta_outside_directory_is_ignored() {
+		$uploads = wp_get_upload_dir();
+		$outside = trailingslashit( $uploads['basedir'] ) . 'keep-me.txt';
+		file_put_contents( $outside, 'keep' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
+		$this->temp_files[] = $outside;
+		update_user_meta( $this->user_id, My_Account_Avatar::META_KEY, [ 'full' => My_Account_Avatar::DIRECTORY . '/../keep-me.txt' ] );
+
+		$this->assertStringNotContainsString( 'keep-me', get_avatar_url( $this->user_id ) );
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		$this->assertFileExists( $outside );
+	}
+
+	/**
+	 * Deleting the account deletes the photo.
+	 */
+	public function test_deleting_user_deletes_avatar() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$meta = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$this->assertFileExists( $this->uploads_path( $meta['full'] ) );
+
+		wp_set_current_user( 0 );
+		wp_delete_user( $this->user_id );
+
+		$this->assertFileDoesNotExist( $this->uploads_path( $meta['full'] ) );
+		$this->assertFileDoesNotExist( $this->uploads_path( $meta['small'] ) );
+	}
+
+	/**
+	 * The avatar filter serves the photo, picking the small copy for small sizes, and
+	 * leaves users without one on the default.
+	 */
+	public function test_avatar_data_filter() {
+		$other = self::factory()->user->create();
+		$this->assertStringContainsString( 'gravatar.com', get_avatar_url( $this->user_id ) );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 600, 600 ), 'a.jpg' );
+		$meta    = get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true );
+		$uploads = wp_get_upload_dir();
+
+		$this->assertSame( trailingslashit( $uploads['baseurl'] ) . $meta['small'], get_avatar_url( $this->user_id, [ 'size' => 64 ] ) );
+		$this->assertSame( trailingslashit( $uploads['baseurl'] ) . $meta['full'], get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		$this->assertStringContainsString( $meta['small'], get_avatar_url( get_userdata( $this->user_id ), [ 'size' => 32 ] ) );
+		$this->assertStringContainsString( $meta['small'], get_avatar_url( get_userdata( $this->user_id )->user_email, [ 'size' => 32 ] ) );
+
+		$comment_id = self::factory()->comment->create( [ 'user_id' => $this->user_id ] );
+		$this->assertStringContainsString( $meta['small'], get_avatar_url( get_comment( $comment_id ), [ 'size' => 32 ] ) );
+
+		$this->assertStringContainsString( 'gravatar.com', get_avatar_url( $this->user_id, [ 'force_default' => true ] ) );
+		$this->assertStringContainsString( 'gravatar.com', get_avatar_url( $other ) );
+
+		$avatar = get_avatar( $this->user_id, 32 );
+		$this->assertStringContainsString( $meta['small'], $avatar );
+	}
+
+	/**
+	 * With Simple Local Avatars active, the photo is stored in its format and our
+	 * own meta and small copy are skipped.
+	 */
+	public function test_simple_local_avatars_storage() {
+		$stub                            = new Simple_Local_Avatars();
+		$GLOBALS['simple_local_avatars'] = $stub;
+
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 600, 400 ), 'a.jpg' ) );
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+
+		$sla       = get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true );
+		$directory = My_Account_Avatar::get_directory();
+		$this->assertStringStartsWith( $directory['url'] . '/', $sla['full'] );
+		$this->assertArrayNotHasKey( 'media_id', $sla );
+		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
+		$this->assertCount( 1, glob( $directory['path'] . '/*' ) );
+
+		$full_path = str_replace( $directory['url'], $directory['path'], $sla['full'] );
+		$this->assertFileExists( $full_path );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		$this->assertContains( $this->user_id, $stub->deleted );
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true ) );
+		$this->assertFileDoesNotExist( $full_path );
+	}
+
+	/**
+	 * Deleting an account removes our Simple Local Avatars photo, but an avatar
+	 * someone assigned from the media library is left to that plugin.
+	 */
+	public function test_simple_local_avatars_user_deletion() {
+		$stub                            = new Simple_Local_Avatars();
+		$GLOBALS['simple_local_avatars'] = $stub;
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$sla       = get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true );
+		$directory = My_Account_Avatar::get_directory();
+		$full_path = str_replace( $directory['url'], $directory['path'], $sla['full'] );
+
+		My_Account_Avatar::delete_user_avatar( $this->user_id );
+		$this->assertFileDoesNotExist( $full_path );
+
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		update_user_meta(
+			$author,
+			My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY,
+			[
+				'media_id' => 123,
+				'full'     => 'https://example.test/wp-content/uploads/2026/12/author.jpg',
+			]
+		);
+		$stub->deleted = [];
+		My_Account_Avatar::delete_user_avatar( $author );
+		$this->assertNotContains( $author, $stub->deleted );
+	}
+
+	/**
+	 * A Simple Local Avatars avatar wins over our fallback.
+	 */
+	public function test_fallback_steps_aside_for_existing_url() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$args = My_Account_Avatar::filter_avatar_data(
+			[
+				'size' => 96,
+				'url'  => 'https://example.test/local.jpg',
+			],
+			$this->user_id
+		);
+		$this->assertSame( 'https://example.test/local.jpg', $args['url'] );
+	}
+
+	/**
+	 * A reader can change only their own photo.
+	 */
+	public function test_can_change_only_own_avatar() {
+		$other = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$this->assertTrue( My_Account_Avatar::can_change( $this->user_id ) );
+		$this->assertFalse( My_Account_Avatar::can_change( $other ) );
+
+		wp_set_current_user( 0 );
+		$this->assertFalse( My_Account_Avatar::can_change( $this->user_id ) );
+	}
+
+	/**
+	 * An unverified reader cannot change their photo while My Account is locked.
+	 */
+	public function test_can_change_requires_verified_reader() {
+		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		update_user_meta( $reader, \Newspack\Reader_Activation::READER, true );
+		wp_set_current_user( $reader );
+		$this->assertFalse( My_Account_Avatar::can_change( $reader ) );
+
+		\Newspack\Reader_Activation::set_reader_verified( $reader, false );
+		$this->assertTrue( My_Account_Avatar::can_change( $reader ) );
+	}
+
+	/**
+	 * The form acts on the signed-in user only, ignoring any user ID in the request.
+	 */
+	public function test_process_request_ignores_posted_user() {
+		$other = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $other );
+		My_Account_Avatar::set_avatar( $other, $this->create_image( 300, 300 ), 'a.jpg' );
+		wp_set_current_user( $this->user_id );
+
+		$_POST = [
+			'action'                        => My_Account_Avatar::ACTION,
+			My_Account_Avatar::NONCE_FIELD  => wp_create_nonce( My_Account_Avatar::NONCE_ACTION ),
+			My_Account_Avatar::SUBMIT_FIELD => 'remove',
+			'user_id'                       => $other,
+			'user'                          => $other,
+		];
+		$result = My_Account_Avatar::process_request();
+
+		$this->assertSame( 'success', $result['type'] );
+		$this->assertNotEmpty( get_user_meta( $other, My_Account_Avatar::META_KEY, true ) );
+	}
+
+	/**
+	 * A bad nonce changes nothing, and other forms are left alone.
+	 */
+	public function test_process_request_nonce() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+
+		$_POST  = [
+			'action'                        => My_Account_Avatar::ACTION,
+			My_Account_Avatar::NONCE_FIELD  => 'nope',
+			My_Account_Avatar::SUBMIT_FIELD => 'remove',
+		];
+		$result = My_Account_Avatar::process_request();
+		$this->assertSame( 'error', $result['type'] );
+		$this->assertNotEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+
+		$_POST = [ 'action' => 'save_account_details' ];
+		$this->assertNull( My_Account_Avatar::process_request() );
+
+		$_POST = [
+			'action'                        => My_Account_Avatar::ACTION,
+			My_Account_Avatar::NONCE_FIELD  => wp_create_nonce( My_Account_Avatar::NONCE_ACTION ),
+			My_Account_Avatar::SUBMIT_FIELD => 'remove',
+		];
+		$result = My_Account_Avatar::process_request();
+		$this->assertSame( 'success', $result['type'] );
+		$this->assertEmpty( get_user_meta( $this->user_id, My_Account_Avatar::META_KEY, true ) );
+	}
+
+	/**
+	 * The settings render only for a user who can change their photo, with
+	 * Remove only when there is a photo to remove.
+	 */
+	public function test_render_settings() {
+		$user = get_userdata( $this->user_id );
+
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'enctype="multipart/form-data"', $html );
+		$this->assertStringContainsString( 'Upload photo', $html );
+		$this->assertStringNotContainsString( 'Remove photo', $html );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Replace photo', $html );
+		$this->assertStringContainsString( 'Remove photo', $html );
+
+		update_option( 'show_avatars', 0 );
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$this->assertSame( '', ob_get_clean() );
+	}
+}
