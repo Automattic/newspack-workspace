@@ -598,6 +598,40 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An active subscription to another variation of the product hides the notice.
+	 */
+	public function test_active_subscription_to_another_variation_hides_the_notice() {
+		$customer_id = $this->make_current_customer();
+		wc_create_mock_product(
+			[
+				'id'       => 4300,
+				'type'     => 'variable',
+				'children' => [ 4301, 4302 ],
+			]
+		);
+		foreach ( [ 4301, 4302 ] as $variation_id ) {
+			wc_create_mock_product(
+				[
+					'id'        => $variation_id,
+					'parent_id' => 4300,
+				]
+			);
+		}
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', 4301 );
+		$this->assertCount( 1, $this->get_notices(), 'The notice shows while the reader holds no variation.' );
+
+		wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( 4302 ) ],
+			]
+		);
+
+		$this->assertCount( 0, $this->get_notices() );
+	}
+
+	/**
 	 * A product belonging to a grouped product is matched to a plan granting the grouped parent.
 	 */
 	public function test_plan_lookup_matches_grouped_parent() {
