@@ -53,7 +53,6 @@ function renderModal() {
 		</dialog>
 	`;
 	jest.isolateModules( () => {
-		window.newspackUI = { notices: require( './notices' ).default };
 		require( './modals' );
 	} );
 	return document.getElementById( 'newspack-my-account__delete' );
@@ -71,6 +70,8 @@ async function confirm( modal, response ) {
 	await nextTask();
 	modal.querySelector( '#confirm' ).click();
 	await nextTask();
+	await nextTask();
+	await new Promise( resolve => requestAnimationFrame( () => resolve() ) );
 	await nextTask();
 }
 
