@@ -90,7 +90,8 @@ interface JQueryInstance< T extends Element = HTMLElement > {
 	val: ( () => string | number | string[] | undefined ) & ( ( value: string | number | string[] ) => this );
 	text: ( () => string ) & ( ( value: string ) => this );
 	html: ( () => string ) & ( ( value: string ) => this );
-	append: ( content: string | JQueryInstance | Element | ( string | JQueryInstance | Element )[] ) => this;
+	append: ( content: string | JQueryInstance | Node | ( string | JQueryInstance | Node )[] ) => this;
+	appendTo: ( target: string | JQueryInstance | Element ) => this;
 	prepend: ( content: string | JQueryInstance | Element ) => this;
 	after: ( content: string | JQueryInstance ) => this;
 	remove: () => this;
@@ -117,8 +118,10 @@ interface JQueryInstance< T extends Element = HTMLElement > {
 interface JQueryStatic {
 	( selector: string | Document | Element | JQueryInstance | null ): JQueryInstance;
 	( selector: string, context: JQueryInstance | Element ): JQueryInstance;
+	( nodes: Node[] ): JQueryInstance;
 	_data: ( element: Element, key: string ) => Record< string, JQueryEventHandlerEntry[] > | undefined;
 	ajax: < R = unknown >( settings: JQueryAjaxSettings< R > ) => JQueryXHR;
+	parseHTML: ( data: string, context?: Document | null, keepScripts?: boolean ) => Node[];
 }
 
 declare const jQuery: JQueryStatic;
@@ -689,7 +692,12 @@ declare const wc_checkout_params: {
 								$existingError.remove();
 							}
 							$field.addClass( 'woocommerce-invalid' ).removeClass( 'woocommerce-valid' );
-							$field.append( `<span class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + $error.text() + '</span>' );
+							$field.append(
+								$( '<span />' )
+									.addClass( `${ CLASS_PREFIX }__inline-error` )
+									.append( ERROR_ICON )
+									.append( document.createTextNode( $error.text() ) )
+							);
 							$error.remove();
 						} else {
 							if ( ! $error.is( 'li' ) ) {
@@ -779,13 +787,15 @@ declare const wc_checkout_params: {
 							$coupon.find( '.result' ).remove();
 							if ( code ) {
 								const isError = code.includes( 'error' );
+								// Show only the notice's text.
+								const noticeText = $( $.parseHTML( code, document.implementation.createHTMLDocument( '' ) ) ).text();
 								$coupon.append(
-									`<p id="modal-checkout-coupon-result" class="result ${ CLASS_PREFIX }__helper-text ${
-										isError ? CLASS_PREFIX + '__inline-error' : ''
-									}">` +
-										( isError ? ERROR_ICON : '' ) +
-										$( code ).text() +
-										'</p>'
+									$( '<p />' )
+										.attr( 'id', 'modal-checkout-coupon-result' )
+										.addClass( `result ${ CLASS_PREFIX }__helper-text` )
+										.toggleClass( `${ CLASS_PREFIX }__inline-error`, isError )
+										.append( isError ? ERROR_ICON : '' )
+										.append( document.createTextNode( noticeText ) )
 								);
 								if ( isError ) {
 									$coupon.find( 'input[name="coupon_code"]' ).focus();
@@ -1068,85 +1078,84 @@ declare const wc_checkout_params: {
 					} );
 
 					const classname = `${ newspackBlocksModalCheckout.newspack_class_prefix }__font--xs`;
-					const html: string[] = [];
-					html.push( '<div class="billing-details">' );
-					html.push( '<h3>' + newspackBlocksModalCheckout.labels.billing_details + '</h3>' );
+
+					/**
+					 * Build a summary paragraph from lines of text, separated by line breaks.
+					 *
+					 * @param lines Lines of text.
+					 * @return The paragraph.
+					 */
+					const makeParagraph = ( lines: string[] ): JQueryInstance => {
+						const $p = $( '<p />' ).addClass( classname );
+						lines.forEach( ( line, i ) => {
+							if ( i > 0 ) {
+								$p.append( document.createElement( 'br' ) );
+							}
+							$p.append( document.createTextNode( line ) );
+						} );
+						return $p;
+					};
+
+					/**
+					 * Get the lines of a billing or shipping address.
+					 *
+					 * @param prefix Field prefix, `billing` or `shipping`.
+					 * @return The address lines, or null when there is no street address.
+					 */
+					const getAddressLines = ( prefix: string ): string[] | null => {
+						const field = ( key: string ): string => data[ `${ prefix }_${ key }` ] || '';
+						if ( ! field( 'address_1' ) && ! field( 'address_2' ) ) {
+							return null;
+						}
+						let street = field( 'address_1' );
+						if ( field( 'address_2' ) ) {
+							street += ' ' + field( 'address_2' );
+						}
+						let locality = field( 'city' );
+						if ( field( 'state' ) ) {
+							locality += ', ' + field( 'state' );
+						}
+						if ( field( 'postcode' ) ) {
+							locality += ' ' + field( 'postcode' );
+						}
+						return [ street, locality, field( 'country' ) ];
+					};
+
+					const $details = $( '<div id="checkout_details" />' );
+
+					// Billing details.
+					const $billing = $( '<div class="billing-details" />' ).appendTo( $details );
+					$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.billing_details ).appendTo( $billing );
 					if ( data.billing_first_name || data.billing_last_name ) {
-						html.push( `<p class="${ classname }">` + data.billing_first_name + ' ' + data.billing_last_name + '</p>' );
+						$billing.append( makeParagraph( [ ( data.billing_first_name || '' ) + ' ' + ( data.billing_last_name || '' ) ] ) );
 					}
 					if ( data.billing_company ) {
-						html.push( `<p class="${ classname }">` + data.billing_company + '</p>' );
+						$billing.append( makeParagraph( [ data.billing_company ] ) );
 					}
-					let billingAddress = '';
-					if ( data.billing_address_1 || data.billing_address_2 ) {
-						billingAddress = `<p class="${ classname }">`;
-						if ( data.billing_address_1 ) {
-							billingAddress += data.billing_address_1;
-						}
-						if ( data.billing_address_2 ) {
-							billingAddress += ' ' + data.billing_address_2;
-						}
-						billingAddress += '<br>';
-						if ( data.billing_city ) {
-							billingAddress += data.billing_city;
-						}
-						if ( data.billing_state ) {
-							billingAddress += ', ' + data.billing_state;
-						}
-						if ( data.billing_postcode ) {
-							billingAddress += ' ' + data.billing_postcode;
-						}
-						billingAddress += '<br>';
-						if ( data.billing_country ) {
-							billingAddress += data.billing_country;
-						}
+					const billingAddress = getAddressLines( 'billing' );
+					if ( billingAddress ) {
+						$billing.append( makeParagraph( billingAddress ) );
 					}
-					html.push( billingAddress );
 					if ( data.billing_email ) {
-						html.push( `<p class="${ classname }">` + data.billing_email + '</p>' );
+						$billing.append( makeParagraph( [ data.billing_email ] ) );
 					}
-					html.push( '</div>' ); // Close billing-details.
 
 					// Shipping details.
 					if ( data.hasOwnProperty( 'shipping_address_1' ) ) {
-						html.push( '<div class="shipping-details">' );
-						html.push( '<h3>' + newspackBlocksModalCheckout.labels.shipping_details + '</h3>' );
-						let shippingAddress = '';
-						if ( ! data.ship_to_different_address ) {
-							shippingAddress = billingAddress;
-						} else {
-							shippingAddress = `<p class="${ classname }">`;
-							if ( data.shipping_address_1 ) {
-								shippingAddress += data.shipping_address_1;
-							}
-							if ( data.shipping_address_2 ) {
-								shippingAddress += ' ' + data.shipping_address_2;
-							}
-							shippingAddress += '<br>';
-							if ( data.shipping_city ) {
-								shippingAddress += data.shipping_city;
-							}
-							if ( data.shipping_state ) {
-								shippingAddress += ', ' + data.shipping_state;
-							}
-							if ( data.shipping_postcode ) {
-								shippingAddress += ' ' + data.shipping_postcode;
-							}
-							shippingAddress += '<br>';
-							if ( data.shipping_country ) {
-								shippingAddress += data.shipping_country;
-							}
+						const $shipping = $( '<div class="shipping-details" />' ).appendTo( $details );
+						$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.shipping_details ).appendTo( $shipping );
+						const shippingAddress = data.ship_to_different_address ? getAddressLines( 'shipping' ) : billingAddress;
+						if ( shippingAddress ) {
+							$shipping.append( makeParagraph( shippingAddress ) );
 						}
-						html.push( shippingAddress );
-						html.push( '</div>' ); // Close shipping-details.
 					}
 
 					// WCSG Gift details.
 					if ( data.hasOwnProperty( 'newspack_wcsg_is_gift' ) && data.hasOwnProperty( 'wcsg_gift_recipients_email' ) ) {
 						if ( !! data.newspack_wcsg_is_gift && !! data.wcsg_gift_recipients_email ) {
-							html.push( '<div class="gift-details">' );
-							html.push( '<h3>' + newspackBlocksModalCheckout.labels.gift_recipient + '</h3>' );
-							html.push( `<p class="${ classname }">` + data.wcsg_gift_recipients_email + '</p>' );
+							const $gift = $( '<div class="gift-details" />' ).appendTo( $details );
+							$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.gift_recipient ).appendTo( $gift );
+							$gift.append( makeParagraph( [ data.wcsg_gift_recipients_email ] ) );
 						}
 					}
 
@@ -1155,7 +1164,7 @@ declare const wc_checkout_params: {
 					const $anchor = $( '#modal-checkout-product-details' ).length
 						? $( '#modal-checkout-product-details' )
 						: $( '#after_customer_details' );
-					$anchor.after( '<div id="checkout_details">' + html.join( '' ) + '</div>' );
+					$anchor.after( $details );
 				}
 
 				/**
