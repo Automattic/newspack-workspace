@@ -423,6 +423,28 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		);
 	} );
 
+	it( 'renders my_account settings in their own section, outside Newsletter posts', async () => {
+		apiFetch.mockResolvedValue( {
+			...SETTINGS_FIXTURE,
+			settings: {
+				...SETTINGS_FIXTURE.settings,
+				newspack_newsletters_post_setting: { key: 'newspack_newsletters_post_setting', description: 'Post option', type: 'text', value: '' },
+				newspack_newsletters_my_account_title: {
+					key: 'newspack_newsletters_my_account_title',
+					description: 'Newsletters page title',
+					type: 'text',
+					group: 'my_account',
+					value: 'Newsletters',
+				},
+			},
+		} );
+		renderWithRouter( <NewslettersSettings /> );
+		await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
+		expect( screen.getByLabelText( 'Newsletters page title' ) ).toHaveValue( 'Newsletters' );
+		expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument();
+		expect( screen.getAllByLabelText( /Newsletters page title/ ) ).toHaveLength( 1 );
+	} );
+
 	it( 'does not render Tracking until the wizard endpoint reports configured=true', async () => {
 		// Unconfigured response — Tracking should stay hidden so it doesn't
 		// hit the tracking endpoint on installs without the newsletters plugin.
