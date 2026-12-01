@@ -12,6 +12,7 @@ import { Stack } from '@wordpress/ui';
  */
 import { Button, Divider, SplitSection, useUnsavedChangesDialog, withWizardScreen } from '../../../../../../packages/components/src';
 import WizardsTab from '../../../../wizards-tab';
+import { formatList } from '../../campaigns/ab-tests/utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 
@@ -88,7 +89,8 @@ function changedFields< T extends object >( draft: Partial< T >, saved: T | null
 const hasFields = ( fields: object ) => Object.keys( fields ).length > 0;
 
 export default function MyAccount( props: AudienceSetupSharedProps ) {
-	const { config, mergeConfig, wizardApiFetch, inFlight } = props;
+	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
+	const configFailed = Boolean( error ) && config.enabled === undefined;
 
 	const isBlockTheme = Boolean( newspackAudience.is_block_theme );
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
@@ -232,7 +234,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		}
 		setIsSaving( false );
 		if ( failedSteps ) {
-			setSaveFailure( { sections: failedSections, someSaved: failedSteps < steps.length, message } );
+			setSaveFailure( { sections: failedSections, someSaved: failedSteps < steps.length, message: 1 === failedSteps ? message : undefined } );
 		} else {
 			setSavedCount( count => count + 1 );
 		}
@@ -246,8 +248,10 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		</Button>
 	);
 
-	const sections: { key: string; content: React.ReactNode }[] = [
-		{
+	const sections: { key: string; content: React.ReactNode }[] = [];
+
+	if ( ! configFailed ) {
+		sections.push( {
 			key: 'navigation',
 			content: (
 				<SplitSection.Root>
@@ -290,10 +294,10 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					</SplitSection.Content>
 				</SplitSection.Root>
 			),
-		},
-	];
+		} );
+	}
 
-	if ( canUseReaderAvatars ) {
+	if ( canUseReaderAvatars && ! configFailed ) {
 		sections.push( {
 			key: 'profile',
 			content: (
@@ -445,28 +449,25 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		invoices: __( 'Invoices and Statements', 'newspack-plugin' ),
 	};
 	const listSections = ( keys: SectionKey[] ) =>
-		SECTION_ORDER.filter( key => keys.includes( key ) )
-			.map( key => sectionTitles[ key ] )
-			// translators: separates the names of settings sections in a list, e.g. "Donations, Profile".
-			.join( __( ', ', 'newspack-plugin' ) );
+		formatList( SECTION_ORDER.filter( key => keys.includes( key ) ).map( key => sectionTitles[ key ] ) );
+	const unloadedSections: SectionKey[] = configFailed
+		? [ 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
+		: loadFailures;
 
-	let saveFailureText = '';
-	if ( saveFailure ) {
-		saveFailureText = saveFailure.someSaved
-			? sprintf(
+	const saveFailureText = saveFailure
+		? [
+				sprintf(
 					/* translators: %s: names of the settings sections that weren't saved. */
-					__( "Couldn't save %s. Your other changes were saved. Try again.", 'newspack-plugin' ),
+					__( "Couldn't save %s.", 'newspack-plugin' ),
 					listSections( saveFailure.sections )
-			  )
-			: sprintf(
-					/* translators: %s: names of the settings sections that weren't saved. */
-					__( "Couldn't save %s. Try again.", 'newspack-plugin' ),
-					listSections( saveFailure.sections )
-			  );
-		if ( saveFailure.message ) {
-			saveFailureText += ` ${ saveFailure.message }`;
-		}
-	}
+				),
+				saveFailure.message,
+				saveFailure.someSaved && __( 'Your other changes were saved.', 'newspack-plugin' ),
+				__( 'Try again.', 'newspack-plugin' ),
+		  ]
+				.filter( Boolean )
+				.join( ' ' )
+		: '';
 
 	return (
 		<MyAccountScreen
@@ -477,21 +478,21 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			{ confirmDialog }
 			<WizardsTab isFetching={ isBusy }>
 				<Stack direction="column" gap="2xl">
-					{ loadFailures.length > 0 && (
+					{ unloadedSections.length > 0 && (
 						<Notice status="error" isDismissible={ false } politeness="polite">
 							{ sprintf(
 								/* translators: %s: names of the settings sections that couldn't be loaded. */
 								__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
-								listSections( loadFailures )
+								listSections( unloadedSections )
 							) }
 						</Notice>
 					) }
 					{ saveFailure && (
-						<Notice status="error" isDismissible={ false } politeness="polite">
+						<Notice status="error" isDismissible={ false }>
 							{ saveFailureText }
 						</Notice>
 					) }
-					{ sections[ 0 ].content }
+					{ sections[ 0 ]?.content }
 				</Stack>
 				{ sections.slice( 1 ).map( section => (
 					<Fragment key={ section.key }>

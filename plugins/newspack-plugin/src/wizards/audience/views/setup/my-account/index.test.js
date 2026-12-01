@@ -88,6 +88,15 @@ const renderTab = ( props = {}, failingReads = {} ) => {
 				// The server answers with the whole config, including settings other tabs may be editing.
 				return Promise.resolve( { config: { enabled: true, verify_new_reader_accounts: false, oauth_redirect_to_ras: true, ...data } } );
 			}
+			if ( path === NEWSLETTERS ) {
+				const settings = Object.fromEntries(
+					Object.entries( NEWSLETTERS_SETTINGS.settings ).map( ( [ key, setting ] ) => [
+						key,
+						key in data ? { ...setting, value: data[ key ] } : setting,
+					] )
+				);
+				return Promise.resolve( { settings } );
+			}
 			if ( path === CONTENT_GATING ) {
 				return Promise.resolve( { ...responses[ CONTENT_GATING ], ...data } );
 			}
@@ -242,7 +251,7 @@ describe( 'Audience > My Account tab', () => {
 		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
 		await save();
 
-		expect( screen.getByText( "Couldn't save Invoices and Statements. Try again. The footer is too long.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByText( "Couldn't save Invoices and Statements. The footer is too long. Try again.", VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 456' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
 	} );
@@ -250,7 +259,7 @@ describe( 'Audience > My Account tab', () => {
 	it( 'saves what it can when one section fails, and says which one did not save', async () => {
 		const { wizardApiFetch } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
-		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: '' } ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'The message is too long.' } ) );
 
 		fireEvent.change( screen.getByLabelText( 'Cancellation Message' ), { target: { value: 'Sorry to see you go.' } } );
 		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
@@ -258,11 +267,36 @@ describe( 'Audience > My Account tab', () => {
 
 		const postedPaths = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' ).map( ( [ args ] ) => args.path );
 		expect( postedPaths ).toEqual( [ BILLING, NEWSLETTERS ] );
-		expect( screen.getByText( "Couldn't save Donations. Your other changes were saved. Try again.", VISIBLE ) ).toBeInTheDocument();
+		expect(
+			screen.getByText( "Couldn't save Donations. The message is too long. Your other changes were saved. Try again.", VISIBLE )
+		).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveValue( 'Sorry to see you go.' );
-		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
+		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Pick your newsletters' );
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).not.toHaveAttribute( 'aria-disabled' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'leaves out the server reason when more than one section fails', async () => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		wizardApiFetch
+			.mockImplementationOnce( () => Promise.reject( { message: 'Billing failed.' } ) )
+			.mockImplementationOnce( () => Promise.reject( { message: 'Newsletters failed.' } ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
+		await save();
+
+		expect( screen.getByText( "Couldn't save Newsletters Page and Invoices and Statements. Try again.", VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'says the reader settings could not be loaded instead of showing defaults', async () => {
+		setGlobals( { is_block_theme: true, can_use_reader_avatars: true } );
+		renderTab( { config: {}, error: { message: 'Server error' } } );
+		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
+		expect( screen.getByText( "Couldn't load Navigation and Profile. Reload the page to try again.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'combobox', { name: 'Extra Links' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'shows only its own save errors, not the wizard-wide error', async () => {
@@ -276,7 +310,7 @@ describe( 'Audience > My Account tab', () => {
 		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
 		await waitFor( () =>
 			expect(
-				screen.getByText( "Couldn't load Donations, Invoices and Statements. Reload the page to try again.", VISIBLE )
+				screen.getByText( "Couldn't load Donations and Invoices and Statements. Reload the page to try again.", VISIBLE )
 			).toBeInTheDocument()
 		);
 		expect( wizardApiFetch ).toHaveBeenCalledWith( expect.objectContaining( { path: BILLING } ) );
