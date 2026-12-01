@@ -925,12 +925,15 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$default_product = function () {
 			return 42;
 		};
-		$product_button  = function ( $button, $product_id, $label ) {
+		$page_url        = null;
+		$product_button  = function ( $button, $product_id, $label, $classes, $url ) use ( &$page_url ) {
+			$page_url = $url;
 			return '<button data-product="' . $product_id . '">' . $label . '</button>';
 		};
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
-		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10, 3 );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10, 5 );
 		$this->assertSame( '<button data-product="42">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_link( Newspack_Newsletters_Subscription::get_premium_cta() ) );
+		$this->assertSame( home_url(), $page_url, 'The button is told which page it is on, the home page without My Account.' );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 7 );
 		$this->assertSame( '<button data-product="7">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_link( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A picked product wins over the default.' );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 0 );

@@ -1323,6 +1323,24 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
+	 * The URL of the Newsletters page in My Account, or the home page when there is none.
+	 *
+	 * @return string
+	 */
+	private static function get_newsletters_page_url(): string {
+		if ( function_exists( 'wc_get_account_endpoint_url' ) ) {
+			return (string) wc_get_account_endpoint_url( self::WC_ENDPOINT );
+		}
+		if ( class_exists( 'Newspack\My_Account' ) ) {
+			$native_url = \Newspack\My_Account::get_endpoint_url( self::WC_ENDPOINT );
+			if ( $native_url ) {
+				return (string) $native_url;
+			}
+		}
+		return home_url();
+	}
+
+	/**
 	 * Process request to verify a user's email.
 	 *
 	 * A 1-day transient will hold a token to verify the email.
@@ -1341,21 +1359,12 @@ class Newspack_Newsletters_Subscription {
 		$token              = \wp_generate_password( 43, false, false );
 		$verification_nonce = wp_create_nonce( self::EMAIL_VERIFIED_CONFIRM );
 
-		$url = home_url();
-		if ( function_exists( 'wc_get_account_endpoint_url' ) ) {
-			$url = wc_get_account_endpoint_url( self::WC_ENDPOINT );
-		} elseif ( class_exists( 'Newspack\My_Account' ) ) {
-			$native_url = \Newspack\My_Account::get_endpoint_url( self::WC_ENDPOINT );
-			if ( $native_url ) {
-				$url = $native_url;
-			}
-		}
 		$url = add_query_arg(
 			[
 				self::EMAIL_VERIFIED_CONFIRM => $verification_nonce,
 				'token'                      => $token,
 			],
-			$url
+			self::get_newsletters_page_url()
 		);
 
 		set_transient( $transient_key, $token, DAY_IN_SECONDS );
@@ -1862,8 +1871,9 @@ class Newspack_Newsletters_Subscription {
 			 * @param int    $product_id Product ID: the one picked, or the primary subscription.
 			 * @param string $label      Link label, as plain text.
 			 * @param string $classes    Link classes.
+			 * @param string $page_url   URL of the Newsletters page in My Account.
 			 */
-			return (string) apply_filters( 'newspack_newsletters_my_account_premium_cta_product_button', '', $cta['product_id'], $cta['label'], $classes );
+			return (string) apply_filters( 'newspack_newsletters_my_account_premium_cta_product_button', '', $cta['product_id'], $cta['label'], $classes, self::get_newsletters_page_url() );
 		}
 		if ( '' === $cta['url'] ) {
 			return '';

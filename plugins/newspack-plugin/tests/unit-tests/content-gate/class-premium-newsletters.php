@@ -3280,8 +3280,11 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			add_filter( 'wcs_get_users_subscriptions', $subscriptions );
 			wp_set_current_user( self::factory()->user->create() );
 
-			$link = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' );
-			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', $link );
+			$page_url = home_url( '/my-account/newsletters/' );
+			$link     = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url );
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ) . '"', $link );
+			$this->assertStringContainsString( 'href="' . esc_url( $page_url ), $link, 'The upgrade opens on the Newsletters page.' );
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'Without a page URL, the upgrade opens on the home page.' );
 			$this->assertStringContainsString( 'class="newspack-ui__link"', $link );
 			$this->assertStringContainsString( 'Subscribe <span>now<svg', $link, 'The icon stays with the last word.' );
 			$this->assertStringNotContainsString( 'newspack_modal_checkout_iframe', $link );

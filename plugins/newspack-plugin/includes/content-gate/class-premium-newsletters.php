@@ -166,7 +166,7 @@ class Premium_Newsletters {
 
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
-		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 4 );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
 
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
@@ -814,10 +814,11 @@ class Premium_Newsletters {
 	 * @param int    $product_id Product ID.
 	 * @param string $label      Link label, as plain text.
 	 * @param string $classes    Link classes.
+	 * @param string $page_url   URL of the Newsletters page, where the upgrade flow opens.
 	 *
 	 * @return string
 	 */
-	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes ) {
+	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
 		if ( '' !== $button || ! function_exists( 'wc_get_product' ) ) {
 			return $button;
 		}
@@ -829,7 +830,7 @@ class Premium_Newsletters {
 		if ( self::should_upgrade_instead( $product ) ) {
 			return sprintf(
 				'<a href="%1$s" class="%2$s">%3$s</a>',
-				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url() ),
+				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ),
 				esc_attr( $classes ),
 				Content_Gate::get_label_with_icon( $label, $icon )
 			);

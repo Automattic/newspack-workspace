@@ -81,18 +81,19 @@ class Subscriptions_Tiers {
 	/**
 	 * Get the URL for the subscription upgrade modal.
 	 *
-	 * @param string|null $title The title of the subscription upgrade modal.
+	 * @param string|null $title    The title of the subscription upgrade modal.
+	 * @param string|null $base_url The page the modal opens on. Defaults to the home page.
 	 *
 	 * @return string The URL for the subscription upgrade modal.
 	 */
-	public static function get_upgrade_subscription_url( $title = null ) {
+	public static function get_upgrade_subscription_url( $title = null, $base_url = null ) {
 		/**
 		 * Filters the URL for the subscription upgrade modal.
 		 *
 		 * @param string      $url   The URL for the subscription upgrade modal.
 		 * @param string|null $title The title of the subscription upgrade modal.
 		 */
-		return apply_filters( 'newspack_subscriptions_upgrade_subscription_url', add_query_arg( self::get_upgrade_subscription_query_param(), $title ?? 1, home_url() ), $title );
+		return apply_filters( 'newspack_subscriptions_upgrade_subscription_url', add_query_arg( self::get_upgrade_subscription_query_param(), $title ?? 1, empty( $base_url ) ? home_url() : $base_url ), $title );
 	}
 
 	/**
