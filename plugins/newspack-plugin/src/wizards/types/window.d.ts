@@ -22,6 +22,7 @@ declare global {
 			available_newsletter_lists?:
 				| import( '../../../packages/components/src/sortable-newsletter-list-control' ).NewsletterList[]
 				| { errors: Record< string, string > };
+			my_account_links_menus?: Array< { value: string; label: string } >;
 			preview_query_keys: {
 				[K in PromptOptionsBaseKey]: string;
 			};

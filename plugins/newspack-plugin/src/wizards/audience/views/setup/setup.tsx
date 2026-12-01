@@ -3,7 +3,7 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
-import { ExternalLink, RangeControl } from '@wordpress/components';
+import { ExternalLink, RangeControl, SelectControl } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 
 /**
@@ -87,6 +87,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 		}, [ prerequisites, requiredPlugins ] );
 
 		const hasNewsletters = Boolean( prerequisites?.esp?.plugins?.[ 'newspack-newsletters' ] );
+		const myAccountLinksMenus = newspackAudience.my_account_links_menus || [];
 
 		return (
 			<WizardsTab
@@ -231,6 +232,21 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 							toggleOnChange={ value => updateConfig( 'oauth_redirect_to_ras', value ) }
 						/>
 
+						<Grid columns={ 2 }>
+							<SelectControl
+								__next40pxDefaultSize
+								label={ __( 'My Account Links', 'newspack-plugin' ) }
+								help={ __( "Readers see this menu's links in My Account, above Sign out.", 'newspack-plugin' ) }
+								value={
+									myAccountLinksMenus.some( menu => menu.value === config.my_account_links_menu )
+										? config.my_account_links_menu
+										: ''
+								}
+								options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...myAccountLinksMenus ] }
+								onChange={ value => updateConfig( 'my_account_links_menu', value ) }
+							/>
+						</Grid>
+
 						{ hasNewsletters && (
 							<>
 								<Divider alignment="full-width" variant="tertiary" />
@@ -260,6 +276,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 										newsletter_lists: config.newsletter_lists,
 										newsletter_list_initial_size: config.newsletter_list_initial_size,
 										oauth_redirect_to_ras: config.oauth_redirect_to_ras,
+										my_account_links_menu: config.my_account_links_menu,
 										verify_new_reader_accounts: config.verify_new_reader_accounts,
 										sync_esp: config.sync_esp,
 										sync_esp_delete: config.sync_esp_delete,

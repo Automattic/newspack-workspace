@@ -4,6 +4,7 @@
  */
 
 import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
+import { applyDrawerState, getFallbackTrigger, isDrawer, setupDrawer } from './drawers';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
 import { resetSteps, showStep } from './modal-steps';
@@ -257,13 +258,13 @@ function closeDialog( modal: NewspackDialogElement ) {
 
 	const opener = modal._opener;
 	modal._opener = null;
+	let target = opener?.isConnected ? opener : null;
+	if ( ! target && isDrawer( modal ) ) {
+		target = getFallbackTrigger( modal ) || null;
+	}
 	const active = modal.ownerDocument.activeElement;
-	if (
-		opener?.isConnected &&
-		typeof opener.focus === 'function' &&
-		( ! active || active === modal.ownerDocument.body || modal.contains( active ) )
-	) {
-		opener.focus();
+	if ( target && typeof target.focus === 'function' && ( ! active || active === modal.ownerDocument.body || modal.contains( active ) ) ) {
+		target.focus();
 	}
 }
 
@@ -382,6 +383,9 @@ function applyModalState( modal: NewspackModalElement, oldState: string | null |
 	if ( newState === 'open' && oldState !== 'open' ) {
 		resetSteps( modal );
 	}
+	if ( isDrawer( modal ) ) {
+		applyDrawerState( modal, newState );
+	}
 	if ( isDialog( modal ) ) {
 		if ( 'open' === newState ) {
 			openDialog( modal );
@@ -480,9 +484,13 @@ domReady( function () {
 		const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
 		const closeButtons = [ ...modal.querySelectorAll( '.newspack-ui__modal__close' ) ];
 
+		if ( isDrawer( modal ) ) {
+			setupDrawer( modal );
+		} else {
+			setupSheetDrag( modal );
+		}
 		// Set up mutation observer for automatic overlay management
 		setupModalObserver( modal );
-		setupSheetDrag( modal );
 
 		modal
 			.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal__steps' )

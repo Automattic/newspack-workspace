@@ -759,11 +759,10 @@ class My_Account {
 	 * account page (templates/v1/navigation-menu.php) and native tab data.
 	 */
 	protected static function render_navigation(): void {
-		$current          = self::get_current_endpoint();
-		$tabs             = self::get_tabs();
-		$sign_out_url     = '';
-		$sign_out_label   = '';
-		$sign_out_classes = 'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout';
+		$current        = self::get_current_endpoint();
+		$tabs           = self::get_tabs();
+		$sign_out_url   = '';
+		$sign_out_label = '';
 		if ( isset( $tabs['customer-logout'] ) ) {
 			$sign_out_url   = \wp_logout_url( \home_url( '/' ) );
 			$sign_out_label = $tabs['customer-logout'];
