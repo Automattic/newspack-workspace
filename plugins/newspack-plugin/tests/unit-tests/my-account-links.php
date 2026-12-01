@@ -100,7 +100,13 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	 * Sign in a reader.
 	 */
 	private function sign_in_reader(): void {
-		$user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$user_id = self::factory()->user->create(
+			[
+				'role'         => 'subscriber',
+				'user_email'   => 'reader@example.test',
+				'display_name' => 'reader',
+			]
+		);
 		update_user_meta( $user_id, 'np_reader', true );
 		wp_set_current_user( $user_id );
 	}
@@ -306,6 +312,28 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A block theme navigation deleted after it was chosen shows nothing, drops out
+	 * of the setting, and leaves the footer without links.
+	 */
+	public function test_deleted_navigation_shows_nothing() {
+		$post_id = $this->create_navigation( '<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/","kind":"custom"} /-->' );
+		$this->choose( 'wp_navigation:' . $post_id );
+		$this->assertNotEmpty( My_Account_Links::get_items() );
+
+		wp_delete_post( $post_id, true );
+
+		$this->assertSame( [], My_Account_Links::get_items() );
+		$this->assertSame( '', My_Account_Links::get_current_ref() );
+		$this->assertSame( [], My_Account_Links::get_footer_items() );
+
+		$this->sign_in_reader();
+		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
+			$this->assertStringNotContainsString( 'Site links', $html );
+			$this->assertStringContainsString( 'action=logout', $html );
+		}
+	}
+
+	/**
 	 * Count how often the chosen classic menu's items are read.
 	 *
 	 * @return object Counter with a `count` property.
@@ -463,8 +491,9 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	public function test_account_block_shows_the_avatar_only_when_the_site_shows_avatars() {
 		$user_id = self::factory()->user->create(
 			[
-				'role'       => 'subscriber',
-				'user_email' => "o'reilly+news@example.test",
+				'role'         => 'subscriber',
+				'user_email'   => "o'reilly+news@example.test",
+				'display_name' => "o'reilly+news",
 			]
 		);
 		update_user_meta( $user_id, 'np_reader', true );
@@ -502,5 +531,27 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'href="https://example.test/privacy/"', $html );
 			$this->assertLessThan( strrpos( $html, 'action=logout' ), strpos( $html, 'href="https://example.test/privacy/"' ) );
 		}
+	}
+
+	/**
+	 * The drawer footer and the sidebar footer each add one links landmark and no
+	 * other, so neither nests a landmark inside another or repeats a label.
+	 */
+	public function test_footer_landmarks_are_siblings_without_duplicates() {
+		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
+		$this->sign_in_reader();
+
+		$sidebar = $this->render_sidebar();
+		$drawer  = $this->render_drawer();
+
+		$this->assertSame( 1, preg_match_all( '/<nav[^>]+aria-label="Site links"/', $sidebar ) );
+		$this->assertSame( 1, preg_match_all( '/<nav[^>]+aria-label="Site links"/', $drawer ) );
+		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $sidebar );
+
+		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $drawer, $labels );
+		$this->assertSame( $labels[1], array_values( array_unique( $labels[1] ) ) );
+		$this->assertSame( [ 'Account pages', 'Site links' ], $labels[1] );
+		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $drawer );
+		$this->assertSame( 0, preg_match_all( '/<(?:header|footer)\b[^>]*role="(?:banner|contentinfo)"/', $drawer ) );
 	}
 }
