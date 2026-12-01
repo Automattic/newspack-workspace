@@ -669,18 +669,17 @@ final class My_Account_Avatar {
 		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() || ! self::is_enabled() ) {
 			return $args;
 		}
-		$simple_local_avatars = isset( $args['url'] ) ? self::get_local_only_simple_local_avatars() : null;
-		if ( isset( $args['url'] ) && ! $simple_local_avatars ) {
-			return $args;
+		if ( isset( $args['url'] ) ) {
+			$simple_local_avatars = self::get_local_only_simple_local_avatars();
+			if ( ! $simple_local_avatars || ! self::is_simple_local_avatars_default( $simple_local_avatars, $args ) ) {
+				return $args;
+			}
 		}
 		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
 			return $args;
 		}
 		$user_id = self::get_user_id( $id_or_email );
 		if ( ! $user_id ) {
-			return $args;
-		}
-		if ( $simple_local_avatars && ! self::is_simple_local_avatars_default( $simple_local_avatars, $args, $user_id ) ) {
 			return $args;
 		}
 		$attachment_id = self::get_attachment_id( $user_id );
@@ -1241,7 +1240,6 @@ final class My_Account_Avatar {
 			! is_object( $simple_local_avatars )
 			|| ! is_a( $simple_local_avatars, 'Simple_Local_Avatars' )
 			|| ! method_exists( $simple_local_avatars, 'get_default_avatar_url' )
-			|| ! method_exists( $simple_local_avatars, 'get_user_local_avatar' )
 			|| ! isset( $simple_local_avatars->options )
 			|| empty( $simple_local_avatars->options['only'] )
 		) {
@@ -1252,20 +1250,16 @@ final class My_Account_Avatar {
 
 	/**
 	 * Whether the avatar URL is the default Simple Local Avatars sets for a user
-	 * without an avatar of their own, rather than that avatar or one another
-	 * filter supplied.
+	 * without an avatar it can serve, rather than their own avatar or one another
+	 * filter supplied. A user whose own avatar it skips, such as one rated above
+	 * the site's avatar rating, gets the default too, so their reader photo shows.
 	 *
 	 * @param object $simple_local_avatars Simple Local Avatars instance.
 	 * @param array  $args                 Avatar data arguments.
-	 * @param int    $user_id              User ID.
 	 *
 	 * @return bool
 	 */
-	private static function is_simple_local_avatars_default( $simple_local_avatars, array $args, int $user_id ): bool {
-		$local_avatar = $simple_local_avatars->get_user_local_avatar( $user_id );
-		if ( is_array( $local_avatar ) && ! empty( $local_avatar['full'] ) ) {
-			return false;
-		}
+	private static function is_simple_local_avatars_default( $simple_local_avatars, array $args ): bool {
 		$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
 		return $args['url'] === $simple_local_avatars->get_default_avatar_url( $size );
 	}

@@ -922,13 +922,15 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	/**
 	 * With Simple Local Avatars set to local avatars only, its default avatar
 	 * does not hide a reader photo, while a staff member's own Simple Local
-	 * Avatars avatar and a URL set by another filter still win.
+	 * Avatars avatar wins over a reader photo of theirs, and a URL set by another
+	 * filter still wins.
 	 */
 	public function test_reader_photo_shows_with_simple_local_avatars_local_only() {
 		$simple_local_avatars = $this->activate_simple_local_avatars( [ 'only' => 1 ] );
 		$staff                = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$no_photo             = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_user_meta( $staff, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
+		$this->assertTrue( My_Account_Avatar::set_avatar( $staff, $this->create_image( 300, 300 ), 'staff.jpg' ) );
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 
@@ -944,6 +946,21 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		add_filter( 'pre_get_avatar_data', $other_filter, 15 );
 		$this->assertSame( 'https://cdn.example.test/avatar.png', get_avatar_url( $this->user_id ) );
 		remove_filter( 'pre_get_avatar_data', $other_filter, 15 );
+	}
+
+	/**
+	 * With Simple Local Avatars set to local avatars only, a user whose own
+	 * Simple Local Avatars avatar it will not serve, such as one rated above the
+	 * site's avatar rating, gets their reader photo rather than its default.
+	 */
+	public function test_reader_photo_shows_when_simple_local_avatars_skips_its_own_avatar() {
+		$this->activate_simple_local_avatars( [ 'only' => 1 ] );
+		update_option( 'avatar_rating', 'G' );
+		update_user_meta( $this->user_id, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/rated.jpg' ] );
+		update_user_meta( $this->user_id, 'simple_local_avatar_rating', 'X' );
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+
+		$this->assertSame( wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 	}
 
 	/**
