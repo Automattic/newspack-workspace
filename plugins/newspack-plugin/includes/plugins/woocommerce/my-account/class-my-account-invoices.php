@@ -69,6 +69,13 @@ class My_Account_Invoices {
 	private static array $statement_amounts = [];
 
 	/**
+	 * Readers whose orders are about to be written, touched again once the write is done.
+	 *
+	 * @var int[]
+	 */
+	private static array $pending_readers = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -96,13 +103,18 @@ class My_Account_Invoices {
 		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_untrash_order' ] as $order_hook ) {
 			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ] );
 		}
-		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_before_delete_order' ] as $order_hook ) {
+		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order' ] as $order_hook ) {
 			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ], 10, 2 );
 		}
 		\add_action( 'woocommerce_refund_deleted', [ __CLASS__, 'flush_statement_cache_for_refund' ], 10, 2 );
-		\add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'flush_previous_customer' ] );
-		foreach ( [ 'trashed_post', 'untrashed_post', 'before_delete_post' ] as $post_hook ) {
+		foreach ( [ 'trashed_post', 'untrashed_post' ] as $post_hook ) {
 			\add_action( $post_hook, [ __CLASS__, 'flush_statement_cache_for_post' ] );
+		}
+		\add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'flush_previous_customer' ] );
+		\add_action( 'woocommerce_before_delete_order', [ __CLASS__, 'flush_before_order_deletion' ], 10, 2 );
+		\add_action( 'before_delete_post', [ __CLASS__, 'flush_before_post_deletion' ] );
+		foreach ( [ 'woocommerce_after_order_object_save', 'woocommerce_delete_order', 'deleted_post' ] as $after_hook ) {
+			\add_action( $after_hook, [ __CLASS__, 'touch_pending_readers' ] );
 		}
 	}
 
@@ -663,8 +675,10 @@ class My_Account_Invoices {
 
 	/**
 	 * The cache key of a reader's statement periods. It carries when the reader's orders
-	 * last changed, so totals worked out from orders read before a change are stored
-	 * under a key no later request reads.
+	 * last changed, and every change moves that time once the order is written, so
+	 * totals a request works out from orders read before the write land under a key no
+	 * later request reads. A change announced before the write, such as moving an order
+	 * to another reader or deleting it, moves the time then and again after the write.
 	 *
 	 * @param int $user_id The reader.
 	 * @return string
@@ -705,8 +719,9 @@ class My_Account_Invoices {
 	 *
 	 * @param int                     $order_id The order's or refund's ID.
 	 * @param \WC_Abstract_Order|null $order    The order, when the hook passes it.
+	 * @return int The reader whose periods were forgotten, or 0.
 	 */
-	public static function flush_statement_cache( $order_id, $order = null ): void {
+	public static function flush_statement_cache( $order_id, $order = null ): int {
 		if ( ! $order instanceof \WC_Order && ! $order instanceof \WC_Order_Refund ) {
 			$order = \wc_get_order( \absint( $order_id ) );
 		}
@@ -714,13 +729,14 @@ class My_Account_Invoices {
 			$order = \wc_get_order( $order->get_parent_id() );
 		}
 		if ( ! $order instanceof \WC_Order ) {
-			return;
+			return 0;
 		}
 		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
 		$user_id = (int) $order->get_customer_id();
 		if ( $user_id ) {
 			self::touch_reader( $user_id );
 		}
+		return $user_id;
 	}
 
 	/**
@@ -745,13 +761,50 @@ class My_Account_Invoices {
 		$previous = (int) ( $order->get_data()['customer_id'] ?? 0 );
 		if ( $previous ) {
 			self::touch_reader( $previous );
+			self::$pending_readers[ $previous ] = $previous;
 		}
 	}
 
 	/**
-	 * Forget the statement periods of an order's reader when the order's post is trashed,
-	 * restored or deleted, for stores that keep orders as posts. Runs before deletion,
-	 * while the order can still be read.
+	 * Forget the statement periods of an order's reader before the order is deleted, and
+	 * again once it is.
+	 *
+	 * @param int            $order_id The order's ID.
+	 * @param \WC_Order|null $order    The order.
+	 */
+	public static function flush_before_order_deletion( $order_id, $order = null ): void {
+		$user_id = self::flush_statement_cache( $order_id, $order );
+		if ( $user_id ) {
+			self::$pending_readers[ $user_id ] = $user_id;
+		}
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader before the order's post is
+	 * deleted, while the order can still be read, and again once it is, for stores that
+	 * keep orders as posts.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function flush_before_post_deletion( $post_id ): void {
+		if ( function_exists( 'wc_get_order_types' ) && in_array( \get_post_type( $post_id ), (array) \wc_get_order_types(), true ) ) {
+			self::flush_before_order_deletion( (int) $post_id );
+		}
+	}
+
+	/**
+	 * Forget again the statement periods of readers whose orders were just written.
+	 */
+	public static function touch_pending_readers(): void {
+		foreach ( self::$pending_readers as $user_id ) {
+			self::touch_reader( $user_id );
+		}
+		self::$pending_readers = [];
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader when the order's post is trashed
+	 * or restored, for stores that keep orders as posts.
 	 *
 	 * @param int $post_id Post ID.
 	 */
