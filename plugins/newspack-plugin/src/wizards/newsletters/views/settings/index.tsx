@@ -1028,6 +1028,7 @@ const NewslettersSettings = () => {
 											value={ value }
 											help={ setting.help }
 											onChange={ next => onChange( String( next ?? '' ) ) }
+											disabled={ inFlight }
 											isBlock
 											__nextHasNoMarginBottom
 											__next40pxDefaultSize

@@ -86,6 +86,7 @@ export default function OptionsSection( {
 									value={ resolveText( field.key ) || String( field.default ?? '' ) }
 									help={ field.help || '' }
 									onChange={ next => onChange( field.key, String( next ?? '' ) ) }
+									disabled={ disabled }
 									isBlock
 									__nextHasNoMarginBottom
 									__next40pxDefaultSize

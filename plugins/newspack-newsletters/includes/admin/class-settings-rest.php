@@ -378,7 +378,7 @@ class Settings_REST {
 		$cross_cutting = [];
 		$provider_scoped = [];
 
-		foreach ( Newspack_Newsletters_Settings::get_settings_list() as $entry ) {
+		foreach ( Newspack_Newsletters_Settings::get_settings_list_with_options() as $entry ) {
 			$key = isset( $entry['key'] ) ? $entry['key'] : null;
 			if ( ! $key || 'newspack_newsletters_service_provider' === $key ) {
 				continue;
