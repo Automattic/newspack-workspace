@@ -419,6 +419,8 @@
 
 	.newspack-ui__modal__header {
 		padding-top: var(--newspack-ui-spacer-4);
+		touch-action: auto;
+		user-select: auto;
 
 		&::before {
 			content: none;

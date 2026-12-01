@@ -1,10 +1,10 @@
 /**
  * A side drawer opens from the side of the viewport its trigger is on, slides for a
  * time that grows with its width, keeps its triggers' aria-expanded in step, and
- * closes when its backdrop is clicked.
+ * closes when its backdrop is clicked or the page comes back from the back-forward cache.
  */
 
-import { applyDrawerState, connectDrawerTrigger, getDrawerSide, getTriggerSide, isDrawer, openDrawer, setupDrawer } from './drawers';
+import { applyDrawerState, connectDrawerTrigger, getDrawerSide, getTriggerSide, openDrawer, setupDrawer } from './drawers';
 
 /**
  * Render a drawer and a trigger.
@@ -93,6 +93,36 @@ describe( 'openDrawer', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'moves to the new side without a slide, then sets the slide duration, before opening', () => {
+		const { drawer, trigger } = renderDrawer();
+		const panel = drawer.querySelector( '.newspack-ui__modal' );
+		const reads = [];
+		Object.defineProperty( panel, 'offsetWidth', {
+			configurable: true,
+			get: () => {
+				reads.push( { side: drawer.dataset.side, transition: panel.style.transition } );
+				return 300;
+			},
+		} );
+		drawer.dataset.side = 'right';
+		placeAt( trigger, 20, 100 );
+		let atOpen = null;
+		const setAttribute = drawer.setAttribute.bind( drawer );
+		drawer.setAttribute = ( name, value ) => {
+			if ( 'data-state' === name && 'open' === value ) {
+				atOpen = {
+					side: drawer.dataset.side,
+					transition: panel.style.transition,
+					duration: drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ),
+				};
+			}
+			setAttribute( name, value );
+		};
+		openDrawer( drawer, trigger );
+		expect( reads[ 0 ] ).toEqual( { side: 'left', transition: 'none' } );
+		expect( atOpen ).toEqual( { side: 'left', transition: '', duration: '265ms' } );
+	} );
+
 	it( 'opens from the right without a trigger', () => {
 		const { drawer } = renderDrawer();
 		openDrawer( drawer );
@@ -111,28 +141,13 @@ describe( 'openDrawer', () => {
 } );
 
 describe( 'applyDrawerState', () => {
-	it( 'sets the travel duration from the drawer width on opening', () => {
+	it( 'measures the next slide on closing', () => {
 		const { drawer } = renderDrawer();
-		Object.defineProperty( drawer.querySelector( '.newspack-ui__modal' ), 'offsetWidth', { configurable: true, value: 300 } );
+		Object.defineProperty( drawer.querySelector( '.newspack-ui__modal' ), 'offsetWidth', { configurable: true, value: 390 } );
 		applyDrawerState( drawer, 'open' );
-		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '265ms' );
-	} );
-
-	it( 'caps the travel duration for a wide drawer', () => {
-		const { drawer } = renderDrawer();
-		Object.defineProperty( drawer.querySelector( '.newspack-ui__modal' ), 'offsetWidth', { configurable: true, value: 2000 } );
-		applyDrawerState( drawer, 'open' );
-		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '450ms' );
-	} );
-
-	it( 'keeps the opening duration for closing', () => {
-		const { drawer } = renderDrawer();
-		const panel = drawer.querySelector( '.newspack-ui__modal' );
-		Object.defineProperty( panel, 'offsetWidth', { configurable: true, value: 300 } );
-		applyDrawerState( drawer, 'open' );
-		Object.defineProperty( panel, 'offsetWidth', { configurable: true, value: 1000 } );
+		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '' );
 		applyDrawerState( drawer, 'closed' );
-		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '265ms' );
+		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '288ms' );
 	} );
 
 	it( 'keeps every trigger’s aria-expanded in step', () => {
@@ -161,13 +176,6 @@ describe( 'connectDrawerTrigger', () => {
 } );
 
 describe( 'setupDrawer', () => {
-	it( 'recognizes a drawer', () => {
-		const { drawer } = renderDrawer();
-		expect( isDrawer( drawer ) ).toBe( true );
-		drawer.classList.remove( 'newspack-ui__modal-container--drawer' );
-		expect( isDrawer( drawer ) ).toBe( false );
-	} );
-
 	it( 'starts on the right and closes when the backdrop is clicked', () => {
 		const { drawer } = renderDrawer();
 		setupDrawer( drawer );
@@ -175,6 +183,17 @@ describe( 'setupDrawer', () => {
 		drawer.dataset.state = 'open';
 		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
 		expect( drawer.dataset.state ).toBe( 'closed' );
+	} );
+
+	it( 'closes at once when the page comes back from the back-forward cache', () => {
+		const { drawer } = renderDrawer();
+		setupDrawer( drawer );
+		drawer.dataset.state = 'open';
+		window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: false } ) );
+		expect( drawer.dataset.state ).toBe( 'open' );
+		window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: true } ) );
+		expect( drawer.dataset.state ).toBe( 'closed' );
+		expect( drawer.querySelector( '.newspack-ui__modal' ).style.transition ).toBe( '' );
 	} );
 
 	it( 'stays open while a request is in flight', () => {

@@ -104,20 +104,51 @@ export function connectDrawerTrigger( trigger: HTMLElement, modal: HTMLElement )
 }
 
 /**
- * Prepare a drawer for its state: on opening, measure how far it travels so a wider
- * drawer takes longer, and keep that duration for the slide back out. Its triggers
- * follow the state either way.
+ * Move a closed drawer to the side it will open from, without a slide, so it opens
+ * from that side rather than from where it last closed.
+ *
+ * @param modal The drawer element.
+ * @param side  The side.
+ */
+function placeDrawer( modal: HTMLElement, side: DrawerSide ) {
+	if ( modal.dataset.side === side ) {
+		return;
+	}
+	const panel = modal.querySelector< HTMLElement >( '.newspack-ui__modal' );
+	if ( panel ) {
+		panel.style.transition = 'none';
+	}
+	modal.dataset.side = side;
+	if ( panel ) {
+		void panel.offsetWidth;
+		panel.style.removeProperty( 'transition' );
+	}
+}
+
+/**
+ * Set how long the drawer takes to slide, from how far it travels, so a wider drawer
+ * takes longer.
+ *
+ * @param modal The drawer element.
+ */
+function measureDrawer( modal: HTMLElement ) {
+	const width = modal.querySelector< HTMLElement >( '.newspack-ui__modal' )?.offsetWidth;
+	if ( width ) {
+		modal.style.setProperty( '--newspack-ui-drawer-duration', `${ travelDuration( width ) }ms` );
+	}
+}
+
+/**
+ * Follow a drawer's new state: its triggers' aria-expanded, and on closing, the
+ * duration of the next slide, in case the screen changed size while it was open.
  *
  * @param modal The drawer element.
  * @param state The new state.
  */
 export function applyDrawerState( modal: HTMLElement, state: string | undefined ) {
 	const isOpen = 'open' === state;
-	if ( isOpen ) {
-		const panel = modal.querySelector< HTMLElement >( '.newspack-ui__modal' );
-		if ( panel?.offsetWidth ) {
-			modal.style.setProperty( '--newspack-ui-drawer-duration', `${ travelDuration( panel.offsetWidth ) }ms` );
-		}
+	if ( ! isOpen ) {
+		measureDrawer( modal );
 	}
 	getTriggers( modal ).forEach( trigger => trigger.setAttribute( 'aria-expanded', isOpen ? 'true' : 'false' ) );
 }
@@ -133,15 +164,32 @@ export function openDrawer( modal: HTMLElement, trigger?: HTMLElement | null ) {
 	if ( 'open' === modal.dataset.state ) {
 		return;
 	}
-	modal.dataset.side = trigger ? getTriggerSide( trigger ) : getDefaultSide();
+	placeDrawer( modal, trigger ? getTriggerSide( trigger ) : getDefaultSide() );
 	if ( trigger && trigger.ownerDocument.activeElement !== trigger ) {
 		trigger.focus( { preventScroll: true } );
 	}
+	measureDrawer( modal );
 	modal.setAttribute( 'data-state', 'open' );
 }
 
 /**
- * Close a drawer when its backdrop is clicked.
+ * Close a drawer without its slide, as when the page comes back from the browser's
+ * back-forward cache with the drawer still open over it.
+ *
+ * @param modal The drawer element.
+ */
+function closeAtOnce( modal: HTMLElement ) {
+	const layers = [ modal, ...modal.querySelectorAll< HTMLElement >( '.newspack-ui__modal, .newspack-ui__modal-container__overlay' ) ];
+	layers.forEach( layer => ( layer.style.transition = 'none' ) );
+	modal.setAttribute( 'data-state', 'closed' );
+	void modal.offsetWidth;
+	layers.forEach( layer => layer.style.removeProperty( 'transition' ) );
+}
+
+/**
+ * Set a drawer up: start it on the end of the line of text and measure its slide,
+ * close it when its backdrop is clicked, and close it when the reader comes back
+ * to the page after following one of its links.
  *
  * @param modal The drawer element.
  */
@@ -149,9 +197,15 @@ export function setupDrawer( modal: HTMLElement ) {
 	if ( ! modal.dataset.side ) {
 		modal.dataset.side = getDefaultSide();
 	}
+	measureDrawer( modal );
 	modal.querySelector( '.newspack-ui__modal-container__overlay' )?.addEventListener( 'click', () => {
 		if ( ! modal.querySelector( '[aria-busy="true"]' ) ) {
 			modal.setAttribute( 'data-state', 'closed' );
+		}
+	} );
+	window.addEventListener( 'pageshow', event => {
+		if ( event.persisted && 'open' === modal.dataset.state ) {
+			closeAtOnce( modal );
 		}
 	} );
 }
