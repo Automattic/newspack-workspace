@@ -33,7 +33,7 @@ class Ability extends \WP_Ability {
 	 *
 	 * @var string
 	 */
-	protected $tier = Registry::TIER_READ;
+	protected string $tier = Registry::TIER_READ;
 
 	/**
 	 * Decides whether a caller without the staff tier manages the group the
@@ -58,7 +58,7 @@ class Ability extends \WP_Ability {
 	protected $preflight = null;
 
 	/**
-	 * What a successful call changed, for the audit row.
+	 * What a call changed, for the audit row.
 	 *
 	 * @var callable|null
 	 */
@@ -69,14 +69,14 @@ class Ability extends \WP_Ability {
 	 *
 	 * @var int|null
 	 */
-	protected $approval_ttl = null;
+	protected ?int $approval_ttl = null;
 
 	/**
 	 * Per call in progress: whether do_execute() already wrote its audit row.
 	 *
 	 * @var bool[]
 	 */
-	private $calls = [];
+	private array $calls = [];
 
 	/**
 	 * The staff tier.
@@ -163,6 +163,13 @@ class Ability extends \WP_Ability {
 			return $this->execute_money( $input, $clean );
 		}
 
+		if ( Registry::TIER_READ === $this->tier ) {
+			// A lookup changes nothing, so its row is written once, after it ran.
+			$result = parent::do_execute( $clean );
+			Audit_Log::insert( $this->row( $clean, self::outcome_fields( $result ) ) );
+			return $result;
+		}
+
 		$log_id = Audit_Log::insert( $this->row( $clean, [ 'outcome' => Audit_Log::OUTCOME_STARTED ] ) );
 		if ( ! $log_id ) {
 			return self::audit_unavailable();
@@ -171,9 +178,9 @@ class Ability extends \WP_Ability {
 	}
 
 	/**
-	 * A money call: replay a finished key, otherwise require an approval that
-	 * covers this input and an unchanged preflight, claim the key, consume the
-	 * approval, then run.
+	 * A money call: answer a reused key from its first call, otherwise require
+	 * an approval that covers this input and an unchanged preflight, claim the
+	 * key, consume the approval, then run.
 	 *
 	 * @param array $input Input with control keys.
 	 * @param array $clean Input without them.
@@ -182,6 +189,7 @@ class Ability extends \WP_Ability {
 	private function execute_money( array $input, array $clean ) {
 		$key         = (string) ( $input[ self::CONTROL_IDEMPOTENCY_KEY ] ?? '' );
 		$approval_id = (string) ( $input[ self::CONTROL_APPROVAL_ID ] ?? '' );
+		$input_hash  = Approvals::hash( $this->canonical_input( $clean ) );
 
 		if ( '' === $key ) {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_required', __( 'A money action needs an idempotency key.', 'newspack-plugin' ), [ 'status' => 400 ] ) );
@@ -189,13 +197,13 @@ class Ability extends \WP_Ability {
 
 		$prior = Audit_Log::find_by_key( $this->get_name(), $key );
 		if ( $prior ) {
-			return $this->replay( $clean, $prior );
+			return $this->replay( $clean, $prior, $input_hash );
 		}
 
 		if ( '' === $approval_id ) {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_approval_required', __( 'A money action needs an approval from a person.', 'newspack-plugin' ), [ 'status' => 403 ] ) );
 		}
-		$approval = Approvals::verify( $this->get_name(), $approval_id, $clean );
+		$approval = Approvals::verify( $this->get_name(), $approval_id, $input_hash );
 		if ( is_wp_error( $approval ) ) {
 			return $this->refuse( $clean, $approval, $approval_id );
 		}
@@ -223,13 +231,14 @@ class Ability extends \WP_Ability {
 					'outcome'         => Audit_Log::OUTCOME_STARTED,
 					'approval_id'     => $approval_id,
 					'idempotency_key' => $key,
+					'input_hash'      => $input_hash,
 				]
 			)
 		);
 		if ( ! $log_id ) {
-			// The key was claimed between the lookup and this insert, or the
-			// table is unavailable. Either way nothing may run.
-			return new WP_Error( 'newspack_abilities_call_in_progress', __( 'This action is already running or could not be recorded. Try again in a moment.', 'newspack-plugin' ), [ 'status' => 409 ] );
+			// Another call claimed the key between the lookup and this insert,
+			// or the table is unavailable. Either way nothing may run.
+			return $this->refuse( $clean, self::in_progress(), $approval_id );
 		}
 		if ( ! Approvals::consume( $approval_id, $log_id ) ) {
 			$refusal = new WP_Error( 'newspack_abilities_approval_invalid', __( 'This approval was used by another call.', 'newspack-plugin' ), [ 'status' => 403 ] );
@@ -254,38 +263,31 @@ class Ability extends \WP_Ability {
 	 */
 	private function run( int $log_id, array $clean ) {
 		$result = parent::do_execute( $clean );
-		if ( is_wp_error( $result ) ) {
-			Audit_Log::finish(
-				$log_id,
-				[
-					'outcome'    => Audit_Log::OUTCOME_ERROR,
-					'error_code' => $result->get_error_code(),
-				]
-			);
-			return $result;
+		$fields = self::outcome_fields( $result );
+		if ( ! is_wp_error( $result ) ) {
+			$fields['output']  = $result;
+			$fields['changes'] = is_callable( $this->changes ) ? call_user_func( $this->changes, $clean, $result ) : null;
 		}
-		Audit_Log::finish(
-			$log_id,
-			[
-				'outcome' => Audit_Log::OUTCOME_OK,
-				'output'  => $result,
-				'changes' => is_callable( $this->changes ) ? call_user_func( $this->changes, $clean, $result ) : null,
-			]
-		);
+		Audit_Log::finish( $log_id, $fields );
 		return $result;
 	}
 
 	/**
 	 * Answer a reused idempotency key with the first call's result, without
-	 * running anything.
+	 * running anything. A key reused for different input is refused: replaying
+	 * would report an action that never happened.
 	 *
-	 * @param array $clean Input without control keys.
-	 * @param array $prior The audit row that claimed the key.
+	 * @param array  $clean      Input without control keys.
+	 * @param array  $prior      The audit row that claimed the key.
+	 * @param string $input_hash This call's input hash.
 	 * @return mixed|WP_Error
 	 */
-	private function replay( array $clean, array $prior ) {
+	private function replay( array $clean, array $prior, string $input_hash ) {
+		if ( ! hash_equals( (string) $prior['input_hash'], $input_hash ) ) {
+			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_reused', __( 'This idempotency key was used for a different action. Use a new key.', 'newspack-plugin' ), [ 'status' => 409 ] ) );
+		}
 		if ( Audit_Log::OUTCOME_STARTED === $prior['outcome'] ) {
-			return new WP_Error( 'newspack_abilities_call_in_progress', __( 'This action is already running.', 'newspack-plugin' ), [ 'status' => 409 ] );
+			return $this->refuse( $clean, self::in_progress() );
 		}
 		Audit_Log::insert(
 			$this->row(
@@ -300,7 +302,7 @@ class Ability extends \WP_Ability {
 		if ( Audit_Log::OUTCOME_OK !== $prior['outcome'] ) {
 			return new WP_Error(
 				(string) $prior['error_code'],
-				__( 'This action already ran under this key and failed. Approve it again to retry.', 'newspack-plugin' ),
+				__( 'This action already ran under this key and failed, possibly after money moved. Check the order notes before trying again with a new key and a new approval.', 'newspack-plugin' ),
 				[ 'status' => 409 ]
 			);
 		}
@@ -336,6 +338,30 @@ class Ability extends \WP_Ability {
 	 */
 	public function run_preflight( array $input ) {
 		return is_callable( $this->preflight ) ? call_user_func( $this->preflight, $input ) : [];
+	}
+
+	/**
+	 * Input in the one form an approval and a call are matched on: schema
+	 * defaults filled in and numbers cast to their schema type, so `20` and
+	 * `20.0`, or an omitted flag and its default, are the same request.
+	 *
+	 * @param array $input Input without control keys.
+	 */
+	public function canonical_input( array $input ): array {
+		foreach ( $this->get_input_schema()['properties'] ?? [] as $property => $schema ) {
+			if ( ! array_key_exists( $property, $input ) && array_key_exists( 'default', $schema ) ) {
+				$input[ $property ] = $schema['default'];
+			}
+			if ( ! array_key_exists( $property, $input ) || ! is_numeric( $input[ $property ] ) ) {
+				continue;
+			}
+			if ( 'number' === ( $schema['type'] ?? '' ) ) {
+				$input[ $property ] = (float) $input[ $property ];
+			} elseif ( 'integer' === ( $schema['type'] ?? '' ) ) {
+				$input[ $property ] = (int) $input[ $property ];
+			}
+		}
+		return $this->strip_control_keys( $input );
 	}
 
 	/**
@@ -397,6 +423,35 @@ class Ability extends \WP_Ability {
 			],
 			$fields
 		);
+	}
+
+	/**
+	 * The outcome columns for a callback's result. A failure keeps the data
+	 * the callback attached to it: a refund that went through before a later
+	 * step failed reports the money it moved there, and the row must show it.
+	 *
+	 * @param mixed $result The callback's result.
+	 */
+	private static function outcome_fields( $result ): array {
+		if ( ! is_wp_error( $result ) ) {
+			return [ 'outcome' => Audit_Log::OUTCOME_OK ];
+		}
+		$data = $result->get_error_data();
+		if ( is_array( $data ) ) {
+			unset( $data['status'] );
+		}
+		return [
+			'outcome'    => Audit_Log::OUTCOME_ERROR,
+			'error_code' => $result->get_error_code(),
+			'changes'    => is_array( $data ) && $data ? $data : null,
+		];
+	}
+
+	/**
+	 * The refusal while another call holds the key.
+	 */
+	private static function in_progress(): WP_Error {
+		return new WP_Error( 'newspack_abilities_call_in_progress', __( 'This action is already running under this key, or could not be recorded. Try again in a moment.', 'newspack-plugin' ), [ 'status' => 409 ] );
 	}
 
 	/**

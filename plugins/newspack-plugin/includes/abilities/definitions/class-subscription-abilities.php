@@ -129,10 +129,14 @@ final class Subscription_Abilities {
 		if ( $cancel && ! $subscription->can_be_updated_to( 'cancelled' ) ) {
 			return self::cannot_cancel();
 		}
+		$gateway = function_exists( 'wc_get_payment_gateway_by_order' ) ? wc_get_payment_gateway_by_order( $order ) : false;
 		return [
 			'subscription_id' => $subscription->get_id(),
 			'status'          => $subscription->get_status(),
 			'order_id'        => $order->get_id(),
+			// Whether the reader gets money back, or the refund is recorded only:
+			// the person approving sees which.
+			'gateway_refund'  => (bool) ( $gateway && $gateway->supports( 'refunds' ) ),
 			'amount'          => Subscribers_Payments::order_remaining( $order ),
 			'currency'        => (string) $order->get_currency(),
 			'cancel'          => $cancel,
@@ -170,7 +174,6 @@ final class Subscription_Abilities {
 		if ( is_wp_error( $plan ) ) {
 			return $plan;
 		}
-		// Passing the planned amount keeps the route's own drift guard live.
 		return Subscribers_Payments::refund_and_cancel( wcs_get_subscription( $plan['subscription_id'] ), true, $plan['cancel'], $plan['amount'], Actor::label() );
 	}
 
@@ -190,7 +193,7 @@ final class Subscription_Abilities {
 
 	/**
 	 * What changed, for the audit row: what was refunded and whether the
-	 * subscription was cancelled, with the status it had before.
+	 * subscription was cancelled.
 	 *
 	 * @param array $input  Input.
 	 * @param array $output Output.

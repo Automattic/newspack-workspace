@@ -20,7 +20,11 @@ defined( 'ABSPATH' ) || exit;
  * call is refused, so a deferred approval or an agent caller can never move a
  * different amount than the one the person approved.
  *
- * Agents may request approvals. Only a person approves.
+ * Agents may request approvals. Only a person approves: the current actor
+ * must resolve to a person (see Actor). That holds only if every server-side
+ * agent runs its calls inside Actor::as_agent(); an agent that does not is
+ * recorded, and allowed, as the person it runs as. That wrapper is the
+ * contract for any code that lets a model act.
  */
 final class Approvals {
 	const TABLE_NAME           = 'newspack_reader_ability_approvals';
@@ -96,7 +100,12 @@ final class Approvals {
 		if ( is_wp_error( $ability ) ) {
 			return $ability;
 		}
-		$input = $ability->strip_control_keys( $input );
+		// The same normalization core applies before a call, so both hash alike.
+		$input = $ability->normalize_input( $input );
+		if ( is_wp_error( $input ) ) {
+			return $input;
+		}
+		$input = $ability->strip_control_keys( (array) $input );
 		$valid = $ability->validate_input( $input );
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
@@ -104,6 +113,7 @@ final class Approvals {
 		if ( true !== $ability->check_permissions( $input ) ) {
 			return new WP_Error( 'newspack_abilities_forbidden', __( 'You cannot request this action.', 'newspack-plugin' ), [ 'status' => 403 ] );
 		}
+		$input       = $ability->canonical_input( $input );
 		$expectation = $ability->run_preflight( $input );
 		if ( is_wp_error( $expectation ) ) {
 			return $expectation;
@@ -173,6 +183,16 @@ final class Approvals {
 		if ( ! Actor::is_person() ) {
 			return self::not_a_person();
 		}
+		$ability = wp_get_ability( $name );
+		$control = [
+			Ability::CONTROL_APPROVAL_ID     => '',
+			Ability::CONTROL_IDEMPOTENCY_KEY => $idempotency_key,
+		];
+		// A retried click: the key's first call answers it, and no new approval
+		// is created that nothing would spend.
+		if ( $ability && Audit_Log::find_by_key( $name, $idempotency_key ) ) {
+			return $ability->execute( array_merge( $input, $control ) );
+		}
 		$approval = self::request( $name, $input );
 		if ( is_wp_error( $approval ) ) {
 			return $approval;
@@ -181,15 +201,11 @@ final class Approvals {
 		if ( is_wp_error( $approved ) ) {
 			return $approved;
 		}
-		return wp_get_ability( $name )->execute(
-			array_merge(
-				$input,
-				[
-					Ability::CONTROL_APPROVAL_ID     => $approval['id'],
-					Ability::CONTROL_IDEMPOTENCY_KEY => $idempotency_key,
-				]
-			)
-		);
+		$control[ Ability::CONTROL_APPROVAL_ID ] = $approval['id'];
+		$result                                  = $ability->execute( array_merge( $input, $control ) );
+		// A call refused before it spent the approval must not leave it live.
+		self::withdraw( $approval['id'] );
+		return $result;
 	}
 
 	/**
@@ -211,15 +227,15 @@ final class Approvals {
 	 *
 	 * @param string $name        Ability name.
 	 * @param string $approval_id Approval ID.
-	 * @param array  $input       Input, without control keys.
+	 * @param string $input_hash  The call's canonical input hash.
 	 * @return array|WP_Error The approval record.
 	 */
-	public static function verify( string $name, string $approval_id, array $input ) {
+	public static function verify( string $name, string $approval_id, string $input_hash ) {
 		$approval = self::get( $approval_id );
 		$valid    = $approval
 			&& self::STATUS_APPROVED === $approval['status']
 			&& $approval['ability'] === $name
-			&& hash_equals( $approval['input_hash'], self::hash( $input ) )
+			&& hash_equals( $approval['input_hash'], $input_hash )
 			&& ! self::is_expired( $approval );
 		if ( ! $valid ) {
 			return new WP_Error(
@@ -254,6 +270,41 @@ final class Approvals {
 			)
 		);
 		return 1 === $updated;
+	}
+
+	/**
+	 * Withdraw an approved approval nothing spent.
+	 *
+	 * @param string $approval_id Approval ID.
+	 */
+	private static function withdraw( string $approval_id ): void {
+		global $wpdb;
+		Schema::quietly(
+			fn() => $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				self::get_table_name(),
+				[ 'status' => self::STATUS_REJECTED ],
+				[
+					'id'     => $approval_id,
+					'status' => self::STATUS_APPROVED,
+				]
+			)
+		);
+	}
+
+	/**
+	 * Remove a reader's data from their approval records, keeping who
+	 * requested and approved what, and when. For the privacy eraser.
+	 *
+	 * @param int $user_id Reader.
+	 * @return int Records redacted.
+	 */
+	public static function redact_reader( int $user_id ): int {
+		global $wpdb;
+		return (int) Schema::quietly(
+			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare( "UPDATE %i SET input = '{}', expectation = NULL WHERE reader_user_id = %d", self::get_table_name(), $user_id )
+			)
+		);
 	}
 
 	/**

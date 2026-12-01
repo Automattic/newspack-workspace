@@ -22,7 +22,8 @@ use Newspack\Abilities\Registry;
 class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 
 	const REFUND = 'newspack/refund-order';
-	const LOOKUP = 'newspack/test-lookup';
+	const LOOKUP  = 'newspack/test-lookup';
+	const PARTIAL = 'newspack/test-partial-money';
 
 	/**
 	 * A reader with a paid order.
@@ -92,9 +93,31 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A read ability, standing in for the lookups.
+	 * A read ability, standing in for the lookups, and a money ability whose
+	 * second step fails after the first one moved money.
 	 */
 	public function register_lookup() {
+		Registry::register(
+			self::PARTIAL,
+			[
+				'label'            => 'Refund, then fail to cancel',
+				'description'      => 'Fails after money moved.',
+				'tier'             => Registry::TIER_MONEY,
+				'input_schema'     => [
+					'type'       => 'object',
+					'properties' => [ 'order_id' => [ 'type' => 'integer' ] ],
+				],
+				'preflight'        => fn( $input ) => [ 'order_id' => $input['order_id'] ],
+				'execute_callback' => fn() => new \WP_Error(
+					'newspack_payments_cancel_failed',
+					'Cancel failed.',
+					[
+						'status'   => 500,
+						'refunded' => 20.0,
+					] 
+				),
+			]
+		);
 		Registry::register(
 			self::LOOKUP,
 			[
@@ -333,16 +356,87 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Reader abilities act on reader accounts only, so the account tier cannot
-	 * reset or re-address a staff account.
+	 * Reader abilities never target a staff account, even one that also counts
+	 * as a reader, so store staff cannot reset or re-address each other.
 	 */
 	public function test_reader_abilities_never_target_a_staff_account() {
-		$administrator_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$author_who_reads = self::factory()->user->create( [ 'role' => 'author' ] );
+		update_user_meta( $author_who_reads, \Newspack\Reader_Activation::READER, true );
+		$this->assertTrue( \Newspack\Reader_Activation::is_user_reader( $author_who_reads ), 'Reader meta alone makes an author a reader.' );
 
-		$reset = $this->execute( 'newspack/send-password-reset', [ 'user_id' => $administrator_id ] );
+		$reset = $this->execute( 'newspack/send-password-reset', [ 'user_id' => $author_who_reads ] );
 		$this->assertSame( 'newspack_reader_not_found', $reset->get_error_code() );
 		$lookup = $this->execute( 'newspack/find-reader', [ 'user_id' => $this->reader_id ] );
 		$this->assertSame( $this->reader_id, $lookup['user_id'], 'A reader is still found.' );
+	}
+
+	/**
+	 * A key reused for a different action is refused, not answered with the
+	 * first action's result.
+	 */
+	public function test_a_key_reused_for_different_input_is_refused() {
+		global $wc_mock_refunds;
+		Approvals::approve_and_run( self::REFUND, $this->refund_input(), 'k1' );
+
+		$other_amount = $this->refund( 'any', 'k1', [ 'amount' => 5 ] );
+		$this->assertSame( 'newspack_abilities_idempotency_key_reused', $other_amount->get_error_code() );
+		$this->assertCount( 1, $wc_mock_refunds );
+	}
+
+	/**
+	 * A retried confirm click replays the first call and leaves no approval
+	 * that something else could spend.
+	 */
+	public function test_a_retried_confirm_leaves_no_spendable_approval() {
+		Approvals::approve_and_run( self::REFUND, $this->refund_input(), 'k1' );
+		Approvals::approve_and_run( self::REFUND, $this->refund_input(), 'k1' );
+		// A call refused after its approval was given, here by a site filter.
+		$refuse_refunds = fn( $pre, $name ) => self::REFUND === $name ? new \WP_Error( 'maintenance', 'Refunds are paused.' ) : $pre;
+		add_filter( 'wp_pre_execute_ability', $refuse_refunds, 10, 2 );
+		Approvals::approve_and_run( self::REFUND, $this->refund_input( [ 'amount' => 5 ] ), 'k2' );
+		remove_filter( 'wp_pre_execute_ability', $refuse_refunds, 10 );
+
+		global $wpdb;
+		$live = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE status = %s', Approvals::get_table_name(), Approvals::STATUS_APPROVED ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertSame( '0', $live, 'Neither the replay nor the refused call left an approval behind.' );
+	}
+
+	/**
+	 * Of two calls racing on one approval, only one spends it.
+	 */
+	public function test_an_approval_is_consumed_once() {
+		$approval_id = $this->approved( $this->refund_input() );
+		$this->assertTrue( Approvals::consume( $approval_id, 1 ) );
+		$this->assertFalse( Approvals::consume( $approval_id, 2 ) );
+	}
+
+	/**
+	 * The same request, written differently, matches its approval.
+	 */
+	public function test_an_approval_matches_the_same_request_written_differently() {
+		$approval_id = $this->approved( $this->refund_input( [ 'amount' => 20 ] ) );
+		$this->assertIsArray( $this->refund( $approval_id, 'k1', [ 'amount' => '20.0' ] ) );
+	}
+
+	/**
+	 * A money call that fails after money moved records what moved, and its
+	 * key's replay says so.
+	 */
+	public function test_a_failure_after_money_moved_is_recorded() {
+		$failed = Approvals::approve_and_run( self::PARTIAL, [ 'order_id' => 7 ], 'k1' );
+		$this->assertSame( 'newspack_payments_cancel_failed', $failed->get_error_code() );
+
+		$row = Audit_Log::get_rows( [ 'outcome' => 'error' ], 1 )[0];
+		$this->assertSame( 20.0, (float) json_decode( $row['changes'], true )['refunded'] );
+
+		$replay = $this->execute(
+			self::PARTIAL,
+			[
+				'order_id'        => 7,
+				'idempotency_key' => 'k1',
+			]
+		);
+		$this->assertStringContainsString( 'money moved', $replay->get_error_message() );
 	}
 
 	/**
