@@ -218,8 +218,7 @@
 				border-top: 1px solid var(--newspack-ui-color-border);
 			}
 
-			tr:last-child th,
-			tr:last-child td {
+			.newspack-billing-document__total-row--order_total :is(th, td) {
 				font-weight: var(--newspack-ui-font-weight-strong);
 			}
 		}

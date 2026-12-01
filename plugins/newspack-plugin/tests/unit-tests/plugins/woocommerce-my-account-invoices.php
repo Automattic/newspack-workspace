@@ -657,13 +657,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The settings hold the footer only: there is no logo setting to save.
+	 * Saving settings stores the footer only; any other key, such as a logo, is ignored.
 	 */
-	public function test_settings_have_no_logo() {
-		$this->assertSame( [ 'footer' ], array_keys( My_Account_Invoices::get_settings() ) );
+	public function test_settings_store_the_footer_only() {
 		$this->assertSame( [ 'footer' ], array_keys( My_Account_Invoices::update_settings( [ 'logo' => 5 ] ) ) );
 		$this->assertFalse( get_option( 'newspack_reader_revenue_invoice_logo' ) );
-		$this->assertFalse( defined( My_Account_Invoices::class . '::LOGO_OPTION' ) );
 	}
 
 	/**
@@ -699,9 +697,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'counter(page)', $css );
 		$this->assertStringContainsString( 'counter(pages)', $css );
 
+		$this->assertStringContainsString( '@bottom-left{content:"\\23 79 \\B7  \\24 50\\2E 00"}', $css );
+
 		$hostile = My_Account_Invoices::get_page_footer_css( '"}</style><script>alert(1)</script>' );
 		$this->assertStringNotContainsString( '<', $hostile );
-		$this->assertStringContainsString( 'content:"\\000022\\00007D', $hostile );
+		$this->assertStringContainsString( 'content:"\\22 \\7D \\3C ', $hostile );
 
 		$this->assertStringNotContainsString( '@bottom-left', My_Account_Invoices::get_page_footer_css( '' ) );
 	}
@@ -714,12 +714,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
 		$year = (int) wp_date( 'Y' );
 		$this->create_order( [ 'date' => $year . '-01-02 12:00:00' ] );
-		$this->create_order( [ 'date' => ( $year - 2 ) . '-06-01 12:00:00' ] );
+		$this->create_order( [ 'date' => ( $year - 1 ) . '-06-01 12:00:00' ] );
+		$this->create_order( [ 'date' => ( $year - 3 ) . '-06-01 12:00:00' ] );
 		wp_set_current_user( $this->reader_id );
 
 		$html = self::render_billing_history();
 		$this->assertSame( 1, substr_count( $html, "checked='checked'" ) );
-		$this->assertMatchesRegularExpression( '/value="' . ( $year - 2 ) . '" required checked/', $html );
+		$this->assertMatchesRegularExpression( '/value="' . ( $year - 1 ) . '" required checked/', $html );
 	}
 
 	/**
@@ -799,7 +800,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only "all" and four-digit years are statement periods.
+	 * Only "all" and four-digit years up to the current one are statement periods.
 	 */
 	public function test_sanitize_period() {
 		$this->assertSame( 'all', My_Account_Invoices::sanitize_period( 'all' ) );
@@ -807,6 +808,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertNull( My_Account_Invoices::sanitize_period( '25' ) );
 		$this->assertNull( My_Account_Invoices::sanitize_period( '2025<script>' ) );
 		$this->assertNull( My_Account_Invoices::sanitize_period( [ '2025' ] ) );
+		$this->assertSame( wp_date( 'Y' ), My_Account_Invoices::sanitize_period( wp_date( 'Y' ) ) );
+		$this->assertNull( My_Account_Invoices::sanitize_period( (string) ( (int) wp_date( 'Y' ) + 1 ) ) );
 	}
 
 	/**

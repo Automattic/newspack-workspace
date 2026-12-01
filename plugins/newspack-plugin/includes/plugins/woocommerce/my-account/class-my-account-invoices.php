@@ -274,7 +274,7 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * A statement period: 'all', or a four-digit year.
+	 * A statement period: 'all', or a four-digit year up to the current one.
 	 *
 	 * @param mixed $period Requested period.
 	 * @return string|null The period, or null when it isn't one.
@@ -284,7 +284,7 @@ class My_Account_Invoices {
 		if ( self::ALL_TIME === $period ) {
 			return self::ALL_TIME;
 		}
-		return preg_match( '/^\d{4}$/', $period ) ? $period : null;
+		return preg_match( '/^\d{4}$/', $period ) && (int) $period <= (int) \wp_date( 'Y' ) ? $period : null;
 	}
 
 	/**
@@ -683,7 +683,8 @@ class My_Account_Invoices {
 
 	/**
 	 * Quote text as a CSS string, escaping everything but letters, digits and spaces so
-	 * it can't close the string or the style element.
+	 * it can't close the string or the style element. Each escape ends in a space, which
+	 * CSS consumes as its terminator, so a real space after it survives.
 	 *
 	 * @param string $text Text.
 	 * @return string The quoted string.
@@ -692,7 +693,7 @@ class My_Account_Invoices {
 		return '"' . preg_replace_callback(
 			'/[^\p{L}\p{N} ]/u',
 			function( $matches ) {
-				return sprintf( '\\%06X', mb_ord( $matches[0], 'UTF-8' ) );
+				return sprintf( '\\%X ', mb_ord( $matches[0], 'UTF-8' ) );
 			},
 			$text
 		) . '"';
@@ -785,7 +786,7 @@ class My_Account_Invoices {
 			if ( ! $first ) {
 				return __( 'All time', 'newspack-plugin' );
 			}
-			$start = ( new \DateTimeImmutable( '@' . $first->getTimestamp() ) )->setTimezone( $timezone );
+			$start = $first;
 			$end   = $today;
 		} else {
 			$start = new \DateTimeImmutable( $period . '-01-01', $timezone );
