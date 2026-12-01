@@ -705,9 +705,11 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	public function test_failed_contact_read_shows_an_error_instead_of_the_lists() {
 		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
 		Newspack_Newsletters_Test_ESP::$read_error = new WP_Error( 'test_esp_read_failed', 'The ESP is down.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION, 'Our newsletters' );
 
 		$html = $this->render_page();
 
+		$this->assertStringContainsString( '>Our newsletters</h2>', $html, 'The page keeps its title above the error.' );
 		$this->assertStringContainsString( 'We couldn&#039;t load your newsletters.', $html );
 		$this->assertStringNotContainsString( 'newspack-newsletters__manage-list-form', $html );
 	}

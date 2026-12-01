@@ -1639,6 +1639,7 @@ class Newspack_Newsletters_Subscription {
 	 * lists the reader is on, so the page never shows them as on none.
 	 */
 	private static function render_contact_lists_error() {
+		self::render_manage_header();
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--error" role="alert">
 			<?php
@@ -1989,32 +1990,39 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
+	 * Render the publisher's title and intro for the Newsletters page, if set.
+	 */
+	private static function render_manage_header() {
+		$page_title = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_TITLE_OPTION, '' ) ) );
+		$page_intro = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_INTRO_OPTION, '' ) ) );
+		if ( '' === $page_title && '' === $page_intro ) {
+			return;
+		}
+		?>
+		<div class="newspack-newsletters__manage-header">
+			<?php if ( '' !== $page_title ) : ?>
+				<h2 class="newspack-ui__font--m"><?php echo esc_html( $page_title ); ?></h2>
+			<?php endif; ?>
+			<?php if ( '' !== $page_intro ) : ?>
+				<p class="newspack-newsletters__manage-intro"><?php echo nl2br( esc_html( $page_intro ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Render the lists a reader can sign up for or unsubscribe from, one button per list.
 	 *
 	 * @param array|WP_Error $page_lists The page's lists, from get_page_lists().
 	 * @param string[]       $user_lists Public IDs of the lists the reader is on.
 	 */
 	private static function render_manage_lists( $page_lists, $user_lists ) {
-		$page_title = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_TITLE_OPTION, '' ) ) );
-		$page_intro = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_INTRO_OPTION, '' ) ) );
 		$user_lists = is_array( $user_lists ) ? array_flip( array_map( 'strval', $user_lists ) ) : [];
 		$nonce      = wp_create_nonce( self::SUBSCRIPTION_UPDATE );
 		$lists      = is_wp_error( $page_lists ) ? $page_lists : $page_lists['lists'];
 
 		self::enqueue_manage_lists_script();
-
-		if ( '' !== $page_title || '' !== $page_intro ) :
-			?>
-			<div class="newspack-newsletters__manage-header">
-				<?php if ( '' !== $page_title ) : ?>
-					<h2 class="newspack-ui__font--m"><?php echo esc_html( $page_title ); ?></h2>
-				<?php endif; ?>
-				<?php if ( '' !== $page_intro ) : ?>
-					<p class="newspack-newsletters__manage-intro"><?php echo nl2br( esc_html( $page_intro ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
-				<?php endif; ?>
-			</div>
-			<?php
-		endif;
+		self::render_manage_header();
 
 		if ( empty( $lists ) || is_wp_error( $lists ) ) :
 			?>
