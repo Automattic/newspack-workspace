@@ -2297,6 +2297,9 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		add_filter( 'query', fn( $query ) => $queries->append( $query ) ?? $query );
 		$this->assertNotEmpty( $this->names( $params ) );
 		$this->assertCount( $reads, preg_grep( '/^SELECT p\.user_id/', (array) $queries ) );
+		$this->assertCount( 2 * $reads - 2, preg_grep( '/(p\.|HAVING )user_id > 0/', (array) $queries ), 'Everyone\'s subscriptions and gifts.' );
+		$this->names( $params );
+		$this->assertCount( 2, preg_grep( '/^SELECT id FROM \S+ WHERE customer_id/', (array) $queries ), 'The order IDs of the page\'s readers, once per request.' );
 	}
 
 	/**

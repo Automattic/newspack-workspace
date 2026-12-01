@@ -84,10 +84,18 @@ final class Subscribers_Index {
 	private static array $product_names_memo = [];
 
 	/**
-	 * Clear the per-request product-name map.
+	 * Conditions on readers' order IDs, by the condition on their user IDs. Cleared by reset().
+	 *
+	 * @var array<string,string>
+	 */
+	private static array $reader_orders_memo = [];
+
+	/**
+	 * Clear the per-request memos.
 	 */
 	public static function reset(): void {
 		self::$product_names_memo = [];
+		self::$reader_orders_memo = [];
 	}
 
 	/**
@@ -582,9 +590,9 @@ final class Subscribers_Index {
 			return [ '> 0', '> 0' ];
 		}
 		// Quoted, so a meta value index applies.
-		$in  = "IN ( '" . implode( "', '", array_map( 'intval', $user_ids ) ) . "' )";
-		$ids = $wpdb->get_col( $store['of_users']( $in ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		return [ $in, 'IN (' . self::id_list( [ 0, ...$ids ] ) . ')' ];
+		$in = "IN ( '" . implode( "', '", array_map( 'intval', $user_ids ) ) . "' )";
+		self::$reader_orders_memo[ $in ] ??= 'IN (' . self::id_list( [ 0, ...$wpdb->get_col( $store['of_users']( $in ) ) ] ) . ')'; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return [ $in, self::$reader_orders_memo[ $in ] ];
 	}
 
 	/**
