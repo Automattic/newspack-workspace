@@ -159,9 +159,11 @@ final class Registration_Warnings {
 	/**
 	 * Add both checks to Tools → Site Health.
 	 *
-	 * @param array $tests Site Health tests as filtered so far. Untyped, like the
-	 *                     return: an earlier callback may have replaced them with
-	 *                     anything, and a type would turn that into a fatal error.
+	 * @param array $tests Site Health tests as filtered so far. Untyped: a
+	 *                     callback that forgot to return leaves null, which the
+	 *                     writes below turn back into an array, and a type would
+	 *                     make that a fatal error. The return is untyped too, so
+	 *                     multisite hands back whatever it was given.
 	 * @return array
 	 */
 	public static function add_site_health_tests( $tests ) {
