@@ -503,12 +503,12 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 	/**
 	 * A reader with a real display name is shown by that name alone, not by email
-	 * address, and the name direction follows its own text.
+	 * address, and the name takes the page direction, so it sits beside the avatar in right-to-left pages.
 	 */
 	public function test_drawer_shows_a_real_display_name_instead_of_the_email() {
 		$this->sign_in_reader( [ 'display_name' => 'Avery Reader' ] );
 		$html = $this->render();
-		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="auto" title="Avery Reader">Avery Reader</span>', $html );
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="Avery Reader">Avery Reader</span>', $html );
 		$this->assertStringContainsString( 'Signed in as', $html );
 		$this->assertStringNotContainsString( 'reader@example.test', $html );
 	}

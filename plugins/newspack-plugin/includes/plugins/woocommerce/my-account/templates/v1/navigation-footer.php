@@ -49,7 +49,7 @@ $shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
 		<div class="newspack-my-account__account-details newspack-ui__font--xs">
 			<p class="newspack-my-account__signed-in">
 				<span class="screen-reader-text"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
-				<span class="newspack-my-account__signed-in-email" dir="<?php echo $shows_name ? 'auto' : 'ltr'; ?>" title="<?php echo esc_attr( $shown_text ); ?>"><?php echo esc_html( $shown_text ); ?></span>
+				<span class="newspack-my-account__signed-in-email"<?php echo $shows_name ? '' : ' dir="ltr"'; ?> title="<?php echo esc_attr( $shown_text ); ?>"><?php echo esc_html( $shown_text ); ?></span>
 			</p>
 			<?php if ( $sign_out_url ) : ?>
 			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"><span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span></a>
