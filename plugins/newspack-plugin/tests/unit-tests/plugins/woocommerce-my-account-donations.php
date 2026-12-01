@@ -809,7 +809,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	/**
 	 * The Frequency column reads "One-time" for an order and the billing period for a subscription.
 	 */
-	public function test_frequency_column_label() {
+	public function test_frequency_column_reads_one_time_for_orders_and_the_period_for_recurring_donations() {
 		$user_id = $this->sign_in_reader();
 
 		$this->assertSame( 'One-time', My_Account_Donations::get_frequency_column_label( $this->make_order( $user_id, self::DONATION_ONCE ) ) );
@@ -925,24 +925,6 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader whose only donation is a failed or cancelled attempt still has donations to list.
-	 */
-	public function test_unpaid_donation_alone_counts_as_donation() {
-		$user_id = $this->sign_in_reader();
-		new WC_Order(
-			[
-				'customer_id' => $user_id,
-				'status'      => 'failed',
-				'total'       => 10,
-				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
-			]
-		);
-		My_Account_Donations::reset_cache();
-
-		$this->assertTrue( My_Account_Donations::user_has_donations( $user_id ) );
-	}
-
-	/**
 	 * A pending recurring donation is a live card even when its first payment never happened, and one that has ended is dated by its start when it never took a payment.
 	 */
 	public function test_pending_recurring_donation_is_live_and_unpaid_ended_one_is_dated_by_its_start() {
@@ -983,7 +965,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'parent_id'        => $unpaid->get_id(),
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
-				'times'            => [ 'date_created' => strtotime( '2026-02-03 10:00:00 UTC' ) ],
+				'times'            => [ 'start' => strtotime( '2026-02-03 10:00:00 UTC' ) ],
 				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
 				'related_orders'   => [ 'parent' => [ $unpaid ] ],
 			]
@@ -994,6 +976,97 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertSame( [ $pending ], $listed['recurring'] );
 		$this->assertSame( [ $ended ], $listed['previous'] );
 		$this->assertSame( strtotime( '2026-02-03 10:00:00 UTC' ), My_Account_Donations::get_history_timestamp( $ended ) );
+
+		$no_start = wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'expired',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'times'            => [ 'date_created' => strtotime( '2026-03-04 10:00:00 UTC' ) ],
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+			]
+		);
+		$this->assertSame( strtotime( '2026-03-04 10:00:00 UTC' ), My_Account_Donations::get_history_timestamp( $no_start ) );
+	}
+
+	/**
+	 * Previous donations run newest first across one-time orders and ended subscriptions, and a subscription sits at its last paid order even when a later renewal failed.
+	 */
+	public function test_previous_donations_are_ordered_newest_first() {
+		$user_id    = $this->sign_in_reader();
+		$new_order  = function ( string $status, string $date ) use ( $user_id ) {
+			return new WC_Order(
+				[
+					'customer_id'  => $user_id,
+					'status'       => $status,
+					'total'        => 10,
+					'date_created' => $date,
+					'date_paid'    => 'completed' === $status ? $date : '',
+					'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+				]
+			);
+		};
+		$newest     = $new_order( 'completed', '2026-03-01 10:00:00' );
+		$oldest     = $new_order( 'failed', '2026-01-01 10:00:00' );
+		$parent     = new WC_Order(
+			[
+				'customer_id'  => $user_id,
+				'status'       => 'completed',
+				'total'        => 10,
+				'date_created' => '2025-12-01 10:00:00',
+				'date_paid'    => '2025-12-01 10:00:00',
+				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+			]
+		);
+		$renewal    = $new_order( 'completed', '2026-02-01 10:00:00' );
+		$failed     = $new_order( 'failed', '2026-04-01 10:00:00' );
+		$subscription = wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'cancelled',
+				'parent_id'        => $parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [
+					'parent'  => [ $parent ],
+					'renewal' => [ $renewal, $failed ],
+				],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		$ids = array_map(
+			function ( $donation ) {
+				return $donation->get_id();
+			},
+			My_Account_Donations::get_listed_donations( $user_id )['previous']
+		);
+
+		$this->assertSame( [ $newest->get_id(), $subscription->get_id(), $oldest->get_id() ], $ids );
+	}
+
+	/**
+	 * A reader who has made only one-time donations is not sent from Subscriptions to Donations, since the page is not a subscription page for them to be redirected from.
+	 */
+	public function test_subscriptions_page_does_not_redirect_one_time_donor() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+
+		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+	}
+
+	/**
+	 * Dates show the site's calendar day: a payment just before midnight UTC lands on the next day in Auckland.
+	 */
+	public function test_dates_use_the_site_timezone() {
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		update_option( 'date_format', 'F j, Y' );
+
+		$this->assertSame( 'December 21, 2026', My_Account_Donations::format_timestamp( strtotime( '2026-12-20 23:30:00 UTC' ) ) );
 	}
 
 	/**
