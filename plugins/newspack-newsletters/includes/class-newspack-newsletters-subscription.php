@@ -2692,6 +2692,10 @@ class Newspack_Newsletters_Subscription {
 	 * methods (and so the same ESP sync and Data Events) as every other
 	 * My Account update.
 	 *
+	 * A list is added only when the page's own buttons could add it: Woo
+	 * Memberships gates lists on the page's lists, not on the lists config the
+	 * contact update reads.
+	 *
 	 * @param string   $email Reader email address.
 	 * @param string[] $lists Public IDs of every list the reader should be on.
 	 *
@@ -2701,16 +2705,28 @@ class Newspack_Newsletters_Subscription {
 	 * }
 	 */
 	private static function save_reader_lists( $email, $lists ) {
-		$lists_config = self::get_lists_config();
-		if ( is_wp_error( $lists_config ) ) {
-			return $lists_config;
+		$page_lists = self::get_page_lists();
+		if ( is_wp_error( $page_lists ) ) {
+			return $page_lists;
 		}
-		$lists_to_add = array_values( array_intersect( array_keys( $lists_config ), $lists ) );
+		$lists        = array_map( 'strval', $lists );
+		$lists_to_add = [];
+		foreach ( array_keys( $page_lists['lists'] ) as $list_id ) {
+			if ( in_array( (string) $list_id, $lists, true ) && self::can_join_list( $page_lists, (string) $list_id ) ) {
+				$lists_to_add[] = (string) $list_id;
+			}
+		}
 		if ( false === self::is_newsletter_subscriber( $email ) ) {
 			$result = Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], $lists_to_add, false, 'User subscribed on My Account page' );
 		} else {
-			$lists_to_add = array_values( array_diff( $lists_to_add, self::get_contact_lists( $email ) ) );
-			$result       = Newspack_Newsletters_Contacts::update_lists( $email, $lists, 'User updated their subscriptions on My Account page' );
+			$context       = 'User updated their subscriptions on My Account page';
+			$current_lists = self::get_contact_lists( $email );
+			if ( ! is_array( $current_lists ) ) {
+				return new WP_Error( 'newspack_newsletters_contact_lists_unavailable', __( "We couldn't update your newsletters. Reload the page and try again.", 'newspack-newsletters' ) );
+			}
+			$current_lists = array_map( 'strval', $current_lists );
+			$lists_to_add  = Newspack_Newsletters_Contacts::get_allowed_lists( array_diff( $lists_to_add, $current_lists ), [ 'email' => $email ], $context );
+			$result        = Newspack_Newsletters_Contacts::update_lists( $email, array_merge( array_intersect( $lists, $current_lists ), $lists_to_add ), $context );
 		}
 		if ( is_wp_error( $result ) ) {
 			$provider = Newspack_Newsletters::get_service_provider();

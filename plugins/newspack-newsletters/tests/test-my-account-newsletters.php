@@ -831,6 +831,37 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Woo Memberships gates a list by leaving it out of the page's lists, not out of
+	 * the lists config, so the full-set post has to apply the page's gate itself. A
+	 * locked list the reader is already on stays when they post it.
+	 */
+	public function test_full_set_post_holds_lists_to_the_page_gate() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		$recap   = $this->id( 'recap' );
+		$evening = $this->id( 'evening' );
+		add_filter(
+			'newspack_newsletters_subscription_list_gates',
+			function ( $gates ) use ( $recap, $evening ) {
+				$gates[ $recap ]   = [ [ 'id' => 1 ] ];
+				$gates[ $evening ] = [ [ 'id' => 1 ] ];
+				return $gates;
+			}
+		);
+		add_filter(
+			'newspack_newsletters_manage_newsletters_available_lists',
+			function ( $lists ) use ( $recap, $evening ) {
+				unset( $lists[ $recap ], $lists[ $evening ] );
+				return $lists;
+			}
+		);
+		$nonce = [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ];
+
+		$this->post_without_javascript( $nonce + [ 'lists' => [ $this->id( 'morning' ), $evening, $recap ] ] );
+
+		$this->assertSame( [ $evening, $this->id( 'morning' ) ], $this->reader_lists() );
+	}
+
+	/**
 	 * A reader still on a list they no longer have access to sees it as locked, and
 	 * can leave it with its own button or with "Unsubscribe from all".
 	 */
