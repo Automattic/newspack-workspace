@@ -2489,6 +2489,9 @@ class Newspack_Newsletters_Subscription {
 			if ( $wants_json ) {
 				wp_send_json_error( [ 'message' => $message ], 403 );
 			}
+			if ( is_user_logged_in() ) {
+				self::redirect_to_newsletters_page( $message, 'error' );
+			}
 			self::add_account_notice( $message, 'error' );
 			return;
 		}
@@ -2499,6 +2502,9 @@ class Newspack_Newsletters_Subscription {
 			$message = __( 'You need to be signed in and verified to update your subscriptions.', 'newspack-newsletters' );
 			if ( $wants_json ) {
 				wp_send_json_error( [ 'message' => $message ], 403 );
+			}
+			if ( is_user_logged_in() ) {
+				self::redirect_to_newsletters_page( $message, 'error' );
 			}
 			self::add_account_notice( $message, 'error' );
 			return;

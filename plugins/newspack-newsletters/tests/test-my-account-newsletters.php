@@ -356,6 +356,24 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The page script falls back to a regular form post when its own request fails,
+	 * most often on an expired nonce. That post redirects too, so reloading the page
+	 * it lands on can't post the form again.
+	 */
+	public function test_refused_post_without_javascript_redirects_with_its_error() {
+		$location = $this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'expired',
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD       => $this->id( 'morning' ),
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD   => 'subscribe',
+			]
+		);
+
+		$this->assertSame( home_url(), $location );
+		$this->assertSame( 'error', get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )['type'] );
+	}
+
+	/**
 	 * Post a single-list change asking for JSON, as the page script does, and return
 	 * the decoded response.
 	 *
