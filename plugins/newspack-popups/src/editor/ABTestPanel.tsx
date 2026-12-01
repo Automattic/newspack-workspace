@@ -217,16 +217,20 @@ const ABTestPanel = ( {
 	const effectiveGoal = control ? control.goal || '' : goal;
 	const warnings = testPromptWarnings( { postId, variant, status, prompts } );
 	const lookupPending = lookedUpFor !== testId;
-	const hasChallenger = others.some( prompt => prompt.variant && 'a' !== prompt.variant );
 	// Unpublished versions keep the test from running. On B, A's status comes
 	// from the lookup, so the notice naming them waits for it.
 	const toPublish = [
 		control && 'publish' !== control.status ? 'A' : null,
 		'publish' !== status ? letter || __( 'this prompt', 'newspack-popups' ) : null,
 	].filter( ( item ): item is string => Boolean( item ) );
-	// Running is the dashboard's rule: every version published, with at least a
-	// B. Until then the goal and split can still change without mixing results.
-	const isRunning = 'publish' === status && ( isControl ? hasChallenger : !! control ) && others.every( prompt => 'publish' === prompt.status );
+	// Running is the server's rule, since the server drops goal and split changes
+	// while it holds: a published A and a published challenger split readers,
+	// whatever the test's other prompts are. Until then the goal and split can
+	// still change without mixing results.
+	const versions = [ { variant, status }, ...others ];
+	const isRunning =
+		versions.some( prompt => 'a' === prompt.variant && 'publish' === prompt.status ) &&
+		versions.some( prompt => prompt.variant && 'a' !== prompt.variant && 'publish' === prompt.status );
 	const goalLabel = goals[ effectiveGoal ] || __( 'none', 'newspack-popups' );
 	const goalOptions = [
 		{ value: '', label: __( 'Select a goal', 'newspack-popups' ), disabled: true },
