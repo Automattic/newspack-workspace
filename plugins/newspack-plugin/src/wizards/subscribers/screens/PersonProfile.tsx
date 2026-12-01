@@ -2,7 +2,7 @@
  * L1 — Person profile.
  *
  * Everything one reader holds, on one screen: their identity in the wizard
- * header (avatar, email, headline status badges) and every subscription they
+ * header (avatar, email, Support badge) and every subscription they
  * have below it — their own plans and any group they own or belong to — each as
  * a card carrying its status, billing shape and per-status actions.
  *
@@ -43,12 +43,13 @@ import { Stack } from '@wordpress/ui';
 /**
  * Internal dependencies.
  */
-import { Button, Card, Divider, Router, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
+import { Button, Card, Divider, Router, SectionHeader, SplitSection, StatusBadge, TableCard, Waiting } from '../../../../packages/components/src';
 import './style.scss';
 import LoadFailureNotice from '../components/LoadFailureNotice';
 import { useRetryFocus } from '../use-retry-focus';
 import { WIZARD_STORE_NAMESPACE } from '../../../../packages/components/src/wizard/store';
 import { worthCollapsing } from '../../../../packages/components/src/cell-list/collapse';
+import { statusBadgeIntent } from '../../../../packages/components/src/status-badge';
 import SubscriptionCard from '../components/SubscriptionCard';
 import PaymentMethodsList, { cardLabel } from '../components/PaymentMethodsList';
 import ChangePaymentMethodFlow from '../flows/ChangePaymentMethodFlow';
@@ -63,13 +64,14 @@ import { useWizardNode } from '../use-portals';
 import { billingText, fmtCurrency, fmtDate, orDash, paymentRows } from '../format';
 import { GROUP_LABEL, GROUP_LABEL_PLURAL, groupViewLabel } from '../labels';
 import { groupDetailHref, isInternalHashPath } from '../links';
-import { STATUS_LABELS, STATUS_BADGE_INTENT, statusRank, displayStatuses } from '../status';
+import { STATUS_LABELS, STATUS_BADGE_INTENT, SUPPORT_INDICATORS, SUPPORT_LABELS, statusRank } from '../status';
 import { isNetworkSubscription, shouldShowPaymentMethods } from '../network';
-import type { ReactNode } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import type { StatusName, StatusTone } from '../../../../packages/components/src/status-indicator';
 import type {
 	ApiError,
 	Donation,
+	EndedRef,
 	NetworkRef,
 	OnDone,
 	OrderRef,
@@ -84,7 +86,7 @@ import type {
 const { useParams, useLocation } = Router;
 
 // Cancelled subscriptions are folded away behind a "Show N more" toggle whenever
-// the reader still holds a live plan — a past cancellation next to a current
+// their section still holds a live one — a past cancellation next to a current
 // plan is history, not status. A fully churned reader keeps everything visible,
 // since hiding it would leave the profile looking empty. This mirrors the
 // Subscription column's rule in SubscriberList (see the SOURCE OF TRUTH note on
@@ -148,14 +150,49 @@ const seatsSubline = ( group: ProfileGroupEntry ): string => {
 	return sprintf( _n( '%d of unlimited seats', '%d of unlimited seats', used, 'newspack-plugin' ), used );
 };
 
+const supportBadge = ( support: string ) => ( { label: SUPPORT_LABELS[ support ], intent: statusBadgeIntent( SUPPORT_INDICATORS[ support ] ) } );
+
 /**
  * The status badge(s) for one subscription or group.
  *
  * @param status The mapped status.
+ * @param ended  Why and when it ended, if it has.
  * @return Badge descriptors for SubscriptionCard.
  */
-const statusBadges = ( status?: string ) =>
-	STATUS_LABELS[ status as string ] ? [ { label: STATUS_LABELS[ status as string ], intent: STATUS_BADGE_INTENT[ status as string ] } ] : [];
+const statusBadges = ( status?: string, ended?: EndedRef | null ) => {
+	if ( 'lapsed' === ended?.reason ) {
+		return [ supportBadge( 'lapsed' ) ];
+	}
+	return STATUS_LABELS[ status as string ] ? [ { label: STATUS_LABELS[ status as string ], intent: STATUS_BADGE_INTENT[ status as string ] } ] : [];
+};
+
+/**
+ * The earliest start among the reader's live plans. A donation isn't a plan.
+ *
+ * @return The date, or undefined with no live plan.
+ */
+const subscribedDate = ( { groups = [], subscriptions = [] }: Subscriber ) =>
+	[
+		...groups.map( group => ( { status: group.status, date: 'owner' === group.role ? group.createdAt : group.joinedAt } ) ),
+		...subscriptions.filter( entry => ! entry.isDonation ).map( entry => ( { status: entry.status, date: entry.startDate } ) ),
+	]
+		.filter( ( { status, date } ) => date && ( 'active' === status || 'on-hold' === status ) )
+		.map( ( { date } ) => date )
+		.sort()[ 0 ];
+
+/**
+ * The later of the latest gift not refunded and the latest recurring payment.
+ *
+ * @return The date, or undefined with neither.
+ */
+const lastDonationDate = ( { donations = [], subscriptions = [] }: Subscriber ) =>
+	[
+		donations.find( ( { status } ) => 'refunded' !== status )?.date,
+		...subscriptions.filter( entry => entry.isDonation ).map( entry => entry.lastPayment ),
+	]
+		.filter( Boolean )
+		.sort()
+		.pop();
 
 /**
  * An order's number as WooCommerce shows it, e.g. "#1234", linked to the order
@@ -231,11 +268,73 @@ const viewSubscriptionAction = ( name: string, href?: string ) => ( {
 	href,
 } );
 
+/**
+ * A section's cards, the cancelled ones folded away beside a live one. The screen
+ * holds the open state, so it survives the refetch after an action.
+ */
+function SectionCards( {
+	cards,
+	showCancelled,
+	setShowCancelled,
+}: {
+	cards: Array< { status?: string; node: ReactNode } >;
+	showCancelled: boolean;
+	setShowCancelled: Dispatch< SetStateAction< boolean > >;
+} ) {
+	const liveCards = cards.filter( card => 'cancelled' !== card.status );
+	const foldCancelled = HIDE_CANCELLED_WHEN_LIVE && liveCards.length > 0 && worthCollapsing( cards.length - liveCards.length );
+	const collapsedCards = foldCancelled ? liveCards : cards;
+	const hiddenCount = cards.length - collapsedCards.length;
+	const visibleCards = showCancelled ? cards : collapsedCards;
+	return (
+		<>
+			{ visibleCards.map( card => card.node ) }
+			{ hiddenCount > 0 && (
+				<HStack justify="flex-start">
+					<Button
+						variant="link"
+						onClick={ () => setShowCancelled( value => ! value ) }
+						aria-expanded={ showCancelled }
+						// When collapsed, the accessible name extends the visible
+						// "Show N more" with what it reveals (WCAG 2.5.3 wants the
+						// visible label to be a substring of the accessible name).
+						// When expanded, the visible "Show less" is unambiguous on
+						// its own, so no override — the visible text is the name.
+						aria-label={
+							showCancelled
+								? undefined
+								: sprintf(
+										// translators: %d is the number of hidden cancelled subscriptions.
+										_n(
+											'Show %d more cancelled subscription',
+											'Show %d more cancelled subscriptions',
+											hiddenCount,
+											'newspack-plugin'
+										),
+										hiddenCount
+								  )
+						}
+					>
+						{ showCancelled
+							? __( 'Show less', 'newspack-plugin' )
+							: sprintf(
+									// translators: %d is the number of hidden cancelled subscriptions.
+									_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
+									hiddenCount
+							  ) }
+					</Button>
+				</HStack>
+			) }
+		</>
+	);
+}
+
 export default function PersonProfile() {
 	const { id } = useParams< { id: string } >();
 	const location = useLocation();
 	const { setHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const [ showCancelled, setShowCancelled ] = useState( false );
+	const [ showCancelledDonations, setShowCancelledDonations ] = useState( false );
 
 	// Return to wherever the profile was opened from. HashRouter drops
 	// location.state across a reload, so the origin travels as a `from` query
@@ -307,21 +406,6 @@ export default function PersonProfile() {
 	// portaled into it once it appears — watched rather than raced on one frame.
 	const headerNode = useWizardNode( '.newspack-wizard__section-header', 'newspack-subscribers__has-avatar', SHOW_AVATARS && !! subscriber );
 
-	// Headline status: every distinct status across everything the reader holds,
-	// active-first, so an active group alongside an on-hold plan surfaces as
-	// "Active · On hold" rather than one masking the other. Cancelled is dropped
-	// while any live plan remains. Per-subscription status still shows on each card.
-	const headlineStatuses = useMemo( () => {
-		if ( ! subscriber ) {
-			return [];
-		}
-		const statuses = [
-			...( subscriber.groups || [] ).map( group => group.status ),
-			...( subscriber.subscriptions || [] ).map( subscription => subscription.status ),
-		];
-		return displayStatuses( statuses, subscriber.status );
-	}, [ subscriber ] );
-
 	useEffect( () => {
 		if ( ! subscriber ) {
 			return;
@@ -330,6 +414,8 @@ export default function PersonProfile() {
 		// reached from a group sits under the groups tab, otherwise under
 		// Readers. Both crumbs stay clickable so the trail is a way back.
 		const originatedInGroups = backNav.startsWith( '#/groups' );
+		const subscribed = subscribedDate( subscriber );
+		const lastDonation = lastDonationDate( subscriber );
 		setHeaderData( {
 			backNav,
 			sectionName: [
@@ -337,17 +423,29 @@ export default function PersonProfile() {
 				{ label: subscriber.name },
 			],
 			sectionTitle: subscriber.name,
-			badges: headlineStatuses.map( status => ( { label: STATUS_LABELS[ status ], intent: STATUS_BADGE_INTENT[ status ] } ) ),
+			badges: [ supportBadge( subscriber.support ) ],
 			// A newline-joined string, not markup: SectionHeader renders a
 			// description inside a `<p>`, so a stack of divs would be invalid
 			// nesting. The wizard stylesheet sets `white-space: pre-line` on that
 			// paragraph for exactly this, so the lines break where they read.
 			sectionDescription: [
 				subscriber.email,
-				subscriber.memberSince
-					? // translators: %s is a date.
-					  sprintf( __( 'Member since %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) )
-					: '',
+				[
+					subscriber.memberSince
+						? // translators: %s is a date.
+						  sprintf( __( 'Registered %s', 'newspack-plugin' ), fmtDate( subscriber.memberSince ) )
+						: '',
+					subscribed
+						? // translators: %s is a date.
+						  sprintf( __( 'Subscribed %s', 'newspack-plugin' ), fmtDate( subscribed ) )
+						: '',
+					lastDonation
+						? // translators: %s is a date.
+						  sprintf( __( 'Last donation %s', 'newspack-plugin' ), fmtDate( lastDonation ) )
+						: '',
+				]
+					.filter( Boolean )
+					.join( ' · ' ),
 				subscriber.signedUpOn?.name
 					? // translators: %s is the name of the network site where the reader created their account.
 					  sprintf( __( 'Signed up on %s', 'newspack-plugin' ), subscriber.signedUpOn.name )
@@ -360,11 +458,11 @@ export default function PersonProfile() {
 			// strand anyone who needs it.
 			actions: subscriber.editUrl ? [ { type: 'more', label: __( 'Edit WordPress user', 'newspack-plugin' ), href: subscriber.editUrl } ] : [],
 		} );
-	}, [ subscriber, headlineStatuses, backNav, setHeaderData ] );
+	}, [ subscriber, backNav, setHeaderData ] );
 
 	// Every subscription the reader holds, group and individual alike, as cards.
-	// Ordered active-first then newest-first within a status, so what the reader
-	// is paying for now leads and history trails.
+	// Ordered active-first then newest-first within a status, by end date once
+	// ended, so what the reader is paying for now leads and history trails.
 	const cards = useMemo( () => {
 		if ( ! subscriber ) {
 			return [];
@@ -391,6 +489,8 @@ export default function PersonProfile() {
 				key: `group-${ group.id }`,
 				status: group.status,
 				date: group.createdAt,
+				ended: group.ended,
+				isDonation: false,
 				node: (
 					<SubscriptionCard
 						key={ `group-${ group.id }` }
@@ -398,7 +498,7 @@ export default function PersonProfile() {
 						titleSuffix={ `(${ GROUP_LABEL })` }
 						titleHref={ href || undefined }
 						titleLabel={ href ? groupViewLabel( group.plan as string ) : undefined }
-						badges={ statusBadges( group.status ) }
+						badges={ statusBadges( group.status, group.ended ) }
 						subline={ seatsSubline( group ) }
 						rows={ rows }
 						// The title opens the group; this item opens its subscription.
@@ -432,6 +532,7 @@ export default function PersonProfile() {
 					key: cardKey,
 					status: subscription.status,
 					date: subscription.startDate,
+					ended: subscription.ended,
 					node: (
 						<SubscriptionCard
 							key={ cardKey }
@@ -439,7 +540,7 @@ export default function PersonProfile() {
 							titleHref={ editUrl || undefined }
 							// translators: %s is a subscription/plan name.
 							titleLabel={ editUrl ? sprintf( __( 'View subscription: %s', 'newspack-plugin' ), name ) : undefined }
-							badges={ statusBadges( subscription.status ) }
+							badges={ statusBadges( subscription.status, subscription.ended ) }
 							// translators: %s is the name of the network site that manages the subscription.
 							subline={ sprintf( __( 'Managed on %s', 'newspack-plugin' ), managedOn.name ) }
 							rows={
@@ -543,6 +644,8 @@ export default function PersonProfile() {
 				key: `subscription-${ subscription.id }`,
 				status: subscription.status,
 				date: subscription.startDate,
+				ended: subscription.ended,
+				isDonation: subscription.isDonation,
 				node: (
 					<SubscriptionCard
 						key={ `subscription-${ subscription.id }` }
@@ -550,7 +653,7 @@ export default function PersonProfile() {
 						titleHref={ subscription.editUrl || undefined }
 						// translators: %s is a subscription/plan name.
 						titleLabel={ subscription.editUrl ? sprintf( __( 'View subscription: %s', 'newspack-plugin' ), name ) : undefined }
-						badges={ statusBadges( subscription.status ) }
+						badges={ statusBadges( subscription.status, subscription.ended ) }
 						rows={ [
 							{ label: __( 'First subscribed', 'newspack-plugin' ), value: orDash( fmtDate( subscription.startDate ) ) },
 							{ label: __( 'Billing', 'newspack-plugin' ), value: billingText( subscription ) },
@@ -578,17 +681,18 @@ export default function PersonProfile() {
 		} );
 
 		return [ ...groupCards, ...individualCards ].sort(
-			( a, b ) => statusRank( a.status ) - statusRank( b.status ) || ( b.date || '' ).localeCompare( a.date || '' )
+			( a, b ) =>
+				statusRank( a.status ) - statusRank( b.status ) ||
+				( b.ended?.date || '' ).localeCompare( a.ended?.date || '' ) ||
+				( b.date || '' ).localeCompare( a.date || '' )
 		);
 	}, [ subscriber ] );
 
-	const liveCards = useMemo( () => cards.filter( card => 'cancelled' !== card.status ), [ cards ] );
-	const foldCancelled = HIDE_CANCELLED_WHEN_LIVE && liveCards.length > 0 && worthCollapsing( cards.length - liveCards.length );
-	const collapsedCards = foldCancelled ? liveCards : cards;
-	const hiddenCount = cards.length - collapsedCards.length;
-	const visibleCards = showCancelled ? cards : collapsedCards;
-	// Readers who never gave a one-time donation see no Donations section at all.
-	const hasDonations = ( subscriber?.donations || [] ).length > 0;
+	const planCards = cards.filter( card => ! card.isDonation );
+	const recurringCards = cards.filter( card => card.isDonation );
+	const hasOneTime = ( subscriber?.donations || [] ).length > 0;
+	// Readers who never donated see no Donations section at all.
+	const hasDonations = recurringCards.length > 0 || hasOneTime;
 
 	if ( loading ) {
 		return (
@@ -649,107 +753,82 @@ export default function PersonProfile() {
 
 			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
 				<VStack spacing={ 4 }>
-					{ 0 === cards.length && (
+					{ 0 === planCards.length && (
 						<Card __experimentalCoreCard className="newspack-subscribers__card">
 							<p>{ __( 'No subscriptions on file.', 'newspack-plugin' ) }</p>
 						</Card>
 					) }
-					{ visibleCards.map( card => card.node ) }
-					{ hiddenCount > 0 && (
-						<HStack justify="flex-start">
-							<Button
-								variant="link"
-								onClick={ () => setShowCancelled( value => ! value ) }
-								aria-expanded={ showCancelled }
-								// When collapsed, the accessible name extends the visible
-								// "Show N more" with what it reveals (WCAG 2.5.3 wants the
-								// visible label to be a substring of the accessible name).
-								// When expanded, the visible "Show less" is unambiguous on
-								// its own, so no override — the visible text is the name.
-								aria-label={
-									showCancelled
-										? undefined
-										: sprintf(
-												// translators: %d is the number of hidden cancelled subscriptions.
-												_n(
-													'Show %d more cancelled subscription',
-													'Show %d more cancelled subscriptions',
-													hiddenCount,
-													'newspack-plugin'
-												),
-												hiddenCount
-										  )
-								}
-							>
-								{ showCancelled
-									? __( 'Show less', 'newspack-plugin' )
-									: sprintf(
-											// translators: %d is the number of hidden cancelled subscriptions.
-											_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
-											hiddenCount
-									  ) }
-							</Button>
-						</HStack>
-					) }
+					<SectionCards cards={ planCards } showCancelled={ showCancelled } setShowCancelled={ setShowCancelled } />
 				</VStack>
 			</Row>
 
 			{ hasDonations && (
-				<Row
-					title={ __( 'Donations', 'newspack-plugin' ) }
-					description={ __( 'One-time donations. Recurring donations are subscriptions, listed above.', 'newspack-plugin' ) }
-					showDivider={ shouldShowPaymentMethods( subscriber ) }
-				>
-					<TableCard
-						className="newspack-subscribers__donations-card"
-						after={
-							subscriber.donationsMore && (
-								<p className="newspack-subscribers__muted">
-									{ sprintf(
-										// translators: %d: the number of donations listed.
-										_n(
-											'Showing the %d most recent one-time donation.',
-											'Showing the %d most recent one-time donations.',
-											( subscriber.donations as Donation[] ).length,
-											'newspack-plugin'
-										),
-										( subscriber.donations as Donation[] ).length
-									) }
-								</p>
-							)
-						}
-					>
-						<table className="newspack-subscribers__donations">
-							<thead>
-								<tr>
-									<th scope="col">{ __( 'Date', 'newspack-plugin' ) }</th>
-									<th scope="col">{ __( 'Amount', 'newspack-plugin' ) }</th>
-									<th scope="col">{ __( 'Order', 'newspack-plugin' ) }</th>
-								</tr>
-							</thead>
-							<tbody>
-								{ ( subscriber.donations as Donation[] ).map( donation => {
-									const badge = DONATION_STATUS_BADGES[ donation.status as string ];
-									return (
-										<tr key={ donation.id }>
-											<td>{ orDash( fmtDate( donation.date ) ) }</td>
-											<td>{ donationAmount( donation ) }</td>
-											<td>
-												<Stack direction="row" gap="sm" align="center">
-													<span>{ orderNumber( donation ) }</span>
-													{ badge && (
-														<StatusBadge status={ badge.status } tone={ badge.tone }>
-															{ badge.label }
-														</StatusBadge>
-													) }
-												</Stack>
-											</td>
+				<Row title={ __( 'Donations', 'newspack-plugin' ) } showDivider={ shouldShowPaymentMethods( subscriber ) }>
+					{ recurringCards.length > 0 && (
+						<VStack spacing={ 4 }>
+							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
+							<SectionCards
+								cards={ recurringCards }
+								showCancelled={ showCancelledDonations }
+								setShowCancelled={ setShowCancelledDonations }
+							/>
+						</VStack>
+					) }
+					{ hasOneTime && (
+						<VStack spacing={ 4 }>
+							<SectionHeader heading={ 3 } size="small" title={ __( 'One-time', 'newspack-plugin' ) } noMargin />
+							<TableCard
+								className="newspack-subscribers__donations-card"
+								after={
+									subscriber.donationsMore && (
+										<p className="newspack-subscribers__muted">
+											{ sprintf(
+												// translators: %d: the number of donations listed.
+												_n(
+													'Showing the %d most recent one-time donation.',
+													'Showing the %d most recent one-time donations.',
+													( subscriber.donations as Donation[] ).length,
+													'newspack-plugin'
+												),
+												( subscriber.donations as Donation[] ).length
+											) }
+										</p>
+									)
+								}
+							>
+								<table className="newspack-subscribers__donations">
+									<thead>
+										<tr>
+											<th scope="col">{ __( 'Date', 'newspack-plugin' ) }</th>
+											<th scope="col">{ __( 'Amount', 'newspack-plugin' ) }</th>
+											<th scope="col">{ __( 'Order', 'newspack-plugin' ) }</th>
 										</tr>
-									);
-								} ) }
-							</tbody>
-						</table>
-					</TableCard>
+									</thead>
+									<tbody>
+										{ ( subscriber.donations as Donation[] ).map( donation => {
+											const badge = DONATION_STATUS_BADGES[ donation.status as string ];
+											return (
+												<tr key={ donation.id }>
+													<td>{ orDash( fmtDate( donation.date ) ) }</td>
+													<td>{ donationAmount( donation ) }</td>
+													<td>
+														<Stack direction="row" gap="sm" align="center">
+															<span>{ orderNumber( donation ) }</span>
+															{ badge && (
+																<StatusBadge status={ badge.status } tone={ badge.tone }>
+																	{ badge.label }
+																</StatusBadge>
+															) }
+														</Stack>
+													</td>
+												</tr>
+											);
+										} ) }
+									</tbody>
+								</table>
+							</TableCard>
+						</VStack>
+					) }
 				</Row>
 			) }
 

@@ -87,6 +87,8 @@ export interface ProfileSubscription {
 	plan?: string;
 	planName?: string;
 	status?: string;
+	ended?: EndedRef | null;
+	isDonation?: boolean;
 	amount?: number;
 	currency?: string;
 	billingPeriod?: string;
@@ -131,6 +133,7 @@ export interface ProfileGroupEntry extends BillingEntry {
 	id: number;
 	role?: string;
 	status?: string;
+	ended?: EndedRef | null;
 	plan?: string;
 	createdAt?: string;
 	joinedAt?: string;
@@ -209,6 +212,7 @@ export interface Subscriber {
 	name?: string;
 	email?: string;
 	status?: string;
+	support: string;
 	editUrl?: string;
 	memberSince?: string;
 	// The network site where the reader created their account, when not this one.
