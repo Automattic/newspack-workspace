@@ -2930,24 +2930,10 @@ function wc_add_notice( $message, $notice_type = 'success', $data = [] ) {
 	];
 }
 function wc_get_notices() {
-	global $wc_mock_notices;
-	$grouped = [];
-	foreach ( (array) $wc_mock_notices as $notice ) {
-		$grouped[ $notice['type'] ][] = $notice;
-	}
-	return $grouped;
+	return $GLOBALS['newspack_test_wc_notices'] ?? [];
 }
 function wc_set_notices( $notices ) {
-	global $wc_mock_notices;
-	$wc_mock_notices = [];
-	foreach ( (array) $notices as $type => $group ) {
-		foreach ( $group as $notice ) {
-			$wc_mock_notices[] = [
-				'notice' => $notice['notice'],
-				'type'   => $type,
-			];
-		}
-	}
+	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wcs_get_subscription_status_name( $status ) {
 	return ucfirst( $status );

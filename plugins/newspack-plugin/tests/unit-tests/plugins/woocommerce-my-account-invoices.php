@@ -1175,7 +1175,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * Cancelling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
 	 */
 	public function test_cancelled_notice_uses_donation_wording() {
-		global $wc_mock_notices, $subscriptions_database;
+		global $subscriptions_database;
 		$subscriptions_database = [];
 		$cases                  = [
 			$this->once_product_id  => 'Your donation has been cancelled.',
@@ -1190,8 +1190,16 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			);
 		}
 		foreach ( $cases as $product_id => $expected ) {
-			$wc_mock_notices = [];
-			wc_add_notice( 'Your subscription has been cancelled.', 'success' );
+			wc_set_notices(
+				[
+					'success' => [
+						[
+							'notice' => 'Your subscription has been cancelled.',
+							'data'   => [],
+						],
+					],
+				] 
+			);
 			$subscription = wcs_create_subscription(
 				[
 					'customer_id' => $this->reader_id,
@@ -1200,8 +1208,9 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				]
 			);
 			My_Account_UI_V1::use_donation_cancelled_notice( $subscription );
-			$this->assertSame( [ $expected ], wp_list_pluck( $wc_mock_notices, 'notice' ) );
+			$this->assertSame( [ $expected ], array_column( wc_get_notices()['success'], 'notice' ) );
 		}
+		unset( $GLOBALS['newspack_test_wc_notices'] );
 	}
 
 	/**
