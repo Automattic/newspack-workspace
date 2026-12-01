@@ -198,6 +198,29 @@ describe( 'Content gate editor', () => {
 	} );
 } );
 
+describe( 'A gate that excludes only posts', () => {
+	it( 'opens on Choose specific content without changing the gate', async () => {
+		const excludePosts = [ { slug: 'post_types', value: [ 'post' ], exclusion: true } ];
+		const gate = { ...STORED_GATE, content_rules: excludePosts };
+		// Stored from the first render, so opening the gate is what runs the editor's setup.
+		apiFetch.mockImplementation( ( { method = 'GET', data } ) =>
+			Promise.resolve( method === 'GET' ? { gates: [ gate ], config: {} } : data.gate )
+		);
+		dispatch( WIZARD_STORE_NAMESPACE ).setAPIDataForWizard( {
+			slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
+			data: { gates: [ gate ], config: {} },
+		} );
+		await renderEdit();
+		expect( headerAction( 'Save' ).disabled ).toBe( true );
+
+		await runHeaderAction( 'Rename' );
+		fireEvent.change( screen.getByRole( 'textbox', { name: /gate name/i } ), { target: { value: 'Edited title' } } );
+		await runHeaderAction( 'Save' );
+
+		expect( savedGate().content_rules ).toEqual( excludePosts );
+	} );
+} );
+
 describe( 'Archive rules', () => {
 	const COLLECTIONS_POST_TYPES = { slug: 'post_types', value: [ 'post', 'newspack_collection' ] };
 	const ARCHIVE_ONLY_GATE = {

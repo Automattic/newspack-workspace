@@ -71,7 +71,8 @@ const getContentTypeFromRules = ( rules: GateContentRule[], archiveRules: GateAr
 		}
 		return 'custom';
 	}
-	if ( rule.slug !== 'post_types' || ! Array.isArray( rule.value ) ) {
+	// Only an Include rule restricts all posts; an Exclude rule restricts everything but them.
+	if ( rule.slug !== 'post_types' || rule.exclusion || ! Array.isArray( rule.value ) ) {
 		return 'custom';
 	}
 	if ( rule.value.length !== 1 || rule.value[ 0 ] !== 'post' ) {
