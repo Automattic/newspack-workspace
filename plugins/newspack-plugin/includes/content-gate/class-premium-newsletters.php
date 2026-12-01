@@ -806,39 +806,55 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Render the Newsletters page's subscribe link as a modal checkout for the
-	 * picked product, the way the countdown banner's button works.
+	 * Render the Newsletters page's subscribe link as a modal checkout for a
+	 * published product, the way the countdown banner's button works. A reader who
+	 * already holds a tier of the primary subscription gets the upgrade flow instead.
 	 *
 	 * @param string $button     Button markup so far.
 	 * @param int    $product_id Product ID.
-	 * @param string $label      Button label.
-	 * @param string $classes    Button classes.
+	 * @param string $label      Link label, as plain text.
+	 * @param string $classes    Link classes.
 	 *
 	 * @return string
 	 */
 	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes ) {
-		if ( '' !== $button || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) || ! function_exists( 'wc_get_product' ) ) {
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) ) {
 			return $button;
 		}
 		$product = \wc_get_product( $product_id );
-		if ( ! $product ) {
+		if ( ! $product || 'publish' !== $product->get_status() ) {
 			return $button;
 		}
-		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
-		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
-		$checkout_data = \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product );
-		ob_start();
-		?>
-		<div class="wp-block-newspack-blocks-checkout-button">
-			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
-				<input type="hidden" name="newspack_checkout" value="1" />
-				<input type="hidden" name="modal_checkout" value="1" />
-				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>" />
-				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><span><?php echo esc_html( $label ); ?></span><?php Newspack_UI_Icons::print_svg( 'arrowRight' ); ?></button>
-			</form>
-		</div>
-		<?php
-		return (string) ob_get_clean();
+		$icon = (string) Newspack_UI_Icons::get_svg( 'arrowRight' );
+		if ( self::should_upgrade_instead( $product ) ) {
+			return sprintf(
+				'<a href="%1$s" class="%2$s">%3$s</a>',
+				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url() ),
+				esc_attr( $classes ),
+				Content_Gate::get_label_with_icon( $label, $icon )
+			);
+		}
+		$markup = Content_Gate::get_modal_checkout_button( $product, $label, $classes, $icon );
+		return '' !== $markup ? $markup : $button;
+	}
+
+	/**
+	 * Whether the reader already holds a tier of the primary subscription, so the
+	 * subscribe link should switch that subscription rather than sell a second one.
+	 *
+	 * @param \WC_Product $product Product the link checks out.
+	 *
+	 * @return bool
+	 */
+	private static function should_upgrade_instead( $product ) {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) || ! class_exists( 'Newspack\WooCommerce_Subscriptions' ) ) {
+			return false;
+		}
+		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		if ( ! $primary || $primary->get_id() !== $product->get_id() ) {
+			return false;
+		}
+		return (bool) WooCommerce_Subscriptions::get_user_subscription( $primary );
 	}
 
 	/**

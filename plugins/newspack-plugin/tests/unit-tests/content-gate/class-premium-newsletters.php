@@ -3166,6 +3166,149 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * The subscribe link's product choices add the site's subscription products to
+	 * whatever another filter offered.
+	 */
+	public function test_my_account_cta_products_lists_subscription_products() {
+		global $products_database;
+		try {
+			$products_database[511] = new \WC_Product(
+				[
+					'id'   => 511,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[512] = new \WC_Product(
+				[
+					'id'   => 512,
+					'name' => 'Tote Bag',
+					'type' => 'simple',
+				]
+			);
+			$offered = [
+				[
+					'label' => 'Offered',
+					'value' => 1,
+				],
+			];
+			$this->assertSame(
+				[
+					[
+						'label' => 'Offered',
+						'value' => 1,
+					],
+					[
+						'label' => 'Digital Subscription',
+						'value' => 511,
+					],
+				],
+				Premium_Newsletters::filter_my_account_cta_products( $offered )
+			);
+			$this->assertSame( [ 511 ], wp_list_pluck( Premium_Newsletters::filter_my_account_cta_products( 'not a list' ), 'value' ) );
+		} finally {
+			unset( $products_database[511], $products_database[512] );
+		}
+	}
+
+	/**
+	 * The subscribe link renders nothing for a product readers can't buy, and
+	 * keeps whatever another filter already rendered.
+	 */
+	public function test_my_account_cta_product_button_needs_a_published_product() {
+		global $products_database;
+		try {
+			$this->assertSame( '<a>Kept</a>', Premium_Newsletters::filter_my_account_cta_product_button( '<a>Kept</a>', 521, 'Subscribe', 'link' ) );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A missing product has no link.' );
+			$products_database[521] = new \WC_Product(
+				[
+					'id'     => 521,
+					'name'   => 'Digital Subscription',
+					'type'   => 'subscription',
+					'status' => 'draft',
+				]
+			);
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A draft product has no link.' );
+			$products_database[521]->set_status( 'trash' );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A trashed product has no link.' );
+			$products_database[521]->set_status( 'publish' );
+			if ( ! class_exists( 'Newspack_Blocks' ) ) {
+				$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'Without newspack-blocks there is no modal checkout, so no link.' );
+			}
+		} finally {
+			unset( $products_database[521] );
+		}
+	}
+
+	/**
+	 * A reader who already holds the primary subscription gets the upgrade flow
+	 * instead of a checkout for a second subscription.
+	 */
+	public function test_my_account_cta_sends_subscribers_to_the_upgrade_flow() {
+		global $products_database;
+		$subscriptions = function () {
+			return [
+				new class() {
+					/**
+					 * Whether the subscription holds the product.
+					 *
+					 * @param int $product_id Product ID.
+					 */
+					public function has_product( $product_id ) {
+						return 531 === $product_id;
+					}
+
+					/**
+					 * Whether the subscription has one of the statuses.
+					 */
+					public function has_status() {
+						return true;
+					}
+				},
+			];
+		};
+		try {
+			$products_database[531] = new \WC_Product(
+				[
+					'id'   => 531,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 531 );
+			add_filter( 'wcs_get_users_subscriptions', $subscriptions );
+			wp_set_current_user( self::factory()->user->create() );
+
+			$link = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' );
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', $link );
+			$this->assertStringContainsString( 'class="newspack-ui__link"', $link );
+			$this->assertStringContainsString( 'Subscribe <span>now<svg', $link, 'The icon stays with the last word.' );
+			$this->assertStringNotContainsString( 'newspack_modal_checkout_iframe', $link );
+
+			wp_set_current_user( 0 );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'A signed-out reader gets the checkout.' );
+		} finally {
+			remove_filter( 'wcs_get_users_subscriptions', $subscriptions );
+			unset( $products_database[531] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * The modal checkout button the subscribe link and the countdown banner share
+	 * posts the product to the modal checkout.
+	 */
+	public function test_modal_checkout_button_markup() {
+		$html = Content_Gate::render_modal_checkout_button( 541, [ 'product_id' => 541 ], 'Become a member', 'newspack-ui__link', '<svg></svg>' );
+		$this->assertStringContainsString( 'target="newspack_modal_checkout_iframe"', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="product_id" value="541" />', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="modal_checkout" value="1" />', $html );
+		$this->assertStringContainsString( '<button type="submit" class="newspack-ui__link">Become a <span>member<svg></svg></span></button>', $html );
+		$this->assertStringContainsString( 'data-checkout="' . esc_attr( wp_json_encode( [ 'product_id' => 541 ] ) ) . '"', $html );
+		$this->assertStringContainsString( '>&lt;b&gt;Join&lt;/b&gt;</button>', Content_Gate::render_modal_checkout_button( 541, [], '<b>Join</b>', 'button' ), 'Without an icon, the label is escaped and left whole.' );
+	}
+
 	// =========================================================================
 	// Per-gate list hiding — is_list_hidden()
 	// =========================================================================
