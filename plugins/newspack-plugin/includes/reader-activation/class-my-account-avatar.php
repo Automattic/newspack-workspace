@@ -159,7 +159,7 @@ final class My_Account_Avatar {
 		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize_setting' ], 10, 1 );
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
-		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
+		\add_action( 'remove_user_from_blog', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
 		\add_filter( 'intermediate_image_sizes_advanced', [ __CLASS__, 'filter_image_sizes' ], 10, 3 );
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
@@ -625,30 +625,18 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Delete a user's uploaded photo along with their account. On multisite this
-	 * hook only removes the user from one site, so deletion is left to
-	 * `wpmu_delete_user`.
+	 * Delete a user's photos on the current site when their account is deleted
+	 * or, on multisite, when they are removed from the site. Runs on
+	 * `delete_user`, before content is reassigned to another user, which would
+	 * otherwise make that user the photos' author and leave the files public.
+	 * Runs on `remove_user_from_blog` too, which fires on each of their sites
+	 * when a network user is deleted, and when a user is removed from a site
+	 * directly, which keeps their content.
 	 *
 	 * @param int $user_id User ID.
 	 */
 	public static function delete_user_avatar( $user_id ): void {
-		if ( \is_multisite() ) {
-			return;
-		}
 		self::remove_avatar( (int) $user_id );
-	}
-
-	/**
-	 * Delete a network user's uploaded photos on every site they belong to.
-	 *
-	 * @param int $user_id User ID.
-	 */
-	public static function delete_network_user_avatar( $user_id ): void {
-		foreach ( \get_blogs_of_user( (int) $user_id ) as $site ) {
-			\switch_to_blog( (int) $site->userblog_id );
-			self::remove_avatar( (int) $user_id );
-			\restore_current_blog();
-		}
 	}
 
 	/**

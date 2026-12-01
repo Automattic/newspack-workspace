@@ -854,6 +854,58 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Removing a user from a site deletes their photos on it, even though the
+	 * removal keeps their other content.
+	 */
+	public function test_removing_user_from_site_deletes_their_photos() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$current  = My_Account_Avatar::get_attachment_id( $this->user_id );
+		$leftover = $this->create_leftover_photo( $this->user_id );
+		$post     = self::factory()->post->create( [ 'post_author' => $this->user_id ] );
+
+		do_action( 'remove_user_from_blog', $this->user_id, get_current_blog_id(), 0 );
+
+		$this->assertNull( get_post( $current ) );
+		$this->assertNull( get_post( $leftover ) );
+		$this->assertNotNull( get_post( $post ) );
+	}
+
+	/**
+	 * On multisite, removing a reader from a site while attributing their content
+	 * to someone else deletes their photos rather than handing them over, and
+	 * deleting the reader from the network deletes their photos on every site.
+	 */
+	public function test_multisite_removal_and_network_deletion_delete_photos() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		require_once ABSPATH . 'wp-admin/includes/ms.php';
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$removed_readers_photo = My_Account_Avatar::get_attachment_id( $this->user_id );
+		wp_set_current_user( 0 );
+		wp_delete_user( $this->user_id, $editor );
+		$this->assertNull( get_post( $removed_readers_photo ), 'Removed from the site with content reassigned' );
+
+		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		My_Account_Avatar::set_avatar( $reader, $this->create_image( 300, 300 ), 'a.jpg' );
+		$deleted_readers_photo = My_Account_Avatar::get_attachment_id( $reader );
+		$other_site            = self::factory()->blog->create();
+		add_user_to_blog( $other_site, $reader, 'subscriber' );
+		switch_to_blog( $other_site );
+		$photo_on_other_site = $this->create_leftover_photo( $reader );
+		restore_current_blog();
+
+		wpmu_delete_user( $reader );
+
+		$this->assertNull( get_post( $deleted_readers_photo ), 'Deleted from the network' );
+		switch_to_blog( $other_site );
+		$this->assertNull( get_post( $photo_on_other_site ), 'Deleted from the network, other site' );
+		restore_current_blog();
+	}
+
+	/**
 	 * Deleting a reader photo from the media library stops the reader's avatar
 	 * pointing at it.
 	 */
