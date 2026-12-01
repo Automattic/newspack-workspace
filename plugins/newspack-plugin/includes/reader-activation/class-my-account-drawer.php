@@ -258,7 +258,7 @@ final class My_Account_Drawer {
 		if ( ! $user->exists() ) {
 			return;
 		}
-		// The drawer carries this user's name and email, so this page must never be page-cached, whatever cookies the request came with.
+		// The drawer greets this user by name, so this page must never be page-cached, whatever cookies the request came with.
 		if ( function_exists( 'batcache_cancel' ) ) {
 			\batcache_cancel();
 		}
@@ -270,14 +270,11 @@ final class My_Account_Drawer {
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<div class="newspack-ui__modal">
 				<header class="newspack-ui__modal__header">
-					<div class="newspack-reader-account-drawer__identity">
-						<h2><?php echo \esc_html( $greeting ); ?></h2>
-						<p class="newspack-reader-account-drawer__email newspack-ui__font--xs"><?php echo str_replace( '@', '@<wbr>', \esc_html( $user->user_email ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
-					</div>
 					<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
 						<span class="screen-reader-text"><?php \esc_html_e( 'Close', 'newspack-plugin' ); ?></span>
 						<?php Newspack_UI_Icons::print_svg( 'close' ); ?>
 					</button>
+					<h2><?php echo \esc_html( $greeting ); ?></h2>
 				</header>
 				<section class="newspack-ui__modal__content">
 					<nav
@@ -294,16 +291,16 @@ final class My_Account_Drawer {
 						</div>
 					</nav>
 				</section>
-				<footer class="newspack-ui__modal__footer">
+				<footer class="newspack-reader-account-drawer__footer">
 					<?php if ( ! empty( $footer_items ) && is_array( $footer_items ) ) : ?>
-						<ul class="newspack-reader-account-drawer__footer-list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+						<ul class="newspack-reader-account-drawer__footer-list">
 							<?php foreach ( $footer_items as $footer_item ) : ?>
 								<?php
 								if ( empty( $footer_item['url'] ) || empty( $footer_item['label'] ) ) {
 									continue;
 								}
 								?>
-								<li><a href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
+								<li><a class="newspack-ui__link newspack-ui__link--muted" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
 							<?php endforeach; ?>
 						</ul>
 					<?php endif; ?>

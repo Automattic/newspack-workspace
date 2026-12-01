@@ -110,14 +110,24 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 }
 
 .newspack-reader-account-drawer {
-	.newspack-reader-account-drawer__identity {
-		min-width: 0;
+	.newspack-ui__modal {
+		font-family: var(--newspack-ui-font-family-control);
+		font-size: var(--newspack-ui-font-size-body);
+		line-height: var(--newspack-ui-line-height-body);
 	}
 
-	.newspack-reader-account-drawer__email {
-		color: var(--newspack-ui-color-text-muted);
-		margin: 0;
-		overflow-wrap: anywhere;
+	.newspack-ui__modal__header {
+		flex-direction: column;
+		gap: var(--newspack-ui-spacer-1);
+		padding: var(--newspack-ui-spacer-4) var(--newspack-ui-spacer-5) 0;
+
+		h2 {
+			padding-inline: var(--newspack-ui-spacer-3);
+		}
+	}
+
+	.newspack-ui__modal__content {
+		padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5) 0;
 	}
 
 	.newspack-reader-account-drawer__nav {
@@ -130,11 +140,6 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		list-style: none;
 		margin: 0;
 		padding: 0;
-	}
-
-	.newspack-reader-account-drawer__list,
-	.newspack-reader-account-drawer__sign-out {
-		margin-inline: calc(var(--newspack-ui-spacer-3) * -1);
 	}
 
 	.newspack-reader-account-drawer__list .newspack-ui__button,
@@ -155,12 +160,18 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		white-space: normal;
 	}
 
-	.newspack-reader-account-drawer__footer-list {
-		margin-bottom: var(--newspack-ui-spacer-3);
+	.newspack-reader-account-drawer__footer {
+		padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-6);
+	}
+
+	.newspack-reader-account-drawer__footer-list .newspack-ui__link {
+		display: inline-block;
+		margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
 	}
 
 	.newspack-reader-account-drawer__sign-out {
 		border-top: 1px solid var(--newspack-ui-color-border);
+		margin-top: var(--newspack-ui-spacer-3);
 		padding-top: var(--newspack-ui-spacer-3);
 
 		.newspack-ui__button {

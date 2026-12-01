@@ -9,8 +9,8 @@ use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
 
 /**
- * The drawer renders only for a signed-in user, with a greeting, their email
- * address, a place to load the My Account pages, and sign out.
+ * The drawer renders only for a signed-in user, with a greeting, a place to load
+ * the My Account pages, and sign out.
  */
 class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	/**
@@ -190,7 +190,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page carrying the drawer is never page-cached, so one user's name and email
+	 * A page carrying the drawer is never page-cached, so one user's name
 	 * can't be served to another visitor.
 	 *
 	 * Runs in a separate process so the stubbed batcache_cancel() doesn't leak into
@@ -243,7 +243,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
 		$this->assertStringContainsString( '<h2>Welcome back, Avery.</h2>', $html );
-		$this->assertStringContainsString( 'reader@<wbr>example.test', $html );
+		$this->assertStringNotContainsString( 'reader@', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
 		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
@@ -441,7 +441,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$html = $this->render();
 		$this->assertStringContainsString( '<h2>Welcome back.</h2>', $html );
 		$this->assertStringNotContainsString( 'Avery Reader', $html );
-		$this->assertStringContainsString( 'reader@<wbr>example.test', $html );
+		$this->assertStringNotContainsString( 'reader@', $html );
 	}
 
 	/**
