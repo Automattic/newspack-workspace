@@ -630,13 +630,15 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Render a printable page.
+	 * Render a printable page, in the Neutral newspack-ui style whatever the theme's
+	 * colors, since it is printed and filed.
 	 *
 	 * @param string $template Body template, in templates/v1.
 	 * @param array  $args     Template arguments.
 	 * @return string The page markup.
 	 */
 	private static function render_document( string $template, array $args ): string {
+		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
 		ob_start();
 		\load_template(
 			__DIR__ . '/templates/v1/billing-document.php',
