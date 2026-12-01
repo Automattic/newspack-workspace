@@ -36,7 +36,8 @@ class WooCommerce_Update_Payment_Notice {
 	/**
 	 * My Account endpoints that show the notice. Order pages are left out: an
 	 * unpaid order's page asks for its own payment, and a paid one needs nothing.
-	 * A subscription's page shows only that subscription's notice.
+	 * A subscription's page shows only that subscription's notice. The Donations
+	 * page is added at runtime, since an integration's page can host it.
 	 *
 	 * @var string[]
 	 */
@@ -286,6 +287,9 @@ class WooCommerce_Update_Payment_Notice {
 			if ( isset( $query_vars[ $endpoint ] ) ) {
 				return true;
 			}
+		}
+		if ( class_exists( __NAMESPACE__ . '\\My_Account_Donations' ) && isset( $query_vars[ My_Account_Donations::get_host_endpoint() ] ) ) {
+			return true;
 		}
 		return false;
 	}
