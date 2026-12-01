@@ -132,7 +132,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
 		$this->assertIsArray( $meta );
 		$this->assertStringStartsWith( My_Account_Avatar::DIRECTORY . '/', $meta['full'] );
-		$this->assertStringEndsWith( '.jpg', $meta['full'] );
+		$this->assertStringEndsWith( '.' . $this->output_extension(), $meta['full'] );
 		$this->assertFileExists( $this->uploads_path( $meta['full'] ) );
 		$this->assertFileExists( $this->uploads_path( $meta['small'] ) );
 
@@ -185,22 +185,103 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A small image is not scaled up, and PNG and WebP keep their type.
+	 * The format photos are saved in: WebP where the avatar image editor writes it.
+	 *
+	 * @return string Extension.
 	 */
-	public function test_set_avatar_keeps_small_images_and_types() {
-		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 80, 'png' ), 'me.png' ) );
-		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
-		$this->assertStringEndsWith( '.png', $meta['full'] );
-		$this->assertArrayNotHasKey( 'small', $meta );
-		$size = getimagesize( $this->uploads_path( $meta['full'] ) );
-		$this->assertSame( [ 80, 80 ], [ $size[0], $size[1] ] );
+	private function output_extension(): string {
+		My_Account_Avatar::image_editors();
+		return \Newspack\My_Account_Avatar_GD_Editor::test() && \Newspack\My_Account_Avatar_GD_Editor::supports_mime_type( 'image/webp' ) ? 'webp' : 'jpg';
+	}
 
-		if ( ! wp_image_editor_supports( [ 'mime_type' => 'image/webp' ] ) ) {
-			return;
+	/**
+	 * A small image is not scaled up, and every upload is saved in the same
+	 * format, whatever it came in as, with both copies.
+	 */
+	public function test_set_avatar_keeps_small_images_and_one_format() {
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 80, 'png' ), 'me.png' ) );
+		$paths = My_Account_Avatar::get_stored_paths( $this->user_id );
+		foreach ( [ 'full', 'small' ] as $key ) {
+			$this->assertStringEndsWith( '.' . $this->output_extension(), $paths[ $key ] );
+			$size = getimagesize( $this->uploads_path( $paths[ $key ] ) );
+			$this->assertSame( [ 80, 80 ], [ $size[0], $size[1] ] );
 		}
-		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300, 'webp' ), 'me.webp' ) );
-		$meta = get_user_option( My_Account_Avatar::META_KEY, $this->user_id );
-		$this->assertStringEndsWith( '.webp', $meta['full'] );
+
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'me.jpg' ) );
+		$this->assertStringEndsWith( '.' . $this->output_extension(), My_Account_Avatar::get_stored_paths( $this->user_id )['full'] );
+	}
+
+	/**
+	 * A large, photo-like upload is stored as two small files without metadata.
+	 */
+	public function test_set_avatar_stores_small_optimised_files() {
+		$image = imagecreatetruecolor( 3000, 3000 );
+		for ( $y = 0; $y < 3000; $y += 2 ) {
+			imagefilledrectangle( $image, 0, $y, 2999, $y + 1, imagecolorallocate( $image, (int) ( $y / 12 ), 80, 255 - (int) ( $y / 12 ) ) );
+		}
+		for ( $i = 0; $i < 400; $i++ ) {
+			$color = imagecolorallocatealpha( $image, ( $i * 53 ) % 256, ( $i * 97 ) % 256, ( $i * 151 ) % 256, 60 );
+			imagefilledellipse( $image, ( $i * 7919 ) % 3000, ( $i * 104729 ) % 3000, 40 + ( $i * 13 ) % 560, 40 + ( $i * 29 ) % 560, $color );
+		}
+		imagefilter( $image, IMG_FILTER_GAUSSIAN_BLUR );
+		$source = wp_tempnam( 'avatar-test' );
+		imagepng( $image, $source, 9 );
+		$this->temp_files[] = $source;
+		$this->assertLessThan( 5 * MB_IN_BYTES, filesize( $source ) );
+
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $source, 'detailed.png' ) );
+		$paths = My_Account_Avatar::get_stored_paths( $this->user_id );
+		$limits = [
+			'full'  => 100 * KB_IN_BYTES,
+			'small' => 20 * KB_IN_BYTES,
+		];
+		foreach ( $limits as $key => $limit ) {
+			$path = $this->uploads_path( $paths[ $key ] );
+			$this->assertStringEndsWith( '.' . $this->output_extension(), $path );
+			$this->assertSame( 'webp' === $this->output_extension() ? 'image/webp' : 'image/jpeg', wp_get_image_mime( $path ) );
+			$this->assertLessThan( $limit, filesize( $path ), "The $key copy is too large." );
+			$contents = file_get_contents( $path ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$this->assertStringNotContainsString( 'Exif', $contents );
+			$this->assertStringNotContainsString( 'http://ns.adobe.com/xap/1.0/', $contents );
+		}
+	}
+
+	/**
+	 * Transparency survives in WebP, and is flattened onto white, not black, in JPEG.
+	 */
+	public function test_transparency_is_kept_or_flattened_onto_white() {
+		$image = imagecreatetruecolor( 200, 200 );
+		imagealphablending( $image, false );
+		imagesavealpha( $image, true );
+		imagefill( $image, 0, 0, imagecolorallocatealpha( $image, 0, 0, 0, 127 ) );
+		$source = wp_tempnam( 'avatar-test' );
+		imagepng( $image, $source );
+		$this->temp_files[] = $source;
+
+		My_Account_Avatar::image_editors();
+		$formats = [
+			'image/webp' => 'webp',
+			'image/jpeg' => 'jpg',
+		];
+		foreach ( $formats as $mime_type => $extension ) {
+			if ( ! \Newspack\My_Account_Avatar_GD_Editor::supports_mime_type( $mime_type ) ) {
+				continue;
+			}
+			$editor = new \Newspack\My_Account_Avatar_GD_Editor( $source );
+			$this->assertTrue( $editor->load() );
+			$saved = $editor->save( get_temp_dir() . 'avatar-alpha-test.' . $extension, $mime_type );
+			$this->temp_files[] = $saved['path'];
+
+			$output = 'image/webp' === $mime_type ? imagecreatefromwebp( $saved['path'] ) : imagecreatefromjpeg( $saved['path'] );
+			$pixel  = imagecolorsforindex( $output, imagecolorat( $output, 10, 10 ) );
+			if ( 'image/webp' === $mime_type ) {
+				$this->assertSame( 127, $pixel['alpha'] );
+			} else {
+				$this->assertGreaterThan( 245, $pixel['red'] );
+				$this->assertGreaterThan( 245, $pixel['green'] );
+				$this->assertGreaterThan( 245, $pixel['blue'] );
+			}
+		}
 	}
 
 	/**

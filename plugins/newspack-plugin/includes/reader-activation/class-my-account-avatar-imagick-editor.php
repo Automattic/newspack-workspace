@@ -15,7 +15,8 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Imagick editor that strips every profile but the ICC color profile before saving.
+ * Imagick editor that strips every profile but the ICC color profile before saving,
+ * and flattens transparency onto white for JPEG output.
  */
 class My_Account_Avatar_Imagick_Editor extends \WP_Image_Editor_Imagick {
 	/**
@@ -33,6 +34,10 @@ class My_Account_Avatar_Imagick_Editor extends \WP_Image_Editor_Imagick {
 			$image->stripImage();
 			if ( ! empty( $icc['icc'] ) ) {
 				$image->profileImage( 'icc', $icc['icc'] );
+			}
+			if ( 'image/jpeg' === $mime_type ) {
+				$image->setImageBackgroundColor( 'white' );
+				$image->setImageAlphaChannel( \Imagick::ALPHACHANNEL_REMOVE );
 			}
 		} catch ( \Exception $e ) {
 			return new \WP_Error( 'image_save_error', $e->getMessage(), $filename );

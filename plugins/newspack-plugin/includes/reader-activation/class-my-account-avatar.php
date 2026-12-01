@@ -83,18 +83,23 @@ final class My_Account_Avatar {
 	];
 
 	/**
-	 * Extension each accepted type is saved with.
+	 * Formats the photo is saved in, whatever was uploaded: WebP when the image
+	 * editor can write it, otherwise JPEG.
 	 */
-	const EXTENSIONS = [
-		'jpg'  => 'image/jpeg',
-		'png'  => 'image/png',
+	const OUTPUT_FORMATS = [
 		'webp' => 'image/webp',
+		'jpg'  => 'image/jpeg',
 	];
+
+	/**
+	 * Quality the photo is saved at.
+	 */
+	const OUTPUT_QUALITY = 80;
 
 	/**
 	 * Image editors used for avatars, in order of preference.
 	 */
-	const IMAGE_EDITORS = [ 'WP_Image_Editor_GD', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
+	const IMAGE_EDITORS = [ 'Newspack\\My_Account_Avatar_GD_Editor', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
 
 	/**
 	 * Initialize hooks.
@@ -730,18 +735,22 @@ final class My_Account_Avatar {
 	 */
 	public static function image_editors(): array {
 		require_once ABSPATH . WPINC . '/class-wp-image-editor.php';
+		require_once ABSPATH . WPINC . '/class-wp-image-editor-gd.php';
 		require_once ABSPATH . WPINC . '/class-wp-image-editor-imagick.php';
+		require_once __DIR__ . '/class-my-account-avatar-gd-editor.php';
 		require_once __DIR__ . '/class-my-account-avatar-imagick-editor.php';
 		return self::IMAGE_EDITORS;
 	}
 
 	/**
 	 * Crop the image to a centered square, scale it down, and save it in the
-	 * photos directory under a random name, without the source's metadata.
+	 * photos directory under a random name, without the source's metadata, as
+	 * WebP or else JPEG at a fixed quality, so stored photos stay small whatever
+	 * was uploaded.
 	 *
 	 * @param string $file_path    Source image.
-	 * @param string $mime_type    Source MIME type, kept for the saved files.
-	 * @param bool   $create_small Whether to also save a small copy.
+	 * @param string $mime_type    Source MIME type.
+	 * @param bool   $create_small Whether to also save the small copy.
 	 *
 	 * @return array{full: string, small?: string}|\WP_Error Paths relative to the uploads directory.
 	 */
@@ -753,7 +762,10 @@ final class My_Account_Avatar {
 			return new \WP_Error( 'invalid_image' );
 		}
 		$editor->maybe_exif_rotate();
-		$size = $editor->get_size();
+		$editor->set_quality( self::OUTPUT_QUALITY );
+		$output_mime_type = $editor::supports_mime_type( 'image/webp' ) ? 'image/webp' : 'image/jpeg';
+		$extension        = array_search( $output_mime_type, self::OUTPUT_FORMATS, true );
+		$size             = $editor->get_size();
 		if ( empty( $size['width'] ) || empty( $size['height'] ) ) {
 			return new \WP_Error( 'invalid_image' );
 		}
@@ -775,23 +787,25 @@ final class My_Account_Avatar {
 		if ( ! \wp_mkdir_p( $directory['path'] ) ) {
 			return new \WP_Error( 'upload_failed' );
 		}
-		$extension = array_search( $mime_type, self::EXTENSIONS, true );
-		$name      = \wp_unique_filename( $directory['path'], strtolower( \wp_generate_password( 20, false ) ) . '.' . $extension );
+		$name = \wp_unique_filename( $directory['path'], strtolower( \wp_generate_password( 20, false ) ) . '.' . $extension );
 
-		$saved = $editor->save( \trailingslashit( $directory['path'] ) . $name, $mime_type );
+		$saved = $editor->save( \trailingslashit( $directory['path'] ) . $name, $output_mime_type );
 		if ( \is_wp_error( $saved ) || empty( $saved['file'] ) ) {
 			return new \WP_Error( 'invalid_image' );
 		}
 		$files = [ 'full' => self::DIRECTORY . '/' . $saved['file'] ];
 
-		if ( $create_small && $target > self::SMALL_SIZE ) {
-			$resized = $editor->resize( self::SMALL_SIZE, self::SMALL_SIZE, true );
-			if ( ! \is_wp_error( $resized ) ) {
-				$small_name = pathinfo( $saved['file'], PATHINFO_FILENAME ) . '-' . self::SMALL_SIZE . '.' . $extension;
-				$small      = $editor->save( \trailingslashit( $directory['path'] ) . $small_name, $mime_type );
-				if ( ! \is_wp_error( $small ) && ! empty( $small['file'] ) ) {
-					$files['small'] = self::DIRECTORY . '/' . $small['file'];
+		if ( $create_small ) {
+			if ( $target > self::SMALL_SIZE ) {
+				$resized = $editor->resize( self::SMALL_SIZE, self::SMALL_SIZE, true );
+				if ( \is_wp_error( $resized ) ) {
+					return $files;
 				}
+			}
+			$small_name = pathinfo( $saved['file'], PATHINFO_FILENAME ) . '-' . self::SMALL_SIZE . '.' . $extension;
+			$small      = $editor->save( \trailingslashit( $directory['path'] ) . $small_name, $output_mime_type );
+			if ( ! \is_wp_error( $small ) && ! empty( $small['file'] ) ) {
+				$files['small'] = self::DIRECTORY . '/' . $small['file'];
 			}
 		}
 		return $files;
