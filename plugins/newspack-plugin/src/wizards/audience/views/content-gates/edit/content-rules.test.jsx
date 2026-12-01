@@ -63,7 +63,7 @@ describe( 'ContentRules', () => {
 		setup( { extra: SECTIONS, rules: [ { slug: 'np_section', value: [ '5' ] } ] } );
 		expect( rowNames() ).toEqual( [ 'Post types', 'Categories', 'Sections', 'Publication date', 'Specific posts' ] );
 		expect( screen.getByRole( 'checkbox', { name: 'Sections' } ) ).toBeChecked();
-		expect( screen.getByText( 'Set up outside this screen.' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Not available on new gates. Turning it off removes it once saved.' ) ).toBeInTheDocument();
 	} );
 
 	it( 'notes a rule whose taxonomy is no longer on the site', () => {

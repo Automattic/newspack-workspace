@@ -99,7 +99,7 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 				...config,
 				description: config?.unavailable
 					? __( 'This taxonomy is no longer on this site.', 'newspack-plugin' )
-					: __( 'Set up outside this screen.', 'newspack-plugin' ),
+					: __( 'Not available on new gates. Turning it off removes it once saved.', 'newspack-plugin' ),
 			} ),
 		};
 	} );
