@@ -78,10 +78,33 @@ describe( 'LocalListModal — ESP mode', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/newspack-newsletters/v1/lists/17',
 			method: 'PATCH',
-			data: { title: 'Newsletter A — renamed', description: 'fresh desc' },
+			data: { title: 'Newsletter A — renamed', description: 'fresh desc', frequency: '', section: '', image_id: 0 },
 		} );
 		expect( onSaved ).toHaveBeenCalledWith( { list: saved, mode: 'edit', kind: 'esp' } );
 		expect( onClose ).toHaveBeenCalled();
+	} );
+
+	it( 'sends frequency, section and image with the PATCH and offers image actions', async () => {
+		const list = { db_id: 17, title: 'A', description: '', frequency: 'Weekly', section: 'News', image_id: 5, image_url: 'http://x/a.jpg' };
+		apiFetch.mockResolvedValue( list );
+		render( <LocalListModal list={ list } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );
+
+		expect( await screen.findByLabelText( /Frequency/ ) ).toHaveValue( 'Weekly' );
+		expect( screen.getByLabelText( /Section/ ) ).toHaveValue( 'News' );
+		expect( screen.getByRole( 'button', { name: /^Replace Image$/ } ) ).toBeInTheDocument();
+
+		fireEvent.change( screen.getByLabelText( /Frequency/ ), { target: { value: ' Daily ' } } );
+		fireEvent.click( screen.getByRole( 'button', { name: /^Remove Image$/ } ) );
+		expect( screen.getByRole( 'button', { name: /^Upload Image$/ } ) ).toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: /^Save changes$/ } ) );
+
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/newspack-newsletters/v1/lists/17',
+				method: 'PATCH',
+				data: { title: 'A', description: '', frequency: 'Daily', section: 'News', image_id: 0 },
+			} )
+		);
 	} );
 
 	it( 'never fetches the audiences endpoint in ESP mode', async () => {

@@ -28,6 +28,14 @@ class Newspack_Newsletters_Subscription {
 
 	const LISTS_CACHE_PREFIX = 'newspack_newsletters_lists_';
 
+	const MY_ACCOUNT_TITLE_OPTION = 'newspack_newsletters_my_account_title';
+	const MY_ACCOUNT_INTRO_OPTION = 'newspack_newsletters_my_account_intro';
+
+	const LIST_ACTION_FIELD = 'newspack_newsletters_list_action';
+	const LIST_ID_FIELD     = 'newspack_newsletters_list';
+	const RESPONSE_FIELD    = 'newspack_newsletters_response';
+	const UNSUBSCRIBE_ALL   = 'newspack_newsletters_unsubscribe_all';
+
 	/**
 	 * Memoized lists config. Null is the cache-miss sentinel (see get_lists_config()).
 	 *
@@ -156,7 +164,7 @@ class Newspack_Newsletters_Subscription {
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-				],
+				] + self::get_list_display_args(),
 			]
 		);
 		register_rest_route(
@@ -187,7 +195,7 @@ class Newspack_Newsletters_Subscription {
 							'required'          => false,
 							'sanitize_callback' => 'sanitize_text_field',
 						],
-					],
+					] + self::get_list_display_args(),
 				],
 				[
 					'methods'             => \WP_REST_Server::DELETABLE,
@@ -237,9 +245,59 @@ class Newspack_Newsletters_Subscription {
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
-				],
+				] + self::get_list_display_args(),
 			]
 		);
+	}
+
+	/**
+	 * REST args for the list fields shown on the reader's Newsletters page.
+	 *
+	 * @return array[]
+	 */
+	private static function get_list_display_args() {
+		return [
+			'image_id'  => [
+				'type'              => 'integer',
+				'required'          => false,
+				'minimum'           => 0,
+				'validate_callback' => function ( $value, $request, $param ) {
+					$valid = rest_validate_request_arg( $value, $request, $param );
+					if ( true !== $valid ) {
+						return $valid;
+					}
+					return 0 === (int) $value || wp_attachment_is_image( (int) $value );
+				},
+			],
+			'frequency' => [
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_text_field',
+			],
+			'section'   => [
+				'type'              => 'string',
+				'required'          => false,
+				'sanitize_callback' => 'sanitize_text_field',
+			],
+		];
+	}
+
+	/**
+	 * Apply the reader-facing display fields present in a REST request to a list.
+	 *
+	 * @param Subscription_List $list    The list.
+	 * @param WP_REST_Request   $request The request.
+	 *
+	 * @return bool|WP_Error Whether any field changed, or error.
+	 */
+	private static function apply_list_display_fields( Subscription_List $list, $request ) {
+		$fields = [];
+		foreach ( array_keys( self::get_list_display_args() ) as $key ) {
+			if ( null !== $request->get_param( $key ) ) {
+				$fields[ $key ] = 'image_id' === $key ? absint( $request->get_param( $key ) ) : (string) $request->get_param( $key );
+			}
+		}
+		return empty( $fields ) ? false : $list->update( $fields );
 	}
 
 	/**
@@ -342,6 +400,10 @@ class Newspack_Newsletters_Subscription {
 		if ( is_wp_error( $list ) ) {
 			return \rest_ensure_response( $list );
 		}
+		$display = self::apply_list_display_fields( $list, $request );
+		if ( is_wp_error( $display ) ) {
+			return \rest_ensure_response( $display );
+		}
 		return \rest_ensure_response( $list->to_array() );
 	}
 
@@ -361,6 +423,10 @@ class Newspack_Newsletters_Subscription {
 		);
 		if ( is_wp_error( $list ) ) {
 			return \rest_ensure_response( $list );
+		}
+		$display = self::apply_list_display_fields( $list, $request );
+		if ( is_wp_error( $display ) ) {
+			return \rest_ensure_response( $display );
 		}
 		return \rest_ensure_response( $list->to_array() );
 	}
@@ -434,6 +500,11 @@ class Newspack_Newsletters_Subscription {
 			if ( is_wp_error( $updated ) ) {
 				return \rest_ensure_response( $updated );
 			}
+		}
+
+		$display = self::apply_list_display_fields( $list, $request );
+		if ( is_wp_error( $display ) ) {
+			return \rest_ensure_response( $display );
 		}
 
 		return \rest_ensure_response( $list->to_array() );
@@ -1479,7 +1550,6 @@ class Newspack_Newsletters_Subscription {
 		$email    = get_userdata( $user_id )->user_email;
 		$verified = self::is_email_verified();
 		?>
-		<div class="newspack-newsletters__user-subscription">
 			<?php if ( ! $verified && ! isset( $_GET['verification_sent'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
 				<p>
 					<?php esc_html_e( 'Please verify your email address before managing your newsletters subscriptions.', 'newspack-newsletters' ); ?>
@@ -1492,13 +1562,6 @@ class Newspack_Newsletters_Subscription {
 			<?php endif; ?>
 			<?php
 			if ( $verified ) :
-				/**
-				 * Filters the available lists for the user to manage in the Manage Newsletters page under My Account.
-				 *
-				 * @param array|WP_Error $lists_config Associative array with list configuration keyed by list ID or WP_Error.
-				 */
-				$list_config  = apply_filters( 'newspack_newsletters_manage_newsletters_available_lists', self::get_lists_config() );
-				$user_lists   = array_flip( self::get_contact_lists( $email ) );
 				$intent_error = self::get_user_subscription_intent_error( $user_id );
 				if ( $intent_error ) :
 					?>
@@ -1513,110 +1576,641 @@ class Newspack_Newsletters_Subscription {
 							?>
 						</li>
 					</ul>
-				<?php endif; ?>
-				<p>
-					<?php _e( 'Manage your newsletter preferences.', 'newspack-newsletters' ); ?>
-				</p>
-				<form method="post">
-					<?php wp_nonce_field( self::SUBSCRIPTION_UPDATE, self::SUBSCRIPTION_UPDATE ); ?>
-					<div class="newspack-newsletters__lists">
-						<ul>
-							<?php
-							foreach ( $list_config as $list_id => $list ) :
-								$checkbox_id = sprintf( 'newspack-newsletters-list-checkbox-%s', $list_id );
-								?>
-								<li>
-									<span class="newspack-newsletters__lists__checkbox">
-										<input
-											type="checkbox"
-											name="lists[]"
-											value="<?php echo \esc_attr( $list_id ); ?>"
-											id="<?php echo \esc_attr( $checkbox_id ); ?>"
-											<?php if ( isset( $user_lists[ $list_id ] ) ) : ?>
-												checked
-											<?php endif; ?>
-										/>
-									</span>
-									<span class="newspack-newsletters__lists__details">
-										<label class="newspack-newsletters__lists__label" for="<?php echo \esc_attr( $checkbox_id ); ?>">
-											<span class="newspack-newsletters__lists__title">
-												<?php echo \esc_html( $list['title'] ); ?>
-											</span>
-											<span class="newspack-newsletters__lists__description"><?php echo \esc_html( $list['description'] ); ?></span>
-										</label>
-									</span>
-								</li>
-							<?php endforeach; ?>
-						</ul>
-					</div>
-					<button class="newspack-ui__button newspack-ui__button--primary" type="submit"><?php _e( 'Update subscriptions', 'newspack-newsletters' ); ?></button>
-				</form>
+					<?php
+				endif;
+				self::render_manage_lists( self::get_manageable_lists(), self::get_contact_lists( $email ) );
+				?>
 			<?php endif; ?>
-		</div>
 		<?php
 	}
 
 	/**
+	 * The lists a reader can manage on the Newsletters page.
+	 *
+	 * @return array|WP_Error Associative array with list configuration keyed by list ID, or error.
+	 */
+	public static function get_manageable_lists() {
+		/**
+		 * Filters the available lists for the user to manage in the Manage Newsletters page under My Account.
+		 *
+		 * @param array|WP_Error $lists_config Associative array with list configuration keyed by list ID or WP_Error.
+		 */
+		return apply_filters( 'newspack_newsletters_manage_newsletters_available_lists', self::get_lists_config() );
+	}
+
+	/**
+	 * Group lists by their section, keeping the lists without a section first.
+	 *
+	 * @param array $lists Associative array with list configuration keyed by list ID.
+	 *
+	 * @return array[] Groups in display order, each with a `title` ('' for the lists without a section) and its `lists`.
+	 */
+	public static function group_lists_by_section( $lists ) {
+		$groups = [ '' => [] ];
+		foreach ( $lists as $list_id => $list ) {
+			$section = isset( $list['section'] ) && is_string( $list['section'] ) ? trim( $list['section'] ) : '';
+			$key     = '' === $section ? '' : 'section:' . mb_strtolower( $section );
+			if ( ! isset( $groups[ $key ] ) ) {
+				$groups[ $key ] = [];
+			}
+			$groups[ $key ][ $list_id ] = $list;
+		}
+		$result = [];
+		foreach ( $groups as $key => $group_lists ) {
+			if ( empty( $group_lists ) ) {
+				continue;
+			}
+			$first    = reset( $group_lists );
+			$result[] = [
+				'title' => '' === $key ? '' : trim( $first['section'] ),
+				'lists' => $group_lists,
+			];
+		}
+		return $result;
+	}
+
+	/**
+	 * Render the lists a reader can sign up for or unsubscribe from, one button per list.
+	 *
+	 * @param array    $lists      Associative array with list configuration keyed by list ID.
+	 * @param string[] $user_lists Public IDs of the lists the reader is on.
+	 */
+	private static function render_manage_lists( $lists, $user_lists ) {
+		$page_title = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_TITLE_OPTION, '' ) ) );
+		$page_intro = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_INTRO_OPTION, '' ) ) );
+		$user_lists = is_array( $user_lists ) ? array_flip( array_map( 'strval', $user_lists ) ) : [];
+		$nonce      = wp_create_nonce( self::SUBSCRIPTION_UPDATE );
+
+		self::enqueue_manage_lists_script();
+
+		if ( '' !== $page_title || '' !== $page_intro ) :
+			?>
+			<div class="newspack-newsletters__manage-header">
+				<?php if ( '' !== $page_title ) : ?>
+					<h2 class="newspack-ui__font--m"><?php echo esc_html( $page_title ); ?></h2>
+				<?php endif; ?>
+				<?php if ( '' !== $page_intro ) : ?>
+					<p class="newspack-newsletters__manage-intro"><?php echo nl2br( esc_html( $page_intro ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+				<?php endif; ?>
+			</div>
+			<?php
+		endif;
+
+		if ( empty( $lists ) || is_wp_error( $lists ) ) :
+			?>
+			<p class="newspack-newsletters__manage-empty"><?php esc_html_e( 'No newsletters are available yet.', 'newspack-newsletters' ); ?></p>
+			<?php
+			return;
+		endif;
+
+		$with_image_column = false;
+		foreach ( $lists as $list ) {
+			if ( ! empty( $list['image_id'] ) && wp_attachment_is_image( (int) $list['image_id'] ) ) {
+				$with_image_column = true;
+				break;
+			}
+		}
+
+		foreach ( self::group_lists_by_section( $lists ) as $index => $group ) :
+			$heading_id = sprintf( 'newspack-newsletters-section-%d', $index );
+			?>
+			<section class="newspack-newsletters__manage-section"<?php echo '' !== $group['title'] ? ' aria-labelledby="' . esc_attr( $heading_id ) . '"' : ''; ?>>
+				<?php if ( '' !== $group['title'] ) : ?>
+					<h2 id="<?php echo esc_attr( $heading_id ); ?>" class="newspack-ui__font--m"><?php echo esc_html( $group['title'] ); ?></h2>
+				<?php endif; ?>
+				<ul class="newspack-newsletters__manage-lists">
+					<?php
+					foreach ( $group['lists'] as $list_id => $list ) {
+						self::render_manage_list_item( $list_id, $list, isset( $user_lists[ (string) $list_id ] ), $nonce, $with_image_column );
+					}
+					?>
+				</ul>
+			</section>
+			<?php
+		endforeach;
+
+		$on_shown_list = ! empty( array_intersect_key( $user_lists, array_flip( array_map( 'strval', array_keys( $lists ) ) ) ) );
+		self::render_unsubscribe_all( $on_shown_list, $nonce );
+	}
+
+	/**
+	 * Render the "Unsubscribe from all" section, its confirmation dialog, and the
+	 * confirmation step that stands in for the dialog without JavaScript.
+	 *
+	 * @param bool   $has_lists Whether the reader is on any list the page shows.
+	 * @param string $nonce     Subscription update nonce.
+	 */
+	private static function render_unsubscribe_all( $has_lists, $nonce ) {
+		$confirming = $has_lists && isset( $_GET[ self::UNSUBSCRIBE_ALL ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$page_url   = remove_query_arg( [ self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
+		$fields     = sprintf(
+			'<input type="hidden" name="%1$s" value="%2$s" /><input type="hidden" name="%3$s" value="1" />%4$s',
+			esc_attr( self::SUBSCRIPTION_UPDATE ),
+			esc_attr( $nonce ),
+			esc_attr( self::UNSUBSCRIBE_ALL ),
+			wp_referer_field( false )
+		);
+		$body       = esc_html__( "You'll stop getting every newsletter on this page. You can sign up again at any time.", 'newspack-newsletters' );
+		$confirm    = __( 'Unsubscribe from all', 'newspack-newsletters' );
+		$cancel     = __( 'Cancel', 'newspack-newsletters' );
+		?>
+		<section class="newspack-newsletters__manage-section newspack-newsletters__manage-unsubscribe-all" aria-labelledby="newspack-newsletters-unsubscribe-all-heading"<?php echo $has_lists ? '' : ' hidden'; ?>>
+			<div>
+				<h2 id="newspack-newsletters-unsubscribe-all-heading" class="newspack-ui__font--m"><?php esc_html_e( 'Unsubscribe from all', 'newspack-newsletters' ); ?></h2>
+				<p class="newspack-newsletters__manage-intro">
+					<?php
+					/* translators: %s: Site name. */
+					echo esc_html( sprintf( __( "Don't want any newsletters from %s?", 'newspack-newsletters' ), get_bloginfo( 'name' ) ) );
+					?>
+				</p>
+			</div>
+			<?php if ( $confirming ) : ?>
+				<form method="post" action="<?php echo esc_url( $page_url ); ?>" class="newspack-newsletters__manage-unsubscribe-all-confirm">
+					<p><?php echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+					<?php echo $fields; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"><span><?php echo esc_html( $confirm ); ?></span></button>
+					<a href="<?php echo esc_url( $page_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile"><span><?php echo esc_html( $cancel ); ?></span></a>
+				</form>
+			<?php else : ?>
+				<a
+					href="<?php echo esc_url( add_query_arg( self::UNSUBSCRIBE_ALL, '1', $page_url ) . '#newspack-newsletters-unsubscribe-all-heading' ); ?>"
+					class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide-on-mobile newspack-newsletters__manage-unsubscribe-all-button"
+				><span><?php echo esc_html( $confirm ); ?></span></a>
+			<?php endif; ?>
+		</section>
+		<?php
+		if ( $confirming || ! method_exists( 'Newspack\Newspack_UI', 'generate_modal' ) ) {
+			return;
+		}
+		\Newspack\Newspack_UI::generate_modal(
+			[
+				'id'          => self::UNSUBSCRIBE_ALL,
+				'title'       => __( 'Unsubscribe from all newsletters?', 'newspack-newsletters' ),
+				'content'     => '<p class="newspack-newsletters__manage-unsubscribe-all-description">' . $body . '</p>' . $fields,
+				'form'        => 'post',
+				'form_action' => $page_url,
+				'form_class'  => 'newspack-newsletters__manage-unsubscribe-all-form',
+				'size'        => 'small',
+				'actions'     => [
+					'cancel'  => [
+						'label'  => $cancel,
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+					'confirm' => [
+						'label' => $confirm,
+						'type'  => 'primary',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Unsubscribe the reader from every list the Newsletters page shows, in one
+	 * contact update so the ESP sync and Data Events see a single change. Lists the
+	 * page doesn't show are kept.
+	 *
+	 * @param string $email Reader email address.
+	 *
+	 * @return array|WP_Error {
+	 *     @type string[] $removed Lists the reader left.
+	 *     @type string   $message Confirmation for the reader.
+	 * } On error, the error data carries `removed`: the lists the ESP did drop before failing.
+	 */
+	public static function unsubscribe_reader_from_all( $email ) {
+		$lists         = self::get_manageable_lists();
+		$current_lists = self::get_contact_lists( $email );
+		if ( is_wp_error( $lists ) || ! is_array( $current_lists ) ) {
+			return new WP_Error( 'newspack_newsletters_contact_lists_unavailable', __( "We couldn't update your newsletters. Reload the page and try again.", 'newspack-newsletters' ), [ 'removed' => [] ] );
+		}
+
+		$to_remove = array_values( array_intersect( array_map( 'strval', $current_lists ), array_map( 'strval', array_keys( $lists ) ) ) );
+		if ( empty( $to_remove ) ) {
+			if ( empty( $current_lists ) ) {
+				Newspack_Newsletters_Logger::log( 'Unsubscribe from all not confirmed: the ESP reported no lists for this contact.' );
+				do_action(
+					'newspack_log',
+					'newspack_newsletters_unsubscribe_not_confirmed',
+					'The ESP reported no lists for this contact',
+					[
+						'type'       => 'debug',
+						'data'       => [ 'lists' => 'all' ],
+						'user_email' => $email,
+						'file'       => 'newspack_esp_sync',
+					]
+				);
+			}
+			return new WP_Error( 'newspack_newsletters_no_lists_to_remove', __( "We couldn't find any newsletters to unsubscribe you from. Reload the page to check your newsletters.", 'newspack-newsletters' ), [ 'removed' => [] ] );
+		}
+
+		$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], $to_remove, 'User unsubscribed from all lists on My Account page' );
+		if ( is_wp_error( $result ) ) {
+			$lists_after = self::get_contact_lists( $email );
+			// Providers report a failed read as no lists, so an empty read can't confirm a removal.
+			$removed = is_array( $lists_after ) && ! empty( $lists_after ) ? array_values( array_diff( $to_remove, array_map( 'strval', $lists_after ) ) ) : [];
+			if ( empty( $removed ) ) {
+				$provider = Newspack_Newsletters::get_service_provider();
+				$message  = $provider
+					? $provider->get_reader_error_message(
+						[
+							'email' => $email,
+							'lists' => $to_remove,
+						],
+						$result
+					)
+					: $result->get_error_message();
+			} else {
+				$message = __( "We couldn't unsubscribe you from every newsletter. The ones still showing Unsubscribe weren't changed.", 'newspack-newsletters' );
+			}
+			return new WP_Error( $result->get_error_code(), $message, [ 'removed' => $removed ] );
+		}
+
+		return [
+			'removed' => $to_remove,
+			'message' => __( "You've unsubscribed from all newsletters.", 'newspack-newsletters' ),
+		];
+	}
+
+	/**
+	 * Render one list on the Newsletters page.
+	 *
+	 * @param string $list_id    Public ID of the list.
+	 * @param array  $list       List configuration.
+	 * @param bool   $subscribed Whether the reader is on the list.
+	 * @param string $nonce      Subscription update nonce.
+	 * @param bool   $with_image_column Whether other lists on the page have an image, so a list without one keeps its place.
+	 */
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false ) {
+		$title     = (string) $list['title'];
+		$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
+		$image_id  = isset( $list['image_id'] ) ? (int) $list['image_id'] : 0;
+		$labels    = [
+			'subscribe'   => __( 'Sign up', 'newspack-newsletters' ),
+			'unsubscribe' => __( 'Unsubscribe', 'newspack-newsletters' ),
+		];
+		$names     = [
+			/* translators: %s: Newsletter name. */
+			'subscribe'   => sprintf( __( 'Sign up for %s', 'newspack-newsletters' ), $title ),
+			/* translators: %s: Newsletter name. */
+			'unsubscribe' => sprintf( __( 'Unsubscribe from %s', 'newspack-newsletters' ), $title ),
+		];
+		$action    = $subscribed ? 'unsubscribe' : 'subscribe';
+		$image     = $image_id ? wp_get_attachment_image(
+			$image_id,
+			'thumbnail',
+			false,
+			[
+				'class'   => 'newspack-newsletters__manage-list-image',
+				'alt'     => '',
+				'loading' => 'lazy',
+			]
+		) : '';
+		if ( ! $image && $with_image_column ) {
+			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
+		}
+		?>
+		<li class="newspack-newsletters__manage-list<?php echo $image ? ' newspack-newsletters__manage-list--has-image' : ''; ?>">
+			<?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			<div class="newspack-newsletters__manage-list-details">
+				<p class="newspack-newsletters__manage-list-heading">
+					<span class="newspack-newsletters__manage-list-title"><?php echo esc_html( $title ); ?></span>
+					<?php if ( '' !== $frequency ) : ?>
+						<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $frequency ); ?></span>
+					<?php endif; ?>
+				</p>
+				<?php if ( ! empty( $list['description'] ) ) : ?>
+					<p class="newspack-newsletters__manage-list-description"><?php echo esc_html( $list['description'] ); ?></p>
+				<?php endif; ?>
+			</div>
+			<form method="post" class="newspack-newsletters__manage-list-form">
+				<input type="hidden" name="<?php echo esc_attr( self::SUBSCRIPTION_UPDATE ); ?>" value="<?php echo esc_attr( $nonce ); ?>" />
+				<?php wp_referer_field(); ?>
+				<input type="hidden" name="<?php echo esc_attr( self::LIST_ID_FIELD ); ?>" value="<?php echo esc_attr( $list_id ); ?>" />
+				<input type="hidden" name="<?php echo esc_attr( self::LIST_ACTION_FIELD ); ?>" value="<?php echo esc_attr( $action ); ?>" />
+				<button
+					type="submit"
+					class="newspack-ui__button newspack-ui__button--wide-on-mobile <?php echo $subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--primary'; ?>"
+					aria-label="<?php echo esc_attr( $names[ $action ] ); ?>"
+					data-subscribe-label="<?php echo esc_attr( $labels['subscribe'] ); ?>"
+					data-subscribe-name="<?php echo esc_attr( $names['subscribe'] ); ?>"
+					data-unsubscribe-label="<?php echo esc_attr( $labels['unsubscribe'] ); ?>"
+					data-unsubscribe-name="<?php echo esc_attr( $names['unsubscribe'] ); ?>"
+				><span><?php echo esc_html( $labels[ $action ] ); ?></span></button>
+			</form>
+		</li>
+		<?php
+	}
+
+	/**
+	 * Enqueue the script that signs readers up or unsubscribes them without a page reload.
+	 */
+	private static function enqueue_manage_lists_script() {
+		$asset_file = NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'dist/manage-lists.asset.php';
+		if ( ! file_exists( $asset_file ) ) {
+			return;
+		}
+		$asset = require $asset_file;
+		wp_enqueue_script(
+			'newspack-newsletters-manage-lists',
+			plugins_url( '../dist/manage-lists.js', __FILE__ ),
+			$asset['dependencies'],
+			$asset['version'],
+			true
+		);
+	}
+
+	/**
 	 * Process user newsletters subscription update.
+	 *
+	 * Handles both the single-list buttons on the Newsletters page and the
+	 * full list of lists posted by older custom forms.
 	 */
 	public static function process_subscription_update() {
-		if ( ! isset( $_POST[ self::SUBSCRIPTION_UPDATE ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ), self::SUBSCRIPTION_UPDATE ) ) {
+		if ( ! isset( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ) {
 			return;
 		}
 		// Scope to the My Account page so this template_redirect handler doesn't
 		// process the POST on unrelated requests. My_Account::is_account_page()
-		// covers both the WooCommerce and native shells; a no-op when
-		// newspack-plugin is absent.
-		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) && ! \Newspack\My_Account::is_account_page() ) {
+		// covers both the WooCommerce and native shells; without newspack-plugin,
+		// WooCommerce's own check applies.
+		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
+			if ( ! \Newspack\My_Account::is_account_page() ) {
+				return;
+			}
+		} elseif ( function_exists( 'is_account_page' ) && ! is_account_page() ) {
+			return;
+		}
+		$wants_json = isset( $_POST[ self::RESPONSE_FIELD ] ) && 'json' === $_POST[ self::RESPONSE_FIELD ];
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ), self::SUBSCRIPTION_UPDATE ) ) {
+			$message = __( 'Your session has expired. Reload the page and try again.', 'newspack-newsletters' );
+			if ( $wants_json ) {
+				wp_send_json_error( [ 'message' => $message ], 403 );
+			}
+			self::add_account_notice( $message, 'error' );
 			return;
 		}
 		if ( ! self::has_subscription_management() ) {
 			return;
 		}
 		if ( ! is_user_logged_in() || ! self::is_email_verified() ) {
-			self::add_account_notice( __( 'You must be logged in and verified to update your subscriptions.', 'newspack-newsletters' ), 'error' );
-		} else {
-			$email         = get_userdata( get_current_user_id() )->user_email;
-			$lists         = isset( $_POST['lists'] ) && is_array( $_POST['lists'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['lists'] ) ) : [];
-			$lists_config   = self::get_lists_config();
-			$lists_to_add  = array_intersect( array_keys( $lists_config ), $lists );
-			$current_lists = [];
-			$lists_to_add  = array_values( array_diff( $lists_to_add, $current_lists ) );
-			if ( false === self::is_newsletter_subscriber( $email ) ) {
-				$result = Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], $lists_to_add, false, 'User subscribed on My Account page' );
-			} else {
-				$current_lists = self::get_contact_lists( $email );
-				$lists_to_add  = array_values( array_diff( $lists_to_add, $current_lists ) );
-				$result        = Newspack_Newsletters_Contacts::update_lists( $email, $lists, 'User updated their subscriptions on My Account page' );
+			$message = __( 'You need to be signed in and verified to update your subscriptions.', 'newspack-newsletters' );
+			if ( $wants_json ) {
+				wp_send_json_error( [ 'message' => $message ], 403 );
+			}
+			self::add_account_notice( $message, 'error' );
+			return;
+		}
+
+		$email = get_userdata( get_current_user_id() )->user_email;
+
+		if ( isset( $_POST[ self::UNSUBSCRIBE_ALL ] ) ) {
+			$result = self::unsubscribe_reader_from_all( $email );
+			if ( $wants_json ) {
+				if ( is_wp_error( $result ) ) {
+					$data = (array) $result->get_error_data();
+					wp_send_json_error(
+						[
+							'message' => $result->get_error_message(),
+							'removed' => isset( $data['removed'] ) ? $data['removed'] : [],
+						],
+						400
+					);
+				}
+				wp_send_json_success( $result );
 			}
 			if ( is_wp_error( $result ) ) {
-				// Get a reader-friendly error message to show to the user.
-				$provider = Newspack_Newsletters::get_service_provider();
-				$message  = $provider
-					? $provider->get_reader_error_message(
-						[
-							'email' => $email,
-							'lists' => $lists,
-						],
-						$result
-					)
-					: $result->get_error_message();
-				self::add_account_notice( $message, 'error' );
-			} elseif ( false === $result ) {
-				self::add_account_notice( __( 'You must select newsletters to update.', 'newspack-newsletters' ), 'error' );
+				self::add_account_notice( $result->get_error_message(), 'error' );
 			} else {
-				self::add_account_notice( __( 'Your subscriptions were updated.', 'newspack-newsletters' ), 'success' );
-				if ( ! empty( $lists_to_add ) ) {
-					wp_safe_redirect(
-						add_query_arg(
-							[ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', $lists_to_add ) ],
-							remove_query_arg( self::SUBSCRIPTION_UPDATE, wp_get_referer() )
-						)
-					);
-					exit;
-				}
+				self::add_account_notice( $result['message'], 'success' );
 			}
+			return;
 		}
+
+		if ( isset( $_POST[ self::LIST_ID_FIELD ], $_POST[ self::LIST_ACTION_FIELD ] ) ) {
+			$result = self::update_reader_list(
+				$email,
+				sanitize_text_field( wp_unslash( $_POST[ self::LIST_ID_FIELD ] ) ),
+				sanitize_text_field( wp_unslash( $_POST[ self::LIST_ACTION_FIELD ] ) )
+			);
+			if ( $wants_json ) {
+				if ( is_wp_error( $result ) ) {
+					wp_send_json_error( [ 'message' => $result->get_error_message() ], 400 );
+				}
+				wp_send_json_success( $result );
+			}
+			if ( is_wp_error( $result ) ) {
+				self::add_account_notice( $result->get_error_message(), 'error' );
+				return;
+			}
+			self::add_account_notice( $result['message'], 'success' );
+			self::redirect_after_subscription_update( $result['lists_to_add'] );
+			return;
+		}
+
+		$lists  = isset( $_POST['lists'] ) && is_array( $_POST['lists'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['lists'] ) ) : [];
+		$result = self::save_reader_lists( $email, $lists );
+		if ( is_wp_error( $result ) ) {
+			self::add_account_notice( $result->get_error_message(), 'error' );
+		} elseif ( false === $result['result'] ) {
+			self::add_account_notice( __( 'You must select newsletters to update.', 'newspack-newsletters' ), 'error' );
+		} else {
+			self::add_account_notice( __( 'Your subscriptions were updated.', 'newspack-newsletters' ), 'success' );
+			self::redirect_after_subscription_update( $result['lists_to_add'] );
+		}
+	}
+
+	/**
+	 * Redirect back to the Newsletters page after a sign-up, flagging the new
+	 * lists so the page can report the sign-up activity.
+	 *
+	 * @param string[] $lists_to_add Lists the reader just joined.
+	 */
+	private static function redirect_after_subscription_update( $lists_to_add ) {
+		if ( empty( $lists_to_add ) ) {
+			return;
+		}
+		wp_safe_redirect(
+			add_query_arg(
+				[ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', $lists_to_add ) ],
+				remove_query_arg( self::SUBSCRIPTION_UPDATE, wp_get_referer() )
+			)
+		);
+		exit;
+	}
+
+	/**
+	 * Sign the reader up for one list, or unsubscribe them from it, leaving
+	 * their other lists untouched.
+	 *
+	 * Only the one list is sent to the ESP, so two requests in flight at once
+	 * cannot undo each other the way a full-set update would.
+	 *
+	 * @param string $email   Reader email address.
+	 * @param string $list_id Public ID of the list.
+	 * @param string $action  'subscribe' or 'unsubscribe'.
+	 *
+	 * @return array|WP_Error {
+	 *     @type bool     $subscribed   Whether the reader is now on the list.
+	 *     @type string   $message      Confirmation for the reader.
+	 *     @type string[] $lists_to_add Lists the reader just joined.
+	 * }
+	 */
+	public static function update_reader_list( $email, $list_id, $action ) {
+		$lists = self::get_manageable_lists();
+		if ( is_wp_error( $lists ) || ! isset( $lists[ $list_id ] ) || ! in_array( $action, [ 'subscribe', 'unsubscribe' ], true ) ) {
+			return new WP_Error( 'newspack_newsletters_invalid_list', __( "This newsletter isn't available anymore. Reload the page to see the current list.", 'newspack-newsletters' ) );
+		}
+
+		$current_lists = self::get_contact_lists( $email );
+		if ( ! is_array( $current_lists ) ) {
+			return new WP_Error( 'newspack_newsletters_contact_lists_unavailable', __( "We couldn't update your newsletters. Reload the page and try again.", 'newspack-newsletters' ) );
+		}
+
+		$list_id      = (string) $list_id;
+		$subscribe    = 'subscribe' === $action;
+		$title        = wp_specialchars_decode( (string) $lists[ $list_id ]['title'], ENT_QUOTES );
+		$is_on_list   = in_array( $list_id, array_map( 'strval', $current_lists ), true );
+		$lists_to_add = [];
+
+		if ( $subscribe && ! $is_on_list ) {
+			$lists_config = self::get_lists_config();
+			$is_new       = is_wp_error( $lists_config ) || empty( array_intersect( array_map( 'strval', $current_lists ), array_map( 'strval', array_keys( $lists_config ) ) ) );
+			$result       = self::add_reader_to_list( $email, $list_id, $is_new );
+			$lists_to_add = [ $list_id ];
+		} elseif ( ! $subscribe && $is_on_list ) {
+			$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], [ $list_id ], 'User unsubscribed from a list on My Account page' );
+		} elseif ( ! $subscribe && empty( $current_lists ) ) {
+			// Providers report a failed read as no lists, so this can't be confirmed as done.
+			Newspack_Newsletters_Logger::log( 'Unsubscribe not confirmed: the ESP reported no lists for this contact.' );
+			do_action(
+				'newspack_log',
+				'newspack_newsletters_unsubscribe_not_confirmed',
+				'The ESP reported no lists for this contact',
+				[
+					'type'       => 'debug',
+					'data'       => [ 'list' => $list_id ],
+					'user_email' => $email,
+					'file'       => 'newspack_esp_sync',
+				]
+			);
+			return new WP_Error(
+				'newspack_newsletters_unsubscribe_not_confirmed',
+				/* translators: %s: Newsletter name. */
+				sprintf( __( "We couldn't confirm you're unsubscribed from %s. Reload the page to check your newsletters.", 'newspack-newsletters' ), $title )
+			);
+		} else {
+			$result = true;
+		}
+
+		if ( is_wp_error( $result ) ) {
+			$provider = Newspack_Newsletters::get_service_provider();
+			$message  = $provider
+				? $provider->get_reader_error_message(
+					[
+						'email' => $email,
+						'lists' => [ $list_id ],
+					],
+					$result
+				)
+				: $result->get_error_message();
+			return new WP_Error( $result->get_error_code(), $message );
+		}
+
+		return [
+			'subscribed'   => $subscribe,
+			'message'      => $subscribe
+				/* translators: %s: Newsletter name. */
+				? sprintf( __( "You're signed up for %s.", 'newspack-newsletters' ), $title )
+				/* translators: %s: Newsletter name. */
+				: sprintf( __( "You've unsubscribed from %s.", 'newspack-newsletters' ), $title ),
+			'lists_to_add' => $lists_to_add,
+		];
+	}
+
+	/**
+	 * Add a reader to one list. A reader on none of the site's lists goes through
+	 * Contacts::subscribe(), as on every sign-up form, so their first newsletter
+	 * fires the sign-up hook even when the ESP already has them on unrelated lists.
+	 * Anyone else gets the one list added, after the same sign-up gate.
+	 *
+	 * @param string $email   Reader email address.
+	 * @param string $list_id Public ID of the list.
+	 * @param bool   $is_new  Whether the reader is on none of the site's lists.
+	 *
+	 * @return bool|WP_Error
+	 */
+	private static function add_reader_to_list( $email, $list_id, $is_new ) {
+		$context = 'User subscribed to a list on My Account page';
+		if ( $is_new ) {
+			return Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], [ $list_id ], false, $context );
+		}
+		/** This filter is documented in includes/class-newspack-newsletters-contacts.php */
+		$allowed = apply_filters( 'newspack_newsletters_subscribe_lists', [ $list_id ], [ 'email' => $email ], $context );
+		$allowed = is_array( $allowed ) ? array_map( 'strval', array_filter( $allowed, 'is_scalar' ) ) : [];
+		if ( ! in_array( $list_id, $allowed, true ) ) {
+			Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
+			do_action(
+				'newspack_log',
+				'newspack_newsletters_sign_up_lists_refused',
+				$context,
+				[
+					'type'       => 'debug',
+					'data'       => [
+						'requested' => [ $list_id ],
+						'allowed'   => [],
+					],
+					'user_email' => $email,
+					'file'       => 'newspack_esp_sync',
+				]
+			);
+			return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( "The selected newsletters aren't available for this email address.", 'newspack-newsletters' ) );
+		}
+		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [ $list_id ], [], $context );
+	}
+
+	/**
+	 * Save the full set of lists a reader wants, through the same contact
+	 * methods (and so the same ESP sync and Data Events) as every other
+	 * My Account update.
+	 *
+	 * @param string   $email Reader email address.
+	 * @param string[] $lists Public IDs of every list the reader should be on.
+	 *
+	 * @return array|WP_Error {
+	 *     @type bool          $result       Result of the contact update. False when nothing changed.
+	 *     @type string[]      $lists_to_add Lists the reader just joined.
+	 * }
+	 */
+	private static function save_reader_lists( $email, $lists ) {
+		$lists_config = self::get_lists_config();
+		if ( is_wp_error( $lists_config ) ) {
+			return $lists_config;
+		}
+		$lists_to_add = array_values( array_intersect( array_keys( $lists_config ), $lists ) );
+		if ( false === self::is_newsletter_subscriber( $email ) ) {
+			$result = Newspack_Newsletters_Contacts::subscribe( [ 'email' => $email ], $lists_to_add, false, 'User subscribed on My Account page' );
+		} else {
+			$lists_to_add = array_values( array_diff( $lists_to_add, self::get_contact_lists( $email ) ) );
+			$result       = Newspack_Newsletters_Contacts::update_lists( $email, $lists, 'User updated their subscriptions on My Account page' );
+		}
+		if ( is_wp_error( $result ) ) {
+			$provider = Newspack_Newsletters::get_service_provider();
+			$message  = $provider
+				? $provider->get_reader_error_message(
+					[
+						'email' => $email,
+						'lists' => $lists,
+					],
+					$result
+				)
+				: $result->get_error_message();
+			return new WP_Error( $result->get_error_code(), $message );
+		}
+		return [
+			'result'       => $result,
+			'lists_to_add' => $lists_to_add,
+		];
 	}
 }
 // Boot only when the main plugin file loaded this, not another plugin's autoloader.

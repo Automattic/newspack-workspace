@@ -19,6 +19,10 @@ export interface SubscriptionListRow {
 	type_label?: string;
 	active?: boolean;
 	audience?: string;
+	image_id?: number;
+	image_url?: string;
+	frequency?: string;
+	section?: string;
 	[ key: string ]: unknown;
 }
 
@@ -52,6 +56,7 @@ export interface OptionsSchemaField {
 	help_url?: string;
 	placeholder?: string;
 	provider?: string;
+	group?: string;
 	options?: { name: string; value: string }[];
 }
 

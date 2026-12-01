@@ -54,6 +54,7 @@ export type NewslettersSetting = {
 	placeholder?: string;
 	options?: NewslettersSettingOption[];
 	provider?: string;
+	group?: string;
 	type?: string;
 	value?: NewslettersSettingValue;
 	onboarding?: boolean;

@@ -6,6 +6,7 @@ import {
 	CheckboxControl,
 	SelectControl,
 	TextControl,
+	TextareaControl,
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
@@ -15,6 +16,7 @@ import type { OptionsSchemaField } from './types';
 
 interface OptionsSectionProps {
 	title: string;
+	description?: string;
 	options?: Record< string, string | boolean >;
 	schema?: OptionsSchemaField[];
 	activeProvider: string;
@@ -28,6 +30,7 @@ interface OptionsSectionProps {
 
 export default function OptionsSection( {
 	title,
+	description,
 	options,
 	schema,
 	activeProvider,
@@ -57,6 +60,7 @@ export default function OptionsSection( {
 			</CardHeader>
 			<CardBody>
 				<VStack spacing={ 4 }>
+					{ description && <p>{ description }</p> }
 					{ ( schema || [] ).map( field => {
 						if ( field.provider && field.provider !== activeProvider ) {
 							return null;
@@ -83,6 +87,20 @@ export default function OptionsSection( {
 									key={ field.key }
 									label={ field.label }
 									checked={ !! value }
+									onChange={ next => onChange( field.key, next ) }
+									disabled={ disabled }
+									__nextHasNoMarginBottom
+								/>
+							);
+						}
+						if ( field.type === 'textarea' ) {
+							return (
+								<TextareaControl
+									key={ field.key }
+									label={ field.label }
+									value={ ( value ?? '' ) as string }
+									placeholder={ field.placeholder || '' }
+									help={ field.help || '' }
 									onChange={ next => onChange( field.key, next ) }
 									disabled={ disabled }
 									__nextHasNoMarginBottom

@@ -65,6 +65,16 @@ class Subscription_List {
 	const SUBSCRIBER_COUNT_META = '_subscriber_count';
 
 	/**
+	 * The post meta key used to store how often the list is sent, as free text shown to readers.
+	 */
+	const FREQUENCY_META = '_frequency';
+
+	/**
+	 * The post meta key used to store the section the list is grouped under on the reader's Newsletters page.
+	 */
+	const SECTION_META = '_section';
+
+	/**
 	 * Checks if a string $id is in the format of a local Subscription List Public ID
 	 *
 	 * @see self::get_public_id
@@ -197,6 +207,50 @@ class Subscription_List {
 	 */
 	public function get_description() {
 		return $this->post->post_content;
+	}
+
+	/**
+	 * Gets how often the list is sent, as typed by the publisher.
+	 *
+	 * @return string
+	 */
+	public function get_frequency() {
+		$frequency = get_post_meta( $this->get_id(), self::FREQUENCY_META, true );
+		return is_string( $frequency ) ? $frequency : '';
+	}
+
+	/**
+	 * Gets the section the list is grouped under on the reader's Newsletters page.
+	 *
+	 * @return string
+	 */
+	public function get_section() {
+		$section = get_post_meta( $this->get_id(), self::SECTION_META, true );
+		return is_string( $section ) ? $section : '';
+	}
+
+	/**
+	 * Gets the attachment ID of the list image.
+	 *
+	 * @return int Attachment ID, or 0 when the list has no image.
+	 */
+	public function get_image_id() {
+		return (int) get_post_thumbnail_id( $this->post );
+	}
+
+	/**
+	 * Gets the URL of the list image.
+	 *
+	 * @param string $size Image size.
+	 * @return string Image URL, or an empty string when the list has no image.
+	 */
+	public function get_image_url( $size = 'thumbnail' ) {
+		$image_id = $this->get_image_id();
+		if ( ! $image_id ) {
+			return '';
+		}
+		$url = wp_get_attachment_image_url( $image_id, $size );
+		return is_string( $url ) ? $url : '';
 	}
 
 	/**
@@ -500,7 +554,8 @@ class Subscription_List {
 	/**
 	 * Update the list settings.
 	 *
-	 * This methdos can update three fields: title, description and active.
+	 * This method can update the title, description and active state, and the
+	 * fields shown on the reader's Newsletters page: image, frequency and section.
 	 *
 	 * @param array[] $fields {
 	 *    Array of list configuration. All keys are optional.
@@ -508,11 +563,19 @@ class Subscription_List {
 	 *    @type boolean active      Whether the list is available for subscription.
 	 *    @type string  title       The list title.
 	 *    @type string  description The list description.
+	 *    @type int     image_id    Attachment ID of the list image. 0 removes the image.
+	 *    @type string  frequency   How often the list is sent, e.g. "Weekly".
+	 *    @type string  section     The section the list is grouped under for readers.
 	 * }
 	 *
 	 * @return boolean|WP_Error Whether the lists were updated or error.
 	 */
 	public function update( $fields ) {
+		$display_updated = $this->update_display_fields( $fields );
+		if ( is_wp_error( $display_updated ) ) {
+			return $display_updated;
+		}
+
 		$post_data = [];
 		if ( isset( $fields['active'] ) && $fields['active'] !== $this->is_active() ) {
 			$post_data['post_status'] = $fields['active'] ? 'publish' : 'draft';
@@ -539,7 +602,64 @@ class Subscription_List {
 			$this->post = get_post( $this->get_id() );
 			return true;
 		}
-		return false;
+		return $display_updated;
+	}
+
+	/**
+	 * Update the fields shown on the reader's Newsletters page.
+	 *
+	 * @param array $fields See update().
+	 *
+	 * @return boolean|WP_Error Whether any field changed, or error for an invalid image.
+	 */
+	private function update_display_fields( $fields ) {
+		$updated = false;
+
+		if ( array_key_exists( 'image_id', $fields ) && null !== $fields['image_id'] ) {
+			$image_id = absint( $fields['image_id'] );
+			if ( $image_id && ! wp_attachment_is_image( $image_id ) ) {
+				return new \WP_Error(
+					'newspack_newsletters_list_invalid_image',
+					__( 'Choose an image from the media library.', 'newspack-newsletters' ),
+					[ 'status' => 400 ]
+				);
+			}
+			if ( $image_id !== $this->get_image_id() ) {
+				if ( $image_id ) {
+					set_post_thumbnail( $this->post, $image_id );
+				} else {
+					delete_post_thumbnail( $this->post );
+				}
+				$updated = true;
+			}
+		}
+
+		$text_fields = [
+			'frequency' => self::FREQUENCY_META,
+			'section'   => self::SECTION_META,
+		];
+		foreach ( $text_fields as $field => $meta_key ) {
+			if ( ! isset( $fields[ $field ] ) || ! is_string( $fields[ $field ] ) ) {
+				continue;
+			}
+			$value   = sanitize_text_field( $fields[ $field ] );
+			$current = get_post_meta( $this->get_id(), $meta_key, true );
+			if ( $value === $current ) {
+				continue;
+			}
+			if ( '' === $value ) {
+				delete_post_meta( $this->get_id(), $meta_key );
+			} else {
+				update_post_meta( $this->get_id(), $meta_key, $value );
+			}
+			$updated = true;
+		}
+
+		if ( $updated && class_exists( 'Newspack_Newsletters_Subscription' ) ) {
+			\Newspack_Newsletters_Subscription::clear_lists_cache();
+		}
+
+		return $updated;
 	}
 
 	/**
@@ -567,6 +687,10 @@ class Subscription_List {
 			'active'      => $this->is_active(),
 			'remote_name' => $this->get_remote_name(),
 			'audience'    => $audience,
+			'image_id'    => $this->get_image_id(),
+			'image_url'   => $this->get_image_url(),
+			'frequency'   => $this->get_frequency(),
+			'section'     => $this->get_section(),
 		];
 	}
 }
