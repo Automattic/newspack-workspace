@@ -1167,10 +1167,10 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertTrue( $response['success'] );
 		$this->assertSame( 'Profile photo updated.', $response['message'] );
 		$this->assertTrue( $response['has_avatar'] );
-		$this->assertSame( [ 32, 64, 128 ], array_keys( $response['avatar_urls'] ) );
-		foreach ( $response['avatar_urls'] as $url ) {
-			$this->assertSame( $small_url, $url );
-		}
+		$this->assertSame( [ 32, 64, 72, 144 ], array_keys( $response['avatar_urls'] ) );
+		$this->assertSame( $small_url, $response['avatar_urls'][32] );
+		$this->assertSame( $small_url, $response['avatar_urls'][72] );
+		$this->assertSame( wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) ), $response['avatar_urls'][144] );
 
 		My_Account_Avatar::remove_avatar( $this->user_id );
 		$response = My_Account_Avatar::get_json_response(
@@ -1205,6 +1205,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '"', $html );
 		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
+		$this->assertMatchesRegularExpression( '/<img[^>]*newspack-my-account__avatar-preview[^>]*width=.72./', $html );
 		$this->assertStringContainsString( 'data-label-upload="Upload photo"', $html );
 		$this->assertStringContainsString( 'data-label-change="Change photo"', $html );
 		$this->assertStringContainsString( 'data-error-too-large="' . esc_attr( My_Account_Avatar::get_error_message( 'too_large' ) ) . '"', $html );
@@ -1224,7 +1225,9 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<button[^>]*value="upload"[^>]*>/', $html );
 		preg_match( '/<button[^>]*value="upload"[^>]*>/', $html, $upload_button );
 		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $upload_button[0] );
+		$this->assertStringContainsString( 'newspack-ui__button--outline', $upload_button[0] );
 		preg_match( '/<button[^>]*value="remove"[^>]*>/', $html, $remove_button );
+		$this->assertStringNotContainsString( 'destructive', $remove_button[0], 'Removing can be undone by uploading again.' );
 		$this->assertStringNotContainsString( 'hidden', $remove_button[0] );
 		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $remove_button[0] );
 
