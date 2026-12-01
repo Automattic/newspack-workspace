@@ -21,7 +21,7 @@ final class My_Account_Links {
 	const SETTING = 'my_account_links_menu';
 
 	/**
-	 * Object cache key and group for the chosen menu's links.
+	 * Object cache key and group for the chosen block theme navigation's links.
 	 */
 	const CACHE_KEY   = 'my_account_links';
 	const CACHE_GROUP = 'newspack';
@@ -34,9 +34,6 @@ final class My_Account_Links {
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::get_option_name(), [ __CLASS__, 'sanitize' ] );
 		\add_filter( 'newspack_my_account_navigation_footer_items', [ __CLASS__, 'add_footer_items' ] );
-		\add_action( 'wp_update_nav_menu', [ __CLASS__, 'flush_cache' ] );
-		\add_action( 'wp_delete_nav_menu', [ __CLASS__, 'flush_cache' ] );
-		\add_action( 'wp_update_nav_menu_item', [ __CLASS__, 'flush_cache' ] );
 		\add_action( 'save_post_wp_navigation', [ __CLASS__, 'flush_cache' ] );
 		\add_action( 'deleted_post', [ __CLASS__, 'flush_cache_for_deleted_post' ], 10, 2 );
 		\add_action( 'transition_post_status', [ __CLASS__, 'flush_cache_for_status_change' ], 10, 2 );
@@ -119,7 +116,10 @@ final class My_Account_Links {
 	}
 
 	/**
-	 * Links from the chosen menu, flattened and in menu order.
+	 * Links from the chosen menu, flattened and in menu order. A classic menu is
+	 * read on every request, because plugins filter its items per reader (by role or
+	 * language, for example); a block theme navigation is the same for everyone, so
+	 * it is cached for the site.
 	 *
 	 * @return array<int,array{label:string,url:string}>
 	 */
@@ -129,15 +129,18 @@ final class My_Account_Links {
 		if ( ! $parsed ) {
 			return [];
 		}
+		if ( 'nav_menu' === $parsed['type'] ) {
+			return self::get_nav_menu_items( $parsed['id'] );
+		}
 
 		$cached = \wp_cache_get( self::CACHE_KEY, self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['ref'] ?? null ) === $setting && is_array( $cached['items'] ?? null ) ) {
 			return $cached['items'];
 		}
 
-		$items = 'nav_menu' === $parsed['type'] ? self::get_nav_menu_items( $parsed['id'] ) : self::get_navigation_items( $parsed['id'] );
+		$items = self::get_navigation_items( $parsed['id'] );
 
-		// A Customizer preview or an admin screen sees unsaved or unpublished menu items, which readers must never get.
+		// A Customizer preview or an admin screen can see unsaved or unpublished content, which readers must never get.
 		if ( ! \is_customize_preview() && ! \is_admin() ) {
 			\wp_cache_set(
 				self::CACHE_KEY,
@@ -194,13 +197,13 @@ final class My_Account_Links {
 	}
 
 	/**
-	 * Forget the cached links when a menu item or block theme navigation is deleted.
+	 * Forget the cached links when a block theme navigation or a post is deleted.
 	 *
 	 * @param int           $post_id Deleted post ID.
 	 * @param \WP_Post|null $post    Deleted post.
 	 */
 	public static function flush_cache_for_deleted_post( int $post_id, ?\WP_Post $post = null ): void {
-		if ( $post && in_array( $post->post_type, [ 'nav_menu_item', 'wp_navigation' ], true ) ) {
+		if ( $post && ( 'wp_navigation' === $post->post_type || 'publish' === $post->post_status ) ) {
 			self::flush_cache();
 		}
 	}

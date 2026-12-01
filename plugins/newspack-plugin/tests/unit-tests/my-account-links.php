@@ -254,39 +254,66 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The links are read from the menu once and then served from the cache.
+	 * A classic menu is read for each request, so a plugin that filters its items
+	 * per reader (by role, say) shows each reader their own links.
 	 */
-	public function test_links_are_cached_for_every_reader() {
+	public function test_classic_menu_is_read_for_each_reader() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
-		$reads = $this->count_menu_reads();
+		$reads   = $this->count_menu_reads();
+		$by_role = function ( $items ) {
+			return current_user_can( 'edit_posts' ) ? $items : array_slice( $items, 0, 2 );
+		};
+		add_filter( 'wp_get_nav_menu_items', $by_role );
 
-		$first = My_Account_Links::get_items();
 		$this->sign_in_reader();
-		$this->assertSame( $first, My_Account_Links::get_items() );
-		$this->assertSame( 1, $reads->count );
+		$reader_links = array_column( My_Account_Links::get_items(), 'label' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$editor_links = array_column( My_Account_Links::get_items(), 'label' );
+		remove_filter( 'wp_get_nav_menu_items', $by_role );
+
+		$this->assertSame( [ 'FAQ' ], $reader_links );
+		$this->assertCount( 3, $editor_links );
+		$this->assertSame( 2, $reads->count );
+		$this->assertFalse( wp_cache_get( My_Account_Links::CACHE_KEY, My_Account_Links::CACHE_GROUP ) );
 	}
 
 	/**
-	 * Editing or deleting a menu item, saving a navigation, or publishing or
-	 * renaming a post each clear the cached links.
+	 * A block theme navigation is the same for every reader, so its links are built
+	 * once and served from the cache.
 	 */
-	public function test_menu_and_post_changes_clear_the_cache() {
-		$menu_id = $this->create_nav_menu();
-		$this->choose( 'nav_menu:' . $menu_id );
+	public function test_block_navigation_links_are_cached() {
+		$id = $this->create_navigation( '<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/","kind":"custom"} /-->' );
+		$this->choose( 'wp_navigation:' . $id );
+		My_Account_Links::get_items();
+
+		$cached          = wp_cache_get( My_Account_Links::CACHE_KEY, My_Account_Links::CACHE_GROUP );
+		$cached['items'] = [
+			[
+				'label' => 'From the cache',
+				'url'   => 'https://example.test/cached/',
+			],
+		];
+		wp_cache_set( My_Account_Links::CACHE_KEY, $cached, My_Account_Links::CACHE_GROUP );
+		$this->sign_in_reader();
+		$this->assertSame( [ 'From the cache' ], array_column( My_Account_Links::get_items(), 'label' ) );
+	}
+
+	/**
+	 * Saving or deleting a navigation, publishing, renaming or deleting a post each
+	 * clear the cached links.
+	 */
+	public function test_navigation_and_post_changes_clear_the_cache() {
+		$this->choose( 'wp_navigation:' . $this->create_navigation( '<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/","kind":"custom"} /-->' ) );
 		$cached = function () {
 			return false !== wp_cache_get( My_Account_Links::CACHE_KEY, My_Account_Links::CACHE_GROUP );
 		};
 
 		$changes = [
-			'menu item edit'    => function () use ( $menu_id ) {
-				wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Terms of Service', 'https://example.test/terms/' ) );
-			},
-			'menu item delete'  => function () use ( $menu_id ) {
-				$items = wp_get_nav_menu_items( $menu_id );
-				wp_delete_post( end( $items )->ID, true );
-			},
 			'navigation save'   => function () {
 				$this->create_navigation( '', 'draft' );
+			},
+			'navigation delete' => function () {
+				wp_delete_post( $this->create_navigation( '', 'draft' ), true );
 			},
 			'post published'    => function () {
 				self::factory()->post->create( [ 'post_status' => 'publish' ] );
@@ -300,6 +327,11 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 						'post_title' => 'Renamed',
 					]
 				);
+			},
+			'published deleted' => function () {
+				$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+				My_Account_Links::get_items();
+				wp_delete_post( $post_id, true );
 			},
 		];
 		foreach ( $changes as $change => $apply ) {
@@ -315,11 +347,11 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A Customizer preview sees unsaved menu changes, so it never fills the cache
-	 * readers are served from.
+	 * A Customizer preview sees unsaved changes, so it never fills the cache readers
+	 * are served from.
 	 */
 	public function test_customizer_preview_never_fills_the_cache() {
-		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
+		$this->choose( 'wp_navigation:' . $this->create_navigation( '<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/","kind":"custom"} /-->' ) );
 		require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
 		global $wp_customize;
 		$wp_customize = new WP_Customize_Manager(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
