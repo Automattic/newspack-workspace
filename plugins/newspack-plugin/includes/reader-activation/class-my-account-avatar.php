@@ -630,7 +630,10 @@ final class My_Account_Avatar {
 			);
 			?>
 			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-				<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+					<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
+					<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
+				</div>
 				<input type="hidden" name="MAX_FILE_SIZE" value="<?php echo \esc_attr( (string) self::get_max_file_size() ); ?>" />
 				<input
 					type="file"
@@ -640,7 +643,6 @@ final class My_Account_Avatar {
 					accept="<?php echo \esc_attr( implode( ',', self::get_mime_types() ) ); ?>"
 					aria-describedby="<?php echo \esc_attr( $hint_id ); ?>"
 				/>
-				<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
 				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-2 newspack-ui__spacing-top--1">
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />

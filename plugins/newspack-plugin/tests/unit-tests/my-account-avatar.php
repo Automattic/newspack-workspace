@@ -1163,6 +1163,10 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/>Up to [^<]+\.</', $html );
 		$this->assertStringNotContainsString( 'comment', $html );
 		$this->assertStringNotContainsString( 'PNG', $html );
+		$this->assertStringContainsString( 'for="' . My_Account_Avatar::FILE_FIELD . '"', $html );
+		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '"', $html );
+		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
+		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
 		$this->assertStringNotContainsString( 'Remove photo', $html );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
