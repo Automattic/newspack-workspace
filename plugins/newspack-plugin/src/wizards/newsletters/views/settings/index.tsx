@@ -80,13 +80,16 @@ import type {
 	SubscriptionList,
 } from '../../types';
 import Tracking from './tracking';
+import MyAccountFields from './my-account-fields';
 
 import './style.scss';
 
 const LETTERHEAD_KEY = 'newspack_newsletters_letterhead_api_key';
 const MY_ACCOUNT_GROUP = 'my_account';
-// The Audience wizard's My Account tab edits these, so this screen leaves them out of its payload.
 const isMyAccountSetting = ( setting?: { group?: string } ) => setting?.group === MY_ACCOUNT_GROUP;
+// With Audience Management on, the Audience wizard's My Account tab edits these settings, so this screen neither shows nor saves them.
+const isMyAccountTabEnabled = () =>
+	typeof newspack_newsletters_wizard !== 'undefined' && Boolean( newspack_newsletters_wizard.is_audience_management_enabled );
 
 // Signature over a provider's settings (keys sourced from the settings
 // metadata), so any credential change — key, URL, secret — is detected.
@@ -111,6 +114,8 @@ type SettingsProps = {
 	onLabels?: ( labels: NewslettersLabels ) => void;
 	/** Called with the Letterhead API key setting's metadata, when present. */
 	onLetterheadSetting?: ( setting: NewslettersSetting ) => void;
+	/** Called with the settings for the reader's Newsletters page in My Account, when this screen edits them. */
+	onMyAccountSettings?: ( settings: NewslettersSetting[] ) => void;
 	/** The current flat key → value config, sent on save. */
 	newslettersConfig?: NewslettersConfigValues;
 	/** The provider persisted by the last save. */
@@ -140,6 +145,7 @@ export const Settings = ( {
 	onConfigured,
 	onLabels,
 	onLetterheadSetting,
+	onMyAccountSettings,
 	newslettersConfig,
 	savedProvider = '',
 	espConnected = false,
@@ -206,7 +212,8 @@ export const Settings = ( {
 	const performConfigUpdate = ( update: ObjectStateUpdate< NewslettersWizardData > ) => {
 		updateConfig( update );
 		if ( onUpdate ) {
-			onUpdate( mapValues( omitBy( update.settings, isMyAccountSetting ), property( 'value' ) ) as NewslettersConfigValues );
+			const settings = isMyAccountTabEnabled() ? omitBy( update.settings, isMyAccountSetting ) : update.settings;
+			onUpdate( mapValues( settings, property( 'value' ) ) as NewslettersConfigValues );
 		}
 	};
 	const fetchConfiguration = () => {
@@ -225,6 +232,9 @@ export const Settings = ( {
 				}
 				if ( onLetterheadSetting && response?.settings?.[ LETTERHEAD_KEY ] ) {
 					onLetterheadSetting( response.settings[ LETTERHEAD_KEY ] );
+				}
+				if ( onMyAccountSettings && ! isMyAccountTabEnabled() ) {
+					onMyAccountSettings( values( response?.settings ).filter( isMyAccountSetting ) );
 				}
 			} )
 			.catch( setError );
@@ -877,6 +887,7 @@ const NewslettersSettings = () => {
 	const [ savedConfig, setSavedConfig ] = useState< NewslettersConfigValues | null | undefined >( null );
 	const [ labels, setLabels ] = useState< NewslettersLabels >( {} );
 	const [ letterheadSetting, setLetterheadSetting ] = useState< NewslettersSetting | null >( null );
+	const [ myAccountSettings, setMyAccountSettings ] = useState< NewslettersSetting[] >( [] );
 	const [ isConfigured, setIsConfigured ] = useState( false );
 	const [ espConnected, setEspConnected ] = useState( false );
 	const [ listsReloadToken, setListsReloadToken ] = useState( 0 );
@@ -894,6 +905,10 @@ const NewslettersSettings = () => {
 	// subsequent fetches would re-set the same value and churn renders.
 	const handleLetterheadSetting = useCallback( ( setting: NewslettersSetting ) => {
 		setLetterheadSetting( prev => ( prev ? prev : setting ) );
+	}, [] );
+
+	const handleMyAccountSettings = useCallback( ( settings: NewslettersSetting[] ) => {
+		setMyAccountSettings( prev => ( prev.length ? prev : settings ) );
 	}, [] );
 
 	const saveSettings = useCallback( async () => {
@@ -974,6 +989,7 @@ const NewslettersSettings = () => {
 				onConfigured={ setIsConfigured }
 				onLabels={ setLabels }
 				onLetterheadSetting={ handleLetterheadSetting }
+				onMyAccountSettings={ handleMyAccountSettings }
 				authUrl={ authUrl }
 				newslettersConfig={ newslettersConfig }
 				savedProvider={ savedConfig?.newspack_newsletters_service_provider || '' }
@@ -986,6 +1002,27 @@ const NewslettersSettings = () => {
 			/>
 			{ provider !== 'manual' && (
 				<SubscriptionLists lockedLists={ lockedLists } provider={ provider } labels={ labels } reloadToken={ listsReloadToken } />
+			) }
+			{ myAccountSettings.length > 0 && (
+				<>
+					<Divider alignment="full-width" variant="tertiary" />
+					<SplitSection.Root>
+						<SplitSection.Header
+							title={ __( 'My Account', 'newspack-plugin' ) }
+							description={ __( 'Optional. What readers see on the Newsletters page in My Account.', 'newspack-plugin' ) }
+						/>
+						<SplitSection.Content>
+							<MyAccountFields
+								settings={ myAccountSettings }
+								values={ mapValues( newslettersConfig || {}, value =>
+									value === false || value === null || value === undefined ? '' : String( value )
+								) }
+								onChange={ ( key, value ) => updateConfiguration( { newslettersConfig: { [ key ]: value } } ) }
+								disabled={ inFlight }
+							/>
+						</SplitSection.Content>
+					</SplitSection.Root>
+				</>
 			) }
 			{ isConfigured && <Tracking /> }
 			{ letterheadSetting && (

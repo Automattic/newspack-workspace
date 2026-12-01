@@ -13,10 +13,10 @@ import {
 /**
  * Internal dependencies
  */
-import { TextControl } from '../../../../../../packages/components/src';
-import type { NewslettersSetting } from '../../../../newsletters/types';
+import { TextControl } from '../../../../../packages/components/src';
+import type { NewslettersSetting } from '../../types';
 
-type NewslettersPageFieldsProps = {
+type MyAccountFieldsProps = {
 	settings: NewslettersSetting[];
 	values: Record< string, string >;
 	onChange: ( key: string, value: string ) => void;
@@ -27,7 +27,7 @@ type NewslettersPageFieldsProps = {
  * The Newsletters page settings, rendered from the metadata Newspack Newsletters
  * registers in its `my_account` settings group.
  */
-const NewslettersPageFields = ( { settings, values, onChange, disabled }: NewslettersPageFieldsProps ) => (
+const MyAccountFields = ( { settings, values, onChange, disabled }: MyAccountFieldsProps ) => (
 	<>
 		{ settings.map( setting => {
 			const isShown = Object.entries( setting.show_if || {} ).every( ( [ dependency, expected ] ) => values[ dependency ] === expected );
@@ -103,4 +103,4 @@ const NewslettersPageFields = ( { settings, values, onChange, disabled }: Newsle
 	</>
 );
 
-export default NewslettersPageFields;
+export default MyAccountFields;

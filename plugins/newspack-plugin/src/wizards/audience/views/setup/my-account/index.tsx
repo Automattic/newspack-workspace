@@ -11,7 +11,7 @@ import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } fro
  */
 import { Button, Divider, SplitSection, useUnsavedChangesDialog, withWizardScreen } from '../../../../../../packages/components/src';
 import WizardsTab from '../../../../wizards-tab';
-import NewslettersPageFields from './newsletters-page-fields';
+import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 
 const CONTENT_GATING_PATH = '/newspack/v1/wizard/newspack-audience/content-gating';

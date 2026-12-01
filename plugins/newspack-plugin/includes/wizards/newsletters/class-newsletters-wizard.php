@@ -346,7 +346,9 @@ class Newsletters_Wizard extends Wizard {
 			true
 		);
 
-		$data = [];
+		$data = [
+			'is_audience_management_enabled' => Reader_Activation::is_enabled(),
+		];
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {
 			$data['new_subscription_lists_url'] = \Newspack\Newsletters\Subscription_Lists::get_add_new_url();
 		}
