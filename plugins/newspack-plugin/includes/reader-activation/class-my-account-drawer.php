@@ -1,6 +1,6 @@
 <?php
 /**
- * My Account drawer: the side drawer a signed-in reader opens from the account
+ * My Account drawer: the side drawer a signed-in user opens from the account
  * link or the My Account button, instead of going to the My Account page.
  *
  * @package Newspack
@@ -29,8 +29,9 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * Whether the current request gets the drawer. Only a signed-in reader does, so
-	 * the markup never reaches a page cached for signed-out visitors.
+	 * Whether the current request gets the drawer: any signed-in user, as anyone
+	 * signed in sees the My Account button. The drawer's script ships with the sign-in
+	 * modal's, so a page without the sign-in modal gets no drawer either.
 	 *
 	 * @return bool
 	 */
@@ -56,7 +57,8 @@ final class My_Account_Drawer {
 	/**
 	 * The My Account pages the reader can go to, in the order of the My Account
 	 * navigation, keyed by endpoint. Tabs the My Account page hides from this reader
-	 * are left out here too.
+	 * are left out here too. The account menu filters run on every signed-in page view
+	 * because of this, so callbacks on them should stay cheap.
 	 *
 	 * @return array<string, array{label: string, url: string}>
 	 */
@@ -119,6 +121,10 @@ final class My_Account_Drawer {
 		$user = \wp_get_current_user();
 		if ( ! $user->exists() ) {
 			return;
+		}
+		// The drawer carries this user's name and email, so this page must never be page-cached, whatever cookies the request came with.
+		if ( function_exists( 'batcache_cancel' ) ) {
+			\batcache_cancel();
 		}
 
 		$name         = self::get_reader_name( $user );

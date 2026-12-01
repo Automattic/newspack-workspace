@@ -18,7 +18,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	 *
 	 * @var int
 	 */
-	private $account_page_id = 0;
+	private int $account_page_id = 0;
 
 	/**
 	 * Set up an account page and turn Audience Management on.
@@ -91,6 +91,102 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
 		$this->assertSame( '', $this->render() );
 		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+	}
+
+	/**
+	 * The My Account page keeps its own navigation, so it gets no drawer on top.
+	 */
+	public function test_no_drawer_on_the_account_page() {
+		if ( My_Account::woocommerce_owns_shell() ) {
+			$this->markTestSkipped( 'WooCommerce is active; native path not exercised.' );
+		}
+		$this->sign_in_reader();
+		$this->assertTrue( My_Account_Drawer::should_render() );
+		$this->go_to( get_permalink( $this->account_page_id ) );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+	}
+
+	/**
+	 * With no account page to open, the account link has nothing to replace.
+	 */
+	public function test_no_drawer_without_an_account_page() {
+		if ( My_Account::woocommerce_owns_shell() ) {
+			$this->markTestSkipped( 'WooCommerce is active; native path not exercised.' );
+		}
+		$this->sign_in_reader();
+		delete_option( My_Account::PAGE_ID_OPTION );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+	}
+
+	/**
+	 * On WooCommerce sites the drawer lists WooCommerce's account menu, leaving its
+	 * sign-out item to the footer, and signs out through WooCommerce's endpoint.
+	 *
+	 * Runs in a separate process so the stubbed WooCommerce class and wc_* helpers
+	 * don't leak into the rest of the suite.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_woocommerce_menu_and_sign_out() {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			eval( 'class WooCommerce {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stub for the WooCommerce branch.
+		}
+		if ( ! function_exists( 'wc_get_page_permalink' ) ) {
+			/**
+			 * Stub: WooCommerce account page permalink.
+			 *
+			 * @param string $page Page identifier.
+			 * @return string
+			 */
+			function wc_get_page_permalink( $page = '' ) {
+				return 'https://example.test/my-account/';
+			}
+		}
+		if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
+			/**
+			 * Stub: WooCommerce account endpoint URL.
+			 *
+			 * @param string $endpoint Endpoint slug.
+			 * @return string
+			 */
+			function wc_get_account_endpoint_url( $endpoint ) {
+				return 'https://example.test/my-account/' . $endpoint . '/';
+			}
+		}
+		if ( ! function_exists( 'wc_get_endpoint_url' ) ) {
+			/**
+			 * Stub: WooCommerce endpoint URL builder.
+			 *
+			 * @param string $endpoint  Endpoint slug.
+			 * @param string $value     Endpoint value.
+			 * @param string $permalink Base permalink.
+			 * @return string
+			 */
+			function wc_get_endpoint_url( $endpoint, $value, $permalink ) {
+				return rtrim( $permalink, '/' ) . '/' . $endpoint . '/';
+			}
+		}
+		if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
+			/**
+			 * Stub: WooCommerce account menu.
+			 *
+			 * @return array
+			 */
+			function wc_get_account_menu_items() {
+				return [
+					'edit-account'    => 'Account settings',
+					'subscriptions'   => 'Subscriptions',
+					'customer-logout' => 'Log out',
+				];
+			}
+		}
+		$this->assertTrue( My_Account::woocommerce_owns_shell() );
+
+		$items = My_Account_Drawer::get_menu_items();
+		$this->assertSame( [ 'edit-account', 'subscriptions' ], array_keys( $items ) );
+		$this->assertSame( 'https://example.test/my-account/subscriptions/', $items['subscriptions']['url'] );
+		$this->assertStringContainsString( rawurlencode( 'https://example.test/my-account/customer-logout/' ), My_Account_Drawer::get_sign_out_url() );
 	}
 
 	/**
