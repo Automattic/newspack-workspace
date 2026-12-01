@@ -206,6 +206,9 @@ class Content_Restriction_Control {
 		/**
 		 * Filters the post types whose archive page a content gate can restrict.
 		 *
+		 * The gate editor offers an archive page only once its post type can be ticked under
+		 * the Post types rule, so a post type has to be in get_available_post_types() too.
+		 *
 		 * @param string[] $post_types Post type slugs. Empty by default.
 		 */
 		$post_types = apply_filters( 'newspack_content_gate_supported_archive_post_types', [] );

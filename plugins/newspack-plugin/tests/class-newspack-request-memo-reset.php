@@ -42,13 +42,16 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 	];
 
 	/**
-	 * Content_Restriction_Control's per-post memos. Post IDs repeat within a run:
-	 * a test in a separate process reinstalls WordPress, which restarts the
-	 * auto-increment, so a later post can take the ID of one memoized earlier.
+	 * Content_Restriction_Control's memos. The post maps are keyed by post ID, and post
+	 * IDs repeat within a run: a test in a separate process reinstalls WordPress, which
+	 * restarts the auto-increment, so a later post can take the ID of one memoized
+	 * earlier. The archive map is keyed by user alone, so an entry one test leaves
+	 * would answer any later test's archive request for the same user.
 	 *
 	 * @var string[]
 	 */
 	const CONTENT_RESTRICTION_MEMOS = [
+		'archive_gate_map',
 		'post_gate_id_map',
 		'post_gate_layout_id_map',
 		'post_gates_map',
@@ -73,13 +76,6 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 			( new ReflectionProperty( Content_Restriction_Control::class, $memo ) )->setValue( null, [] );
 		}
 		Content_Restriction_Control::flush_term_descendants_memo();
-
-		// Keyed by user alone, not by post, so an entry left by one test would answer
-		// any later test's archive request for the same user. Private, like the other
-		// gate-lookup caches (see Trait_Restriction_Cache_Test), so reset by reflection.
-		$archive_gate_map = new \ReflectionProperty( Content_Restriction_Control::class, 'archive_gate_map' );
-		$archive_gate_map->setAccessible( true );
-		$archive_gate_map->setValue( null, [] );
 
 		// What restrict_post() decided, keyed by post ID. Posts made once per class keep
 		// their IDs across its tests, so a decision one test leaves would answer the next.
