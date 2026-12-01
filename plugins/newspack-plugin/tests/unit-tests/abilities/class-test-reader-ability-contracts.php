@@ -114,7 +114,7 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 					[
 						'status'   => 500,
 						'refunded' => 20.0,
-					] 
+					]
 				),
 			]
 		);
@@ -402,7 +402,8 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Of two calls racing on one approval, only one spends it.
+	 * An approval is spent once: consuming it again fails, which is what stops
+	 * two concurrent calls from both spending it.
 	 */
 	public function test_an_approval_is_consumed_once() {
 		$approval_id = $this->approved( $this->refund_input() );
@@ -437,6 +438,52 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 			]
 		);
 		$this->assertStringContainsString( 'money moved', $replay->get_error_message() );
+	}
+
+	/**
+	 * A flag sent as the string "false" is false, in the approval and in what
+	 * runs: the refund is recorded only, not sent to a gateway.
+	 */
+	public function test_a_false_string_is_false() {
+		global $wc_mock_refunds;
+		$result = Approvals::approve_and_run( self::REFUND, $this->refund_input( [ 'refund_payment' => 'false' ] ), 'k1' );
+
+		$this->assertIsArray( $result );
+		$this->assertFalse( $wc_mock_refunds[0]['refund_payment'] );
+	}
+
+	/**
+	 * A lookup that cannot be recorded returns nothing.
+	 */
+	public function test_an_unrecorded_lookup_returns_nothing() {
+		$break_audit_inserts = fn( $query ) => str_starts_with( $query, 'INSERT INTO `' . Audit_Log::get_table_name() . '`' ) ? 'SELECT broken FROM nowhere' : $query;
+		add_filter( 'query', $break_audit_inserts );
+		$result = $this->execute( self::LOOKUP, [ 'user_id' => $this->reader_id ] );
+		remove_filter( 'query', $break_audit_inserts );
+
+		$this->assertSame( 'newspack_abilities_audit_unavailable', $result->get_error_code() );
+	}
+
+	/**
+	 * Erasing a reader keeps the record of each action and drops what it held
+	 * about the reader, including the link to them.
+	 */
+	public function test_erasure_keeps_the_actions_and_drops_the_reader() {
+		Approvals::approve_and_run( self::REFUND, $this->refund_input(), 'k1' );
+		$reader_email = get_userdata( $this->reader_id )->user_email;
+
+		$erased = Audit_Log::erase( $reader_email );
+
+		$this->assertTrue( $erased['items_retained'] );
+		$this->assertEmpty( Audit_Log::get_rows( [ 'reader_user_id' => $this->reader_id ] ), 'No row links to the reader.' );
+		$row = Audit_Log::get_rows( [ 'outcome' => 'ok' ], 1 )[0];
+		$this->assertSame( 'newspack/refund-order', $row['ability'], 'The action is still on record.' );
+		$this->assertSame( $this->store_staff_id, (int) $row['actor_user_id'] );
+		$this->assertNull( $row['input'] );
+		$this->assertNull( $row['changes'] );
+		global $wpdb;
+		$approval_input = $wpdb->get_var( $wpdb->prepare( 'SELECT input FROM %i WHERE reader_user_id = %d', Approvals::get_table_name(), $this->reader_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertNull( $approval_input, 'No approval links to the reader either.' );
 	}
 
 	/**

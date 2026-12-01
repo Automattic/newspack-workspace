@@ -44,6 +44,11 @@ final class Audit_Log {
 	const PRUNE_BATCH = 5000;
 
 	/**
+	 * Rows per page of a personal data export.
+	 */
+	const EXPORT_PAGE = 500;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
@@ -52,6 +57,8 @@ final class Audit_Log {
 		add_action( self::CLEANUP_HOOK, [ __CLASS__, 'cleanup' ], 10, 0 );
 		add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ] );
 		add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ] );
+		// A deleted account can no longer be found by email, so erase as it goes.
+		add_action( 'deleted_user', [ __CLASS__, 'erase_user' ] );
 	}
 
 	/**
@@ -244,7 +251,7 @@ final class Audit_Log {
 		$user = get_user_by( 'email', $email );
 		$rows = $user ? (array) Schema::quietly(
 			fn() => $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare( 'SELECT id, created_at, ability, outcome FROM %i WHERE reader_user_id = %d ORDER BY id LIMIT 500 OFFSET %d', self::get_table_name(), $user->ID, ( max( 1, $page ) - 1 ) * 500 ),
+				$wpdb->prepare( 'SELECT id, created_at, ability, outcome FROM %i WHERE reader_user_id = %d ORDER BY id LIMIT %d OFFSET %d', self::get_table_name(), $user->ID, self::EXPORT_PAGE, ( max( 1, $page ) - 1 ) * self::EXPORT_PAGE ),
 				ARRAY_A
 			)
 		) : [];
@@ -260,7 +267,7 @@ final class Audit_Log {
 					],
 					[
 						'name'  => __( 'Action', 'newspack-plugin' ),
-						'value' => $row['ability'],
+						'value' => self::ability_label( $row['ability'] ),
 					],
 					[
 						'name'  => __( 'Outcome', 'newspack-plugin' ),
@@ -272,35 +279,52 @@ final class Audit_Log {
 		);
 		return [
 			'data' => $items,
-			'done' => count( $rows ) < 500,
+			'done' => count( $rows ) < self::EXPORT_PAGE,
 		];
 	}
 
 	/**
+	 * An ability's label for a reader to read, or its name when it is gone.
+	 *
+	 * @param string $name Ability name.
+	 */
+	private static function ability_label( string $name ): string {
+		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
+		return $ability ? $ability->get_label() : $name;
+	}
+
+	/**
 	 * Erase a reader's data from the records. The rows stay, so the record of
-	 * who acted on the account and when survives; what they carried about the
-	 * reader goes.
+	 * who acted, on what and when survives; what they carried about the reader,
+	 * and their link to the reader, go.
 	 *
 	 * @param string $email Reader email.
 	 */
 	public static function erase( string $email ): array {
-		global $wpdb;
-		$user    = get_user_by( 'email', $email );
-		$removed = 0;
-		if ( $user ) {
-			$removed = (int) Schema::quietly(
-				fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->prepare( 'UPDATE %i SET input = NULL, output = NULL, changes = NULL WHERE reader_user_id = %d', self::get_table_name(), $user->ID )
-				)
-			);
-			$removed += Approvals::redact_reader( $user->ID );
-		}
+		$user     = get_user_by( 'email', $email );
+		$retained = $user ? self::erase_user( $user->ID ) : 0;
 		return [
-			'items_removed'  => $removed > 0,
-			'items_retained' => $removed > 0,
-			'messages'       => $removed > 0 ? [ __( 'Records of actions on this account were kept, without the reader data they held.', 'newspack-plugin' ) ] : [],
+			'items_removed'  => $retained > 0,
+			'items_retained' => $retained > 0,
+			'messages'       => $retained > 0 ? [ __( 'Records of actions on this account were kept, without the reader data they held.', 'newspack-plugin' ) ] : [],
 			'done'           => true,
 		];
+	}
+
+	/**
+	 * Erase one reader's data from the audit and approval records.
+	 *
+	 * @param int $user_id Reader.
+	 * @return int Audit rows the reader was detached from.
+	 */
+	public static function erase_user( int $user_id ): int {
+		global $wpdb;
+		Approvals::redact_reader( $user_id );
+		return (int) Schema::quietly(
+			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare( 'UPDATE %i SET input = NULL, output = NULL, changes = NULL, reader_user_id = 0 WHERE reader_user_id = %d', self::get_table_name(), $user_id )
+			)
+		);
 	}
 
 	/**

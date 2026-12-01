@@ -157,16 +157,20 @@ class Ability extends \WP_Ability {
 	protected function do_execute( $input = null ) {
 		$this->calls[ array_key_last( $this->calls ) ] = true;
 		$input = is_array( $input ) ? $input : [];
-		$clean = $this->strip_control_keys( $input );
+		// The callback, the preflight and the approval hash all see one form.
+		$clean = $this->canonical_input( $input );
 
 		if ( Registry::TIER_MONEY === $this->tier ) {
 			return $this->execute_money( $input, $clean );
 		}
 
 		if ( Registry::TIER_READ === $this->tier ) {
-			// A lookup changes nothing, so its row is written once, after it ran.
+			// A lookup changes nothing, so its row is written once, after it ran,
+			// and an unrecorded lookup hands back nothing.
 			$result = parent::do_execute( $clean );
-			Audit_Log::insert( $this->row( $clean, self::outcome_fields( $result ) ) );
+			if ( ! Audit_Log::insert( $this->row( $clean, self::outcome_fields( $result ) ) ) ) {
+				return self::audit_unavailable();
+			}
 			return $result;
 		}
 
@@ -189,7 +193,7 @@ class Ability extends \WP_Ability {
 	private function execute_money( array $input, array $clean ) {
 		$key         = (string) ( $input[ self::CONTROL_IDEMPOTENCY_KEY ] ?? '' );
 		$approval_id = (string) ( $input[ self::CONTROL_APPROVAL_ID ] ?? '' );
-		$input_hash  = Approvals::hash( $this->canonical_input( $clean ) );
+		$input_hash  = Approvals::hash( $clean );
 
 		if ( '' === $key ) {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_required', __( 'A money action needs an idempotency key.', 'newspack-plugin' ), [ 'status' => 400 ] ) );
@@ -238,7 +242,7 @@ class Ability extends \WP_Ability {
 		if ( ! $log_id ) {
 			// Another call claimed the key between the lookup and this insert,
 			// or the table is unavailable. Either way nothing may run.
-			return $this->refuse( $clean, self::in_progress(), $approval_id );
+			return $this->refuse( $clean, self::in_progress( false ), $approval_id );
 		}
 		if ( ! Approvals::consume( $approval_id, $log_id ) ) {
 			$refusal = new WP_Error( 'newspack_abilities_approval_invalid', __( 'This approval was used by another call.', 'newspack-plugin' ), [ 'status' => 403 ] );
@@ -287,7 +291,7 @@ class Ability extends \WP_Ability {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_reused', __( 'This idempotency key was used for a different action. Use a new key.', 'newspack-plugin' ), [ 'status' => 409 ] ) );
 		}
 		if ( Audit_Log::OUTCOME_STARTED === $prior['outcome'] ) {
-			return $this->refuse( $clean, self::in_progress() );
+			return $this->refuse( $clean, self::in_progress( true ) );
 		}
 		Audit_Log::insert(
 			$this->row(
@@ -341,27 +345,27 @@ class Ability extends \WP_Ability {
 	}
 
 	/**
-	 * Input in the one form an approval and a call are matched on: schema
-	 * defaults filled in and numbers cast to their schema type, so `20` and
-	 * `20.0`, or an omitted flag and its default, are the same request.
+	 * Input in the one form an approval, a preflight and a callback all see:
+	 * control keys removed, schema defaults filled in, and values cast to
+	 * their schema types. So `20` and `"20.0"`, an omitted flag and its
+	 * default, are the same request, and `"false"` is false rather than a
+	 * non-empty string.
 	 *
-	 * @param array $input Input without control keys.
+	 * @param array $input Input, validated against the schema.
 	 */
 	public function canonical_input( array $input ): array {
-		foreach ( $this->get_input_schema()['properties'] ?? [] as $property => $schema ) {
-			if ( ! array_key_exists( $property, $input ) && array_key_exists( 'default', $schema ) ) {
-				$input[ $property ] = $schema['default'];
-			}
-			if ( ! array_key_exists( $property, $input ) || ! is_numeric( $input[ $property ] ) ) {
-				continue;
-			}
-			if ( 'number' === ( $schema['type'] ?? '' ) ) {
-				$input[ $property ] = (float) $input[ $property ];
-			} elseif ( 'integer' === ( $schema['type'] ?? '' ) ) {
-				$input[ $property ] = (int) $input[ $property ];
+		$input  = $this->strip_control_keys( $input );
+		$schema = $this->get_input_schema();
+		foreach ( $schema['properties'] ?? [] as $property => $property_schema ) {
+			if ( ! array_key_exists( $property, $input ) && array_key_exists( 'default', $property_schema ) ) {
+				$input[ $property ] = $property_schema['default'];
 			}
 		}
-		return $this->strip_control_keys( $input );
+		if ( ! $schema ) {
+			return $input;
+		}
+		$sanitized = rest_sanitize_value_from_schema( $input, $schema, 'input' );
+		return is_array( $sanitized ) ? $sanitized : $input;
 	}
 
 	/**
@@ -449,9 +453,15 @@ class Ability extends \WP_Ability {
 
 	/**
 	 * The refusal while another call holds the key.
+	 *
+	 * @param bool $running True when the key's call is known to be running;
+	 *                      false when its row could not be written either.
 	 */
-	private static function in_progress(): WP_Error {
-		return new WP_Error( 'newspack_abilities_call_in_progress', __( 'This action is already running under this key, or could not be recorded. Try again in a moment.', 'newspack-plugin' ), [ 'status' => 409 ] );
+	private static function in_progress( bool $running ): WP_Error {
+		$message = $running
+			? __( 'This action is already running under this key.', 'newspack-plugin' )
+			: __( 'This action is already running under this key, or could not be recorded. Try again in a moment.', 'newspack-plugin' );
+		return new WP_Error( 'newspack_abilities_call_in_progress', $message, [ 'status' => 409 ] );
 	}
 
 	/**

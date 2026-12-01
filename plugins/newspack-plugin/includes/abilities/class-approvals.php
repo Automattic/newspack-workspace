@@ -37,6 +37,11 @@ final class Approvals {
 	const STATUS_CONSUMED = 'consumed';
 
 	/**
+	 * Approved, then withdrawn because the call it was given for never spent it.
+	 */
+	const STATUS_WITHDRAWN = 'withdrawn';
+
+	/**
 	 * Default seconds an approval stays valid.
 	 */
 	const DEFAULT_TTL = 900;
@@ -202,10 +207,12 @@ final class Approvals {
 			return $approved;
 		}
 		$control[ Ability::CONTROL_APPROVAL_ID ] = $approval['id'];
-		$result                                  = $ability->execute( array_merge( $input, $control ) );
-		// A call refused before it spent the approval must not leave it live.
-		self::withdraw( $approval['id'] );
-		return $result;
+		try {
+			return $ability->execute( array_merge( $input, $control ) );
+		} finally {
+			// A call refused before it spent the approval must not leave it live.
+			self::withdraw( $approval['id'] );
+		}
 	}
 
 	/**
@@ -282,7 +289,7 @@ final class Approvals {
 		Schema::quietly(
 			fn() => $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				self::get_table_name(),
-				[ 'status' => self::STATUS_REJECTED ],
+				[ 'status' => self::STATUS_WITHDRAWN ],
 				[
 					'id'     => $approval_id,
 					'status' => self::STATUS_APPROVED,
@@ -292,8 +299,9 @@ final class Approvals {
 	}
 
 	/**
-	 * Remove a reader's data from their approval records, keeping who
-	 * requested and approved what, and when. For the privacy eraser.
+	 * Remove a reader's data from their approval records, and their link to
+	 * them, keeping who requested and approved what, and when. For the
+	 * privacy eraser.
 	 *
 	 * @param int $user_id Reader.
 	 * @return int Records redacted.
@@ -302,7 +310,7 @@ final class Approvals {
 		global $wpdb;
 		return (int) Schema::quietly(
 			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare( "UPDATE %i SET input = '{}', expectation = NULL WHERE reader_user_id = %d", self::get_table_name(), $user_id )
+				$wpdb->prepare( "UPDATE %i SET input = '{}', expectation = NULL, reader_user_id = 0 WHERE reader_user_id = %d", self::get_table_name(), $user_id )
 			)
 		);
 	}

@@ -153,6 +153,15 @@ final class Registry {
 		}
 		$args['tier'] = $tier;
 
+		// Internal state of the ability object, never a registration argument.
+		unset( $args['calls'] );
+		if ( isset( $args['approval_ttl'] ) && ! is_numeric( $args['approval_ttl'] ) ) {
+			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'approval_ttl for %s must be a number of seconds; the default applies.', $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
+			unset( $args['approval_ttl'] );
+		} elseif ( isset( $args['approval_ttl'] ) ) {
+			$args['approval_ttl'] = (int) $args['approval_ttl'];
+		}
+
 		if ( ! empty( $args['group_scope'] ) && ( self::TIER_MONEY === $tier || ! is_callable( $args['group_scope'] ) ) ) {
 			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Group scope dropped from %s: it must be a callable, and a money ability never admits a group manager.', $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
 			$args['group_scope'] = false;

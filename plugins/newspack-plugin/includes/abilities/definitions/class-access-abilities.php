@@ -395,9 +395,14 @@ final class Access_Abilities {
 			);
 			$subscription->save();
 		} catch ( \Throwable $e ) {
-			// A half-built grant is a pending subscription the reader never gets.
-			$subscription->delete( true );
-			return new WP_Error( 'newspack_access_grant_failed', $e->getMessage(), [ 'status' => 500 ] );
+			\Newspack\Logger::error( 'Complimentary grant failed: ' . $e->getMessage(), 'NEWSPACK-READER-ABILITIES' );
+			// A grant that failed before activation is a pending subscription the
+			// reader never gets. One that activated has already run its hooks, so
+			// it stays for staff to review rather than vanishing.
+			if ( $subscription->has_status( 'pending' ) ) {
+				$subscription->delete( true );
+			}
+			return new WP_Error( 'newspack_access_grant_failed', __( 'The complimentary access could not be granted.', 'newspack-plugin' ), [ 'status' => 500 ] );
 		}
 		return [
 			'subscription_id' => $subscription->get_id(),
@@ -476,7 +481,8 @@ final class Access_Abilities {
 		if ( ! $membership ) {
 			return new WP_Error( 'newspack_access_membership_not_found', __( 'Membership not found.', 'newspack-plugin' ), [ 'status' => 404 ] );
 		}
-		if ( method_exists( $membership, 'has_subscription' ) && $membership->has_subscription() ) {
+		$subscription = method_exists( $membership, 'get_subscription' ) ? $membership->get_subscription() : null;
+		if ( $subscription && $subscription->has_status( [ 'active', 'on-hold', 'pending-cancel' ] ) ) {
 			return new WP_Error( 'newspack_access_membership_paid', __( 'A subscription pays for this membership. Cancel the subscription with the cancel-subscription action, which needs an approval.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
 		if ( 'cancelled' !== $membership->get_status() ) {
