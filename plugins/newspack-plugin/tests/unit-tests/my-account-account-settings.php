@@ -71,6 +71,9 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			'<label for="newspack_account_email">Email address&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">Required</span></label>',
 			$html
 		);
+		preg_match( '/<input[^>]*id="newspack_account_email"[^>]*>/', $html, $email );
+		$this->assertMatchesRegularExpression( '/\srequired\s/', $email[0] );
+		$this->assertStringContainsString( 'aria-required="true"', $email[0] );
 
 		update_user_meta(
 			$user->ID,
@@ -86,6 +89,10 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$html = $this->render_template( $user );
 		delete_user_meta( $user->ID, WooCommerce_My_Account::PENDING_EMAIL_CHANGE_TOKENS_META );
 		$this->assertStringContainsString( '<label for="newspack_account_email">Email address</label>', $html, 'A pending change locks the field, so it is not marked required.' );
+		preg_match( '/<input[^>]*id="newspack_account_email"[^>]*>/', $html, $email );
+		$this->assertStringContainsString( 'disabled', $email[0] );
+		$this->assertDoesNotMatchRegularExpression( '/\srequired\s/', $email[0] );
+		$this->assertStringNotContainsString( 'aria-required', $email[0] );
 
 		add_filter( 'newspack_email_change_enabled', '__return_false' );
 		$html = $this->render_template( $user );

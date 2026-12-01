@@ -104,10 +104,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 					name="newspack_account_email"
 					id="newspack_account_email"
 					autocomplete="email"
-					<?php echo \esc_attr( $is_pending_email_change ? 'disabled' : '' ); ?>
 					value="<?php echo \esc_attr( $display_email ); ?>"
+					<?php if ( $is_pending_email_change ) : ?>
+					disabled
+					<?php else : ?>
 					required
 					aria-required="true"
+					<?php endif; ?>
 				/>
 				<input
 					type="hidden"
