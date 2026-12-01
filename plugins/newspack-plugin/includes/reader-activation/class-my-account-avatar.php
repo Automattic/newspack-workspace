@@ -156,15 +156,15 @@ final class My_Account_Avatar {
 
 	/**
 	 * Whether the user can change the photo of the given account: only their own,
-	 * only while uploads are offered, and not while My Account is locked pending
-	 * email verification.
+	 * and not while My Account is locked pending email verification. Uploading
+	 * also needs the site to show avatars; removing does not.
 	 *
 	 * @param int $user_id User whose photo would change.
 	 *
 	 * @return bool
 	 */
 	public static function can_change( int $user_id ): bool {
-		if ( ! self::is_enabled() || ! $user_id || \get_current_user_id() !== $user_id ) {
+		if ( ! $user_id || \get_current_user_id() !== $user_id ) {
 			return false;
 		}
 		if ( ! \current_user_can( 'edit_user', $user_id ) ) {
@@ -273,7 +273,7 @@ final class My_Account_Avatar {
 		if ( ! self::can_change( $user_id ) ) {
 			return [
 				'type'    => 'error',
-				'message' => self::get_error_message( self::is_enabled() ? 'not_allowed' : 'disabled' ),
+				'message' => self::get_error_message( 'not_allowed' ),
 			];
 		}
 
@@ -283,6 +283,13 @@ final class My_Account_Avatar {
 			return [
 				'type'    => 'success',
 				'message' => \__( 'Profile photo removed.', 'newspack-plugin' ),
+			];
+		}
+
+		if ( ! self::is_enabled() ) {
+			return [
+				'type'    => 'error',
+				'message' => self::get_error_message( 'disabled' ),
 			];
 		}
 
@@ -516,6 +523,12 @@ final class My_Account_Avatar {
 			return;
 		}
 		$has_avatar = self::has_avatar( (int) $user->ID );
+		if ( ! self::is_enabled() ) {
+			if ( $has_avatar ) {
+				self::render_remove_only();
+			}
+			return;
+		}
 		$hint_id    = self::FILE_FIELD . '_hint';
 		$hint       = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
@@ -561,6 +574,22 @@ final class My_Account_Avatar {
 					<?php endif; ?>
 				</div>
 			</div>
+		</form>
+		<?php
+	}
+
+	/**
+	 * Print just the Remove action, for a reader who has a photo while the site
+	 * no longer shows avatars.
+	 */
+	private static function render_remove_only(): void {
+		?>
+		<form class="newspack-my-account__avatar-form" method="post" action="">
+			<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
+			<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
+			<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui--block-on-interaction">
+				<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
+			</button>
 		</form>
 		<?php
 	}

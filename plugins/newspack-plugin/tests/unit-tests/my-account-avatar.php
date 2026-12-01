@@ -309,7 +309,36 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' );
 		$this->assertWPError( $result );
 		$this->assertSame( 'disabled', $result->get_error_code() );
-		$this->assertFalse( My_Account_Avatar::can_change( $this->user_id ) );
+	}
+
+	/**
+	 * With avatars turned off, a reader can still remove the photo they uploaded,
+	 * and the settings offer only that.
+	 */
+	public function test_remove_allowed_while_avatars_are_off() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		update_option( 'show_avatars', 0 );
+
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'value="remove"', $html );
+		$this->assertStringNotContainsString( 'type="file"', $html );
+
+		$_POST = [
+			'action'                        => My_Account_Avatar::ACTION,
+			My_Account_Avatar::NONCE_FIELD  => wp_create_nonce( My_Account_Avatar::NONCE_ACTION ),
+			My_Account_Avatar::SUBMIT_FIELD => 'upload',
+		];
+		$this->assertSame( My_Account_Avatar::get_error_message( 'disabled' ), My_Account_Avatar::process_request()['message'] );
+
+		$_POST[ My_Account_Avatar::SUBMIT_FIELD ] = 'remove';
+		$this->assertSame( 'success', My_Account_Avatar::process_request()['type'] );
+		$this->assertEmpty( My_Account_Avatar::get_stored_paths( $this->user_id ) );
+
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$this->assertSame( '', ob_get_clean() );
 	}
 
 	/**
@@ -615,8 +644,8 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The settings render only for a user who can change their photo, with
-	 * Remove only when there is a photo to remove.
+	 * The settings render only for the signed-in owner, with Remove only when
+	 * there is a photo to remove.
 	 */
 	public function test_render_settings() {
 		$user = get_userdata( $this->user_id );
@@ -635,7 +664,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Replace photo', $html );
 		$this->assertStringContainsString( 'Remove photo', $html );
 
-		update_option( 'show_avatars', 0 );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		ob_start();
 		My_Account_Avatar::render_settings( $user );
 		$this->assertSame( '', ob_get_clean() );
