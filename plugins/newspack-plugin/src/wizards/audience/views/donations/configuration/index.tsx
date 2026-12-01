@@ -21,7 +21,7 @@ import {
  * Internal dependencies.
  */
 import MoneyInput from '../../../components/money-input';
-import { Button, Divider, Grid, ImageUpload, Notice, SectionHeader, SplitSection, TextControl } from '../../../../../../packages/components/src';
+import { Button, Divider, Grid, Notice, SectionHeader, SplitSection, TextControl } from '../../../../../../packages/components/src';
 import { useWizardData } from '../../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import WizardsTab from '../../../../wizards-tab';
@@ -202,16 +202,6 @@ export const BillingDocuments = () => {
 				) }
 			/>
 			<SplitSection.Content>
-				<ImageUpload
-					withMargin={ false }
-					label={ __( 'Invoice and Statement Logo', 'newspack-plugin' ) }
-					help={ __(
-						'Shown at the top of invoices and statements. Use a version that reads clearly on a white background.',
-						'newspack-plugin'
-					) }
-					image={ wizardData.billing_data.logo }
-					onChange={ changeHandler( 'logo' ) }
-				/>
 				<TextareaControl
 					__nextHasNoMarginBottom
 					label={ __( 'Invoice and Statement Footer', 'newspack-plugin' ) }

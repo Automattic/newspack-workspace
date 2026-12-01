@@ -111,5 +111,4 @@ type AudienceDonationsWizardData = {
 };
 type AudienceBillingData = {
 	footer: string;
-	logo: { id: number; url: string } | null;
 };

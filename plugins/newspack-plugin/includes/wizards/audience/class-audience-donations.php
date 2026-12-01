@@ -71,7 +71,6 @@ class Audience_Donations extends Wizard {
 		parent::enqueue_scripts_and_styles();
 
 		wp_enqueue_script( 'newspack-wizards' );
-		wp_enqueue_media();
 
 		\wp_localize_script(
 			'newspack-wizards',
@@ -137,9 +136,6 @@ class Audience_Donations extends Wizard {
 						'required' => false,
 						'type'     => 'string',
 					],
-					'logo'   => [
-						'required' => false,
-					],
 				],
 			]
 		);
@@ -152,7 +148,7 @@ class Audience_Donations extends Wizard {
 	 * @return WP_REST_Response with the latest settings.
 	 */
 	public function api_update_billing_settings( $request ) {
-		My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'logo' ] ) ) );
+		My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer' ] ) ) );
 		return \rest_ensure_response( $this->fetch_all_data() );
 	}
 
