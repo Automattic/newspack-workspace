@@ -9,8 +9,8 @@ use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
 
 /**
- * The drawer renders only for a signed-in user, with their own name, the My
- * Account pages and sign out.
+ * The drawer renders only for a signed-in user, with a greeting, their email
+ * address, the My Account pages and sign out.
  */
 class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	/**
