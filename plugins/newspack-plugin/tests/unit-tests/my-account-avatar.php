@@ -276,6 +276,17 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An image whose header declares more pixels than the cap is refused before
+	 * anything decodes it.
+	 */
+	public function test_set_avatar_rejects_huge_dimensions() {
+		$png   = "\x89PNG\r\n\x1a\n" . $this->png_chunk( 'IHDR', pack( 'NNCCCCC', 6000, 6000, 8, 2, 0, 0, 0 ) ) . $this->png_chunk( 'IEND', '' );
+		$error = My_Account_Avatar::set_avatar( $this->user_id, $this->write_temp( $png ), 'huge.png' );
+		$this->assertWPError( $error );
+		$this->assertSame( 'too_many_pixels', $error->get_error_code() );
+	}
+
+	/**
 	 * Files over the size cap are refused.
 	 */
 	public function test_set_avatar_rejects_large_files() {
