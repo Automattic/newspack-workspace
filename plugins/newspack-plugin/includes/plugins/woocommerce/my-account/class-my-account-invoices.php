@@ -140,7 +140,8 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Add "View invoice" to an order's actions, which the order page header lists.
+	 * Add "View invoice" to an order's actions. The order page header opens it in a new
+	 * tab and says so; WooCommerce's orders list prints no target, so it gets neither.
 	 *
 	 * @param array     $actions Order actions.
 	 * @param \WC_Order $order   The order.
@@ -151,10 +152,10 @@ class My_Account_Invoices {
 			return $actions;
 		}
 		$actions[ self::INVOICE_ENDPOINT ] = [
-			'url'        => self::get_invoice_url( $order ),
-			'name'       => __( 'View invoice', 'newspack-plugin' ),
-			'aria-label' => __( 'View invoice (opens in a new tab)', 'newspack-plugin' ),
-			'target'     => '_blank',
+			'url'               => self::get_invoice_url( $order ),
+			'name'              => __( 'View invoice', 'newspack-plugin' ),
+			'target'            => '_blank',
+			'target-aria-label' => __( 'View invoice (opens in a new tab)', 'newspack-plugin' ),
 		];
 		return $actions;
 	}

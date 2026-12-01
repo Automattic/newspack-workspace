@@ -601,7 +601,7 @@ class WooCommerce_Connection {
 	 * @return string URL.
 	 */
 	public static function get_receipt_url( $order ) {
-		if ( Reader_Activation::is_enabled() && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' ) ) {
+		if ( Reader_Activation::is_enabled() && My_Account_Invoices::is_available() ) {
 			return My_Account_Invoices::get_invoice_url( $order );
 		}
 		return $order->get_view_order_url();
