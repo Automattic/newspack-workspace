@@ -160,17 +160,21 @@ describe( 'gate summary archive pages', () => {
 		};
 	} );
 
-	it( 'lists archive pages', () => {
+	it( 'lists archive pages under the content rules', () => {
 		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] };
 		const { getGateSummarySections } = require( './gate-summary' );
-		const section = getGateSummarySections( gate, false, SPLIT_METER ).find( entry => entry.key === 'archive_rules' );
 
-		expect( section.label ).toBe( 'Archive pages' );
-		expect( summarise( gate, 'archive_rules' ) ).toContain( 'Collections' );
+		expect( summarise( gate, 'content_rules' ) ).toBe( 'Archive pages include: Collections' );
+		expect( getGateSummarySections( gate, false, SPLIT_METER ).map( entry => entry.key ) ).not.toContain( 'archive_rules' );
 	} );
 
-	it( 'leaves the section out without archive rules', () => {
-		const { getGateSummarySections } = require( './gate-summary' );
-		expect( getGateSummarySections( buildGate(), false, SPLIT_METER ).some( entry => entry.key === 'archive_rules' ) ).toBe( false );
+	it( 'leaves the line out without archive rules', () => {
+		expect( summarise( buildGate(), 'content_rules' ) ).toBe( '—' );
+	} );
+
+	it( 'leaves out archive pages the site no longer offers', () => {
+		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_listing' ] } ] };
+
+		expect( summarise( gate, 'content_rules' ) ).toBe( '—' );
 	} );
 } );

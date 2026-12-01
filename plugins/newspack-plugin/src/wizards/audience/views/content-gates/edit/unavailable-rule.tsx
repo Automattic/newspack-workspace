@@ -11,16 +11,22 @@ export default function UnavailableRule( { slug, value, showHelp = true }: { slu
 	return (
 		<>
 			<p>
-				{ sprintf(
-					// translators: 1: rule slug, 2: comma-separated term IDs.
-					__( '%1$s (no longer on this site): %2$s', 'newspack-plugin' ),
-					slug,
-					ids
-				) }
+				{ showHelp
+					? sprintf(
+							// translators: %s: comma-separated term IDs.
+							__( 'Stored terms: %s', 'newspack-plugin' ),
+							ids
+					  )
+					: sprintf(
+							// translators: 1: rule slug, 2: comma-separated term IDs.
+							__( '%1$s (no longer on this site): %2$s', 'newspack-plugin' ),
+							slug,
+							ids
+					  ) }
 			</p>
 			{ showHelp && (
 				<p className="description">
-					{ __( "Remove this rule to save the gate while it's active, or to change its rules.", 'newspack-plugin' ) }
+					{ __( "Turn this rule off to save the gate while it's active, or to change its rules.", 'newspack-plugin' ) }
 				</p>
 			) }
 		</>

@@ -52,15 +52,21 @@ const Edit = require( './index' ).default;
 const mockStoredRules = [ [ { slug: 'subscription', value: [ 50 ] } ] ];
 const mockEditedRules = [ [ { slug: 'subscription', value: [ 51 ] } ] ];
 
-jest.mock(
-	'./content-rules',
-	() =>
-		( { archiveRow } ) =>
-			archiveRow || null
-);
-jest.mock( './archive-rules', () => ( { onChange } ) => (
-	<button onClick={ () => onChange( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] ) }>Pick Collections</button>
+jest.mock( './content-rules', () => ( { onChange, postTypesExtra } ) => (
+	<>
+		<button onClick={ () => onChange( [ { slug: 'post_types', value: [ 'post', 'newspack_collection' ] } ] ) }>Include Collections</button>
+		<button onClick={ () => onChange( [ { slug: 'post_types', value: [ 'post' ] } ] ) }>Untick Collections</button>
+		{ postTypesExtra || null }
+	</>
 ) );
+jest.mock( './archive-pages-field', () => ( { rules, onChange } ) => {
+	const stored = rules.find( rule => rule.slug === 'post_type_archives' )?.value ?? [];
+	return (
+		<button onClick={ () => onChange( [ { slug: 'post_type_archives', value: [ ...stored, 'newspack_collection' ] } ] ) }>
+			Pick Collections
+		</button>
+	);
+} );
 jest.mock( './registration', () => () => null );
 jest.mock( './custom-access', () => ( { customAccess, onChange } ) => (
 	<>
@@ -191,6 +197,7 @@ describe( 'Content gate editor', () => {
 } );
 
 describe( 'Archive rules', () => {
+	const COLLECTIONS_POST_TYPES = { slug: 'post_types', value: [ 'post', 'newspack_collection' ] };
 	const ARCHIVE_ONLY_GATE = {
 		...STORED_GATE,
 		content_rules: [],
@@ -213,6 +220,7 @@ describe( 'Archive rules', () => {
 	it( 'sends archive_rules in the save payload', async () => {
 		await renderEdit();
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Include Collections' } ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Pick Collections' } ) );
 		await runHeaderAction( 'Save' );
 
@@ -222,6 +230,7 @@ describe( 'Archive rules', () => {
 	it( 'keeps unsaved archive pages through a switch to Restrict all posts and back', async () => {
 		await renderEdit();
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Include Collections' } ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Pick Collections' } ) );
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Restrict all posts' } ) );
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
@@ -231,7 +240,11 @@ describe( 'Archive rules', () => {
 	} );
 
 	it( 'forgets the previous gate’s archive pages when the editor resets to a blank gate', async () => {
-		const archiveGate = { ...STORED_GATE, archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] };
+		const archiveGate = {
+			...STORED_GATE,
+			content_rules: [ COLLECTIONS_POST_TYPES ],
+			archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ],
+		};
 		apiFetch.mockImplementation( ( { method = 'GET', data } ) =>
 			Promise.resolve( method === 'GET' ? { gates: [ archiveGate ], config: {} } : data.gate )
 		);
@@ -259,6 +272,7 @@ describe( 'Archive rules', () => {
 	it( 'keeps unsaved archive pages when Choose specific content is clicked again', async () => {
 		await renderEdit();
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Include Collections' } ) );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Pick Collections' } ) );
 		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
 		await runHeaderAction( 'Save' );
@@ -266,10 +280,11 @@ describe( 'Archive rules', () => {
 		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] );
 	} );
 
-	describe( 'on a gate that restricts all posts and archive pages', () => {
+	describe( 'on a gate that restricts Collections and their archive page', () => {
 		// gone_cpt stands for an archive the site no longer offers, such as a module switched off.
 		const ALL_POSTS_AND_ARCHIVE_GATE = {
 			...STORED_GATE,
+			content_rules: [ COLLECTIONS_POST_TYPES ],
 			archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection', 'gone_cpt' ] } ],
 		};
 		const renderArchiveGate = async () => {
@@ -282,7 +297,7 @@ describe( 'Archive rules', () => {
 			} );
 		};
 
-		it( 'opens on Choose specific content, where the archive pages are offered', async () => {
+		it( 'opens on Choose specific content, where the archive page is offered', async () => {
 			await renderArchiveGate();
 			expect( screen.getByRole( 'button', { name: 'Pick Collections' } ) ).toBeInTheDocument();
 		} );
@@ -295,7 +310,7 @@ describe( 'Archive rules', () => {
 			expect( savedGate().archive_rules ).toEqual( [] );
 		} );
 
-		it( 'restores the archive pages on switching back to Choose specific content', async () => {
+		it( 'restores the archive page on switching back to Choose specific content', async () => {
 			await renderArchiveGate();
 			fireEvent.click( screen.getByRole( 'heading', { name: 'Restrict all posts' } ) );
 			fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
@@ -303,6 +318,26 @@ describe( 'Archive rules', () => {
 			// Nothing left to save means the form matches the stored gate again.
 			expect( headerAction( 'Save' ).disabled ).toBe( true );
 		} );
+	} );
+
+	it( 'drops the archive page when its post type is unticked, keeping values the site no longer offers', async () => {
+		const dormantGate = { ...STORED_GATE, archive_rules: [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ] };
+		dispatch( WIZARD_STORE_NAMESPACE ).setAPIDataForWizard( {
+			slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
+			data: { gates: [ dormantGate ], config: {} },
+		} );
+		apiFetch.mockImplementation( ( { method = 'GET', data } ) =>
+			Promise.resolve( method === 'GET' ? { gates: [ dormantGate ], config: {} } : data.gate )
+		);
+		await renderEdit();
+		fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Include Collections' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Pick Collections' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Untick Collections' } ) );
+		expect( screen.queryByRole( 'button', { name: 'Pick Collections' } ) ).toBeNull();
+		await runHeaderAction( 'Save' );
+
+		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ] );
 	} );
 
 	it( 'opens a gate with an archive choice the site no longer offers without changing it', async () => {
@@ -338,12 +373,12 @@ describe( 'Archive rules', () => {
 		it( 'lists unsaved archive pages in the confirmation summary', async () => {
 			await renderEdit();
 			fireEvent.click( screen.getByRole( 'heading', { name: 'Choose specific content' } ) );
+			fireEvent.click( screen.getByRole( 'button', { name: 'Include Collections' } ) );
 			fireEvent.click( screen.getByRole( 'button', { name: 'Pick Collections' } ) );
 			await runHeaderAction( 'Save' );
 
 			const panel = within( screen.getByRole( 'dialog' ) );
-			expect( panel.getByRole( 'heading', { name: 'Archive pages' } ) ).toBeInTheDocument();
-			expect( panel.getByText( 'Collections' ) ).toBeInTheDocument();
+			expect( panel.getByText( 'Archive pages include:' ).closest( 'p' ) ).toHaveTextContent( 'Archive pages include: Collections' );
 		} );
 	} );
 } );

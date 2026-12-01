@@ -29,7 +29,7 @@ import {
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { useWizardData } from '../../../../../../packages/components/src/wizard/store/utils';
 import { useWizardApiFetch } from '../../../../hooks/use-wizard-api-fetch';
-import ArchiveRules from './archive-rules';
+import ArchivePagesField from './archive-pages-field';
 import ContentRules from './content-rules';
 import MatchLogicToggle from './match-logic-toggle';
 import Registration from './registration';
@@ -490,9 +490,27 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		resetError();
 	}, [ gates, id, isDeleting, isFetching, isSaving, isNew ] );
 
-	// Offer the row only where the site has archive pages to gate.
-	const showArchiveRow =
-		! isNewsletter && Object.values( window.newspackAudienceContentGates?.available_archive_rules ?? {} ).some( rule => rule.options?.length );
+	const archiveOptions = window.newspackAudienceContentGates?.available_archive_rules?.post_type_archives?.options ?? [];
+	const getIncludedPostTypes = ( rules: GateContentRule[] ): string[] => {
+		const rule = rules.find( r => r.slug === 'post_types' );
+		return rule && ! rule.exclusion && Array.isArray( rule.value ) ? ( rule.value as string[] ) : [];
+	};
+	const includedPostTypes = getIncludedPostTypes( contentRules );
+	const showArchivePages = ! isNewsletter && archiveOptions.some( option => includedPostTypes.includes( option.value ) );
+
+	// Unticking a post type, or switching the Post types rule off or to Exclude, drops its archive
+	// page too. Values the site doesn't offer right now are left alone, so they return with their module.
+	const handleContentRulesChange = ( rules: GateContentRule[] ) => {
+		setContentRules( rules );
+		const offered = archiveOptions.map( option => option.value );
+		const included = getIncludedPostTypes( rules );
+		const pruned = archiveRules
+			.map( rule => ( { ...rule, value: rule.value.filter( v => ! offered.includes( v ) || included.includes( v ) ) } ) )
+			.filter( rule => rule.value.length > 0 );
+		if ( JSON.stringify( pruned ) !== JSON.stringify( archiveRules ) ) {
+			setArchiveRules( pruned );
+		}
+	};
 
 	const hasUnusableAgeRule = contentRules.some(
 		rule => PUBLISHED_AGE_RULE === rule.slug && ! isUsableAgeDuration( normalizeAgeDuration( rule.value ) )
@@ -741,10 +759,19 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 							onHeaderClick={ () => chooseContentType( 'custom' ) }
 						>
 							<ContentRules
+								key={ id }
 								rules={ contentRules }
-								onChange={ setContentRules }
+								onChange={ handleContentRulesChange }
 								isNewsletter={ isNewsletter }
-								archiveRow={ showArchiveRow && <ArchiveRules rules={ archiveRules } onChange={ setArchiveRules } /> }
+								postTypesExtra={
+									showArchivePages && (
+										<ArchivePagesField
+											rules={ archiveRules }
+											onChange={ setArchiveRules }
+											selectedPostTypes={ includedPostTypes }
+										/>
+									)
+								}
 							/>
 							<CardDivider />
 							<MatchLogicToggle

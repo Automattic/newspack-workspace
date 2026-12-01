@@ -1,39 +1,53 @@
 /**
  * WordPress dependencies.
  */
-import { Button, CardDivider } from '@wordpress/components';
-import { Fragment, useCallback } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { CardDivider } from '@wordpress/components';
+import { Fragment, useCallback, useEffect, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
  */
 import ContentRule from './content-rule';
-import ContentRuleControl from './content-rule-control';
-import UnavailableRule from './unavailable-rule';
 import { getContentRuleConfig } from '../utils';
 
 const availableContentRules = window.newspackAudienceContentGates.available_content_rules || {};
+
+// The newsletter rule is offered only while the ESP answers for its lists, and the newsletter
+// wizard owns it, so it never shows as a row of its own here.
+const isStoredOnly = ( rule: GateContentRule ) => 'newsletters' !== rule.slug && ! availableContentRules[ rule.slug ];
 
 interface ContentRulesProps {
 	rules: GateContentRule[];
 	onChange: ( rules: GateContentRule[] ) => void;
 	isNewsletter?: boolean;
-	// A row placed after the post type and taxonomy rules, ahead of the include-only ones.
-	archiveRow?: React.ReactNode;
+	// Shown inside the Post types row, under its options.
+	postTypesExtra?: React.ReactNode;
 }
 
-export default function ContentRules( { rules, onChange, isNewsletter = false, archiveRow }: ContentRulesProps ) {
+export default function ContentRules( { rules, onChange, isNewsletter = false, postTypesExtra }: ContentRulesProps ) {
+	// Rules this editor doesn't offer, such as a taxonomy rule from the Woo Memberships migration.
+	// They get a row only on the gate that has them, and keep it while switched off, so turning
+	// one off and on again before saving brings back what it held.
+	const [ storedOnly, setStoredOnly ] = useState< GateContentRule[] >( () => rules.filter( isStoredOnly ) );
+	useEffect( () => {
+		const missing = rules.filter( rule => isStoredOnly( rule ) && ! storedOnly.some( stored => stored.slug === rule.slug ) );
+		if ( missing.length ) {
+			setStoredOnly( current => [ ...current, ...missing ] );
+		}
+	}, [ rules, storedOnly ] );
+
 	const handleToggle = useCallback(
 		( slug: string ) => {
 			const hasRule = rules.find( r => r.slug === slug );
 			if ( hasRule ) {
 				onChange( rules.filter( r => r.slug !== slug ) );
-			} else {
-				onChange( [ ...rules, { slug, value: availableContentRules[ slug ].default } ] );
+				return;
 			}
+			const stored = storedOnly.find( r => r.slug === slug );
+			onChange( [ ...rules, stored ?? { slug, value: availableContentRules[ slug ].default } ] );
 		},
-		[ rules, onChange ]
+		[ rules, onChange, storedOnly ]
 	);
 
 	const handleChange = useCallback(
@@ -50,31 +64,46 @@ export default function ContentRules( { rules, onChange, isNewsletter = false, a
 		[ onChange, rules ]
 	);
 
-	const handleRemove = useCallback( ( slug: string ) => onChange( rules.filter( r => r.slug !== slug ) ), [ rules, onChange ] );
+	const renderRow = ( slug: string, config: ContentRule ) => (
+		<ContentRule
+			config={ config }
+			enabled={ rules.some( r => r.slug === slug ) }
+			rule={ rules.find( r => r.slug === slug ) }
+			slug={ slug }
+			onChange={ handleChange( slug ) }
+			onChangeExclusion={ handleChangeExclusion( slug ) }
+			onToggle={ handleToggle }
+			isNewsletter={ isNewsletter }
+		>
+			{ slug === 'post_types' ? postTypesExtra : null }
+		</ContentRule>
+	);
 
-	// The newsletter rule is offered only while the ESP answers for its lists, but it is
-	// never an "Other rule": the newsletter wizard owns it and it has nothing to show here.
-	const otherRules = rules.filter( r => 'newsletters' !== r.slug && ! availableContentRules[ r.slug ] );
-
-	const rows: { key: string; node: React.ReactNode }[] = Object.keys( availableContentRules ).map( slug => ( {
+	const rows = Object.keys( availableContentRules ).map( slug => ( {
 		key: slug,
-		node: (
-			<ContentRule
-				config={ availableContentRules[ slug ] }
-				enabled={ rules.map( r => r.slug ).includes( slug ) }
-				rule={ rules.find( r => r.slug === slug ) }
-				slug={ slug }
-				onChange={ handleChange( slug ) }
-				onChangeExclusion={ handleChangeExclusion( slug ) }
-				onToggle={ handleToggle }
-				isNewsletter={ isNewsletter }
-			/>
-		),
+		includeOnly: !! availableContentRules[ slug ].include_only,
+		node: renderRow( slug, availableContentRules[ slug ] ),
 	} ) );
-	if ( archiveRow ) {
-		const firstIncludeOnly = rows.findIndex( row => availableContentRules[ row.key ].include_only );
-		rows.splice( firstIncludeOnly === -1 ? rows.length : firstIncludeOnly, 0, { key: 'archive_rules', node: archiveRow } );
-	}
+
+	const storedRows = storedOnly.map( stored => {
+		const config = getContentRuleConfig( stored.slug );
+		return {
+			key: stored.slug,
+			includeOnly: false,
+			node: renderRow( stored.slug, {
+				name: config?.name || stored.slug,
+				default: stored.value,
+				value: stored.value,
+				...config,
+				description: config?.unavailable
+					? __( 'This taxonomy is no longer on this site.', 'newspack-plugin' )
+					: __( 'Set up outside this screen.', 'newspack-plugin' ),
+			} ),
+		};
+	} );
+	// After the taxonomy rules, ahead of the include-only ones such as Specific posts.
+	const firstIncludeOnly = rows.findIndex( row => row.includeOnly );
+	rows.splice( firstIncludeOnly === -1 ? rows.length : firstIncludeOnly, 0, ...storedRows );
 
 	return (
 		<>
@@ -84,47 +113,6 @@ export default function ContentRules( { rules, onChange, isNewsletter = false, a
 					{ index < rows.length - 1 && <CardDivider /> }
 				</Fragment>
 			) ) }
-			{ otherRules.length > 0 && (
-				<>
-					<CardDivider />
-					<div className="newspack-content-gates__other-rules">
-						<h4>{ __( 'Other rules', 'newspack-plugin' ) }</h4>
-						<p className="description">
-							{ __( "These rules were set up outside this screen. They still apply, but can't be edited here.", 'newspack-plugin' ) }
-						</p>
-						{ otherRules.map( rule => {
-							const config = getContentRuleConfig( rule.slug );
-							return (
-								<div key={ rule.slug }>
-									{ config && ! config.unavailable ? (
-										<ContentRuleControl
-											slug={ rule.slug }
-											value={ rule.value }
-											exclusion={ rule.exclusion }
-											onChange={ () => {} }
-											isStatic
-										/>
-									) : (
-										<UnavailableRule slug={ rule.slug } value={ rule.value } />
-									) }
-									<Button
-										variant="link"
-										isDestructive
-										label={ sprintf(
-											// translators: %s: content rule name.
-											__( 'Remove %s rule', 'newspack-plugin' ),
-											config?.name || rule.slug
-										) }
-										onClick={ () => handleRemove( rule.slug ) }
-									>
-										{ __( 'Remove', 'newspack-plugin' ) }
-									</Button>
-								</div>
-							);
-						} ) }
-					</div>
-				</>
-			) }
 		</>
 	);
 }

@@ -462,45 +462,44 @@ export const getGateSummarySections = (
 ): GateSummarySection[] => {
 	const sections: GateSummarySection[] = [];
 
+	const archiveLines = getArchiveSummaryLines( gate.archive_rules );
 	sections.push( {
 		key: 'content_rules',
 		label: __( 'Content Rules', 'newspack-plugin' ),
 		content:
-			gate.content_rules.length > 0 ? (
-				gate.content_rules.map( rule => (
-					<ContentRuleControl
-						key={ rule.slug }
-						slug={ rule.slug }
-						value={ rule.value }
-						exclusion={ rule.exclusion }
-						onChange={ noOp }
-						onChangeExclusion={ noOp }
-						isStatic
-					/>
-				) )
+			gate.content_rules.length > 0 || archiveLines.length > 0 ? (
+				<>
+					{ gate.content_rules.map( rule => (
+						<ContentRuleControl
+							key={ rule.slug }
+							slug={ rule.slug }
+							value={ rule.value }
+							exclusion={ rule.exclusion }
+							onChange={ noOp }
+							onChangeExclusion={ noOp }
+							isStatic
+						/>
+					) ) }
+					{ archiveLines.length > 0 && (
+						<p>
+							<strong>
+								{ sprintf(
+									// translators: 1: rule name, 2: includes or excludes
+									__( '%1$s %2$s:', 'newspack-plugin' ),
+									__( 'Archive pages', 'newspack-plugin' ),
+									__( 'include', 'newspack-plugin' )
+								) }
+							</strong>{ ' ' }
+							{ archiveLines.join( ', ' ) }
+						</p>
+					) }
+				</>
 			) : (
 				<p>
 					<span>—</span>
 				</p>
 			),
 	} );
-
-	const archiveLines = getArchiveSummaryLines( gate.archive_rules );
-	if ( archiveLines.length > 0 ) {
-		sections.push( {
-			key: 'archive_rules',
-			label: __( 'Archive pages', 'newspack-plugin' ),
-			content: (
-				<>
-					{ archiveLines.map( line => (
-						<p key={ line }>
-							<span>{ line }</span>
-						</p>
-					) ) }
-				</>
-			),
-		} );
-	}
 
 	if ( ! isNewsletter ) {
 		sections.push( {

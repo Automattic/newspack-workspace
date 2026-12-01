@@ -106,13 +106,6 @@
 	margin-top: calc(-1 * var(--newspack-page-dataviews-offset, #{wp-vars.$grid-unit-20}));
 }
 
-.newspack-content-gate__archive-rules {
-	border: 0;
-	margin: 0;
-	min-width: 0;
-	padding: 0;
-}
-
 .newspack-countdown-banner__fields {
 	border: 0;
 	margin: 0;
@@ -134,4 +127,8 @@
 
 .newspack-institutions__list-item {
 	display: inline-block;
+}
+
+.newspack-content-gates__rule-extra {
+	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
 }
