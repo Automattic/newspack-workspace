@@ -645,6 +645,57 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Add a reader photo attachment for a user outside the upload flow, as a
+	 * failed replace could leave behind.
+	 *
+	 * @param int $user_id Author.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function create_leftover_photo( int $user_id ): int {
+		$attachment_id = $this->create_library_attachment( 200 );
+		wp_update_post(
+			[
+				'ID'          => $attachment_id,
+				'post_author' => $user_id,
+				'post_status' => 'private',
+			]
+		);
+		update_post_meta( $attachment_id, My_Account_Avatar::ATTACHMENT_FLAG, 1 );
+		return $attachment_id;
+	}
+
+	/**
+	 * Removing, the privacy eraser and account deletion delete every reader photo
+	 * the reader authored, not only the current one, and nobody else's.
+	 */
+	public function test_removal_deletes_every_reader_photo_of_the_reader() {
+		$other = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$others_photo = $this->create_leftover_photo( $other );
+
+		foreach ( [ 'remove', 'erase', 'delete' ] as $path ) {
+			$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+			wp_set_current_user( $reader );
+			My_Account_Avatar::set_avatar( $reader, $this->create_image( 300, 300 ), 'a.jpg' );
+			$current  = My_Account_Avatar::get_attachment_id( $reader );
+			$leftover = $this->create_leftover_photo( $reader );
+
+			if ( 'remove' === $path ) {
+				My_Account_Avatar::remove_avatar( $reader );
+			} elseif ( 'erase' === $path ) {
+				$this->assertTrue( My_Account_Avatar::erase_personal_data( get_userdata( $reader )->user_email )['items_removed'] );
+			} else {
+				wp_set_current_user( 0 );
+				wp_delete_user( $reader );
+			}
+
+			$this->assertNull( get_post( $current ), "$path: current photo" );
+			$this->assertNull( get_post( $leftover ), "$path: leftover photo" );
+		}
+		$this->assertNotNull( get_post( $others_photo ) );
+	}
+
+	/**
 	 * An option pointing at an attachment that is not this reader's photo is never
 	 * served or deleted.
 	 */

@@ -473,16 +473,37 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Remove the user's photo and delete its attachment.
+	 * Remove the user's photo, deleting every reader photo attachment they authored,
+	 * including any a failed replace left behind.
 	 *
 	 * @param int $user_id User ID.
+	 *
+	 * @return int Number of attachments deleted.
 	 */
-	public static function remove_avatar( int $user_id ): void {
-		$attachment_id = self::get_attachment_id( $user_id );
+	public static function remove_avatar( int $user_id ): int {
 		\delete_user_option( $user_id, self::META_KEY );
-		if ( $attachment_id ) {
-			\wp_delete_attachment( $attachment_id, true );
+		if ( ! $user_id ) {
+			return 0;
 		}
+		$attachment_ids = \get_posts(
+			[
+				'post_type'        => 'attachment',
+				'post_status'      => 'any',
+				'author'           => $user_id,
+				'meta_key'         => self::ATTACHMENT_FLAG, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'fields'           => 'ids',
+				'posts_per_page'   => 100,
+				'no_found_rows'    => true,
+				'suppress_filters' => false,
+			]
+		);
+		$deleted        = 0;
+		foreach ( $attachment_ids as $attachment_id ) {
+			if ( \wp_delete_attachment( (int) $attachment_id, true ) ) {
+				++$deleted;
+			}
+		}
+		return $deleted;
 	}
 
 	/**
@@ -1154,13 +1175,10 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function erase_personal_data( $email_address ): array {
-		$user          = \get_user_by( 'email', (string) $email_address );
-		$attachment_id = $user ? self::get_attachment_id( (int) $user->ID ) : 0;
-		if ( $attachment_id ) {
-			self::remove_avatar( (int) $user->ID );
-		}
+		$user    = \get_user_by( 'email', (string) $email_address );
+		$removed = $user ? self::remove_avatar( (int) $user->ID ) : 0;
 		return [
-			'items_removed'  => (bool) $attachment_id,
+			'items_removed'  => $removed > 0,
 			'items_retained' => false,
 			'messages'       => [],
 			'done'           => true,
