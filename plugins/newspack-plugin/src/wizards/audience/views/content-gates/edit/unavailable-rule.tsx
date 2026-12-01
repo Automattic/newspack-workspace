@@ -26,7 +26,7 @@ export default function UnavailableRule( { slug, value, showHelp = true }: { slu
 			</p>
 			{ showHelp && (
 				<p className="description">
-					{ __( "Turn this rule off to save the gate while it's active, or to change its rules.", 'newspack-plugin' ) }
+					{ __( 'Turn this rule off to save the gate while the gate is active, or to change its rules.', 'newspack-plugin' ) }
 				</p>
 			) }
 		</>

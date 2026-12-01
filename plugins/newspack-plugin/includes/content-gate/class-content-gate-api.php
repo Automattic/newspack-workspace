@@ -1189,7 +1189,7 @@ class Content_Gate_API {
 			'invalid_content_rule_slug',
 			sprintf(
 				/* translators: %s: content rule slug. */
-				__( 'The content rule "%s" isn\'t available on this site. Turn it off to save the gate.', 'newspack-plugin' ),
+				__( 'The content rule "%s" isn\'t available on this site. Turn this rule off in the gate editor to save the gate.', 'newspack-plugin' ),
 				$slug
 			),
 			[ 'status' => 400 ]
