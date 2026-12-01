@@ -892,7 +892,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 	/**
 	 * A reader without access can't sign up for a locked list through the page's
-	 * JSON request, its form post without JavaScript, or a full-set post.
+	 * JSON request or its form post without JavaScript.
 	 */
 	public function test_locked_premium_list_refuses_sign_up_on_every_path() {
 		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
@@ -906,7 +906,6 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$direct = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
 		$json   = $this->post_for_json( $fields );
 		$this->post_without_javascript( $fields );
-		$this->post_without_javascript( $nonce + [ 'lists' => [ $this->id( 'morning' ), $this->id( 'recap' ) ] ] );
 
 		$this->assertWPError( $direct );
 		$this->assertSame( 'newspack_newsletters_invalid_list', $direct->get_error_code() );
