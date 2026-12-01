@@ -2584,7 +2584,7 @@ class Newspack_Newsletters_Subscription {
 	 * @return array
 	 */
 	private static function get_subscribed_query_args( $lists_to_add ) {
-		return empty( $lists_to_add ) ? [] : [ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', $lists_to_add ) ];
+		return empty( $lists_to_add ) ? [] : [ self::SUBSCRIPTION_UPDATE . '_subscribed' => implode( ',', array_map( 'rawurlencode', $lists_to_add ) ) ];
 	}
 
 	/**
