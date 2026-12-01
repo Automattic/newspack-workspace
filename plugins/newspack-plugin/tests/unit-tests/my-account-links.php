@@ -208,6 +208,40 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without the navigation block's shared helper, a link to a post or page by ID
+	 * still renders only for an existing post with an allowed status, and the
+	 * navigation block's status filter still applies.
+	 */
+	public function test_post_status_fallback_matches_the_navigation_block() {
+		$check = new ReflectionMethod( My_Account_Links::class, 'link_block_post_is_allowed' );
+		$check->setAccessible( true );
+		$draft     = self::factory()->post->create( [ 'post_status' => 'draft' ] );
+		$published = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$link      = function ( array $attrs ) use ( $check ) {
+			$block = [
+				'blockName'    => 'core/navigation-link',
+				'attrs'        => $attrs,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			];
+			return $check->invoke( null, $attrs, $block );
+		};
+
+		$this->assertTrue( $link( [ 'kind' => 'custom', 'url' => 'https://example.test/' ] ) );
+		$this->assertTrue( $link( [ 'kind' => 'post-type', 'id' => $published ] ) );
+		$this->assertFalse( $link( [ 'kind' => 'post-type', 'id' => $draft ] ) );
+		$this->assertFalse( $link( [ 'type' => 'page', 'id' => 999999 ] ) );
+
+		$allow_drafts = function () {
+			return [ 'publish', 'draft' ];
+		};
+		add_filter( 'render_block_core_navigation_link_allowed_post_status', $allow_drafts );
+		$this->assertTrue( $link( [ 'type' => 'post', 'id' => $draft ] ) );
+		remove_filter( 'render_block_core_navigation_link_allowed_post_status', $allow_drafts );
+	}
+
+	/**
 	 * Only a reference to an existing classic menu or a published block theme
 	 * navigation is stored.
 	 */

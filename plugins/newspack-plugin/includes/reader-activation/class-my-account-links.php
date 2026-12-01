@@ -340,7 +340,7 @@ final class My_Account_Links {
 			$name  = $block['blockName'] ?? '';
 			$attrs = $block['attrs'] ?? [];
 			if ( in_array( $name, [ 'core/navigation-link', 'core/navigation-submenu' ], true ) ) {
-				if ( ! \block_core_shared_navigation_item_should_render( $attrs, new \WP_Block( $block ) ) ) {
+				if ( ! self::link_block_should_render( $block ) ) {
 					continue;
 				}
 				if ( 'core/navigation-submenu' === $name && empty( $attrs['label'] ) ) {
@@ -356,6 +356,40 @@ final class My_Account_Links {
 			}
 		}
 		return $items;
+	}
+
+	/**
+	 * Whether the navigation block would show a link or submenu block: not when it
+	 * points at a post whose status isn't allowed. Uses the navigation block's own
+	 * check where WordPress has it.
+	 *
+	 * @param array $block Parsed block.
+	 */
+	private static function link_block_should_render( array $block ): bool {
+		$attrs = $block['attrs'] ?? [];
+		if ( function_exists( 'block_core_shared_navigation_item_should_render' ) ) {
+			return \block_core_shared_navigation_item_should_render( $attrs, new \WP_Block( $block ) );
+		}
+		return self::link_block_post_is_allowed( $attrs, $block );
+	}
+
+	/**
+	 * The navigation block's post status check, for WordPress versions without its
+	 * shared helper: a link to a post or page by ID renders only when that post
+	 * exists and has an allowed status.
+	 *
+	 * @param array $attrs Block attributes.
+	 * @param array $block Parsed block.
+	 */
+	private static function link_block_post_is_allowed( array $attrs, array $block ): bool {
+		$is_post = 'post-type' === ( $attrs['kind'] ?? '' ) || in_array( $attrs['type'] ?? '', [ 'post', 'page' ], true );
+		if ( ! $is_post || ! isset( $attrs['id'] ) || ! is_numeric( $attrs['id'] ) ) {
+			return true;
+		}
+		$post = \get_post( (int) $attrs['id'] );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The navigation block's own filter.
+		$allowed = (array) \apply_filters( 'render_block_core_navigation_link_allowed_post_status', [ 'publish' ], $attrs, new \WP_Block( $block ) );
+		return $post && in_array( $post->post_status, $allowed, true );
 	}
 
 	/**
