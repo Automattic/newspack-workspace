@@ -29,6 +29,7 @@ $max_num_pages = $listed['max_num_pages'];
 		foreach ( $listed['current'] as $subscription ) :
 			$hide_billing  = My_Account_Subscriptions::hides_billing( $subscription, $user_id );
 			$next_payment  = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0 ? (int) $subscription->get_time( 'next_payment' ) : 0;
+			$ends_on       = $subscription->has_status( 'pending-cancel' ) ? (int) $subscription->get_time( 'end' ) : 0;
 			$meta          = [];
 			if ( ! $hide_billing ) {
 				$meta[] = $subscription->get_formatted_order_total();
@@ -39,6 +40,10 @@ $max_num_pages = $listed['max_num_pages'];
 				if ( ! $subscription->is_manual() ) {
 					$meta[] = esc_html( $subscription->get_payment_method_to_display( 'customer' ) );
 				}
+			}
+			if ( $ends_on ) {
+				/* translators: %s: date the canceled subscription ends */
+				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $ends_on ) ) );
 			}
 			My_Account_Subscriptions::render_card(
 				[

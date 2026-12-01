@@ -156,6 +156,21 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A canceled subscription that is still active shows the day it ends on its card.
+	 */
+	public function test_pending_cancel_card_shows_end_date() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'pending-cancel', [ 'end' => strtotime( '2030-03-16 10:00:00 UTC' ) ] );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Ends: March 16, 2030', $output );
+		$this->assertStringNotContainsString( 'Next payment:', $output );
+	}
+
+	/**
 	 * Previous subscriptions paginate, and current ones stay on the first page.
 	 */
 	public function test_previous_subscriptions_paginate() {
