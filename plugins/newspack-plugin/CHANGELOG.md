@@ -1,3 +1,10 @@
+## newspack [6.58.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.0...newspack@6.58.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WordPress's registration form (NPPM-3893, [#1613](https://github.com/Automattic/newspack-workspace/issues/1613)) ([8b16cbb](https://github.com/Automattic/newspack-workspace/commit/8b16cbb5cf09b6e91780b6138ead9b4ecc6cfebb))
+
 # newspack [6.58.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.57.0...newspack@6.58.0) (2026-11-25)
 
 
