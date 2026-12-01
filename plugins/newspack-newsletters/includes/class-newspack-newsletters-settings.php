@@ -214,7 +214,7 @@ class Newspack_Newsletters_Settings {
 
 			array(
 				'default'           => '',
-				'description'       => esc_html__( 'Newsletters page title', 'newspack-newsletters' ),
+				'description'       => esc_html__( 'Newsletters Page Title', 'newspack-newsletters' ),
 				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION,
 				'sanitize_callback' => 'sanitize_text_field',
 				'type'              => 'text',
@@ -223,7 +223,7 @@ class Newspack_Newsletters_Settings {
 			),
 			array(
 				'default'           => '',
-				'description'       => esc_html__( 'Newsletters page description', 'newspack-newsletters' ),
+				'description'       => esc_html__( 'Newsletters Page Description', 'newspack-newsletters' ),
 				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION,
 				'sanitize_callback' => 'sanitize_textarea_field',
 				'type'              => 'textarea',

@@ -431,7 +431,7 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 				newspack_newsletters_post_setting: { key: 'newspack_newsletters_post_setting', description: 'Post option', type: 'text', value: '' },
 				newspack_newsletters_my_account_title: {
 					key: 'newspack_newsletters_my_account_title',
-					description: 'Newsletters page title',
+					description: 'Newsletters Page Title',
 					type: 'text',
 					group: 'my_account',
 					value: 'Newsletters',
@@ -440,9 +440,9 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		} );
 		renderWithRouter( <NewslettersSettings /> );
 		await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
-		expect( screen.getByLabelText( 'Newsletters page title' ) ).toHaveValue( 'Newsletters' );
+		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Newsletters' );
 		expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument();
-		expect( screen.getAllByLabelText( /Newsletters page title/ ) ).toHaveLength( 1 );
+		expect( screen.getAllByLabelText( /Newsletters Page Title/ ) ).toHaveLength( 1 );
 	} );
 
 	it( 'does not render Tracking until the wizard endpoint reports configured=true', async () => {

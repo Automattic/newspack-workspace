@@ -1956,7 +1956,7 @@ class Newspack_Newsletters_Subscription {
 			return;
 		}
 		if ( ! is_user_logged_in() || ! self::is_email_verified() ) {
-			$message = __( 'You must be logged in and verified to update your subscriptions.', 'newspack-newsletters' );
+			$message = __( 'You need to be signed in and verified to update your subscriptions.', 'newspack-newsletters' );
 			if ( $wants_json ) {
 				wp_send_json_error( [ 'message' => $message ], 403 );
 			}
@@ -2166,7 +2166,7 @@ class Newspack_Newsletters_Subscription {
 					'file'       => 'newspack_esp_sync',
 				]
 			);
-			return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( 'The selected lists are not available for this email address.', 'newspack-newsletters' ) );
+			return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( "The selected newsletters aren't available for this email address.", 'newspack-newsletters' ) );
 		}
 		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [ $list_id ], [], $context );
 	}

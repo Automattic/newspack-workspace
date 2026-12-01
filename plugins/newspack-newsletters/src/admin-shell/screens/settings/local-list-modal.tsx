@@ -288,7 +288,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							__next40pxDefaultSize
 						/>
 						<TextControl
-							label={ __( 'Section heading', 'newspack-newsletters' ) }
+							label={ __( 'Section Heading', 'newspack-newsletters' ) }
 							help={ __(
 								'Lists with the same heading appear together on the Newsletters page in My Account. Leave empty to show this list at the top.',
 								'newspack-newsletters'
