@@ -25,11 +25,64 @@
 
 	.newspack-ui__button {
 		flex: none;
+	}
+}
 
-		@include mixins.media-below( mobile ) {
-			align-self: flex-start;
-			inset-inline-start: calc(var(--newspack-ui-spacer-4) * -1);
+@include mixins.media-below( mobile ) {
+	.newspack-my-account {
+		.newspack-my-account__donation-list {
+			border-top: 1px solid var(--newspack-ui-color-border);
+			gap: 0;
+		}
+
+		.newspack-ui__box.newspack-my-account__donation-card {
+			border: 0;
+			border-bottom: 1px solid var(--newspack-ui-color-border);
+			border-radius: 0;
+			padding-block: calc(var(--newspack-ui-spacer-1) * 1.75);
+			padding-inline: 0 var(--newspack-ui-spacer-6);
 			position: relative;
+
+			&:has(.newspack-ui__button:focus-visible) {
+				@include mixins.focus-edge;
+			}
+
+			> .newspack-ui__stack {
+				gap: 0;
+			}
+
+			.newspack-my-account__donation-card__title {
+				font-weight: var(--newspack-ui-font-weight-medium);
+			}
+
+			.newspack-ui__button {
+				background: none;
+				font-size: 0;
+				min-height: 0;
+				padding: 0;
+				position: static;
+				width: 0;
+
+				&::after {
+					content: "";
+					inset: 0;
+					position: absolute;
+				}
+
+				&:focus-visible {
+					outline: 0;
+				}
+
+				> svg {
+					color: var(--newspack-ui-color-text-subtle);
+					height: var(--newspack-ui-spacer-4);
+					inset-inline-end: 0;
+					margin: calc(var(--newspack-ui-spacer-4) / -2) 0 0;
+					position: absolute;
+					top: 50%;
+					width: var(--newspack-ui-spacer-4);
+				}
+			}
 		}
 	}
 }

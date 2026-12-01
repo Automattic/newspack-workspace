@@ -27,7 +27,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 		esc_html__( 'Recurring donations', 'newspack-plugin' )
 	);
 	?>
-	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
+	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__donation-list">
 		<?php
 		foreach ( $recurring_donations as $subscription ) :
 			$hide_billing     = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
