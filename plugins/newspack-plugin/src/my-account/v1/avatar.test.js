@@ -4,16 +4,21 @@
  */
 
 import { enhanceAvatarForm } from './avatar';
+import { announce } from '../../newspack-ui/js/announce';
+
+jest.mock( '../../newspack-ui/js/announce', () => ( { announce: jest.fn() } ) );
 
 const DEFAULT_URLS = {
 	32: 'https://example.test/default-32.png',
 	64: 'https://example.test/default-64.png',
-	128: 'https://example.test/default-128.png',
+	72: 'https://example.test/default-72.png',
+	144: 'https://example.test/default-144.png',
 };
 const PHOTO_URLS = {
 	32: 'https://example.test/photo.webp',
 	64: 'https://example.test/photo.webp?64',
-	128: 'https://example.test/photo.webp?128',
+	72: 'https://example.test/photo.webp?72',
+	144: 'https://example.test/photo.webp?144',
 };
 
 /**
@@ -32,7 +37,8 @@ function renderForm( { hasAvatar = false } = {} ) {
 			data-error-upload="We couldn't upload your photo. Try again."
 			data-error-remove="We couldn't remove your photo. Try again."
 			data-error-too-large="That photo is over 5 MB. Try a smaller one.">
-			<img class="avatar newspack-my-account__avatar-preview" src="${ DEFAULT_URLS[ 64 ] }" srcset="${ DEFAULT_URLS[ 128 ] } 2x" width="64" height="64" />
+			<img class="avatar newspack-my-account__avatar-preview" src="${ DEFAULT_URLS[ 72 ] }" srcset="${ DEFAULT_URLS[ 144 ] } 2x" width="72" height="72" />
+			<div class="newspack-my-account__avatar-control">
 			<label for="newspack_avatar">Profile photo</label>
 			<span id="newspack_avatar_hint">Up to 5 MB.</span>
 			<input type="hidden" name="MAX_FILE_SIZE" value="5242880" />
@@ -43,6 +49,7 @@ function renderForm( { hasAvatar = false } = {} ) {
 			<button type="submit" name="newspack_avatar_action" value="remove" class="${ hasAvatar ? '' : 'hidden' }" ${
 				hasAvatar ? '' : 'hidden'
 			}>Remove photo</button>
+			</div>
 		</form>
 	`;
 	const form = document.querySelector( 'form' );
@@ -87,14 +94,15 @@ function deferredFetch() {
 
 const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
 
+const getError = () => document.getElementById( 'newspack_avatar_error' );
+
 describe( 'enhanceAvatarForm', () => {
 	let createNotice;
-	let announce;
 
 	beforeEach( () => {
 		createNotice = jest.fn();
-		announce = jest.fn();
-		window.newspackUI = { notices: { createNotice }, announce };
+		announce.mockClear();
+		window.newspackUI = { notices: { createNotice } };
 	} );
 
 	afterEach( () => {
@@ -151,8 +159,8 @@ describe( 'enhanceAvatarForm', () => {
 		expect( button.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
 		expect( removeButton.disabled ).toBe( false );
 		expect( createNotice ).toHaveBeenCalledWith( 'Profile photo updated.' );
-		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( PHOTO_URLS[ 64 ] );
-		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'srcset' ) ).toBe( `${ PHOTO_URLS[ 128 ] } 2x` );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( PHOTO_URLS[ 72 ] );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'srcset' ) ).toBe( `${ PHOTO_URLS[ 144 ] } 2x` );
 		expect( document.querySelector( '.newspack-my-account__avatar' ).getAttribute( 'src' ) ).toBe( PHOTO_URLS[ 32 ] );
 		expect( document.querySelector( '.newspack-my-account__avatar' ).getAttribute( 'srcset' ) ).toBe( `${ PHOTO_URLS[ 64 ] } 2x` );
 		expect( button.textContent ).toBe( 'Change photo' );
@@ -183,7 +191,7 @@ describe( 'enhanceAvatarForm', () => {
 		expect( button.textContent ).toBe( 'Upload photo' );
 		expect( removeButton.hidden ).toBe( true );
 		expect( removeButton.classList.contains( 'hidden' ) ).toBe( true );
-		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 64 ] );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 72 ] );
 		expect( document.activeElement ).toBe( button );
 	} );
 
@@ -196,19 +204,22 @@ describe( 'enhanceAvatarForm', () => {
 		respond( { success: false, message: 'That file isn’t a photo we can use. Try a JPG or PNG.', has_avatar: true, avatar_urls: PHOTO_URLS } );
 		await flush();
 
-		const error = form.nextElementSibling;
-		expect( error.classList.contains( 'newspack-ui__notice--error' ) ).toBe( true );
+		const error = getError();
+		expect( error.classList.contains( 'newspack-ui__inline-error' ) ).toBe( true );
+		expect( error.parentElement.classList.contains( 'newspack-my-account__avatar-control' ) ).toBe( true );
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint newspack_avatar_error' );
 		expect( error.textContent ).toContain( 'That file isn’t a photo we can use.' );
 		expect( announce ).toHaveBeenCalledWith( 'That file isn’t a photo we can use. Try a JPG or PNG.', true );
 		expect( createNotice ).not.toHaveBeenCalled();
-		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 64 ] );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 72 ] );
 		expect( button.textContent ).toBe( 'Change photo' );
 		expect( removeButton.hidden ).toBe( false );
 		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
 		expect( document.activeElement ).toBe( button );
 
 		chooseFile( input );
-		expect( form.nextElementSibling ).toBeNull();
+		expect( getError() ).toBeNull();
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint' );
 	} );
 
 	it( 'falls back to its own error when the request fails', async () => {
@@ -219,7 +230,7 @@ describe( 'enhanceAvatarForm', () => {
 		removeButton.click();
 		await flush();
 
-		expect( form.nextElementSibling.textContent ).toContain( "We couldn't remove your photo. Try again." );
+		expect( getError().textContent ).toContain( "We couldn't remove your photo. Try again." );
 		expect( removeButton.hidden ).toBe( false );
 		expect( removeButton.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
 		expect( document.activeElement ).toBe( removeButton );
@@ -233,19 +244,7 @@ describe( 'enhanceAvatarForm', () => {
 		chooseFile( input );
 		await flush();
 
-		expect( form.nextElementSibling.textContent ).toContain( "We couldn't upload your photo. Try again." );
-	} );
-
-	it( 'marks the error as an alert when the page has no announcer', async () => {
-		delete window.newspackUI;
-		const { form, input } = renderForm();
-		global.fetch = jest.fn( () => Promise.reject( new Error( 'offline' ) ) );
-		enhanceAvatarForm( form );
-
-		chooseFile( input );
-		await flush();
-
-		expect( form.nextElementSibling.getAttribute( 'role' ) ).toBe( 'alert' );
+		expect( getError().textContent ).toContain( "We couldn't upload your photo. Try again." );
 	} );
 
 	it( 'refuses a photo over the size limit without uploading it', () => {
@@ -256,7 +255,7 @@ describe( 'enhanceAvatarForm', () => {
 		chooseFile( input, 5242881 );
 
 		expect( global.fetch ).not.toHaveBeenCalled();
-		expect( form.nextElementSibling.textContent ).toContain( 'That photo is over 5 MB. Try a smaller one.' );
+		expect( getError().textContent ).toContain( 'That photo is over 5 MB. Try a smaller one.' );
 		expect( announce ).toHaveBeenCalledWith( 'That photo is over 5 MB. Try a smaller one.', true );
 		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
 		expect( document.activeElement ).toBe( button );
@@ -294,7 +293,7 @@ describe( 'enhanceAvatarForm', () => {
 		chooseFile( input );
 
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
-		expect( form.nextElementSibling ).toBeNull();
+		expect( getError() ).toBeNull();
 	} );
 
 	it( 'leaves a form without a file field, such as Remove only, untouched', () => {
@@ -319,8 +318,8 @@ describe( 'enhanceAvatarForm', () => {
 					</div>
 					<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal">
-						<button type="submit" name="newspack_avatar_action" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small">Change photo</button>
-						<button type="submit" name="newspack_avatar_action" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small">Remove photo</button>
+						<button type="submit" name="newspack_avatar_action" value="upload" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small">Change photo</button>
+						<button type="submit" name="newspack_avatar_action" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">Remove photo</button>
 					</div>
 				</div>
 			</form>

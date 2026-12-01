@@ -9,6 +9,7 @@
  * Internal dependencies.
  */
 import { domReady, setButtonLoading } from '../../utils';
+import { announce } from '../../newspack-ui/js/announce';
 import { getNoticeIcon } from '../../newspack-ui/js/icons';
 
 type AvatarResponse = {
@@ -19,7 +20,6 @@ type AvatarResponse = {
 };
 
 const AVATAR_SELECTOR = '.newspack-my-account__avatar-preview, .newspack-my-account__avatar';
-const ERROR_CLASS = 'newspack-my-account__avatar-error';
 
 /**
  * Point every avatar of the reader on the page at their new photo, keeping each
@@ -42,47 +42,6 @@ function updateAvatars( urls: Record< string, string > ): void {
 	} );
 }
 
-/**
- * Remove an error shown for the photo form.
- *
- * @param form The photo form.
- */
-function clearError( form: HTMLFormElement ): void {
-	const next = form.nextElementSibling;
-	if ( next?.classList.contains( ERROR_CLASS ) ) {
-		next.remove();
-	}
-}
-
-/**
- * Show an error below the photo row, as the inline error notice the page prints
- * after a form post, and announce it.
- *
- * @param form    The photo form.
- * @param message Error message.
- */
-function showError( form: HTMLFormElement, message: string ): void {
-	clearError( form );
-	const notice = document.createElement( 'div' );
-	notice.className = `newspack-ui__notice newspack-ui__notice--error newspack-ui__spacing-bottom--5 ${ ERROR_CLASS }`;
-	const icon = getNoticeIcon( 'error' );
-	if ( icon ) {
-		notice.appendChild( icon );
-	}
-	const text = document.createElement( 'p' );
-	text.className = 'newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0';
-	text.textContent = message;
-	notice.appendChild( text );
-	const announce = window.newspackUI?.announce;
-	if ( typeof announce !== 'function' ) {
-		notice.setAttribute( 'role', 'alert' );
-	}
-	form.after( notice );
-	if ( typeof announce === 'function' ) {
-		announce( message, true );
-	}
-}
-
 export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	const input = form.querySelector< HTMLInputElement >( 'input[type="file"]' );
 	const button = form.querySelector< HTMLButtonElement >( 'button[value="upload"]' );
@@ -94,10 +53,36 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	form.classList.add( 'is-enhanced' );
 	input.tabIndex = -1;
 	input.setAttribute( 'aria-hidden', 'true' );
-	const hintId = input.getAttribute( 'aria-describedby' );
+	const hintId = input.getAttribute( 'aria-describedby' ) || '';
 	if ( hintId ) {
 		button.setAttribute( 'aria-describedby', hintId );
 	}
+	const errorId = `${ input.id || input.name }_error`;
+	const errorParent = form.querySelector( '.newspack-my-account__avatar-control' ) || form;
+
+	const clearError = () => {
+		form.querySelector( `#${ errorId }` )?.remove();
+		if ( hintId ) {
+			button.setAttribute( 'aria-describedby', hintId );
+		} else {
+			button.removeAttribute( 'aria-describedby' );
+		}
+	};
+
+	const showError = ( message: string ) => {
+		clearError();
+		const error = document.createElement( 'span' );
+		error.id = errorId;
+		error.className = 'newspack-ui__inline-error';
+		error.textContent = message;
+		const icon = getNoticeIcon( 'error' );
+		if ( icon ) {
+			error.prepend( icon );
+		}
+		errorParent.appendChild( error );
+		button.setAttribute( 'aria-describedby', [ hintId, errorId ].filter( Boolean ).join( ' ' ) );
+		announce( message, true );
+	};
 
 	const isBusy = () => form.getAttribute( 'aria-busy' ) === 'true';
 
@@ -125,7 +110,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	};
 
 	const send = async ( operation: 'upload' | 'remove', acting: HTMLButtonElement ) => {
-		clearError( form );
+		clearError();
 		setBusy( acting, true );
 		const data = new FormData( form );
 		data.set( button.name, operation );
@@ -150,7 +135,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		setBusy( acting, false );
 
 		if ( ! result || typeof result.message !== 'string' || ! result.success ) {
-			showError( form, result?.message || fallback );
+			showError( result?.message || fallback );
 			acting.focus();
 			return;
 		}
@@ -187,7 +172,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		const maxSize = parseInt( form.querySelector< HTMLInputElement >( 'input[name="MAX_FILE_SIZE"]' )?.value || '', 10 );
 		if ( maxSize && file.size > maxSize ) {
 			input.value = '';
-			showError( form, form.dataset.errorTooLarge || '' );
+			showError( form.dataset.errorTooLarge || '' );
 			button.focus();
 			return;
 		}
