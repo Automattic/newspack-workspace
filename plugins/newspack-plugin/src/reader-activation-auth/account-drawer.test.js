@@ -1,7 +1,7 @@
 /**
  * For a signed-in reader, a plain click on an account link opens the My Account
- * drawer. Modified clicks, and every click when the page has no drawer, follow
- * the link.
+ * drawer. Modified clicks, and every click when the page has no drawer or the
+ * drawer isn't set up, follow the link.
  */
 
 import { initAccountDrawer, isPlainClick } from './account-drawer';
@@ -12,8 +12,9 @@ const ACCOUNT_URL = 'https://example.test/my-account/';
  * Render the account links, and the drawer when the reader is signed in.
  *
  * @param {boolean} withDrawer Whether the page has the drawer.
+ * @param {boolean} ready      Whether the newspack-ui script has set the drawer up.
  */
-function renderPage( withDrawer ) {
+function renderPage( withDrawer, ready = true ) {
 	document.body.innerHTML = `
 		<a class="newspack-reader__account-link" href="${ ACCOUNT_URL }">My Account</a>
 		<a class="wp-block-button__link newspack-reader__account-link wp-block-newspack-my-account-button" href="${ ACCOUNT_URL }">My Account</a>
@@ -21,7 +22,9 @@ function renderPage( withDrawer ) {
 		<a id="other-link" href="https://example.test/about/">About</a>
 		${
 			withDrawer
-				? `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed">
+				? `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"${
+						ready ? ' data-side="right"' : ''
+				  }>
 			<div class="newspack-ui__modal"><a id="inside" href="${ ACCOUNT_URL }">Account settings</a></div>
 		</dialog>`
 				: ''
@@ -84,6 +87,14 @@ describe( 'initAccountDrawer', () => {
 		renderPage( true );
 		initAccountDrawer( ACCOUNT_URL );
 		const event = click( document.querySelector( '.newspack-reader__account-link' ), { metaKey: true } );
+		expect( event.defaultPrevented ).toBe( false );
+		expect( getDrawer().dataset.state ).toBe( 'closed' );
+	} );
+
+	it( 'follows the link while the drawer is not set up', () => {
+		renderPage( true, false );
+		initAccountDrawer( ACCOUNT_URL );
+		const event = click( document.querySelector( '.newspack-reader__account-link' ) );
 		expect( event.defaultPrevented ).toBe( false );
 		expect( getDrawer().dataset.state ).toBe( 'closed' );
 	} );

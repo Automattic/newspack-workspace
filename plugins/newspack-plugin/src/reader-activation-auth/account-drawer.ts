@@ -35,13 +35,24 @@ export function isPlainClick( event: MouseEvent ): boolean {
 }
 
 /**
+ * Whether the newspack-ui script has set the drawer up, so opening it will show it.
+ * Until then, or if that script never runs, account links keep going to the page.
+ *
+ * @param drawer The drawer element.
+ * @return Whether it's ready.
+ */
+export function isDrawerReady( drawer: HTMLElement ): boolean {
+	return !! drawer.dataset.side;
+}
+
+/**
  * Open the drawer from a plain click on one of its triggers.
  *
  * @param event The click event.
  */
 function handleTriggerClick( event: MouseEvent ) {
 	const drawer = getAccountDrawer();
-	if ( ! drawer || event.defaultPrevented || ! isPlainClick( event ) ) {
+	if ( ! drawer || ! isDrawerReady( drawer ) || event.defaultPrevented || ! isPlainClick( event ) ) {
 		return;
 	}
 	event.preventDefault();
