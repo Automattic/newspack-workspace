@@ -4,8 +4,8 @@
  * My Account sidebar and the My Account drawer so the two stay alike.
  *
  * The reader shows as their display name, or their email address when the name
- * was made from it, beside their avatar when the site shows avatars, with Sign
- * out underneath.
+ * was made from it, beside their avatar when the site is on a block theme and
+ * shows avatars, with Sign out underneath.
  *
  * Expects these variables in scope:
  *
@@ -42,7 +42,7 @@ $shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
 	<?php if ( $signed_in_as ) : ?>
 	<div class="newspack-my-account__account">
 		<?php
-		if ( get_option( 'show_avatars' ) ) {
+		if ( wp_is_block_theme() && get_option( 'show_avatars' ) ) {
 			echo get_avatar( $reader->ID, 32, '', '', [ 'class' => 'newspack-my-account__avatar' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
 		}
 		?>

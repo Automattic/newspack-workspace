@@ -22,6 +22,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		parent::set_up();
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
 		My_Account_Links::flush_cache();
 		$this->go_to( home_url( '/' ) );
 	}
@@ -33,6 +34,8 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		delete_option( My_Account_Links::get_option_name() );
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		switch_theme( WP_DEFAULT_THEME );
 		My_Account_Links::flush_cache();
 		wp_set_current_user( 0 );
 		parent::tear_down();
@@ -485,8 +488,8 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 
 	/**
 	 * Both the sidebar and the drawer show the reader, here by an email address that
-	 * their generic display name stands for, with their avatar beside it only when
-	 * the site shows avatars. The avatar is decorative, and the email is escaped.
+	 * their generic display name stands for, with their avatar beside it only on a
+	 * block theme that shows avatars. The avatar is decorative, and the email is escaped.
 	 */
 	public function test_account_block_shows_the_avatar_only_when_the_site_shows_avatars() {
 		$user_id = self::factory()->user->create(
@@ -500,6 +503,14 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		wp_set_current_user( $user_id );
 
 		update_option( 'show_avatars', 1 );
+		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
+			$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html, 'classic theme' );
+		}
+
+		switch_theme( 'twentytwentyfour' );
+		if ( ! wp_is_block_theme() ) {
+			$this->markTestSkipped( 'No block theme available.' );
+		}
 		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
 			$this->assertMatchesRegularExpression( "/<img alt=''[^>]*class='[^']*newspack-my-account__avatar/", $html );
 			$this->assertStringContainsString( '<span class="screen-reader-text">Signed in as</span>', $html );

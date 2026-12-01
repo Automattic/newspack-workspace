@@ -29,6 +29,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		$this->account_page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		update_option( My_Account::PAGE_ID_OPTION, $this->account_page_id );
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
 		$this->go_to( home_url( '/' ) );
 	}
 
@@ -38,6 +39,9 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	public function tear_down() {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		delete_option( My_Account::PAGE_ID_OPTION );
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		remove_all_filters( 'newspack_my_account_drawer_enabled' );
+		switch_theme( WP_DEFAULT_THEME );
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -551,5 +555,82 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$reader->display_name = 'Jane Doe';
 		$reader->user_email   = '';
 		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+	}
+
+	/**
+	 * Switch to a block theme, or skip when the test site has none.
+	 */
+	private function use_block_theme(): void {
+		switch_theme( 'twentytwentyfour' );
+		if ( ! wp_is_block_theme() ) {
+			$this->markTestSkipped( 'No block theme available.' );
+		}
+	}
+
+	/**
+	 * A block theme always gets the drawer, even when the setting was saved off.
+	 */
+	public function test_block_theme_always_gets_the_drawer() {
+		$this->use_block_theme();
+		$this->sign_in_reader();
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		$this->assertTrue( My_Account_Drawer::is_setting_enabled() );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer', $this->render() );
+	}
+
+	/**
+	 * A classic theme gets the drawer only when the setting is saved on; unset, the
+	 * account link goes to the page.
+	 */
+	public function test_classic_theme_is_off_unless_saved_on() {
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		$this->sign_in_reader();
+		$this->assertFalse( wp_is_block_theme() );
+		$this->assertFalse( My_Account_Drawer::is_setting_enabled() );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		$this->assertSame( '', $this->render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer', $this->render() );
+	}
+
+	/**
+	 * The filter has the final say over the setting.
+	 */
+	public function test_filter_wins_over_the_setting() {
+		$this->sign_in_reader();
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertTrue( My_Account_Drawer::is_setting_enabled() );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		$this->use_block_theme();
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		remove_all_filters( 'newspack_my_account_drawer_enabled' );
+		switch_theme( WP_DEFAULT_THEME );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_true' );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+	}
+
+	/**
+	 * The setting is stored as 1 or 0.
+	 */
+	public function test_setting_is_sanitized_to_a_flag() {
+		foreach ( [ 1, '1', true, 'true', 'on' ] as $on ) {
+			$this->assertSame( 1, My_Account_Drawer::sanitize( $on ) );
+		}
+		foreach ( [ 0, '0', false, 'false', '', null ] as $off ) {
+			$this->assertSame( 0, My_Account_Drawer::sanitize( $off ) );
+		}
+		update_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING, 'false' );
+		$this->assertEquals( 0, get_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING ) );
 	}
 }
