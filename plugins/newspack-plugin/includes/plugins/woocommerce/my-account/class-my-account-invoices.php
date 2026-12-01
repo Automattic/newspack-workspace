@@ -40,6 +40,13 @@ class My_Account_Invoices {
 	private static bool $billing_history_printed = false;
 
 	/**
+	 * The title of the printable page being rendered, escaped.
+	 *
+	 * @var string
+	 */
+	private static string $document_title = '';
+
+	/**
 	 * Statement orders already loaded on this request, keyed by reader.
 	 *
 	 * @var array<int, \WC_Order[]>
@@ -154,7 +161,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
-	public static function get_invoice_url( $order ): string {
+	public static function get_invoice_url( \WC_Order $order ): string {
 		return \wc_get_endpoint_url( self::INVOICE_ENDPOINT, (string) $order->get_id(), \wc_get_page_permalink( 'myaccount' ) );
 	}
 
@@ -203,7 +210,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return bool
 	 */
-	public static function is_paid_order( $order ): bool {
+	public static function is_paid_order( \WC_Order $order ): bool {
 		if ( $order->has_status( self::get_paid_statuses() ) ) {
 			return true;
 		}
@@ -335,7 +342,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return bool
 	 */
-	public static function is_statement_order( $order ): bool {
+	public static function is_statement_order( \WC_Order $order ): bool {
 		/**
 		 * Filters whether an order belongs in the reader's billing statement.
 		 *
@@ -351,7 +358,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return \WC_DateTime|null
 	 */
-	public static function get_payment_date( $order ): ?\WC_DateTime {
+	public static function get_payment_date( \WC_Order $order ): ?\WC_DateTime {
 		$date = $order->get_date_paid();
 		return $date ? $date : $order->get_date_created();
 	}
@@ -362,7 +369,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return float
 	 */
-	public static function get_net_amount( $order ): float {
+	public static function get_net_amount( \WC_Order $order ): float {
 		return round( (float) $order->get_total() - (float) $order->get_total_refunded(), self::get_price_decimals() );
 	}
 
@@ -729,7 +736,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string[] Address lines, escaped.
 	 */
-	public static function get_billing_lines( $order ): array {
+	public static function get_billing_lines( \WC_Order $order ): array {
 		$lines = [];
 		if ( method_exists( $order, 'get_address' ) ) {
 			$lines = self::get_address_lines( $order->get_address( 'billing' ) );
@@ -834,14 +841,8 @@ class My_Account_Invoices {
 	 */
 	private static function render_document( string $template, array $args ): string {
 		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
-		$document_title = \esc_html( $args['document_title'] );
-		\add_filter(
-			'pre_get_document_title',
-			function() use ( $document_title ) {
-				return $document_title;
-			},
-			PHP_INT_MAX
-		);
+		self::$document_title = \esc_html( $args['document_title'] );
+		\add_filter( 'pre_get_document_title', [ __CLASS__, 'filter_document_title' ], PHP_INT_MAX );
 		if ( ! self::theme_prints_title_tag() ) {
 			\add_action( 'wp_head', [ __CLASS__, 'print_title_tag' ], 1 );
 		}
@@ -861,6 +862,15 @@ class My_Account_Invoices {
 			)
 		);
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The printable page's title, which is also the saved PDF's default file name.
+	 *
+	 * @return string The title, escaped.
+	 */
+	public static function filter_document_title(): string {
+		return self::$document_title;
 	}
 
 	/**
@@ -943,7 +953,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
 	 */
-	public static function get_invoice_totals( $order ): array {
+	public static function get_invoice_totals( \WC_Order $order ): array {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
 		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
@@ -958,7 +968,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string The page markup.
 	 */
-	public static function render_invoice( $order ): string {
+	public static function render_invoice( \WC_Order $order ): string {
 		$number         = _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number();
 		$date_created   = $order->get_date_created();
 		$payment_method = $order->get_payment_method_title();
