@@ -914,7 +914,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		}
 
 		$statement = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
-		$this->assertSame( 2, substr_count( $statement, '<td>Paid</td>' ) );
+		$this->assertSame( 2, substr_count( $statement, '<td role="cell">Paid</td>' ) );
 		$this->assertStringNotContainsString( 'Processing', $statement );
 		$this->assertStringNotContainsString( 'newspack-ui__status', $statement );
 
@@ -926,6 +926,26 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			]
 		);
 		$this->assertStringContainsString( '<dd>Refunded</dd>', My_Account_Invoices::render_invoice( $refunded ) );
+	}
+
+	/**
+	 * Statement rows keep their table roles, so screen readers still pair each cell with
+	 * its column once phones lay the rows out as a grid.
+	 */
+	public function test_statement_rows_keep_table_roles() {
+		$this->create_order( [ 'date' => '2025-03-01 12:00:00' ] );
+		$this->create_order( [ 'date' => '2025-04-01 12:00:00' ] );
+		wp_set_current_user( $this->reader_id );
+		$html  = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$start = strpos( $html, '<table class="newspack-billing-document__table newspack-billing-document__table--statement"' );
+		$table = substr( $html, $start, strpos( $html, '</table>', $start ) - $start );
+		$this->assertStringContainsString( 'role="table"', $table );
+		$this->assertSame( 2, substr_count( $table, 'role="rowgroup"' ) );
+		$this->assertSame( 3, substr_count( $table, '<tr role="row">' ) );
+		$this->assertSame( 3, substr_count( $table, '<tr' ) );
+		$this->assertSame( 5, substr_count( $table, '<th scope="col" role="columnheader"' ) );
+		$this->assertSame( 10, substr_count( $table, '<td role="cell"' ) );
+		$this->assertSame( 10, substr_count( $table, '<td' ) );
 	}
 
 	/**
@@ -943,7 +963,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( '<a ', $main( $html ) );
 			$this->assertStringContainsString( 'Read our terms.', $html );
 		}
-		$this->assertStringContainsString( '<td>#' . $order->get_order_number() . '</td>', My_Account_Invoices::render_statement( $this->reader_id, '2025' ) );
+		$this->assertStringContainsString( '<td role="cell">#' . $order->get_order_number() . '</td>', My_Account_Invoices::render_statement( $this->reader_id, '2025' ) );
 	}
 
 	/**
