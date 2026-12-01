@@ -7,6 +7,7 @@ import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
 import { applyDrawerState, getFallbackTrigger, isDrawer, setupDrawer } from './drawers';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
+import notices from './notices';
 import { resetSteps, showStep } from './modal-steps';
 import { observeScrollEdges } from './scroll-edges';
 import { setupSheetDrag } from './sheet-drag';
@@ -35,6 +36,7 @@ interface ModalFetchPayload {
 	method?: string;
 	body?: Record< string, unknown >;
 	next?: string;
+	snackbar?: string;
 }
 
 // Submit buttons this script marked busy. A form that submits but keeps the page,
@@ -93,10 +95,10 @@ function labelDialog( modal: NewspackDialogElement ) {
  * where a modal dialog doesn't make them inert.
  */
 function moveNotices() {
-	const notices = document.getElementById( 'newspack-ui__notices' );
+	const wrapper = document.getElementById( 'newspack-ui__notices' );
 	const host: HTMLElement = openDialogs[ openDialogs.length - 1 ] || document.body;
-	if ( notices && notices.parentElement !== host ) {
-		host.appendChild( notices );
+	if ( wrapper && wrapper.parentElement !== host ) {
+		host.appendChild( wrapper );
 	}
 }
 
@@ -552,6 +554,12 @@ domReady( function () {
 							return json;
 						} )
 						.then( () => {
+							if ( fetchData.snackbar ) {
+								modal.setAttribute( 'data-state', 'closed' );
+								const message = fetchData.snackbar;
+								requestAnimationFrame( () => notices.createNotice( message ) );
+								return;
+							}
 							if ( fetchData.next && ! showStep( modal, fetchData.next ) ) {
 								const nextModal = document.getElementById( `newspack-my-account__${ fetchData.next }` );
 								if ( nextModal ) {
@@ -562,7 +570,7 @@ domReady( function () {
 						} )
 						.catch( error => {
 							const errorsDiv = document.createElement( 'div' );
-							errorsDiv.textContent = error || 'An error occurred.';
+							errorsDiv.textContent = error?.message || 'An error occurred.';
 							errorsDiv.classList.add( 'newspack-ui__notice', 'newspack-ui__notice--error' );
 							const errorIcon = getNoticeIcon( 'error' );
 							if ( errorIcon ) {

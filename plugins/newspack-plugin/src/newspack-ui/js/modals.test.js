@@ -382,9 +382,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'opens again when the browser closes it while a request is in flight', async () => {
 		const { modal } = renderDialog( '<input type="email" id="email" /><button type="submit">Save</button>' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 		await open( modal );
 		setButtonLoading( modal.querySelector( 'button[type="submit"]' ), true );
 
@@ -435,9 +433,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'hosts the notices while open, so they are not made inert', async () => {
 		const { modal } = renderDialog( '<input type="email" />' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 
 		await open( modal );
 		expect( notices.parentElement ).toBe( modal );
