@@ -175,6 +175,11 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	} );
 
 	input.addEventListener( 'change', () => {
+		// The visible label still opens the picker while a photo is uploading.
+		if ( isBusy() ) {
+			input.value = '';
+			return;
+		}
 		const file = input.files?.[ 0 ];
 		if ( ! file ) {
 			return;

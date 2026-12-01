@@ -285,6 +285,18 @@ describe( 'enhanceAvatarForm', () => {
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'ignores a photo chosen through the label while an upload is in progress', () => {
+		const { form, input } = renderForm();
+		deferredFetch();
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		chooseFile( input );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( form.nextElementSibling ).toBeNull();
+	} );
+
 	it( 'leaves a form without a file field, such as Remove only, untouched', () => {
 		document.body.innerHTML = `
 			<form class="newspack-my-account__avatar-form" method="post">
