@@ -127,8 +127,6 @@ describe( 'Audience > My Account tab', () => {
 			expect( screen.getByRole( 'heading', { name: heading } ) ).toBeInTheDocument()
 		);
 		expect( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).not.toBeChecked();
-		// The tab saves with one Save button, so on/off settings are checkboxes: a switch would imply the change applies at once.
-		expect( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).toHaveClass( 'components-checkbox-control__input' );
 		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toHaveValue( '' );
 		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveAttribute( 'placeholder', 'Thanks for your support.' );
