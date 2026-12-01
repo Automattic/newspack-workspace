@@ -30,7 +30,7 @@ function boot( signedIn ) {
 		</a>
 		${
 			signedIn
-				? `<div id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right">
+				? `<div id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
 			<div class="newspack-ui__modal"></div>
 		</div>`
 				: ''

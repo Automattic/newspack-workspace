@@ -141,15 +141,6 @@ describe( 'openDrawer', () => {
 } );
 
 describe( 'applyDrawerState', () => {
-	it( 'measures the next slide on closing', () => {
-		const { drawer } = renderDrawer();
-		Object.defineProperty( drawer.querySelector( '.newspack-ui__modal' ), 'offsetWidth', { configurable: true, value: 390 } );
-		applyDrawerState( drawer, 'open' );
-		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '' );
-		applyDrawerState( drawer, 'closed' );
-		expect( drawer.style.getPropertyValue( '--newspack-ui-drawer-duration' ) ).toBe( '288ms' );
-	} );
-
 	it( 'keeps every trigger’s aria-expanded in step', () => {
 		const { drawer, trigger } = renderDrawer();
 		const other = document.createElement( 'button' );
@@ -176,24 +167,37 @@ describe( 'connectDrawerTrigger', () => {
 } );
 
 describe( 'setupDrawer', () => {
-	it( 'starts on the right and closes when the backdrop is clicked', () => {
+	it( 'starts on the right, marks itself ready, and closes when the backdrop is clicked', () => {
 		const { drawer } = renderDrawer();
 		setupDrawer( drawer );
 		expect( drawer.dataset.side ).toBe( 'right' );
+		expect( drawer.hasAttribute( 'data-drawer-ready' ) ).toBe( true );
 		drawer.dataset.state = 'open';
 		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
 		expect( drawer.dataset.state ).toBe( 'closed' );
 	} );
 
-	it( 'closes at once when the page comes back from the back-forward cache', () => {
+	it( 'closes without a slide when the page comes back from the back-forward cache', () => {
 		const { drawer } = renderDrawer();
 		setupDrawer( drawer );
 		drawer.dataset.state = 'open';
+		const layers = [ drawer, drawer.querySelector( '.newspack-ui__modal' ), drawer.querySelector( '.newspack-ui__modal-container__overlay' ) ];
+		let transitionsAtClose = null;
+		const setAttribute = drawer.setAttribute.bind( drawer );
+		drawer.setAttribute = ( name, value ) => {
+			if ( 'data-state' === name && 'closed' === value ) {
+				transitionsAtClose = layers.map( layer => layer.style.transition );
+			}
+			setAttribute( name, value );
+		};
+
 		window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: false } ) );
 		expect( drawer.dataset.state ).toBe( 'open' );
+
 		window.dispatchEvent( Object.assign( new Event( 'pageshow' ), { persisted: true } ) );
 		expect( drawer.dataset.state ).toBe( 'closed' );
-		expect( drawer.querySelector( '.newspack-ui__modal' ).style.transition ).toBe( '' );
+		expect( transitionsAtClose ).toEqual( [ 'none', 'none', 'none' ] );
+		expect( layers.map( layer => layer.style.transition ) ).toEqual( [ '', '', '' ] );
 	} );
 
 	it( 'stays open while a request is in flight', () => {

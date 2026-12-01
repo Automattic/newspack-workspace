@@ -42,7 +42,7 @@ export function isPlainClick( event: MouseEvent ): boolean {
  * @return Whether it's ready.
  */
 export function isDrawerReady( drawer: HTMLElement ): boolean {
-	return !! drawer.dataset.side;
+	return drawer.hasAttribute( 'data-drawer-ready' );
 }
 
 /**

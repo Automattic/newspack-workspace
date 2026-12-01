@@ -23,7 +23,7 @@ function renderPage( withDrawer, ready = true ) {
 		${
 			withDrawer
 				? `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"${
-						ready ? ' data-side="right"' : ''
+						ready ? ' data-side="right" data-drawer-ready' : ''
 				  }>
 			<div class="newspack-ui__modal"><a id="inside" href="${ ACCOUNT_URL }">Account settings</a></div>
 		</dialog>`

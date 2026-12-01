@@ -139,17 +139,13 @@ function measureDrawer( modal: HTMLElement ) {
 }
 
 /**
- * Follow a drawer's new state: its triggers' aria-expanded, and on closing, the
- * duration of the next slide, in case the screen changed size while it was open.
+ * Keep a drawer's triggers' aria-expanded in step with its state.
  *
  * @param modal The drawer element.
  * @param state The new state.
  */
 export function applyDrawerState( modal: HTMLElement, state: string | undefined ) {
 	const isOpen = 'open' === state;
-	if ( ! isOpen ) {
-		measureDrawer( modal );
-	}
 	getTriggers( modal ).forEach( trigger => trigger.setAttribute( 'aria-expanded', isOpen ? 'true' : 'false' ) );
 }
 
@@ -187,9 +183,10 @@ function closeAtOnce( modal: HTMLElement ) {
 }
 
 /**
- * Set a drawer up: start it on the end of the line of text and measure its slide,
- * close it when its backdrop is clicked, and close it when the reader comes back
- * to the page after following one of its links.
+ * Set a drawer up: start it on the end of the line of text, close it when its
+ * backdrop is clicked, and close it when the reader comes back to the page after
+ * following one of its links. Marks the drawer ready once done, so a page whose
+ * newspack-ui script never runs can tell not to rely on it.
  *
  * @param modal The drawer element.
  */
@@ -197,7 +194,6 @@ export function setupDrawer( modal: HTMLElement ) {
 	if ( ! modal.dataset.side ) {
 		modal.dataset.side = getDefaultSide();
 	}
-	measureDrawer( modal );
 	modal.querySelector( '.newspack-ui__modal-container__overlay' )?.addEventListener( 'click', () => {
 		if ( ! modal.querySelector( '[aria-busy="true"]' ) ) {
 			modal.setAttribute( 'data-state', 'closed' );
@@ -208,4 +204,5 @@ export function setupDrawer( modal: HTMLElement ) {
 			closeAtOnce( modal );
 		}
 	} );
+	modal.dataset.drawerReady = '';
 }
