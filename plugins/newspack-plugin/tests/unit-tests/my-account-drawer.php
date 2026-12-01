@@ -319,21 +319,22 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Page URLs reach the script only with protocols WordPress allows in links.
+	 * Page URLs reach the script only with protocols WordPress allows in links, and a
+	 * page whose URL that leaves empty is left out, as the footer links are.
 	 */
-	public function test_items_route_drops_disallowed_url_protocols() {
+	public function test_items_route_leaves_out_pages_without_a_safe_url() {
 		$this->sign_in_reader();
+		$this->assertNotEmpty( $this->request_items()->get_data()['items'] );
+
+		My_Account_Drawer::bust_cache( get_current_user_id() );
 		$script_url = function() {
 			return 'javascript:alert(1)';
 		};
 		add_filter( 'page_link', $script_url );
-		$urls = wp_list_pluck( $this->request_items()->get_data()['items'], 'url' );
+		$items = $this->request_items()->get_data()['items'];
 		remove_filter( 'page_link', $script_url );
 
-		$this->assertNotEmpty( $urls );
-		foreach ( $urls as $url ) {
-			$this->assertStringNotContainsString( 'javascript:', $url );
-		}
+		$this->assertSame( [], $items );
 	}
 
 	/**

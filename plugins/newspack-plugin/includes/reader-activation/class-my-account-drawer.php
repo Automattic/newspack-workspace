@@ -68,10 +68,14 @@ final class My_Account_Drawer {
 	public static function api_get_items(): \WP_REST_Response {
 		$items = [];
 		foreach ( self::get_cached_menu_items() as $endpoint => $item ) {
+			$url = \esc_url_raw( $item['url'] );
+			if ( '' === $url || '' === $item['label'] ) {
+				continue;
+			}
 			$items[] = [
 				'endpoint' => (string) $endpoint,
 				'label'    => $item['label'],
-				'url'      => \esc_url_raw( $item['url'] ),
+				'url'      => $url,
 			];
 		}
 		$response = new \WP_REST_Response( [ 'items' => $items ] );
