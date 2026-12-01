@@ -120,6 +120,7 @@ describe( 'DataViews', () => {
 
 	describe( 'fitColumns', () => {
 		const CHARACTER = 10;
+		const CHECKBOX = 20;
 		const rect = width => ( { width, left: 0, right: width } );
 		const statusHeader = container => container.querySelectorAll( 'thead th' )[ 1 ];
 		const planHeader = container => container.querySelectorAll( 'thead th' )[ 2 ];
@@ -143,9 +144,13 @@ describe( 'DataViews', () => {
 			...props,
 		} );
 
-		// Stands in for the browser's layout, which jsdom doesn't do: text is 10px a character.
+		// Stands in for the browser's layout, which jsdom doesn't do: text is 10px a
+		// character, and a checkbox, which has no text, is 20px.
 		beforeEach( () => {
 			jest.spyOn( Element.prototype, 'getBoundingClientRect' ).mockImplementation( function () {
+				if ( this.closest( '.dataviews-view-table__checkbox-column' ) ) {
+					return rect( CHECKBOX );
+				}
 				return rect( this.tagName === 'TABLE' ? 1000 : this.textContent.length * CHARACTER );
 			} );
 			Range.prototype.getBoundingClientRect = function () {
@@ -176,9 +181,8 @@ describe( 'DataViews', () => {
 			expect( style.getPropertyValue( '--newspack-dataviews-columns' ) ).toBe( '1' );
 			expect( style.getPropertyValue( '--newspack-dataviews-title-share' ) ).toBe( '0.5' );
 			expect( px( '--newspack-dataviews-actions-width' ) ).toBe( 'Actions'.length * CHARACTER );
-			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe(
-				60 + px( '--newspack-dataviews-checkbox-width' ) + px( '--newspack-dataviews-actions-width' )
-			);
+			expect( px( '--newspack-dataviews-checkbox-width' ) ).toBe( CHECKBOX );
+			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe( 60 + CHECKBOX + 'Actions'.length * CHARACTER );
 		} );
 
 		it( 'gives the title no share when the list has none', () => {
@@ -260,7 +264,7 @@ describe( 'DataViews', () => {
 			expect( style.getPropertyValue( '--newspack-dataviews-title-share' ) ).toBe( '0.5' );
 		} );
 
-		it( 'counts an id the list has no field for as before until the table can be measured', () => {
+		it( 'counts every id in the view until the table can be measured', () => {
 			Element.prototype.getBoundingClientRect.mockImplementation( () => rect( 0 ) );
 			const { container } = render(
 				<DataViews { ...fitted( { fitColumns: [ 'status', 'stale' ], view: { ...view, fields: [ 'status', 'stale', 'plan', 'old' ] } } ) } />
@@ -283,6 +287,7 @@ describe( 'DataViews', () => {
 			await act( async () => rerender( <DataViews { ...fitted( { actions, data: rows( 'Paused' ) } ) } /> ) );
 			expect( container.querySelector( '.dataviews-view-table__checkbox-column' ) ).not.toBeInTheDocument();
 			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe( others() );
+			expect( withCheckbox ).toBe( others() + CHECKBOX );
 
 			await act( async () => rerender( <DataViews { ...fitted( { actions } ) } /> ) );
 			expect( px( '--newspack-dataviews-fixed-width' ) ).toBe( withCheckbox );
