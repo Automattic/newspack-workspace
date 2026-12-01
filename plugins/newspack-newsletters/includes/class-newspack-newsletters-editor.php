@@ -201,10 +201,12 @@ final class Newspack_Newsletters_Editor {
 			$editor_settings['__experimentalFeatures']['layout']['wideSize']    = $email_width;
 		}
 
-		// Hide the font-family picker — registered fonts (including those added
-		// via Appearance > Fonts) cannot be relied on to render in email clients.
 		if ( isset( $editor_settings['__experimentalFeatures']['typography'] ) ) {
+			// Hide the font-family picker — registered fonts (including those added
+			// via Appearance > Fonts) cannot be relied on to render in email clients.
 			$editor_settings['__experimentalFeatures']['typography']['fontFamilies'] = [];
+			// Hide text-shadow option since it's not supported by emails.
+			$editor_settings['__experimentalFeatures']['typography']['textShadow'] = false;
 		}
 
 		return $editor_settings;
