@@ -130,8 +130,9 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'date_paid'      => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
 				'date_created'   => $data['date'],
 				'total_refunded' => $data['total_refunded'] ?? 0,
+				'refunded_items' => $data['refunded_items'] ?? [],
 				'meta'           => $data['meta'] ?? [],
-				'items'          => [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
+				'items'          => $data['items'] ?? [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
 			]
 		);
 	}
@@ -319,6 +320,91 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$orders = My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' );
 		$this->assertSame( [ $partial->get_id(), $renewal->get_id(), $parent->get_id(), $one_off->get_id() ], self::ids( $orders ) );
 		$this->assertSame( [ 'USD' => 70.0 ], My_Account_Invoices::get_totals( $orders ) );
+	}
+
+	/**
+	 * A line item.
+	 *
+	 * @param int   $id         Item ID.
+	 * @param int   $product_id Product ID.
+	 * @param float $total      Total before tax.
+	 * @param float $tax        Tax on the item.
+	 * @return WC_Order_Item_Product
+	 */
+	private static function item( int $id, int $product_id, float $total, float $tax = 0 ): WC_Order_Item_Product {
+		return new WC_Order_Item_Product(
+			[
+				'id'         => $id,
+				'product_id' => $product_id,
+				'total'      => $total,
+				'taxes'      => [
+					'total'    => $tax ? [ 1 => $tax ] : [],
+					'subtotal' => $tax ? [ 1 => $tax ] : [],
+				],
+			]
+		);
+	}
+
+	/**
+	 * In a cart holding a donation and another product, the statement counts the
+	 * donation and its own tax, after refunds on the donation alone, never the other
+	 * product, its tax or shipping. A refund on the other product leaves the donation whole.
+	 */
+	public function test_statement_counts_only_the_donation_on_mixed_orders() {
+		$mixed           = $this->create_order(
+			[
+				'total' => 55,
+				'date'  => '2025-03-01 12:00:00',
+				'items' => [ self::item( 101, $this->other_product_id, 25, 3 ), self::item( 102, $this->once_product_id, 20, 2 ) ],
+			]
+		);
+		$donation_refund = $this->create_order(
+			[
+				'total'          => 70,
+				'total_refunded' => 10,
+				'refunded_items' => [ 202 => 10 ],
+				'date'           => '2025-04-01 12:00:00',
+				'items'          => [ self::item( 201, $this->other_product_id, 25 ), self::item( 202, $this->once_product_id, 40 ) ],
+			]
+		);
+		$product_refund  = $this->create_order(
+			[
+				'total'          => 65,
+				'total_refunded' => 25,
+				'refunded_items' => [ 301 => 25 ],
+				'date'           => '2025-05-01 12:00:00',
+				'items'          => [ self::item( 301, $this->other_product_id, 25 ), self::item( 302, $this->once_product_id, 40 ) ],
+			]
+		);
+
+		$orders = My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' );
+		$this->assertSame( [ $product_refund->get_id(), $donation_refund->get_id(), $mixed->get_id() ], self::ids( $orders ) );
+		$this->assertSame( [ 'USD' => 92.0 ], My_Account_Invoices::get_totals( $orders ) );
+		$this->assertSame( [ 2025 => [ 'USD' => 92.0 ] ], My_Account_Invoices::get_statement_periods( $this->reader_id )['years'] );
+		$this->assertSame( 22.0, My_Account_Invoices::get_statement_amount( $mixed ) );
+		$this->assertSame( 30.0, My_Account_Invoices::get_statement_amount( $donation_refund ) );
+		$this->assertSame( 40.0, My_Account_Invoices::get_statement_amount( $product_refund ) );
+
+		wp_set_current_user( $this->reader_id );
+		$statement = preg_replace( '/\s+/', ' ', html_entity_decode( wp_strip_all_tags( My_Account_Invoices::render_statement( $this->reader_id, '2025' ) ) ) );
+		$this->assertStringContainsString( 'Total donated: $92.00', $statement );
+		$this->assertStringContainsString( '$30.00 $10.00 refunded', $statement );
+		$this->assertStringNotContainsString( '$25.00 refunded', $statement );
+	}
+
+	/**
+	 * An order the statement filter adds without a donation in it counts in full.
+	 */
+	public function test_filtered_in_order_without_a_donation_counts_in_full() {
+		$membership = $this->create_order(
+			[
+				'total' => 8,
+				'items' => [ self::item( 401, $this->other_product_id, 8 ) ],
+			]
+		);
+		add_filter( 'newspack_my_account_statement_include_order', '__return_true' );
+		$this->assertSame( [ $membership->get_id() ], self::ids( My_Account_Invoices::get_statement_orders( $this->reader_id ) ) );
+		$this->assertSame( 8.0, My_Account_Invoices::get_statement_amount( $membership ) );
 	}
 
 	/**

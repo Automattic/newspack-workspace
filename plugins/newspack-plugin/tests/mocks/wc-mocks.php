@@ -667,6 +667,15 @@ class WC_Order_Item_Product implements ArrayAccess {
 	public function get_total() {
 		return $this->data['total'] ?? 0;
 	}
+	public function get_total_tax() {
+		return array_sum( (array) ( $this->data['taxes']['total'] ?? [] ) );
+	}
+	public function get_taxes() {
+		return $this->data['taxes'] ?? [
+			'total'    => [],
+			'subtotal' => [],
+		];
+	}
 	/**
 	 * Like the real getter, resolve the variation first and fall back to the
 	 * parent product, so an item linked to a variation returns the variation.
@@ -1183,6 +1192,23 @@ class WC_Order {
 	}
 	public function get_total_refunded() {
 		return (float) ( $this->data['total_refunded'] ?? 0 );
+	}
+	/**
+	 * The amount refunded on a line item, before tax, from `refunded_items` keyed by item ID.
+	 *
+	 * @param int $item_id Item ID.
+	 */
+	public function get_total_refunded_for_item( $item_id ) {
+		return (float) ( $this->data['refunded_items'][ $item_id ] ?? 0 );
+	}
+	/**
+	 * The tax refunded on a line item for a tax rate, from `refunded_item_taxes` keyed by item ID, then rate ID.
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $tax_id  Tax rate ID.
+	 */
+	public function get_tax_refunded_for_item( $item_id, $tax_id ) {
+		return (float) ( $this->data['refunded_item_taxes'][ $item_id ][ $tax_id ] ?? 0 );
 	}
 	public function is_paid() {
 		// Real wc_order_is_paid_statuses(): processing and completed.

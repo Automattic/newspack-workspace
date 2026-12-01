@@ -44,6 +44,13 @@ class My_Account_Invoices {
 	private static array $statement_orders = [];
 
 	/**
+	 * Statement amounts already worked out on this request, keyed by order ID.
+	 *
+	 * @var array<int, array{amount: float, refunded: float}>
+	 */
+	private static array $statement_amounts = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -325,6 +332,70 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * What a statement counts for an order: the donation in it, with the donation's own
+	 * tax, after refunds on the donation. Other products in the same payment, their tax
+	 * and shipping are left out; the invoice covers the whole payment. An order that holds
+	 * nothing but donations counts in full after every refund, including a refund of an
+	 * amount rather than of items, and so does an order the statement filter adds
+	 * without a donation in it.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array {
+	 *     @type float $amount   The amount after refunds.
+	 *     @type float $refunded The amount refunded.
+	 * }
+	 */
+	public static function get_statement_amounts( \WC_Order $order ): array {
+		$order_id = (int) $order->get_id();
+		if ( isset( self::$statement_amounts[ $order_id ] ) ) {
+			return self::$statement_amounts[ $order_id ];
+		}
+		$decimals        = self::get_price_decimals();
+		$donation_items  = [];
+		$has_other_items = false;
+		foreach ( $order->get_items() as $item ) {
+			if ( Donations::is_donation_product( $item->get_product_id() ) ) {
+				$donation_items[] = $item;
+			} else {
+				$has_other_items = true;
+			}
+		}
+		if ( ! $donation_items || ! $has_other_items ) {
+			$amounts = [
+				'amount'   => self::get_net_amount( $order ),
+				'refunded' => round( (float) $order->get_total_refunded(), $decimals ),
+			];
+		} else {
+			$paid     = 0.0;
+			$refunded = 0.0;
+			foreach ( $donation_items as $item ) {
+				$item_id   = (int) $item->get_id();
+				$paid     += (float) $item->get_total() + (float) $item->get_total_tax();
+				$refunded += (float) $order->get_total_refunded_for_item( $item_id );
+				foreach ( array_keys( (array) ( $item->get_taxes()['total'] ?? [] ) ) as $tax_id ) {
+					$refunded += (float) $order->get_tax_refunded_for_item( $item_id, $tax_id );
+				}
+			}
+			$amounts = [
+				'amount'   => round( max( 0, min( $paid - $refunded, self::get_net_amount( $order ) ) ), $decimals ),
+				'refunded' => round( $refunded, $decimals ),
+			];
+		}
+		self::$statement_amounts[ $order_id ] = $amounts;
+		return $amounts;
+	}
+
+	/**
+	 * The amount a statement counts for an order, after refunds.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return float
+	 */
+	public static function get_statement_amount( \WC_Order $order ): float {
+		return self::get_statement_amounts( $order )['amount'];
+	}
+
+	/**
 	 * Price decimals to round totals to.
 	 *
 	 * @return int
@@ -336,7 +407,8 @@ class My_Account_Invoices {
 	/**
 	 * The paid orders a reader's statement lists for a period, newest first: one-off
 	 * donations, the first payments of recurring donations and their renewals. Orders
-	 * refunded in full, failed, pending or cancelled are left out.
+	 * whose donation was refunded in full, and failed, pending or cancelled orders, are
+	 * left out.
 	 *
 	 * @param int        $user_id The reader.
 	 * @param string|int $period  A year, or 'all' for all time.
@@ -364,8 +436,8 @@ class My_Account_Invoices {
 				function( $order ) use ( $user_id ) {
 					return $order instanceof \WC_Order
 						&& (int) $order->get_customer_id() === $user_id
-						&& self::get_net_amount( $order ) > 0
 						&& self::is_statement_order( $order )
+						&& self::get_statement_amount( $order ) > 0
 						&& self::get_payment_date( $order );
 				}
 			);
@@ -392,8 +464,8 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Totals of orders, by currency, the store's currency first. Amounts in different
-	 * currencies are never added together.
+	 * Totals of the amounts a statement counts for orders, by currency, the store's
+	 * currency first. Amounts in different currencies are never added together.
 	 *
 	 * @param \WC_Order[] $orders Orders.
 	 * @return float[] Totals keyed by currency code.
@@ -402,7 +474,7 @@ class My_Account_Invoices {
 		$totals = [];
 		foreach ( $orders as $order ) {
 			$currency            = $order->get_currency();
-			$totals[ $currency ] = ( $totals[ $currency ] ?? 0 ) + self::get_net_amount( $order );
+			$totals[ $currency ] = ( $totals[ $currency ] ?? 0 ) + self::get_statement_amount( $order );
 		}
 		$store_currency = function_exists( 'get_woocommerce_currency' ) ? \get_woocommerce_currency() : '';
 		uksort(
