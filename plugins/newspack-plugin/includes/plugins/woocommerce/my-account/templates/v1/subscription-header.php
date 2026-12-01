@@ -27,9 +27,19 @@ $is_group_owner_subscription  = $is_group_subscription
 // Ensure the cancel action is shown last.
 if ( ! empty( $actions['cancel'] ) ) {
 	$cancel_action         = $actions['cancel'];
-	$cancel_action['name'] = __( 'Cancel subscription', 'newspack-plugin' );
+	$cancel_action['name'] = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' );
 	unset( $actions['cancel'] );
 	$actions['cancel'] = $cancel_action;
+}
+
+if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+	if ( ! empty( $actions['resubscribe'] ) ) {
+		$actions['resubscribe']['name']  = __( 'Restart donation', 'newspack-plugin' );
+		$actions['resubscribe']['title'] = __( 'Restart donation', 'newspack-plugin' );
+	}
+	if ( ! empty( $actions['reactivate'] ) ) {
+		$actions['reactivate']['name'] = __( 'Keep donation', 'newspack-plugin' );
+	}
 }
 
 // Rename the 'Change payment' action, keeping the distinction WCS makes: a
@@ -205,7 +215,7 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 							$classes[] = 'newspack-ui__button--destructive';
 						}
 						?>
-						<li><a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"><?php echo \esc_html( $action_link['name'] ); ?></a></li>
+						<li><a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo ! empty( $action_link['title'] ) ? ' data-title="' . \esc_attr( $action_link['title'] ) . '"' : ''; ?>><?php echo \esc_html( $action_link['name'] ); ?></a></li>
 					<?php endforeach; ?>
 				</ul>
 			</div>

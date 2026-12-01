@@ -2279,6 +2279,9 @@ function wcs_get_objects_property( $object, $property ) {
 }
 function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	global $subscriptions_database;
+	if ( is_numeric( $order ) ) {
+		$order = new \WC_Order( (int) $order );
+	}
 	if ( ! $order instanceof \WC_Order ) {
 		return [];
 	}
@@ -2286,12 +2289,11 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	// match is the subscription the order's `_subscription_renewal` meta points at, a
 	// switch match the one its `_subscription_switch` meta points at, and a parent
 	// match one whose parent ID is this order. Renewal comes first so callers
-	// reading the first result keep getting it. With no `order_type` the mock answers
-	// renewals only, unlike real WCS, whose default is parent and switch orders.
-	$order_types = (array) ( $args['order_type'] ?? [] );
+	// reading the first result keep getting it.
+	$order_types = (array) ( $args['order_type'] ?? [ 'parent', 'switch' ] );
 	$wants_any   = in_array( 'any', $order_types, true );
 	$matches     = [];
-	if ( empty( $order_types ) || $wants_any || in_array( 'renewal', $order_types, true ) ) {
+	if ( $wants_any || in_array( 'renewal', $order_types, true ) ) {
 		$subscription_id = (int) $order->get_meta( '_subscription_renewal' );
 		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
 			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
@@ -2317,6 +2319,20 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 		}
 	}
 	return array_values( $matches );
+}
+
+function wcs_order_contains_subscription( $order, $order_type = [ 'parent', 'switch' ] ) {
+	return ! empty( wcs_get_subscriptions_for_order( $order, [ 'order_type' => $order_type ] ) );
+}
+function wcs_can_user_resubscribe_to( $subscription, $user_id = '' ) {
+	global $subscriptions_database;
+	if ( is_numeric( $subscription ) ) {
+		$subscription = $subscriptions_database[ (int) $subscription ] ?? null;
+	}
+	if ( ! $subscription || ! $user_id ) {
+		return false;
+	}
+	return (int) $subscription->get_user_id() === (int) $user_id && $subscription->has_status( [ 'cancelled', 'expired' ] );
 }
 
 /**
@@ -2915,6 +2931,12 @@ function wc_add_notice( $message, $notice_type = 'success', $data = [] ) {
 		'notice' => $message,
 		'type'   => $notice_type,
 	];
+}
+function wc_get_notices() {
+	return $GLOBALS['newspack_test_wc_notices'] ?? [];
+}
+function wc_set_notices( $notices ) {
+	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wcs_get_subscription_status_name( $status ) {
 	return ucfirst( $status );

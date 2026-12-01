@@ -25,6 +25,7 @@ class My_Account_Invoices {
 	const PERIOD_PARAM            = 'period';
 	const ALL_TIME                = 'all';
 	const FOOTER_OPTION           = 'newspack_reader_revenue_invoice_footer';
+	const CANCEL_MESSAGE_OPTION   = 'newspack_reader_revenue_cancel_donation_message';
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
@@ -82,6 +83,7 @@ class My_Account_Invoices {
 	 */
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
+		\add_filter( 'sanitize_option_' . self::CANCEL_MESSAGE_OPTION, [ __CLASS__, 'sanitize_cancel_message' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -1004,6 +1006,36 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * The message shown when a reader cancels a recurring donation: the publisher's
+	 * own, or the default when they set none.
+	 *
+	 * @return string Plain text.
+	 */
+	public static function get_cancel_message(): string {
+		$message = self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) );
+		return '' !== $message ? $message : self::get_default_cancel_message();
+	}
+
+	/**
+	 * The message shown when a reader cancels a recurring donation and the publisher set none.
+	 *
+	 * @return string
+	 */
+	public static function get_default_cancel_message(): string {
+		return __( 'We appreciate your generous support, even if you can no longer donate at this time.', 'newspack-plugin' );
+	}
+
+	/**
+	 * Sanitize the cancel message setting to plain text.
+	 *
+	 * @param mixed $value Message.
+	 * @return string
+	 */
+	public static function sanitize_cancel_message( $value ): string {
+		return is_string( $value ) ? trim( \sanitize_textarea_field( $value ) ) : '';
+	}
+
+	/**
 	 * The site icon for the top of invoices and statements, from the same source as
 	 * My Account's navigation, at a size that stays crisp in print.
 	 *
@@ -1023,24 +1055,31 @@ class My_Account_Invoices {
 	 * The invoice and statement settings, for the Audience wizard.
 	 *
 	 * @return array {
-	 *     @type string $footer Footer HTML.
+	 *     @type string $footer         Footer HTML.
+	 *     @type string $cancel_message         Message shown when a reader cancels a recurring donation, empty for the default.
+	 *     @type string $cancel_message_default The default message.
 	 * }
 	 */
 	public static function get_settings(): array {
 		return [
-			'footer' => self::get_footer(),
+			'footer'                 => self::get_footer(),
+			'cancel_message'         => self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) ),
+			'cancel_message_default' => self::get_default_cancel_message(),
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML.
+	 * @param array $settings Settings: `footer` HTML and `cancel_message` text.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
 		if ( array_key_exists( 'footer', $settings ) ) {
 			\update_option( self::FOOTER_OPTION, self::sanitize_footer( $settings['footer'] ), false );
+		}
+		if ( array_key_exists( 'cancel_message', $settings ) ) {
+			\update_option( self::CANCEL_MESSAGE_OPTION, self::sanitize_cancel_message( $settings['cancel_message'] ), false );
 		}
 		return self::get_settings();
 	}

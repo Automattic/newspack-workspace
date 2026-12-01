@@ -218,6 +218,42 @@ export const BillingDocuments = () => {
 	);
 };
 
+export const CancelDonationMessage = () => {
+	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
+	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
+	if ( ! wizardData.billing_data ) {
+		return null;
+	}
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Canceling Recurring Donations', 'newspack-plugin' ) }
+				description={ __( 'Readers see a thank-you message before they confirm. Replace the default with your own.', 'newspack-plugin' ) }
+			/>
+			<SplitSection.Content>
+				<TextareaControl
+					__nextHasNoMarginBottom
+					label={ __( 'Cancel Recurring Donation Message', 'newspack-plugin' ) }
+					help={ __(
+						'Shown before a reader confirms canceling a recurring donation. Plain text only. Leave empty to use the default message.',
+						'newspack-plugin'
+					) }
+					placeholder={ wizardData.billing_data.cancel_message_default }
+					value={ wizardData.billing_data.cancel_message }
+					onChange={ ( value: string ) =>
+						updateWizardSettings( {
+							slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+							path: [ 'billing_data', 'cancel_message' ],
+							value,
+						} )
+					}
+					rows={ 3 }
+				/>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+};
+
 const Donation = () => {
 	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
 	const { saveWizardSettings, setHeaderData, resetHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
@@ -344,6 +380,8 @@ const Donation = () => {
 				<>
 					{ ( hasDonationData || wizardData.donation_page ) && <Divider alignment="full-width" variant="tertiary" /> }
 					<BillingDocuments />
+					<Divider alignment="full-width" variant="tertiary" />
+					<CancelDonationMessage />
 				</>
 			) }
 		</WizardsTab>
