@@ -6,7 +6,7 @@
 /**
  * Internal dependencies.
  */
-import { domReady } from '../../utils';
+import { domReady, setButtonLoading } from '../../utils';
 
 export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	const input = form.querySelector< HTMLInputElement >( 'input[type="file"]' );
@@ -35,8 +35,11 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 			return;
 		}
 		form.setAttribute( 'aria-busy', 'true' );
-		button.classList.add( 'newspack-ui__button--loading' );
-		button.setAttribute( 'aria-disabled', 'true' );
+		setButtonLoading( button, true );
+		const removeButton = form.querySelector< HTMLButtonElement >( 'button[value="remove"]' );
+		if ( removeButton ) {
+			removeButton.disabled = true;
+		}
 		form.requestSubmit( button );
 	} );
 }

@@ -50,7 +50,7 @@ describe( 'enhanceAvatarForm', () => {
 		expect( form.requestSubmit ).not.toHaveBeenCalled();
 	} );
 
-	it( 'submits with the upload button once a photo is chosen, and shows it busy', () => {
+	it( 'submits with the upload button once a photo is chosen, shows it busy, and makes Remove inert', () => {
 		const { form, input, button } = renderForm();
 		enhanceAvatarForm( form );
 
@@ -60,6 +60,8 @@ describe( 'enhanceAvatarForm', () => {
 		expect( form.requestSubmit ).toHaveBeenCalledWith( button );
 		expect( form.getAttribute( 'aria-busy' ) ).toBe( 'true' );
 		expect( button.classList.contains( 'newspack-ui__button--loading' ) ).toBe( true );
+		expect( button.getAttribute( 'aria-disabled' ) ).toBe( 'true' );
+		expect( form.querySelector( 'button[value="remove"]' ).disabled ).toBe( true );
 	} );
 
 	it( 'does nothing when the picker is closed without a photo', () => {
