@@ -236,7 +236,7 @@ const Donation = () => {
 			payloadPath: [ 'donation_data' ],
 			auxData: { saveDonationProduct: true },
 		} );
-		if ( ! billingData ) {
+		if ( ! billingData || select( WIZARD_STORE_NAMESPACE ).getError() ) {
 			return;
 		}
 		await saveWizardSettings( {
