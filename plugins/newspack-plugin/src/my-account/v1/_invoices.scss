@@ -150,7 +150,7 @@
 				font-size: inherit;
 				font-weight: var(--newspack-ui-font-weight-regular);
 				line-height: inherit;
-				padding: calc(var(--newspack-ui-spacer-1) * 0.75) var(--newspack-ui-spacer-5) calc(var(--newspack-ui-spacer-1) * 0.75) 0;
+				padding: var(--newspack-ui-spacer-1) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-1) 0;
 				text-align: start;
 				vertical-align: top;
 
@@ -165,7 +165,7 @@
 			width: 100%;
 
 			thead th {
-				border-bottom: 2px solid var(--newspack-ui-color-text);
+				border-bottom: 1px solid var(--newspack-ui-color-text);
 				font-size: var(--newspack-ui-font-size-2xs);
 				line-height: var(--newspack-ui-line-height-2xs);
 			}
