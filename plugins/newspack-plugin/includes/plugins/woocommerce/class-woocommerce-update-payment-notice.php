@@ -236,7 +236,7 @@ class WooCommerce_Update_Payment_Notice {
 				];
 			}
 
-			$notice = self::get_message( $subscription ) . '<br>' . sprintf(
+			$notice = self::get_message( $subscription ) . ' <br>' . sprintf(
 					/* translators: %1$s: action URL, %2$s: link attributes */
 				__( 'Please <a href="%1$s" %2$s>update your payment method</a>.', 'newspack-plugin' ),
 				esc_url( $url ),

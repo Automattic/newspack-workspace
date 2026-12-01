@@ -920,7 +920,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$queued = $this->queued_notices_on( 'donations' );
 		$this->assertCount( 1, $queued );
 		$this->assertStringContainsString( 'Your recurring donation of', $queued[0]['notice'] );
-		$this->assertStringContainsString( 'has stopped.<br>Please <a', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'has stopped. <br>Please <a', $queued[0]['notice'] );
 		$this->assertStringContainsString( 'update your payment method', $queued[0]['notice'] );
 	}
 
