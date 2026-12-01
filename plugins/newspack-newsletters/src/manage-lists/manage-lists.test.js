@@ -1,5 +1,9 @@
 import { initManageLists, submitListForm, submitUnsubscribeAll } from './manage-lists';
 
+beforeEach( () => {
+	jest.useRealTimers();
+} );
+
 function renderList( { subscribed = false } = {} ) {
 	document.body.innerHTML = `
 		<form class="newspack-newsletters__manage-list-form" method="post">
@@ -188,5 +192,68 @@ describe( 'signing up after leaving every list', () => {
 		await submitListForm( form );
 
 		expect( section.hidden ).toBe( false );
+	} );
+} );
+
+describe( 'focus after Unsubscribe from all', () => {
+	beforeEach( () => {
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		jest.useFakeTimers();
+	} );
+
+	it( 'moves to the first row when the section hides', async () => {
+		const { form } = renderPageWithUnsubscribeAll();
+		respondWith( { success: true, data: { removed: [ 'the-morning', 'the-evening' ], message: 'done' } } );
+
+		await submitUnsubscribeAll( form );
+		jest.runAllTimers();
+
+		expect( document.activeElement ).toBe( document.querySelector( '.newspack-newsletters__manage-list-form button' ) );
+	} );
+
+	it( 'stays put when the section is still shown', async () => {
+		const { form } = renderPageWithUnsubscribeAll();
+		const opener = document.createElement( 'button' );
+		document.body.appendChild( opener );
+		opener.focus();
+		respondWith( { success: false, data: { removed: [], message: 'failed' } } );
+
+		await submitUnsubscribeAll( form );
+		jest.runAllTimers();
+
+		expect( document.activeElement ).toBe( opener );
+	} );
+} );
+
+describe( 'opening Unsubscribe from all', () => {
+	function renderWithOpener() {
+		renderPageWithUnsubscribeAll();
+		const modal = document.querySelector( 'dialog' );
+		modal.dataset.state = 'closed';
+		const opener = document.createElement( 'a' );
+		opener.className = 'newspack-newsletters__manage-unsubscribe-all-button';
+		opener.href = '?newspack_newsletters_unsubscribe_all=1';
+		document.querySelector( '.newspack-newsletters__manage-unsubscribe-all' ).appendChild( opener );
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		initManageLists();
+		return { modal, opener };
+	}
+
+	it( 'opens the dialog as a button, including with Space', () => {
+		const { modal, opener } = renderWithOpener();
+
+		opener.dispatchEvent( new KeyboardEvent( 'keydown', { key: ' ', bubbles: true, cancelable: true } ) );
+
+		expect( opener.getAttribute( 'role' ) ).toBe( 'button' );
+		expect( modal.dataset.state ).toBe( 'open' );
+	} );
+
+	it( 'waits while a list request is in flight', () => {
+		const { modal, opener } = renderWithOpener();
+		document.querySelector( '.newspack-newsletters__manage-list-form' ).dataset.busy = 'true';
+
+		opener.click();
+
+		expect( modal.dataset.state ).toBe( 'closed' );
 	} );
 } );

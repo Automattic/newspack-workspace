@@ -287,10 +287,12 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 			$lists_to_remove           = array_slice( $lists_to_remove, 0, self::$fail_after_removals );
 			self::$fail_after_removals = null;
 			$failure                   = new WP_Error( 'test_esp_partial_failure', 'The ESP stopped partway.' );
-			self::$next_read_empty     = self::$empty_read_after_failure;
 		}
 		$lists = array_diff( array_unique( array_merge( $this->get_contact_lists( $email ), (array) $lists_to_add ) ), $lists_to_remove );
 		self::set_contact( $email, $lists );
+		if ( $failure ) {
+			self::$next_read_empty = self::$empty_read_after_failure;
+		}
 		return $failure ? $failure : true;
 	}
 

@@ -448,6 +448,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( [], $result->get_error_data()['removed'] );
+		$this->assertSame( 'Sorry, an error has occurred. Please try again later or contact us for support.', $result->get_error_message() );
+		$this->assertSame( [ $this->id( 'evening' ) ], $this->reader_lists() );
 	}
 
 	/**
