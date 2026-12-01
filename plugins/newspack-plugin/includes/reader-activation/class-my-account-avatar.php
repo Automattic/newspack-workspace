@@ -311,17 +311,19 @@ final class My_Account_Avatar {
 	/**
 	 * Handle the Account settings form: upload, replace or remove the photo, then
 	 * redirect back to Account settings with a notice, or reply with JSON when the
-	 * form was sent with `fetch`.
-	 *
-	 * @codeCoverageIgnore
+	 * form was sent with `fetch`. A form sent with `fetch` after the reader has
+	 * signed out elsewhere gets an error, so the page doesn't wait on a reply.
 	 */
 	public static function handle_request(): void {
 		$result = self::process_request();
+		if ( \wp_is_json_request() ) {
+			$response = null === $result ? self::get_signed_out_json_response() : self::get_json_response( $result, \get_current_user_id() );
+			if ( null !== $response ) {
+				\wp_send_json( $response );
+			}
+		}
 		if ( null === $result ) {
 			return;
-		}
-		if ( \wp_is_json_request() ) {
-			\wp_send_json( self::get_json_response( $result, \get_current_user_id() ) );
 		}
 		self::add_notice( $result['message'], $result['type'] );
 		$redirect = My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT );
@@ -415,6 +417,25 @@ final class My_Account_Avatar {
 			'message'     => $result['message'],
 			'has_avatar'  => $user_id && self::has_avatar( $user_id ),
 			'avatar_urls' => $avatar_urls,
+		];
+	}
+
+	/**
+	 * The reply to a photo form sent with `fetch` by a visitor who is no longer
+	 * signed in.
+	 *
+	 * @return array{success: bool, message: string, has_avatar: bool, avatar_urls: array<int, string>}|null Null when the request is not this form, or the visitor is signed in.
+	 */
+	private static function get_signed_out_json_response(): ?array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- routing only; nothing changes.
+		if ( \is_user_logged_in() || ! isset( $_POST['action'] ) || self::ACTION !== \sanitize_text_field( \wp_unslash( $_POST['action'] ) ) ) {
+			return null;
+		}
+		return [
+			'success'     => false,
+			'message'     => self::get_error_message( 'expired' ),
+			'has_avatar'  => false,
+			'avatar_urls' => [],
 		];
 	}
 
