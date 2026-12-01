@@ -1,3 +1,10 @@
+## newspack-theme [2.28.5](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.4...newspack-theme@2.28.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** end truncated author bios after the word at the limit ([#1668](https://github.com/Automattic/newspack-workspace/issues/1668)) ([8baa993](https://github.com/Automattic/newspack-workspace/commit/8baa9937e039db4d0c43633648fc3df787c7b1e0))
+
 ## newspack-theme [2.28.4](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.3...newspack-theme@2.28.4) (2026-12-01)
 
 
