@@ -1777,18 +1777,20 @@ class Newspack_Newsletters_Subscription {
 		if ( ! isset( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ) {
 			return;
 		}
-		$wants_json = isset( $_POST[ self::RESPONSE_FIELD ] ) && 'json' === $_POST[ self::RESPONSE_FIELD ];
-		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ), self::SUBSCRIPTION_UPDATE ) ) {
-			if ( $wants_json ) {
-				wp_send_json_error( [ 'message' => __( 'Your session has expired. Reload the page and try again.', 'newspack-newsletters' ) ], 403 );
-			}
-			return;
-		}
 		// Scope to the My Account page so this template_redirect handler doesn't
 		// process the POST on unrelated requests. My_Account::is_account_page()
 		// covers both the WooCommerce and native shells; a no-op when
 		// newspack-plugin is absent.
 		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) && ! \Newspack\My_Account::is_account_page() ) {
+			return;
+		}
+		$wants_json = isset( $_POST[ self::RESPONSE_FIELD ] ) && 'json' === $_POST[ self::RESPONSE_FIELD ];
+		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::SUBSCRIPTION_UPDATE ] ) ), self::SUBSCRIPTION_UPDATE ) ) {
+			$message = __( 'Your session has expired. Reload the page and try again.', 'newspack-newsletters' );
+			if ( $wants_json ) {
+				wp_send_json_error( [ 'message' => $message ], 403 );
+			}
+			self::add_account_notice( $message, 'error' );
 			return;
 		}
 		if ( ! self::has_subscription_management() ) {
@@ -1892,11 +1894,13 @@ class Newspack_Newsletters_Subscription {
 		$lists_to_add = [];
 
 		if ( $subscribe && ! $is_on_list ) {
-			$result       = self::add_reader_to_list( $email, $list_id, empty( $current_lists ) );
+			$lists_config = self::get_lists_config();
+			$is_new       = is_wp_error( $lists_config ) || empty( array_intersect( array_map( 'strval', $current_lists ), array_map( 'strval', array_keys( $lists_config ) ) ) );
+			$result       = self::add_reader_to_list( $email, $list_id, $is_new );
 			$lists_to_add = [ $list_id ];
 		} elseif ( ! $subscribe && $is_on_list ) {
 			$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], [ $list_id ], 'User unsubscribed from a list on My Account page' );
-		} elseif ( ! $subscribe ) {
+		} elseif ( ! $subscribe && empty( $current_lists ) ) {
 			// Providers report a failed read as no lists, so this can't be confirmed as done.
 			do_action(
 				'newspack_log',
@@ -1912,7 +1916,7 @@ class Newspack_Newsletters_Subscription {
 			return new WP_Error(
 				'newspack_newsletters_unsubscribe_not_confirmed',
 				/* translators: %s: Newsletter name. */
-				sprintf( __( "We couldn't unsubscribe you from %s. Reload the page and try again.", 'newspack-newsletters' ), $title )
+				sprintf( __( "We couldn't confirm you're unsubscribed from %s. Reload the page to check your newsletters.", 'newspack-newsletters' ), $title )
 			);
 		} else {
 			$result = true;
@@ -1961,7 +1965,23 @@ class Newspack_Newsletters_Subscription {
 		}
 		/** This filter is documented in includes/class-newspack-newsletters-contacts.php */
 		$allowed = apply_filters( 'newspack_newsletters_subscribe_lists', [ $list_id ], [ 'email' => $email ], $context );
-		if ( ! is_array( $allowed ) || ! in_array( $list_id, array_map( 'strval', $allowed ), true ) ) {
+		$allowed = is_array( $allowed ) ? array_map( 'strval', array_filter( $allowed, 'is_scalar' ) ) : [];
+		if ( ! in_array( $list_id, $allowed, true ) ) {
+			Newspack_Newsletters_Logger::log( 'Sign-up refused: none of the requested lists are available to this contact. Context: ' . $context );
+			do_action(
+				'newspack_log',
+				'newspack_newsletters_sign_up_lists_refused',
+				$context,
+				[
+					'type'       => 'debug',
+					'data'       => [
+						'requested' => [ $list_id ],
+						'allowed'   => [],
+					],
+					'user_email' => $email,
+					'file'       => 'newspack_esp_sync',
+				]
+			);
 			return new WP_Error( 'newspack_newsletters_lists_not_allowed', __( 'The selected lists are not available for this email address.', 'newspack-newsletters' ) );
 		}
 		return Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [ $list_id ], [], $context );

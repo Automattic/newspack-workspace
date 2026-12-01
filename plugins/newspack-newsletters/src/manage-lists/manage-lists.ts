@@ -24,7 +24,7 @@ function getSnackbar(): ( ( message: string, type?: string ) => unknown ) | null
  * Add the live region used when newspack-ui's snackbar is not on the page. It has to
  * exist before its first message, or screen readers may not announce that message.
  */
-export function ensureLiveRegion(): HTMLElement {
+function ensureLiveRegion(): HTMLElement {
 	let region = document.getElementById( LIVE_REGION_ID );
 	if ( ! region ) {
 		region = document.createElement( 'div' );
@@ -112,15 +112,15 @@ export async function submitListForm( form: HTMLFormElement ): Promise< void > {
 		response = null;
 	}
 
-	button.classList.remove( LOADING_CLASS );
-	button.removeAttribute( 'aria-busy' );
-	delete form.dataset.busy;
-
 	const snackbar = getSnackbar();
 	if ( ! response || typeof response.success !== 'boolean' || ( ! response.success && ! snackbar ) ) {
 		form.submit();
 		return;
 	}
+
+	button.classList.remove( LOADING_CLASS );
+	button.removeAttribute( 'aria-busy' );
+	delete form.dataset.busy;
 	const message = response.data?.message || '';
 	if ( ! response.success ) {
 		snackbar?.( message, 'error' );

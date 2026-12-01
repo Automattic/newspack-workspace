@@ -190,6 +190,19 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Unsubscribing from a list the reader already left, while the ESP reports their
+	 * other lists, is confirmed without a write, so a repeated post doesn't read as a failure.
+	 */
+	public function test_repeated_unsubscribe_is_confirmed_without_a_write() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+
+		$result = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'evening' ), 'unsubscribe' );
+
+		$this->assertFalse( $result['subscribed'] );
+		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
+	}
+
+	/**
 	 * Requests the page could not have made are refused.
 	 *
 	 * @return array[]
@@ -327,6 +340,36 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertTrue( $accepted['data']['subscribed'] );
 		$this->assertSame( [ $this->id( 'evening' ) ], $accepted['data']['lists_to_add'] );
 		$this->assertSame( [ $this->id( 'evening' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * A change the server refuses comes back as a failure the script won't apply, for a
+	 * list the page doesn't offer and for a reader who isn't verified, with no ESP write.
+	 */
+	public function test_json_request_reports_refusals_as_failures() {
+		$nonce = [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ];
+
+		$unknown_list = $this->post_for_json(
+			$nonce + [
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD     => 'no-such-list',
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'subscribe',
+			]
+		);
+		remove_filter( 'newspack_newsletters_is_email_verified', '__return_true' );
+		add_filter( 'newspack_newsletters_is_email_verified', '__return_false' );
+		$unverified = $this->post_for_json(
+			$nonce + [
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD     => $this->id( 'evening' ),
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'subscribe',
+			]
+		);
+		remove_filter( 'newspack_newsletters_is_email_verified', '__return_false' );
+
+		$this->assertFalse( $unknown_list['success'] );
+		$this->assertNotEmpty( $unknown_list['data']['message'] );
+		$this->assertFalse( $unverified['success'] );
+		$this->assertSame( [], $this->reader_lists() );
+		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
 	}
 
 	/**
