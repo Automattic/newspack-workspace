@@ -65,6 +65,41 @@ class Contact_Cron {
 	const CRON_SCHEDULE = 'newspack_contact_cron_interval';
 
 	/**
+	 * How many staged readers one run of the pull batch takes. A reader is
+	 * staged by a visit or by anything else that asks for a pull, so a burst
+	 * can be far larger than a run can finish: the rest wait for later runs.
+	 * Filter: `newspack_contact_cron_pull_batch_size`.
+	 *
+	 * @var int
+	 */
+	const PULL_BATCH_SIZE = 100;
+
+	/**
+	 * How long the oldest staged reader may wait, in seconds, before the pull
+	 * queue is reported as not draining.
+	 * Filter: `newspack_contact_cron_pull_backlog_alert_age`.
+	 *
+	 * @var int
+	 */
+	const PULL_BACKLOG_ALERT_AGE = HOUR_IN_SECONDS;
+
+	/**
+	 * Transient held while a pull batch runs, so two runs never work the same
+	 * readers.
+	 *
+	 * @var string
+	 */
+	const PULL_LOCK = 'newspack_contact_cron_pull_lock';
+
+	/**
+	 * Transient set once the backlog was reported, so it is reported at most
+	 * once an hour.
+	 *
+	 * @var string
+	 */
+	const PULL_BACKLOG_ALERTED = 'newspack_contact_cron_pull_backlog_alerted';
+
+	/**
 	 * Logger header for Contact Cron messages.
 	 *
 	 * @var string
@@ -128,10 +163,14 @@ class Contact_Cron {
 	/**
 	 * Stage a user for pull.
 	 *
+	 * A reader who is already staged keeps their place: the batch takes the
+	 * oldest first, so moving them to the back on every new request would let
+	 * an active reader wait forever behind a backlog.
+	 *
 	 * @param int $user_id WordPress user ID.
 	 */
 	public static function enqueue_for_pull( $user_id ) {
-		update_user_meta( $user_id, self::PULL_PENDING_META, time() );
+		add_user_meta( $user_id, self::PULL_PENDING_META, time(), true );
 	}
 
 	/**
@@ -149,17 +188,29 @@ class Contact_Cron {
 	 * Queries wp_usermeta directly to avoid the JOIN overhead of WP_User_Query.
 	 *
 	 * @param string $meta_key The user meta key.
+	 * @param int    $limit    Optional. Take only this many, longest staged first. 0 takes all.
 	 * @return int[] User IDs.
 	 */
-	private static function get_pending_users( $meta_key ) {
+	private static function get_pending_users( $meta_key, $limit = 0 ) {
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$user_ids = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
-				$meta_key
-			)
-		);
+		if ( $limit > 0 ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$user_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s ORDER BY CAST(meta_value AS UNSIGNED) ASC, user_id ASC LIMIT %d",
+					$meta_key,
+					$limit
+				)
+			);
+		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$user_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
+					$meta_key
+				)
+			);
+		}
 		return array_map( 'intval', $user_ids );
 	}
 
@@ -198,11 +249,38 @@ class Contact_Cron {
 	/**
 	 * Process the pull queue.
 	 *
-	 * Queries users staged for pull, processes each one,
-	 * and removes the flag per-user after processing.
+	 * Takes the readers staged longest, up to the batch size, pulls each one
+	 * and removes the flag per-user. A run that finds another still at work
+	 * leaves the queue alone.
 	 */
 	private static function handle_batch_pull() {
-		$queue = self::get_pending_users( self::PULL_PENDING_META );
+		if ( get_transient( self::PULL_LOCK ) ) {
+			Logger::log( 'Batch pull skipped: another run holds the lock.', self::LOGGER_HEADER );
+			return;
+		}
+		// Outlives the interval so the next run cannot start under a slow one,
+		// and expires on its own if this process dies before releasing it.
+		set_transient( self::PULL_LOCK, time(), 2 * self::CRON_INTERVAL );
+
+		try {
+			self::run_batch_pull();
+			self::maybe_report_pull_backlog();
+		} finally {
+			delete_transient( self::PULL_LOCK );
+		}
+	}
+
+	/**
+	 * Pull one batch of staged readers.
+	 */
+	private static function run_batch_pull() {
+		/**
+		 * Filters how many staged readers one run of the pull batch takes.
+		 *
+		 * @param int $batch_size Number of readers.
+		 */
+		$batch_size = max( 1, (int) apply_filters( 'newspack_contact_cron_pull_batch_size', self::PULL_BATCH_SIZE ) );
+		$queue      = self::get_pending_users( self::PULL_PENDING_META, $batch_size );
 		if ( empty( $queue ) ) {
 			return;
 		}
@@ -224,6 +302,55 @@ class Contact_Cron {
 		}
 
 		Logger::log( 'Batch pull completed.', self::LOGGER_HEADER );
+	}
+
+	/**
+	 * Report a pull queue that is not draining.
+	 *
+	 * Goes by how long the oldest staged reader has waited, not by how many
+	 * are staged: a long queue that empties is fine, a short one that does not
+	 * means readers' data is going stale. Reported at most once an hour, and
+	 * without naming a reader.
+	 */
+	private static function maybe_report_pull_backlog() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$backlog = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT COUNT(*) AS staged, MIN(CAST(meta_value AS UNSIGNED)) AS oldest FROM {$wpdb->usermeta} WHERE meta_key = %s",
+				self::PULL_PENDING_META
+			)
+		);
+		$staged = $backlog ? (int) $backlog->staged : 0;
+		if ( 0 === $staged ) {
+			return;
+		}
+
+		/**
+		 * Filters how long, in seconds, the oldest staged reader may wait
+		 * before the pull queue is reported as not draining.
+		 *
+		 * @param int $age Seconds.
+		 */
+		$alert_age   = (int) apply_filters( 'newspack_contact_cron_pull_backlog_alert_age', self::PULL_BACKLOG_ALERT_AGE );
+		$oldest_wait = time() - (int) $backlog->oldest;
+		if ( $oldest_wait <= $alert_age || get_transient( self::PULL_BACKLOG_ALERTED ) ) {
+			return;
+		}
+		set_transient( self::PULL_BACKLOG_ALERTED, time(), HOUR_IN_SECONDS );
+
+		Logger::newspack_log(
+			'newspack_contact_cron_pull_backlog',
+			sprintf( 'The integrations pull queue is not draining: %d reader(s) staged, the oldest for %d minute(s).', $staged, (int) floor( $oldest_wait / MINUTE_IN_SECONDS ) ),
+			[
+				'file'        => 'newspack_contact_cron',
+				// An empty email keeps the log from naming whoever's request ran the cron.
+				'user_email'  => '',
+				'staged'      => $staged,
+				'oldest_wait' => $oldest_wait,
+			],
+			'error'
+		);
 	}
 
 	/**
