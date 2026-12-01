@@ -48,7 +48,6 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				autocomplete="given-name"
 				placeholder="<?php esc_attr_e( 'Your first name', 'newspack-plugin' ); ?>"
 				value="<?php echo esc_attr( $user->first_name ); ?>"
-				aria-required="true"
 			/>
 		</p>
 		<p class="woocommerce-form-row woocommerce-form-row--last form-row form-row-last">
@@ -61,7 +60,6 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				autocomplete="family-name"
 				placeholder="<?php esc_attr_e( 'Your last name', 'newspack-plugin' ); ?>"
 				value="<?php echo esc_attr( $user->last_name ); ?>"
-				aria-required="true"
 			/>
 		</p>
 		<div class="clear"></div>
@@ -89,10 +87,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 		</p>
 
 		<p class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
-			<label for="account_email_display"><?php \esc_html_e( 'Email address', 'newspack-plugin' ); ?>
-				<?php if ( $is_email_change_enabled ) : ?>
-					&nbsp;<span class="required">*</span>
-				<?php endif; ?>
+			<label for="<?php echo \esc_attr( $is_email_change_enabled ? 'newspack_account_email' : 'account_email_display' ); ?>">
+				<?php
+				\esc_html_e( 'Email address', 'newspack-plugin' );
+				if ( $is_email_change_enabled ) {
+					echo '&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">' . \esc_html__( 'Required', 'newspack-plugin' ) . '</span>';
+				}
+				?>
 			</label>
 			<?php
 			if ( $is_email_change_enabled ) :
