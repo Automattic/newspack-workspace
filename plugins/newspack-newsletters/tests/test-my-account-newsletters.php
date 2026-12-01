@@ -1140,6 +1140,19 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * ESP credentials keep every byte but surrounding whitespace on save:
+	 * sanitize_text_field() would strip a percent-encoded octet such as `%2B`.
+	 */
+	public function test_esp_credentials_are_saved_byte_for_byte() {
+		$this->assertSame(
+			[
+				'newspack_newsletters_constant_contact_api_secret' => 'ab%2Bcd/ef==',
+			],
+			Newspack_Newsletters_Settings::sanitize_settings( [ 'newspack_newsletters_constant_contact_api_secret' => " ab%2Bcd/ef==\n" ] )
+		);
+	}
+
+	/**
 	 * The subscribe link's settings are sanitized on every save path, through the
 	 * sanitize_option filters, whatever screen writes them.
 	 */

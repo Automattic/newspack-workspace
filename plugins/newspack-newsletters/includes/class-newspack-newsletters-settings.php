@@ -83,15 +83,16 @@ class Newspack_Newsletters_Settings {
 				'onboarding'  => true,
 			),
 			array(
-				'description' => esc_html__( 'Mailchimp API Key', 'newspack-newsletters' ),
-				'key'         => 'newspack_mailchimp_api_key',
-				'type'        => 'text',
-				'default'     => get_option( 'newspack_mailchimp_api_key', get_option( 'newspack_newsletters_mailchimp_api_key' ) ),
-				'provider'    => 'mailchimp',
-				'placeholder' => esc_attr( '123457103961b1f4dc0b2b2fd59c137b-us1' ),
-				'help'        => esc_html__( 'Find or generate your API key', 'newspack-newsletter' ),
-				'helpURL'     => esc_url( 'https://mailchimp.com/help/about-api-keys/#Find_or_generate_your_API_key' ),
-				'onboarding'  => true,
+				'description'       => esc_html__( 'Mailchimp API Key', 'newspack-newsletters' ),
+				'key'               => 'newspack_mailchimp_api_key',
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'default'           => get_option( 'newspack_mailchimp_api_key', get_option( 'newspack_newsletters_mailchimp_api_key' ) ),
+				'provider'          => 'mailchimp',
+				'placeholder'       => esc_attr( '123457103961b1f4dc0b2b2fd59c137b-us1' ),
+				'help'              => esc_html__( 'Find or generate your API key', 'newspack-newsletter' ),
+				'helpURL'           => esc_url( 'https://mailchimp.com/help/about-api-keys/#Find_or_generate_your_API_key' ),
+				'onboarding'        => true,
 			),
 			array(
 				'description'       => esc_html__( 'Append recommended Mailchimp footer to layouts', 'newspack-newsletters' ),
@@ -119,32 +120,36 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 			array(
-				'description' => esc_html__( 'Constant Contact API Key', 'newspack-newsletters' ),
-				'key'         => 'newspack_newsletters_constant_contact_api_key',
-				'type'        => 'text',
-				'provider'    => 'constant_contact',
-				'onboarding'  => true,
+				'description'       => esc_html__( 'Constant Contact API Key', 'newspack-newsletters' ),
+				'key'               => 'newspack_newsletters_constant_contact_api_key',
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'provider'          => 'constant_contact',
+				'onboarding'        => true,
 			),
 			array(
-				'description' => esc_html__( 'Constant Contact API Secret', 'newspack-newsletters' ),
-				'key'         => 'newspack_newsletters_constant_contact_api_secret',
-				'type'        => 'text',
-				'provider'    => 'constant_contact',
-				'onboarding'  => true,
+				'description'       => esc_html__( 'Constant Contact API Secret', 'newspack-newsletters' ),
+				'key'               => 'newspack_newsletters_constant_contact_api_secret',
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'provider'          => 'constant_contact',
+				'onboarding'        => true,
 			),
 			array(
-				'description' => esc_html__( 'ActiveCampaign API URL', 'newspack-newsletters' ),
-				'key'         => 'newspack_newsletters_active_campaign_url',
-				'type'        => 'text',
-				'provider'    => 'active_campaign',
-				'onboarding'  => true,
+				'description'       => esc_html__( 'ActiveCampaign API URL', 'newspack-newsletters' ),
+				'key'               => 'newspack_newsletters_active_campaign_url',
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'provider'          => 'active_campaign',
+				'onboarding'        => true,
 			),
 			array(
-				'description' => esc_html__( 'ActiveCampaign API Key', 'newspack-newsletters' ),
-				'key'         => 'newspack_newsletters_active_campaign_key',
-				'type'        => 'text',
-				'provider'    => 'active_campaign',
-				'onboarding'  => true,
+				'description'       => esc_html__( 'ActiveCampaign API Key', 'newspack-newsletters' ),
+				'key'               => 'newspack_newsletters_active_campaign_key',
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'provider'          => 'active_campaign',
+				'onboarding'        => true,
 			),
 			array(
 				'description'       => esc_html__( 'ActiveCampaign campaign archive', 'newspack-newsletters' ),
@@ -189,13 +194,14 @@ class Newspack_Newsletters_Settings {
 			 * @see https://help.tryletterhead.com/promotions-api-reference
 			 */
 			array(
-				'default'     => '',
-				'description' => esc_html__( 'Letterhead API Key', 'newspack-newsletters' ),
-				'key'         => Newspack_Newsletters_Letterhead::LETTERHEAD_WP_OPTION_KEY,
-				'type'        => 'text',
-				'help'        => esc_html__( 'Promotions API reference', 'newspack-newsletter' ),
-				'helpURL'     => esc_url( 'https://help.tryletterhead.com/promotions-api-reference' ),
-				'onboarding'  => false,
+				'default'           => '',
+				'description'       => esc_html__( 'Letterhead API Key', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Letterhead::LETTERHEAD_WP_OPTION_KEY,
+				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
+				'type'              => 'text',
+				'help'              => esc_html__( 'Promotions API reference', 'newspack-newsletter' ),
+				'helpURL'           => esc_url( 'https://help.tryletterhead.com/promotions-api-reference' ),
+				'onboarding'        => false,
 			),
 
 			/**
@@ -760,6 +766,18 @@ class Newspack_Newsletters_Settings {
 
 		Newspack_Newsletters::register_cpt();
 		flush_rewrite_rules(); // phpcs:ignore
+	}
+
+	/**
+	 * Sanitize an ESP credential: trim it and nothing else. sanitize_text_field()
+	 * strips percent-encoded octets such as `%2B`, which API keys and secrets can hold.
+	 *
+	 * @param mixed $value Submitted value.
+	 *
+	 * @return string
+	 */
+	public static function sanitize_credential( $value ): string {
+		return is_scalar( $value ) ? trim( (string) $value ) : '';
 	}
 
 	/**
