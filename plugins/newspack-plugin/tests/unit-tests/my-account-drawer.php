@@ -64,7 +64,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 				[
 					'role'         => 'subscriber',
 					'user_email'   => 'reader@example.test',
-					'display_name' => 'Avery Reader',
+					'display_name' => 'reader',
 				],
 				$data
 			)
@@ -463,14 +463,15 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer names the reader only by email address, above Sign out, escaped;
-	 * never by first or display name.
+	 * A reader whose display name was made from their email address is shown by
+	 * email address, above Sign out, escaped, and never by first name.
 	 */
 	public function test_drawer_shows_the_email_address_only() {
 		$this->sign_in_reader(
 			[
-				'first_name' => 'Avery',
-				'user_email' => "o'reilly+news@example.test",
+				'first_name'   => 'Avery',
+				'user_email'   => "o'reilly+news@example.test",
+				'display_name' => "o'reilly+news",
 			]
 		);
 		$html = $this->render();
@@ -497,5 +498,29 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 		$this->assertStringContainsString( '&lt;b&gt;FAQ&lt;/b&gt;', $html );
+	}
+
+	/**
+	 * A reader with a real display name is shown by that name alone, not by email
+	 * address, and the name is not forced left to right.
+	 */
+	public function test_drawer_shows_a_real_display_name_instead_of_the_email() {
+		$this->sign_in_reader( [ 'display_name' => 'Avery Reader' ] );
+		$html = $this->render();
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="Avery Reader">Avery Reader</span>', $html );
+		$this->assertStringContainsString( 'Signed in as', $html );
+		$this->assertStringNotContainsString( 'reader@example.test', $html );
+	}
+
+	/**
+	 * A generic or empty display name falls back to the email address.
+	 */
+	public function test_drawer_shows_the_email_for_a_generic_or_empty_display_name() {
+		$reader = $this->sign_in_reader( [ 'user_email' => 'reader@example.test' ] );
+		foreach ( [ 'reader', '' ] as $name ) {
+			wp_get_current_user()->display_name = $name;
+			$html = $this->render();
+			$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="ltr" title="reader@example.test">reader@example.test</span>', $html, "display name '$name'" );
+		}
 	}
 }

@@ -3,7 +3,8 @@
  * The links and Sign out at the bottom of My Account's navigation, shared by the
  * My Account sidebar and the My Account drawer so the two stay alike.
  *
- * The reader shows as their email address, beside their avatar when the site shows
+ * The reader shows as their display name, or their email address when the name
+ * was made from it, beside their avatar when the site shows
  * avatars, with Sign out underneath.
  *
  * Expects these variables in scope:
@@ -23,6 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 $footer_items = My_Account_Links::get_footer_items();
 $reader       = wp_get_current_user();
 $signed_in_as = $reader->user_email;
+$shows_name   = $reader->display_name && ! \Newspack\Reader_Activation::reader_has_generic_display_name( $reader->ID );
+$shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
 ?>
 <div class="newspack-my-account__navigation-footer">
 	<?php if ( ! empty( $footer_items ) ) : ?>
@@ -46,7 +49,7 @@ $signed_in_as = $reader->user_email;
 		<div class="newspack-my-account__account-details newspack-ui__font--xs">
 			<p class="newspack-my-account__signed-in">
 				<span class="screen-reader-text"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
-				<span class="newspack-my-account__signed-in-email" dir="ltr" title="<?php echo esc_attr( $signed_in_as ); ?>"><?php echo esc_html( $signed_in_as ); ?></span>
+				<span class="newspack-my-account__signed-in-email"<?php echo $shows_name ? '' : ' dir="ltr"'; ?> title="<?php echo esc_attr( $shown_text ); ?>"><?php echo esc_html( $shown_text ); ?></span>
 			</p>
 			<?php if ( $sign_out_url ) : ?>
 			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"><span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span></a>
