@@ -441,7 +441,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		);
 		$html = $this->render();
 		$this->assertStringNotContainsString( 'Avery', $html );
-		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="ltr" title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
 	}
 
 	/**

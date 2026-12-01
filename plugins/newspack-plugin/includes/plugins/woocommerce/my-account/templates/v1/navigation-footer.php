@@ -40,7 +40,7 @@ $signed_in_as = wp_get_current_user()->user_email;
 			<?php if ( $signed_in_as ) : ?>
 			<p class="newspack-my-account__signed-in newspack-ui__font--xs">
 				<span class="newspack-my-account__signed-in-label"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
-				<span class="newspack-my-account__signed-in-email" title="<?php echo esc_attr( $signed_in_as ); ?>"><?php echo esc_html( $signed_in_as ); ?></span>
+				<span class="newspack-my-account__signed-in-email" dir="ltr" title="<?php echo esc_attr( $signed_in_as ); ?>"><?php echo esc_html( $signed_in_as ); ?></span>
 			</p>
 			<?php endif; ?>
 			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
