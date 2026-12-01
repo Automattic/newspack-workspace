@@ -273,7 +273,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( 'your annual donation', My_Account_UI_V1::get_subscription_reference( $annual ) );
+		$this->assertSame( 'your yearly donation', My_Account_UI_V1::get_subscription_reference( $annual ) );
 		$this->assertSame( 'your recurring donation', My_Account_UI_V1::get_subscription_reference( $quarterly ) );
 	}
 

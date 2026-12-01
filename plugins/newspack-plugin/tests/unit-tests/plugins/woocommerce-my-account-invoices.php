@@ -12,17 +12,6 @@ use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 
-if ( ! function_exists( 'wc_date_format' ) ) {
-	/**
-	 * Stub for WooCommerce wc_date_format().
-	 *
-	 * @return string
-	 */
-	function wc_date_format() {
-		return 'F j, Y';
-	}
-}
-
 if ( ! function_exists( 'wc_format_datetime' ) ) {
 	/**
 	 * Stub for WooCommerce wc_format_datetime().

@@ -1658,7 +1658,7 @@ class My_Account_UI_V1 {
 				case 'month':
 					return __( 'your monthly donation', 'newspack-plugin' );
 				case 'year':
-					return __( 'your annual donation', 'newspack-plugin' );
+					return __( 'your yearly donation', 'newspack-plugin' );
 				default:
 					return __( 'your recurring donation', 'newspack-plugin' );
 			}

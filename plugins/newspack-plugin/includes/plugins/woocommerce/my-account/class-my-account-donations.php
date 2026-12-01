@@ -19,6 +19,11 @@ class My_Account_Donations {
 	const ENDPOINT = 'donations';
 
 	/**
+	 * Subscription statuses that still count as a recurring donation in progress.
+	 */
+	const LIVE_STATUSES = [ 'active', 'on-hold', 'pending-cancel', 'pending' ];
+
+	/**
 	 * Per-request memo of each reader's subscriptions, split by type.
 	 *
 	 * @var array<int, array{donations: \WC_Subscription[], subscriptions: \WC_Subscription[]}>
@@ -31,6 +36,20 @@ class My_Account_Donations {
 	 * @var array<int, array{donations: \WC_Order[], orders: \WC_Order[], excluded_ids: int[]}>
 	 */
 	private static $orders_cache = [];
+
+	/**
+	 * Per-request memo of each reader's listed donations.
+	 *
+	 * @var array<int, array{recurring: \WC_Subscription[], previous: array<\WC_Order|\WC_Subscription>}>
+	 */
+	private static $listed_cache = [];
+
+	/**
+	 * Per-request memo of when each past donation happened, by donation ID.
+	 *
+	 * @var array<int, int>
+	 */
+	private static $history_cache = [];
 
 	/**
 	 * Per-request memo of the section each single subscription or order page belongs to.
@@ -138,7 +157,7 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Add "Donations" for a reader who has made a donation, unless an integration's
+	 * Add "Donations" for a reader who has a donation to list, unless an integration's
 	 * page hosts donations. Runs before Newspack's base menu filter, so the
 	 * verification gate and `newspack_my_account_disabled_pages` apply to it like any
 	 * other item; the v1 menu filter then places it.
@@ -168,6 +187,8 @@ class My_Account_Donations {
 	public static function reset_cache() {
 		self::$subscriptions_cache = [];
 		self::$orders_cache        = [];
+		self::$listed_cache        = [];
+		self::$history_cache       = [];
 		self::$section_cache       = [];
 	}
 
@@ -298,7 +319,7 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Whether the reader has made a donation, recurring or one-off.
+	 * Whether the reader has a donation to list, recurring or one-off.
 	 *
 	 * @param int $user_id User ID.
 	 * @return bool
@@ -310,7 +331,7 @@ class My_Account_Donations {
 	/**
 	 * Whether the reader's WooCommerce donations are listed after the content of an
 	 * integration's My Account page. True only on the page that hosts the donations
-	 * section, while this class lists donations there, for a reader who has made one.
+	 * section, while this class lists donations there, for a reader who has a donation to list.
 	 *
 	 * A host can check it to leave out its own empty state, so the page reads as one
 	 * list of donations.
@@ -519,14 +540,144 @@ class My_Account_Donations {
 			case 'month':
 				return __( 'Monthly donation', 'newspack-plugin' );
 			case 'year':
-				return __( 'Annual donation', 'newspack-plugin' );
+				return __( 'Yearly donation', 'newspack-plugin' );
 			default:
 				return __( 'Recurring donation', 'newspack-plugin' );
 		}
 	}
 
 	/**
-	 * Render the Donations page: recurring donations, then one-off donations, paginated.
+	 * The reader's donations as listed on the Donations page: recurring donations
+	 * still in progress, and previous donations (every one-time order except checkout drafts,
+	 * and every recurring donation that has ended, whatever its status), newest first.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{recurring: \WC_Subscription[], previous: array<\WC_Order|\WC_Subscription>}
+	 */
+	public static function get_listed_donations( int $user_id ): array {
+		if ( isset( self::$listed_cache[ $user_id ] ) ) {
+			return self::$listed_cache[ $user_id ];
+		}
+		$recurring = [];
+		$previous  = [];
+		foreach ( self::get_user_orders( $user_id )['donations'] as $order ) {
+			$previous[] = [ self::get_history_timestamp( $order ), $order ];
+		}
+		foreach ( self::get_user_subscriptions( $user_id )['donations'] as $subscription ) {
+			if ( $subscription->has_status( self::LIVE_STATUSES ) ) {
+				$recurring[] = $subscription;
+			} else {
+				$previous[] = [ self::get_history_timestamp( $subscription ), $subscription ];
+			}
+		}
+		usort(
+			$previous,
+			function ( $a, $b ) {
+				return $b[0] <=> $a[0];
+			}
+		);
+		self::$listed_cache[ $user_id ] = [
+			'recurring' => $recurring,
+			'previous'  => array_column( $previous, 1 ),
+		];
+		return self::$listed_cache[ $user_id ];
+	}
+
+	/**
+	 * Order statuses that mean a payment was taken: the paid statuses, and refunded.
+	 *
+	 * @return string[]
+	 */
+	private static function get_paid_order_statuses(): array {
+		return array_merge( \wc_get_is_paid_statuses(), [ 'refunded' ] );
+	}
+
+	/**
+	 * When a past donation happened: the date of a subscription's latest paid parent,
+	 * renewal or switch order, or its start (else its creation date) when it was never paid; an order's date.
+	 * Memoised per donation.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return int Timestamp, or 0 when an order has no date.
+	 */
+	public static function get_history_timestamp( $donation ): int {
+		$id = (int) $donation->get_id();
+		if ( isset( self::$history_cache[ $id ] ) ) {
+			return self::$history_cache[ $id ];
+		}
+		if ( is_a( $donation, 'WC_Subscription' ) ) {
+			$timestamp = self::get_last_payment_timestamp( $donation );
+			if ( ! $timestamp ) {
+				$timestamp = (int) $donation->get_time( 'start' );
+			}
+			if ( ! $timestamp ) {
+				$timestamp = (int) $donation->get_time( 'date_created' );
+			}
+		} else {
+			$created   = $donation->get_date_created();
+			$timestamp = $created ? $created->getTimestamp() : 0;
+		}
+		self::$history_cache[ $id ] = $timestamp;
+		return $timestamp;
+	}
+
+	/**
+	 * When a subscription last took a payment: the date of its newest paid parent,
+	 * renewal or switch order. Orders are loaded newest first and the walk stops at the
+	 * first paid one, so a long-running donor costs a few loads, not one per payment.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return int Timestamp, or 0 when no order was ever paid.
+	 */
+	private static function get_last_payment_timestamp( $subscription ): int {
+		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
+			$order = \wc_get_order( $order_id );
+			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
+				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
+				return $paid_on ? $paid_on->getTimestamp() : 0;
+			}
+		}
+		return 0;
+	}
+
+	/**
+	 * The date of a past donation, formatted for the site.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return string
+	 */
+	public static function get_history_date_label( $donation ): string {
+		return self::format_timestamp( self::get_history_timestamp( $donation ) );
+	}
+
+	/**
+	 * A timestamp as an absolute date in the site's format and timezone.
+	 *
+	 * @param int $timestamp Timestamp.
+	 * @return string Empty when there is no timestamp.
+	 */
+	public static function format_timestamp( int $timestamp ): string {
+		if ( ! $timestamp ) {
+			return '';
+		}
+		return \wp_date( \wc_date_format(), $timestamp );
+	}
+
+	/**
+	 * How often a past donation recurs, for the Frequency column.
+	 *
+	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
+	 * @return string
+	 */
+	public static function get_frequency_column_label( $donation ): string {
+		if ( ! is_a( $donation, 'WC_Subscription' ) ) {
+			return __( 'One-time', 'newspack-plugin' );
+		}
+		return WooCommerce_Subscriptions::get_frequency_label( $donation->get_billing_period(), (int) $donation->get_billing_interval() );
+	}
+
+	/**
+	 * Render the Donations page: live recurring donations, then previous donations, paginated.
 	 *
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
@@ -544,16 +695,18 @@ class My_Account_Donations {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
-		$one_off        = self::get_user_orders( $user_id )['donations'];
-		$max_num_pages  = (int) max( 1, ceil( count( $one_off ) / $per_page ) );
-		$recurring      = 1 === $current_page ? array_values( self::get_user_subscriptions( $user_id )['donations'] ) : [];
-		$one_off_orders = array_slice( $one_off, ( $current_page - 1 ) * $per_page, $per_page );
+		$donations      = self::get_listed_donations( $user_id );
+		$recurring      = $donations['recurring'];
+		$previous       = $donations['previous'];
+		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
+		$recurring     = 1 === $current_page ? $recurring : [];
+		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
 
 		\wc_get_template(
 			'myaccount/my-donations.php',
 			[
 				'recurring_donations' => $recurring,
-				'one_off_donations'   => $one_off_orders,
+				'previous_donations'  => $previous,
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
 				'heading_level'       => $heading_level,
@@ -576,7 +729,7 @@ class My_Account_Donations {
 	/**
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
-	 * reader who has made no donation; and the Subscriptions page to Donations when their
+	 * reader who has no donation to list; and the Subscriptions page to Donations when their
 	 * only subscriptions are recurring donations and it lists no memberships.
 	 */
 	public static function redirect_hidden_endpoints() {
