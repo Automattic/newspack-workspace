@@ -190,8 +190,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page carrying the drawer is never page-cached, so one user's name
-	 * can't be served to another visitor.
+	 * A page carrying the drawer is never page-cached, so one user's name and
+	 * nonces can't be served to another visitor.
 	 *
 	 * Runs in a separate process so the stubbed batcache_cancel() doesn't leak into
 	 * the rest of the suite.
@@ -243,6 +243,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
 		$this->assertStringContainsString( '<h2>Welcome back, Avery.</h2>', $html );
+		$this->assertLessThan( strpos( $html, '<h2>' ), strpos( $html, 'newspack-ui__modal__close' ) );
 		$this->assertStringNotContainsString( 'reader@', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
 		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );

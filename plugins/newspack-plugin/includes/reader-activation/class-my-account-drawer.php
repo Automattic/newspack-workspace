@@ -258,7 +258,7 @@ final class My_Account_Drawer {
 		if ( ! $user->exists() ) {
 			return;
 		}
-		// The drawer greets this user by name, so this page must never be page-cached, whatever cookies the request came with.
+		// The drawer carries this user's name and nonces, so this page must never be page-cached, whatever cookies the request came with.
 		if ( function_exists( 'batcache_cancel' ) ) {
 			\batcache_cancel();
 		}
