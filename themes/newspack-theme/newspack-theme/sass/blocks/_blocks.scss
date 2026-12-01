@@ -1456,11 +1456,11 @@ hr {
 			transition: box-shadow 125ms ease-in-out;
 
 			&[aria-selected="true"]::before {
-				border-bottom-width: 3px;
+				border-bottom-width: 4px;
 			}
 
 			&:is(:hover, :active, :focus) {
-				box-shadow: inset 0 -3px 0 0 var(--newspack-theme-color-border-light);
+				box-shadow: inset 0 -4px 0 0 var(--newspack-theme-color-border-light);
 			}
 		}
 	}
