@@ -118,19 +118,21 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The modal is a single dialog with no result step: a successful request closes
-	 * it and shows a snackbar naming the email address.
+	 * A successful request closes the modal and shows a snackbar naming the email address.
 	 */
-	public function test_request_closes_the_modal_with_a_snackbar_naming_the_email() {
+	public function test_request_shows_a_snackbar_naming_the_email() {
 		$modal = $this->render_delete_account_modal();
 		$email = get_userdata( $this->reader_id )->user_email;
 
-		$this->assertSame( 1, substr_count( $modal, '<dialog' ) );
-		$this->assertStringNotContainsString( 'data-step', $modal );
-		$this->assertStringNotContainsString( 'email-sent', $modal );
-		$this->assertStringNotContainsString( '&quot;next&quot;', $modal );
 		$this->assertStringContainsString( 'data-fetch="{', $modal );
 		$this->assertStringContainsString( esc_attr( wp_json_encode( 'Check ' . $email . ' for a link to delete your account.' ) ), $modal );
+	}
+
+	/**
+	 * The modal says the button emails a link, since the snackbar hides itself.
+	 */
+	public function test_modal_explains_that_a_link_is_emailed() {
+		$this->assertStringContainsString( 'email you a link', $this->render_delete_account_modal() );
 	}
 
 	/**

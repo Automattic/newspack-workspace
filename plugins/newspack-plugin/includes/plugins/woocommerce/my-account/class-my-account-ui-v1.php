@@ -600,6 +600,7 @@ class My_Account_UI_V1 {
 			);
 			?>
 		</p>
+		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
 		<?php
 		$alternative_rows = [];
 		$has_recurring    = $pays_for_subscription || $active_donations;
