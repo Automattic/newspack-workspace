@@ -606,6 +606,24 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The documents hold no links: the support email and invoice numbers are plain text,
+	 * and links in the publisher's footer keep only their text.
+	 */
+	public function test_documents_have_no_links() {
+		wp_set_current_user( $this->reader_id );
+		update_option( My_Account_Invoices::FOOTER_OPTION, 'Read our <a href="https://example.test/terms">terms</a>.' );
+		$order = $this->create_invoice_order( [] );
+		$main  = function( $html ) {
+			return substr( $html, strpos( $html, '<main' ), strpos( $html, '</main>' ) - strpos( $html, '<main' ) );
+		};
+		foreach ( [ My_Account_Invoices::render_invoice( $order ), My_Account_Invoices::render_statement( $this->reader_id, '2025' ) ] as $html ) {
+			$this->assertStringNotContainsString( '<a ', $main( $html ) );
+			$this->assertStringContainsString( 'Read our terms.', $html );
+		}
+		$this->assertStringContainsString( '<td>#' . $order->get_order_number() . '</td>', My_Account_Invoices::render_statement( $this->reader_id, '2025' ) );
+	}
+
+	/**
 	 * The totals leave out the payment method, stated above them, and a subtotal that
 	 * only repeats the total; a subtotal that differs from the total stays.
 	 */

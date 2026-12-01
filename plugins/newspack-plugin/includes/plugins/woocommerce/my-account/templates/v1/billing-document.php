@@ -1,9 +1,10 @@
 <?php
 /**
  * Printable billing document: an invoice or a billing history statement, without the
- * site's header and footer. Shows the title and the document's details beside the site
- * icon, the publisher and who it is billed to, the document's body, then its totals and
- * the publisher's footer, which print together.
+ * site's header and footer. Shows the site icon, the title beside a print button, the
+ * document's details, the publisher and who it is billed to, the document's body, then
+ * its totals and the publisher's footer, which print together. It holds no links: it
+ * is read on paper.
  *
  * @package Newspack
  */
@@ -25,25 +26,22 @@ $customer  = $args['customer'];
 
 <body <?php body_class( 'newspack-ui newspack-billing-document-page' ); ?>>
 <main class="newspack-billing-document">
-	<div class="newspack-billing-document__actions">
-		<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small" data-newspack-print>
-			<?php \esc_html_e( 'Print or save as PDF', 'newspack-plugin' ); ?>
-		</button>
-	</div>
-
 	<header class="newspack-billing-document__header">
-		<div class="newspack-billing-document__heading">
-			<h1 class="newspack-billing-document__title"><?php echo \esc_html( $args['heading'] ); ?></h1>
-			<dl class="newspack-billing-document__details">
-				<?php foreach ( $args['details'] as $detail ) : ?>
-					<dt><?php echo \esc_html( $detail[0] ); ?></dt>
-					<dd><?php echo $detail[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where the details are built. ?></dd>
-				<?php endforeach; ?>
-			</dl>
-		</div>
 		<?php if ( ! empty( $args['site_icon_url'] ) ) : ?>
 			<img class="newspack-billing-document__site-icon" src="<?php echo \esc_url( $args['site_icon_url'] ); ?>" alt="" />
 		<?php endif; ?>
+		<div class="newspack-billing-document__title-row newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--wrap newspack-ui__stack--gap-3">
+			<h1 class="newspack-billing-document__title"><?php echo \esc_html( $args['heading'] ); ?></h1>
+			<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small newspack-billing-document__print" data-newspack-print>
+				<?php \esc_html_e( 'Print or save as PDF', 'newspack-plugin' ); ?>
+			</button>
+		</div>
+		<dl class="newspack-billing-document__details">
+			<?php foreach ( $args['details'] as $detail ) : ?>
+				<dt><?php echo \esc_html( $detail[0] ); ?></dt>
+				<dd><?php echo $detail[1]; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where the details are built. ?></dd>
+			<?php endforeach; ?>
+		</dl>
 	</header>
 
 	<div class="newspack-billing-document__parties">
@@ -53,7 +51,7 @@ $customer  = $args['customer'];
 				<br /><?php echo \wp_kses_post( $address_line ); ?>
 			<?php endforeach; ?>
 			<?php if ( ! empty( $publisher['email'] ) ) : ?>
-				<br /><a class="newspack-ui__link" href="<?php echo \esc_url( 'mailto:' . $publisher['email'] ); ?>"><?php echo \esc_html( $publisher['email'] ); ?></a>
+				<br /><?php echo \esc_html( $publisher['email'] ); ?>
 			<?php endif; ?>
 		</address>
 		<div>
@@ -83,7 +81,7 @@ $customer  = $args['customer'];
 			<?php endif; ?>
 			<?php if ( ! empty( $args['footer'] ) ) : ?>
 				<footer class="newspack-billing-document__footer">
-					<?php echo \wp_kses_post( \wpautop( $args['footer'] ) ); ?>
+					<?php echo \wp_kses( \wpautop( $args['footer'] ), array_diff_key( \wp_kses_allowed_html( 'post' ), [ 'a' => true ] ) ); ?>
 				</footer>
 			<?php endif; ?>
 		</div>
