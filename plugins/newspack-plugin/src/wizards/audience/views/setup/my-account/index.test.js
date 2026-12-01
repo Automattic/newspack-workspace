@@ -316,6 +316,8 @@ describe( 'Audience > My Account tab', () => {
 		renderTab( { error: { message: 'Could not save the Configuration tab.' } } );
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 		expect( screen.queryByText( 'Could not save the Configuration tab.', VISIBLE ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toBeInTheDocument();
+		expect( screen.queryByText( /Couldn't load/, VISIBLE ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'says which section could not be loaded', async () => {
