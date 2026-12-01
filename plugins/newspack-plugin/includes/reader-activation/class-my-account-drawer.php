@@ -93,22 +93,18 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The name the drawer greets the reader by: their first name, else a display name
-	 * they chose, else their email address.
+	 * The drawer's greeting: by first name when the reader has one, else without a name.
 	 *
 	 * @param \WP_User $user The reader.
-	 * @return string
+	 * @return string Unescaped text.
 	 */
-	public static function get_reader_name( \WP_User $user ): string {
+	public static function get_greeting( \WP_User $user ): string {
 		$first_name = trim( (string) $user->first_name );
-		if ( '' !== $first_name ) {
-			return $first_name;
+		if ( '' === $first_name ) {
+			return __( 'Welcome back.', 'newspack-plugin' );
 		}
-		$display_name = trim( (string) $user->display_name );
-		if ( '' !== $display_name && ! Reader_Activation::reader_has_generic_display_name( $user->ID ) ) {
-			return $display_name;
-		}
-		return (string) $user->user_email;
+		/* translators: %s: the reader's first name. */
+		return sprintf( __( 'Welcome back, %s.', 'newspack-plugin' ), $first_name );
 	}
 
 	/**
@@ -127,7 +123,7 @@ final class My_Account_Drawer {
 			\batcache_cancel();
 		}
 
-		$name         = self::get_reader_name( $user );
+		$greeting     = self::get_greeting( $user );
 		$items        = self::get_menu_items();
 		$footer_items = \apply_filters( 'newspack_my_account_navigation_footer_items', [] );
 		?>
@@ -136,10 +132,8 @@ final class My_Account_Drawer {
 			<div class="newspack-ui__modal">
 				<header class="newspack-ui__modal__header">
 					<div class="newspack-reader-account-drawer__identity">
-						<h2><?php echo \esc_html( $name ); ?></h2>
-						<?php if ( $name !== $user->user_email ) : ?>
-							<p class="newspack-reader-account-drawer__email newspack-ui__font--xs"><?php echo str_replace( '@', '@<wbr>', \esc_html( $user->user_email ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
-						<?php endif; ?>
+						<h2><?php echo \esc_html( $greeting ); ?></h2>
+						<p class="newspack-reader-account-drawer__email newspack-ui__font--xs"><?php echo str_replace( '@', '@<wbr>', \esc_html( $user->user_email ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
 					</div>
 					<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
 						<span class="screen-reader-text"><?php \esc_html_e( 'Close', 'newspack-plugin' ); ?></span>

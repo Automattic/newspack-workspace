@@ -239,7 +239,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="' . My_Account_Drawer::ELEMENT_ID . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
-		$this->assertStringContainsString( '<h2>Avery</h2>', $html );
+		$this->assertStringContainsString( '<h2>Welcome back, Avery.</h2>', $html );
 		$this->assertStringContainsString( 'reader@<wbr>example.test', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
 
@@ -259,23 +259,21 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer greets the reader by first name, else a display name they chose, else
-	 * their email address, rather than a name generated from it.
+	 * The drawer welcomes the reader back by first name when they have one, and
+	 * without a name otherwise, never by a display name or their email address.
 	 */
-	public function test_reader_name_falls_back_to_email() {
+	public function test_greeting_uses_the_first_name_only() {
 		$reader = $this->sign_in_reader( [ 'first_name' => 'Avery' ] );
-		$this->assertSame( 'Avery', My_Account_Drawer::get_reader_name( $reader ) );
+		$this->assertSame( 'Welcome back, Avery.', My_Account_Drawer::get_greeting( $reader ) );
 
-		update_user_meta( $reader->ID, 'first_name', '' );
-		$this->assertSame( 'Avery Reader', My_Account_Drawer::get_reader_name( get_userdata( $reader->ID ) ) );
+		update_user_meta( $reader->ID, 'first_name', '   ' );
+		$reader = get_userdata( $reader->ID );
+		$this->assertSame( 'Welcome back.', My_Account_Drawer::get_greeting( $reader ) );
 
-		wp_update_user(
-			[
-				'ID'           => $reader->ID,
-				'display_name' => 'reader',
-			]
-		);
-		$this->assertSame( 'reader@example.test', My_Account_Drawer::get_reader_name( get_userdata( $reader->ID ) ) );
+		$html = $this->render();
+		$this->assertStringContainsString( '<h2>Welcome back.</h2>', $html );
+		$this->assertStringNotContainsString( 'Avery Reader', $html );
+		$this->assertStringContainsString( 'reader@<wbr>example.test', $html );
 	}
 
 	/**
