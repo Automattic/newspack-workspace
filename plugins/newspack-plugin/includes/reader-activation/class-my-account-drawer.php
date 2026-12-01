@@ -140,7 +140,7 @@ final class My_Account_Drawer {
 	 * @param string $to       New status.
 	 * @param mixed  $order    The order object, when WooCommerce passes it.
 	 */
-	public static function bust_for_order( int $order_id, $from = '', $to = '', $order = null ): void {
+	public static function bust_for_order( int $order_id, string $from = '', string $to = '', mixed $order = null ): void {
 		if ( ! is_object( $order ) && function_exists( 'wc_get_order' ) ) {
 			$order = \wc_get_order( $order_id );
 		}
@@ -155,7 +155,7 @@ final class My_Account_Drawer {
 	 *
 	 * @param mixed $owned The subscription or user membership.
 	 */
-	public static function bust_for_owner( $owned ): void {
+	public static function bust_for_owner( mixed $owned ): void {
 		if ( is_object( $owned ) && method_exists( $owned, 'get_user_id' ) ) {
 			self::bust_cache( (int) $owned->get_user_id() );
 		}
@@ -166,7 +166,7 @@ final class My_Account_Drawer {
 	 *
 	 * @param mixed $user The reader.
 	 */
-	public static function bust_for_user( $user ): void {
+	public static function bust_for_user( mixed $user ): void {
 		if ( $user instanceof \WP_User ) {
 			self::bust_cache( $user->ID );
 		}
@@ -239,6 +239,11 @@ final class My_Account_Drawer {
 
 	/**
 	 * Render the drawer.
+	 *
+	 * The markup is written here rather than through Newspack_UI::generate_modal(),
+	 * which takes no aria-label, prefixes the dialog ID with "newspack-my-account__"
+	 * (the triggers point at ELEMENT_ID) and has no argument for the dialog's own
+	 * classes.
 	 */
 	public static function render(): void {
 		if ( ! self::should_render() ) {

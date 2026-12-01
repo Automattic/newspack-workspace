@@ -244,7 +244,6 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
 		$this->assertStringNotContainsString( '<h2', $html );
 		$this->assertMatchesRegularExpression( '/Signed in as.*>reader@example\.test<.*action=logout/s', $html );
-		$this->assertStringContainsString( 'action=logout', $html );
 		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
 		$this->assertStringContainsString( 'data-account-url="' . esc_url( My_Account::get_endpoint_url() ) . '"', $html );
