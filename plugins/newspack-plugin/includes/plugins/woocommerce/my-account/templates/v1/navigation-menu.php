@@ -8,7 +8,6 @@
  * @var array[]                          $nav_items        Items with `url`, `label`, `classes` and `is_current`.
  * @var string                           $sign_out_url     Sign-out URL, or an empty string to leave sign-out out.
  * @var string                           $sign_out_label   Sign-out label.
- * @var string                           $sign_out_classes Classes for the footer's sign-out item.
  *
  * @package Newspack
  */

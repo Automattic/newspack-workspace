@@ -67,7 +67,7 @@ function renderLazyPage() {
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
-				<div class="newspack-my-account__navigation-footer"><ul><li class="woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout"><a href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></li></ul></div>
+				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
 			</div>
 		</dialog>
 	`;

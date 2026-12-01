@@ -316,9 +316,8 @@ final class My_Account_Drawer {
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php
-					$sign_out_url     = self::get_sign_out_url();
-					$sign_out_label   = \__( 'Sign out', 'newspack-plugin' );
-					$sign_out_classes = 'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout';
+					$sign_out_url   = self::get_sign_out_url();
+					$sign_out_label = \__( 'Sign out', 'newspack-plugin' );
 					include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-footer.php';
 					?>
 				</footer>

@@ -250,7 +250,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__spinner', $html );
 		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__list-template">\s*<ul class="newspack-my-account__navigation-list[^"]*">\s*<li class="woocommerce-MyAccount-navigation-link">\s*<a href=""\s+class="newspack-ui__button newspack-ui__button--ghost">/', $html );
 		$this->assertStringContainsString( 'class="newspack-my-account__navigation-footer"', $html );
-		$this->assertStringContainsString( 'woocommerce-MyAccount-navigation-link--customer-logout', $html );
+		$this->assertStringContainsString( 'class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"', $html );
 		$nav = substr( $html, strpos( $html, 'newspack-reader-account-drawer__nav' ) );
 		$this->assertStringNotContainsString( '<li', substr( $nav, 0, strpos( $nav, '</nav>' ) ) );
 	}

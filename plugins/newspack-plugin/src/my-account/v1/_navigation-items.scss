@@ -13,8 +13,7 @@
 		margin: 0;
 	}
 
-	.newspack-my-account__navigation-list .newspack-ui__button,
-	.woocommerce-MyAccount-navigation-link--customer-logout .newspack-ui__button {
+	.newspack-my-account__navigation-list .newspack-ui__button {
 		--newspack-ui-button-height: var(--newspack-ui-spacer-8);
 		--newspack-ui-button-padding-block: var(--newspack-ui-spacer-1);
 		--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-3);
@@ -22,13 +21,10 @@
 		--newspack-ui-button-text-transform: none;
 
 		font-weight: var(--newspack-ui-font-weight-medium);
-		margin: 0;
-		width: 100%;
-	}
-
-	.newspack-my-account__navigation-list .newspack-ui__button {
 		justify-content: flex-start;
+		margin: 0;
 		white-space: normal;
+		width: 100%;
 
 		&[aria-current="page"] {
 			font-weight: var(--newspack-ui-font-weight-strong);
@@ -47,21 +43,39 @@
 			--newspack-ui-link-font-weight: var(--newspack-ui-font-weight-regular);
 		}
 
+		.newspack-my-account__account {
+			--newspack-ui-color-link: var(--newspack-ui-color-text);
+			--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
+			--newspack-ui-link-font-weight: var(--newspack-ui-font-weight-regular);
+
+			align-items: center;
+			border-top: 1px solid var(--newspack-ui-color-border);
+			display: flex;
+			gap: var(--newspack-ui-spacer-3);
+			margin: var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-3) 0;
+			padding-top: var(--newspack-ui-spacer-3);
+		}
+
+		.newspack-my-account__avatar {
+			border-radius: 50%;
+			flex: none;
+			height: var(--newspack-ui-spacer-6);
+			object-fit: cover;
+			width: var(--newspack-ui-spacer-6);
+		}
+
+		.newspack-my-account__account-details {
+			flex: 1;
+			min-width: 0;
+		}
+
 		.newspack-my-account__signed-in {
-			margin: 0 var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-2);
-		}
-
-		.newspack-my-account__signed-in-label,
-		.newspack-my-account__signed-in-email {
-			display: block;
-		}
-
-		.newspack-my-account__signed-in-label {
-			color: var(--newspack-ui-color-text-muted);
+			margin: 0;
 		}
 
 		.newspack-my-account__signed-in-email {
 			color: var(--newspack-ui-color-text);
+			display: block;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
@@ -69,28 +83,6 @@
 
 		.newspack-my-account__signed-in:dir(rtl) .newspack-my-account__signed-in-email {
 			text-align: end;
-		}
-
-		.woocommerce-MyAccount-navigation-link--customer-logout {
-			margin-top: var(--newspack-ui-spacer-3);
-
-			&::before {
-				border-top: 1px solid var(--newspack-ui-color-border);
-				content: "";
-				display: block;
-				margin: 0 var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-3);
-			}
-
-			.newspack-ui__button {
-				justify-content: space-between;
-				text-decoration: none;
-
-				svg {
-					height: var(--newspack-ui-spacer-4);
-					margin: 0;
-					width: var(--newspack-ui-spacer-4);
-				}
-			}
 		}
 	}
 }

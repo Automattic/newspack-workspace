@@ -16,7 +16,7 @@ const NAV_SELECTOR = '.newspack-reader-account-drawer__nav';
 
 const LIST_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__list-template';
 
-const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .woocommerce-MyAccount-navigation-link--customer-logout';
+const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .newspack-my-account__sign-out-link';
 
 /** One of the reader's My Account pages. */
 interface AccountItem {

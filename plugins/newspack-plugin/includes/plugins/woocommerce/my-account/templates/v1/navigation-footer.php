@@ -3,24 +3,26 @@
  * The links and Sign out at the bottom of My Account's navigation, shared by the
  * My Account sidebar and the My Account drawer so the two stay alike.
  *
+ * The reader shows as their email address, beside their avatar when the site shows
+ * avatars, with Sign out underneath.
+ *
  * Expects these variables in scope:
  *
- * @var string $sign_out_url     Sign-out URL, or an empty string to leave sign-out out.
- * @var string $sign_out_label   Sign-out label.
- * @var string $sign_out_classes Classes for the sign-out item.
+ * @var string $sign_out_url   Sign-out URL, or an empty string to leave sign-out out.
+ * @var string $sign_out_label Sign-out label.
  *
  * @package Newspack
  */
 
 use Newspack\My_Account_Links;
-use Newspack\Newspack_UI_Icons;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 $footer_items = My_Account_Links::get_footer_items();
-$signed_in_as = wp_get_current_user()->user_email;
+$reader       = wp_get_current_user();
+$signed_in_as = $reader->user_email;
 ?>
 <div class="newspack-my-account__navigation-footer">
 	<?php if ( ! empty( $footer_items ) ) : ?>
@@ -34,20 +36,22 @@ $signed_in_as = wp_get_current_user()->user_email;
 		</ul>
 	</nav>
 	<?php endif; ?>
-	<?php if ( $sign_out_url ) : ?>
-	<ul>
-		<li class="<?php echo esc_attr( $sign_out_classes ); ?>">
-			<?php if ( $signed_in_as ) : ?>
-			<p class="newspack-my-account__signed-in newspack-ui__font--xs">
-				<span class="newspack-my-account__signed-in-label"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
+	<?php if ( $signed_in_as ) : ?>
+	<div class="newspack-my-account__account">
+		<?php
+		if ( get_option( 'show_avatars' ) ) {
+			echo get_avatar( $reader->ID, 32, '', '', [ 'class' => 'newspack-my-account__avatar' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
+		}
+		?>
+		<div class="newspack-my-account__account-details newspack-ui__font--xs">
+			<p class="newspack-my-account__signed-in">
+				<span class="screen-reader-text"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
 				<span class="newspack-my-account__signed-in-email" dir="ltr" title="<?php echo esc_attr( $signed_in_as ); ?>"><?php echo esc_html( $signed_in_as ); ?></span>
 			</p>
+			<?php if ( $sign_out_url ) : ?>
+			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"><span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span></a>
 			<?php endif; ?>
-			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
-				<span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span>
-				<?php Newspack_UI_Icons::print_svg( 'logout' ); ?>
-			</a>
-		</li>
-	</ul>
+		</div>
+	</div>
 	<?php endif; ?>
 </div>

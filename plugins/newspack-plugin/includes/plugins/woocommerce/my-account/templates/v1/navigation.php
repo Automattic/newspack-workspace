@@ -54,9 +54,8 @@ if ( $team ) {
 		];
 	}
 }
-$sign_out_url     = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
-$sign_out_label   = __( 'Sign out', 'newspack-plugin' );
-$sign_out_classes = wc_get_account_menu_item_classes( 'customer-logout' );
+$sign_out_url   = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
+$sign_out_label = __( 'Sign out', 'newspack-plugin' );
 
 require __DIR__ . '/navigation-menu.php';
 

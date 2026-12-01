@@ -456,6 +456,36 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Both the sidebar and the drawer show the reader by email address, with their
+	 * avatar beside it only when the site shows avatars. The avatar is decorative,
+	 * and the email is escaped.
+	 */
+	public function test_account_block_shows_the_avatar_only_when_the_site_shows_avatars() {
+		$user_id = self::factory()->user->create(
+			[
+				'role'       => 'subscriber',
+				'user_email' => "o'reilly+news@example.test",
+			]
+		);
+		update_user_meta( $user_id, 'np_reader', true );
+		wp_set_current_user( $user_id );
+
+		update_option( 'show_avatars', 1 );
+		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
+			$this->assertMatchesRegularExpression( "/<img alt=''[^>]*class='[^']*newspack-my-account__avatar/", $html );
+			$this->assertStringContainsString( '<span class="screen-reader-text">Signed in as</span>', $html );
+			$this->assertStringContainsString( 'title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
+		}
+
+		update_option( 'show_avatars', 0 );
+		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
+			$this->assertStringNotContainsString( 'newspack-my-account__avatar', $html );
+			$this->assertStringContainsString( 'newspack-my-account__signed-in-email', $html );
+		}
+		delete_option( 'show_avatars' );
+	}
+
+	/**
 	 * The sidebar and the drawer show the links above Sign out, in a navigation
 	 * landmark of their own, and say who is signed in.
 	 */
