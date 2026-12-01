@@ -204,27 +204,27 @@ final class My_Account_Avatar {
 	public static function get_error_message( string $code ): string {
 		switch ( $code ) {
 			case 'no_file':
-				return \__( 'Choose a photo to upload.', 'newspack-plugin' );
+				return \__( 'Choose a photo first.', 'newspack-plugin' );
 			case 'too_large':
 				return sprintf(
 					/* translators: %s: largest accepted file size, such as "5 MB". */
-					\__( 'That photo is over %s. Choose a smaller one.', 'newspack-plugin' ),
+					\__( 'That photo is over %s. Try a smaller one.', 'newspack-plugin' ),
 					\size_format( self::get_max_file_size() )
 				);
 			case 'too_many_pixels':
-				return \__( 'That photo is too big to process. Resize it and try again.', 'newspack-plugin' );
+				return \__( 'That photo is too large to use. Try a smaller version of it.', 'newspack-plugin' );
 			case 'invalid_type':
-				return \__( 'Choose a JPG, PNG, or WebP photo.', 'newspack-plugin' );
+				return \__( 'That file isn\'t a photo we can use. Try a JPG or PNG.', 'newspack-plugin' );
 			case 'rate_limited':
-				return \__( 'You’ve changed your photo several times recently. Try again in an hour.', 'newspack-plugin' );
+				return \__( 'You\'ve changed your photo several times in the last hour. Try again later.', 'newspack-plugin' );
 			case 'disabled':
 				return \__( 'Profile photos are turned off on this site.', 'newspack-plugin' );
 			case 'expired':
 				return \__( 'This page expired. Reload it and try again.', 'newspack-plugin' );
 			case 'not_allowed':
-				return \__( 'Verify your email address before changing your photo.', 'newspack-plugin' );
+				return \__( 'Verify your email address to change your photo.', 'newspack-plugin' );
 			default:
-				return \__( 'We couldn’t use that photo. Try a different one.', 'newspack-plugin' );
+				return \__( 'We couldn\'t use that photo. Try a different one.', 'newspack-plugin' );
 		}
 	}
 
@@ -532,7 +532,7 @@ final class My_Account_Avatar {
 		$hint_id    = self::FILE_FIELD . '_hint';
 		$hint       = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
-			\__( 'Shows next to your comments. JPG, PNG, or WebP, up to %s.', 'newspack-plugin' ),
+			\__( 'Shows next to your comments. Up to %s.', 'newspack-plugin' ),
 			\size_format( self::get_max_file_size() )
 		);
 		?>
@@ -565,7 +565,7 @@ final class My_Account_Avatar {
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
 					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small newspack-ui--block-on-interaction">
-						<?php echo \esc_html( $has_avatar ? \__( 'Replace photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
+						<?php echo \esc_html( $has_avatar ? \__( 'Change photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
 					<?php if ( $has_avatar ) : ?>
 					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">

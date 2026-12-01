@@ -670,7 +670,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		ob_start();
 		My_Account_Avatar::render_settings( $user );
 		$html = ob_get_clean();
-		$this->assertStringContainsString( 'Replace photo', $html );
+		$this->assertStringContainsString( 'Change photo', $html );
 		$this->assertStringContainsString( 'Remove photo', $html );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
