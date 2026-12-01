@@ -48,8 +48,13 @@ describe( 'ArchivePagesField', () => {
 		expect( screen.queryByRole( 'button', { name: 'Add Listings page' } ) ).toBeNull();
 	} );
 
-	it( 'shows the stored choice for a ticked post type only', () => {
-		setup( { rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection', 'newspack_listing' ] } ] } );
+	it( 'keeps offering a stored archive page whose post type is not ticked, so it can be removed', () => {
+		setup( { rules: [ { slug: 'post_type_archives', value: [ 'newspack_listing' ] } ] } );
+		expect( screen.getByTestId( 'tokens' ) ).toHaveTextContent( /^Listings page$/ );
+	} );
+
+	it( 'shows only the stored choices the site offers', () => {
+		setup( { rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection', 'gone_cpt' ] } ] } );
 		expect( screen.getByTestId( 'tokens' ) ).toHaveTextContent( /^Collections page$/ );
 	} );
 

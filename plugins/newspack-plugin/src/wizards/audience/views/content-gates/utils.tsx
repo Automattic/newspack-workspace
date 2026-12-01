@@ -452,7 +452,7 @@ export const getContentRuleConfig = ( slug: string ): ( ContentRule & { unavaila
 /**
  * A gate's archive rules, narrowed to the values the site offers right now or to the rest.
  * A value the site stops offering, such as the Collections archive while that module is off,
- * stays stored so the choice returns with the module, but it doesn't switch the row on.
+ * stays stored so the choice returns with the module, but it doesn't open the gate on specific content.
  *
  * @param rules   The gate's archive rules.
  * @param offered True for the values the site offers, false for the others.

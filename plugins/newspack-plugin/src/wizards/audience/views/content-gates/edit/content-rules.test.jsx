@@ -56,8 +56,7 @@ describe( 'ContentRules', () => {
 
 	it( 'never adds a row for the newsletters rule', () => {
 		setup( { rules: [ { slug: 'newsletters', value: [ 'list-1' ] } ] } );
-		expect( rowNames() ).not.toContain( 'newsletters' );
-		expect( screen.getAllByTestId( 'row' ) ).toHaveLength( 4 );
+		expect( rowNames() ).toEqual( [ 'Post types', 'Categories', 'Publication date', 'Specific posts' ] );
 	} );
 
 	it( 'shows a stored-only rule as a switched-on row after the taxonomy rules', () => {
@@ -87,11 +86,13 @@ describe( 'ContentRules', () => {
 	it( 'keeps a stored-only row while it is off, and brings its values back when turned on again', () => {
 		window.newspackAudienceContentGates.extra_content_rules = SECTIONS;
 		const changes = [];
+		const saved = [ { slug: 'np_section', value: [ '5' ], exclusion: true } ];
 		const Harness = () => {
-			const [ rules, setRules ] = useState( [ { slug: 'np_section', value: [ '5' ], exclusion: true } ] );
+			const [ rules, setRules ] = useState( saved );
 			return (
 				<ContentRules
 					rules={ rules }
+					savedRules={ saved }
 					onChange={ next => {
 						changes.push( next );
 						setRules( next );
@@ -106,6 +107,16 @@ describe( 'ContentRules', () => {
 
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Sections' } ) );
 		expect( changes.at( -1 ) ).toEqual( [ { slug: 'np_section', value: [ '5' ], exclusion: true } ] );
+	} );
+
+	it( 'keeps the row of a saved stored-only rule that is switched off when the rows mount', () => {
+		window.newspackAudienceContentGates.extra_content_rules = SECTIONS;
+		const onChange = jest.fn();
+		render( <ContentRules rules={ [] } savedRules={ [ { slug: 'np_section', value: [ '5' ] } ] } onChange={ onChange } /> );
+
+		expect( screen.getByRole( 'checkbox', { name: 'Sections' } ) ).not.toBeChecked();
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Sections' } ) );
+		expect( onChange ).toHaveBeenCalledWith( [ { slug: 'np_section', value: [ '5' ] } ] );
 	} );
 
 	it( 'adds a row for a stored-only rule that arrives after the first render', () => {

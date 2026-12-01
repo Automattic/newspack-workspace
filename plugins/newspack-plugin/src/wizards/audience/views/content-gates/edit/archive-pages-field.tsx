@@ -17,13 +17,15 @@ interface ArchivePagesFieldProps {
 }
 
 /**
- * The archive pages a gate stands in for, chosen under the Post types rule. Offers only the
- * archive pages of post types the rule includes. Values the site doesn't offer right now stay
- * stored, so a choice survives a module being switched off and on.
+ * The archive pages a gate stands in for, chosen under the Post types rule. Offers the archive
+ * pages of post types the rule includes, plus any the gate already stores, so a stored choice
+ * stays visible and removable. Values the site doesn't offer right now stay stored, so a choice
+ * survives a module being switched off and on.
  */
 export default function ArchivePagesField( { rules, onChange, selectedPostTypes }: ArchivePagesFieldProps ) {
 	const options = window.newspackAudienceContentGates?.available_archive_rules?.[ ARCHIVE_SLUG ]?.options ?? [];
-	const offered = options.filter( option => selectedPostTypes.includes( option.value ) );
+	const stored = rules.find( rule => rule.slug === ARCHIVE_SLUG )?.value ?? [];
+	const offered = options.filter( option => selectedPostTypes.includes( option.value ) || stored.includes( option.value ) );
 	if ( ! offered.length ) {
 		return null;
 	}
@@ -34,7 +36,6 @@ export default function ArchivePagesField( { rules, onChange, selectedPostTypes 
 			__( '%s page', 'newspack-plugin' ),
 			option.label
 		);
-	const stored = rules.find( rule => rule.slug === ARCHIVE_SLUG )?.value ?? [];
 	const value = offered.filter( option => stored.includes( option.value ) ).map( labelFor );
 
 	const handleChange = ( tokens: ( string | { value: string } )[] ) => {

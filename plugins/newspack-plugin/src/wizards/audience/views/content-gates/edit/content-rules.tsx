@@ -2,7 +2,7 @@
  * WordPress dependencies.
  */
 import { CardDivider } from '@wordpress/components';
-import { Fragment, useCallback, useEffect, useState } from '@wordpress/element';
+import { Fragment, useCallback, useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -19,23 +19,25 @@ const isStoredOnly = ( rule: GateContentRule ) => 'newsletters' !== rule.slug &&
 
 interface ContentRulesProps {
 	rules: GateContentRule[];
+	// The rules as last saved on the gate.
+	savedRules?: GateContentRule[];
 	onChange: ( rules: GateContentRule[] ) => void;
 	isNewsletter?: boolean;
 	// Shown inside the Post types row, under its options.
 	postTypesExtra?: React.ReactNode;
 }
 
-export default function ContentRules( { rules, onChange, isNewsletter = false, postTypesExtra }: ContentRulesProps ) {
+export default function ContentRules( { rules, savedRules = [], onChange, isNewsletter = false, postTypesExtra }: ContentRulesProps ) {
 	// Rules this editor doesn't offer, such as a taxonomy rule from the Woo Memberships migration.
 	// They get a row only on the gate that has them, and keep it while switched off, so turning
 	// one off and on again before saving brings back what it held.
-	const [ storedOnly, setStoredOnly ] = useState< GateContentRule[] >( () => rules.filter( isStoredOnly ) );
-	useEffect( () => {
-		const missing = rules.filter( rule => isStoredOnly( rule ) && ! storedOnly.some( stored => stored.slug === rule.slug ) );
-		if ( missing.length ) {
-			setStoredOnly( current => [ ...current, ...missing ] );
-		}
-	}, [ rules, storedOnly ] );
+	const storedOnly = useMemo(
+		() =>
+			[ ...savedRules, ...rules ].filter(
+				( rule, index, all ) => isStoredOnly( rule ) && all.findIndex( other => other.slug === rule.slug ) === index
+			),
+		[ savedRules, rules ]
+	);
 
 	const handleToggle = useCallback(
 		( slug: string ) => {

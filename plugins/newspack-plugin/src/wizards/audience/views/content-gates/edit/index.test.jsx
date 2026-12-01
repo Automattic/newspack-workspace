@@ -340,6 +340,25 @@ describe( 'Archive rules', () => {
 		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ] );
 	} );
 
+	it( 'keeps an archive page stored without its post type through an unrelated rule change', async () => {
+		await renderEdit();
+		await act( async () => {
+			dispatch( WIZARD_STORE_NAMESPACE ).setAPIDataForWizard( {
+				slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
+				data: {
+					gates: [ { ...STORED_GATE, archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] } ],
+					config: {},
+				},
+			} );
+		} );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Untick Collections' } ) );
+		await runHeaderAction( 'Rename' );
+		fireEvent.change( screen.getByRole( 'textbox', { name: /gate name/i } ), { target: { value: 'Edited title' } } );
+		await runHeaderAction( 'Save' );
+
+		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] );
+	} );
+
 	it( 'opens a gate with an archive choice the site no longer offers without changing it', async () => {
 		const unofferedRules = [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ];
 		const dormantGate = { ...STORED_GATE, archive_rules: unofferedRules };

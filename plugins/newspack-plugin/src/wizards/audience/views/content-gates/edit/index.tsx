@@ -496,16 +496,24 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		return rule && ! rule.exclusion && Array.isArray( rule.value ) ? ( rule.value as string[] ) : [];
 	};
 	const includedPostTypes = getIncludedPostTypes( contentRules );
-	const showArchivePages = ! isNewsletter && archiveOptions.some( option => includedPostTypes.includes( option.value ) );
+	const storedArchivePages = archiveRules.flatMap( rule => rule.value );
+	const showArchivePages =
+		! isNewsletter && archiveOptions.some( option => includedPostTypes.includes( option.value ) || storedArchivePages.includes( option.value ) );
 
 	// Unticking a post type, or switching the Post types rule off or to Exclude, drops its archive
-	// page too. Values the site doesn't offer right now are left alone, so they return with their module.
+	// page too. Other values stay, including ones the site doesn't offer right now, so they return
+	// with their module.
 	const handleContentRulesChange = ( rules: GateContentRule[] ) => {
 		setContentRules( rules );
-		const offered = archiveOptions.map( option => option.value );
-		const included = getIncludedPostTypes( rules );
+		const nextIncluded = getIncludedPostTypes( rules );
+		const dropped = archiveOptions
+			.map( option => option.value )
+			.filter( value => includedPostTypes.includes( value ) && ! nextIncluded.includes( value ) );
+		if ( ! dropped.length ) {
+			return;
+		}
 		const pruned = archiveRules
-			.map( rule => ( { ...rule, value: rule.value.filter( v => ! offered.includes( v ) || included.includes( v ) ) } ) )
+			.map( rule => ( { ...rule, value: rule.value.filter( v => ! dropped.includes( v ) ) } ) )
 			.filter( rule => rule.value.length > 0 );
 		if ( JSON.stringify( pruned ) !== JSON.stringify( archiveRules ) ) {
 			setArchiveRules( pruned );
@@ -759,8 +767,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 							onHeaderClick={ () => chooseContentType( 'custom' ) }
 						>
 							<ContentRules
-								key={ id }
 								rules={ contentRules }
+								savedRules={ gate.content_rules }
 								onChange={ handleContentRulesChange }
 								isNewsletter={ isNewsletter }
 								postTypesExtra={

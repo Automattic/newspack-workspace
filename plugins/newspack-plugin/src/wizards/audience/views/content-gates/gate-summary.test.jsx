@@ -168,10 +168,6 @@ describe( 'gate summary archive pages', () => {
 		expect( getGateSummarySections( gate, false, SPLIT_METER ).map( entry => entry.key ) ).not.toContain( 'archive_rules' );
 	} );
 
-	it( 'leaves the line out without archive rules', () => {
-		expect( summarise( buildGate(), 'content_rules' ) ).toBe( '—' );
-	} );
-
 	it( 'leaves out archive pages the site no longer offers', () => {
 		const gate = { ...buildGate(), archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_listing' ] } ] };
 

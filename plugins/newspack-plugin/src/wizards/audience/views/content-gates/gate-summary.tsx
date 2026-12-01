@@ -482,15 +482,7 @@ export const getGateSummarySections = (
 					) ) }
 					{ archiveLines.length > 0 && (
 						<p>
-							<strong>
-								{ sprintf(
-									// translators: 1: rule name, 2: includes or excludes
-									__( '%1$s %2$s:', 'newspack-plugin' ),
-									__( 'Archive pages', 'newspack-plugin' ),
-									__( 'include', 'newspack-plugin' )
-								) }
-							</strong>{ ' ' }
-							{ archiveLines.join( ', ' ) }
+							<strong>{ __( 'Archive pages include:', 'newspack-plugin' ) }</strong> { archiveLines.join( ', ' ) }
 						</p>
 					) }
 				</>

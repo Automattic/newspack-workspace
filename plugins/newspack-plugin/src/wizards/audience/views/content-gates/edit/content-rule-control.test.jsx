@@ -32,3 +32,13 @@ describe( 'ContentRuleControl static summary', () => {
 		expect( container.textContent ).toContain( 'Private sections exclude:' );
 	} );
 } );
+
+describe( 'ContentRuleControl editor', () => {
+	beforeEach( () => apiFetch.mockClear() );
+
+	it( 'prints the stored term IDs without a request for a stored-only rule with no REST route', () => {
+		const { container } = render( <ContentRuleControl slug="np_noresttax" value={ [ '3', '4' ] } exclusion={ false } onChange={ () => {} } /> );
+		expect( container.textContent ).toContain( 'Stored terms: 3, 4' );
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+} );

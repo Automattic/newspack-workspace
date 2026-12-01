@@ -47,9 +47,10 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 	if ( ! rule || ! Array.isArray( value ) ) {
 		return null;
 	}
+	// No REST route to look the names up: a taxonomy that isn't show_in_rest. Print the raw IDs rather than guess an endpoint.
+	const hasNoLookup = ! rule.endpoint && ! ( rule.options && rule.options.length > 0 ) && ! [ 'category', 'post_tag' ].includes( slug );
+	const showStoredIds = hasNoLookup && ! window.newspackAudienceContentGates?.available_content_rules?.[ slug ];
 	if ( isStatic ) {
-		// No REST route to look the names up: a taxonomy that isn't show_in_rest. Print the raw IDs rather than guess an endpoint.
-		const hasNoLookup = ! rule.endpoint && ! ( rule.options && rule.options.length > 0 ) && ! [ 'category', 'post_tag' ].includes( slug );
 		if ( hasNoLookup ) {
 			return (
 				<p>
@@ -99,7 +100,16 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 					<ToggleGroupControlOption label={ __( 'Exclude', 'newspack-plugin' ) } value="exclude" />
 				</ToggleGroupControl>
 			) }
-			{ rule.options && rule.options.length > 0 ? (
+			{ showStoredIds && (
+				<p>
+					{ sprintf(
+						// translators: %s: comma-separated term IDs.
+						__( 'Stored terms: %s', 'newspack-plugin' ),
+						value.join( ', ' )
+					) }
+				</p>
+			) }
+			{ rule.options && rule.options.length > 0 && (
 				<Grid columns={ 2 } gutter={ 8 }>
 					{ ( rule.options || [] ).map( ( option: { value: string; label: string; help?: string } ) => (
 						<CheckboxControl
@@ -113,7 +123,8 @@ export default function ContentRuleControl( { slug, value, exclusion, onChange, 
 						/>
 					) ) }
 				</Grid>
-			) : (
+			) }
+			{ ! showStoredIds && ! ( rule.options && rule.options.length > 0 ) && (
 				<ContentRuleControlTokenField slug={ slug } value={ value } onChange={ onChange } exclusion={ exclusion } />
 			) }
 		</VStack>
