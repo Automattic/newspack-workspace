@@ -1,3 +1,10 @@
+## @automattic/newspack-blocks [4.36.14](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.13...newspack-blocks@4.36.14) (2026-12-01)
+
+
+### Bug Fixes
+
+* **modal-checkout:** refine checkout details summary rendering ([#1735](https://github.com/Automattic/newspack-workspace/issues/1735)) ([284218f](https://github.com/Automattic/newspack-workspace/commit/284218f9b9a5d162ba314087158b8c4324b3b89f))
+
 ## @automattic/newspack-blocks [4.36.13](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.12...newspack-blocks@4.36.13) (2026-12-01)
 
 

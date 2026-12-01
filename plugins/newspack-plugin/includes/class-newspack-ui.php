@@ -469,6 +469,7 @@ class Newspack_UI {
 	 *               @type array $body The body to send with a POST request.
 	 *               @type array $params Parameters to send with a GET request.
 	 *               @type string $next The step to show, or the ID for another modal to open, after the action is completed.
+	 *               @type string $snackbar Message to show in a snackbar once the request succeeds. The modal closes, and this takes precedence over `next`.
 	 *         }
 	 *     }
 	 *     @type string $actions_layout Optional. A medium or larger modal or step prints its actions in a right-aligned
@@ -632,14 +633,14 @@ class Newspack_UI {
 								if ( ! empty( $action['action'] ) ) {
 									$classes[] = 'newspack-ui__modal__' . $action['action'];
 								}
-								$fetch_data = ! empty( $action['fetch'] ) ? 'data-fetch=' . \wp_json_encode( $action['fetch'] ) : '';
+								$fetch_data = ! empty( $action['fetch'] ) ? \wp_json_encode( $action['fetch'] ) : '';
 								?>
 								<?php if ( isset( $action['url'] ) ) : ?>
-								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php

@@ -23,6 +23,7 @@ declare global {
 				| import( '../../../packages/components/src/sortable-newsletter-list-control' ).NewsletterList[]
 				| { errors: Record< string, string > };
 			my_account_links_menus?: Array< { value: string; label: string } >;
+			is_block_theme?: boolean;
 			// Settings > Discussion "Show Avatars", which Reader Profile Photos needs.
 			show_avatars?: boolean;
 			// Reader Profile Photos is offered on block themes only.

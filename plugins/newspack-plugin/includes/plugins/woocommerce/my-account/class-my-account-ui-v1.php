@@ -563,7 +563,7 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Display a series of modals to request account deletion.
+	 * Display the modal to request account deletion.
 	 */
 	public static function delete_account_modal() {
 		$user = \wp_get_current_user();
@@ -571,12 +571,6 @@ class My_Account_UI_V1 {
 		// Only if the user is logged in and a reader.
 		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
-		}
-
-		// If the user has clicked the button from the delete account email, show the confirmation modal.
-		$delete_account_form = filter_input( INPUT_GET, WooCommerce_My_Account::DELETE_ACCOUNT_FORM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( ! empty( $delete_account_form ) ) {
-			return self::delete_account_confirmation_modal();
 		}
 
 		// Warn about what the reader pays for, not the `active_subscriptions` item, which
@@ -606,6 +600,7 @@ class My_Account_UI_V1 {
 			);
 			?>
 		</p>
+		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
 		<?php
 		$alternative_rows = [];
 		$has_recurring    = $pays_for_subscription || $active_donations;
@@ -658,109 +653,34 @@ class My_Account_UI_V1 {
 		endif;
 		$content_send_email = ob_get_clean();
 
-		ob_start();
-		?>
-		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center">
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-				<h2 class="newspack-ui__font--m"><?php esc_html_e( 'Your account deletion has been requested.', 'newspack-plugin' ); ?></h2>
-				<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'We just sent instructions on how to delete your account to', 'newspack-plugin' ); ?> <strong><?php echo esc_html( $user->user_email ); ?></strong>.</p>
-			</div>
-		</div>
-		<?php
-		$content_email_sent = ob_get_clean();
-
-		Newspack_UI::generate_modal(
-			[
-				'id'    => 'delete-account',
-				'steps' => [
-					'request'    => [
-						'title'   => __( 'Delete account', 'newspack-plugin' ),
-						'content' => $content_send_email,
-						'size'    => $has_alternatives ? 'medium' : 'small',
-						'actions' => [
-							'cancel'  => [
-								'label'  => __( 'Cancel', 'newspack-plugin' ),
-								'type'   => 'outline',
-								'action' => 'close',
-							],
-							'confirm' => [
-								'label' => __( 'Delete account', 'newspack-plugin' ),
-								'type'  => [ 'destructive', 'outline' ],
-								'fetch' => [
-									'url'    => \rest_url( 'newspack/v1/delete-account' ),
-									'method' => 'POST',
-									'next'   => 'email-sent',
-									'nonce'  => \wp_create_nonce( 'wp_rest' ),
-									'body'   => [
-										'user_id' => $user->ID,
-									],
-								],
-							],
-						],
-					],
-					'email-sent' => [
-						'hide_header' => true,
-						'content'     => $content_email_sent,
-						'size'        => 'small',
-						'actions'     => [
-							'continue' => [
-								'label'  => __( 'Continue', 'newspack-plugin' ),
-								'type'   => 'primary',
-								'action' => 'close',
-							],
-						],
-					],
-				],
-			]
-		);
-	}
-
-	/**
-	 * Display a confirmation modal to confirm account deletion.
-	 */
-	public static function delete_account_confirmation_modal() {
-		$delete_account_form = WooCommerce_My_Account::DELETE_ACCOUNT_FORM;
-		$nonce_value         = filter_input( INPUT_GET, $delete_account_form, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$token               = filter_input( INPUT_GET, 'token', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$transient_token     = \get_transient( 'np_reader_account_delete_' . \get_current_user_id() );
-		if ( ! \wp_verify_nonce( $nonce_value, $delete_account_form ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid nonce.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid token.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		ob_start();
-		?>
-		<p>
-			<?php esc_html_e( 'Confirm to delete your account permanently.', 'newspack-plugin' ); ?>&nbsp;
-			<strong><?php esc_html_e( 'Caution, this action is irreversible!', 'newspack-plugin' ); ?></strong>
-		</p>
-		<input type="hidden" name="<?php echo \esc_attr( $delete_account_form ); ?>" value="<?php echo \esc_attr( $nonce_value ); ?>">
-		<input type="hidden" name="token" value="<?php echo \esc_attr( $token ); ?>">
-		<input type="hidden" name="confirm_delete" value="1" />
-		<?php
-		$content = ob_get_clean();
-
-		// Modal to confirm that the email was sent.
 		Newspack_UI::generate_modal(
 			[
 				'id'      => 'delete-account',
 				'title'   => __( 'Delete account', 'newspack-plugin' ),
-				'content' => $content,
-				'size'    => 'small',
-				'form'    => 'POST',
-				'state'   => 'open',
+				'content' => $content_send_email,
+				'size'    => $has_alternatives ? 'medium' : 'small',
 				'actions' => [
-					'continue' => [
-						'label' => __( 'Delete account', 'newspack-plugin' ),
-						'type'  => 'destructive',
-					],
-					'cancel'   => [
+					'cancel'  => [
 						'label'  => __( 'Cancel', 'newspack-plugin' ),
 						'type'   => 'outline',
 						'action' => 'close',
+					],
+					'confirm' => [
+						'label' => __( 'Delete account', 'newspack-plugin' ),
+						'type'  => [ 'destructive', 'outline' ],
+						'fetch' => [
+							'url'      => \rest_url( 'newspack/v1/delete-account' ),
+							'method'   => 'POST',
+							'nonce'    => \wp_create_nonce( 'wp_rest' ),
+							'snackbar' => sprintf(
+								// translators: %s is the reader's email address.
+								__( 'Check %s for a link to delete your account.', 'newspack-plugin' ),
+								$user->user_email
+							),
+							'body'     => [
+								'user_id' => $user->ID,
+							],
+						],
 					],
 				],
 			]

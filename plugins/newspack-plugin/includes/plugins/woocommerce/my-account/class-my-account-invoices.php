@@ -28,6 +28,10 @@ class My_Account_Invoices {
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
+	const CACHE_GROUP             = 'newspack';
+	const PERIODS_CACHE_KEY       = 'my_account_statement_periods_';
+	const LAST_CHANGED_KEY        = 'my_account_statement_last_changed_';
+	const REWRITE_FLUSH_LOCK      = 'newspack_my_account_invoices_rewrite_flush';
 
 	/**
 	 * Whether the Billing history section has been printed on this request.
@@ -37,11 +41,39 @@ class My_Account_Invoices {
 	private static bool $billing_history_printed = false;
 
 	/**
+	 * The title of the printable page being rendered, escaped.
+	 *
+	 * @var string
+	 */
+	private static string $document_title = '';
+
+	/**
 	 * Statement orders already loaded on this request, keyed by reader.
 	 *
 	 * @var array<int, \WC_Order[]>
 	 */
 	private static array $statement_orders = [];
+
+	/**
+	 * Frequency labels already worked out on this request, keyed by `order:{ID}` or `product:{ID}`.
+	 *
+	 * @var array<string, string>
+	 */
+	private static array $frequency_labels = [];
+
+	/**
+	 * Statement amounts already worked out on this request, keyed by order ID.
+	 *
+	 * @var array<int, array{amount: float, refunded: float}>
+	 */
+	private static array $statement_amounts = [];
+
+	/**
+	 * Readers whose orders are about to be written, touched again once the write is done.
+	 *
+	 * @var int[]
+	 */
+	private static array $pending_readers = [];
 
 	/**
 	 * Initialize.
@@ -68,6 +100,22 @@ class My_Account_Invoices {
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
 		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
+		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_untrash_order' ] as $order_hook ) {
+			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ] );
+		}
+		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order' ] as $order_hook ) {
+			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ], 10, 2 );
+		}
+		\add_action( 'woocommerce_refund_deleted', [ __CLASS__, 'flush_statement_cache_for_refund' ], 10, 2 );
+		foreach ( [ 'trashed_post', 'untrashed_post' ] as $post_hook ) {
+			\add_action( $post_hook, [ __CLASS__, 'flush_statement_cache_for_post' ] );
+		}
+		\add_action( 'woocommerce_before_order_object_save', [ __CLASS__, 'flush_previous_customer' ] );
+		\add_action( 'woocommerce_before_delete_order', [ __CLASS__, 'flush_before_order_deletion' ], 10, 2 );
+		\add_action( 'before_delete_post', [ __CLASS__, 'flush_before_post_deletion' ] );
+		foreach ( [ 'woocommerce_after_order_object_save', 'woocommerce_delete_order', 'deleted_post' ] as $after_hook ) {
+			\add_action( $after_hook, [ __CLASS__, 'touch_pending_readers' ] );
+		}
 	}
 
 	/**
@@ -96,7 +144,9 @@ class My_Account_Invoices {
 	 *
 	 * Checks for the rules rather than recording that a flush ran, because any later
 	 * flush while the endpoints are not registered drops them again. Skips when the
-	 * endpoints are not registered, which would otherwise flush on every request.
+	 * endpoints are not registered, which would otherwise flush on every request, and
+	 * flushes at most once every ten minutes, so rules that something else keeps
+	 * dropping don't regenerate on every request either.
 	 */
 	public static function maybe_flush_rewrite_rules(): void {
 		global $wp_rewrite;
@@ -112,10 +162,60 @@ class My_Account_Invoices {
 		$patterns = implode( "\n", array_map( 'strval', array_keys( $rules ) ) );
 		foreach ( $endpoints as $endpoint ) {
 			if ( ! str_contains( $patterns, '/' . $endpoint . '(' ) ) {
+				if ( ! self::claim_rewrite_flush() ) {
+					return;
+				}
 				\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Claim the right to flush the rewrite rules for the next ten minutes. The claim is
+	 * atomic, so requests racing to heal the same missing rules flush once. Where an
+	 * object cache persists, it is an add to that cache, which only one request wins.
+	 * Otherwise it is a row in the options table holding the claim's time, inserted only
+	 * when none exists; once that claim is ten minutes old, a later request takes it over
+	 * only by replacing that exact time.
+	 *
+	 * @return bool Whether this request may flush.
+	 */
+	private static function claim_rewrite_flush(): bool {
+		if ( \wp_using_ext_object_cache() ) {
+			return \wp_cache_add( self::REWRITE_FLUSH_LOCK, 1, self::CACHE_GROUP, 10 * MINUTE_IN_SECONDS );
+		}
+		global $wpdb;
+		$now = time();
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- An atomic claim, which the options API can't make.
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::REWRITE_FLUSH_LOCK, (string) $now ) );
+		if ( 1 === $inserted ) {
+			self::forget_cached_flush_claim();
+			return true;
+		}
+		$claimed = (int) $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::REWRITE_FLUSH_LOCK ) );
+		if ( $now - $claimed < 10 * MINUTE_IN_SECONDS ) {
+			return false;
+		}
+		$taken = 1 === $wpdb->update(
+			$wpdb->options,
+			[ 'option_value' => (string) $now ],
+			[
+				'option_name'  => self::REWRITE_FLUSH_LOCK,
+				'option_value' => (string) $claimed,
+			]
+		);
+		// phpcs:enable
+		self::forget_cached_flush_claim();
+		return $taken;
+	}
+
+	/**
+	 * Drop any cached read of the flush claim's option, which the claim writes directly.
+	 */
+	private static function forget_cached_flush_claim(): void {
+		\wp_cache_delete( self::REWRITE_FLUSH_LOCK, 'options' );
+		\wp_cache_delete( 'notoptions', 'options' );
 	}
 
 	/**
@@ -124,7 +224,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
-	public static function get_invoice_url( $order ): string {
+	public static function get_invoice_url( \WC_Order $order ): string {
 		return \wc_get_endpoint_url( self::INVOICE_ENDPOINT, (string) $order->get_id(), \wc_get_page_permalink( 'myaccount' ) );
 	}
 
@@ -173,11 +273,23 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return bool
 	 */
-	public static function is_paid_order( $order ): bool {
+	public static function is_paid_order( \WC_Order $order ): bool {
 		if ( $order->has_status( self::get_paid_statuses() ) ) {
 			return true;
 		}
 		return $order->has_status( 'refunded' ) && (bool) $order->get_date_paid();
+	}
+
+	/**
+	 * The status invoices and statements give an order. They only list paid orders, so
+	 * every paid status reads "Paid", including an order WooCommerce is still processing;
+	 * any other status, such as Refunded, keeps its own name.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return string
+	 */
+	public static function get_status_label( \WC_Order $order ): string {
+		return $order->has_status( self::get_paid_statuses() ) ? __( 'Paid', 'newspack-plugin' ) : My_Account_UI_V1::get_order_status_label( $order );
 	}
 
 	/**
@@ -293,7 +405,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return bool
 	 */
-	public static function is_statement_order( $order ): bool {
+	public static function is_statement_order( \WC_Order $order ): bool {
 		/**
 		 * Filters whether an order belongs in the reader's billing statement.
 		 *
@@ -309,7 +421,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return \WC_DateTime|null
 	 */
-	public static function get_payment_date( $order ): ?\WC_DateTime {
+	public static function get_payment_date( \WC_Order $order ): ?\WC_DateTime {
 		$date = $order->get_date_paid();
 		return $date ? $date : $order->get_date_created();
 	}
@@ -320,8 +432,99 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return float
 	 */
-	public static function get_net_amount( $order ): float {
+	public static function get_net_amount( \WC_Order $order ): float {
 		return round( (float) $order->get_total() - (float) $order->get_total_refunded(), self::get_price_decimals() );
+	}
+
+	/**
+	 * What a statement counts for an order. The invoice covers the whole payment.
+	 *
+	 * An order that holds nothing but donations counts its net total: fees, such as a
+	 * covered transaction fee, and shipping included, after every refund. So does an
+	 * order the statement filter adds without a donation in it.
+	 *
+	 * An order mixing donations with other products counts the donation lines alone,
+	 * with their own tax: never the other products, their tax, fees or shipping. Refunds
+	 * on the donation lines come off them, and so does any refund of an amount rather
+	 * than of lines, up to the donation's amount, so a tax document errs low rather
+	 * than high. Refunds on other lines leave the donation whole. The amount never
+	 * exceeds what the order took, so a discount such as a gift card can lower it
+	 * without showing as a refund.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array {
+	 *     @type float $amount   The amount after refunds.
+	 *     @type float $refunded The amount refunded.
+	 * }
+	 */
+	public static function get_statement_amounts( \WC_Order $order ): array {
+		$order_id = (int) $order->get_id();
+		if ( isset( self::$statement_amounts[ $order_id ] ) ) {
+			return self::$statement_amounts[ $order_id ];
+		}
+		$decimals        = self::get_price_decimals();
+		$donation_items  = [];
+		$has_other_items = false;
+		foreach ( $order->get_items() as $item ) {
+			if ( Donations::is_donation_product( $item->get_product_id() ) ) {
+				$donation_items[] = $item;
+			} else {
+				$has_other_items = true;
+			}
+		}
+		if ( ! $donation_items || ! $has_other_items ) {
+			$amounts = [
+				'amount'   => self::get_net_amount( $order ),
+				'refunded' => round( (float) $order->get_total_refunded(), $decimals ),
+			];
+		} else {
+			$paid              = 0.0;
+			$donation_refunded = 0.0;
+			foreach ( $donation_items as $item ) {
+				$paid              += (float) $item->get_total() + (float) $item->get_total_tax();
+				$donation_refunded += self::get_item_refund( $order, $item );
+			}
+			$allocated = 0.0;
+			foreach ( $order->get_items( [ 'line_item', 'shipping', 'fee' ] ) as $item ) {
+				$allocated += self::get_item_refund( $order, $item );
+			}
+			$unallocated = max( 0, (float) $order->get_total_refunded() - $allocated );
+			$refunded    = min( $paid, $donation_refunded + $unallocated );
+			$amount      = round( max( 0, min( $paid - $refunded, self::get_net_amount( $order ) ) ), $decimals );
+			$amounts     = [
+				'amount'   => $amount,
+				'refunded' => round( $refunded, $decimals ),
+			];
+		}
+		self::$statement_amounts[ $order_id ] = $amounts;
+		return $amounts;
+	}
+
+	/**
+	 * What was refunded on one of an order's lines, its tax included.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line.
+	 * @return float
+	 */
+	private static function get_item_refund( \WC_Order $order, $item ): float {
+		$item_id   = (int) $item->get_id();
+		$item_type = (string) $item->get_type();
+		$refunded  = (float) $order->get_total_refunded_for_item( $item_id, $item_type );
+		foreach ( array_keys( (array) ( $item->get_taxes()['total'] ?? [] ) ) as $tax_id ) {
+			$refunded += (float) $order->get_tax_refunded_for_item( $item_id, $tax_id, $item_type );
+		}
+		return $refunded;
+	}
+
+	/**
+	 * The amount a statement counts for an order, after refunds.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return float
+	 */
+	public static function get_statement_amount( \WC_Order $order ): float {
+		return self::get_statement_amounts( $order )['amount'];
 	}
 
 	/**
@@ -336,7 +539,8 @@ class My_Account_Invoices {
 	/**
 	 * The paid orders a reader's statement lists for a period, newest first: one-off
 	 * donations, the first payments of recurring donations and their renewals. Orders
-	 * refunded in full, failed, pending or cancelled are left out.
+	 * whose donation was refunded in full, and failed, pending or cancelled orders, are
+	 * left out.
 	 *
 	 * @param int        $user_id The reader.
 	 * @param string|int $period  A year, or 'all' for all time.
@@ -364,8 +568,8 @@ class My_Account_Invoices {
 				function( $order ) use ( $user_id ) {
 					return $order instanceof \WC_Order
 						&& (int) $order->get_customer_id() === $user_id
-						&& self::get_net_amount( $order ) > 0
 						&& self::is_statement_order( $order )
+						&& self::get_statement_amount( $order ) > 0
 						&& self::get_payment_date( $order );
 				}
 			);
@@ -392,8 +596,8 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Totals of orders, by currency, the store's currency first. Amounts in different
-	 * currencies are never added together.
+	 * Totals of the amounts a statement counts for orders, by currency, the store's
+	 * currency first. Amounts in different currencies are never added together.
 	 *
 	 * @param \WC_Order[] $orders Orders.
 	 * @return float[] Totals keyed by currency code.
@@ -402,7 +606,7 @@ class My_Account_Invoices {
 		$totals = [];
 		foreach ( $orders as $order ) {
 			$currency            = $order->get_currency();
-			$totals[ $currency ] = ( $totals[ $currency ] ?? 0 ) + self::get_net_amount( $order );
+			$totals[ $currency ] = ( $totals[ $currency ] ?? 0 ) + self::get_statement_amount( $order );
 		}
 		$store_currency = function_exists( 'get_woocommerce_currency' ) ? \get_woocommerce_currency() : '';
 		uksort(
@@ -422,7 +626,12 @@ class My_Account_Invoices {
 
 	/**
 	 * The periods a reader can get a statement for, with their totals: all time, then
-	 * each year they paid in, newest first.
+	 * each year they paid in, newest first. Kept in the object cache for each reader,
+	 * since the Donations tab asks on every view and working it out loads every paid
+	 * order. Any change to one of the reader's orders or refunds starts a new entry, as
+	 * does a change of site timezone. A change to a product's donation flag, to what the
+	 * statement filter includes, or to the store's currency or price decimals does not;
+	 * the entry expires after a day.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array {
@@ -433,19 +642,181 @@ class My_Account_Invoices {
 	 * }
 	 */
 	public static function get_statement_periods( int $user_id ): array {
-		$orders = self::get_statement_orders( $user_id );
-		if ( empty( $orders ) ) {
-			return [];
+		$timezone  = \wp_timezone_string();
+		$cache_key = self::get_periods_cache_key( $user_id );
+		$cached    = \wp_cache_get( $cache_key, self::CACHE_GROUP );
+		if ( is_array( $cached ) && ( $cached['timezone'] ?? null ) === $timezone && is_array( $cached['periods'] ?? null ) ) {
+			return $cached['periods'];
 		}
-		$by_year = [];
-		foreach ( $orders as $order ) {
-			$by_year[ (int) self::get_payment_date( $order )->date( 'Y' ) ][] = $order;
+		$periods = [];
+		$orders  = self::get_statement_orders( $user_id );
+		if ( $orders ) {
+			$by_year = [];
+			foreach ( $orders as $order ) {
+				$by_year[ (int) self::get_payment_date( $order )->date( 'Y' ) ][] = $order;
+			}
+			krsort( $by_year );
+			$periods = [
+				'all'   => self::get_totals( $orders ),
+				'years' => array_map( [ __CLASS__, 'get_totals' ], $by_year ),
+			];
 		}
-		krsort( $by_year );
-		return [
-			'all'   => self::get_totals( $orders ),
-			'years' => array_map( [ __CLASS__, 'get_totals' ], $by_year ),
-		];
+		\wp_cache_set(
+			$cache_key,
+			[
+				'timezone' => $timezone,
+				'periods'  => $periods,
+			],
+			self::CACHE_GROUP,
+			DAY_IN_SECONDS
+		);
+		return $periods;
+	}
+
+	/**
+	 * The cache key of a reader's statement periods. It carries when the reader's orders
+	 * last changed, and every change moves that time once the order is written, so
+	 * totals a request works out from orders read before the write land under a key no
+	 * later request reads. A change announced before the write, such as moving an order
+	 * to another reader or deleting it, moves the time then and again after the write.
+	 *
+	 * @param int $user_id The reader.
+	 * @return string
+	 */
+	private static function get_periods_cache_key( int $user_id ): string {
+		$last_changed = \wp_cache_get( self::LAST_CHANGED_KEY . $user_id, self::CACHE_GROUP );
+		if ( ! $last_changed ) {
+			$last_changed = self::new_last_changed( $user_id );
+		}
+		return self::PERIODS_CACHE_KEY . $user_id . ':' . $last_changed;
+	}
+
+	/**
+	 * Store a new time a reader's orders last changed, to the microsecond and never the
+	 * one already stored, so two changes close together still give two keys.
+	 *
+	 * @param int $user_id The reader.
+	 * @return string The time, as a cache key part.
+	 */
+	private static function new_last_changed( int $user_id ): string {
+		$previous = \wp_cache_get( self::LAST_CHANGED_KEY . $user_id, self::CACHE_GROUP );
+		do {
+			[ $microseconds, $seconds ] = explode( ' ', microtime() );
+			$last_changed               = $seconds . substr( $microseconds, 2, 6 );
+		} while ( $last_changed === $previous );
+		\wp_cache_set( self::LAST_CHANGED_KEY . $user_id, $last_changed, self::CACHE_GROUP );
+		return $last_changed;
+	}
+
+	/**
+	 * Record that a reader's orders changed, so their statement periods are worked out again.
+	 *
+	 * @param int $user_id The reader.
+	 */
+	private static function touch_reader( int $user_id ): void {
+		unset( self::$statement_orders[ $user_id ] );
+		self::new_last_changed( $user_id );
+	}
+
+	/**
+	 * Forget a reader's statement periods and loaded statement orders when one of their
+	 * orders, or a refund of one, changes.
+	 *
+	 * @param int                     $order_id The order's or refund's ID.
+	 * @param \WC_Abstract_Order|null $order    The order, when the hook passes it.
+	 * @return int The reader whose periods were forgotten, or 0.
+	 */
+	public static function flush_statement_cache( $order_id, $order = null ): int {
+		if ( ! $order instanceof \WC_Order && ! $order instanceof \WC_Order_Refund ) {
+			$order = \wc_get_order( \absint( $order_id ) );
+		}
+		if ( $order instanceof \WC_Order_Refund ) {
+			$order = \wc_get_order( $order->get_parent_id() );
+		}
+		if ( ! $order instanceof \WC_Order ) {
+			return 0;
+		}
+		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
+		$user_id = (int) $order->get_customer_id();
+		if ( $user_id ) {
+			self::touch_reader( $user_id );
+		}
+		return $user_id;
+	}
+
+	/**
+	 * Forget the statement periods of a refunded order's reader when the refund is deleted.
+	 *
+	 * @param int $refund_id Refund ID.
+	 * @param int $order_id  ID of the order it refunded.
+	 */
+	public static function flush_statement_cache_for_refund( $refund_id, $order_id ): void {
+		self::flush_statement_cache( (int) $order_id );
+	}
+
+	/**
+	 * Forget the statement periods of an order's previous reader when it moves to another one.
+	 *
+	 * @param \WC_Abstract_Order $order The order about to be saved.
+	 */
+	public static function flush_previous_customer( $order ): void {
+		if ( ! $order instanceof \WC_Order || ! array_key_exists( 'customer_id', (array) $order->get_changes() ) ) {
+			return;
+		}
+		$previous = (int) ( $order->get_data()['customer_id'] ?? 0 );
+		if ( $previous ) {
+			self::touch_reader( $previous );
+			self::$pending_readers[ $previous ] = $previous;
+		}
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader before the order is deleted, and
+	 * again once it is.
+	 *
+	 * @param int            $order_id The order's ID.
+	 * @param \WC_Order|null $order    The order.
+	 */
+	public static function flush_before_order_deletion( $order_id, $order = null ): void {
+		$user_id = self::flush_statement_cache( $order_id, $order );
+		if ( $user_id ) {
+			self::$pending_readers[ $user_id ] = $user_id;
+		}
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader before the order's post is
+	 * deleted, while the order can still be read, and again once it is, for stores that
+	 * keep orders as posts.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function flush_before_post_deletion( $post_id ): void {
+		if ( function_exists( 'wc_get_order_types' ) && in_array( \get_post_type( $post_id ), (array) \wc_get_order_types(), true ) ) {
+			self::flush_before_order_deletion( (int) $post_id );
+		}
+	}
+
+	/**
+	 * Forget again the statement periods of readers whose orders were just written.
+	 */
+	public static function touch_pending_readers(): void {
+		foreach ( self::$pending_readers as $user_id ) {
+			self::touch_reader( $user_id );
+		}
+		self::$pending_readers = [];
+	}
+
+	/**
+	 * Forget the statement periods of an order's reader when the order's post is trashed
+	 * or restored, for stores that keep orders as posts.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function flush_statement_cache_for_post( $post_id ): void {
+		if ( function_exists( 'wc_get_order_types' ) && in_array( \get_post_type( $post_id ), (array) \wc_get_order_types(), true ) ) {
+			self::flush_statement_cache( (int) $post_id );
+		}
 	}
 
 	/**
@@ -463,19 +834,84 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * How often a statement order's donation recurs: the subscription's frequency, named
-	 * as the rest of the product names it, for a first payment or renewal; one-time
-	 * otherwise.
+	 * How often a statement order's donation recurs, named as the rest of the product
+	 * names it. Read from the order's own donation line item when its product is a
+	 * subscription product, so a payment keeps the frequency it was made at after the
+	 * reader switches. Otherwise read from a subscription the order paid for that holds
+	 * the line's product, which covers a deleted product and a subscription built by hand
+	 * or migrated with a simple product. One-time otherwise, as for a one-time donation
+	 * bought alongside a subscription.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
-	public static function get_frequency_label( $order ): string {
+	public static function get_frequency_label( \WC_Order $order ): string {
+		$order_key = 'order:' . $order->get_id();
+		if ( isset( self::$frequency_labels[ $order_key ] ) ) {
+			return self::$frequency_labels[ $order_key ];
+		}
+		$item    = self::get_statement_item( $order );
+		$product = $item && method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		if ( $product instanceof \WC_Product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product ) ) {
+			$label = self::get_product_frequency_label( $product );
+		} else {
+			$label = $item ? self::get_subscription_frequency_label( $order, $item ) : __( 'One-time', 'newspack-plugin' );
+		}
+		self::$frequency_labels[ $order_key ] = $label;
+		return $label;
+	}
+
+	/**
+	 * An order's first donation line item, or its first line item when it holds no donation.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return \WC_Order_Item_Product|null
+	 */
+	private static function get_statement_item( \WC_Order $order ) {
+		$items     = array_values( $order->get_items() );
+		$donations = array_values(
+			array_filter(
+				$items,
+				function( $item ) {
+					return Donations::is_donation_product( $item->get_product_id() );
+				}
+			)
+		);
+		return $donations[0] ?? $items[0] ?? null;
+	}
+
+	/**
+	 * How often a subscription product recurs.
+	 *
+	 * @param \WC_Product $product The subscription product.
+	 * @return string
+	 */
+	private static function get_product_frequency_label( \WC_Product $product ): string {
+		$product_key = 'product:' . $product->get_id();
+		if ( ! isset( self::$frequency_labels[ $product_key ] ) ) {
+			self::$frequency_labels[ $product_key ] = WooCommerce_Subscriptions::get_frequency_label( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) );
+		}
+		return self::$frequency_labels[ $product_key ];
+	}
+
+	/**
+	 * How often the subscription an order paid for recurs, as its first payment, a
+	 * renewal, a switch or a resubscribe, when that subscription holds the line's
+	 * product; one-time otherwise.
+	 *
+	 * @param \WC_Order              $order The order.
+	 * @param \WC_Order_Item_Product $item  The order's donation line.
+	 * @return string
+	 */
+	private static function get_subscription_frequency_label( \WC_Order $order, $item ): string {
 		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
-			$subscriptions = \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal' ] ] );
-			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
-			if ( $subscription ) {
-				return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+			$product_ids = array_filter( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ] );
+			foreach ( (array) \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] ) as $subscription ) {
+				foreach ( $product_ids as $product_id ) {
+					if ( $subscription->has_product( $product_id ) ) {
+						return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+					}
+				}
 			}
 		}
 		return __( 'One-time', 'newspack-plugin' );
@@ -518,7 +954,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string[] Address lines, escaped.
 	 */
-	public static function get_billing_lines( $order ): array {
+	public static function get_billing_lines( \WC_Order $order ): array {
 		$lines = [];
 		if ( method_exists( $order, 'get_address' ) ) {
 			$lines = self::get_address_lines( $order->get_address( 'billing' ) );
@@ -623,14 +1059,8 @@ class My_Account_Invoices {
 	 */
 	private static function render_document( string $template, array $args ): string {
 		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
-		$document_title = \esc_html( $args['document_title'] );
-		\add_filter(
-			'pre_get_document_title',
-			function() use ( $document_title ) {
-				return $document_title;
-			},
-			PHP_INT_MAX
-		);
+		self::$document_title = \esc_html( $args['document_title'] );
+		\add_filter( 'pre_get_document_title', [ __CLASS__, 'filter_document_title' ], PHP_INT_MAX );
 		if ( ! self::theme_prints_title_tag() ) {
 			\add_action( 'wp_head', [ __CLASS__, 'print_title_tag' ], 1 );
 		}
@@ -653,6 +1083,15 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * The printable page's title, which is also the saved PDF's default file name.
+	 *
+	 * @return string The title, escaped.
+	 */
+	public static function filter_document_title(): string {
+		return self::$document_title;
+	}
+
+	/**
 	 * Whether wp_head() prints a title tag by itself: on themes that support `title-tag`,
 	 * through core or an SEO plugin that replaces core's tag, or from a block template.
 	 * Block themes print theirs only when a block template is rendered, which these pages
@@ -672,8 +1111,10 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Print styles that put a line of text and the page count in the margin of every
-	 * printed page. Browsers without page margin boxes leave them out.
+	 * Print styles for the document's pages: their margins, and a line of text and the
+	 * page count in the margin of every page. They print inline on the document's own
+	 * page, so other pages keep the browser's margins. Browsers without page margin
+	 * boxes leave the line and the count out.
 	 *
 	 * @param string $text Plain text for the start of the page footer.
 	 * @return string CSS.
@@ -689,11 +1130,12 @@ class My_Account_Invoices {
 				default => self::css_string( $part ),
 			};
 		}
-		$css = '@bottom-right{content:' . implode( ' ', $counter ) . '}';
+		$box_style = 'color:var(--newspack-ui-color-text);font-family:var(--newspack-ui-font-family-body);font-size:var(--newspack-ui-font-size-2xs)';
+		$css       = '@bottom-right{content:' . implode( ' ', $counter ) . ';' . $box_style . '}';
 		if ( '' !== trim( $text ) ) {
-			$css = '@bottom-left{content:' . self::css_string( $text ) . '}' . $css;
+			$css = '@bottom-left{content:' . self::css_string( $text ) . ';' . $box_style . '}' . $css;
 		}
-		return '@media print{@page{' . $css . '}}';
+		return '@media print{@page{margin:16mm 14mm 20mm;' . $css . '}}';
 	}
 
 	/**
@@ -731,7 +1173,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return array[] Rows with `label` and `value` markup, keyed by WooCommerce's row key.
 	 */
-	public static function get_invoice_totals( $order ): array {
+	public static function get_invoice_totals( \WC_Order $order ): array {
 		$totals = method_exists( $order, 'get_order_item_totals' ) ? (array) $order->get_order_item_totals() : [];
 		unset( $totals['payment_method'] );
 		if ( isset( $totals['cart_subtotal'], $totals['order_total'] ) && $totals['cart_subtotal']['value'] === $totals['order_total']['value'] ) {
@@ -746,7 +1188,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return string The page markup.
 	 */
-	public static function render_invoice( $order ): string {
+	public static function render_invoice( \WC_Order $order ): string {
 		$number         = _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number();
 		$date_created   = $order->get_date_created();
 		$payment_method = $order->get_payment_method_title();
@@ -756,7 +1198,7 @@ class My_Account_Invoices {
 		if ( $date_created ) {
 			$details[] = [ __( 'Invoice date', 'newspack-plugin' ), \esc_html( \wc_format_datetime( $date_created ) ) ];
 		}
-		$details[] = [ __( 'Status', 'newspack-plugin' ), \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ) ];
+		$details[] = [ __( 'Status', 'newspack-plugin' ), \esc_html( self::get_status_label( $order ) ) ];
 		if ( $payment_method ) {
 			$details[] = [ __( 'Payment method', 'newspack-plugin' ), \esc_html( $payment_method ) ];
 		}

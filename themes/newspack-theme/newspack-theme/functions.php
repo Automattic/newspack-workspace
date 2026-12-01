@@ -1212,6 +1212,33 @@ function newspack_get_colors() {
 }
 
 /**
+ * Set the theme's block colors as default in the editor's color picker.
+ *
+ * @param WP_Theme_JSON_Data|WP_Theme_JSON_Data_Gutenberg $theme_json Theme JSON data.
+ * @return WP_Theme_JSON_Data|WP_Theme_JSON_Data_Gutenberg
+ */
+function newspack_color_defaults( $theme_json ) {
+	$colors = newspack_get_colors();
+
+	return $theme_json->update_with(
+		array(
+			'version' => 3,
+			'styles'  => array(
+				'blocks' => array(
+					'core/button' => array(
+						'color' => array(
+							'background' => $colors['secondary'],
+							'text'       => $colors['secondary_contrast'],
+						),
+					),
+				),
+			),
+		)
+	);
+}
+add_filter( 'wp_theme_json_data_theme', 'newspack_color_defaults' );
+
+/**
  * Add CSS variables to theme's colors.
  */
 function newspack_colors_css_variables() {

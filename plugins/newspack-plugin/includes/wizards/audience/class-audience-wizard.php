@@ -103,6 +103,7 @@ class Audience_Wizard extends Wizard {
 			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
 			'available_products'      => Content_Gate::get_purchasable_product_options(),
 			'my_account_links_menus'  => My_Account_Links::get_choices(),
+			'is_block_theme'          => wp_is_block_theme(),
 			'show_avatars'            => (bool) get_option( 'show_avatars' ),
 			'can_use_reader_avatars'  => My_Account_Avatar::is_available(),
 		];

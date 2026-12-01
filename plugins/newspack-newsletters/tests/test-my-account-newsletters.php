@@ -41,6 +41,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		Newspack_Newsletters_Test_ESP::$after_next_read     = null;
 		Newspack_Newsletters_Test_ESP::$fail_after_removals      = null;
 		Newspack_Newsletters_Test_ESP::$empty_read_after_failure = false;
+		Newspack_Newsletters_Test_ESP::$read_error               = null;
 
 		foreach ( [ 'morning', 'evening', 'recap', 'archive' ] as $name ) {
 			$list = Subscription_Lists::get_or_create_remote_list(
@@ -76,6 +77,12 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		delete_option( 'newspack_newsletters_service_provider' );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION );
+		unset( $_GET[ Newspack_Newsletters_Subscription::CONFIRM_UNSUBSCRIBE ] );
 		Newspack_Newsletters::memoize_service_provider();
 		parent::tear_down();
 	}
@@ -318,6 +325,55 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without JavaScript, every update redirects to the Newsletters page, whatever the
+	 * referer, and keeps its notice for that page load: a request's own notices are
+	 * gone once it redirects, and a page left on the POST would post again on reload.
+	 */
+	public function test_update_posted_without_javascript_redirects_to_the_page_with_its_notice() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$notice_key = Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id();
+
+		$location = $this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD => $this->id( 'morning' ),
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'unsubscribe',
+				'_wp_http_referer' => '/my-account/edit-account/',
+			]
+		);
+
+		$this->assertSame( home_url(), $location, 'Without WooCommerce or newspack-plugin, the Newsletters page URL falls back to the home page.' );
+		$this->assertSame(
+			[
+				'message' => "You've unsubscribed from Morning.",
+				'type'    => 'success',
+			],
+			get_transient( $notice_key )
+		);
+
+		Newspack_Newsletters_Subscription::show_update_notice();
+		$this->assertFalse( get_transient( $notice_key ), 'The notice shows once.' );
+	}
+
+	/**
+	 * The page script falls back to a regular form post when its own request fails,
+	 * most often on an expired nonce. That post redirects too, so reloading the page
+	 * it lands on can't post the form again.
+	 */
+	public function test_refused_post_without_javascript_redirects_with_its_error() {
+		$location = $this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'expired',
+				Newspack_Newsletters_Subscription::LIST_ID_FIELD       => $this->id( 'morning' ),
+				Newspack_Newsletters_Subscription::LIST_ACTION_FIELD   => 'subscribe',
+			]
+		);
+
+		$this->assertSame( home_url(), $location );
+		$this->assertSame( 'error', get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )['type'] );
+	}
+
+	/**
 	 * Post a single-list change asking for JSON, as the page script does, and return
 	 * the decoded response.
 	 *
@@ -433,6 +489,27 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( [ $this->id( 'morning' ) ], $result->get_error_data()['removed'] );
 		$this->assertSame( [ $this->id( 'evening' ), $this->id( 'recap' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * A failed batch reports the lists the ESP did drop as a successful update, so the
+	 * `newsletter_updated` Data Event, which skips failed updates, still carries them.
+	 */
+	public function test_unsubscribe_from_all_reports_lists_removed_before_a_failure_as_an_update() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		Newspack_Newsletters_Test_ESP::$fail_after_removals = 1;
+		$successful_updates = [];
+		$record_update      = function ( $provider, $email, $lists_added, $lists_removed, $result ) use ( &$successful_updates ) {
+			if ( true === $result ) {
+				$successful_updates[] = [ $lists_added, $lists_removed ];
+			}
+		};
+		add_action( 'newspack_newsletters_update_contact_lists', $record_update, 10, 5 );
+
+		Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+		remove_action( 'newspack_newsletters_update_contact_lists', $record_update, 10 );
+
+		$this->assertSame( [ [ [], [ $this->id( 'morning' ) ] ] ], $successful_updates );
 	}
 
 	/**
@@ -622,6 +699,22 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the ESP can't say which lists the reader is on, the page says so instead
+	 * of showing every list with Sign up, as if the reader were on none.
+	 */
+	public function test_failed_contact_read_shows_an_error_instead_of_the_lists() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		Newspack_Newsletters_Test_ESP::$read_error = new WP_Error( 'test_esp_read_failed', 'The ESP is down.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION, 'Our newsletters' );
+
+		$html = $this->render_page();
+
+		$this->assertStringContainsString( '>Our newsletters</h2>', $html, 'The page keeps its title above the error.' );
+		$this->assertStringContainsString( 'We couldn&#039;t load your newsletters.', $html );
+		$this->assertStringNotContainsString( 'newspack-newsletters__manage-list-form', $html );
+	}
+
+	/**
 	 * The page shows the publisher's title and intro, a heading per section, and one
 	 * button per list whose accessible name includes the list name.
 	 */
@@ -699,5 +792,559 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'my_account', $groups[ Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION ] );
 		$this->assertSame( 'my_account', $groups[ Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION ] );
+	}
+
+	/**
+	 * Gate a list, as Access Control does: the gate map reports it and, for a reader
+	 * without access, the lists config drops it and sign-ups refuse it.
+	 *
+	 * @param string $name   Short name of the list.
+	 * @param bool   $locked Whether the current reader lacks access.
+	 */
+	private function gate( $name, $locked ) {
+		$id = $this->id( $name );
+		add_filter(
+			'newspack_newsletters_subscription_list_gates',
+			function ( $gates ) use ( $id ) {
+				$gates[ $id ] = [
+					[
+						'id'    => 1,
+						'title' => 'Subscribers',
+					],
+				];
+				return $gates;
+			}
+		);
+		if ( ! $locked ) {
+			return;
+		}
+		add_filter(
+			'newspack_newsletters_subscription_lists',
+			function ( $lists ) use ( $id ) {
+				return array_values(
+					array_filter(
+						$lists,
+						function ( $list ) use ( $id ) {
+							return $list->get_public_id() !== $id;
+						}
+					)
+				);
+			}
+		);
+		add_filter(
+			'newspack_newsletters_subscribe_lists',
+			function ( $lists ) use ( $id ) {
+				return array_values( array_diff( (array) $lists, [ $id ] ) );
+			}
+		);
+	}
+
+	/**
+	 * Post a change without JavaScript and return where the page redirected, if it did.
+	 *
+	 * @param array $post Posted fields.
+	 * @return string
+	 */
+	private function post_without_javascript( array $post ) {
+		$_POST     = $post + [ '_wp_http_referer' => '/my-account/newsletters/' ];
+		$intercept = function ( $location ) {
+			$interrupt           = new Newspack_Newsletters_Subscribe_Block_Redirect_Interrupt();
+			$interrupt->location = $location;
+			throw $interrupt; // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		};
+		add_filter( 'wp_redirect', $intercept );
+		$location = '';
+		try {
+			Newspack_Newsletters_Subscription::process_subscription_update();
+		} catch ( Newspack_Newsletters_Subscribe_Block_Redirect_Interrupt $interrupt ) {
+			$location = $interrupt->location;
+		}
+		remove_filter( 'wp_redirect', $intercept );
+		return $location;
+	}
+
+	/**
+	 * A reader without access sees a premium list in its place, with its badge and
+	 * the page's one message, and nothing on its row that can be submitted.
+	 */
+	public function test_locked_premium_list_shows_with_a_disabled_sign_up() {
+		$this->gate( 'recap', true );
+		$this->gate( 'evening', true );
+		$this->lists['recap']->update( [ 'section' => 'Subscriber-only newsletters' ] );
+		$this->lists['evening']->update( [ 'section' => 'Subscriber-only newsletters' ] );
+
+		$page = Newspack_Newsletters_Subscription::get_page_lists();
+		$html = $this->render_page();
+
+		$this->assertEqualsCanonicalizing( [ $this->id( 'evening' ), $this->id( 'recap' ) ], array_map( 'strval', array_keys( $page['locked'] ) ) );
+		$this->assertStringContainsString( '>Recap</span>', $html );
+		$this->assertSame( 2, substr_count( $html, '>Subscriber-only</span>' ) );
+		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-premium-cta' ), 'The message shows once, however many lists are locked.' );
+		$this->assertStringContainsString( '<span id="newspack-newsletters-premium-cta-message">With a subscription, you can sign up for the newsletters below.</span>', $html );
+		$this->assertMatchesRegularExpression( '/<h2 id="newspack-newsletters-section-\d+" class="newspack-ui__font--m">Subscriber-only newsletters<\/h2>\s*<div class="newspack-newsletters__manage-premium-cta">/', $html, 'The message is the intro of the section holding the locked lists.' );
+		$this->assertStringNotContainsString( 'value="' . $this->id( 'recap' ) . '"', $html, 'A locked list never prints its ID.' );
+		$this->assertStringNotContainsString( 'value="' . $this->id( 'evening' ) . '"', $html );
+		$this->assertMatchesRegularExpression( '/<button\s+type="button"[^>]*aria-disabled="true"\s+aria-label="Sign up for Recap"\s+aria-describedby="newspack-newsletters-premium-badge-\d+ newspack-newsletters-premium-cta-message"/', $html, 'A locked list shows its Sign up button, disabled and explained.' );
+		$this->assertSame( 2, substr_count( $html, 'aria-disabled="true"' ) );
+		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-list-form' ), 'Only the open list has a form.' );
+		$this->assertStringNotContainsString( 'manage-premium-cta-link', $html, 'No product, no link.' );
+	}
+
+	/**
+	 * A reader without access can't sign up for a locked list through the page's
+	 * JSON request or its form post without JavaScript.
+	 */
+	public function test_locked_premium_list_refuses_sign_up_on_every_path() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$this->gate( 'recap', true );
+		$nonce = [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ];
+		$fields = $nonce + [
+			Newspack_Newsletters_Subscription::LIST_ID_FIELD     => $this->id( 'recap' ),
+			Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'subscribe',
+		];
+
+		$direct = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
+		$json   = $this->post_for_json( $fields );
+		$this->post_without_javascript( $fields );
+
+		$this->assertWPError( $direct );
+		$this->assertSame( 'newspack_newsletters_invalid_list', $direct->get_error_code() );
+		$this->assertFalse( $json['success'] );
+		$this->assertSame( [ $this->id( 'morning' ) ], $this->reader_lists() );
+		foreach ( Newspack_Newsletters_Test_ESP::$update_calls as $call ) {
+			$this->assertNotContains( $this->id( 'recap' ), $call['add'] ?? [], 'No write ever adds the locked list.' );
+		}
+	}
+
+	/**
+	 * Woo Memberships gates a list by leaving it out of the page's lists, not out of
+	 * the lists config, so the full-set post has to apply the page's gate itself. A
+	 * locked list the reader is already on stays when they post it.
+	 */
+	public function test_full_set_post_holds_lists_to_the_page_gate() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		$recap   = $this->id( 'recap' );
+		$evening = $this->id( 'evening' );
+		add_filter(
+			'newspack_newsletters_subscription_list_gates',
+			function ( $gates ) use ( $recap, $evening ) {
+				$gates[ $recap ]   = [ [ 'id' => 1 ] ];
+				$gates[ $evening ] = [ [ 'id' => 1 ] ];
+				return $gates;
+			}
+		);
+		add_filter(
+			'newspack_newsletters_manage_newsletters_available_lists',
+			function ( $lists ) use ( $recap, $evening ) {
+				unset( $lists[ $recap ], $lists[ $evening ] );
+				return $lists;
+			}
+		);
+		$nonce = [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ];
+
+		$this->post_without_javascript( $nonce + [ 'lists' => [ $this->id( 'morning' ), $evening, $recap ] ] );
+
+		$this->assertSame( [ $evening, $this->id( 'morning' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * A full-set post from a reader on no list, naming only lists they can't join,
+	 * writes nothing to the ESP, not even an empty contact, and reports an error.
+	 */
+	public function test_full_set_post_with_nothing_to_join_creates_no_contact() {
+		$this->gate( 'recap', true );
+
+		$this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				'lists' => [ $this->id( 'recap' ) ],
+			]
+		);
+
+		$this->assertArrayNotHasKey( $this->email, get_option( Newspack_Newsletters_Test_ESP::CONTACTS_OPTION, [] ) );
+		$this->assertSame( 'error', get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )['type'] );
+	}
+
+	/**
+	 * When the sign-up filter refuses every list a subscriber's full-set post adds, the
+	 * post is refused with the same error as the page's own Sign up button.
+	 */
+	public function test_full_set_post_refused_by_the_sign_up_filter_reports_the_refusal() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$evening = $this->id( 'evening' );
+		$refuse  = function ( $lists ) use ( $evening ) {
+			return array_values( array_diff( (array) $lists, [ $evening ] ) );
+		};
+		add_filter( 'newspack_newsletters_subscribe_lists', $refuse );
+
+		$this->post_without_javascript(
+			[
+				Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+				'lists' => [ $evening ],
+			]
+		);
+		remove_filter( 'newspack_newsletters_subscribe_lists', $refuse );
+
+		$this->assertSame( [ $this->id( 'morning' ) ], $this->reader_lists() );
+		$this->assertSame(
+			[
+				'message' => "The selected newsletters aren't available for this email address.",
+				'type'    => 'error',
+			],
+			get_transient( Newspack_Newsletters_Subscription::NOTICE_TRANSIENT_PREFIX . get_current_user_id() )
+		);
+	}
+
+	/**
+	 * A reader still on a list they no longer have access to sees it as locked, and
+	 * can leave it with its own button or with "Unsubscribe from all".
+	 */
+	public function test_reader_can_leave_a_locked_list_they_are_still_on() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'recap' ) ] );
+		$this->gate( 'recap', true );
+
+		$html = $this->render_page();
+		$this->assertStringContainsString( 'aria-label="Unsubscribe from Recap"', $html );
+		$this->assertStringContainsString( 'data-locked="true"', $html );
+		$this->assertMatchesRegularExpression( '/<div class="newspack-newsletters__manage-list-locked" hidden>\s*<button[^>]*aria-label="Sign up for Recap"/', $html, 'The disabled Sign up waits, hidden, until the reader leaves.' );
+
+		$result = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'unsubscribe' );
+		$this->assertFalse( $result['subscribed'], 'Leaving a locked list needs no confirmation: it is not part of a subscription.' );
+		$this->assertSame( [ $this->id( 'morning' ) ], $this->reader_lists() );
+
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'recap' ) ] );
+		$all = Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+		$this->assertEqualsCanonicalizing( [ $this->id( 'morning' ), $this->id( 'recap' ) ], $all['removed'] );
+		$this->assertSame( [], $this->reader_lists() );
+	}
+
+	/**
+	 * A subscriber leaving a premium list has to confirm it, through the page's JSON
+	 * request and without JavaScript; signing up needs no confirmation.
+	 */
+	public function test_leaving_a_premium_list_needs_confirmation() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'recap' ) ] );
+		$this->gate( 'recap', false );
+		$fields = [
+			Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ),
+			Newspack_Newsletters_Subscription::LIST_ID_FIELD       => $this->id( 'recap' ),
+			Newspack_Newsletters_Subscription::LIST_ACTION_FIELD   => 'unsubscribe',
+		];
+
+		$direct   = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'unsubscribe' );
+		$json     = $this->post_for_json( $fields );
+		$location = $this->post_without_javascript( $fields );
+		$this->assertSame( [ $this->id( 'recap' ) ], $this->reader_lists(), 'Nothing is removed before the reader confirms.' );
+
+		$this->assertSame( 'newspack_newsletters_confirm_required', $direct->get_error_code() );
+		$this->assertFalse( $json['success'] );
+		$this->assertStringContainsString( Newspack_Newsletters_Subscription::CONFIRM_UNSUBSCRIBE . '=' . $this->id( 'recap' ), $location );
+
+		$_GET[ Newspack_Newsletters_Subscription::CONFIRM_UNSUBSCRIBE ] = $this->id( 'recap' );
+		$confirming = $this->render_page();
+		$this->assertStringContainsString( 'id="newspack-newsletters-confirm-unsubscribe"', $confirming );
+		$this->assertStringContainsString( 'name="' . Newspack_Newsletters_Subscription::CONFIRM_FIELD . '" value="1"', $confirming );
+		$this->assertStringContainsString( 'included in your subscription, which stays active', $confirming );
+
+		$confirmed = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::CONFIRM_FIELD => '1' ] );
+		$this->assertTrue( $confirmed['success'] );
+		$this->assertSame( [], $this->reader_lists() );
+
+		$signed_up = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
+		$this->assertTrue( $signed_up['subscribed'] );
+	}
+
+	/**
+	 * A subscriber's premium rows carry the badge and the dialog title, and
+	 * "Unsubscribe from all" mentions premium lists only while the reader is on one.
+	 */
+	public function test_subscriber_page_carries_the_premium_dialog_title() {
+		$this->gate( 'recap', false );
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$_GET[ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL ] = '1';
+		$not_on_premium = $this->render_page();
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'recap' ) ] );
+		$on_premium = $this->render_page();
+		unset( $_GET[ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL ] );
+
+		$this->assertStringContainsString( '>Subscriber-only</span>', $on_premium );
+		$this->assertStringContainsString( 'data-premium-title="Unsubscribe from Recap?"', $on_premium );
+		$this->assertStringNotContainsString( 'newspack-newsletters__manage-premium-cta', $on_premium, 'A reader with access gets no message.' );
+		$this->assertStringContainsString( 'manage-unsubscribe-all-premium">', $on_premium );
+		$this->assertStringContainsString( 'manage-unsubscribe-all-premium" hidden>', $not_on_premium );
+	}
+
+	/**
+	 * The message and link use the publisher's settings and fall back to defaults.
+	 * The link starts a checkout for a product, following the one the filter names
+	 * until the publisher picks another, or goes to a URL, and needs one or the other.
+	 */
+	public function test_premium_message_and_link_settings() {
+		$cta = Newspack_Newsletters_Subscription::get_premium_cta();
+		$this->assertSame( 'With a subscription, you can sign up for the newsletters below.', $cta['message'] );
+		$this->assertSame( 'Subscribe', $cta['label'] );
+		$this->assertSame( 'product', $cta['type'] );
+		$this->assertSame( 0, $cta['product_id'] );
+		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta_link( $cta ), 'No product, no link.' );
+
+		$default_product = function () {
+			return 42;
+		};
+		$page_url        = null;
+		$product_button  = function ( $button, $product_id, $label, $classes, $url ) use ( &$page_url ) {
+			$page_url = $url;
+			return '<button data-product="' . $product_id . '">' . $label . '</button>';
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10, 5 );
+		$this->assertSame( '<button data-product="42">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_link( Newspack_Newsletters_Subscription::get_premium_cta() ) );
+		$this->assertSame( home_url(), $page_url, 'The button is told which page it is on, the home page without My Account.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 7 );
+		$this->assertSame( '<button data-product="7">Subscribe</button>', Newspack_Newsletters_Subscription::get_premium_cta_link( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A picked product wins over the default.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 0 );
+		$this->assertSame( 42, Newspack_Newsletters_Subscription::get_premium_cta()['product_id'], 'A stored 0 follows the default, so the default is never pinned.' );
+
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "Join today.\nIt's quick." );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, 'Become a member' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'url' );
+		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta_link( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A landing page with no URL has no link.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, 'https://example.test/join' );
+		$this->gate( 'recap', true );
+		$html = $this->render_page();
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10 );
+
+		$this->assertStringContainsString( 'Join today.<br />', $html );
+		$this->assertStringContainsString( 'href="https://example.test/join"', $html );
+		$this->assertMatchesRegularExpression( '/href="https:\/\/example\.test\/join"[^>]*>Become a (<span>)?member/', $html );
+		$this->assertStringNotContainsString( 'data-product=', $html );
+	}
+
+	/**
+	 * The Newspack wizard saves options directly, so it sanitizes them through the
+	 * settings screen's callbacks first, and drops anything that isn't a setting.
+	 */
+	public function test_settings_saved_outside_the_settings_screen_are_sanitized_like_it() {
+		$this->assertSame(
+			[
+				'newspack_newsletters_public_posts_slug' => 'our-letters',
+				Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION => 'Our newsletters',
+			],
+			Newspack_Newsletters_Settings::sanitize_settings(
+				[
+					Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION => '<script>x</script>Our <b>newsletters</b>',
+					'newspack_newsletters_public_posts_slug' => 'Our Letters!',
+					'blogname' => 'Not a newsletters setting',
+				]
+			)
+		);
+	}
+
+	/**
+	 * ESP credentials keep every byte but surrounding whitespace on save:
+	 * sanitize_text_field() would strip a percent-encoded octet such as `%2B`.
+	 */
+	public function test_esp_credentials_are_saved_byte_for_byte() {
+		$this->assertSame(
+			[
+				'newspack_newsletters_constant_contact_api_secret' => 'ab%2Bcd/ef==',
+			],
+			Newspack_Newsletters_Settings::sanitize_settings( [ 'newspack_newsletters_constant_contact_api_secret' => " ab%2Bcd/ef==\n" ] )
+		);
+	}
+
+	/**
+	 * The subscribe link's settings are sanitized on every save path, through the
+	 * sanitize_option filters, whatever screen writes them.
+	 */
+	public function test_premium_settings_are_sanitized() {
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "<b>Join</b> us\nnow" );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, '<i>Join</i>' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'popup' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, '12abc' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, 'javascript:alert(1)' );
+
+		$this->assertSame( "Join us\nnow", get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION ) );
+		$this->assertSame( 'Join', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION ) );
+		$this->assertSame( 'product', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION ) );
+		$this->assertSame( 12, (int) get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ) );
+		$this->assertSame( '', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION ) );
+		$this->assertSame( '/subscribe', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( '/subscribe' ) );
+		$this->assertSame( '', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( [ 'https://example.test' ] ) );
+	}
+
+	/**
+	 * Offer one product for the subscribe link, as newspack-plugin does.
+	 *
+	 * @return callable The filter callback, to remove afterwards.
+	 */
+	private function offer_a_premium_cta_product() {
+		$products = function () {
+			return [
+				[
+					'label' => 'Digital Subscription',
+					'value' => 9,
+				],
+			];
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
+		return $products;
+	}
+
+	/**
+	 * The product choices run a product query, so the shared settings list every
+	 * admin request reads never builds them.
+	 */
+	public function test_shared_settings_list_never_builds_the_product_choices() {
+		$products = $this->offer_a_premium_cta_product();
+		$queried  = did_filter( 'newspack_newsletters_my_account_premium_cta_products' );
+
+		$shared = array_column( Newspack_Newsletters_Settings::get_settings_list(), null, 'key' );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
+
+		$this->assertSame( [], $shared[ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ]['options'] );
+		$this->assertSame( $queried, did_filter( 'newspack_newsletters_my_account_premium_cta_products' ) );
+	}
+
+	/**
+	 * The settings screens group the subscribe link's settings with the page title
+	 * and intro, and show the product or the URL field to match the link's action.
+	 */
+	public function test_settings_screens_group_the_premium_settings_by_link_action() {
+		$products = $this->offer_a_premium_cta_product();
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$schema = Settings_REST::get_settings( new WP_REST_Request( 'GET', '/newspack-newsletters/v1/admin-shell/settings' ) )->get_data()['schema'];
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
+
+		$fields  = array_column( $schema, null, 'key' );
+		$type    = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION;
+		$product = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION;
+		$url     = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION;
+		foreach ( [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, $type, $product, $url ] as $key ) {
+			$this->assertSame( 'my_account', $fields[ $key ]['group'] );
+		}
+		$this->assertSame( [ 'Subscribe Link Action', 'Subscribe Link Product', 'Subscribe Link URL' ], [ $fields[ $type ]['label'], $fields[ $product ]['label'], $fields[ $url ]['label'] ] );
+		$this->assertSame( 'Subscribe Link Label', $fields[ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION ]['label'] );
+		$this->assertSame( 'toggle', $fields[ $type ]['type'] );
+		$this->assertSame( [ 'product', 'url' ], wp_list_pluck( $fields[ $type ]['options'], 'value' ) );
+		$this->assertSame( [ '0', '9' ], wp_list_pluck( $fields[ $product ]['options'], 'value' ) );
+		$this->assertSame( 'Select a product', $fields[ $product ]['options'][0]['name'] );
+		$this->assertSame( '0', $fields[ $product ]['default'] );
+		$this->assertStringNotContainsString( 'WooCommerce', $fields[ $product ]['help'] );
+		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
+		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
+	}
+
+	/**
+	 * With a primary subscription, the "0" choice says it follows that product.
+	 */
+	public function test_follow_choice_names_the_primary_subscription() {
+		$products = $this->offer_a_premium_cta_product();
+		$default  = function () {
+			return 9;
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default );
+
+		$options = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default );
+
+		$this->assertSame( 'Digital Subscription (primary subscription)', $options[0]['name'] );
+	}
+
+	/**
+	 * With no product to pick, the picker says what the link needs.
+	 */
+	public function test_product_picker_without_products_explains_what_the_link_needs() {
+		$setting = Newspack_Newsletters_Settings::with_field_options( [ 'key' => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ] );
+
+		$this->assertSame( [ '0' ], wp_list_pluck( $setting['options'], 'value' ) );
+		$this->assertStringContainsString( 'needs WooCommerce and a subscription product', $setting['help'] );
+	}
+
+	/**
+	 * The picker flags an unpublished product, whether the publisher picked it or the
+	 * link follows it as the primary subscription, and stops once it's published.
+	 */
+	public function test_product_picker_flags_an_unpublished_product() {
+		$product_option = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION;
+		$draft          = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => 'Membership',
+			]
+		);
+		$picked         = [
+			'key'   => $product_option,
+			'value' => $draft,
+		];
+		$primary        = function () use ( $draft ) {
+			return $draft;
+		};
+
+		$this->assertSame( "Membership isn't published, so readers don't see the link.", Newspack_Newsletters_Settings::with_field_options( $picked )['help'] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$follows_primary = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product_option ] );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$this->assertStringContainsString( "isn't published", $follows_primary['help'] );
+		wp_publish_post( $draft );
+		$this->assertStringNotContainsString( "isn't published", Newspack_Newsletters_Settings::with_field_options( $picked )['help'] ?? '' );
+	}
+
+	/**
+	 * A saved product the choices leave out, because it was unpublished after it was
+	 * picked, stays a choice, marked with its status: otherwise the select shows
+	 * another product than the one saved, and saving the classic settings page stores
+	 * that one instead.
+	 */
+	public function test_saved_product_left_out_of_the_choices_stays_selectable() {
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => 'Members & Friends',
+			]
+		);
+
+		$setting = Newspack_Newsletters_Settings::with_field_options(
+			[
+				'key'   => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION,
+				'value' => $draft,
+			]
+		);
+
+		$this->assertSame(
+			[
+				'name'  => 'Members & Friends (Draft)',
+				'value' => (string) $draft,
+			],
+			end( $setting['options'] )
+		);
+		$this->assertSame( "Members & Friends isn't published, so readers don't see the link.", $setting['help'] );
+		$this->assertSame( (string) $draft, $setting['value'] );
+	}
+
+	/**
+	 * The primary subscription's name in the "0" choice is plain text, as the select
+	 * shows it, even when the choices leave the product out.
+	 */
+	public function test_primary_subscription_choice_names_the_product_in_plain_text() {
+		$product = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => "Members & Friends' Pass",
+			]
+		);
+		$primary = function () use ( $product ) {
+			return $product;
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$options = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+
+		$this->assertSame( "Members & Friends' Pass (primary subscription)", $options[0]['name'] );
 	}
 }
