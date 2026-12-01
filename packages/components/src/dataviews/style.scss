@@ -102,8 +102,9 @@
 }
 
 // The list's fitted columns are measured, so only they carry an inline width and
-// the others split the rest evenly. The table scrolls once there isn't 30ch of
-// room for each column that splits the width, or in the title's share.
+// the others split the rest evenly. The minimum width is 30ch for each of those
+// others, or enough for 30ch in the title's share if that's wider. The title takes
+// its share out of it, so with three or more of them each ends up at 21 to 24ch.
 .newspack-dataviews.newspack-dataviews--fixed .dataviews-view-table {
 	--newspack-dataviews-shared-min-width: max(var(--newspack-dataviews-columns) * var(--newspack-dataviews-column-min-width), var(--newspack-dataviews-column-min-width) / var(--newspack-dataviews-title-share, 1));
 	--newspack-dataviews-table-min-width: calc(var(--newspack-dataviews-shared-min-width) + var(--newspack-dataviews-fixed-width));
@@ -143,10 +144,15 @@
 		white-space: nowrap;
 	}
 
+	thead th:not(.dataviews-view-table__checkbox-column, .dataviews-view-table__actions-column):not([style*="width:"]) {
+		overflow-wrap: anywhere;
+	}
+
 	thead th:not([style*="width:"]) .dataviews-view-table-header-button {
 		height: auto;
 		max-width: 100%;
-		text-align: start;
+		min-height: wp-vars.$button-size-compact;
+		text-align: inherit;
 		white-space: normal;
 	}
 
