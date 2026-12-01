@@ -10,7 +10,7 @@ use Newspack\My_Account_Drawer;
 
 /**
  * The drawer renders only for a signed-in user, with a greeting, their email
- * address, the My Account pages and sign out.
+ * address, a place to load the My Account pages, and sign out.
  */
 class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	/**
@@ -314,6 +314,24 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertSame( array_keys( $expected ), wp_list_pluck( $items, 'endpoint' ) );
 		$this->assertSame( array_column( $expected, 'url' ), wp_list_pluck( $items, 'url' ) );
 		$this->assertNotContains( 'other-readers-page', wp_list_pluck( $items, 'endpoint' ) );
+	}
+
+	/**
+	 * Page URLs reach the script only with protocols WordPress allows in links.
+	 */
+	public function test_items_route_drops_disallowed_url_protocols() {
+		$this->sign_in_reader();
+		$script_url = function() {
+			return 'javascript:alert(1)';
+		};
+		add_filter( 'page_link', $script_url );
+		$urls = wp_list_pluck( $this->request_items()->get_data()['items'], 'url' );
+		remove_filter( 'page_link', $script_url );
+
+		$this->assertNotEmpty( $urls );
+		foreach ( $urls as $url ) {
+			$this->assertStringNotContainsString( 'javascript:', $url );
+		}
 	}
 
 	/**

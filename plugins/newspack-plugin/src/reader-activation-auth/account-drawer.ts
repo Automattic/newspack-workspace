@@ -12,7 +12,7 @@
  */
 import { connectDrawerTrigger, openDrawer } from '../newspack-ui/js/drawers';
 
-export const ACCOUNT_DRAWER_ID = 'newspack-reader-account-drawer';
+const ACCOUNT_DRAWER_ID = 'newspack-reader-account-drawer';
 
 const TRIGGER_SELECTOR = '.newspack-reader__account-link, [data-newspack-reader-account-link]';
 
@@ -54,7 +54,7 @@ export function isPlainClick( event: MouseEvent ): boolean {
  * @param drawer The drawer element.
  * @return Whether it's ready.
  */
-export function isDrawerReady( drawer: HTMLElement ): boolean {
+function isDrawerReady( drawer: HTMLElement ): boolean {
 	return drawer.hasAttribute( 'data-drawer-ready' );
 }
 

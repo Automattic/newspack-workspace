@@ -99,7 +99,7 @@ final class My_Account_Drawer {
 	private static function get_cached_menu_items(): array {
 		$user_id = \get_current_user_id();
 		$locale  = \determine_locale();
-		$cached = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
+		$cached  = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && isset( $cached['items'] ) && is_array( $cached['items'] ) ) {
 			return $cached['items'];
 		}
@@ -135,7 +135,7 @@ final class My_Account_Drawer {
 	 * @param string $to       New status.
 	 * @param mixed  $order    The order object, when WooCommerce passes it.
 	 */
-	public static function bust_for_order( int $order_id, string $from = '', string $to = '', $order = null ): void {
+	public static function bust_for_order( int $order_id, $from = '', $to = '', $order = null ): void {
 		if ( ! is_object( $order ) && function_exists( 'wc_get_order' ) ) {
 			$order = \wc_get_order( $order_id );
 		}
