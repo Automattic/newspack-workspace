@@ -30,7 +30,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 		<?php
 		foreach ( $recurring_donations as $subscription ) :
-			$hide_billing     = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
+			$hide_billing     = My_Account_Subscriptions::hides_billing( $subscription, get_current_user_id() );
 			$has_next_payment = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
 			$meta             = [];
 			if ( $has_next_payment ) {
@@ -78,7 +78,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 			foreach ( $previous_donations as $donation ) :
 				$is_subscription = is_a( $donation, 'WC_Subscription' );
 				$date_label      = My_Account_Donations::get_history_date_label( $donation );
-				$hide_billing    = $is_subscription && ( ( Group_Subscription::is_group_subscription( $donation ) && Group_Subscription::user_is_member( get_current_user_id(), $donation ) ) || Complimentary_Access::is_complimentary_order( $donation ) );
+				$hide_billing    = $is_subscription && My_Account_Subscriptions::hides_billing( $donation, get_current_user_id() );
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $donation->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
