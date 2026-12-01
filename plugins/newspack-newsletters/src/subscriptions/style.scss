@@ -88,7 +88,7 @@
 
 .newspack-newsletters__manage-section > .newspack-newsletters__manage-premium-cta {
 	color: var(--newspack-ui-color-text-muted);
-	margin: var(--newspack-ui-spacer-1) 0 var(--newspack-ui-spacer-5);
+	margin: var(--newspack-ui-spacer-half) 0 var(--newspack-ui-spacer-5);
 
 	.wp-block-newspack-blocks-checkout-button,
 	form {
@@ -100,7 +100,6 @@
 .newspack-newsletters__manage-premium-cta .newspack-newsletters__manage-premium-cta-link {
 	display: inline;
 	font-size: inherit;
-	font-weight: var(--newspack-ui-font-weight-strong);
 	line-height: inherit;
 	padding: 0;
 	text-align: start;
