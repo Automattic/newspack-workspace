@@ -28,6 +28,8 @@ class My_Account_Invoices {
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
+	const CACHE_GROUP             = 'newspack';
+	const PERIODS_CACHE_KEY       = 'my_account_statement_periods_';
 
 	/**
 	 * Whether the Billing history section has been printed on this request.
@@ -82,6 +84,13 @@ class My_Account_Invoices {
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
 		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
+		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order' ] as $order_hook ) {
+			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ] );
+		}
+		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_before_delete_order' ] as $order_hook ) {
+			\add_action( $order_hook, [ __CLASS__, 'flush_statement_cache' ], 10, 2 );
+		}
+		\add_action( 'woocommerce_refund_deleted', [ __CLASS__, 'flush_statement_cache_for_refund' ], 10, 2 );
 	}
 
 	/**
@@ -501,7 +510,9 @@ class My_Account_Invoices {
 
 	/**
 	 * The periods a reader can get a statement for, with their totals: all time, then
-	 * each year they paid in, newest first.
+	 * each year they paid in, newest first. Kept in the object cache for each reader,
+	 * since the Donations tab asks on every view and working it out loads every paid
+	 * order; any change to one of the reader's orders or refunds clears it.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array {
@@ -512,19 +523,64 @@ class My_Account_Invoices {
 	 * }
 	 */
 	public static function get_statement_periods( int $user_id ): array {
-		$orders = self::get_statement_orders( $user_id );
-		if ( empty( $orders ) ) {
-			return [];
+		$timezone = \wp_timezone_string();
+		$cached   = \wp_cache_get( self::PERIODS_CACHE_KEY . $user_id, self::CACHE_GROUP );
+		if ( is_array( $cached ) && ( $cached['timezone'] ?? null ) === $timezone && is_array( $cached['periods'] ?? null ) ) {
+			return $cached['periods'];
 		}
-		$by_year = [];
-		foreach ( $orders as $order ) {
-			$by_year[ (int) self::get_payment_date( $order )->date( 'Y' ) ][] = $order;
+		$periods = [];
+		$orders  = self::get_statement_orders( $user_id );
+		if ( $orders ) {
+			$by_year = [];
+			foreach ( $orders as $order ) {
+				$by_year[ (int) self::get_payment_date( $order )->date( 'Y' ) ][] = $order;
+			}
+			krsort( $by_year );
+			$periods = [
+				'all'   => self::get_totals( $orders ),
+				'years' => array_map( [ __CLASS__, 'get_totals' ], $by_year ),
+			];
 		}
-		krsort( $by_year );
-		return [
-			'all'   => self::get_totals( $orders ),
-			'years' => array_map( [ __CLASS__, 'get_totals' ], $by_year ),
-		];
+		\wp_cache_set(
+			self::PERIODS_CACHE_KEY . $user_id,
+			[
+				'timezone' => $timezone,
+				'periods'  => $periods,
+			],
+			self::CACHE_GROUP,
+			DAY_IN_SECONDS
+		);
+		return $periods;
+	}
+
+	/**
+	 * Forget a reader's statement periods and loaded statement orders when one of their
+	 * orders changes.
+	 *
+	 * @param int            $order_id The order's ID.
+	 * @param \WC_Order|null $order    The order, when the hook passes it.
+	 */
+	public static function flush_statement_cache( $order_id, $order = null ): void {
+		$order = $order instanceof \WC_Order ? $order : \wc_get_order( \absint( $order_id ) );
+		if ( ! $order instanceof \WC_Order ) {
+			return;
+		}
+		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
+		$user_id = (int) $order->get_customer_id();
+		if ( $user_id ) {
+			unset( self::$statement_orders[ $user_id ] );
+			\wp_cache_delete( self::PERIODS_CACHE_KEY . $user_id, self::CACHE_GROUP );
+		}
+	}
+
+	/**
+	 * Forget the statement periods of a refunded order's reader when the refund is deleted.
+	 *
+	 * @param int $refund_id Refund ID.
+	 * @param int $order_id  ID of the order it refunded.
+	 */
+	public static function flush_statement_cache_for_refund( $refund_id, $order_id ): void {
+		self::flush_statement_cache( (int) $order_id );
 	}
 
 	/**

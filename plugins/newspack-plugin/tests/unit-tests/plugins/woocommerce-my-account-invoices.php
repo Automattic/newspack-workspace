@@ -556,6 +556,81 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Forget the orders and amounts loaded on this request, as a new request would.
+	 */
+	private static function start_new_request(): void {
+		foreach ( [ 'statement_orders', 'statement_amounts' ] as $property ) {
+			$reflection = new ReflectionProperty( My_Account_Invoices::class, $property );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, [] );
+		}
+		$GLOBALS['wc_mocks_get_orders_calls'] = 0;
+	}
+
+	/**
+	 * Later views of the Donations tab read a reader's statement periods from the object
+	 * cache without loading any order, until one of the reader's orders changes.
+	 *
+	 * @dataProvider order_change_hooks
+	 *
+	 * @param string $hook The hook WooCommerce fires.
+	 * @param array  $args Its arguments, with `order` and `order_id` standing for the changed order.
+	 */
+	public function test_statement_periods_are_cached_until_an_order_changes( string $hook, array $args ) {
+		My_Account_Invoices::register_hooks();
+		$this->create_order( [ 'total' => 10 ] );
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+
+		$changed = $this->create_order( [ 'total' => 5 ] );
+		self::start_new_request();
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+		$this->assertSame( 0, $GLOBALS['wc_mocks_get_orders_calls'] );
+
+		$placeholders = [
+			'order'    => $changed,
+			'order_id' => $changed->get_id(),
+		];
+		do_action(
+			$hook,
+			...array_map(
+				function( $arg ) use ( $placeholders ) {
+					return is_string( $arg ) && isset( $placeholders[ $arg ] ) ? $placeholders[ $arg ] : $arg;
+				},
+				$args
+			)
+		);
+		self::start_new_request();
+		$this->assertSame( [ 'USD' => 15.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+		$this->assertSame( 1, $GLOBALS['wc_mocks_get_orders_calls'] );
+	}
+
+	/**
+	 * Cases for test_statement_periods_are_cached_until_an_order_changes().
+	 *
+	 * @return array
+	 */
+	public function order_change_hooks(): array {
+		return [
+			'status change'   => [ 'woocommerce_order_status_changed', [ 'order_id', 'pending', 'completed', 'order' ] ],
+			'refund'          => [ 'woocommerce_order_refunded', [ 'order_id', 9001 ] ],
+			'refund deletion' => [ 'woocommerce_refund_deleted', [ 9001, 'order_id' ] ],
+			'order save'      => [ 'woocommerce_update_order', [ 'order_id', 'order' ] ],
+		];
+	}
+
+	/**
+	 * Cached periods are worked out again once the site's timezone changes, since it decides each payment's year.
+	 */
+	public function test_cached_statement_periods_follow_the_timezone() {
+		$this->create_order( [ 'date' => '2026-01-01 03:00:00' ] );
+		$this->assertSame( [ 2026 ], array_keys( My_Account_Invoices::get_statement_periods( $this->reader_id )['years'] ) );
+
+		update_option( 'timezone_string', 'America/New_York' );
+		self::start_new_request();
+		$this->assertSame( [ 2025 ], array_keys( My_Account_Invoices::get_statement_periods( $this->reader_id )['years'] ) );
+	}
+
+	/**
 	 * A reader with no donations gets no periods, so no Billing history button.
 	 */
 	public function test_no_periods_without_donations() {
