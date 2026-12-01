@@ -467,7 +467,7 @@ class Subscriptions_CSV_Exporter extends CSV_Batch_Exporter {
 			$readers[ $owner_id ] = 'owner';
 		}
 		foreach ( $group ? $group['member_ids'] : [] as $member_id ) {
-			$readers[ $member_id ] = 'group member';
+			$readers[ $member_id ] ??= 'group member';
 		}
 
 		$rows = [];

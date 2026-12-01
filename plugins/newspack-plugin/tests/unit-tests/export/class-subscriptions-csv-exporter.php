@@ -926,6 +926,26 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift's recipient who is also a member of its group gets one row, as the recipient.
+	 */
+	public function test_per_member_gift_recipient_in_the_group_keeps_the_gift_row() {
+		$recipient_id = $this->create_reader( 'giftee' );
+		$group        = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		add_user_meta( $recipient_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		WCS_Gifting::$recipients[1] = $recipient_id;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ $recipient_id => 'gift recipient' ], array_column( $rows, 'access_through', 'member_id' ) );
+	}
+
+	/**
 	 * The batch cursor walks subscriptions, not rows: a page whose groups add
 	 * member rows must not count those rows as progress, or the run would
 	 * stop with later subscriptions never exported.
