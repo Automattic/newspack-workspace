@@ -17,6 +17,15 @@ const availableContentRules = window.newspackAudienceContentGates.available_cont
 // wizard owns it, so it never shows as a row of its own here.
 const isStoredOnly = ( rule: GateContentRule ) => 'newsletters' !== rule.slug && ! availableContentRules[ rule.slug ];
 
+// Put a rule back where it was saved, so switching it off and on leaves the gate as it was:
+// the form compares rules in order, and the server does for an inactive gate's.
+const insertAtSavedPosition = ( rules: GateContentRule[], rule: GateContentRule, savedRules: GateContentRule[] ) => {
+	const positionOf = ( slug: string ) => savedRules.findIndex( saved => saved.slug === slug );
+	const position = positionOf( rule.slug );
+	const before = position === -1 ? -1 : rules.findIndex( other => positionOf( other.slug ) > position );
+	return before === -1 ? [ ...rules, rule ] : [ ...rules.slice( 0, before ), rule, ...rules.slice( before ) ];
+};
+
 interface ContentRulesProps {
 	rules: GateContentRule[];
 	// The rules as last saved on the gate.
@@ -47,9 +56,11 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 				return;
 			}
 			const stored = storedOnly.find( r => r.slug === slug );
-			onChange( [ ...rules, stored ?? { slug, value: availableContentRules[ slug ].default } ] );
+			onChange(
+				stored ? insertAtSavedPosition( rules, stored, savedRules ) : [ ...rules, { slug, value: availableContentRules[ slug ].default } ]
+			);
 		},
-		[ rules, onChange, storedOnly ]
+		[ rules, onChange, savedRules, storedOnly ]
 	);
 
 	const handleChange = useCallback(
@@ -87,7 +98,8 @@ export default function ContentRules( { rules, savedRules = [], onChange, isNews
 		node: renderRow( slug, availableContentRules[ slug ] ),
 	} ) );
 
-	const storedRows = storedOnly.map( stored => {
+	// The newsletter editor has no toggles, so a row here would be a card with nothing to act on.
+	const storedRows = ( isNewsletter ? [] : storedOnly ).map( stored => {
 		const config = getContentRuleConfig( stored.slug );
 		return {
 			key: stored.slug,

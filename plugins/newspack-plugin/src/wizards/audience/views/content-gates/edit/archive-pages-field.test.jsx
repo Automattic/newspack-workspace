@@ -3,18 +3,20 @@
  */
 import { render, screen, fireEvent } from '@testing-library/react';
 
-jest.mock( '../../../../../../packages/components/src/form-token-field', () => ( { label, value, suggestions, onChange } ) => (
-	<fieldset>
-		<legend>{ label }</legend>
-		<output data-testid="tokens">{ value.join( '|' ) }</output>
-		{ suggestions.map( suggestion => (
-			<button key={ suggestion } onClick={ () => onChange( [ ...value, suggestion ] ) }>
-				{ `Add ${ suggestion }` }
-			</button>
-		) ) }
-		<button onClick={ () => onChange( [] ) }>Clear</button>
-	</fieldset>
-) );
+jest.mock( '../../../../../../packages/components/src', () => ( {
+	FormTokenField: ( { label, value, suggestions, onChange } ) => (
+		<fieldset>
+			<legend>{ label }</legend>
+			<output data-testid="tokens">{ value.join( '|' ) }</output>
+			{ suggestions.map( suggestion => (
+				<button key={ suggestion } onClick={ () => onChange( [ ...value, suggestion ] ) }>
+					{ `Add ${ suggestion }` }
+				</button>
+			) ) }
+			<button onClick={ () => onChange( [] ) }>Clear</button>
+		</fieldset>
+	),
+} ) );
 
 window.newspackAudienceContentGates = {
 	available_archive_rules: {
@@ -68,6 +70,23 @@ describe( 'ArchivePagesField', () => {
 		const onChange = setup( { rules: [ { slug: 'post_type_archives', value: [ 'gone_cpt', 'newspack_collection' ] } ] } );
 		fireEvent.click( screen.getByRole( 'button', { name: 'Clear' } ) );
 		expect( onChange ).toHaveBeenCalledWith( [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ] );
+	} );
+
+	it( 'tells two archive pages with the same name apart by their post type', () => {
+		const { options } = window.newspackAudienceContentGates.available_archive_rules.post_type_archives;
+		window.newspackAudienceContentGates.available_archive_rules.post_type_archives.options = [
+			...options,
+			{ value: 'other_collection', label: 'Collections' },
+		];
+		const onChange = setup( { selectedPostTypes: [ 'newspack_collection', 'other_collection' ] } );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add Collections page (other_collection)' } ) );
+		expect( onChange ).toHaveBeenCalledWith( [ { slug: 'post_type_archives', value: [ 'other_collection' ] } ] );
+		window.newspackAudienceContentGates.available_archive_rules.post_type_archives.options = options;
+	} );
+
+	it( 'ties the explanation to the field for assistive technology', () => {
+		setup();
+		expect( screen.getByRole( 'group', { name: 'Archive pages', description: /see the gate instead of the list/ } ) ).toBeInTheDocument();
 	} );
 
 	it( 'removes the rule once nothing is left in it', () => {

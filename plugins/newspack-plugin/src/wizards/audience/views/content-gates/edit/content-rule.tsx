@@ -37,7 +37,7 @@ export default function ContentRule( {
 					onChangeExclusion={ onChangeExclusion }
 				/>
 			) }
-			{ enabled && children && <div className="newspack-content-gates__rule-extra">{ children }</div> }
+			{ children && <div className="newspack-content-gates__rule-extra">{ children }</div> }
 		</CardBody>
 	);
 }

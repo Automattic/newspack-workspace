@@ -34,7 +34,14 @@ import ContentRules from './content-rules';
 import MatchLogicToggle from './match-logic-toggle';
 import Registration from './registration';
 import CustomAccess from './custom-access';
-import { filterArchiveRules, getEditGateLayoutUrl, getGatesSubTitle, getGateStatus, getGateStatusBadgeIntent } from '../utils';
+import {
+	getArchivePageOptions,
+	getEditGateLayoutUrl,
+	getGatesSubTitle,
+	getGateStatus,
+	getGateStatusBadgeIntent,
+	POST_TYPE_ARCHIVES_RULE,
+} from '../utils';
 import { getGateSummarySections } from '../gate-summary';
 import { useAccessRuleOptions } from '../use-access-rule-options';
 import SavePanel from './save-panel';
@@ -55,7 +62,7 @@ type ContentGateEditProps = {
 const getContentTypeFromRules = ( rules: GateContentRule[], archiveRules: GateArchiveRule[] = [] ): 'all' | 'custom' | undefined => {
 	// Archive pages are offered only under "Choose specific content". A choice the site no
 	// longer offers doesn't count, so it can't open the gate on a row with nothing to show.
-	if ( filterArchiveRules( archiveRules, true ).length > 0 ) {
+	if ( getArchivePageOptions( [], archiveRules ).length > 0 ) {
 		return 'custom';
 	}
 	if ( rules.length === 0 ) {
@@ -491,15 +498,13 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		resetError();
 	}, [ gates, id, isDeleting, isFetching, isSaving, isNew ] );
 
-	const archiveOptions = window.newspackAudienceContentGates?.available_archive_rules?.post_type_archives?.options ?? [];
+	const archiveOptions = window.newspackAudienceContentGates?.available_archive_rules?.[ POST_TYPE_ARCHIVES_RULE ]?.options ?? [];
 	const getIncludedPostTypes = ( rules: GateContentRule[] ): string[] => {
 		const rule = rules.find( r => r.slug === 'post_types' );
-		return rule && ! rule.exclusion && Array.isArray( rule.value ) ? ( rule.value as string[] ) : [];
+		return rule && ! rule.exclusion && Array.isArray( rule.value ) ? rule.value : [];
 	};
 	const includedPostTypes = getIncludedPostTypes( contentRules );
-	const storedArchivePages = archiveRules.flatMap( rule => rule.value );
-	const showArchivePages =
-		! isNewsletter && archiveOptions.some( option => includedPostTypes.includes( option.value ) || storedArchivePages.includes( option.value ) );
+	const showArchivePages = ! isNewsletter && getArchivePageOptions( includedPostTypes, archiveRules ).length > 0;
 
 	// Unticking a post type, or switching the Post types rule to Exclude, drops its archive page
 	// too. Switching the rule off drops every archive page, since the field lives in that row. Values

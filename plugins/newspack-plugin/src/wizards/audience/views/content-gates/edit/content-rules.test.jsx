@@ -119,6 +119,26 @@ describe( 'ContentRules', () => {
 		expect( onChange ).toHaveBeenCalledWith( [ { slug: 'np_section', value: [ '5' ] } ] );
 	} );
 
+	it( 'puts a stored-only rule back where it was saved', () => {
+		window.newspackAudienceContentGates.extra_content_rules = SECTIONS;
+		const saved = [
+			{ slug: 'category', value: [ '1' ] },
+			{ slug: 'np_section', value: [ '5' ] },
+			{ slug: 'specific_posts', value: [ '2' ] },
+		];
+		const onChange = jest.fn();
+		render( <ContentRules rules={ [ saved[ 0 ], saved[ 2 ] ] } savedRules={ saved } onChange={ onChange } /> );
+
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Sections' } ) );
+		expect( onChange ).toHaveBeenCalledWith( saved );
+	} );
+
+	it( 'adds no row for a stored-only rule in the newsletter editor, which has no toggles', () => {
+		window.newspackAudienceContentGates.extra_content_rules = SECTIONS;
+		render( <ContentRules rules={ [ { slug: 'np_section', value: [ '5' ] } ] } onChange={ jest.fn() } isNewsletter /> );
+		expect( rowNames() ).not.toContain( 'Sections' );
+	} );
+
 	it( 'adds a row for a stored-only rule that arrives after the first render', () => {
 		window.newspackAudienceContentGates.extra_content_rules = SECTIONS;
 		const { rerender } = render( <ContentRules rules={ [] } onChange={ jest.fn() } /> );

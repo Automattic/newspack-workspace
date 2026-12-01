@@ -449,20 +449,27 @@ export const getContentRuleConfig = ( slug: string ): ( ContentRule & { unavaila
 	return globals?.available_content_rules?.[ slug ] ?? globals?.extra_content_rules?.[ slug ];
 };
 
+export const POST_TYPE_ARCHIVES_RULE = 'post_type_archives';
+
 /**
- * A gate's archive rules, narrowed to the values the site offers right now or to the rest.
- * A value the site stops offering, such as the Collections archive while that module is off,
- * stays stored so the choice returns with the module, but it doesn't open the gate on specific content.
+ * The archive pages a gate stores, whether or not the site offers them right now.
  *
- * @param rules   The gate's archive rules.
- * @param offered True for the values the site offers, false for the others.
+ * @param rules The gate's archive rules.
  */
-export const filterArchiveRules = ( rules: GateArchiveRule[] = [], offered: boolean ): GateArchiveRule[] => {
-	const available = window.newspackAudienceContentGates?.available_archive_rules ?? {};
-	return rules
-		.map( rule => {
-			const values = ( available[ rule.slug ]?.options ?? [] ).map( option => option.value );
-			return { ...rule, value: rule.value.filter( value => values.includes( value ) === offered ) };
-		} )
-		.filter( rule => rule.value.length > 0 );
+export const getStoredArchivePages = ( rules: GateArchiveRule[] = [] ): string[] =>
+	rules.find( rule => rule.slug === POST_TYPE_ARCHIVES_RULE )?.value ?? [];
+
+/**
+ * The archive pages a gate can choose between: those of the post types it includes, and any it
+ * already stores, so a stored choice stays visible and removable. Only pages the site offers
+ * right now; a value it stops offering, such as the Collections archive while that module is
+ * off, stays stored so the choice returns with the module.
+ *
+ * @param includedPostTypes The post types the gate's Post types rule includes.
+ * @param rules             The gate's archive rules.
+ */
+export const getArchivePageOptions = ( includedPostTypes: string[], rules: GateArchiveRule[] = [] ) => {
+	const stored = getStoredArchivePages( rules );
+	const options = window.newspackAudienceContentGates?.available_archive_rules?.[ POST_TYPE_ARCHIVES_RULE ]?.options ?? [];
+	return options.filter( option => includedPostTypes.includes( option.value ) || stored.includes( option.value ) );
 };
