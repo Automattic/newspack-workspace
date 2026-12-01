@@ -519,8 +519,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The orders list gets no new-tab label, since it prints no target; the order page
-	 * header, which does, gets one.
+	 * The invoice action carries its new-tab label only alongside its target, so the
+	 * orders list, which prints no target, keeps WooCommerce's own label.
 	 */
 	public function test_invoice_action_new_tab_label_only_with_target() {
 		$order = $this->create_order( [] );
