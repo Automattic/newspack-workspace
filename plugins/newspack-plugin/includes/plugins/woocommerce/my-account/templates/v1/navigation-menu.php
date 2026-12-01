@@ -21,12 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $site_icon_url = apply_filters( 'newspack_my_account_site_logo_url', get_site_icon_url( 96 ) );
 $site_name     = get_bloginfo( 'name' );
-$footer_items  = array_filter(
-	(array) apply_filters( 'newspack_my_account_navigation_footer_items', [] ),
-	function ( $item ) {
-		return ! empty( $item['url'] ) && ! empty( $item['label'] );
-	}
-);
+$footer_items  = Newspack\My_Account_Links::get_footer_items();
 ?>
 <nav class="woocommerce-MyAccount-navigation newspack-ui" aria-label="<?php esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>">
 	<div class="newspack-my-account__navigation-header">

@@ -264,12 +264,7 @@ final class My_Account_Drawer {
 		}
 
 		$greeting     = self::get_greeting( $user );
-		$footer_items = array_filter(
-			(array) \apply_filters( 'newspack_my_account_navigation_footer_items', [] ),
-			function ( $item ) {
-				return ! empty( $item['url'] ) && ! empty( $item['label'] );
-			}
-		);
+		$footer_items = My_Account_Links::get_footer_items();
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>

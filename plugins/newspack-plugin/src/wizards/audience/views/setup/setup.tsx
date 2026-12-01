@@ -87,6 +87,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 		}, [ prerequisites, requiredPlugins ] );
 
 		const hasNewsletters = Boolean( prerequisites?.esp?.plugins?.[ 'newspack-newsletters' ] );
+		const myAccountLinksMenus = newspackAudience.my_account_links_menus || [];
 
 		return (
 			<WizardsTab
@@ -236,11 +237,12 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 								__next40pxDefaultSize
 								label={ __( 'My Account Links', 'newspack-plugin' ) }
 								help={ __( "Readers see this menu's links in My Account, above Sign out.", 'newspack-plugin' ) }
-								value={ config.my_account_links_menu || '' }
-								options={ [
-									{ value: '', label: __( 'None', 'newspack-plugin' ) },
-									...( newspackAudience.my_account_links_menus || [] ),
-								] }
+								value={
+									myAccountLinksMenus.some( menu => menu.value === config.my_account_links_menu )
+										? config.my_account_links_menu
+										: ''
+								}
+								options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...myAccountLinksMenus ] }
 								onChange={ value => updateConfig( 'my_account_links_menu', value ) }
 							/>
 						</Grid>

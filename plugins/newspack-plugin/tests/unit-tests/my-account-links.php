@@ -22,7 +22,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		parent::set_up();
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
-		My_Account_Links::bust();
+		My_Account_Links::flush_cache();
 		$this->go_to( home_url( '/' ) );
 	}
 
@@ -33,7 +33,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		delete_option( My_Account_Links::get_option_name() );
-		My_Account_Links::bust();
+		My_Account_Links::flush_cache();
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -45,7 +45,8 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	 */
 	private function create_nav_menu(): int {
 		$menu_id = wp_create_nav_menu( 'Reader Help ' . wp_generate_password( 6, false ) );
-		$faq     = wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'FAQ', 'https://example.test/faq/' ) );
+		$parent  = wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Help', '#' ) );
+		$faq     = wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'FAQ', 'https://example.test/faq/', $parent ) );
 		wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Contact &amp; <em>support</em>', 'https://example.test/contact/', $faq ) );
 		wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Privacy Policy', 'https://example.test/privacy/' ) );
 		return $menu_id;
@@ -138,7 +139,8 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A classic menu's links come out flat and in menu order, with plain-text labels.
+	 * A classic menu's links come out flat and in menu order, with plain-text
+	 * labels. A placeholder parent that links nowhere is left out.
 	 */
 	public function test_classic_menu_links_are_flat_and_in_order() {
 		$menu_id = $this->create_nav_menu();
@@ -166,28 +168,43 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 
 	/**
 	 * A block theme navigation contributes its link and submenu blocks, nested ones
-	 * included. Other blocks, and links to unpublished posts, are left out.
+	 * included, with each post or term link at its current address. What the
+	 * navigation block would hide stays out: other blocks, links to unpublished
+	 * posts, and a submenu without a label or to an unpublished post, along with
+	 * everything in it.
 	 */
-	public function test_block_navigation_keeps_only_published_link_blocks() {
+	public function test_block_navigation_keeps_what_the_navigation_block_shows() {
 		$draft = self::factory()->post->create( [ 'post_status' => 'draft' ] );
 		$page  = self::factory()->post->create(
 			[
 				'post_type'   => 'page',
 				'post_status' => 'publish',
+				'post_name'   => 'terms-now',
 			]
 		);
+		$term  = self::factory()->category->create( [ 'slug' => 'opinion-now' ] );
 		$id    = $this->create_navigation(
 			'<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/","kind":"custom"} /-->' .
 			'<!-- wp:navigation-submenu {"label":"Help","url":"https://example.test/help/","kind":"custom"} -->' .
-			'<!-- wp:navigation-link {"label":"Terms","url":"https://example.test/terms/","kind":"post-type","type":"page","id":' . $page . '} /-->' .
-			'<!-- wp:navigation-link {"label":"Draft","url":"https://example.test/draft/","kind":"post-type","type":"post","id":' . $draft . '} /-->' .
+			'<!-- wp:navigation-link {"label":"Terms","url":"https://example.test/terms-before/","kind":"post-type","type":"page","id":' . $page . '} /-->' .
+			'<!-- wp:navigation-link {"label":"Opinion","url":"https://example.test/opinion-before/","kind":"taxonomy","type":"category","id":' . $term . '} /-->' .
+			'<!-- wp:navigation-link {"label":"Draft","url":"https://example.test/draft/","type":"post","id":' . $draft . '} /-->' .
+			'<!-- /wp:navigation-submenu -->' .
+			'<!-- wp:navigation-submenu {"label":"Hidden","url":"https://example.test/hidden/","kind":"post-type","type":"post","id":' . $draft . '} -->' .
+			'<!-- wp:navigation-link {"label":"Under a draft","url":"https://example.test/under-draft/","kind":"custom"} /-->' .
+			'<!-- /wp:navigation-submenu -->' .
+			'<!-- wp:navigation-submenu {"url":"https://example.test/unlabelled/","kind":"custom"} -->' .
+			'<!-- wp:navigation-link {"label":"Under no label","url":"https://example.test/under-no-label/","kind":"custom"} /-->' .
 			'<!-- /wp:navigation-submenu -->' .
 			'<!-- wp:page-list /-->' .
 			'<!-- wp:search {"label":"Search"} /-->'
 		);
 		$this->choose( 'wp_navigation:' . $id );
 
-		$this->assertSame( [ 'FAQ', 'Help', 'Terms' ], array_column( My_Account_Links::get_items(), 'label' ) );
+		$items = My_Account_Links::get_items();
+		$this->assertSame( [ 'FAQ', 'Help', 'Terms', 'Opinion' ], array_column( $items, 'label' ) );
+		$this->assertSame( get_permalink( $page ), $items[2]['url'] );
+		$this->assertSame( get_term_link( $term ), $items[3]['url'] );
 	}
 
 	/**
@@ -220,28 +237,115 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The links are cached for every reader, and editing the menu clears them.
+	 * Count how often the chosen classic menu's items are read.
+	 *
+	 * @return object Counter with a `count` property.
 	 */
-	public function test_links_are_cached_until_the_menu_changes() {
+	private function count_menu_reads(): object {
+		$reads = (object) [ 'count' => 0 ];
+		add_filter(
+			'wp_get_nav_menu_items',
+			function ( $items ) use ( $reads ) {
+				++$reads->count;
+				return $items;
+			}
+		);
+		return $reads;
+	}
+
+	/**
+	 * The links are read from the menu once and then served from the cache.
+	 */
+	public function test_links_are_cached_for_every_reader() {
+		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
+		$reads = $this->count_menu_reads();
+
+		$first = My_Account_Links::get_items();
+		$this->sign_in_reader();
+		$this->assertSame( $first, My_Account_Links::get_items() );
+		$this->assertSame( 1, $reads->count );
+	}
+
+	/**
+	 * Editing or deleting a menu item, saving a navigation, or publishing or
+	 * renaming a post each clear the cached links.
+	 */
+	public function test_menu_and_post_changes_clear_the_cache() {
 		$menu_id = $this->create_nav_menu();
 		$this->choose( 'nav_menu:' . $menu_id );
-		My_Account_Links::get_items();
+		$cached = function () {
+			return false !== wp_cache_get( My_Account_Links::CACHE_KEY, My_Account_Links::CACHE_GROUP );
+		};
 
-		global $wpdb;
-		$before = $wpdb->num_queries;
-		My_Account_Links::get_items();
-		$this->assertSame( $before, $wpdb->num_queries );
+		$changes = [
+			'menu item edit'    => function () use ( $menu_id ) {
+				wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Terms of Service', 'https://example.test/terms/' ) );
+			},
+			'menu item delete'  => function () use ( $menu_id ) {
+				$items = wp_get_nav_menu_items( $menu_id );
+				wp_delete_post( end( $items )->ID, true );
+			},
+			'navigation save'   => function () {
+				$this->create_navigation( '', 'draft' );
+			},
+			'post published'    => function () {
+				self::factory()->post->create( [ 'post_status' => 'publish' ] );
+			},
+			'published renamed' => function () {
+				$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+				My_Account_Links::get_items();
+				wp_update_post(
+					[
+						'ID'         => $post_id,
+						'post_title' => 'Renamed',
+					]
+				);
+			},
+		];
+		foreach ( $changes as $change => $apply ) {
+			My_Account_Links::get_items();
+			$this->assertTrue( $cached(), $change );
+			$apply();
+			$this->assertFalse( $cached(), $change );
+		}
 
-		wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Terms of Service', 'https://example.test/terms/' ) );
-		$this->assertContains( 'Terms of Service', array_column( My_Account_Links::get_items(), 'label' ) );
+		My_Account_Links::get_items();
+		self::factory()->post->create( [ 'post_status' => 'draft' ] );
+		$this->assertTrue( $cached(), 'a draft saved' );
+	}
+
+	/**
+	 * A Customizer preview sees unsaved menu changes, so it never fills the cache
+	 * readers are served from.
+	 */
+	public function test_customizer_preview_never_fills_the_cache() {
+		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
+		require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+		global $wp_customize;
+		$wp_customize = new WP_Customize_Manager(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$previewing   = new ReflectionProperty( WP_Customize_Manager::class, 'previewing' );
+		$previewing->setAccessible( true );
+		$previewing->setValue( $wp_customize, true );
+		$this->assertTrue( is_customize_preview() );
+
+		My_Account_Links::get_items();
+		$wp_customize = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertFalse( wp_cache_get( My_Account_Links::CACHE_KEY, My_Account_Links::CACHE_GROUP ) );
 	}
 
 	/**
 	 * A classic theme lists classic menus, and a choice of another type stays listed.
 	 */
 	public function test_choices_list_classic_menus_and_keep_the_current_choice() {
-		$menu_id = $this->create_nav_menu();
-		$this->assertContains( 'nav_menu:' . $menu_id, array_column( My_Account_Links::get_choices(), 'value' ) );
+		$menu_id = wp_create_nav_menu( 'Help & Support' );
+		$this->assertContains(
+			[
+				'value' => 'nav_menu:' . $menu_id,
+				'label' => 'Help & Support',
+			],
+			My_Account_Links::get_choices()
+		);
 
 		$navigation_id = $this->create_navigation( '<!-- wp:navigation-link {"label":"FAQ","url":"https://example.test/faq/"} /-->' );
 		$this->choose( 'wp_navigation:' . $navigation_id );
@@ -262,6 +366,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 			$this->assertMatchesRegularExpression( '/<nav[^>]+aria-label="Site links"/', $html );
 			$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 			$this->assertStringContainsString( '>Contact &amp; support<', $html );
+			$this->assertStringContainsString( 'href="https://example.test/privacy/"', $html );
 			$this->assertLessThan( strrpos( $html, 'action=logout' ), strpos( $html, 'href="https://example.test/privacy/"' ) );
 		}
 	}
