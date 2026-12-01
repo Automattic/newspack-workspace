@@ -157,6 +157,17 @@ final class My_Account_Avatar {
 	}
 
 	/**
+	 * Record that the site has a reader photo, and hook in what that needs.
+	 */
+	private static function mark_has_reader_avatars(): void {
+		if ( self::has_reader_avatars() ) {
+			return;
+		}
+		\update_option( self::HAS_AVATARS_OPTION, 1, true );
+		self::register_reader_avatar_hooks();
+	}
+
+	/**
 	 * Hook in what only matters once reader photos exist: the image size, keeping
 	 * them out of media listings, and tidying up when one is deleted.
 	 */
@@ -589,6 +600,9 @@ final class My_Account_Avatar {
 			return;
 		}
 		$has_avatar = self::has_avatar( (int) $user->ID );
+		if ( $has_avatar ) {
+			self::mark_has_reader_avatars();
+		}
 		if ( ! self::is_enabled() ) {
 			if ( $has_avatar ) {
 				self::render_remove_only();
@@ -898,10 +912,7 @@ final class My_Account_Avatar {
 		if ( \is_wp_error( $attachment_id ) ) {
 			return new \WP_Error( 'upload_failed' );
 		}
-		if ( ! self::has_reader_avatars() ) {
-			\update_option( self::HAS_AVATARS_OPTION, 1, true );
-			self::register_reader_avatar_hooks();
-		}
+		self::mark_has_reader_avatars();
 		return (int) $attachment_id;
 	}
 

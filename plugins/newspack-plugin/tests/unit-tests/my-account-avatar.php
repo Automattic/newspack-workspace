@@ -938,6 +938,23 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * If the flag option is lost while a reader has a photo, as a reset of
+	 * Newspack options does, showing that reader's settings restores it.
+	 */
+	public function test_render_settings_restores_lost_flag() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		delete_option( My_Account_Avatar::HAS_AVATARS_OPTION );
+		$this->assertFalse( My_Account_Avatar::has_reader_avatars() );
+
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		ob_end_clean();
+
+		$this->assertTrue( My_Account_Avatar::has_reader_avatars() );
+		$this->assertArrayHasKey( My_Account_Avatar::HAS_AVATARS_OPTION, wp_load_alloptions() );
+	}
+
+	/**
 	 * The listing clause is combined with an existing meta query, never appended
 	 * to it, so an OR relation in the caller's query cannot let reader photos in.
 	 */
