@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
 final class My_Account_Avatar {
 	/**
 	 * Reader Activation setting that lets readers upload a photo. Off by default,
-	 * because the photos show publicly next to comments.
+	 * because the photos are public wherever the site shows avatars.
 	 */
 	const SETTING = 'my_account_avatar_upload';
 
@@ -612,7 +612,7 @@ final class My_Account_Avatar {
 		$hint_id    = self::FILE_FIELD . '_hint';
 		$hint       = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
-			\__( 'Shows next to your comments. Up to %s.', 'newspack-plugin' ),
+			\__( 'JPG or PNG, up to %s.', 'newspack-plugin' ),
 			self::get_max_file_size_label()
 		);
 		?>
