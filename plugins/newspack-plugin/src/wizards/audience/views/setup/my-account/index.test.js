@@ -251,7 +251,7 @@ describe( 'Audience > My Account tab', () => {
 		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
 		await save();
 
-		expect( screen.getByText( "Couldn't save Invoices and Statements. The footer is too long. Try again.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Couldn’t save “Invoices and Statements”. The footer is too long. Try again.', VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 456' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
 	} );
@@ -268,12 +268,39 @@ describe( 'Audience > My Account tab', () => {
 		const postedPaths = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' ).map( ( [ args ] ) => args.path );
 		expect( postedPaths ).toEqual( [ BILLING, NEWSLETTERS ] );
 		expect(
-			screen.getByText( "Couldn't save Donations. The message is too long. Your other changes were saved. Try again.", VISIBLE )
+			screen.getByText( 'Couldn’t save “Donations”. The message is too long. Your other changes were saved. Try again.', VISIBLE )
 		).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveValue( 'Sorry to see you go.' );
 		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Pick your newsletters' );
 		expect( screen.getByRole( 'button', { name: 'Save' } ) ).not.toHaveAttribute( 'aria-disabled' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'ends the server reason with a full stop before the retry line', async () => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'Invalid parameter(s): footer' } ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		await save();
+
+		expect(
+			screen.getByText( 'Couldn’t save “Invoices and Statements”. Invalid parameter(s): footer. Try again.', VISIBLE )
+		).toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'ends in a non-Latin full stop', 'フッターが長すぎます。', 'フッターが長すぎます。' ],
+		[ 'ends in a stop inside a closing quote', 'Invalid value “footer.”', 'Invalid value “footer.”' ],
+	] )( 'leaves a server reason that %s as it is', async ( name, reason, expected ) => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: reason } ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		await save();
+
+		expect( screen.getByText( `Couldn’t save “Invoices and Statements”. ${ expected } Try again.`, VISIBLE ) ).toBeInTheDocument();
 	} );
 
 	it( 'leaves out the server reason when more than one section fails', async () => {
@@ -287,14 +314,14 @@ describe( 'Audience > My Account tab', () => {
 		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
 		await save();
 
-		expect( screen.getByText( "Couldn't save Newsletters Page and Invoices and Statements. Try again.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Couldn’t save “Newsletters Page” and “Invoices and Statements”. Try again.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
 	it( 'says the reader settings could not be loaded instead of showing defaults', async () => {
 		setGlobals( { is_block_theme: true, can_use_reader_avatars: true } );
 		renderTab( { config: {}, error: { message: 'Server error' } } );
 		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
-		expect( screen.getByText( "Couldn't load Navigation and Profile. Reload the page to try again.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByText( 'Couldn’t load “Navigation” and “Profile”. Reload the page to try again.', VISIBLE ) ).toBeInTheDocument();
 		expect( screen.queryByRole( 'combobox', { name: 'Extra Links' } ) ).not.toBeInTheDocument();
 		expect( screen.queryByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeInTheDocument();
 	} );
@@ -303,6 +330,8 @@ describe( 'Audience > My Account tab', () => {
 		renderTab( { error: { message: 'Could not save the Configuration tab.' } } );
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 		expect( screen.queryByText( 'Could not save the Configuration tab.', VISIBLE ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toBeInTheDocument();
+		expect( screen.queryByText( /Couldn’t load/, VISIBLE ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'says which section could not be loaded', async () => {
@@ -310,7 +339,7 @@ describe( 'Audience > My Account tab', () => {
 		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
 		await waitFor( () =>
 			expect(
-				screen.getByText( "Couldn't load Donations and Invoices and Statements. Reload the page to try again.", VISIBLE )
+				screen.getByText( 'Couldn’t load “Donations” and “Invoices and Statements”. Reload the page to try again.', VISIBLE )
 			).toBeInTheDocument()
 		);
 		expect( wizardApiFetch ).toHaveBeenCalledWith( expect.objectContaining( { path: BILLING } ) );

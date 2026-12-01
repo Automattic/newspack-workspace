@@ -2,7 +2,7 @@
 /**
  * WordPress dependencies
  */
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
 import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
 import { Stack } from '@wordpress/ui';
@@ -12,7 +12,7 @@ import { Stack } from '@wordpress/ui';
  */
 import { Button, Divider, SplitSection, useUnsavedChangesDialog, withWizardScreen } from '../../../../../../packages/components/src';
 import WizardsTab from '../../../../wizards-tab';
-import { formatList } from '../../campaigns/ab-tests/utils';
+import { formatList } from '../../../../utils';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 
@@ -449,19 +449,35 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		invoices: __( 'Invoices and Statements', 'newspack-plugin' ),
 	};
 	const listSections = ( keys: SectionKey[] ) =>
-		formatList( SECTION_ORDER.filter( key => keys.includes( key ) ).map( key => sectionTitles[ key ] ) );
+		formatList(
+			SECTION_ORDER.filter( key => keys.includes( key ) ).map( key =>
+				sprintf(
+					/* translators: %s: name of a settings section, quoted so it reads as one name in a list. Use your language's quotation marks. */
+					_x( '“%s”', 'settings section name in a list', 'newspack-plugin' ),
+					sectionTitles[ key ]
+				)
+			)
+		);
 	const unloadedSections: SectionKey[] = configFailed
 		? [ 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
 		: loadFailures;
 
+	const reason = saveFailure?.message?.trim();
 	const saveFailureText = saveFailure
 		? [
 				sprintf(
 					/* translators: %s: names of the settings sections that weren't saved. */
-					__( "Couldn't save %s.", 'newspack-plugin' ),
+					__( 'Couldn’t save %s.', 'newspack-plugin' ),
 					listSections( saveFailure.sections )
 				),
-				saveFailure.message,
+				reason &&
+					( /[\p{Sentence_Terminal}…]["'”’»)\]]*$/u.test( reason )
+						? reason
+						: sprintf(
+								/* translators: %s: a server error message that has no closing punctuation. */
+								_x( '%s.', 'server error reason as a sentence', 'newspack-plugin' ),
+								reason
+						  ) ),
 				saveFailure.someSaved && __( 'Your other changes were saved.', 'newspack-plugin' ),
 				__( 'Try again.', 'newspack-plugin' ),
 		  ]
@@ -482,7 +498,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<Notice status="error" isDismissible={ false } politeness="polite">
 							{ sprintf(
 								/* translators: %s: names of the settings sections that couldn't be loaded. */
-								__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
+								__( 'Couldn’t load %s. Reload the page to try again.', 'newspack-plugin' ),
 								listSections( unloadedSections )
 							) }
 						</Notice>
