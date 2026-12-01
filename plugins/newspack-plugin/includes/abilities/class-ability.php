@@ -169,7 +169,7 @@ class Ability extends \WP_Ability {
 			// and an unrecorded lookup hands back nothing.
 			$result = parent::do_execute( $clean );
 			if ( ! Audit_Log::insert( $this->row( $clean, self::outcome_fields( $result ) ) ) ) {
-				return self::audit_unavailable();
+				return new WP_Error( 'newspack_abilities_audit_unavailable', __( 'This lookup could not be recorded, so its result is withheld.', 'newspack-plugin' ), [ 'status' => 500 ] );
 			}
 			return $result;
 		}
@@ -346,26 +346,31 @@ class Ability extends \WP_Ability {
 
 	/**
 	 * Input in the one form an approval, a preflight and a callback all see:
-	 * control keys removed, schema defaults filled in, and values cast to
+	 * control keys removed, schema defaults filled in, and scalars cast to
 	 * their schema types. So `20` and `"20.0"`, an omitted flag and its
 	 * default, are the same request, and `"false"` is false rather than a
-	 * non-empty string.
+	 * non-empty string. Strings stay exactly as validated: a sanitizer would
+	 * rewrite a valid address such as `a%41b@` into another one.
 	 *
 	 * @param array $input Input, validated against the schema.
 	 */
 	public function canonical_input( array $input ): array {
-		$input  = $this->strip_control_keys( $input );
-		$schema = $this->get_input_schema();
-		foreach ( $schema['properties'] ?? [] as $property => $property_schema ) {
-			if ( ! array_key_exists( $property, $input ) && array_key_exists( 'default', $property_schema ) ) {
-				$input[ $property ] = $property_schema['default'];
+		$input = $this->strip_control_keys( $input );
+		foreach ( $this->get_input_schema()['properties'] ?? [] as $property => $property_schema ) {
+			if ( ! array_key_exists( $property, $input ) ) {
+				if ( array_key_exists( 'default', $property_schema ) ) {
+					$input[ $property ] = $property_schema['default'];
+				}
+				continue;
 			}
+			$input[ $property ] = match ( $property_schema['type'] ?? '' ) {
+				'number'  => is_numeric( $input[ $property ] ) ? (float) $input[ $property ] : $input[ $property ],
+				'integer' => is_numeric( $input[ $property ] ) ? (int) $input[ $property ] : $input[ $property ],
+				'boolean' => rest_is_boolean( $input[ $property ] ) ? rest_sanitize_boolean( $input[ $property ] ) : $input[ $property ],
+				default   => $input[ $property ],
+			};
 		}
-		if ( ! $schema ) {
-			return $input;
-		}
-		$sanitized = rest_sanitize_value_from_schema( $input, $schema, 'input' );
-		return is_array( $sanitized ) ? $sanitized : $input;
+		return $input;
 	}
 
 	/**

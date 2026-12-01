@@ -186,8 +186,9 @@ final class Registry {
 			],
 			$args['meta']['annotations'] ?? []
 		);
-		// Off core's REST endpoints unless a definition opts its ability in.
-		$args['meta']['show_in_rest'] = $args['meta']['show_in_rest'] ?? false;
+		// Off core's REST endpoints unless a definition opts its ability in,
+		// with either of the keys core reads.
+		$args['meta']['show_in_rest'] = $args['meta']['show_in_rest'] ?? $args['meta']['public'] ?? false;
 
 		if ( self::TIER_MONEY === $tier ) {
 			$args['input_schema'] = self::with_control_keys( $args['input_schema'] ?? [ 'type' => 'object' ] );

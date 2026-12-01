@@ -289,7 +289,7 @@ final class Audit_Log {
 	 * @param string $name Ability name.
 	 */
 	private static function ability_label( string $name ): string {
-		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
+		$ability = function_exists( 'wp_has_ability' ) && wp_has_ability( $name ) ? wp_get_ability( $name ) : null;
 		return $ability ? $ability->get_label() : $name;
 	}
 
@@ -315,12 +315,12 @@ final class Audit_Log {
 	 * Erase one reader's data from the audit and approval records.
 	 *
 	 * @param int $user_id Reader.
-	 * @return int Audit rows the reader was detached from.
+	 * @return int Audit rows and approval records the reader was detached from.
 	 */
 	public static function erase_user( int $user_id ): int {
 		global $wpdb;
-		Approvals::redact_reader( $user_id );
-		return (int) Schema::quietly(
+		$approvals = Approvals::redact_reader( $user_id );
+		return $approvals + (int) Schema::quietly(
 			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				$wpdb->prepare( 'UPDATE %i SET input = NULL, output = NULL, changes = NULL, reader_user_id = 0 WHERE reader_user_id = %d', self::get_table_name(), $user_id )
 			)

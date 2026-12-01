@@ -188,7 +188,7 @@ final class Approvals {
 		if ( ! Actor::is_person() ) {
 			return self::not_a_person();
 		}
-		$ability = wp_get_ability( $name );
+		$ability = wp_has_ability( $name ) ? wp_get_ability( $name ) : null;
 		$control = [
 			Ability::CONTROL_APPROVAL_ID     => '',
 			Ability::CONTROL_IDEMPOTENCY_KEY => $idempotency_key,
@@ -384,7 +384,7 @@ final class Approvals {
 	 * @return Ability|WP_Error
 	 */
 	private static function money_ability( string $name ) {
-		$ability = wp_get_ability( $name );
+		$ability = wp_has_ability( $name ) ? wp_get_ability( $name ) : null;
 		if ( ! $ability instanceof Ability || Registry::TIER_MONEY !== $ability->get_tier() ) {
 			return new WP_Error( 'newspack_abilities_not_a_money_ability', __( 'Only money actions take approvals.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}

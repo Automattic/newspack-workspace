@@ -401,8 +401,17 @@ final class Access_Abilities {
 			// it stays for staff to review rather than vanishing.
 			if ( $subscription->has_status( 'pending' ) ) {
 				$subscription->delete( true );
+				return new WP_Error( 'newspack_access_grant_failed', __( 'The complimentary access could not be granted.', 'newspack-plugin' ), [ 'status' => 500 ] );
 			}
-			return new WP_Error( 'newspack_access_grant_failed', __( 'The complimentary access could not be granted.', 'newspack-plugin' ), [ 'status' => 500 ] );
+			return new WP_Error(
+				'newspack_access_grant_failed',
+				__( 'The complimentary subscription was created but did not finish setting up. Review it before granting again.', 'newspack-plugin' ),
+				[
+					'status'          => 500,
+					'subscription_id' => $subscription->get_id(),
+					'state'           => $subscription->get_status(),
+				]
+			);
 		}
 		return [
 			'subscription_id' => $subscription->get_id(),

@@ -481,9 +481,33 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$this->assertSame( $this->store_staff_id, (int) $row['actor_user_id'] );
 		$this->assertNull( $row['input'] );
 		$this->assertNull( $row['changes'] );
-		global $wpdb;
-		$approval_input = $wpdb->get_var( $wpdb->prepare( 'SELECT input FROM %i WHERE reader_user_id = %d', Approvals::get_table_name(), $this->reader_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$this->assertNull( $approval_input, 'No approval links to the reader either.' );
+		$approval = Approvals::get( $row['approval_id'] );
+		$this->assertSame( 0, (int) $approval['reader_user_id'], 'No approval links to the reader either.' );
+		$this->assertSame( '{}', $approval['input'] );
+		$this->assertNull( $approval['expectation'] );
+	}
+
+	/**
+	 * Deleting a reader's account erases them from the records too: once the
+	 * account is gone, an erasure request can no longer find them by email.
+	 */
+	public function test_deleting_the_account_erases_the_reader() {
+		Approvals::approve_and_run( self::REFUND, $this->refund_input(), 'k1' );
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+
+		wp_delete_user( $this->reader_id );
+
+		$this->assertEmpty( Audit_Log::get_rows( [ 'reader_user_id' => $this->reader_id ] ) );
+		$this->assertNull( Audit_Log::get_rows( [ 'outcome' => 'ok' ], 1 )[0]['input'] );
+	}
+
+	/**
+	 * Matching an approval to its call never rewrites a validated value: an
+	 * email address reaches the callback as given.
+	 */
+	public function test_canonical_input_keeps_validated_strings() {
+		$canonical = wp_get_ability( 'newspack/find-reader' )->canonical_input( [ 'email' => 'a%41b@example.test' ] );
+		$this->assertSame( 'a%41b@example.test', $canonical['email'] );
 	}
 
 	/**
