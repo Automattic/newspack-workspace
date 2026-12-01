@@ -14,6 +14,10 @@ const TRIGGER_SELECTOR = '.newspack-reader__account-link, [data-newspack-reader-
 
 const NAV_SELECTOR = '.newspack-reader-account-drawer__nav';
 
+const LIST_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__list-template';
+
+const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .woocommerce-MyAccount-navigation-link--customer-logout';
+
 /** One of the reader's My Account pages. */
 interface AccountItem {
 	endpoint: string;
@@ -55,26 +59,57 @@ function isDrawerReady( drawer: HTMLElement ): boolean {
 }
 
 /**
- * A list of links with the My Account sidebar's markup, so the shared styles give
- * both the same look.
+ * A list of links built from the template the page prints with the My Account
+ * sidebar's list markup, so the shared styles give both the same look.
  *
- * @param links The links' labels and URLs, and their endpoints when known.
- * @return The list element.
+ * @param drawer The drawer element.
+ * @param links  The links' labels and URLs, and their endpoints when known.
+ * @return The list element, or null when the page has no template.
  */
-function createList( links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' > > > ): HTMLUListElement {
-	const list = document.createElement( 'ul' );
-	list.className = 'newspack-my-account__navigation-list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half';
+function createList(
+	drawer: HTMLElement,
+	links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' > > >
+): HTMLElement | null {
+	const template = drawer.querySelector< HTMLTemplateElement >( LIST_TEMPLATE_SELECTOR );
+	const list = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
+	const prototype = list?.querySelector( 'li' );
+	if ( ! list || ! prototype ) {
+		return null;
+	}
+	prototype.remove();
 	links.forEach( ( { endpoint, label, url } ) => {
-		const link = document.createElement( 'a' );
-		link.className = 'newspack-ui__button newspack-ui__button--ghost';
+		const item = prototype.cloneNode( true ) as HTMLElement;
+		const link = item.querySelector( 'a' );
+		if ( ! link ) {
+			return;
+		}
+		if ( endpoint ) {
+			item.classList.add( `woocommerce-MyAccount-navigation-link--${ endpoint }` );
+		}
 		link.href = url;
 		link.textContent = label;
-		const item = document.createElement( 'li' );
-		item.className = 'woocommerce-MyAccount-navigation-link' + ( endpoint ? ` woocommerce-MyAccount-navigation-link--${ endpoint }` : '' );
-		item.appendChild( link );
 		list.appendChild( item );
 	} );
 	return list;
+}
+
+/**
+ * Match Sign out to the one the My Account sidebar shows the reader: its label,
+ * or none at all.
+ *
+ * @param drawer  The drawer element.
+ * @param signOut The label, or null when the sidebar shows no Sign out.
+ */
+function applySignOut( drawer: HTMLElement, signOut: string | null ) {
+	const item = drawer.querySelector( SIGN_OUT_SELECTOR );
+	if ( null === signOut ) {
+		item?.remove();
+		return;
+	}
+	const label = item?.querySelector( '.newspack-my-account__sign-out-label' );
+	if ( label && signOut ) {
+		label.textContent = signOut;
+	}
 }
 
 /**
@@ -88,7 +123,10 @@ function createList( links: Array< Pick< AccountItem, 'label' | 'url' > & Partia
  */
 function renderAccountItems( drawer: HTMLElement, nav: HTMLElement, items: AccountItem[] | null ) {
 	const links = items?.length ? items : [ { label: nav.dataset.accountLabel || '', url: nav.dataset.accountUrl || '' } ];
-	nav.replaceChildren( createList( links ) );
+	const list = createList( drawer, links );
+	if ( list ) {
+		nav.replaceChildren( list );
+	}
 	if ( 'open' === drawer.dataset.state ) {
 		window.newspackUI?.announce?.( nav.getAttribute( 'aria-label' ) || '', false );
 	}
@@ -118,9 +156,14 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			if ( ! response.ok ) {
 				throw new Error( String( response.status ) );
 			}
-			return response.json() as Promise< { items?: AccountItem[] } >;
+			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null } >;
 		} )
-		.then( data => renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null ) )
+		.then( data => {
+			renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null );
+			if ( data && 'sign_out' in data ) {
+				applySignOut( drawer, data.sign_out ?? null );
+			}
+		} )
 		.catch( () => {
 			itemRequests.delete( drawer );
 			renderAccountItems( drawer, nav, null );

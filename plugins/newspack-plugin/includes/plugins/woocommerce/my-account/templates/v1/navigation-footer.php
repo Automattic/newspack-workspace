@@ -44,7 +44,7 @@ $signed_in_as = wp_get_current_user()->user_email;
 			</p>
 			<?php endif; ?>
 			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
-				<?php echo esc_html( $sign_out_label ); ?>
+				<span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span>
 				<?php Newspack_UI_Icons::print_svg( 'logout' ); ?>
 			</a>
 		</li>

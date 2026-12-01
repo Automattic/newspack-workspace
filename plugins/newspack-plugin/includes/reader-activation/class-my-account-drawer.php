@@ -60,14 +60,16 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * List the signed-in reader's My Account pages. Never cached by a proxy or the
-	 * browser, as it is one reader's own data.
+	 * List the signed-in reader's My Account pages, and the Sign out label the My
+	 * Account sidebar shows them (null when it shows none). Never cached by a proxy
+	 * or the browser, as it is one reader's own data.
 	 *
 	 * @return \WP_REST_Response
 	 */
 	public static function api_get_items(): \WP_REST_Response {
+		$menu  = self::get_cached_account_menu();
 		$items = [];
-		foreach ( self::get_cached_menu_items() as $endpoint => $item ) {
+		foreach ( $menu['items'] as $endpoint => $item ) {
 			$url = \esc_url_raw( $item['url'] );
 			if ( '' === $url || '' === $item['label'] ) {
 				continue;
@@ -78,7 +80,12 @@ final class My_Account_Drawer {
 				'url'      => $url,
 			];
 		}
-		$response = new \WP_REST_Response( [ 'items' => $items ] );
+		$response = new \WP_REST_Response(
+			[
+				'items'    => $items,
+				'sign_out' => $menu['sign_out'],
+			]
+		);
 		$response->header( 'Cache-Control', 'no-store, private' );
 		return $response;
 	}
@@ -99,26 +106,26 @@ final class My_Account_Drawer {
 	 * busting hooks don't catch, like joining a group subscription, show after that.
 	 * Only ever for the signed-in user, as the account menu filters read the current user.
 	 *
-	 * @return array<string, array{label: string, url: string}>
+	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string}
 	 */
-	private static function get_cached_menu_items(): array {
+	private static function get_cached_account_menu(): array {
 		$user_id = \get_current_user_id();
 		$locale  = \determine_locale();
 		$cached  = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
-		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && isset( $cached['items'] ) && is_array( $cached['items'] ) ) {
-			return $cached['items'];
+		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && is_array( $cached['menu']['items'] ?? null ) && array_key_exists( 'sign_out', $cached['menu'] ) ) {
+			return $cached['menu'];
 		}
-		$items = self::get_menu_items();
+		$menu = self::get_account_menu();
 		\wp_cache_set(
 			self::get_cache_key( $user_id ),
 			[
 				'locale' => $locale,
-				'items'  => $items,
+				'menu'   => $menu,
 			],
 			self::CACHE_GROUP,
 			5 * MINUTE_IN_SECONDS
 		);
-		return $items;
+		return $menu;
 	}
 
 	/**
@@ -208,10 +215,23 @@ final class My_Account_Drawer {
 	 * @return array<string, array{label: string, url: string}>
 	 */
 	public static function get_menu_items(): array {
-		if ( My_Account::woocommerce_owns_shell() && function_exists( 'wc_get_account_menu_items' ) ) {
-			$tabs = \wc_get_account_menu_items();
+		return self::get_account_menu()['items'];
+	}
+
+	/**
+	 * The reader's My Account pages, and the Sign out label the My Account sidebar
+	 * shows them: always "Sign out" where WooCommerce runs the page, else the
+	 * Sign out tab's label, or null when the tabs leave Sign out out.
+	 *
+	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string}
+	 */
+	public static function get_account_menu(): array {
+		$woocommerce = My_Account::woocommerce_owns_shell() && function_exists( 'wc_get_account_menu_items' );
+		$tabs        = $woocommerce ? \wc_get_account_menu_items() : My_Account::get_tabs();
+		if ( $woocommerce ) {
+			$sign_out = \__( 'Sign out', 'newspack-plugin' );
 		} else {
-			$tabs = My_Account::get_tabs();
+			$sign_out = isset( $tabs['customer-logout'] ) ? (string) $tabs['customer-logout'] : null;
 		}
 		unset( $tabs['customer-logout'] );
 
@@ -222,7 +242,10 @@ final class My_Account_Drawer {
 				'url'   => My_Account::get_endpoint_url( (string) $endpoint ),
 			];
 		}
-		return $items;
+		return [
+			'items'    => $items,
+			'sign_out' => $sign_out,
+		];
 	}
 
 	/**
@@ -277,6 +300,19 @@ final class My_Account_Drawer {
 							<p class="screen-reader-text"><?php \esc_html_e( 'Loading…', 'newspack-plugin' ); ?></p>
 						</div>
 					</nav>
+					<template class="newspack-reader-account-drawer__list-template">
+						<?php
+						$nav_items = [
+							[
+								'url'        => '',
+								'label'      => '',
+								'classes'    => 'woocommerce-MyAccount-navigation-link',
+								'is_current' => false,
+							],
+						];
+						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
+						?>
+					</template>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php

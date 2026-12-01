@@ -44,15 +44,7 @@ $site_name     = get_bloginfo( 'name' );
 				<?php endif; ?>
 			</div>
 
-			<ul class="newspack-my-account__navigation-list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-				<?php foreach ( $nav_items as $nav_item ) : ?>
-					<li class="<?php echo esc_attr( $nav_item['classes'] ); ?>">
-						<a href="<?php echo esc_url( $nav_item['url'] ); ?>" <?php echo $nav_item['is_current'] ? 'aria-current="page"' : ''; ?> class="newspack-ui__button <?php echo $nav_item['is_current'] ? 'newspack-ui__button--secondary' : 'newspack-ui__button--ghost'; ?>">
-							<?php echo esc_html( $nav_item['label'] ); ?>
-						</a>
-					</li>
-				<?php endforeach; ?>
-			</ul>
+			<?php require __DIR__ . '/navigation-list.php'; ?>
 
 			<div class="newspack-ui__tabs newspack-ui__tabs--scroll newspack-my-account__navigation-tabs">
 				<div class="newspack-ui__tabs__list">

@@ -66,6 +66,8 @@ function renderLazyPage() {
 				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
+				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
+				<div class="newspack-my-account__navigation-footer"><ul><li class="woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout"><a href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></li></ul></div>
 			</div>
 		</dialog>
 	`;
@@ -242,6 +244,40 @@ describe( 'account pages', () => {
 		await loadAccountItems( getDrawer() );
 		expect( window.newspackUI.announce ).toHaveBeenCalledWith( 'Account pages', false );
 		delete window.newspackUI.announce;
+	} );
+
+	it( 'build each page from the list template the page prints', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS } );
+		await loadAccountItems( getDrawer() );
+
+		const links = getNavLinks();
+		expect( links.map( link => link.className ) ).toEqual( [
+			'newspack-ui__button newspack-ui__button--ghost',
+			'newspack-ui__button newspack-ui__button--ghost',
+		] );
+		expect( getDrawer().querySelector( '.newspack-reader-account-drawer__nav ul' ).className ).toBe(
+			'newspack-my-account__navigation-list newspack-ui__stack'
+		);
+	} );
+
+	it.each( [
+		[ 'relabels Sign out', { sign_out: 'Log out' }, 'Log out' ],
+		[ 'removes Sign out', { sign_out: null }, null ],
+		[ 'leaves Sign out alone without a label', {}, 'Sign out' ],
+	] )( 'match the sidebar’s Sign out: %s', async ( _, extra, expected ) => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS, ...extra } );
+		await loadAccountItems( getDrawer() );
+
+		const label = getDrawer().querySelector( '.newspack-my-account__sign-out-label' );
+		expect( label ? label.textContent : null ).toBe( expected );
 	} );
 
 	it.each( [

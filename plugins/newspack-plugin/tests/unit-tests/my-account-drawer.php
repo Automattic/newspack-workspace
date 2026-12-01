@@ -248,9 +248,11 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
 		$this->assertStringContainsString( 'data-account-url="' . esc_url( My_Account::get_endpoint_url() ) . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__spinner', $html );
+		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__list-template">\s*<ul class="newspack-my-account__navigation-list[^"]*">\s*<li class="woocommerce-MyAccount-navigation-link">\s*<a href=""\s+class="newspack-ui__button newspack-ui__button--ghost">/', $html );
 		$this->assertStringContainsString( 'class="newspack-my-account__navigation-footer"', $html );
 		$this->assertStringContainsString( 'woocommerce-MyAccount-navigation-link--customer-logout', $html );
-		$this->assertStringNotContainsString( 'newspack-my-account__navigation-list', $html );
+		$nav = substr( $html, strpos( $html, 'newspack-reader-account-drawer__nav' ) );
+		$this->assertStringNotContainsString( '<li', substr( $nav, 0, strpos( $nav, '</nav>' ) ) );
 	}
 
 	/**
@@ -421,6 +423,33 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		do_action( 'woocommerce_customer_save_address', $reader->ID, 'billing' );
 		$this->request_items();
 		$this->assertSame( 5, $tab_builds->count );
+	}
+
+	/**
+	 * The route gives the Sign out label the My Account sidebar shows, as the native
+	 * tabs set it: renamed, or none when the tabs leave it out.
+	 */
+	public function test_items_route_matches_the_sidebar_sign_out() {
+		$this->sign_in_reader();
+		$this->assertSame( 'Sign out', $this->request_items()->get_data()['sign_out'] );
+
+		$tabs = function ( $tabs ) {
+			$tabs['customer-logout'] = 'Log out';
+			return $tabs;
+		};
+		add_filter( 'newspack_my_account_tabs', $tabs );
+		My_Account_Drawer::bust_cache( get_current_user_id() );
+		$this->assertSame( 'Log out', $this->request_items()->get_data()['sign_out'] );
+		remove_filter( 'newspack_my_account_tabs', $tabs );
+
+		$no_sign_out = function ( $tabs ) {
+			unset( $tabs['customer-logout'] );
+			return $tabs;
+		};
+		add_filter( 'newspack_my_account_tabs', $no_sign_out );
+		My_Account_Drawer::bust_cache( get_current_user_id() );
+		$this->assertNull( $this->request_items()->get_data()['sign_out'] );
+		remove_filter( 'newspack_my_account_tabs', $no_sign_out );
 	}
 
 	/**
