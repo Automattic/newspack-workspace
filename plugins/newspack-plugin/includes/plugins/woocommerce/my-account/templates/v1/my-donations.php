@@ -56,9 +56,10 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 						<span class="newspack-ui__font--xs newspack-my-account__donation-card__meta"><?php echo esc_html( $subscription->get_payment_method_to_display( 'customer' ) ); ?></span>
 					<?php endif; ?>
 				</div>
-				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" class="newspack-ui__button newspack-ui__button--secondary">
+				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
 					<?php esc_html_e( 'Manage donation', 'newspack-plugin' ); ?>
 					<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
+					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 				</a>
 			</div>
 		</div>
