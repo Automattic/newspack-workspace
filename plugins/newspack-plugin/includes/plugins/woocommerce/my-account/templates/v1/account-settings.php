@@ -14,6 +14,7 @@ use Newspack\WooCommerce_My_Account;
 use Newspack\Reader_Activation;
 use Newspack\Emails;
 use Newspack\My_Account_UI_V1;
+use Newspack\My_Account_Avatar;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,6 +33,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 
 <section id="account-profile">
 	<h2><?php \esc_html_e( 'Profile', 'newspack-plugin' ); ?></h2>
+	<?php My_Account_Avatar::render_settings( $user ); ?>
 	<form class="woocommerce-EditAccountForm edit-profile" action="" name="edit_account" method="post" <?php \do_action( 'newspack_woocommerce_edit_account_form_tag' ); ?> >
 
 		<?php \do_action( 'newspack_woocommerce_edit_account_form_start' ); ?>

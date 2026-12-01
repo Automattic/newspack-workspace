@@ -433,6 +433,7 @@ final class Reader_Activation {
 			'verify_new_reader_accounts'                   => true,
 			'my_account_links_menu'                        => '',
 			'my_account_drawer'                            => false,
+			'my_account_avatar_upload'                     => false,
 		];
 
 		/**

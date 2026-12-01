@@ -79,6 +79,7 @@ type Config = {
 	oauth_redirect_to_ras?: boolean;
 	my_account_links_menu?: string;
 	my_account_drawer?: boolean;
+	my_account_avatar_upload?: boolean;
 	metadata_fields?: string[];
 	// WooCommerce checkout / registration copy managed on the Setup screen.
 	woocommerce_registration_required?: boolean;

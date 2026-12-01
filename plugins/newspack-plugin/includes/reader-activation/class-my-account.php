@@ -846,6 +846,7 @@ class My_Account {
 		?>
 		<section id="account-profile">
 			<h4 class="newspack-ui__font--m newspack-ui__spacing-top--0"><?php \esc_html_e( 'Profile', 'newspack-plugin' ); ?></h4>
+			<?php My_Account_Avatar::render_settings( $user ); ?>
 			<form class="woocommerce-EditAccountForm edit-profile newspack-my-account__settings-form" action="" method="post">
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_display_name"><?php \esc_html_e( 'Display name', 'newspack-plugin' ); ?></label>
