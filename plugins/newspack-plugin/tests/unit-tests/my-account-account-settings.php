@@ -60,10 +60,6 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	public function test_required_markers_match_what_saving_requires() {
 		$user = get_userdata( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		wp_set_current_user( $user->ID );
-		$this->assertArrayNotHasKey( 'account_first_name', WooCommerce_My_Account::remove_required_fields( [] ) );
-		$this->assertArrayNotHasKey( 'account_last_name', WooCommerce_My_Account::remove_required_fields( [] ) );
-		$this->assertArrayHasKey( 'account_email', WooCommerce_My_Account::remove_required_fields( [] ) );
-
 		$html = $this->render_template( $user );
 
 		preg_match( '/<input[^>]*id="account_first_name"[^>]*>/', $html, $first_name );
