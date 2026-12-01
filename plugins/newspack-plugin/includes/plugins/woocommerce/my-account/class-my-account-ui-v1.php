@@ -38,6 +38,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
+		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_donation_cancelled_notice' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'add_after_delete_account_notice' ] );
 		\add_action( 'woocommerce_subscription_details_table', [ __CLASS__, 'cancel_subscription_modal' ] );
 		\add_filter( 'query_vars', [ __CLASS__, 'query_vars' ] );
@@ -798,6 +799,28 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Replace WooCommerce Subscriptions' cancelled notice with donation wording
+	 * after a reader cancels a donation.
+	 *
+	 * @param WC_Subscription $subscription The cancelled subscription.
+	 */
+	public static function use_donation_cancelled_notice( $subscription ) {
+		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			return;
+		}
+		$notices = \wc_get_notices();
+		foreach ( $notices['success'] ?? [] as $index => $notice ) {
+			$text = is_array( $notice ) ? ( $notice['notice'] ?? '' ) : $notice;
+			if ( 'Your subscription has been cancelled.' === $text ) {
+				$notices['success'][ $index ] = is_array( $notice )
+					? array_merge( $notice, [ 'notice' => __( 'Your donation has been cancelled.', 'newspack-plugin' ) ] )
+					: __( 'Your donation has been cancelled.', 'newspack-plugin' );
+			}
+		}
+		\wc_set_notices( $notices );
+	}
+
+	/**
 	 * Confirmation modal to cancel a subscription.
 	 * Rendered when viewing a single subscription page.
 	 *
@@ -827,34 +850,44 @@ class My_Account_UI_V1 {
 			if ( $is_donation ) :
 				?>
 			<p>
-				<?php echo esc_html( My_Account_Invoices::get_cancel_message() ); ?>
+				<?php echo wp_kses( nl2br( esc_html( My_Account_Invoices::get_cancel_message() ) ), [ 'br' => [] ] ); ?>
 			</p>
 			<p>
 				<?php
-				echo wp_kses_post(
-					sprintf(
-						// Translators: %s is the next payment date.
-						__( 'If you cancel now, your donation will continue until %s.', 'newspack-plugin' ),
-						'<strong>' . esc_html( $next_payment_date ) . '</strong>'
-					)
-				);
+				if ( $next_payment_date ) {
+					echo wp_kses_post(
+						sprintf(
+							// Translators: %s is the next payment date.
+							__( 'If you cancel now, your donation will continue until %s.', 'newspack-plugin' ),
+							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
+						)
+					);
+				} else {
+					esc_html_e( 'If you cancel now, no further payments will be taken.', 'newspack-plugin' );
+				}
 				?>
 			</p>
+				<?php if ( $next_payment_date ) : ?>
 			<p class="newspack-ui__color-text-gray">
-				<?php esc_html_e( 'After that, no further payments will be taken.', 'newspack-plugin' ); ?>
+					<?php esc_html_e( 'After that, no further payments will be taken.', 'newspack-plugin' ); ?>
 			</p>
-				<?php
+					<?php
+			endif;
 			else :
 				?>
 			<p>
 				<?php
-				echo wp_kses_post(
-					sprintf(
-					// Translators: %s is either the next payment date, or a generic explanation of when the subscription will end if cancelled.
-						__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
-						"<strong>$next_payment_date</strong>" ?? __( 'the end of your current billing period', 'newspack-plugin' )
-					)
-				);
+				if ( $next_payment_date ) {
+					echo wp_kses_post(
+						sprintf(
+							// Translators: %s is the next payment date.
+							__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
+							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
+						)
+					);
+				} else {
+					esc_html_e( 'If you cancel now, your subscription will remain active until the end of your current billing period.', 'newspack-plugin' );
+				}
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
