@@ -757,25 +757,11 @@ class Newspack_Newsletters_Subscription {
 			return new WP_Error( 'newspack_newsletters_invalid_provider', __( 'Provider is not set.', 'newspack-newsletters' ) );
 		}
 
-		$lists = array_filter(
-			Subscription_Lists::get_configured_for_current_provider( $apply_filters ),
-			function ( $list ) {
-				return $list->is_active();
-			}
-		);
-		$image_ids = array_filter(
-			array_map(
-				function ( $list ) {
-					return $list->get_image_id();
-				},
-				$lists
-			)
-		);
-		if ( ! empty( $image_ids ) ) {
-			_prime_post_caches( array_unique( $image_ids ), false, true );
-		}
 		$active_lists = [];
-		foreach ( $lists as $list ) {
+		foreach ( Subscription_Lists::get_configured_for_current_provider( $apply_filters ) as $list ) {
+			if ( ! $list->is_active() ) {
+				continue;
+			}
 			$active_lists[ $list->get_public_id() ] = $list->to_array();
 		}
 		return $active_lists;
@@ -2031,6 +2017,10 @@ class Newspack_Newsletters_Subscription {
 			return;
 		endif;
 
+		$image_ids = array_filter( array_map( 'intval', wp_list_pluck( $lists, 'image_id' ) ) );
+		if ( ! empty( $image_ids ) ) {
+			_prime_post_caches( array_unique( $image_ids ), false, true );
+		}
 		$with_image_column = false;
 		foreach ( $lists as $list ) {
 			if ( ! empty( $list['image_id'] ) && wp_attachment_is_image( (int) $list['image_id'] ) ) {
