@@ -1306,15 +1306,70 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 *
 	 * @dataProvider rewrite_rules_cases
 	 *
-	 * @param string[] $registered       Endpoints registered with WordPress.
-	 * @param string[] $stored           Endpoints whose rules are stored.
-	 * @param bool     $recently_flushed Whether the rules were regenerated in the last ten minutes.
-	 * @param bool     $flushes          Whether rewrite rules should be flushed.
+	 * @param string[] $registered Endpoints registered with WordPress.
+	 * @param string[] $stored     Endpoints whose rules are stored.
+	 * @param int|null $claimed    How many seconds ago an earlier flush claimed the lock, if one did.
+	 * @param bool     $flushes    Whether rewrite rules should be flushed.
 	 */
-	public function test_rewrite_rules_self_heal( array $registered, array $stored, bool $recently_flushed, bool $flushes ) {
-		if ( $recently_flushed ) {
-			set_transient( My_Account_Invoices::REWRITE_FLUSH_LOCK, 1, 10 * MINUTE_IN_SECONDS );
+	public function test_rewrite_rules_self_heal( array $registered, array $stored, ?int $claimed, bool $flushes ) {
+		if ( null !== $claimed ) {
+			add_option( My_Account_Invoices::REWRITE_FLUSH_LOCK, time() - $claimed, '', false );
 		}
+		$rules   = $this->stage_rewrite_rules( $registered, $stored );
+		$flushed = $this->count_rewrite_flushes();
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$this->assertSame( $flushes, $flushed->count > 0 );
+
+		update_option( 'rewrite_rules', $rules );
+		$flushed->count = 0;
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$this->assertSame( 0, $flushed->count, 'A second request within ten minutes must not flush again.' );
+	}
+
+	/**
+	 * Cases for test_rewrite_rules_self_heal().
+	 *
+	 * @return array
+	 */
+	public function rewrite_rules_cases(): array {
+		$both = [ My_Account_Invoices::INVOICE_ENDPOINT, My_Account_Invoices::STATEMENT_ENDPOINT ];
+		return [
+			'both stored'                => [ $both, $both, null, false ],
+			'statement missing'          => [ $both, [ My_Account_Invoices::INVOICE_ENDPOINT ], null, true ],
+			'invoice missing'            => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], null, true ],
+			'missing but flushed lately' => [ $both, [], 60, false ],
+			'missing, earlier claim old' => [ $both, [], 11 * MINUTE_IN_SECONDS, true ],
+			'not registered'             => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], null, false ],
+		];
+	}
+
+	/**
+	 * With a persistent object cache, the flush is claimed there, once for ten minutes.
+	 */
+	public function test_rewrite_flush_is_claimed_in_a_persistent_object_cache() {
+		$using_cache = wp_using_ext_object_cache( true );
+		$both        = [ My_Account_Invoices::INVOICE_ENDPOINT, My_Account_Invoices::STATEMENT_ENDPOINT ];
+		$rules       = $this->stage_rewrite_rules( $both, [] );
+		$flushed     = $this->count_rewrite_flushes();
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$first_request = $flushed->count;
+		update_option( 'rewrite_rules', $rules );
+		$flushed->count = $first_request;
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		wp_using_ext_object_cache( $using_cache );
+
+		$this->assertSame( 1, $flushed->count );
+		$this->assertFalse( get_option( My_Account_Invoices::REWRITE_FLUSH_LOCK ) );
+	}
+
+	/**
+	 * Register endpoints and store rewrite rules for some of them.
+	 *
+	 * @param string[] $registered Endpoints registered with WordPress.
+	 * @param string[] $stored     Endpoints whose rules are stored.
+	 * @return array The stored rules.
+	 */
+	private function stage_rewrite_rules( array $registered, array $stored ): array {
 		global $wp_rewrite;
 		$wp_rewrite->endpoints = array_map(
 			function( $endpoint ) {
@@ -1327,37 +1382,24 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			$rules[ '(.?.+?)/' . $endpoint . '(/(.*))?/?$' ] = 'index.php?pagename=$matches[1]&' . $endpoint . '=$matches[3]';
 		}
 		update_option( 'rewrite_rules', $rules );
-		$flushed = 0;
-		add_filter(
-			'pre_update_option_rewrite_rules',
-			function( $value ) use ( &$flushed ) {
-				++$flushed;
-				return $value;
-			}
-		);
-		My_Account_Invoices::maybe_flush_rewrite_rules();
-		$this->assertSame( $flushes, $flushed > 0 );
-
-		update_option( 'rewrite_rules', $rules );
-		$flushed = 0;
-		My_Account_Invoices::maybe_flush_rewrite_rules();
-		$this->assertSame( 0, $flushed, 'A second request within ten minutes must not flush again.' );
+		return $rules;
 	}
 
 	/**
-	 * Cases for test_rewrite_rules_self_heal().
+	 * Count rewrite rule flushes from here on.
 	 *
-	 * @return array
+	 * @return object Its `count` property holds the number of flushes.
 	 */
-	public function rewrite_rules_cases(): array {
-		$both = [ My_Account_Invoices::INVOICE_ENDPOINT, My_Account_Invoices::STATEMENT_ENDPOINT ];
-		return [
-			'both stored'                => [ $both, $both, false, false ],
-			'statement missing'          => [ $both, [ My_Account_Invoices::INVOICE_ENDPOINT ], false, true ],
-			'invoice missing'            => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], false, true ],
-			'missing but flushed lately' => [ $both, [], true, false ],
-			'not registered'             => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], false, false ],
-		];
+	private function count_rewrite_flushes(): object {
+		$flushed = (object) [ 'count' => 0 ];
+		add_filter(
+			'pre_update_option_rewrite_rules',
+			function( $value ) use ( $flushed ) {
+				++$flushed->count;
+				return $value;
+			}
+		);
+		return $flushed;
 	}
 
 	/**

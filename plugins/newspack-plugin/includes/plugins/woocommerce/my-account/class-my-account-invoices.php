@@ -150,14 +150,46 @@ class My_Account_Invoices {
 		$patterns = implode( "\n", array_map( 'strval', array_keys( $rules ) ) );
 		foreach ( $endpoints as $endpoint ) {
 			if ( ! str_contains( $patterns, '/' . $endpoint . '(' ) ) {
-				if ( \get_transient( self::REWRITE_FLUSH_LOCK ) ) {
+				if ( ! self::claim_rewrite_flush() ) {
 					return;
 				}
-				\set_transient( self::REWRITE_FLUSH_LOCK, 1, 10 * MINUTE_IN_SECONDS );
 				\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Claim the right to flush the rewrite rules for the next ten minutes. The claim is
+	 * atomic, so requests racing to heal the same missing rules flush once: an add to
+	 * the object cache where one persists, otherwise an option holding the claim's time,
+	 * which a later request takes over only by replacing that exact time.
+	 *
+	 * @return bool Whether this request may flush.
+	 */
+	private static function claim_rewrite_flush(): bool {
+		if ( \wp_using_ext_object_cache() ) {
+			return \wp_cache_add( self::REWRITE_FLUSH_LOCK, 1, self::CACHE_GROUP, 10 * MINUTE_IN_SECONDS );
+		}
+		$now = time();
+		if ( \add_option( self::REWRITE_FLUSH_LOCK, $now, '', false ) ) {
+			return true;
+		}
+		$claimed = (int) \get_option( self::REWRITE_FLUSH_LOCK );
+		if ( $now - $claimed < 10 * MINUTE_IN_SECONDS ) {
+			return false;
+		}
+		global $wpdb;
+		$taken = (bool) $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-set on the claim, which update_option() can't do.
+			$wpdb->options,
+			[ 'option_value' => (string) $now ],
+			[
+				'option_name'  => self::REWRITE_FLUSH_LOCK,
+				'option_value' => (string) $claimed,
+			]
+		);
+		\wp_cache_delete( self::REWRITE_FLUSH_LOCK, 'options' );
+		return $taken;
 	}
 
 	/**
