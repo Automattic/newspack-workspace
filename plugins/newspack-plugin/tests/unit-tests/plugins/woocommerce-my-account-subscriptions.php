@@ -1,0 +1,179 @@
+<?php
+/**
+ * Tests for the My Account Subscriptions page.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\My_Account_Donations;
+use Newspack\My_Account_Subscriptions;
+use Newspack\WooCommerce_Products;
+
+require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
+
+/**
+ * Test the Subscriptions page lists.
+ *
+ * @group My_Account_Subscriptions
+ */
+class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
+
+	/**
+	 * Monthly donation product ID.
+	 */
+	const DONATION_MONTHLY = 9201;
+
+	/**
+	 * Subscription product ID.
+	 */
+	const DIGITAL = 9202;
+
+	/**
+	 * Next mock subscription ID.
+	 *
+	 * @var int
+	 */
+	private $next_subscription_id = 9600;
+
+	/**
+	 * Set up products.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database, $orders_database, $products_database;
+		$subscriptions_database = [];
+		$orders_database        = [];
+		$products_database      = [];
+		foreach ( [ self::DONATION_MONTHLY, self::DIGITAL ] as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'name' => 'Product ' . $product_id,
+				]
+			);
+		}
+		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		update_option( 'date_format', 'F j, Y' );
+		My_Account_Donations::reset_cache();
+		My_Account_Subscriptions::reset_cache();
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		My_Account_Donations::reset_cache();
+		My_Account_Subscriptions::reset_cache();
+		wp_set_current_user( 0 );
+		parent::tear_down();
+	}
+
+	/**
+	 * A reader, signed in.
+	 *
+	 * @return int User ID.
+	 */
+	private function sign_in_reader(): int {
+		$user_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $user_id );
+		return $user_id;
+	}
+
+	/**
+	 * Create a subscription.
+	 *
+	 * @param int    $user_id    Customer.
+	 * @param int    $product_id Product.
+	 * @param string $status     Status.
+	 * @param array  $times      Subscription times by type.
+	 * @return WC_Subscription
+	 */
+	private function make_subscription( int $user_id, int $product_id, string $status, array $times = [] ): WC_Subscription {
+		return wcs_create_subscription(
+			[
+				'id'                      => $this->next_subscription_id++,
+				'customer_id'             => $user_id,
+				'status'                  => $status,
+				'total'                   => 12,
+				'billing_period'          => 'month',
+				'billing_interval'        => 1,
+				'requires_manual_renewal' => true,
+				'times'                   => $times,
+				'items'                   => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => $product_id,
+							'name'       => 'Digital Subscription',
+						]
+					),
+				],
+			]
+		);
+	}
+
+	/**
+	 * Subscriptions in progress are current, ended ones are previous with the most
+	 * recently ended first, and recurring donations are left out of both.
+	 */
+	public function test_lists_current_and_previous_subscriptions_without_donations() {
+		$user_id        = $this->sign_in_reader();
+		$active         = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		$on_hold        = $this->make_subscription( $user_id, self::DIGITAL, 'on-hold' );
+		$pending_cancel = $this->make_subscription( $user_id, self::DIGITAL, 'pending-cancel', [ 'end' => time() + DAY_IN_SECONDS ] );
+		$expired        = $this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-02-01 10:00:00 UTC' ) ] );
+		$cancelled      = $this->make_subscription( $user_id, self::DIGITAL, 'cancelled', [ 'cancelled' => strtotime( '2026-05-01 10:00:00 UTC' ) ] );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY, 'cancelled' );
+
+		$listed = My_Account_Subscriptions::get_listed_subscriptions( $user_id );
+
+		$this->assertSame( [ $active, $on_hold, $pending_cancel ], $listed['current'] );
+		$this->assertSame( [ $cancelled, $expired ], $listed['previous'] );
+	}
+
+	/**
+	 * The page shows current subscriptions as cards with their next payment, and
+	 * previous ones in a table with the day they ended.
+	 */
+	public function test_renders_cards_then_previous_subscriptions() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'active', [ 'next_payment' => strtotime( '2027-01-15 10:00:00 UTC' ) ] );
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-02-01 10:00:00 UTC' ) ] );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+
+		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
+		$this->assertStringContainsString( '<h2>Current subscriptions</h2>', $output );
+		$this->assertStringContainsString( 'Next payment: January 15, 2027', $output );
+		$this->assertStringContainsString( 'Manage subscription', $output );
+		$this->assertStringContainsString( '<h2>Previous subscriptions</h2>', $output );
+		$this->assertStringContainsString( 'February 1, 2026', $output );
+		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
+	}
+
+	/**
+	 * Previous subscriptions paginate, and current ones stay on the first page.
+	 */
+	public function test_previous_subscriptions_paginate() {
+		$user_id  = $this->sign_in_reader();
+		$per_page = get_option( 'posts_per_page' );
+		update_option( 'posts_per_page', 1 );
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-02-01 10:00:00 UTC' ) ] );
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-01-01 10:00:00 UTC' ) ] );
+
+		$first  = My_Account_Subscriptions::get_page( $user_id, 1 );
+		$second = My_Account_Subscriptions::get_page( $user_id, '2' );
+		update_option( 'posts_per_page', $per_page );
+
+		$this->assertCount( 1, $first['current'] );
+		$this->assertCount( 1, $first['previous'] );
+		$this->assertSame( 2, $first['max_num_pages'] );
+		$this->assertSame( [], $second['current'] );
+		$this->assertSame( strtotime( '2026-01-01 10:00:00 UTC' ), My_Account_Subscriptions::get_end_timestamp( $second['previous'][0] ) );
+	}
+}

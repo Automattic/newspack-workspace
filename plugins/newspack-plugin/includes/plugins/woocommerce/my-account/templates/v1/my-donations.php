@@ -27,43 +27,29 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 		esc_html__( 'Recurring donations', 'newspack-plugin' )
 	);
 	?>
-	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__donation-list">
+	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 		<?php
 		foreach ( $recurring_donations as $subscription ) :
 			$hide_billing     = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
-			$label            = My_Account_Donations::get_frequency_label( $subscription );
 			$has_next_payment = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
-			$next_payment     = $has_next_payment ? My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) ) : '';
-			$shows_payment    = $has_next_payment && ! $subscription->is_manual();
-			$card_title            = $hide_billing ? $label : $subscription->get_formatted_order_total();
-			?>
-		<div class="newspack-ui__box newspack-ui__box--border newspack-my-account__donation-card">
-			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
-				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__donation-card__details">
-					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
-						<strong class="newspack-ui__font--bold newspack-my-account__donation-card__title"><?php echo $hide_billing ? esc_html( $card_title ) : wp_kses_post( $card_title ); ?></strong>
-						<span class="newspack-ui__font--xs"><?php My_Account_UI_V1::render_subscription_status( $subscription ); ?></span>
-					</div>
-					<?php if ( $next_payment ) : ?>
-						<span class="newspack-ui__font--xs newspack-my-account__donation-card__meta">
-							<?php
-							/* translators: %s: date of the next donation */
-							echo esc_html( sprintf( __( 'Next donation: %s', 'newspack-plugin' ), $next_payment ) );
-							?>
-						</span>
-					<?php endif; ?>
-					<?php if ( $shows_payment ) : ?>
-						<span class="newspack-ui__font--xs newspack-my-account__donation-card__meta"><?php echo esc_html( $subscription->get_payment_method_to_display( 'customer' ) ); ?></span>
-					<?php endif; ?>
-				</div>
-				<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
-					<?php esc_html_e( 'Manage donation', 'newspack-plugin' ); ?>
-					<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
-					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
-				</a>
-			</div>
-		</div>
-		<?php endforeach; ?>
+			$meta             = [];
+			if ( $has_next_payment ) {
+				/* translators: %s: date of the next donation */
+				$meta[] = esc_html( sprintf( __( 'Next donation: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) ) ) );
+				if ( ! $subscription->is_manual() ) {
+					$meta[] = esc_html( $subscription->get_payment_method_to_display( 'customer' ) );
+				}
+			}
+			My_Account_Subscriptions::render_card(
+				[
+					'subscription' => $subscription,
+					'title'        => $hide_billing ? esc_html( My_Account_Donations::get_frequency_label( $subscription ) ) : $subscription->get_formatted_order_total(),
+					'meta'         => $meta,
+					'action_label' => __( 'Manage donation', 'newspack-plugin' ),
+				]
+			);
+		endforeach;
+		?>
 	</div>
 </section>
 <?php endif; ?>
