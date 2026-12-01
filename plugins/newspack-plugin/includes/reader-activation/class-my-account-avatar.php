@@ -481,6 +481,9 @@ final class My_Account_Avatar {
 		if ( ! is_array( $args ) || ! empty( $args['url'] ) || ! empty( $args['force_default'] ) ) {
 			return $args;
 		}
+		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
+			return $args;
+		}
 		$user_id = self::get_user_id( $id_or_email );
 		if ( ! $user_id ) {
 			return $args;
