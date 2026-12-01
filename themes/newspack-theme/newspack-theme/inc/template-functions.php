@@ -539,7 +539,7 @@ function newspack_get_primary_color() {
  * @return string the default hexidecimal color.
  */
 function newspack_get_secondary_color() {
-	return '#666666';
+	return '#555555';
 }
 
 /**
