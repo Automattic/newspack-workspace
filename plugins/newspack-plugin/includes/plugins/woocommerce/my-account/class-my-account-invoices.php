@@ -44,6 +44,13 @@ class My_Account_Invoices {
 	private static array $statement_orders = [];
 
 	/**
+	 * Frequency labels already worked out on this request, keyed by `order:{ID}` or `product:{ID}`.
+	 *
+	 * @var array<string, string>
+	 */
+	private static array $frequency_labels = [];
+
+	/**
 	 * Statement amounts already worked out on this request, keyed by order ID.
 	 *
 	 * @var array<int, array{amount: float, refunded: float}>
@@ -535,16 +542,73 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * How often a statement order's donation recurs: the subscription's frequency, named
-	 * as the rest of the product names it, for a first payment or renewal; one-time
-	 * otherwise.
+	 * How often a statement order's donation recurs, named as the rest of the product
+	 * names it. Read from the order's own donation line item, so a payment keeps the
+	 * frequency it was made at after the reader switches; from the subscription the
+	 * order paid for when the item's product is gone; one-time otherwise.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
-	public static function get_frequency_label( $order ): string {
+	public static function get_frequency_label( \WC_Order $order ): string {
+		$order_key = 'order:' . $order->get_id();
+		if ( isset( self::$frequency_labels[ $order_key ] ) ) {
+			return self::$frequency_labels[ $order_key ];
+		}
+		$product = self::get_statement_product( $order );
+		$label   = $product ? self::get_product_frequency_label( $product ) : self::get_subscription_frequency_label( $order );
+		self::$frequency_labels[ $order_key ] = $label;
+		return $label;
+	}
+
+	/**
+	 * The product of an order's first donation line item, or of its first line item when
+	 * it holds no donation.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return \WC_Product|null The product, or null when it no longer exists.
+	 */
+	private static function get_statement_product( \WC_Order $order ): ?\WC_Product {
+		$items     = array_values( $order->get_items() );
+		$donations = array_values(
+			array_filter(
+				$items,
+				function( $item ) {
+					return Donations::is_donation_product( $item->get_product_id() );
+				}
+			)
+		);
+		$item      = $donations[0] ?? $items[0] ?? null;
+		$product   = $item && method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		return $product instanceof \WC_Product ? $product : null;
+	}
+
+	/**
+	 * How often a product recurs: its subscription period, or one-time.
+	 *
+	 * @param \WC_Product $product The product.
+	 * @return string
+	 */
+	private static function get_product_frequency_label( \WC_Product $product ): string {
+		$product_key = 'product:' . $product->get_id();
+		if ( ! isset( self::$frequency_labels[ $product_key ] ) ) {
+			self::$frequency_labels[ $product_key ] = class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product )
+				? WooCommerce_Subscriptions::get_frequency_label( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) )
+				: __( 'One-time', 'newspack-plugin' );
+		}
+		return self::$frequency_labels[ $product_key ];
+	}
+
+	/**
+	 * How often the subscription an order paid for recurs, for its first payment, a
+	 * renewal, a switch or a resubscribe; one-time without one.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return string
+	 */
+	private static function get_subscription_frequency_label( \WC_Order $order ): string {
 		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
-			$subscriptions = \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal' ] ] );
+			$subscriptions = \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] );
 			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
 			if ( $subscription ) {
 				return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );

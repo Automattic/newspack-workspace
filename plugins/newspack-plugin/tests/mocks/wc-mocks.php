@@ -2209,8 +2209,9 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 		return [];
 	}
 	// Real WCS returns the union of the relationships `order_type` asks for. A renewal
-	// match is the subscription the order's `_subscription_renewal` meta points at; a
-	// parent match is one whose parent ID is this order. Renewal comes first so callers
+	// match is the subscription the order's `_subscription_renewal` meta points at, a
+	// switch match the one its `_subscription_switch` meta points at, and a parent
+	// match one whose parent ID is this order. Renewal comes first so callers
 	// reading the first result keep getting it. With no `order_type` the mock answers
 	// renewals only, unlike real WCS, whose default is parent and switch orders.
 	$order_types = (array) ( $args['order_type'] ?? [] );
@@ -2218,6 +2219,12 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	$matches     = [];
 	if ( empty( $order_types ) || $wants_any || in_array( 'renewal', $order_types, true ) ) {
 		$subscription_id = (int) $order->get_meta( '_subscription_renewal' );
+		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
+			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
+		}
+	}
+	if ( $wants_any || in_array( 'switch', $order_types, true ) ) {
+		$subscription_id = (int) $order->get_meta( '_subscription_switch' );
 		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
 			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
 		}

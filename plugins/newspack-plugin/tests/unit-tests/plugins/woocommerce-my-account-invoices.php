@@ -465,6 +465,63 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A payment keeps the frequency it was paid at, read from the order's own line item:
+	 * a monthly renewal still reads Monthly after the reader switches to yearly, and the
+	 * switch order reads Yearly.
+	 */
+	public function test_frequency_follows_the_order_line_item() {
+		$yearly_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $yearly_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		foreach ( [ $this->monthly_product_id => 'month', $yearly_product_id => 'year' ] as $product_id => $period ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'subscription',
+					'meta' => [ '_subscription_period' => $period ],
+				]
+			);
+		}
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'year',
+				'billing_interval' => 1,
+			]
+		);
+		$renewal      = $this->create_order(
+			[
+				'product_id' => $this->monthly_product_id,
+				'meta'       => [ '_subscription_renewal' => $subscription->get_id() ],
+			]
+		);
+		$switch       = $this->create_order(
+			[
+				'product_id' => $yearly_product_id,
+				'meta'       => [ '_subscription_switch' => $subscription->get_id() ],
+			]
+		);
+		$this->assertSame( 'Monthly', My_Account_Invoices::get_frequency_label( $renewal ) );
+		$this->assertSame( 'Yearly', My_Account_Invoices::get_frequency_label( $switch ) );
+	}
+
+	/**
+	 * A paid switch order whose product is gone takes its frequency from the subscription it switched.
+	 */
+	public function test_switch_order_falls_back_to_its_subscription() {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+			]
+		);
+		$switch       = $this->create_order( [ 'meta' => [ '_subscription_switch' => $subscription->get_id() ] ] );
+		$this->assertSame( 'Monthly', My_Account_Invoices::get_frequency_label( $switch ) );
+	}
+
+	/**
 	 * Amounts in different currencies are totalled apart, the store's currency first.
 	 */
 	public function test_statement_totals_by_currency() {
