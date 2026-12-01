@@ -21,6 +21,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 $site_icon_url = apply_filters( 'newspack_my_account_site_logo_url', get_site_icon_url( 96 ) );
 $site_name     = get_bloginfo( 'name' );
+$footer_items  = array_filter(
+	(array) apply_filters( 'newspack_my_account_navigation_footer_items', [] ),
+	function ( $item ) {
+		return ! empty( $item['url'] ) && ! empty( $item['label'] );
+	}
+);
 ?>
 <nav class="woocommerce-MyAccount-navigation newspack-ui" aria-label="<?php esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>">
 	<div class="newspack-my-account__navigation-header">
@@ -63,20 +69,26 @@ $site_name     = get_bloginfo( 'name' );
 	</div>
 
 	<div class="newspack-my-account__navigation-footer">
+		<?php if ( ! empty( $footer_items ) ) : ?>
+		<nav class="newspack-my-account__navigation-links" aria-label="<?php esc_attr_e( 'Site links', 'newspack-plugin' ); ?>">
+			<ul>
+				<?php foreach ( $footer_items as $item ) : ?>
+					<li class="newspack-my-account__navigation-footer-item">
+						<a class="newspack-ui__link newspack-ui__link--muted newspack-ui__font--xs" href="<?php echo esc_url( $item['url'] ); ?>"><?php echo esc_html( $item['label'] ); ?></a>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		</nav>
+		<?php endif; ?>
+		<?php if ( $sign_out_url ) : ?>
 		<ul>
-			<?php foreach ( apply_filters( 'newspack_my_account_navigation_footer_items', [] ) as $item ) : ?>
-				<li class="newspack-my-account__navigation-footer-item">
-					<a class="newspack-ui__link newspack-ui__link--muted" href="<?php echo esc_url( $item['url'] ); ?>"><?php echo esc_html( $item['label'] ); ?></a>
-				</li>
-			<?php endforeach; ?>
-			<?php if ( $sign_out_url ) : ?>
 			<li class="<?php echo esc_attr( $sign_out_classes ); ?>">
 				<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
 					<?php echo esc_html( $sign_out_label ); ?>
 					<?php Newspack_UI_Icons::print_svg( 'logout' ); ?>
 				</a>
 			</li>
-			<?php endif; ?>
 		</ul>
+		<?php endif; ?>
 	</div>
 </nav>

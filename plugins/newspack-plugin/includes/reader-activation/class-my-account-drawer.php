@@ -264,7 +264,12 @@ final class My_Account_Drawer {
 		}
 
 		$greeting     = self::get_greeting( $user );
-		$footer_items = \apply_filters( 'newspack_my_account_navigation_footer_items', [] );
+		$footer_items = array_filter(
+			(array) \apply_filters( 'newspack_my_account_navigation_footer_items', [] ),
+			function ( $item ) {
+				return ! empty( $item['url'] ) && ! empty( $item['label'] );
+			}
+		);
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -292,17 +297,14 @@ final class My_Account_Drawer {
 					</nav>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
-					<?php if ( ! empty( $footer_items ) && is_array( $footer_items ) ) : ?>
-						<ul class="newspack-reader-account-drawer__footer-list">
-							<?php foreach ( $footer_items as $footer_item ) : ?>
-								<?php
-								if ( empty( $footer_item['url'] ) || empty( $footer_item['label'] ) ) {
-									continue;
-								}
-								?>
-								<li><a class="newspack-ui__link newspack-ui__link--muted" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
-							<?php endforeach; ?>
-						</ul>
+					<?php if ( ! empty( $footer_items ) ) : ?>
+						<nav class="newspack-reader-account-drawer__links" aria-label="<?php \esc_attr_e( 'Site links', 'newspack-plugin' ); ?>">
+							<ul class="newspack-reader-account-drawer__footer-list">
+								<?php foreach ( $footer_items as $footer_item ) : ?>
+									<li><a class="newspack-ui__link newspack-ui__link--muted newspack-ui__font--xs" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
+								<?php endforeach; ?>
+							</ul>
+						</nav>
 					<?php endif; ?>
 					<div class="newspack-reader-account-drawer__sign-out">
 						<a class="newspack-ui__button newspack-ui__button--ghost" href="<?php echo \esc_url( self::get_sign_out_url() ); ?>">

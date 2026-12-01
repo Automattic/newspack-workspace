@@ -431,6 +431,7 @@ final class Reader_Activation {
 			'woocommerce_terms_confirmation_url'           => self::get_terms_confirmation_url(),
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
+			'my_account_links_menu'                        => '',
 		];
 
 		/**
