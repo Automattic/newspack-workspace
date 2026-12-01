@@ -149,3 +149,5 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 	?>
 </p>
 <?php endif; ?>
+
+<?php do_action( 'newspack_my_account_billing_history', $heading_level ); ?>

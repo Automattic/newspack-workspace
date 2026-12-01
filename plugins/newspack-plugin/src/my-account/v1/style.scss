@@ -13,6 +13,7 @@
 @use "group-subscriptions";
 @use "group";
 @use "donations";
+@use "invoices";
 
 .newspack-my-account {
 	&--logged-in {
