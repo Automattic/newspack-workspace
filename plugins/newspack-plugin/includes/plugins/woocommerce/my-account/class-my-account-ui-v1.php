@@ -563,7 +563,7 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Display a series of modals to request account deletion.
+	 * Display the modal to request account deletion.
 	 */
 	public static function delete_account_modal() {
 		$user = \wp_get_current_user();
@@ -658,55 +658,32 @@ class My_Account_UI_V1 {
 		endif;
 		$content_send_email = ob_get_clean();
 
-		ob_start();
-		?>
-		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center">
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-				<h2 class="newspack-ui__font--m"><?php esc_html_e( 'Your account deletion has been requested.', 'newspack-plugin' ); ?></h2>
-				<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'We just sent instructions on how to delete your account to', 'newspack-plugin' ); ?> <strong><?php echo esc_html( $user->user_email ); ?></strong>.</p>
-			</div>
-		</div>
-		<?php
-		$content_email_sent = ob_get_clean();
-
 		Newspack_UI::generate_modal(
 			[
-				'id'    => 'delete-account',
-				'steps' => [
-					'request'    => [
-						'title'   => __( 'Delete account', 'newspack-plugin' ),
-						'content' => $content_send_email,
-						'size'    => $has_alternatives ? 'medium' : 'small',
-						'actions' => [
-							'cancel'  => [
-								'label'  => __( 'Cancel', 'newspack-plugin' ),
-								'type'   => 'outline',
-								'action' => 'close',
-							],
-							'confirm' => [
-								'label' => __( 'Delete account', 'newspack-plugin' ),
-								'type'  => [ 'destructive', 'outline' ],
-								'fetch' => [
-									'url'    => \rest_url( 'newspack/v1/delete-account' ),
-									'method' => 'POST',
-									'next'   => 'email-sent',
-									'nonce'  => \wp_create_nonce( 'wp_rest' ),
-									'body'   => [
-										'user_id' => $user->ID,
-									],
-								],
-							],
-						],
+				'id'      => 'delete-account',
+				'title'   => __( 'Delete account', 'newspack-plugin' ),
+				'content' => $content_send_email,
+				'size'    => $has_alternatives ? 'medium' : 'small',
+				'actions' => [
+					'cancel'  => [
+						'label'  => __( 'Cancel', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
 					],
-					'email-sent' => [
-						'hide_header' => true,
-						'content'     => $content_email_sent,
-						'size'        => 'small',
-						'actions'     => [
-							'continue' => [
-								'label'  => __( 'Continue', 'newspack-plugin' ),
-								'type'   => 'primary',
-								'action' => 'close',
+					'confirm' => [
+						'label' => __( 'Delete account', 'newspack-plugin' ),
+						'type'  => [ 'destructive', 'outline' ],
+						'fetch' => [
+							'url'      => \rest_url( 'newspack/v1/delete-account' ),
+							'method'   => 'POST',
+							'nonce'    => \wp_create_nonce( 'wp_rest' ),
+							'snackbar' => sprintf(
+								// translators: %s is the reader's email address.
+								__( 'Check %s for a link to delete your account.', 'newspack-plugin' ),
+								$user->user_email
+							),
+							'body'     => [
+								'user_id' => $user->ID,
 							],
 						],
 					],

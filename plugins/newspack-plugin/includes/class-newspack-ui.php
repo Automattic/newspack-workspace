@@ -469,6 +469,7 @@ class Newspack_UI {
 	 *               @type array $body The body to send with a POST request.
 	 *               @type array $params Parameters to send with a GET request.
 	 *               @type string $next The step to show, or the ID for another modal to open, after the action is completed.
+	 *               @type string $snackbar Message to show in a snackbar once the request succeeds. The modal closes.
 	 *         }
 	 *     }
 	 *     @type string $actions_layout Optional. A medium or larger modal or step prints its actions in a right-aligned

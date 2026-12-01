@@ -35,6 +35,7 @@ interface ModalFetchPayload {
 	method?: string;
 	body?: Record< string, unknown >;
 	next?: string;
+	snackbar?: string;
 }
 
 // Submit buttons this script marked busy. A form that submits but keeps the page,
@@ -552,6 +553,11 @@ domReady( function () {
 							return json;
 						} )
 						.then( () => {
+							if ( fetchData.snackbar ) {
+								modal.setAttribute( 'data-state', 'closed' );
+								window.newspackUI?.notices?.createNotice?.( fetchData.snackbar );
+								return;
+							}
 							if ( fetchData.next && ! showStep( modal, fetchData.next ) ) {
 								const nextModal = document.getElementById( `newspack-my-account__${ fetchData.next }` );
 								if ( nextModal ) {

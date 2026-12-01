@@ -118,16 +118,18 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The request and the email-sent result are steps of one dialog, so the request
-	 * can turn into its result.
+	 * The modal is a single dialog with no result step: a successful request closes
+	 * it and shows a snackbar naming the email address.
 	 */
-	public function test_request_and_email_sent_are_steps_of_one_dialog() {
+	public function test_request_closes_the_modal_with_a_snackbar_naming_the_email() {
 		$modal = $this->render_delete_account_modal();
+		$email = get_userdata( $this->reader_id )->user_email;
 
 		$this->assertSame( 1, substr_count( $modal, '<dialog' ) );
-		$this->assertStringContainsString( 'data-step="request"', $modal );
-		$this->assertMatchesRegularExpression( '/class="newspack-ui__modal__step[^"]*" data-step="email-sent" inert>/', $modal );
-		$this->assertStringContainsString( '&quot;next&quot;:&quot;email-sent&quot;', $modal );
+		$this->assertStringNotContainsString( 'data-step', $modal );
+		$this->assertStringNotContainsString( 'email-sent', $modal );
+		$this->assertStringNotContainsString( '&quot;next&quot;', $modal );
+		$this->assertStringContainsString( esc_attr( wp_json_encode( 'Check ' . $email . ' for a link to delete your account.' ) ), $modal );
 	}
 
 	/**
@@ -135,37 +137,27 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	 * Cancel and nothing claims focus over the alternatives.
 	 */
 	public function test_request_leads_with_cancel_and_outline_delete() {
-		$modal   = $this->render_delete_account_modal();
-		$request = substr( $modal, 0, strpos( $modal, 'data-step="email-sent"' ) );
+		$modal = $this->render_delete_account_modal();
 
 		$this->assertStringNotContainsString( 'data-autofocus', $modal );
-		$this->assertStringContainsString( 'newspack-ui__button--destructive newspack-ui__button--outline', $request );
-		$this->assertLessThan( strpos( $request, '<span>Delete account</span>' ), strpos( $request, '<span>Cancel</span>' ) );
+		$this->assertStringContainsString( 'newspack-ui__button--destructive newspack-ui__button--outline', $modal );
+		$this->assertLessThan( strpos( $modal, '<span>Delete account</span>' ), strpos( $modal, '<span>Cancel</span>' ) );
 	}
 
 	/**
-	 * The request lays its actions out in a row when it is medium, while the small
-	 * email-sent step keeps its Continue button full width.
+	 * The modal lays its actions out in a row when it is medium and stacks them when
+	 * it is small.
 	 */
-	public function test_actions_follow_each_step_size() {
-		$continue = '/class="newspack-ui__button newspack-ui__button--wide newspack-ui__button--primary newspack-ui__modal__close"/';
-
+	public function test_actions_follow_the_modal_size() {
 		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
-		$modal      = $this->render_delete_account_modal();
-		$split      = strpos( $modal, 'data-step="email-sent"' );
-		$request    = substr( $modal, 0, $split );
-		$email_sent = substr( $modal, $split );
-		$this->assertStringContainsString( 'newspack-ui__modal--medium" data-step="request"', $modal );
-		$this->assertStringContainsString( 'newspack-ui__stack--justify-end', $request );
-		$this->assertStringContainsString( 'newspack-ui__modal--small" data-step="email-sent"', $modal );
-		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $email_sent );
-		$this->assertMatchesRegularExpression( $continue, $email_sent );
+		$modal = $this->render_delete_account_modal();
+		$this->assertStringContainsString( 'newspack-ui__modal--medium', $modal );
+		$this->assertStringContainsString( 'newspack-ui__stack--justify-end', $modal );
 
 		Reader_Data::set_is_former_donor( time(), [ 'user_id' => $this->reader_id ] );
-		$modal   = $this->render_delete_account_modal();
-		$request = substr( $modal, 0, strpos( $modal, 'data-step="email-sent"' ) );
-		$this->assertStringContainsString( 'newspack-ui__modal--small" data-step="request"', $modal );
-		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $request );
+		$modal = $this->render_delete_account_modal();
+		$this->assertStringContainsString( 'newspack-ui__modal--small', $modal );
+		$this->assertStringNotContainsString( 'newspack-ui__stack--justify-end', $modal );
 	}
 
 	/**

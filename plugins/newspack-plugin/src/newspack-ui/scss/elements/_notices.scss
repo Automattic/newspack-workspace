@@ -274,6 +274,7 @@
 				flex: 1 1 auto;
 				min-width: 0;
 				order: 2;
+				overflow-wrap: anywhere;
 				padding: var(--newspack-ui-spacer-2) var(--newspack-ui-spacer-3);
 				a {
 					color: inherit;
