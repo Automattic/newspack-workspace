@@ -446,6 +446,10 @@ class Newspack_UI {
 	 *     @type string $title The modal title.
 	 *     @type string $content The modal content HTML.
 	 *     @type bool   $content_is_safe Whether the content is already safe HTML.
+	 *     @type bool   $drawer Optional. Show the modal as a side drawer that slides in from the left or right edge and
+	 *                          fills the height of the screen, and the width on phones. Its content grows so the
+	 *                          footer sits at the bottom. It opens from the right, or from the side its trigger is on
+	 *                          when opened with the drawers script's openDrawer(). Clicking the backdrop closes it.
 	 *     @type bool   $hide_header Optional. Hide the title bar and Close button, as on a success screen. Escape and a
 	 *                              swipe down still close the modal, and focus and the dialog's name move to the
 	 *                              first heading in the content.
@@ -487,11 +491,13 @@ class Newspack_UI {
 				'form_action' => '',
 				'form_id'     => '',
 				'form_class'  => '',
+				'drawer'      => false,
 			]
 		);
-		$steps = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
+		$steps           = ! empty( $args['steps'] ) && is_array( $args['steps'] ) ? $args['steps'] : [];
+		$container_class = 'newspack-ui__modal-container' . ( empty( $args['drawer'] ) ? '' : ' newspack-ui__modal-container--drawer' );
 		?>
-		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="newspack-ui__modal-container" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
+		<dialog id="newspack-my-account__<?php echo esc_attr( $args['id'] ); ?>" class="<?php echo esc_attr( $container_class ); ?>" data-state="<?php echo esc_attr( $args['state'] ); ?>"<?php echo $steps ? ' data-step="' . esc_attr( array_key_first( $steps ) ) . '"' : ''; ?>>
 			<div class="newspack-ui__modal-container__overlay"></div>
 			<?php if ( $steps ) : ?>
 			<div class="newspack-ui__modal newspack-ui__modal--steps">
@@ -690,6 +696,15 @@ class Newspack_UI {
 				],
 			]
 		);
+		self::generate_modal(
+			[
+				'id'      => 'ui-demo-drawer',
+				'title'   => 'Your account',
+				'drawer'  => true,
+				'content' => '<p>A drawer slides in from the side its trigger is on: the right by default, the left when the trigger sits in the left half of the screen. It fills the height of the screen, and the width on phones.</p>',
+				'footer'  => '<p>Escape, the close button and the backdrop all close it.</p>',
+			]
+		);
 		$modal = ob_get_clean();
 		ob_start();
 		?>
@@ -709,6 +724,7 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#dropdown">Dropdown and confirm dialog</a>
 					<a class="newspack-ui__link" href="#order-table">Order table</a>
 					<a class="newspack-ui__link" href="#modals">Modals</a>
+					<a class="newspack-ui__link" href="#drawers">Drawers</a>
 				</nav>
 			</div>
 
@@ -1335,6 +1351,14 @@ class Newspack_UI {
 					</div>
 				</div>
 			</section>
+			<section id="drawers" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
+				<h2>Drawers</h2>
+				<p>A modal with <code>'drawer' => true</code> opens as a side drawer. Open it with <code>window.newspackUI.openDrawer( drawer, trigger )</code> to slide it in from the side the trigger is on.</p>
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between">
+					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the left</button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small ui-demo-open-drawer">Open from the right</button>
+				</div>
+			</section>
 			<?php echo $modal; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			<script>
 				( function() {
@@ -1355,6 +1379,11 @@ class Newspack_UI {
 							void actionNotice.offsetWidth;
 						}
 						window.newspackUI.notices.openNotice( actionNotice, false );
+					} );
+					document.querySelectorAll( '.ui-demo-open-drawer' ).forEach( function( button ) {
+						button.addEventListener( 'click', function() {
+							window.newspackUI.openDrawer( document.getElementById( 'newspack-my-account__ui-demo-drawer' ), button );
+						} );
 					} );
 					document.getElementById( 'ui-demo-open-confirm' ).addEventListener( 'click', function() {
 						document.getElementById( 'newspack-my-account__ui-demo-confirm' ).setAttribute( 'data-state', 'open' );

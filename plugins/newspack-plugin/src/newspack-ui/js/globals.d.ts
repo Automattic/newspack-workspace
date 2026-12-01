@@ -17,6 +17,7 @@ interface Window {
 	newspackUI?: {
 		notices?: NewspackUINotices;
 		announce?: ( message: string, assertive: boolean ) => void;
+		openDrawer?: ( modal: HTMLElement, trigger?: HTMLElement | null ) => void;
 	};
 	/**
 	 * Icon markup and labels printed by PHP for notices and buttons built in JS.

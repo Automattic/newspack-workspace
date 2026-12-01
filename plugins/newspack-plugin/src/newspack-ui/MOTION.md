@@ -22,3 +22,13 @@ Two tokens belong to newspack-ui alone:
 
 - `getTransitionTime` in `js/utils` reads an element's computed transition durations and delays, so scripts wait on the transition rather than a timer.
 - The bottom sheet's drag (`js/sheet-drag.js`): under reduced motion the sheet stops following the finger, but a long or quick enough swipe still closes it.
+
+## Drawers
+
+A modal container with `newspack-ui__modal-container--drawer` (`'drawer' => true` in `Newspack_UI::generate_modal()`) is a side drawer. Its scripts are in `js/drawers.ts`; its styles close `scss/_modals.scss`.
+
+- It slides its own width from the left or right edge on `--newspack-ui-ease-drawer`, and its backdrop fades on the same timing on `--newspack-ui-ease-out`. When it opens, the script measures its width and sets `--newspack-ui-drawer-duration` with `travelDuration()`, so the 300px drawer takes 265ms and a phone-wide one takes longer, up to 450ms. Until it is measured, the duration is `--newspack-ui-duration-modal`. It closes on the same duration it opened with.
+- Under reduced motion it doesn't slide: it fades in and out over `--newspack-ui-duration-modal` on `--newspack-ui-ease-color`.
+- `data-side="left"` or `"right"` sets the edge. `window.newspackUI.openDrawer( drawer, trigger )` sets it from the trigger: a trigger whose center is in the left half of the viewport opens it from the left, one in the right half from the right, and one on the center line from the end of the line of text. The side is physical, so in right-to-left text a trigger on the left still opens it from the left. With no trigger it opens from the end of the line of text.
+- It is 300px wide (`--newspack-ui-width-xs`), and the full width under 600px, where it still slides in from the side rather than rising as a bottom sheet, so it doesn't take the sheet's swipe to close. Clicking its backdrop closes it.
+- Triggers carry `aria-controls` with the drawer's ID; the script keeps their `aria-expanded` in step with the drawer.

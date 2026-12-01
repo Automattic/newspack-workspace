@@ -390,3 +390,83 @@
 .newspack-ui__modal-container :is(.newspack-ui__modal, .newspack-ui__modal__steps).is-overflowing-start .newspack-ui__modal__header::after {
 	opacity: 1;
 }
+
+.newspack-ui__modal-container.newspack-ui__modal-container--drawer {
+	--newspack-ui-drawer-duration: var(--newspack-ui-duration-modal);
+	--newspack-ui-modal-max-height: none;
+
+	align-items: stretch;
+	justify-content: flex-start;
+	transition:
+		visibility 0s linear var(--newspack-ui-drawer-duration),
+		z-index 0s linear var(--newspack-ui-drawer-duration);
+
+	.newspack-ui__modal-container__overlay {
+		transition: opacity var(--newspack-ui-drawer-duration) var(--newspack-ui-ease-out);
+	}
+
+	.newspack-ui__modal {
+		--newspack-ui-modal-width: var(--newspack-ui-width-xs);
+
+		border-radius: 0;
+		height: 100%;
+		margin-left: auto;
+		opacity: 1;
+		padding-bottom: env(safe-area-inset-bottom);
+		transform: translateX(100%);
+		transition: transform var(--newspack-ui-drawer-duration) var(--newspack-ui-ease-drawer);
+	}
+
+	.newspack-ui__modal__header {
+		padding-top: var(--newspack-ui-spacer-4);
+
+		&::before {
+			content: none;
+		}
+	}
+
+	.newspack-ui__modal__content {
+		flex: 1 0 auto;
+	}
+
+	&[data-side="left"] .newspack-ui__modal {
+		margin-left: 0;
+		margin-right: auto;
+		transform: translateX(-100%);
+	}
+
+	&[data-state="open"] {
+		transition: visibility 0s, z-index 0s;
+
+		.newspack-ui__modal {
+			transform: none;
+		}
+	}
+
+	@include mixins.media-below( mobile ) {
+		.newspack-ui__modal {
+			--newspack-ui-modal-width: 100%;
+		}
+	}
+
+	@media ( prefers-reduced-motion: reduce ) {
+		transition:
+			visibility 0s linear var(--newspack-ui-duration-modal),
+			z-index 0s linear var(--newspack-ui-duration-modal);
+
+		.newspack-ui__modal-container__overlay {
+			transition: opacity var(--newspack-ui-duration-modal) var(--newspack-ui-ease-color);
+		}
+
+		.newspack-ui__modal,
+		&[data-side="left"] .newspack-ui__modal {
+			opacity: 0;
+			transform: none;
+			transition: opacity var(--newspack-ui-duration-modal) var(--newspack-ui-ease-color);
+		}
+
+		&[data-state="open"] .newspack-ui__modal {
+			opacity: 1;
+		}
+	}
+}
