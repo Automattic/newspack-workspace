@@ -52,8 +52,10 @@ const Edit = require( './index' ).default;
 const mockStoredRules = [ [ { slug: 'subscription', value: [ 50 ] } ] ];
 const mockEditedRules = [ [ { slug: 'subscription', value: [ 51 ] } ] ];
 
-jest.mock( './content-rules', () => ( { onChange, postTypesExtra } ) => (
+jest.mock( './content-rules', () => ( { rules, onChange, postTypesExtra } ) => (
 	<>
+		<button onClick={ () => onChange( [ ...rules, { slug: 'category', value: [ '1' ] } ] ) }>Add a category</button>
+		<button onClick={ () => onChange( rules.filter( rule => rule.slug !== 'post_types' ) ) }>Turn off Post types</button>
 		<button onClick={ () => onChange( [ { slug: 'post_types', value: [ 'post', 'newspack_collection' ] } ] ) }>Include Collections</button>
 		<button onClick={ () => onChange( [ { slug: 'post_types', value: [ 'post' ] } ] ) }>Untick Collections</button>
 		{ postTypesExtra || null }
@@ -351,12 +353,31 @@ describe( 'Archive rules', () => {
 				},
 			} );
 		} );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Untick Collections' } ) );
+		expect( screen.getByRole( 'button', { name: 'Pick Collections' } ) ).toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add a category' } ) );
 		await runHeaderAction( 'Rename' );
 		fireEvent.change( screen.getByRole( 'textbox', { name: /gate name/i } ), { target: { value: 'Edited title' } } );
 		await runHeaderAction( 'Save' );
 
 		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] );
+	} );
+
+	it( 'drops a stored archive page when the Post types rule is turned off', async () => {
+		await renderEdit();
+		await act( async () => {
+			dispatch( WIZARD_STORE_NAMESPACE ).setAPIDataForWizard( {
+				slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
+				data: {
+					gates: [ { ...STORED_GATE, archive_rules: [ { slug: 'post_type_archives', value: [ 'newspack_collection', 'gone_cpt' ] } ] } ],
+					config: {},
+				},
+			} );
+		} );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Turn off Post types' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add a category' } ) );
+		await runHeaderAction( 'Save' );
+
+		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'gone_cpt' ] } ] );
 	} );
 
 	it( 'opens a gate with an archive choice the site no longer offers without changing it', async () => {
