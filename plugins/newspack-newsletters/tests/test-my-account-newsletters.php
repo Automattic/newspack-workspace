@@ -38,7 +38,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		add_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
 		\Newspack_Newsletters::set_service_provider( 'test_esp' );
 		Newspack_Newsletters_Test_ESP::$update_calls    = [];
-		Newspack_Newsletters_Test_ESP::$after_next_read = null;
+		Newspack_Newsletters_Test_ESP::$after_next_read     = null;
+		Newspack_Newsletters_Test_ESP::$fail_after_removals = null;
 
 		foreach ( [ 'morning', 'evening', 'recap', 'archive' ] as $name ) {
 			$list = Subscription_Lists::get_or_create_remote_list(
@@ -396,6 +397,71 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * "Unsubscribe from all" removes every list the page shows in a single ESP update,
+	 * and keeps lists the page doesn't show.
+	 */
+	public function test_unsubscribe_from_all_removes_shown_lists_in_one_update() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ), $this->id( 'recap' ) ] );
+		$recap = $this->id( 'recap' );
+		add_filter(
+			'newspack_newsletters_manage_newsletters_available_lists',
+			function ( $lists ) use ( $recap ) {
+				unset( $lists[ $recap ] );
+				return $lists;
+			}
+		);
+
+		$result = Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+
+		$this->assertNotWPError( $result );
+		$this->assertSame( [ $this->id( 'morning' ), $this->id( 'evening' ) ], $result['removed'] );
+		$this->assertCount( 1, Newspack_Newsletters_Test_ESP::$update_calls );
+		$this->assertSame( [ $this->id( 'recap' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * When the ESP fails partway, the error reports only the lists it actually dropped,
+	 * read back from the ESP, so the page flips just those rows.
+	 */
+	public function test_unsubscribe_from_all_reports_only_lists_removed_before_a_failure() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ), $this->id( 'recap' ) ] );
+		Newspack_Newsletters_Test_ESP::$fail_after_removals = 1;
+
+		$result = Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+
+		$this->assertWPError( $result );
+		$this->assertSame( [ $this->id( 'morning' ) ], $result->get_error_data()['removed'] );
+		$this->assertSame( [ $this->id( 'evening' ), $this->id( 'recap' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * With nothing to leave, "Unsubscribe from all" writes nothing and says so.
+	 */
+	public function test_unsubscribe_from_all_with_no_lists_writes_nothing() {
+		$result = Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+
+		$this->assertWPError( $result );
+		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
+	}
+
+	/**
+	 * The page's JSON request for "Unsubscribe from all" checks the nonce and returns
+	 * the lists left, so the script can flip every row to "Sign up".
+	 */
+	public function test_unsubscribe_from_all_json_request() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		$fields = [ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL => '1' ];
+
+		$refused  = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'invalid' ] );
+		$accepted = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ] );
+
+		$this->assertFalse( $refused['success'] );
+		$this->assertTrue( $accepted['success'] );
+		$this->assertSame( [ $this->id( 'morning' ), $this->id( 'evening' ) ], $accepted['data']['removed'] );
+		$this->assertSame( [], $this->reader_lists() );
+	}
+
+	/**
 	 * Image, frequency and section are saved on the list and exposed in its configuration.
 	 */
 	public function test_display_fields_are_saved_and_exposed() {
@@ -558,13 +624,47 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without a title, intro or sections, the page is a plain list with no headings.
+	 * Without a title, intro or sections, the page is a plain list with no header or
+	 * section headings.
 	 */
 	public function test_page_without_title_or_sections_has_no_headings() {
 		$html = $this->render_page();
 
-		$this->assertStringNotContainsString( '<h2', $html );
+		$this->assertStringNotContainsString( 'newspack-newsletters__manage-header', $html );
+		$this->assertStringNotContainsString( 'id="newspack-newsletters-section-', $html );
 		$this->assertSame( 3, substr_count( $html, 'newspack-newsletters__manage-list-form' ) );
+	}
+
+	/**
+	 * "Unsubscribe from all" shows only to a reader on at least one list; without
+	 * JavaScript its link leads to a confirmation step on the page.
+	 */
+	public function test_unsubscribe_from_all_shows_only_when_subscribed() {
+		$not_subscribed = $this->render_page();
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$subscribed = $this->render_page();
+		$_GET[ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL ] = '1';
+		$confirming = $this->render_page();
+		unset( $_GET[ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL ] );
+
+		$this->assertMatchesRegularExpression( '/newspack-newsletters__manage-unsubscribe-all"[^>]* hidden>/', $not_subscribed );
+		$this->assertDoesNotMatchRegularExpression( '/newspack-newsletters__manage-unsubscribe-all"[^>]* hidden>/', $subscribed );
+		$this->assertStringContainsString( 'newspack-newsletters__manage-unsubscribe-all-button', $subscribed );
+		$this->assertStringContainsString( 'newspack-newsletters__manage-unsubscribe-all-confirm', $confirming );
+	}
+
+	/**
+	 * When some lists have an image, a list without one gets a placeholder in its
+	 * place; when none do, no placeholder is drawn.
+	 */
+	public function test_list_without_image_gets_placeholder_only_beside_images() {
+		$without_images = $this->render_page();
+		$image_id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->lists['morning']->update( [ 'image_id' => $image_id ] );
+		$with_an_image = $this->render_page();
+
+		$this->assertStringNotContainsString( 'manage-list-image--placeholder', $without_images );
+		$this->assertSame( 2, substr_count( $with_an_image, 'manage-list-image--placeholder' ) );
 	}
 
 	/**

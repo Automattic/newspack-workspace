@@ -6,6 +6,7 @@ interface ListUpdateResponse {
 		subscribed?: boolean;
 		message?: string;
 		lists_to_add?: string[];
+		removed?: string[];
 	};
 }
 
@@ -14,6 +15,10 @@ const ACTION_FIELD = 'newspack_newsletters_list_action';
 const RESPONSE_FIELD = 'newspack_newsletters_response';
 const LOADING_CLASS = 'newspack-ui__button--loading';
 const LIVE_REGION_ID = 'newspack-newsletters-manage-lists-status';
+const LIST_FIELD = 'newspack_newsletters_list';
+const UNSUBSCRIBE_ALL_SECTION = '.newspack-newsletters__manage-unsubscribe-all';
+const UNSUBSCRIBE_ALL_BUTTON = '.newspack-newsletters__manage-unsubscribe-all-button';
+const UNSUBSCRIBE_ALL_FORM = '.newspack-newsletters__manage-unsubscribe-all-form';
 
 function getSnackbar(): ( ( message: string, type?: string ) => unknown ) | null {
 	const createNotice = window.newspackUI?.notices?.createNotice;
@@ -62,6 +67,20 @@ export function setListState( form: HTMLFormElement, subscribed: boolean ): void
 }
 
 /**
+ * Show "Unsubscribe from all" only while the reader is on at least one list.
+ */
+export function updateUnsubscribeAllVisibility(): void {
+	const section = document.querySelector< HTMLElement >( UNSUBSCRIBE_ALL_SECTION );
+	if ( ! section ) {
+		return;
+	}
+	const onAnyList = [ ...document.querySelectorAll< HTMLInputElement >( `${ FORM_SELECTOR } input[name="${ ACTION_FIELD }"]` ) ].some(
+		field => 'unsubscribe' === field.value
+	);
+	section.hidden = ! onAnyList;
+}
+
+/**
  * Report a sign-up to Audience Management, as the full-page flow does after its redirect.
  *
  * @param lists Lists the reader just joined.
@@ -85,6 +104,24 @@ function dispatchSignupActivity( lists: string[] ): void {
 }
 
 /**
+ * Post a form to the page asking for JSON.
+ *
+ * @param form The form to post.
+ * @return The parsed response, or null when the request failed or the reply isn't the expected JSON.
+ */
+async function postForJson( form: HTMLFormElement ): Promise< ListUpdateResponse | null > {
+	const body = new FormData( form );
+	body.append( RESPONSE_FIELD, 'json' );
+	try {
+		const request = await window.fetch( form.action || window.location.href, { method: 'POST', body, credentials: 'same-origin' } );
+		const response = ( await request.json() ) as ListUpdateResponse;
+		return typeof response?.success === 'boolean' ? response : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Send one list's sign-up or unsubscribe without reloading the page. The request goes to
  * the page itself, so the server sees the same lists the reader was shown. When it cannot
  * complete, or fails with no snackbar to show why, the form is posted the regular way so
@@ -101,19 +138,9 @@ export async function submitListForm( form: HTMLFormElement ): Promise< void > {
 	button.classList.add( LOADING_CLASS );
 	button.setAttribute( 'aria-busy', 'true' );
 
-	const body = new FormData( form );
-	body.append( RESPONSE_FIELD, 'json' );
-
-	let response: ListUpdateResponse | null = null;
-	try {
-		const request = await window.fetch( form.action || window.location.href, { method: 'POST', body, credentials: 'same-origin' } );
-		response = ( await request.json() ) as ListUpdateResponse;
-	} catch {
-		response = null;
-	}
-
+	const response = await postForJson( form );
 	const snackbar = getSnackbar();
-	if ( ! response || typeof response.success !== 'boolean' || ( ! response.success && ! snackbar ) ) {
+	if ( ! response || ( ! response.success && ! snackbar ) ) {
 		form.submit();
 		return;
 	}
@@ -127,12 +154,74 @@ export async function submitListForm( form: HTMLFormElement ): Promise< void > {
 		return;
 	}
 	setListState( form, Boolean( response.data?.subscribed ) );
+	updateUnsubscribeAllVisibility();
 	if ( snackbar ) {
 		snackbar( message, 'success' );
 	} else {
 		ensureLiveRegion().textContent = message;
 	}
 	dispatchSignupActivity( response.data?.lists_to_add || [] );
+}
+
+/**
+ * Unsubscribe from every list from the confirmation dialog, then set each row the
+ * server reports as left to "Sign up". Falls back to a regular form post when the
+ * request cannot complete.
+ *
+ * @param form The dialog's form.
+ */
+export async function submitUnsubscribeAll( form: HTMLFormElement ): Promise< void > {
+	if ( form.dataset.busy ) {
+		return;
+	}
+	const button = form.querySelector< HTMLButtonElement >( 'button[type="submit"]:not(.newspack-ui__modal__close)' );
+	form.dataset.busy = 'true';
+	button?.classList.add( LOADING_CLASS );
+	button?.setAttribute( 'aria-busy', 'true' );
+
+	const response = await postForJson( form );
+	if ( ! response ) {
+		form.submit();
+		return;
+	}
+
+	delete form.dataset.busy;
+	button?.classList.remove( LOADING_CLASS );
+	button?.removeAttribute( 'aria-busy' );
+
+	const removed = response.data?.removed || [];
+	document.querySelectorAll< HTMLFormElement >( FORM_SELECTOR ).forEach( listForm => {
+		const listField = listForm.querySelector< HTMLInputElement >( `input[name="${ LIST_FIELD }"]` );
+		if ( listField && removed.includes( listField.value ) ) {
+			setListState( listForm, false );
+		}
+	} );
+	updateUnsubscribeAllVisibility();
+
+	form.closest( '.newspack-ui__modal-container' )?.setAttribute( 'data-state', 'closed' );
+	window.setTimeout( () => document.querySelector< HTMLButtonElement >( `${ FORM_SELECTOR } button[type="submit"]` )?.focus() );
+	getSnackbar()?.( response.data?.message || '', response.success ? 'success' : 'error' );
+}
+
+/**
+ * Open the "Unsubscribe from all" confirmation in newspack-ui's dialog. Without the
+ * dialog the button's link leads to the confirmation step on the page instead.
+ */
+function initUnsubscribeAll(): void {
+	const opener = document.querySelector< HTMLAnchorElement >( UNSUBSCRIBE_ALL_BUTTON );
+	const form = document.querySelector< HTMLFormElement >( UNSUBSCRIBE_ALL_FORM );
+	const modal = form?.closest< HTMLElement >( '.newspack-ui__modal-container' );
+	if ( ! opener || ! form || ! modal || ! getSnackbar() ) {
+		return;
+	}
+	opener.addEventListener( 'click', event => {
+		event.preventDefault();
+		modal.setAttribute( 'data-state', 'open' );
+	} );
+	form.addEventListener( 'submit', event => {
+		event.preventDefault();
+		submitUnsubscribeAll( form );
+	} );
 }
 
 /**
@@ -165,4 +254,5 @@ export function initManageLists( container: ParentNode = document ): void {
 			submitListForm( form );
 		} );
 	} );
+	initUnsubscribeAll();
 }

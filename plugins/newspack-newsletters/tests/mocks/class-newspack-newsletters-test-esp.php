@@ -34,6 +34,14 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 	public static $after_next_read = null;
 
 	/**
+	 * When set, the next update removes only this many lists and then fails, as a
+	 * provider does when an API call fails partway through a batch.
+	 *
+	 * @var int|null
+	 */
+	public static $fail_after_removals = null;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -254,9 +262,16 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 			'add'    => array_values( (array) $lists_to_add ),
 			'remove' => array_values( (array) $lists_to_remove ),
 		];
-		$lists = array_diff( array_unique( array_merge( $this->get_contact_lists( $email ), (array) $lists_to_add ) ), (array) $lists_to_remove );
+		$lists_to_remove = array_values( (array) $lists_to_remove );
+		$failure         = null;
+		if ( null !== self::$fail_after_removals ) {
+			$lists_to_remove           = array_slice( $lists_to_remove, 0, self::$fail_after_removals );
+			self::$fail_after_removals = null;
+			$failure                   = new WP_Error( 'test_esp_partial_failure', 'The ESP stopped partway.' );
+		}
+		$lists = array_diff( array_unique( array_merge( $this->get_contact_lists( $email ), (array) $lists_to_add ) ), $lists_to_remove );
 		self::set_contact( $email, $lists );
-		return true;
+		return $failure ? $failure : true;
 	}
 
 	/**

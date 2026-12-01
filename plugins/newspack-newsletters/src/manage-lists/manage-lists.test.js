@@ -1,4 +1,4 @@
-import { initManageLists, submitListForm } from './manage-lists';
+import { initManageLists, submitListForm, submitUnsubscribeAll } from './manage-lists';
 
 function renderList( { subscribed = false } = {} ) {
 	document.body.innerHTML = `
@@ -99,5 +99,94 @@ describe( 'submitListForm', () => {
 		expect( document.querySelector( '[role="status"]' ) ).toBe( region );
 		expect( region.textContent ).toBe( "You're signed up for The Evening." );
 		expect( window.newspackRAS ).toHaveLength( 0 );
+	} );
+} );
+
+function renderPageWithUnsubscribeAll() {
+	const row = id => `
+		<form class="newspack-newsletters__manage-list-form" method="post">
+			<input type="hidden" name="newspack_newsletters_list" value="${ id }" />
+			<input type="hidden" name="newspack_newsletters_list_action" value="unsubscribe" />
+			<button type="submit" class="newspack-ui__button newspack-ui__button--secondary"
+				data-subscribe-label="Sign up" data-subscribe-name="Sign up for ${ id }"
+				data-unsubscribe-label="Unsubscribe" data-unsubscribe-name="Unsubscribe from ${ id }"
+			><span>Unsubscribe</span></button>
+		</form>`;
+	document.body.innerHTML = `
+		${ row( 'the-morning' ) }
+		${ row( 'the-evening' ) }
+		<section class="newspack-newsletters__manage-unsubscribe-all"></section>
+		<dialog class="newspack-ui__modal-container" data-state="open">
+			<form class="newspack-newsletters__manage-unsubscribe-all-form" method="post">
+				<input type="hidden" name="newspack_newsletters_unsubscribe_all" value="1" />
+				<button type="submit" class="newspack-ui__modal__close"><span>Cancel</span></button>
+				<button type="submit" class="confirm"><span>Unsubscribe from all</span></button>
+			</form>
+		</dialog>`;
+	const form = document.querySelector( '.newspack-newsletters__manage-unsubscribe-all-form' );
+	form.submit = jest.fn();
+	const actionOf = id =>
+		document.querySelector( `input[value="${ id }"]` ).parentElement.querySelector( '[name="newspack_newsletters_list_action"]' ).value;
+	return { form, actionOf, section: document.querySelector( '.newspack-newsletters__manage-unsubscribe-all' ) };
+}
+
+describe( 'submitUnsubscribeAll', () => {
+	let createNotice;
+
+	beforeEach( () => {
+		createNotice = jest.fn();
+		window.newspackUI = { notices: { createNotice } };
+	} );
+
+	it( 'sets every row to Sign up, hides the section, closes the dialog and confirms', async () => {
+		const { form, actionOf, section } = renderPageWithUnsubscribeAll();
+		respondWith( { success: true, data: { removed: [ 'the-morning', 'the-evening' ], message: "You've unsubscribed from all newsletters." } } );
+
+		await submitUnsubscribeAll( form );
+
+		expect( window.fetch.mock.calls[ 0 ][ 1 ].body.get( 'newspack_newsletters_unsubscribe_all' ) ).toBe( '1' );
+		expect( actionOf( 'the-morning' ) ).toBe( 'subscribe' );
+		expect( actionOf( 'the-evening' ) ).toBe( 'subscribe' );
+		expect( section.hidden ).toBe( true );
+		expect( form.closest( 'dialog' ).dataset.state ).toBe( 'closed' );
+		expect( createNotice ).toHaveBeenCalledWith( "You've unsubscribed from all newsletters.", 'success' );
+	} );
+
+	it( 'after a partial failure, sets only the rows the server reports as left and keeps the section', async () => {
+		const { form, actionOf, section } = renderPageWithUnsubscribeAll();
+		respondWith( { success: false, data: { removed: [ 'the-morning' ], message: "We couldn't unsubscribe you from every newsletter." } } );
+
+		await submitUnsubscribeAll( form );
+
+		expect( actionOf( 'the-morning' ) ).toBe( 'subscribe' );
+		expect( actionOf( 'the-evening' ) ).toBe( 'unsubscribe' );
+		expect( section.hidden ).toBe( false );
+		expect( createNotice ).toHaveBeenCalledWith( "We couldn't unsubscribe you from every newsletter.", 'error' );
+	} );
+
+	it( 'posts the form the regular way when the response is not JSON', async () => {
+		const { form } = renderPageWithUnsubscribeAll();
+		window.fetch = jest.fn().mockResolvedValue( { json: () => Promise.reject( new SyntaxError( 'Unexpected token <' ) ) } );
+
+		await submitUnsubscribeAll( form );
+
+		expect( form.submit ).toHaveBeenCalled();
+		expect( form.querySelector( '.confirm' ).classList.contains( 'newspack-ui__button--loading' ) ).toBe( true );
+		expect( form.querySelector( '.newspack-ui__modal__close' ).classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
+	} );
+} );
+
+describe( 'signing up after leaving every list', () => {
+	it( 'shows the Unsubscribe from all section again', async () => {
+		const { section } = renderPageWithUnsubscribeAll();
+		section.hidden = true;
+		document.querySelectorAll( '[name="newspack_newsletters_list_action"]' ).forEach( field => ( field.value = 'subscribe' ) );
+		const form = document.querySelector( '.newspack-newsletters__manage-list-form' );
+		window.newspackUI = { notices: { createNotice: jest.fn() } };
+		respondWith( { success: true, data: { subscribed: true, message: 'ok', lists_to_add: [] } } );
+
+		await submitListForm( form );
+
+		expect( section.hidden ).toBe( false );
 	} );
 } );
