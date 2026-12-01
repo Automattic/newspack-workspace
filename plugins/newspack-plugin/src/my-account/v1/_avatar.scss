@@ -2,10 +2,7 @@
 
 .newspack-my-account {
 	.newspack-my-account__avatar-form {
-		align-items: flex-start;
-		display: flex;
-		gap: var(--newspack-ui-spacer-5);
-		margin: 0 0 var(--newspack-ui-spacer-6);
+		margin: 0 0 var(--newspack-ui-spacer-5);
 	}
 
 	.newspack-my-account__avatar-preview {
@@ -17,25 +14,8 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		display: flex;
 		flex: 1;
-		flex-direction: column;
-		gap: var(--newspack-ui-spacer-1);
 		min-width: 0;
-
-		label {
-			margin: 0;
-		}
-
-		.newspack-ui__button__row {
-			margin-top: var(--newspack-ui-spacer-1);
-		}
-	}
-
-	.newspack-my-account__avatar-hint {
-		color: var(--newspack-ui-color-text-muted);
-		font-size: var(--newspack-ui-font-size-xs);
-		line-height: var(--newspack-ui-line-height-xs);
 	}
 
 	.newspack-my-account__avatar-input {

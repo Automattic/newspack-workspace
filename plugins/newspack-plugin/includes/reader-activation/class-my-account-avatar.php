@@ -536,7 +536,7 @@ final class My_Account_Avatar {
 			\size_format( self::get_max_file_size() )
 		);
 		?>
-		<form class="newspack-my-account__avatar-form" method="post" action="" enctype="multipart/form-data">
+		<form class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-start newspack-ui__stack--gap-5" method="post" action="" enctype="multipart/form-data">
 			<?php
 			echo \get_avatar( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
 				$user->ID,
@@ -549,7 +549,7 @@ final class My_Account_Avatar {
 				]
 			);
 			?>
-			<div class="newspack-my-account__avatar-control">
+			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 				<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
 				<input type="hidden" name="MAX_FILE_SIZE" value="<?php echo \esc_attr( (string) self::get_max_file_size() ); ?>" />
 				<input
@@ -560,15 +560,15 @@ final class My_Account_Avatar {
 					accept="<?php echo \esc_attr( implode( ',', self::get_mime_types() ) ); ?>"
 					aria-describedby="<?php echo \esc_attr( $hint_id ); ?>"
 				/>
-				<span class="newspack-my-account__avatar-hint" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
-				<div class="newspack-ui__button__row">
+				<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-2 newspack-ui__spacing-top--1">
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
 					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small newspack-ui--block-on-interaction">
 						<?php echo \esc_html( $has_avatar ? \__( 'Replace photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
 					<?php if ( $has_avatar ) : ?>
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui--block-on-interaction">
+					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">
 						<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
 					</button>
 					<?php endif; ?>
@@ -587,7 +587,7 @@ final class My_Account_Avatar {
 		<form class="newspack-my-account__avatar-form" method="post" action="">
 			<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 			<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
-			<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui--block-on-interaction">
+			<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">
 				<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
 			</button>
 		</form>
