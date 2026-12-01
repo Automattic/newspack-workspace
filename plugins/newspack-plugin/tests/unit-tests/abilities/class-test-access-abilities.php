@@ -183,7 +183,48 @@ class Test_Access_Abilities extends \WP_UnitTestCase {
 				'product_id'      => 1,
 			]
 		);
-		$this->assertWPError( $complimentary, 'Group scope covers group membership, nothing else.' );
+		$this->assertSame( 'ability_invalid_permissions', $complimentary->get_error_code(), 'Group scope covers group membership, nothing else.' );
+	}
+
+	/**
+	 * Members of a group that is no longer active do not change, as on the
+	 * group's own member routes.
+	 */
+	public function test_an_inactive_group_keeps_its_members() {
+		$owner_id = $this->reader();
+		$group    = $this->group( $owner_id );
+		$group->update_status( 'cancelled' );
+		wp_set_current_user( $owner_id );
+
+		$result = $this->call(
+			self::GRANT,
+			[
+				'method'          => 'group',
+				'user_id'         => $this->reader(),
+				'subscription_id' => $group->get_id(),
+			]
+		);
+		$this->assertSame( 'newspack_group_subscription_not_manageable', $result->get_error_code() );
+	}
+
+	/**
+	 * A complimentary grant creates a store record, so it needs store staff:
+	 * an administrator without store access manages reader accounts but not
+	 * this.
+	 */
+	public function test_complimentary_access_needs_store_staff() {
+		$site_admin_without_store = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $site_admin_without_store );
+
+		$result = $this->call(
+			self::GRANT,
+			[
+				'method'     => 'complimentary',
+				'user_id'    => $this->reader(),
+				'product_id' => 1,
+			]
+		);
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 	}
 
 	/**

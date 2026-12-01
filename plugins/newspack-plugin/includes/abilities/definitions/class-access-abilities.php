@@ -10,6 +10,7 @@ namespace Newspack\Abilities;
 
 use Newspack\Complimentary_Access;
 use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_MyAccount;
 use Newspack\Memberships;
 use Newspack\WooCommerce_Subscriptions_Gifting;
 use WP_Error;
@@ -22,12 +23,14 @@ defined( 'ABSPATH' ) || exit;
  * revoke take a `method` naming which:
  *
  * - `group`: add a reader to a group subscription, or remove them. A group
- *   manager may do this for their own group, under the same rules as the
- *   group's My Account screen. No money moves.
+ *   manager may do this for their own group, under the rules the group's
+ *   member routes apply: only while the group is active, and never removing
+ *   the owner or a peer manager. No money moves.
  * - `complimentary`: a $0 subscription on a product flagged complimentary,
  *   created as an admin grant, or the cancellation of one. Store staff only.
  * - `membership`: a WooCommerce Memberships plan. Store staff only, and only
- *   while that plugin is active.
+ *   while that plugin is active, and never a membership a subscription pays
+ *   for: cancelling that is a money action.
  */
 final class Access_Abilities {
 	const GET    = 'newspack/get-reader-access';
@@ -63,11 +66,12 @@ final class Access_Abilities {
 		Registry::register(
 			self::GRANT,
 			[
-				'label'            => __( 'Grant access', 'newspack-plugin' ),
-				'description'      => __( 'Give a reader access: add them to a group subscription (method "group", with subscription_id), give them a complimentary subscription (method "complimentary", with product_id of a complimentary product), or a membership plan (method "membership", with plan_id). Optional length_days ends the grant.', 'newspack-plugin' ),
-				'tier'             => Registry::TIER_ACCOUNT,
-				'group_scope'      => [ __CLASS__, 'manages_group' ],
-				'input_schema'     => [
+				'label'               => __( 'Grant access', 'newspack-plugin' ),
+				'description'         => __( 'Give a reader access: add them to a group subscription (method "group", with subscription_id), give them a complimentary subscription (method "complimentary", with product_id of a complimentary product), or a membership plan (method "membership", with plan_id). Optional length_days ends the grant.', 'newspack-plugin' ),
+				'tier'                => Registry::TIER_ACCOUNT,
+				'group_scope'         => [ __CLASS__, 'manages_group' ],
+				'permission_callback' => [ __CLASS__, 'store_staff_unless_group' ],
+				'input_schema'        => [
 					'type'       => 'object',
 					'properties' => [
 						'method'          => [
@@ -97,20 +101,21 @@ final class Access_Abilities {
 					],
 					'required'   => [ 'method', 'user_id' ],
 				],
-				'reader'           => [ __CLASS__, 'access_reader' ],
-				'changes'          => fn( $input, $output ) => array_merge( [ 'method' => $input['method'] ], $output ),
-				'execute_callback' => [ __CLASS__, 'execute_grant' ],
+				'reader'              => [ __CLASS__, 'access_reader' ],
+				'changes'             => fn( $input, $output ) => array_merge( [ 'method' => $input['method'] ], $output ),
+				'execute_callback'    => [ __CLASS__, 'execute_grant' ],
 			]
 		);
 
 		Registry::register(
 			self::REVOKE,
 			[
-				'label'            => __( 'Revoke access', 'newspack-plugin' ),
-				'description'      => __( 'Take access away: remove a reader from a group subscription (method "group", with subscription_id and user_id), cancel a complimentary subscription (method "complimentary", with subscription_id), or cancel a membership (method "membership", with membership_id). A paid subscription is cancelled with the cancel-subscription action instead.', 'newspack-plugin' ),
-				'tier'             => Registry::TIER_ACCOUNT,
-				'group_scope'      => [ __CLASS__, 'may_remove_from_group' ],
-				'input_schema'     => [
+				'label'               => __( 'Revoke access', 'newspack-plugin' ),
+				'description'         => __( 'Take access away: remove a reader from a group subscription (method "group", with subscription_id and user_id), cancel a complimentary subscription (method "complimentary", with subscription_id), or cancel a membership (method "membership", with membership_id). A paid subscription is cancelled with the cancel-subscription action instead.', 'newspack-plugin' ),
+				'tier'                => Registry::TIER_ACCOUNT,
+				'group_scope'         => [ __CLASS__, 'may_remove_from_group' ],
+				'permission_callback' => [ __CLASS__, 'store_staff_unless_group' ],
+				'input_schema'        => [
 					'type'       => 'object',
 					'properties' => [
 						'method'          => [
@@ -132,11 +137,22 @@ final class Access_Abilities {
 					],
 					'required'   => [ 'method' ],
 				],
-				'reader'           => [ __CLASS__, 'access_reader' ],
-				'changes'          => fn( $input, $output ) => array_merge( [ 'method' => $input['method'] ], $output ),
-				'execute_callback' => [ __CLASS__, 'execute_revoke' ],
+				'reader'              => [ __CLASS__, 'access_reader' ],
+				'changes'             => fn( $input, $output ) => array_merge( [ 'method' => $input['method'] ], $output ),
+				'execute_callback'    => [ __CLASS__, 'execute_revoke' ],
 			]
 		);
+	}
+
+	/**
+	 * Complimentary subscriptions and memberships are store records, so their
+	 * grant and revoke need store staff, as creating them in WooCommerce does.
+	 * The account tier alone also admits administrators without store access.
+	 *
+	 * @param array $input Input.
+	 */
+	public static function store_staff_unless_group( array $input ): bool {
+		return self::METHOD_GROUP === ( $input['method'] ?? '' ) || current_user_can( 'manage_woocommerce' );
 	}
 
 	/**
@@ -252,15 +268,12 @@ final class Access_Abilities {
 		if ( is_wp_error( $user ) ) {
 			return $user;
 		}
-		switch ( $input['method'] ) {
-			case self::METHOD_GROUP:
-				return self::add_to_group( $user->ID, (int) ( $input['subscription_id'] ?? 0 ) );
-			case self::METHOD_COMPLIMENTARY:
-				return self::grant_complimentary( $user->ID, (int) ( $input['product_id'] ?? 0 ), (int) ( $input['length_days'] ?? 0 ) );
-			case self::METHOD_MEMBERSHIP:
-				return self::grant_membership( $user->ID, (int) ( $input['plan_id'] ?? 0 ), (int) ( $input['length_days'] ?? 0 ) );
-		}
-		return self::unknown_method();
+		return match ( $input['method'] ) {
+			self::METHOD_GROUP         => self::add_to_group( $user->ID, (int) ( $input['subscription_id'] ?? 0 ) ),
+			self::METHOD_COMPLIMENTARY => self::grant_complimentary( $user->ID, (int) ( $input['product_id'] ?? 0 ), (int) ( $input['length_days'] ?? 0 ) ),
+			self::METHOD_MEMBERSHIP    => self::grant_membership( $user->ID, (int) ( $input['plan_id'] ?? 0 ), (int) ( $input['length_days'] ?? 0 ) ),
+			default                    => self::unknown_method(),
+		};
 	}
 
 	/**
@@ -270,15 +283,12 @@ final class Access_Abilities {
 	 * @return array|WP_Error
 	 */
 	public static function execute_revoke( array $input ) {
-		switch ( $input['method'] ) {
-			case self::METHOD_GROUP:
-				return self::remove_from_group( (int) ( $input['user_id'] ?? 0 ), (int) ( $input['subscription_id'] ?? 0 ) );
-			case self::METHOD_COMPLIMENTARY:
-				return self::revoke_complimentary( (int) ( $input['subscription_id'] ?? 0 ) );
-			case self::METHOD_MEMBERSHIP:
-				return self::revoke_membership( (int) ( $input['membership_id'] ?? 0 ) );
-		}
-		return self::unknown_method();
+		return match ( $input['method'] ) {
+			self::METHOD_GROUP         => self::remove_from_group( (int) ( $input['user_id'] ?? 0 ), (int) ( $input['subscription_id'] ?? 0 ) ),
+			self::METHOD_COMPLIMENTARY => self::revoke_complimentary( (int) ( $input['subscription_id'] ?? 0 ) ),
+			self::METHOD_MEMBERSHIP    => self::revoke_membership( (int) ( $input['membership_id'] ?? 0 ) ),
+			default                    => self::unknown_method(),
+		};
 	}
 
 	/**
@@ -350,15 +360,14 @@ final class Access_Abilities {
 		if ( ! $product || ! Complimentary_Access::is_complimentary_product( $product ) ) {
 			return new WP_Error( 'newspack_access_not_complimentary', __( 'Choose a subscription product flagged as complimentary.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
-		$product_id   = $product->get_id();
-		$period       = get_post_meta( $product_id, '_subscription_period', true );
-		$interval     = get_post_meta( $product_id, '_subscription_period_interval', true );
+		$period       = class_exists( '\WC_Subscriptions_Product' ) ? \WC_Subscriptions_Product::get_period( $product ) : '';
+		$interval     = class_exists( '\WC_Subscriptions_Product' ) ? (int) \WC_Subscriptions_Product::get_interval( $product ) : 0;
 		$subscription = wcs_create_subscription(
 			[
 				'customer_id'      => $user_id,
 				'status'           => 'pending',
-				'billing_period'   => '' !== $period ? $period : 'month',
-				'billing_interval' => '' !== $interval ? (int) $interval : 1,
+				'billing_period'   => $period ? $period : 'month',
+				'billing_interval' => $interval > 0 ? $interval : 1,
 				'currency'         => get_woocommerce_currency(),
 				// An admin grant: complimentary-access reports and the reader's own
 				// cancel guard both key on this.
@@ -368,22 +377,28 @@ final class Access_Abilities {
 		if ( is_wp_error( $subscription ) ) {
 			return $subscription;
 		}
-		$item = new \WC_Order_Item_Product();
-		$item->set_product( $product );
-		$item->set_quantity( 1 );
-		$item->set_subtotal( 0 );
-		$item->set_total( 0 );
-		$subscription->add_item( $item );
-		$subscription->set_total( 0 );
-		if ( $length_days > 0 ) {
-			$subscription->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + $length_days * DAY_IN_SECONDS ) ] );
+		try {
+			$item = new \WC_Order_Item_Product();
+			$item->set_product( $product );
+			$item->set_quantity( 1 );
+			$item->set_subtotal( 0 );
+			$item->set_total( 0 );
+			$subscription->add_item( $item );
+			$subscription->set_total( 0 );
+			if ( $length_days > 0 ) {
+				$subscription->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + $length_days * DAY_IN_SECONDS ) ] );
+			}
+			$subscription->update_status(
+				'active',
+				/* translators: %s: who granted access. */
+				sprintf( __( 'Complimentary access granted via Newspack by %s.', 'newspack-plugin' ), Actor::label() )
+			);
+			$subscription->save();
+		} catch ( \Throwable $e ) {
+			// A half-built grant is a pending subscription the reader never gets.
+			$subscription->delete( true );
+			return new WP_Error( 'newspack_access_grant_failed', $e->getMessage(), [ 'status' => 500 ] );
 		}
-		$subscription->update_status(
-			'active',
-			/* translators: %s: who granted access. */
-			sprintf( __( 'Complimentary access granted via Newspack by %s.', 'newspack-plugin' ), Actor::label() )
-		);
-		$subscription->save();
 		return [
 			'subscription_id' => $subscription->get_id(),
 			'ends'            => $length_days > 0 ? $subscription->get_date( 'end' ) : null,
@@ -461,6 +476,9 @@ final class Access_Abilities {
 		if ( ! $membership ) {
 			return new WP_Error( 'newspack_access_membership_not_found', __( 'Membership not found.', 'newspack-plugin' ), [ 'status' => 404 ] );
 		}
+		if ( method_exists( $membership, 'has_subscription' ) && $membership->has_subscription() ) {
+			return new WP_Error( 'newspack_access_membership_paid', __( 'A subscription pays for this membership. Cancel the subscription with the cancel-subscription action, which needs an approval.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		}
 		if ( 'cancelled' !== $membership->get_status() ) {
 			/* translators: %s: who revoked access. */
 			$membership->cancel_membership( sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ) );
@@ -481,6 +499,9 @@ final class Access_Abilities {
 		$subscription = function_exists( 'wcs_get_subscription' ) ? wcs_get_subscription( $subscription_id ) : false;
 		if ( ! $subscription || ! Group_Subscription::is_group_subscription( $subscription ) ) {
 			return new WP_Error( 'newspack_access_not_a_group', __( 'This is not a group subscription.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		}
+		if ( ! Group_Subscription_MyAccount::is_subscription_manageable( $subscription ) ) {
+			return new WP_Error( 'newspack_group_subscription_not_manageable', __( 'This group is no longer active, so its members cannot change.', 'newspack-plugin' ), [ 'status' => 409 ] );
 		}
 		return $subscription;
 	}

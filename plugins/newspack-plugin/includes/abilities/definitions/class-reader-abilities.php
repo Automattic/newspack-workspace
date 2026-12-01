@@ -9,6 +9,7 @@ namespace Newspack\Abilities;
 
 use Newspack\Complimentary_Access;
 use Newspack\Group_Subscription;
+use Newspack\Reader_Activation;
 use Newspack\Subscribers_Payments;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Subscriptions_Gifting;
@@ -99,7 +100,7 @@ final class Reader_Abilities {
 			self::LIST_ORDERS,
 			[
 				'label'            => __( 'List reader orders', 'newspack-plugin' ),
-				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds, and totals paid and refunded. Matches guest orders placed with the reader\'s email too.', 'newspack-plugin' ),
+				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds. Matches guest orders placed with the reader\'s email too. listed_totals adds up the listed orders only, not the reader\'s whole history.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => array_merge_recursive(
 					$reader_schema,
@@ -162,8 +163,10 @@ final class Reader_Abilities {
 	/**
 	 * The reader account the input names.
 	 *
-	 * Staff accounts are never a match: the account tier resets passwords and
-	 * starts email changes, and must not reach an administrator's account.
+	 * Staff accounts are never a match, even ones that also count as readers:
+	 * the account tier resets passwords and starts email changes, and staff
+	 * holding it must not reach each other's accounts. Anyone who can edit
+	 * posts, manage the store or list users is staff here.
 	 *
 	 * @param array $input Input with `user_id` or `email`.
 	 * @return \WP_User|WP_Error
@@ -172,7 +175,8 @@ final class Reader_Abilities {
 		$user = ! empty( $input['user_id'] )
 			? get_userdata( (int) $input['user_id'] )
 			: get_user_by( 'email', sanitize_email( (string) ( $input['email'] ?? '' ) ) );
-		if ( ! $user || ! \Newspack\Reader_Activation::is_user_reader( $user ) ) {
+		$is_staff = $user && ( user_can( $user, 'edit_posts' ) || user_can( $user, 'manage_woocommerce' ) || user_can( $user, 'list_users' ) );
+		if ( ! $user || $is_staff || ! Reader_Activation::is_user_reader( $user ) ) {
 			return new WP_Error( 'newspack_reader_not_found', __( 'No reader account matches.', 'newspack-plugin' ), [ 'status' => 404 ] );
 		}
 		return $user;
@@ -204,7 +208,7 @@ final class Reader_Abilities {
 			'email'          => $user->user_email,
 			'name'           => $user->display_name,
 			'registered'     => mysql_to_rfc3339( $user->user_registered ),
-			'email_verified' => (bool) get_user_meta( $user->ID, 'np_reader_email_verified', true ),
+			'email_verified' => (bool) get_user_meta( $user->ID, Reader_Activation::EMAIL_VERIFIED, true ),
 		];
 	}
 
@@ -219,7 +223,9 @@ final class Reader_Abilities {
 		if ( is_wp_error( $user ) ) {
 			return $user;
 		}
-		$sent = retrieve_password( $user->user_login );
+		// By email, which is unique: core resolves a login containing "@" as an
+		// email first, so an imported login could name another account.
+		$sent = retrieve_password( $user->user_email );
 		return is_wp_error( $sent ) ? $sent : [ 'sent' => true ];
 	}
 
@@ -259,7 +265,7 @@ final class Reader_Abilities {
 			]
 		);
 		$rows   = [];
-		$totals = [
+		$listed_totals = [
 			'paid'     => 0.0,
 			'refunded' => 0.0,
 			'failed'   => 0,
@@ -276,16 +282,16 @@ final class Reader_Abilities {
 				'is_donation' => class_exists( \Newspack\Donations::class ) && \Newspack\Donations::is_donation_order( $order ),
 			];
 			if ( $order->is_paid() ) {
-				$totals['paid'] += (float) $order->get_total();
+				$listed_totals['paid'] += (float) $order->get_total();
 			}
-			$totals['refunded'] += (float) $order->get_total_refunded();
+			$listed_totals['refunded'] += (float) $order->get_total_refunded();
 			if ( $order->has_status( 'failed' ) ) {
-				++$totals['failed'];
+				++$listed_totals['failed'];
 			}
 		}
 		return [
-			'orders' => $rows,
-			'totals' => $totals,
+			'orders'        => $rows,
+			'listed_totals' => $listed_totals,
 		];
 	}
 
@@ -303,10 +309,8 @@ final class Reader_Abilities {
 		// WooCommerce Subscriptions Gifting and group subscriptions extend this
 		// list with the gifts a reader holds and the groups they belong to.
 		$held = wcs_get_users_subscriptions( $user->ID );
-		if ( class_exists( Group_Subscription::class ) ) {
-			foreach ( Group_Subscription::get_group_subscriptions_for_user( $user->ID ) as $subscription ) {
-				$held[ $subscription->get_id() ] = $subscription;
-			}
+		foreach ( Group_Subscription::get_group_subscriptions_for_user( $user->ID ) as $subscription ) {
+			$held[ $subscription->get_id() ] = $subscription;
 		}
 
 		$rows = [];
