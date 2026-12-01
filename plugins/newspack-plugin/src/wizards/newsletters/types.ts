@@ -102,6 +102,8 @@ declare global {
 	// eslint-disable-next-line no-var
 	var newspack_newsletters_wizard: {
 		new_subscription_lists_url?: string;
+		/** Whether Audience Management is on, so the Audience wizard's My Account tab edits the `my_account` settings. */
+		is_audience_management_enabled?: boolean;
 	};
 
 	interface Window {

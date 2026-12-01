@@ -103,8 +103,12 @@ final class Avatar_Block {
 		<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<?php
 			foreach ( $authors as $index => $author ) :
+				$avatar_args = [ 'size' => $image_size * 2 ];
+				if ( isset( $author->type ) && 'guest-author' === $author->type ) {
+					$avatar_args['user_type'] = 'guest-user';
+				}
 				self::render_avatar_image(
-					get_avatar_url( $author->ID, [ 'size' => $image_size * 2 ] ),
+					get_avatar_url( $author->ID, $avatar_args ),
 					$author->display_name,
 					get_author_posts_url( $author->ID ),
 					$image_size,
@@ -137,7 +141,11 @@ final class Avatar_Block {
 		$hide_default      = ! empty( $author['avatarHideDefault'] );
 
 		if ( ! empty( $author['id'] ) && ( $has_parent_avatar || ! $hide_default ) ) {
-			$avatar_url = get_avatar_url( $author['id'], [ 'size' => $image_size * 2 ] );
+			$avatar_args = [ 'size' => $image_size * 2 ];
+			if ( ! empty( $author['is_guest'] ) ) {
+				$avatar_args['user_type'] = 'guest-user';
+			}
+			$avatar_url = get_avatar_url( $author['id'], $avatar_args );
 		} else {
 			$avatar_url = '';
 		}
