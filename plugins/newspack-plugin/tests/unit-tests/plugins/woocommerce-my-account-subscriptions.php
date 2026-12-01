@@ -11,6 +11,7 @@ use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
+require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
 
 /**
  * Test the Subscriptions page lists and the cancellation notice.
@@ -55,6 +56,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		}
 		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
 		update_option( 'date_format', 'F j, Y' );
+		WCS_Gifting::$recipients = [];
 		My_Account_Donations::reset_cache();
 		My_Account_Subscriptions::reset_cache();
 	}
@@ -63,6 +65,8 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down() {
+		WCS_Gifting::$recipients = [];
+		remove_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10 );
 		My_Account_Donations::reset_cache();
 		My_Account_Subscriptions::reset_cache();
 		wp_set_current_user( 0 );
@@ -168,6 +172,78 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Ends: March 16, 2030', $output );
 		$this->assertStringNotContainsString( 'Next payment:', $output );
+	}
+
+	/**
+	 * List each gift under its recipient, as Gifting does.
+	 *
+	 * @param array $subscriptions Subscriptions keyed by ID.
+	 * @param int   $user_id       User ID.
+	 * @return array
+	 */
+	public function list_gifts_for_recipient( $subscriptions, $user_id ): array {
+		foreach ( WCS_Gifting::$recipients as $subscription_id => $recipient_id ) {
+			if ( (int) $recipient_id === (int) $user_id ) {
+				$subscriptions[ $subscription_id ] = wcs_get_subscription( $subscription_id );
+			}
+		}
+		return $subscriptions;
+	}
+
+	/**
+	 * Render the Subscriptions page as a reader.
+	 *
+	 * @param int $user_id Reader.
+	 * @return string
+	 */
+	private function render_page_as( int $user_id ): string {
+		wp_set_current_user( $user_id );
+		My_Account_Donations::reset_cache();
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		return ob_get_clean();
+	}
+
+	/**
+	 * A gift recipient sees the gifted subscription without the buyer's price and
+	 * payment method, which the buyer still sees on their own card.
+	 */
+	public function test_gift_recipient_does_not_see_buyer_billing() {
+		$buyer     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$gift      = wcs_create_subscription(
+			[
+				'id'                   => $this->next_subscription_id++,
+				'customer_id'          => $buyer,
+				'status'               => 'active',
+				'total'                => 45,
+				'billing_period'       => 'month',
+				'billing_interval'     => 1,
+				'payment_method_title' => 'Visa ending in 4242',
+				'times'                => [ 'next_payment' => strtotime( '2030-01-15 10:00:00 UTC' ) ],
+				'items'                => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::DIGITAL,
+							'name'       => 'Digital Subscription',
+						]
+					),
+				],
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient;
+		add_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10, 2 );
+
+		$recipient_page = $this->render_page_as( $recipient );
+		$buyer_page     = $this->render_page_as( $buyer );
+
+		$this->assertStringContainsString( 'Digital Subscription', $recipient_page );
+		$this->assertStringNotContainsString( '$45.00', $recipient_page );
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $recipient_page );
+		$this->assertStringNotContainsString( 'Next payment:', $recipient_page );
+		$this->assertStringContainsString( '$45.00', $buyer_page );
+		$this->assertStringContainsString( 'Visa ending in 4242', $buyer_page );
+		$this->assertStringContainsString( 'Next payment: January 15, 2030', $buyer_page );
 	}
 
 	/**
