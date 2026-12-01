@@ -298,16 +298,20 @@ describe( 'enhanceAvatarForm', () => {
 		expect( getError() ).toBeNull();
 	} );
 
-	it( 'leaves a form without a file field, such as Remove only, untouched', () => {
+	it( 'leaves a form missing its file field or upload button as a plain form', () => {
 		document.body.innerHTML = `
-			<form class="newspack-my-account__avatar-form" method="post">
-				<button type="submit" name="newspack_avatar_action" value="remove">Remove photo</button>
+			<form class="newspack-my-account__avatar-form" id="no-file-field" method="post">
+				<button type="submit" name="newspack_avatar_action" value="upload">Upload photo</button>
+			</form>
+			<form class="newspack-my-account__avatar-form" id="no-upload-button" method="post" enctype="multipart/form-data">
+				<input type="file" id="newspack_avatar" name="newspack_avatar" />
 			</form>
 		`;
-		const form = document.querySelector( 'form' );
-		enhanceAvatarForm( form );
-
-		expect( form.classList.contains( 'is-enhanced' ) ).toBe( false );
+		for ( const form of document.querySelectorAll( 'form' ) ) {
+			expect( () => enhanceAvatarForm( form ) ).not.toThrow();
+			expect( form.classList.contains( 'is-enhanced' ) ).toBe( false );
+		}
+		expect( document.getElementById( 'newspack_avatar' ).tabIndex ).toBe( 0 );
 	} );
 
 	it( 'leaves the form usable when the picker opens and is closed without a photo', () => {

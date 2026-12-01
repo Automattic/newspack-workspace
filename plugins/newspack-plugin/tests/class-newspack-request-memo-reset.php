@@ -7,6 +7,7 @@
 
 use Newspack\Access_Rules;
 use Newspack\Content_Restriction_Control;
+use Newspack\My_Account_Avatar;
 use Newspack\My_Account_Donations;
 use Newspack\User_Gate_Access;
 use PHPUnit\Runner\BeforeTestHook;
@@ -68,6 +69,7 @@ class Newspack_Request_Memo_Reset implements BeforeTestHook {
 		Access_Rules::flush_one_time_purchase_memo();
 		User_Gate_Access::reset_memo();
 		My_Account_Donations::reset_cache();
+		My_Account_Avatar::reset_enabled_cache();
 		foreach ( self::CONTENT_RESTRICTION_MEMOS as $memo ) {
 			( new ReflectionProperty( Content_Restriction_Control::class, $memo ) )->setValue( null, [] );
 		}

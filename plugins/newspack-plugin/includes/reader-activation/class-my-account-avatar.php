@@ -140,6 +140,14 @@ final class My_Account_Avatar {
 	private static $processing = false;
 
 	/**
+	 * Whether reader photos are enabled, before the
+	 * `newspack_my_account_avatar_enabled` filter, keyed by site ID.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static $enabled_by_site = [];
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
@@ -149,10 +157,18 @@ final class My_Account_Avatar {
 		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize_setting' ], 10, 1 );
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
-		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
+		\add_action( 'remove_user_from_blog', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
 		\add_filter( 'intermediate_image_sizes_advanced', [ __CLASS__, 'filter_image_sizes' ], 10, 3 );
 		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
+		foreach ( [ Reader_Activation::OPTIONS_PREFIX . self::SETTING, 'show_avatars' ] as $option ) {
+			\add_action( "add_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+			\add_action( "update_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+			\add_action( "delete_option_{$option}", [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+		}
+		foreach ( [ 'switch_theme', 'start_previewing_theme', 'stop_previewing_theme' ] as $hook ) {
+			\add_action( $hook, [ __CLASS__, 'reset_enabled_cache' ], 10, 0 );
+		}
 		if ( self::has_reader_avatars() ) {
 			self::register_reader_avatar_hooks();
 		}
@@ -216,23 +232,45 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Whether readers can upload a photo: only on a block theme, while the
-	 * publisher allows it and the site shows avatars. With uploads off, stored
-	 * photos are kept but not shown, and Account settings offers no photo
-	 * controls; turning uploads back on shows the photos again.
+	 * Whether reader photos are on, so readers can upload one and stored photos
+	 * are shown: only on a block theme, while the publisher allows it and the
+	 * site shows avatars. With uploads off, stored photos are kept but not
+	 * shown, and Account settings offers no photo controls; turning uploads
+	 * back on shows the photos again. The settings and theme are read once per
+	 * request and site, and again after either changes, since `get_avatar()`
+	 * asks on every call; the filter below still runs every time.
 	 *
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
-		$enabled = self::is_available() && (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+		$site_id = \get_current_blog_id();
+		if ( ! isset( self::$enabled_by_site[ $site_id ] ) ) {
+			self::$enabled_by_site[ $site_id ] = self::is_available() && (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+		}
+		$enabled = self::$enabled_by_site[ $site_id ];
 
 		/**
-		 * Filters whether readers can upload a profile photo in My Account.
+		 * Filters whether reader profile photos are on: whether readers can upload
+		 * one in My Account, and whether stored photos are shown wherever the site
+		 * shows avatars. Returning false hides every stored reader photo, not only
+		 * the upload; the photos are kept and show again once this returns true.
+		 * This filter runs on every call, while filters on the underlying options
+		 * and settings are read once per request, so a per-call override belongs
+		 * here.
 		 *
-		 * @param bool $enabled Whether the upload is offered. Defaults to a block theme with the
-		 *                      Reader Profile Photos and "Show Avatars" settings both on.
+		 * @param bool $enabled Whether readers can upload a photo and stored photos are shown.
+		 *                      Defaults to a block theme with the Reader Profile Photos and
+		 *                      "Show Avatars" settings both on.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', $enabled );
+	}
+
+	/**
+	 * Forget whether reader photos are enabled, so the next check reads the
+	 * settings and theme again.
+	 */
+	public static function reset_enabled_cache(): void {
+		self::$enabled_by_site = [];
 	}
 
 	/**
@@ -548,16 +586,24 @@ final class My_Account_Avatar {
 
 	/**
 	 * Remove the user's photo, deleting every reader photo attachment they authored,
-	 * including any a failed replace left behind.
+	 * including any a failed replace left behind. The current photo is deleted by
+	 * ID, since `pre_get_posts` and `parse_query` filters, such as a translation
+	 * plugin's language query, still run with `suppress_filters` and can hide it
+	 * from the search for the rest.
 	 *
 	 * @param int $user_id User ID.
 	 *
 	 * @return int Number of attachments deleted.
 	 */
 	public static function remove_avatar( int $user_id ): int {
+		$current_id = $user_id ? self::get_attachment_id( $user_id ) : 0;
 		\delete_user_option( $user_id, self::META_KEY );
 		if ( ! $user_id ) {
 			return 0;
+		}
+		$deleted = 0;
+		if ( $current_id && \wp_delete_attachment( $current_id, true ) ) {
+			++$deleted;
 		}
 		$attachment_ids = \get_posts(
 			[
@@ -568,12 +614,14 @@ final class My_Account_Avatar {
 				'fields'           => 'ids',
 				'posts_per_page'   => 100,
 				'no_found_rows'    => true,
-				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Query filters, such as a translation plugin's, must not hide any of the reader's photos.
+				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Stops posts_* clause filters, such as a translation plugin's, hiding the reader's photos.
 			]
 		);
-		$deleted        = 0;
-		foreach ( $attachment_ids as $attachment_id ) {
-			if ( \wp_delete_attachment( (int) $attachment_id, true ) ) {
+		foreach ( array_map( 'intval', $attachment_ids ) as $attachment_id ) {
+			if ( ! self::is_reader_photo_of( $attachment_id, $user_id ) ) {
+				continue;
+			}
+			if ( \wp_delete_attachment( $attachment_id, true ) ) {
 				++$deleted;
 			}
 		}
@@ -581,30 +629,38 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Delete a user's uploaded photo along with their account. On multisite this
-	 * hook only removes the user from one site, so deletion is left to
-	 * `wpmu_delete_user`.
+	 * Whether an attachment is a reader photo authored by the user. Checked
+	 * before serving or deleting one, since the user option can point anywhere
+	 * and a `pre_get_posts` filter can widen the search for a reader's photos.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @param int $user_id       User ID.
+	 *
+	 * @return bool
+	 */
+	private static function is_reader_photo_of( int $attachment_id, int $user_id ): bool {
+		return 'attachment' === \get_post_type( $attachment_id )
+			&& (int) \get_post_field( 'post_author', $attachment_id ) === $user_id
+			&& (bool) \get_post_meta( $attachment_id, self::ATTACHMENT_FLAG, true );
+	}
+
+	/**
+	 * Delete a user's photos on the current site whenever the user leaves it:
+	 * when their account is deleted, when they are removed from the site, when
+	 * a network user is deleted, and when the site itself is deleted. Runs on
+	 * `delete_user`, before content is reassigned to another user, which would
+	 * otherwise make that user the photos' author and leave the files public,
+	 * and on `remove_user_from_blog`, which fires with the site switched in
+	 * for the other cases. Sites that have never stored a reader photo are
+	 * skipped, since deleting a site removes every member in turn.
 	 *
 	 * @param int $user_id User ID.
 	 */
 	public static function delete_user_avatar( $user_id ): void {
-		if ( \is_multisite() ) {
+		if ( ! self::has_reader_avatars() ) {
 			return;
 		}
 		self::remove_avatar( (int) $user_id );
-	}
-
-	/**
-	 * Delete a network user's uploaded photos on every site they belong to.
-	 *
-	 * @param int $user_id User ID.
-	 */
-	public static function delete_network_user_avatar( $user_id ): void {
-		foreach ( \get_blogs_of_user( (int) $user_id ) as $site ) {
-			\switch_to_blog( (int) $site->userblog_id );
-			self::remove_avatar( (int) $user_id );
-			\restore_current_blog();
-		}
 	}
 
 	/**
@@ -612,8 +668,9 @@ final class My_Account_Avatar {
 	 * earlier filter, such as Simple Local Avatars for a staff member, has
 	 * supplied one. The default avatar Simple Local Avatars sets in its local-only
 	 * mode does not count. Guest author lookups are skipped, since a guest
-	 * author's ID can match a reader's. With uploads off, the site's default
-	 * avatar shows instead.
+	 * author's ID can match a reader's. With uploads off, or when this steps
+	 * aside for any other reason, `get_avatar()` shows what it would without a
+	 * reader photo, such as the reader's Gravatar when they have one.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -624,18 +681,17 @@ final class My_Account_Avatar {
 		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() || ! self::is_enabled() ) {
 			return $args;
 		}
-		$simple_local_avatars = isset( $args['url'] ) ? self::get_local_only_simple_local_avatars() : null;
-		if ( isset( $args['url'] ) && ! $simple_local_avatars ) {
-			return $args;
+		if ( isset( $args['url'] ) ) {
+			$simple_local_avatars = self::get_local_only_simple_local_avatars();
+			if ( ! $simple_local_avatars || ! self::is_simple_local_avatars_default( $simple_local_avatars, $args ) ) {
+				return $args;
+			}
 		}
 		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
 			return $args;
 		}
 		$user_id = self::get_user_id( $id_or_email );
 		if ( ! $user_id ) {
-			return $args;
-		}
-		if ( $simple_local_avatars && ! self::is_simple_local_avatars_default( $simple_local_avatars, $args, $user_id ) ) {
 			return $args;
 		}
 		$attachment_id = self::get_attachment_id( $user_id );
@@ -1169,16 +1225,7 @@ final class My_Account_Avatar {
 	 */
 	public static function get_attachment_id( int $user_id ): int {
 		$attachment_id = (int) \get_user_option( self::META_KEY, $user_id );
-		if ( ! $attachment_id ) {
-			return 0;
-		}
-		$attachment = \get_post( $attachment_id );
-		if (
-			! $attachment
-			|| 'attachment' !== $attachment->post_type
-			|| (int) $attachment->post_author !== $user_id
-			|| ! \get_post_meta( $attachment_id, self::ATTACHMENT_FLAG, true )
-		) {
+		if ( ! $attachment_id || ! self::is_reader_photo_of( $attachment_id, $user_id ) ) {
 			return 0;
 		}
 		return $attachment_id;
@@ -1196,7 +1243,6 @@ final class My_Account_Avatar {
 			! is_object( $simple_local_avatars )
 			|| ! is_a( $simple_local_avatars, 'Simple_Local_Avatars' )
 			|| ! method_exists( $simple_local_avatars, 'get_default_avatar_url' )
-			|| ! method_exists( $simple_local_avatars, 'get_user_local_avatar' )
 			|| ! isset( $simple_local_avatars->options )
 			|| empty( $simple_local_avatars->options['only'] )
 		) {
@@ -1207,20 +1253,16 @@ final class My_Account_Avatar {
 
 	/**
 	 * Whether the avatar URL is the default Simple Local Avatars sets for a user
-	 * without an avatar of their own, rather than that avatar or one another
-	 * filter supplied.
+	 * without an avatar it can serve, rather than their own avatar or one another
+	 * filter supplied. A user whose own avatar it skips, such as one rated above
+	 * the site's avatar rating, gets the default too, so their reader photo shows.
 	 *
 	 * @param object $simple_local_avatars Simple Local Avatars instance.
 	 * @param array  $args                 Avatar data arguments.
-	 * @param int    $user_id              User ID.
 	 *
 	 * @return bool
 	 */
-	private static function is_simple_local_avatars_default( $simple_local_avatars, array $args, int $user_id ): bool {
-		$local_avatar = $simple_local_avatars->get_user_local_avatar( $user_id );
-		if ( is_array( $local_avatar ) && ! empty( $local_avatar['full'] ) ) {
-			return false;
-		}
+	private static function is_simple_local_avatars_default( $simple_local_avatars, array $args ): bool {
 		$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
 		return $args['url'] === $simple_local_avatars->get_default_avatar_url( $size );
 	}
