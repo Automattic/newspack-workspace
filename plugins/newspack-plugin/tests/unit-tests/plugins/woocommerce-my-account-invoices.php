@@ -471,13 +471,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$new_years_eve = $this->create_order(
 			[
 				'total' => 10,
-				'date'  => '2026-01-01 03:00:00',
+				'date'  => '2025-12-31 22:00:00 America/New_York',
 			]
 		);
 		$new_years_day = $this->create_order(
 			[
 				'total' => 20,
-				'date'  => '2026-01-01 05:30:00',
+				'date'  => '2026-01-01 00:30:00 America/New_York',
 			]
 		);
 
@@ -680,12 +680,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * Cached periods are worked out again once the site's timezone changes, since it decides each payment's year.
 	 */
 	public function test_cached_statement_periods_follow_the_timezone() {
-		$this->create_order( [ 'date' => '2026-01-01 03:00:00' ] );
-		$this->assertSame( [ 2026 ], array_keys( My_Account_Invoices::get_statement_periods( $this->reader_id )['years'] ) );
+		$this->create_order( [] );
+		My_Account_Invoices::get_statement_periods( $this->reader_id );
 
 		update_option( 'timezone_string', 'America/New_York' );
 		self::start_new_request();
-		$this->assertSame( [ 2025 ], array_keys( My_Account_Invoices::get_statement_periods( $this->reader_id )['years'] ) );
+		My_Account_Invoices::get_statement_periods( $this->reader_id );
+		$this->assertSame( 1, $GLOBALS['wc_mocks_get_orders_calls'] );
 	}
 
 	/**

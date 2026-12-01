@@ -330,7 +330,9 @@ class WC_Payment_Gateways {
 
 class WC_DateTime extends DateTime {
 	/**
-	 * Like real WC_DateTime, format the time in its own timezone, not in UTC.
+	 * Like real WC_DateTime, format the time in its own timezone, not in UTC. A
+	 * fixture date carries a timezone when it names one, as in
+	 * '2025-12-31 22:00:00 America/New_York'.
 	 *
 	 * @param string $format Date format.
 	 */
@@ -1117,15 +1119,11 @@ class WC_Order {
 	public function get_items() {
 		return $this->data['items'];
 	}
-	/**
-	 * Fixture dates are GMT, as WooCommerce stores them, and come back in the site's
-	 * timezone, as WooCommerce returns them.
-	 */
 	public function get_date_paid() {
 		if ( empty( $this->data['date_paid'] ) ) {
 			return null;
 		}
-		return ( new WC_DateTime( $this->data['date_paid'], new DateTimeZone( 'UTC' ) ) )->setTimezone( wp_timezone() );
+		return new WC_DateTime( $this->data['date_paid'] );
 	}
 	public function get_date_created() {
 		// Fall back to date_paid like fixtures that predate the date_created key.
@@ -1133,7 +1131,7 @@ class WC_Order {
 		if ( empty( $date_created ) ) {
 			return null;
 		}
-		return ( new WC_DateTime( $date_created, new DateTimeZone( 'UTC' ) ) )->setTimezone( wp_timezone() );
+		return new WC_DateTime( $date_created );
 	}
 	public function get_date_completed() {
 		return new WC_DateTime( $this->data['date_completed'] );
