@@ -63,33 +63,21 @@
 		}
 
 		.newspack-my-account__site-logo {
-			background-color: var(--newspack-ui-color-surface);
-			border: 1px solid var(--newspack-ui-color-border);
-			border-radius: var(--newspack-ui-radius-control);
 			display: none;
-			height: var(--newspack-ui-spacer-9);
+			height: var(--newspack-ui-spacer-8);
 			margin-block: 0 var(--newspack-ui-spacer-5);
 			margin-inline: var(--newspack-ui-spacer-3) 0;
-			padding: calc(var(--newspack-ui-spacer-half) / 2);
 			place-items: center;
-			transition: border-color var(--newspack-ui-duration-color) var(--newspack-ui-ease-color);
-			width: var(--newspack-ui-spacer-9);
+			width: var(--newspack-ui-spacer-8);
 
 			img {
-				height: auto;
-				max-height: 100%;
-				max-width: 100%;
-				width: auto;
-			}
-
-			@media ( hover: hover ) and ( pointer: fine ) {
-				&:hover {
-					border-color: var(--newspack-ui-color-border-hover);
-				}
+				height: 100%;
+				object-fit: contain;
+				width: 100%;
 			}
 
 			&:focus-visible {
-				@include mixins.focus-edge;
+				@include mixins.focus-line( $inner: 0 0 0 calc(var(--newspack-ui-spacer-half) / 2) var(--newspack-ui-color-surface), $width: var(--newspack-ui-spacer-half) );
 			}
 		}
 
