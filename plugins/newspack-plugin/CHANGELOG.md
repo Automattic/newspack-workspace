@@ -1,3 +1,17 @@
+# newspack [6.59.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.2...newspack@6.59.0) (2026-12-01)
+
+
+### Features
+
+* **newspack-plugin:** warn when "Anyone can register" is unsafe ([#1669](https://github.com/Automattic/newspack-workspace/issues/1669)) ([109cd5d](https://github.com/Automattic/newspack-workspace/commit/109cd5ddd523187dfcfc25fd20a442240516687e))
+
+## newspack [6.58.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.1...newspack@6.58.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **reader-activation:** give new readers the Subscriber role ([#1597](https://github.com/Automattic/newspack-workspace/issues/1597)) ([59471f1](https://github.com/Automattic/newspack-workspace/commit/59471f16e941e9faffb95fe973ef18912287c81d))
+
 ## newspack [6.58.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.0...newspack@6.58.1) (2026-12-01)
 
 
