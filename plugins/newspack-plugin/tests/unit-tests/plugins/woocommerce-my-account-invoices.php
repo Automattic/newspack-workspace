@@ -591,6 +591,21 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Both documents state the status as plain text, without the status icon My Account shows.
+	 */
+	public function test_status_is_plain_text() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_invoice_order( [] );
+		$html  = My_Account_Invoices::render_invoice( $order );
+		$this->assertStringContainsString( '<dd>Paid</dd>', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+
+		$statement = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertStringContainsString( '<td>Paid</td>', $statement );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $statement );
+	}
+
+	/**
 	 * The totals leave out the payment method, stated above them, and a subtotal that
 	 * only repeats the total; a subtotal that differs from the total stays.
 	 */

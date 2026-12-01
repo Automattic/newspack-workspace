@@ -123,10 +123,6 @@
 		@include billing-label;
 	}
 
-	.newspack-ui__status {
-		--newspack-ui-status-color: var(--newspack-ui-color-text);
-	}
-
 	& &__summary {
 		font-size: var(--newspack-ui-font-size-m);
 		font-weight: var(--newspack-ui-font-weight-strong);

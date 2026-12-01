@@ -735,16 +735,13 @@ class My_Account_Invoices {
 		$number         = _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number();
 		$date_created   = $order->get_date_created();
 		$payment_method = $order->get_payment_method_title();
-		ob_start();
-		My_Account_UI_V1::render_status( $order->get_status(), My_Account_UI_V1::get_order_status_label( $order ) );
-		$status  = (string) ob_get_clean();
 		$details = [
 			[ __( 'Invoice number', 'newspack-plugin' ), \esc_html( $number ) ],
 		];
 		if ( $date_created ) {
 			$details[] = [ __( 'Invoice date', 'newspack-plugin' ), \esc_html( \wc_format_datetime( $date_created ) ) ];
 		}
-		$details[] = [ __( 'Status', 'newspack-plugin' ), $status ];
+		$details[] = [ __( 'Status', 'newspack-plugin' ), \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ) ];
 		if ( $payment_method ) {
 			$details[] = [ __( 'Payment method', 'newspack-plugin' ), \esc_html( $payment_method ) ];
 		}

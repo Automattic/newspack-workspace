@@ -53,7 +53,7 @@ $formatted_totals = $args['formatted_totals'];
 						</a>
 					</td>
 					<td><?php echo \esc_html( My_Account_Invoices::get_frequency_label( $order ) ); ?></td>
-					<td><?php My_Account_UI_V1::render_status( $order->get_status(), My_Account_UI_V1::get_order_status_label( $order ) ); ?></td>
+					<td><?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?></td>
 					<td class="newspack-billing-document__amount-cell">
 						<?php echo \wp_kses_post( \wc_price( My_Account_Invoices::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ) ); ?>
 						<?php if ( $refunded > 0 ) : ?>
