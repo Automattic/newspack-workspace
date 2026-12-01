@@ -7,6 +7,7 @@
 
 use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
+use Newspack\Reader_Activation;
 
 /**
  * The drawer renders only for a signed-in user, with a place to load
@@ -28,6 +29,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		$this->account_page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		update_option( My_Account::PAGE_ID_OPTION, $this->account_page_id );
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
 		$this->go_to( home_url( '/' ) );
 	}
 
@@ -37,6 +39,9 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	public function tear_down() {
 		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		delete_option( My_Account::PAGE_ID_OPTION );
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		remove_all_filters( 'newspack_my_account_drawer_enabled' );
+		switch_theme( WP_DEFAULT_THEME );
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -64,7 +69,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 				[
 					'role'         => 'subscriber',
 					'user_email'   => 'reader@example.test',
-					'display_name' => 'Avery Reader',
+					'display_name' => 'reader',
 				],
 				$data
 			)
@@ -463,14 +468,15 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer names the reader only by email address, above Sign out, escaped;
-	 * never by first or display name.
+	 * A reader whose display name was made from their email address is shown by
+	 * email address, above Sign out, escaped, and never by first name.
 	 */
 	public function test_drawer_shows_the_email_address_only() {
 		$this->sign_in_reader(
 			[
-				'first_name' => 'Avery',
-				'user_email' => "o'reilly+news@example.test",
+				'first_name'   => 'Avery',
+				'user_email'   => "o'reilly+news@example.test",
+				'display_name' => "o'reilly+news",
 			]
 		);
 		$html = $this->render();
@@ -497,5 +503,134 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 		$this->assertStringContainsString( '&lt;b&gt;FAQ&lt;/b&gt;', $html );
+	}
+
+	/**
+	 * A reader with a real display name is shown by that name alone, not by email
+	 * address, and the name takes the page direction, so it sits beside the avatar in right-to-left pages.
+	 */
+	public function test_drawer_shows_a_real_display_name_instead_of_the_email() {
+		$this->sign_in_reader( [ 'display_name' => 'Avery Reader' ] );
+		$html = $this->render();
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="Avery Reader">Avery Reader</span>', $html );
+		$this->assertStringContainsString( 'Signed in as', $html );
+		$this->assertStringNotContainsString( 'reader@example.test', $html );
+	}
+
+	/**
+	 * A generic display name falls back to the email address.
+	 */
+	public function test_drawer_shows_the_email_for_a_generic_display_name() {
+		$this->sign_in_reader(
+			[
+				'user_email'   => 'reader@example.test',
+				'display_name' => 'reader',
+			]
+		);
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="ltr" title="reader@example.test">reader@example.test</span>', $this->render() );
+	}
+
+	/**
+	 * An empty name or email counts as a placeholder, and a name the reader saved
+	 * on purpose does not, even when it matches the email.
+	 */
+	public function test_email_derived_display_name_helper() {
+		$reader = $this->sign_in_reader(
+			[
+				'user_email'   => 'jane.doe@example.test',
+				'display_name' => 'jane-doe',
+			]
+		);
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+
+		update_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, 1 );
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$this->assertStringContainsString( 'title="jane-doe"', $this->render() );
+
+		delete_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME );
+		$reader->display_name = 'Jane Doe';
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = 'Jane Doe';
+		$reader->user_email   = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+	}
+
+	/**
+	 * Switch to a block theme, or skip when the test site has none.
+	 */
+	private function use_block_theme(): void {
+		switch_theme( 'twentytwentyfour' );
+		if ( ! wp_is_block_theme() ) {
+			$this->markTestSkipped( 'No block theme available.' );
+		}
+	}
+
+	/**
+	 * A block theme always gets the drawer, even when the setting was saved off.
+	 */
+	public function test_block_theme_always_gets_the_drawer() {
+		$this->use_block_theme();
+		$this->sign_in_reader();
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		$this->assertTrue( My_Account_Drawer::is_setting_enabled() );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer', $this->render() );
+	}
+
+	/**
+	 * A classic theme gets the drawer only when the setting is saved on; unset, the
+	 * account link goes to the page.
+	 */
+	public function test_classic_theme_is_off_unless_saved_on() {
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING );
+		$this->sign_in_reader();
+		$this->assertFalse( wp_is_block_theme() );
+		$this->assertFalse( My_Account_Drawer::is_setting_enabled() );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		$this->assertSame( '', $this->render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer', $this->render() );
+	}
+
+	/**
+	 * The filter has the final say over the setting.
+	 */
+	public function test_filter_wins_over_the_setting() {
+		$this->sign_in_reader();
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertTrue( My_Account_Drawer::is_setting_enabled() );
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		$this->use_block_theme();
+		$this->assertFalse( My_Account_Drawer::should_render() );
+		remove_all_filters( 'newspack_my_account_drawer_enabled' );
+		switch_theme( WP_DEFAULT_THEME );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_true' );
+		$this->assertTrue( My_Account_Drawer::should_render() );
+	}
+
+	/**
+	 * The setting is stored as 1 or 0.
+	 */
+	public function test_setting_is_sanitized_to_a_flag() {
+		foreach ( [ 1, '1', true, 'true', 'on' ] as $on ) {
+			$this->assertSame( 1, My_Account_Drawer::sanitize( $on ) );
+		}
+		foreach ( [ 0, '0', false, 'false', '', null ] as $off ) {
+			$this->assertSame( 0, My_Account_Drawer::sanitize( $off ) );
+		}
+		update_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING, 'false' );
+		$this->assertEquals( 0, get_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Drawer::SETTING ) );
 	}
 }

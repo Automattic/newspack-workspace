@@ -30,11 +30,18 @@ final class My_Account_Drawer {
 	const CACHE_GROUP = 'newspack';
 
 	/**
+	 * The Reader Activation setting that turns the drawer on for a classic theme. Off
+	 * unless saved on. Block themes always get the drawer, whatever it holds.
+	 */
+	const SETTING = 'my_account_drawer';
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
 	 */
 	public static function init(): void {
+		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'render' ] );
 		\add_action( 'rest_api_init', [ __CLASS__, 'register_routes' ] );
 		\add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'bust_for_order' ], 10, 4 );
@@ -42,6 +49,27 @@ final class My_Account_Drawer {
 		\add_action( 'wc_memberships_user_membership_status_changed', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'newspack_reader_verified', [ __CLASS__, 'bust_for_user' ] );
 		\add_action( 'woocommerce_customer_save_address', [ __CLASS__, 'bust_cache' ] );
+	}
+
+	/**
+	 * Store the setting as 1 or 0.
+	 *
+	 * @param mixed $value Submitted value.
+	 *
+	 * @return int
+	 */
+	public static function sanitize( mixed $value ): int {
+		return \rest_sanitize_boolean( $value ) ? 1 : 0;
+	}
+
+	/**
+	 * Whether the theme and the setting turn the drawer on: always on a block theme,
+	 * and only when saved on for a classic theme.
+	 *
+	 * @return bool
+	 */
+	public static function is_setting_enabled(): bool {
+		return \wp_is_block_theme() || (bool) Reader_Activation::get_setting( self::SETTING );
 	}
 
 	/**
@@ -197,12 +225,13 @@ final class My_Account_Drawer {
 			return false;
 		}
 		/**
-		 * Filters whether signed-in readers get the My Account drawer. When false, the account
+		 * Filters whether signed-in readers get the My Account drawer. It starts as the
+		 * My Account Side Panel setting, and has the final say. When false, the account
 		 * link and the My Account button go to the My Account page.
 		 *
 		 * @param bool $should_render Whether to render the drawer.
 		 */
-		return (bool) \apply_filters( 'newspack_my_account_drawer_enabled', true );
+		return (bool) \apply_filters( 'newspack_my_account_drawer_enabled', self::is_setting_enabled() );
 	}
 
 	/**

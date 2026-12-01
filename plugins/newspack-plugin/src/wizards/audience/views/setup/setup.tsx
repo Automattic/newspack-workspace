@@ -232,6 +232,19 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 							toggleOnChange={ value => updateConfig( 'oauth_redirect_to_ras', value ) }
 						/>
 
+						{ ! newspackAudience.is_block_theme && (
+							<ActionCard
+								title={ __( 'My Account Side Panel', 'newspack-plugin' ) }
+								description={ __(
+									'When signed-in readers select My Account, their account links open in a side panel instead of the My Account page.',
+									'newspack-plugin'
+								) }
+								isMedium
+								toggleChecked={ Boolean( config.my_account_drawer ) }
+								toggleOnChange={ value => updateConfig( 'my_account_drawer', value ) }
+							/>
+						) }
+
 						<Grid columns={ 2 }>
 							<SelectControl
 								__next40pxDefaultSize
@@ -277,6 +290,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 										newsletter_list_initial_size: config.newsletter_list_initial_size,
 										oauth_redirect_to_ras: config.oauth_redirect_to_ras,
 										my_account_links_menu: config.my_account_links_menu,
+										my_account_drawer: config.my_account_drawer,
 										verify_new_reader_accounts: config.verify_new_reader_accounts,
 										sync_esp: config.sync_esp,
 										sync_esp_delete: config.sync_esp_delete,
