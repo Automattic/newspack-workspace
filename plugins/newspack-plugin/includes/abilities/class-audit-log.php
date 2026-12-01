@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Audit_Log {
 	const TABLE_NAME           = 'newspack_reader_ability_log';
-	const TABLE_VERSION        = '1.0';
+	const TABLE_VERSION        = '1.1';
 	const TABLE_VERSION_OPTION = '_newspack_reader_ability_log_version';
 	const CLEANUP_HOOK         = 'newspack_reader_ability_log_cleanup';
 
@@ -38,12 +38,20 @@ final class Audit_Log {
 	const READ_RETENTION_DAYS = 90;
 
 	/**
+	 * Rows one prune statement deletes, so a large backlog never holds a long
+	 * lock.
+	 */
+	const PRUNE_BATCH = 5000;
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'maybe_create_table' ] );
 		add_action( 'init', [ __CLASS__, 'schedule_cleanup' ] );
 		add_action( self::CLEANUP_HOOK, [ __CLASS__, 'cleanup' ], 10, 0 );
+		add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ] );
+		add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ] );
 	}
 
 	/**
@@ -80,6 +88,7 @@ final class Audit_Log {
 			changes longtext DEFAULT NULL,
 			approval_id char(36) DEFAULT NULL,
 			idempotency_key varchar(191) DEFAULT NULL,
+			input_hash char(64) DEFAULT NULL,
 			reverses_log_id bigint(20) unsigned DEFAULT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY idempotency (ability,idempotency_key),
@@ -189,11 +198,109 @@ final class Audit_Log {
 		 */
 		$days   = (int) apply_filters( 'newspack_reader_ability_read_retention_days', self::READ_RETENTION_DAYS );
 		$cutoff = gmdate( 'Y-m-d H:i:s', time() - max( 1, $days ) * DAY_IN_SECONDS );
-		Schema::quietly(
-			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare( 'DELETE FROM %i WHERE tier = %s AND created_at < %s LIMIT 5000', self::get_table_name(), Registry::TIER_READ, $cutoff )
+		do {
+			$deleted = (int) Schema::quietly(
+				fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->prepare( 'DELETE FROM %i WHERE tier = %s AND created_at < %s LIMIT %d', self::get_table_name(), Registry::TIER_READ, $cutoff, self::PRUNE_BATCH )
+				)
+			);
+		} while ( self::PRUNE_BATCH === $deleted );
+	}
+
+	/**
+	 * Register the personal data exporter.
+	 *
+	 * @param array $exporters Exporters.
+	 */
+	public static function register_exporter( array $exporters ): array {
+		$exporters['newspack-reader-ability-log'] = [
+			'exporter_friendly_name' => __( 'Newspack reader actions', 'newspack-plugin' ),
+			'callback'               => [ __CLASS__, 'export' ],
+		];
+		return $exporters;
+	}
+
+	/**
+	 * Register the personal data eraser.
+	 *
+	 * @param array $erasers Erasers.
+	 */
+	public static function register_eraser( array $erasers ): array {
+		$erasers['newspack-reader-ability-log'] = [
+			'eraser_friendly_name' => __( 'Newspack reader actions', 'newspack-plugin' ),
+			'callback'             => [ __CLASS__, 'erase' ],
+		];
+		return $erasers;
+	}
+
+	/**
+	 * Export the actions taken on a reader's account.
+	 *
+	 * @param string $email Reader email.
+	 * @param int    $page  Page, from 1.
+	 */
+	public static function export( string $email, int $page = 1 ): array {
+		global $wpdb;
+		$user = get_user_by( 'email', $email );
+		$rows = $user ? (array) Schema::quietly(
+			fn() => $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare( 'SELECT id, created_at, ability, outcome FROM %i WHERE reader_user_id = %d ORDER BY id LIMIT 500 OFFSET %d', self::get_table_name(), $user->ID, ( max( 1, $page ) - 1 ) * 500 ),
+				ARRAY_A
 			)
+		) : [];
+		$items = array_map(
+			fn( $row ) => [
+				'group_id'    => 'newspack-reader-actions',
+				'group_label' => __( 'Actions on your account', 'newspack-plugin' ),
+				'item_id'     => 'newspack-reader-action-' . $row['id'],
+				'data'        => [
+					[
+						'name'  => __( 'Date', 'newspack-plugin' ),
+						'value' => $row['created_at'],
+					],
+					[
+						'name'  => __( 'Action', 'newspack-plugin' ),
+						'value' => $row['ability'],
+					],
+					[
+						'name'  => __( 'Outcome', 'newspack-plugin' ),
+						'value' => $row['outcome'],
+					],
+				],
+			],
+			$rows
 		);
+		return [
+			'data' => $items,
+			'done' => count( $rows ) < 500,
+		];
+	}
+
+	/**
+	 * Erase a reader's data from the records. The rows stay, so the record of
+	 * who acted on the account and when survives; what they carried about the
+	 * reader goes.
+	 *
+	 * @param string $email Reader email.
+	 */
+	public static function erase( string $email ): array {
+		global $wpdb;
+		$user    = get_user_by( 'email', $email );
+		$removed = 0;
+		if ( $user ) {
+			$removed = (int) Schema::quietly(
+				fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->prepare( 'UPDATE %i SET input = NULL, output = NULL, changes = NULL WHERE reader_user_id = %d', self::get_table_name(), $user->ID )
+				)
+			);
+			$removed += Approvals::redact_reader( $user->ID );
+		}
+		return [
+			'items_removed'  => $removed > 0,
+			'items_retained' => $removed > 0,
+			'messages'       => $removed > 0 ? [ __( 'Records of actions on this account were kept, without the reader data they held.', 'newspack-plugin' ) ] : [],
+			'done'           => true,
+		];
 	}
 
 	/**

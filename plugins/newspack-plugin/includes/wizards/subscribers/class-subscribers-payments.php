@@ -713,7 +713,7 @@ class Subscribers_Payments {
 	 *
 	 * @return string
 	 */
-	private static function format_note_amount( $amount, $order ) {
+	public static function format_note_amount( $amount, $order ) {
 		if ( function_exists( 'wc_price' ) ) {
 			// WooCommerce stores currency symbols as HTML entities, and stripping
 			// the markup leaves the entity behind — so a note read as plain text

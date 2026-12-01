@@ -148,13 +148,13 @@ final class Registry {
 
 		$tier = $args['tier'] ?? self::TIER_READ;
 		if ( ! in_array( $tier, [ self::TIER_READ, self::TIER_ACCOUNT, self::TIER_MONEY ], true ) ) {
-			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Unknown tier "%s" for %s.', $tier, $name ) ), '' );
+			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Unknown tier "%s" for %s.', $tier, $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
 			return null;
 		}
 		$args['tier'] = $tier;
 
 		if ( ! empty( $args['group_scope'] ) && ( self::TIER_MONEY === $tier || ! is_callable( $args['group_scope'] ) ) ) {
-			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Group scope dropped from %s: it must be a callable, and a money ability never admits a group manager.', $name ) ), '' );
+			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Group scope dropped from %s: it must be a callable, and a money ability never admits a group manager.', $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
 			$args['group_scope'] = false;
 		}
 
@@ -177,7 +177,7 @@ final class Registry {
 			],
 			$args['meta']['annotations'] ?? []
 		);
-		// Phase 4 decides what reaches core's REST endpoints.
+		// Off core's REST endpoints unless a definition opts its ability in.
 		$args['meta']['show_in_rest'] = $args['meta']['show_in_rest'] ?? false;
 
 		if ( self::TIER_MONEY === $tier ) {

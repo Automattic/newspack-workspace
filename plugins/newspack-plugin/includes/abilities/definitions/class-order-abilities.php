@@ -7,6 +7,7 @@
 
 namespace Newspack\Abilities;
 
+use Newspack\Subscribers_Payments;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -154,7 +155,7 @@ final class Order_Abilities {
 			sprintf(
 				/* translators: 1: refunded amount and currency, 2: who refunded it. */
 				__( 'Refunded %1$s via Newspack by %2$s.', 'newspack-plugin' ),
-				$plan['amount'] . ' ' . $plan['currency'],
+				Subscribers_Payments::format_note_amount( $plan['amount'], $order ),
 				Actor::label()
 			)
 		);
