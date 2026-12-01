@@ -569,7 +569,7 @@ final class My_Account_Avatar {
 				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-2 newspack-ui__spacing-top--1">
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small newspack-ui--block-on-interaction">
+					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small">
 						<?php echo \esc_html( $has_avatar ? \__( 'Change photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
 					<?php if ( $has_avatar ) : ?>
