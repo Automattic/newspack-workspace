@@ -3,7 +3,9 @@
  * Stand-in for the Simple Local Avatars plugin, which is not part of the test
  * environment. Like the real plugin, it serves an avatar from the user's
  * `simple_local_avatar` meta through `pre_get_avatar_data` at priority 10,
- * resolving a numeric ID to a user whatever `user_type` the caller passed.
+ * resolving a numeric ID to a user whatever `user_type` the caller passed. With
+ * its "Local Avatars Only" option on, it sets its default avatar as the URL for
+ * every user without one.
  *
  * @package Newspack\Tests
  */
@@ -17,9 +19,19 @@ if ( class_exists( 'Simple_Local_Avatars' ) ) {
  */
 class Simple_Local_Avatars {
 	/**
-	 * Hook in, as the plugin does when it loads.
+	 * Plugin settings, as stored in the `simple_local_avatars` option.
+	 *
+	 * @var array
 	 */
-	public function __construct() {
+	public $options;
+
+	/**
+	 * Hook in, as the plugin does when it loads.
+	 *
+	 * @param array $options Plugin settings, such as `only` for local avatars only.
+	 */
+	public function __construct( array $options = [] ) {
+		$this->options = $options;
 		add_filter( 'pre_get_avatar_data', [ $this, 'get_avatar_data' ], 10, 2 );
 		$GLOBALS['simple_local_avatars'] = $this;
 	}
@@ -53,11 +65,38 @@ class Simple_Local_Avatars {
 			$user    = get_user_by( 'email', $id_or_email );
 			$user_id = $user ? $user->ID : 0;
 		}
-		$meta = $user_id ? get_user_meta( $user_id, 'simple_local_avatar', true ) : [];
-		if ( is_array( $meta ) && ! empty( $meta['full'] ) ) {
-			$args['url']          = $meta['full'];
+		$meta = $user_id ? $this->get_user_local_avatar( $user_id ) : [];
+		if ( ! empty( $meta['full'] ) ) {
+			$args['url'] = $meta['full'];
+		} elseif ( ! empty( $this->options['only'] ) ) {
+			$args['url'] = $this->get_default_avatar_url( $args['size'] );
+		}
+		if ( ! empty( $args['url'] ) ) {
 			$args['found_avatar'] = true;
 		}
 		return $args;
+	}
+
+	/**
+	 * The user's local avatar data.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return array
+	 */
+	public function get_user_local_avatar( $user_id ) {
+		$meta = get_user_meta( $user_id, 'simple_local_avatar', true );
+		return is_array( $meta ) ? $meta : [];
+	}
+
+	/**
+	 * The default avatar URL for a size.
+	 *
+	 * @param int $size Requested avatar size.
+	 *
+	 * @return string
+	 */
+	public function get_default_avatar_url( $size ) {
+		return "https://secure.gravatar.com/avatar/ad516503a11cd5ca435acc9bb6523536?s={$size}";
 	}
 }

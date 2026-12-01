@@ -535,8 +535,9 @@ final class My_Account_Avatar {
 
 	/**
 	 * Serve the uploaded photo through `get_avatar()` when no earlier filter, such
-	 * as Simple Local Avatars for a staff member, has supplied one. Guest author
-	 * lookups are skipped, since a guest author's ID can match a reader's.
+	 * as Simple Local Avatars for a staff member, has supplied one. The default
+	 * avatar Simple Local Avatars sets in its local-only mode does not count. Guest
+	 * author lookups are skipped, since a guest author's ID can match a reader's.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -544,7 +545,11 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function filter_avatar_data( $args, $id_or_email ) {
-		if ( ! is_array( $args ) || isset( $args['url'] ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() ) {
+		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() ) {
+			return $args;
+		}
+		$simple_local_avatars = isset( $args['url'] ) ? self::get_local_only_simple_local_avatars() : null;
+		if ( isset( $args['url'] ) && ! $simple_local_avatars ) {
 			return $args;
 		}
 		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
@@ -552,6 +557,9 @@ final class My_Account_Avatar {
 		}
 		$user_id = self::get_user_id( $id_or_email );
 		if ( ! $user_id ) {
+			return $args;
+		}
+		if ( $simple_local_avatars && ! self::is_simple_local_avatars_default( $simple_local_avatars, $args, $user_id ) ) {
 			return $args;
 		}
 		$attachment_id = self::get_attachment_id( $user_id );
@@ -1105,6 +1113,47 @@ final class My_Account_Avatar {
 			return 0;
 		}
 		return $attachment_id;
+	}
+
+	/**
+	 * The Simple Local Avatars instance when that plugin is active with its
+	 * "Local Avatars Only" option on.
+	 *
+	 * @return object|null
+	 */
+	private static function get_local_only_simple_local_avatars(): ?object {
+		global $simple_local_avatars;
+		if (
+			! is_object( $simple_local_avatars )
+			|| ! is_a( $simple_local_avatars, 'Simple_Local_Avatars' )
+			|| ! method_exists( $simple_local_avatars, 'get_default_avatar_url' )
+			|| ! method_exists( $simple_local_avatars, 'get_user_local_avatar' )
+			|| ! isset( $simple_local_avatars->options )
+			|| empty( $simple_local_avatars->options['only'] )
+		) {
+			return null;
+		}
+		return $simple_local_avatars;
+	}
+
+	/**
+	 * Whether the avatar URL is the default Simple Local Avatars sets for a user
+	 * without an avatar of their own, rather than that avatar or one another
+	 * filter supplied.
+	 *
+	 * @param object $simple_local_avatars Simple Local Avatars instance.
+	 * @param array  $args                 Avatar data arguments.
+	 * @param int    $user_id              User ID.
+	 *
+	 * @return bool
+	 */
+	private static function is_simple_local_avatars_default( $simple_local_avatars, array $args, int $user_id ): bool {
+		$local_avatar = $simple_local_avatars->get_user_local_avatar( $user_id );
+		if ( is_array( $local_avatar ) && ! empty( $local_avatar['full'] ) ) {
+			return false;
+		}
+		$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
+		return $args['url'] === $simple_local_avatars->get_default_avatar_url( $size );
 	}
 
 	/**

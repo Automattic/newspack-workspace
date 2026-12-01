@@ -798,6 +798,34 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With Simple Local Avatars set to local avatars only, its default avatar
+	 * does not hide a reader photo, while a staff member's own Simple Local
+	 * Avatars avatar and a URL set by another filter still win.
+	 */
+	public function test_reader_photo_shows_with_simple_local_avatars_local_only() {
+		$simple_local_avatars = new Simple_Local_Avatars( [ 'only' => 1 ] );
+		$staff                = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$no_photo             = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		update_user_meta( $staff, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
+
+		$this->assertSame( wp_get_attachment_url( $attachment_id ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		$this->assertSame( wp_get_attachment_image_url( $attachment_id, My_Account_Avatar::IMAGE_SIZE ), get_avatar_url( $this->user_id, [ 'size' => 64 ] ) );
+		$this->assertSame( 'https://example.test/wp-content/uploads/staff.jpg', get_avatar_url( $staff ) );
+		$this->assertSame( $simple_local_avatars->get_default_avatar_url( 96 ), get_avatar_url( $no_photo ) );
+
+		$other_filter = function ( $args ) {
+			$args['url'] = 'https://cdn.example.test/avatar.png';
+			return $args;
+		};
+		add_filter( 'pre_get_avatar_data', $other_filter, 15 );
+		$this->assertSame( 'https://cdn.example.test/avatar.png', get_avatar_url( $this->user_id ) );
+		remove_filter( 'pre_get_avatar_data', $other_filter, 15 );
+		$simple_local_avatars->remove();
+	}
+
+	/**
 	 * With Simple Local Avatars active, a guest author lookup whose ID matches a
 	 * reader's user ID never returns the reader's photo.
 	 */
