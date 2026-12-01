@@ -502,6 +502,86 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The page title, which browsers use to name a saved PDF, wins over other title filters.
+	 */
+	public function test_document_title_wins_over_other_filters() {
+		wp_set_current_user( $this->reader_id );
+		add_filter(
+			'pre_get_document_title',
+			function() {
+				return 'My Account';
+			},
+			99
+		);
+		update_option( 'blogname', 'Riverbend Gazette' );
+		My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertSame( '2025 Billing History – Riverbend Gazette', wp_get_document_title() );
+	}
+
+	/**
+	 * The orders list gets no new-tab label, since it prints no target; the order page
+	 * header, which does, gets one.
+	 */
+	public function test_invoice_action_new_tab_label_only_with_target() {
+		$order = $this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$action = My_Account_Invoices::add_invoice_action( [], $order )[ My_Account_Invoices::INVOICE_ENDPOINT ];
+		$this->assertArrayNotHasKey( 'aria-label', $action );
+		$this->assertSame( '_blank', $action['target'] );
+		$this->assertNotEmpty( $action['target-aria-label'] );
+	}
+
+	/**
+	 * The endpoints' rewrite rules are regenerated when either is missing, and left
+	 * alone when both are stored or the endpoints aren't registered.
+	 *
+	 * @dataProvider rewrite_rules_cases
+	 *
+	 * @param string[] $registered Endpoints registered with WordPress.
+	 * @param string[] $stored     Endpoints whose rules are stored.
+	 * @param bool     $flushes    Whether rewrite rules should be flushed.
+	 */
+	public function test_rewrite_rules_self_heal( array $registered, array $stored, bool $flushes ) {
+		global $wp_rewrite;
+		$wp_rewrite->endpoints = array_map(
+			function( $endpoint ) {
+				return [ EP_PAGES, $endpoint, $endpoint ];
+			},
+			$registered
+		);
+		$rules = [ '(.?.+?)/orders(/(.*))?/?$' => 'index.php?pagename=$matches[1]&orders=$matches[3]' ];
+		foreach ( $stored as $endpoint ) {
+			$rules[ '(.?.+?)/' . $endpoint . '(/(.*))?/?$' ] = 'index.php?pagename=$matches[1]&' . $endpoint . '=$matches[3]';
+		}
+		update_option( 'rewrite_rules', $rules );
+		$flushed = 0;
+		add_filter(
+			'pre_update_option_rewrite_rules',
+			function( $value ) use ( &$flushed ) {
+				++$flushed;
+				return $value;
+			}
+		);
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$this->assertSame( $flushes, $flushed > 0 );
+	}
+
+	/**
+	 * Cases for test_rewrite_rules_self_heal().
+	 *
+	 * @return array
+	 */
+	public function rewrite_rules_cases(): array {
+		$both = [ My_Account_Invoices::INVOICE_ENDPOINT, My_Account_Invoices::STATEMENT_ENDPOINT ];
+		return [
+			'both stored'       => [ $both, $both, false ],
+			'statement missing' => [ $both, [ My_Account_Invoices::INVOICE_ENDPOINT ], true ],
+			'invoice missing'   => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], true ],
+			'not registered'    => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], false ],
+		];
+	}
+
+	/**
 	 * Only "all" and four-digit years are statement periods.
 	 */
 	public function test_sanitize_period() {
