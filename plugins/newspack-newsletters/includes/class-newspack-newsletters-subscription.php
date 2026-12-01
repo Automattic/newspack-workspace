@@ -1475,9 +1475,12 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Enqueue subscription lists scripts and styles.
+	 * Enqueue the Newsletters page styles on My Account pages.
 	 */
 	public static function enqueue_scripts() {
+		if ( ! self::is_account_request() ) {
+			return;
+		}
 		wp_enqueue_style(
 			'newspack-newsletters-subscriptions',
 			plugins_url( '../dist/subscriptions.css', __FILE__ ),
