@@ -30,6 +30,7 @@ class My_Account_Invoices {
 	const VISIBLE_YEARS           = 2;
 	const CACHE_GROUP             = 'newspack';
 	const PERIODS_CACHE_KEY       = 'my_account_statement_periods_';
+	const REWRITE_FLUSH_LOCK      = 'newspack_my_account_invoices_rewrite_flush';
 
 	/**
 	 * Whether the Billing history section has been printed on this request.
@@ -119,7 +120,9 @@ class My_Account_Invoices {
 	 *
 	 * Checks for the rules rather than recording that a flush ran, because any later
 	 * flush while the endpoints are not registered drops them again. Skips when the
-	 * endpoints are not registered, which would otherwise flush on every request.
+	 * endpoints are not registered, which would otherwise flush on every request, and
+	 * flushes at most once every ten minutes, so rules that something else keeps
+	 * dropping don't regenerate on every request either.
 	 */
 	public static function maybe_flush_rewrite_rules(): void {
 		global $wp_rewrite;
@@ -135,6 +138,10 @@ class My_Account_Invoices {
 		$patterns = implode( "\n", array_map( 'strval', array_keys( $rules ) ) );
 		foreach ( $endpoints as $endpoint ) {
 			if ( ! str_contains( $patterns, '/' . $endpoint . '(' ) ) {
+				if ( \get_transient( self::REWRITE_FLUSH_LOCK ) ) {
+					return;
+				}
+				\set_transient( self::REWRITE_FLUSH_LOCK, 1, 10 * MINUTE_IN_SECONDS );
 				\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 				return;
 			}

@@ -1069,16 +1069,21 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The endpoints' rewrite rules are regenerated when either is missing, and left
-	 * alone when both are stored or the endpoints aren't registered.
+	 * The endpoints' rewrite rules are regenerated when either is missing, at most once
+	 * every ten minutes, and left alone when both are stored or the endpoints aren't
+	 * registered.
 	 *
 	 * @dataProvider rewrite_rules_cases
 	 *
-	 * @param string[] $registered Endpoints registered with WordPress.
-	 * @param string[] $stored     Endpoints whose rules are stored.
-	 * @param bool     $flushes    Whether rewrite rules should be flushed.
+	 * @param string[] $registered       Endpoints registered with WordPress.
+	 * @param string[] $stored           Endpoints whose rules are stored.
+	 * @param bool     $recently_flushed Whether the rules were regenerated in the last ten minutes.
+	 * @param bool     $flushes          Whether rewrite rules should be flushed.
 	 */
-	public function test_rewrite_rules_self_heal( array $registered, array $stored, bool $flushes ) {
+	public function test_rewrite_rules_self_heal( array $registered, array $stored, bool $recently_flushed, bool $flushes ) {
+		if ( $recently_flushed ) {
+			set_transient( My_Account_Invoices::REWRITE_FLUSH_LOCK, 1, 10 * MINUTE_IN_SECONDS );
+		}
 		global $wp_rewrite;
 		$wp_rewrite->endpoints = array_map(
 			function( $endpoint ) {
@@ -1101,6 +1106,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		);
 		My_Account_Invoices::maybe_flush_rewrite_rules();
 		$this->assertSame( $flushes, $flushed > 0 );
+
+		update_option( 'rewrite_rules', $rules );
+		$flushed = 0;
+		My_Account_Invoices::maybe_flush_rewrite_rules();
+		$this->assertSame( 0, $flushed, 'A second request within ten minutes must not flush again.' );
 	}
 
 	/**
@@ -1111,10 +1121,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	public function rewrite_rules_cases(): array {
 		$both = [ My_Account_Invoices::INVOICE_ENDPOINT, My_Account_Invoices::STATEMENT_ENDPOINT ];
 		return [
-			'both stored'       => [ $both, $both, false ],
-			'statement missing' => [ $both, [ My_Account_Invoices::INVOICE_ENDPOINT ], true ],
-			'invoice missing'   => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], true ],
-			'not registered'    => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], false ],
+			'both stored'                => [ $both, $both, false, false ],
+			'statement missing'          => [ $both, [ My_Account_Invoices::INVOICE_ENDPOINT ], false, true ],
+			'invoice missing'            => [ $both, [ My_Account_Invoices::STATEMENT_ENDPOINT ], false, true ],
+			'missing but flushed lately' => [ $both, [], true, false ],
+			'not registered'             => [ [ My_Account_Invoices::INVOICE_ENDPOINT ], [], false, false ],
 		];
 	}
 
