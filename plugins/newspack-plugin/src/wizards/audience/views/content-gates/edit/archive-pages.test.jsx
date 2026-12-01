@@ -1,6 +1,7 @@
 /**
- * The archive pages field in the editor, with the real rows and fields around it. The editor
- * tests in index.test.jsx replace these, so they can't see a field that never reaches the screen.
+ * The archive pages field and the stored-only rules in the editor, with the real rows and fields
+ * around them. The editor tests in index.test.jsx replace these, so they can't see a field or row
+ * that never reaches the screen.
  */
 
 /**
@@ -123,7 +124,7 @@ describe( 'Archive pages in the gate editor', () => {
 		} );
 		expect( archiveToken() ).toBeInTheDocument();
 
-		fireEvent.click( screen.getAllByRole( 'radio', { name: 'Exclude' } )[ 0 ] );
+		fireEvent.click( screen.getByRole( 'radio', { name: 'Exclude' } ) );
 
 		expect( archiveToken() ).not.toBeInTheDocument();
 		expect( ( await save() ).archive_rules ).toEqual( [] );

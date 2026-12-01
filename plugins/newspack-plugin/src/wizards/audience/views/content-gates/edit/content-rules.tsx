@@ -17,8 +17,9 @@ const availableContentRules = window.newspackAudienceContentGates.available_cont
 // wizard owns it, so it never shows as a row of its own here.
 const isStoredOnly = ( rule: GateContentRule ) => 'newsletters' !== rule.slug && ! availableContentRules[ rule.slug ];
 
-// Put a rule back where it was saved, so switching it off and on leaves the gate as it was:
-// the form compares rules in order, and the server does for an inactive gate's.
+// Put a rule back where it was saved, so switching it off and on leaves the gate as it was.
+// Order counts as a change, both to the form and to the server when it checks whether an
+// inactive gate's rules are unchanged.
 const insertAtSavedPosition = ( rules: GateContentRule[], rule: GateContentRule, savedRules: GateContentRule[] ) => {
 	const positionOf = ( slug: string ) => savedRules.findIndex( saved => saved.slug === slug );
 	const position = positionOf( rule.slug );
@@ -32,7 +33,7 @@ interface ContentRulesProps {
 	savedRules?: GateContentRule[];
 	onChange: ( rules: GateContentRule[] ) => void;
 	isNewsletter?: boolean;
-	// Shown inside the Post types row, under its options.
+	// Shown inside the Post types row, even while the rule is off.
 	postTypesExtra?: React.ReactNode;
 }
 

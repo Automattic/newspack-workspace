@@ -17,17 +17,22 @@ interface ArchivePagesFieldProps {
 	selectedPostTypes: string[];
 }
 
-type ArchivePagesPickerProps = Omit< ArchivePagesFieldProps, 'selectedPostTypes' > & {
-	offered: ReturnType< typeof getArchivePageOptions >;
-};
+/**
+ * The archive pages a gate stands in for, chosen under the Post types rule. Values the site
+ * doesn't offer right now stay stored, so a choice survives a module being switched off and on.
+ */
+export default function ArchivePagesField( { rules, onChange, selectedPostTypes }: ArchivePagesFieldProps ) {
+	const descriptionId = useInstanceId( ArchivePagesField, 'newspack-archive-pages-description' );
+	const offered = getArchivePageOptions( selectedPostTypes, rules );
+	if ( ! offered.length ) {
+		return null;
+	}
 
-function ArchivePagesPicker( { rules, onChange, offered }: ArchivePagesPickerProps ) {
-	const descriptionId = useInstanceId( ArchivePagesPicker, 'newspack-archive-pages-description' );
 	const stored = getStoredArchivePages( rules );
 
 	// Tokens are matched back to post types by label, so names that repeat carry the slug.
 	const labelFor = ( option: { label: string; value: string } ) => {
-		const label = sprintf(
+		const name = sprintf(
 			// translators: %s: post type name, e.g. Collections.
 			__( '%s page', 'newspack-plugin' ),
 			option.label
@@ -36,10 +41,10 @@ function ArchivePagesPicker( { rules, onChange, offered }: ArchivePagesPickerPro
 			? sprintf(
 					// translators: 1: archive page name, e.g. Collections page, 2: post type slug.
 					__( '%1$s (%2$s)', 'newspack-plugin' ),
-					label,
+					name,
 					option.value
 			  )
-			: label;
+			: name;
 	};
 	const value = offered.filter( option => stored.includes( option.value ) ).map( labelFor );
 
@@ -54,7 +59,7 @@ function ArchivePagesPicker( { rules, onChange, offered }: ArchivePagesPickerPro
 
 	const label = __( 'Archive pages', 'newspack-plugin' );
 	return (
-		// A named group, because core's FormTokenField takes no description of its own.
+		// A named group, because core's FormTokenField takes no description before WordPress 7.1.
 		<div role="group" aria-label={ label } aria-describedby={ descriptionId }>
 			<FormTokenField
 				__nextHasNoMarginBottom
@@ -80,15 +85,4 @@ function ArchivePagesPicker( { rules, onChange, offered }: ArchivePagesPickerPro
 			</p>
 		</div>
 	);
-}
-
-/**
- * The archive pages a gate stands in for, chosen under the Post types rule. Offers the archive
- * pages of post types the rule includes, plus any the gate already stores, so a stored choice
- * stays visible and removable. Values the site doesn't offer right now stay stored, so a choice
- * survives a module being switched off and on.
- */
-export default function ArchivePagesField( { rules, onChange, selectedPostTypes }: ArchivePagesFieldProps ) {
-	const offered = getArchivePageOptions( selectedPostTypes, rules );
-	return offered.length ? <ArchivePagesPicker rules={ rules } onChange={ onChange } offered={ offered } /> : null;
 }

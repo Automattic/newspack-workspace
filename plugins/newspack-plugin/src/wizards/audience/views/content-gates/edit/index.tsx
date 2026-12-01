@@ -507,8 +507,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const showArchivePages = ! isNewsletter && getArchivePageOptions( includedPostTypes, archiveRules ).length > 0;
 
 	// Unticking a post type, or switching the Post types rule to Exclude, drops its archive page
-	// too. Switching the rule off drops every archive page, since the field lives in that row. Values
-	// the site doesn't offer right now stay, so they return with their module.
+	// too. Switching the rule off drops every archive page the site offers, including one stored
+	// without its post type. Values the site doesn't offer right now stay, so they return with their module.
 	const handleContentRulesChange = ( rules: GateContentRule[] ) => {
 		setContentRules( rules );
 		const nextIncluded = getIncludedPostTypes( rules );
