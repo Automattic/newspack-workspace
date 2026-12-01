@@ -17,15 +17,7 @@ $publisher = $args['publisher'];
 <head>
 	<meta charset="<?php bloginfo( 'charset' ); ?>" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<?php
-	\add_filter(
-		'pre_get_document_title',
-		function() use ( $args ) {
-			return $args['document_title'] . ' – ' . \get_bloginfo( 'name' );
-		}
-	);
-	wp_head();
-	?>
+	<?php wp_head(); ?>
 </head>
 
 <body <?php body_class( 'newspack-ui newspack-billing-document-page' ); ?>>

@@ -86,7 +86,7 @@ $back_link       = My_Account_UI_V1::get_back_link( $order );
 				}
 				$aria_label = 'cancel' === $key || empty( $action_link['aria-label'] ) ? '' : $action_link['aria-label'];
 				?>
-				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo $aria_label ? ' aria-label="' . \esc_attr( $aria_label ) . '"' : ''; ?>><?php echo \esc_html( $action_link['name'] ); ?></a>
+				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo $aria_label ? ' aria-label="' . \esc_attr( $aria_label ) . '"' : ''; ?><?php echo empty( $action_link['target'] ) ? '' : ' target="' . \esc_attr( $action_link['target'] ) . '" rel="noopener"'; ?>><?php echo \esc_html( $action_link['name'] ); ?></a>
 			<?php endforeach; ?>
 			<?php
 			if ( ! $order_again_printed ) {

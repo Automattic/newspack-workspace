@@ -26,7 +26,6 @@ class My_Account_Invoices {
 	const ALL_TIME                = 'all';
 	const FOOTER_OPTION           = 'newspack_reader_revenue_invoice_footer';
 	const LOGO_OPTION             = 'newspack_reader_revenue_invoice_logo';
-	const REWRITE_RULES_OPTION    = 'newspack_my_account_invoices_rewrite_rules_v1';
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
@@ -36,22 +35,38 @@ class My_Account_Invoices {
 	 *
 	 * @var bool
 	 */
-	private static $billing_history_printed = false;
+	private static bool $billing_history_printed = false;
+
+	/**
+	 * Statement orders already loaded on this request, keyed by reader.
+	 *
+	 * @var array<int, \WC_Order[]>
+	 */
+	private static array $statement_orders = [];
 
 	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
 	 */
-	public static function init() {
+	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
 		\add_filter( 'sanitize_option_' . self::LOGO_OPTION, [ __CLASS__, 'sanitize_logo' ] );
+		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
+	}
 
-		if ( ! Reader_Activation::is_enabled() ) {
+	/**
+	 * Register the endpoints and hooks once plugins have had the chance to choose the
+	 * My Account version. Runs before WooCommerce registers its endpoints.
+	 *
+	 * @codeCoverageIgnore
+	 */
+	public static function register_hooks(): void {
+		if ( ! Reader_Activation::is_enabled() || ! self::is_available() ) {
 			return;
 		}
 		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_vars' ] );
-		\add_action( 'init', [ __CLASS__, 'maybe_flush_rewrite_rules' ], 20 );
+		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_flush_rewrite_rules' ] );
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
 		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
@@ -63,7 +78,7 @@ class My_Account_Invoices {
 	 * @return bool
 	 */
 	public static function is_available(): bool {
-		return class_exists( __NAMESPACE__ . '\\My_Account_UI_V1' ) && function_exists( 'wc_get_orders' );
+		return function_exists( 'wc_get_orders' ) && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
 	}
 
 	/**
@@ -79,14 +94,30 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Flush rewrite rules once, so the new endpoints resolve.
+	 * Generate the endpoints' rewrite rules whenever the stored rules lack them.
+	 *
+	 * Checks for the rules rather than recording that a flush ran, because any later
+	 * flush while the endpoints are not registered drops them again. Skips when the
+	 * endpoints are not registered, which would otherwise flush on every request.
 	 */
-	public static function maybe_flush_rewrite_rules() {
-		if ( \get_option( self::REWRITE_RULES_OPTION ) ) {
+	public static function maybe_flush_rewrite_rules(): void {
+		global $wp_rewrite;
+		$registered = $wp_rewrite instanceof \WP_Rewrite ? array_column( (array) $wp_rewrite->endpoints, 1 ) : [];
+		$endpoints  = [ self::INVOICE_ENDPOINT, self::STATEMENT_ENDPOINT ];
+		if ( array_diff( $endpoints, $registered ) ) {
 			return;
 		}
-		\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
-		\update_option( self::REWRITE_RULES_OPTION, true );
+		$rules = \get_option( 'rewrite_rules' );
+		if ( empty( $rules ) || ! is_array( $rules ) ) {
+			return;
+		}
+		$patterns = implode( "\n", array_map( 'strval', array_keys( $rules ) ) );
+		foreach ( $endpoints as $endpoint ) {
+			if ( ! str_contains( $patterns, '/' . $endpoint . '(' ) ) {
+				\flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
+				return;
+			}
+		}
 	}
 
 	/**
@@ -97,16 +128,6 @@ class My_Account_Invoices {
 	 */
 	public static function get_invoice_url( $order ): string {
 		return \wc_get_endpoint_url( self::INVOICE_ENDPOINT, (string) $order->get_id(), \wc_get_page_permalink( 'myaccount' ) );
-	}
-
-	/**
-	 * The URL of the current reader's printable statement for a period.
-	 *
-	 * @param string|int $period A year, or 'all' for all time.
-	 * @return string
-	 */
-	public static function get_statement_url( $period = self::ALL_TIME ): string {
-		return \add_query_arg( self::PERIOD_PARAM, (string) $period, self::get_statement_base_url() );
 	}
 
 	/**
@@ -133,6 +154,7 @@ class My_Account_Invoices {
 			'url'        => self::get_invoice_url( $order ),
 			'name'       => __( 'View invoice', 'newspack-plugin' ),
 			'aria-label' => __( 'View invoice (opens in a new tab)', 'newspack-plugin' ),
+			'target'     => '_blank',
 		];
 		return $actions;
 	}
@@ -166,7 +188,7 @@ class My_Account_Invoices {
 	 * @param int $order_id Order ID.
 	 * @return \WC_Order|null The order, or null when the reader may not see it.
 	 */
-	public static function get_viewable_order( $order_id ) {
+	public static function get_viewable_order( $order_id ): ?\WC_Order {
 		$order_id = \absint( $order_id );
 		$user_id  = \get_current_user_id();
 		if ( ! $order_id || ! $user_id || ! function_exists( 'wc_get_order' ) ) {
@@ -192,7 +214,7 @@ class My_Account_Invoices {
 	/**
 	 * Render the invoice or statement page when one is requested, then stop.
 	 */
-	public static function handle_request() {
+	public static function handle_request(): void {
 		global $wp;
 		$is_invoice   = isset( $wp->query_vars[ self::INVOICE_ENDPOINT ] );
 		$is_statement = isset( $wp->query_vars[ self::STATEMENT_ENDPOINT ] );
@@ -232,7 +254,7 @@ class My_Account_Invoices {
 	/**
 	 * Answer with the theme's 404 page.
 	 */
-	private static function not_found() {
+	private static function not_found(): void {
 		global $wp_query;
 		$wp_query->set_404();
 		\status_header( 404 );
@@ -244,7 +266,7 @@ class My_Account_Invoices {
 	/**
 	 * Keep the printable pages out of caches and search engines.
 	 */
-	private static function send_headers() {
+	private static function send_headers(): void {
 		\nocache_headers();
 		if ( ! headers_sent() ) {
 			header( 'X-Robots-Tag: noindex, nofollow' );
@@ -258,7 +280,7 @@ class My_Account_Invoices {
 	 * @param mixed $period Requested period.
 	 * @return string|null The period, or null when it isn't one.
 	 */
-	public static function sanitize_period( $period ) {
+	public static function sanitize_period( $period ): ?string {
 		$period = is_scalar( $period ) ? trim( (string) $period ) : '';
 		if ( self::ALL_TIME === $period ) {
 			return self::ALL_TIME;
@@ -267,7 +289,7 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Whether an order belongs in a billing statement. Donations only, for now.
+	 * Whether an order belongs in a billing statement: a donation, unless filtered.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return bool
@@ -288,7 +310,7 @@ class My_Account_Invoices {
 	 * @param \WC_Order $order The order.
 	 * @return \WC_DateTime|null
 	 */
-	public static function get_payment_date( $order ) {
+	public static function get_payment_date( $order ): ?\WC_DateTime {
 		$date = $order->get_date_paid();
 		return $date ? $date : $order->get_date_created();
 	}
@@ -325,40 +347,49 @@ class My_Account_Invoices {
 		if ( ! $user_id || ! function_exists( 'wc_get_orders' ) ) {
 			return [];
 		}
-		$orders = \wc_get_orders(
-			[
-				'customer_id' => $user_id,
-				'type'        => 'shop_order',
-				'status'      => array_map(
-					function( $status ) {
-						return 'wc-' . $status;
-					},
-					self::get_paid_statuses()
+		if ( ! isset( self::$statement_orders[ $user_id ] ) ) {
+			$orders = array_filter(
+				(array) \wc_get_orders(
+					[
+						'customer_id' => $user_id,
+						'type'        => 'shop_order',
+						'status'      => array_map(
+							function( $status ) {
+								return 'wc-' . $status;
+							},
+							self::get_paid_statuses()
+						),
+						'limit'       => -1,
+					]
 				),
-				'limit'       => -1,
-			]
-		);
-		$year   = self::ALL_TIME === (string) $period ? null : (int) $period;
-		$orders = array_filter(
-			(array) $orders,
-			function( $order ) use ( $user_id, $year ) {
-				if ( ! $order instanceof \WC_Order || (int) $order->get_customer_id() !== $user_id ) {
-					return false;
+				function( $order ) use ( $user_id ) {
+					return $order instanceof \WC_Order
+						&& (int) $order->get_customer_id() === $user_id
+						&& self::get_net_amount( $order ) > 0
+						&& self::is_statement_order( $order )
+						&& self::get_payment_date( $order );
 				}
-				if ( self::get_net_amount( $order ) <= 0 || ! self::is_statement_order( $order ) ) {
-					return false;
+			);
+			usort(
+				$orders,
+				function( $a, $b ) {
+					return self::get_payment_date( $b )->getTimestamp() <=> self::get_payment_date( $a )->getTimestamp();
 				}
-				$date = self::get_payment_date( $order );
-				return $date && ( null === $year || (int) $date->date( 'Y' ) === $year );
-			}
+			);
+			self::$statement_orders[ $user_id ] = array_values( $orders );
+		}
+		if ( self::ALL_TIME === (string) $period ) {
+			return self::$statement_orders[ $user_id ];
+		}
+		$year = (int) $period;
+		return array_values(
+			array_filter(
+				self::$statement_orders[ $user_id ],
+				function( $order ) use ( $year ) {
+					return (int) self::get_payment_date( $order )->date( 'Y' ) === $year;
+				}
+			)
 		);
-		usort(
-			$orders,
-			function( $a, $b ) {
-				return self::get_payment_date( $b )->getTimestamp() <=> self::get_payment_date( $a )->getTimestamp();
-			}
-		);
-		return array_values( $orders );
 	}
 
 	/**
@@ -448,20 +479,14 @@ class My_Account_Invoices {
 				$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : 'recurring';
 			}
 		}
-		switch ( $period ) {
-			case 'once':
-				return __( 'One-time', 'newspack-plugin' );
-			case 'day':
-				return __( 'Daily', 'newspack-plugin' );
-			case 'week':
-				return __( 'Weekly', 'newspack-plugin' );
-			case 'month':
-				return __( 'Monthly', 'newspack-plugin' );
-			case 'year':
-				return __( 'Annual', 'newspack-plugin' );
-			default:
-				return __( 'Recurring', 'newspack-plugin' );
-		}
+		return match ( $period ) {
+			'once'  => __( 'One-time', 'newspack-plugin' ),
+			'day'   => __( 'Daily', 'newspack-plugin' ),
+			'week'  => __( 'Weekly', 'newspack-plugin' ),
+			'month' => __( 'Monthly', 'newspack-plugin' ),
+			'year'  => __( 'Annual', 'newspack-plugin' ),
+			default => __( 'Recurring', 'newspack-plugin' ),
+		};
 	}
 
 	/**
@@ -630,7 +655,8 @@ class My_Account_Invoices {
 
 	/**
 	 * Render a printable page, in the Neutral newspack-ui style whatever the theme's
-	 * colors, since it is printed and filed.
+	 * colors, since it is printed and filed. Its title is the saved PDF's default file
+	 * name, so it takes precedence over SEO plugins' titles.
 	 *
 	 * @param string $template Body template, in templates/v1.
 	 * @param array  $args     Template arguments.
@@ -638,6 +664,14 @@ class My_Account_Invoices {
 	 */
 	private static function render_document( string $template, array $args ): string {
 		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
+		$document_title = \esc_html( $args['document_title'] . ' – ' . \get_bloginfo( 'name' ) );
+		\add_filter(
+			'pre_get_document_title',
+			function() use ( $document_title ) {
+				return $document_title;
+			},
+			PHP_INT_MAX
+		);
 		ob_start();
 		\load_template(
 			__DIR__ . '/templates/v1/billing-document.php',
@@ -728,7 +762,7 @@ class My_Account_Invoices {
 	 *
 	 * @param int $heading_level Level of the section heading: 2, or 3 under a host page's own title.
 	 */
-	public static function render_billing_history( $heading_level = 2 ) {
+	public static function render_billing_history( $heading_level = 2 ): void {
 		if ( self::$billing_history_printed || ! self::is_available() || ! \is_user_logged_in() ) {
 			return;
 		}
@@ -764,7 +798,7 @@ class My_Account_Invoices {
 	 *
 	 * @param array $periods Periods, from get_statement_periods().
 	 */
-	private static function render_billing_history_modal( array $periods ) {
+	private static function render_billing_history_modal( array $periods ): void {
 		ob_start();
 		\load_template(
 			__DIR__ . '/templates/v1/billing-history-modal.php',

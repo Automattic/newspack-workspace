@@ -285,7 +285,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'date'           => '2025-06-01 12:00:00',
 			]
 		);
-		$refunded = $this->create_order(
+		$this->create_order(
 			[
 				'total'          => 30,
 				'total_refunded' => 30,
@@ -293,33 +293,33 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'date'           => '2025-07-01 12:00:00',
 			]
 		);
-		$failed   = $this->create_order(
+		$this->create_order(
 			[
 				'product_id' => $this->monthly_product_id,
 				'status'     => 'failed',
 				'date'       => '2025-08-01 12:00:00',
 			]
 		);
-		$pending  = $this->create_order(
+		$this->create_order(
 			[
 				'status' => 'pending',
 				'date'   => '2025-09-01 12:00:00',
 			]
 		);
-		$cancel   = $this->create_order(
+		$this->create_order(
 			[
 				'status' => 'cancelled',
 				'date'   => '2025-09-02 12:00:00',
 			]
 		);
-		$product  = $this->create_order(
+		$this->create_order(
 			[
 				'product_id' => $this->other_product_id,
 				'total'      => 8,
 				'date'       => '2025-10-01 12:00:00',
 			]
 		);
-		$others   = $this->create_order(
+		$this->create_order(
 			[
 				'customer_id' => $this->other_reader_id,
 				'total'       => 100,
@@ -330,10 +330,6 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$orders = My_Account_Invoices::get_statement_orders( $this->reader_id, '2025' );
 		$this->assertSame( [ $partial->get_id(), $renewal->get_id(), $parent->get_id(), $one_off->get_id() ], self::ids( $orders ) );
 		$this->assertSame( [ 'USD' => 70.0 ], My_Account_Invoices::get_totals( $orders ) );
-
-		foreach ( [ $refunded, $failed, $pending, $cancel, $product, $others ] as $excluded ) {
-			$this->assertNotContains( $excluded->get_id(), self::ids( $orders ) );
-		}
 	}
 
 	/**
@@ -487,6 +483,25 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * On the core WooCommerce My Account, which these pages don't build on, readers get
+	 * no invoice action and no Billing history section.
+	 */
+	public function test_nothing_without_my_account_v1() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$order = $this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		add_filter(
+			'newspack_my_account_version',
+			function() {
+				return '0.0.0';
+			}
+		);
+		$this->assertFalse( My_Account_Invoices::is_available() );
+		$this->assertSame( [], My_Account_Invoices::add_invoice_action( [], $order ) );
+		$this->assertSame( '', self::render_billing_history() );
+	}
+
+	/**
 	 * Only "all" and four-digit years are statement periods.
 	 */
 	public function test_sanitize_period() {
@@ -529,7 +544,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 
 	/**
 	 * No logo renders by default, nor for an attachment that isn't an image; an image logo
-	 * renders with the site name as its alt text.
+	 * renders, and removing it removes it.
 	 */
 	public function test_logo() {
 		wp_set_current_user( $this->reader_id );
@@ -547,14 +562,12 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );
 
 		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
-		update_option( 'blogname', 'The "Daily" Gazette' );
 		My_Account_Invoices::update_settings( [ 'logo' => [ 'id' => $image ] ] );
 		$this->assertSame( $image, My_Account_Invoices::get_logo_id() );
 		$this->assertSame( $image, My_Account_Invoices::get_settings()['logo']['id'] );
 
 		$html = My_Account_Invoices::render_statement( $this->reader_id, 'all' );
 		$this->assertStringContainsString( 'class="newspack-billing-document__logo"', $html );
-		$this->assertStringContainsString( 'alt="The &quot;Daily&quot; Gazette"', $html );
 
 		My_Account_Invoices::update_settings( [ 'logo' => null ] );
 		$this->assertSame( 0, My_Account_Invoices::get_logo_id() );

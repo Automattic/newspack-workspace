@@ -1,6 +1,6 @@
 /**
- * Printable invoices and billing history statements: the print button, the Billing
- * history modal, and the order page's invoice action, which opens in a new tab.
+ * Printable invoices and billing history statements: the print button and the
+ * Billing history modal.
  */
 
 const MODAL_ID = 'newspack-my-account__billing-history';
@@ -31,13 +31,6 @@ document.addEventListener( 'click', ( event: Event ) => {
 			older.querySelector< HTMLInputElement >( 'input' )?.focus();
 			seeAll.remove();
 		}
-		return;
-	}
-
-	const invoiceLink = target.closest?.< HTMLAnchorElement >( '.newspack-my-account__order-header a.invoice' );
-	if ( invoiceLink && ! invoiceLink.target ) {
-		invoiceLink.target = '_blank';
-		invoiceLink.rel = 'noopener';
 	}
 } );
 
