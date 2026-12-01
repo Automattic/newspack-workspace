@@ -1863,7 +1863,7 @@ class Newspack_Newsletters_Subscription {
 			}
 		}
 		if ( $default && '' === $name ) {
-			$name = get_the_title( $default );
+			$name = html_entity_decode( get_post_field( 'post_title', $default, 'raw' ), ENT_QUOTES, 'UTF-8' );
 		}
 		array_unshift(
 			$options,

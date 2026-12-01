@@ -1229,4 +1229,26 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		);
 		$this->assertSame( (string) $draft, $setting['value'] );
 	}
+
+	/**
+	 * The primary subscription's name in the "0" choice is plain text, as the select
+	 * shows it, even when the choices leave the product out.
+	 */
+	public function test_primary_subscription_choice_names_the_product_in_plain_text() {
+		$product = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => "Members & Friends' Pass",
+			]
+		);
+		$primary = function () use ( $product ) {
+			return $product;
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$options = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+
+		$this->assertSame( "Members & Friends' Pass (primary subscription)", $options[0]['name'] );
+	}
 }
