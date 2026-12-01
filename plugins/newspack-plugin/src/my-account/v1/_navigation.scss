@@ -152,6 +152,7 @@
 		@include mixins.media-below( tablet ) {
 			display: contents;
 
+			.newspack-my-account__navigation-pages,
 			.newspack-my-account__navigation-header {
 				display: contents;
 			}
