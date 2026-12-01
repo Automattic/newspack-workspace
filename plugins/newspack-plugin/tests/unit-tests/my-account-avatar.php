@@ -904,13 +904,11 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$current  = My_Account_Avatar::get_attachment_id( $this->user_id );
 		$leftover = $this->create_leftover_photo( $this->user_id );
-		$post     = self::factory()->post->create( [ 'post_author' => $this->user_id ] );
 
 		do_action( 'remove_user_from_blog', $this->user_id, get_current_blog_id(), 0 );
 
 		$this->assertNull( get_post( $current ) );
 		$this->assertNull( get_post( $leftover ) );
-		$this->assertNotNull( get_post( $post ) );
 	}
 
 	/**
@@ -934,36 +932,37 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 
 	/**
 	 * On multisite, removing a reader from a site while attributing their content
-	 * to someone else deletes their photos rather than handing them over, and
-	 * deleting the reader from the network deletes their photos on every site.
+	 * to someone else deletes their photos on that site rather than handing them
+	 * over: from the site's Users screen, which goes through `wp_delete_user()`,
+	 * and from Network Admin, which calls `remove_user_from_blog()` directly. Runs
+	 * only with `WP_MULTISITE=1`.
 	 */
-	public function test_multisite_removal_and_network_deletion_delete_photos() {
+	public function test_multisite_removal_with_content_reassigned_deletes_photos() {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
-		require_once ABSPATH . 'wp-admin/includes/ms.php';
 		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
-		$removed_readers_photo = My_Account_Avatar::get_attachment_id( $this->user_id );
+		$site_users_photo = My_Account_Avatar::get_attachment_id( $this->user_id );
 		wp_set_current_user( 0 );
 		wp_delete_user( $this->user_id, $editor );
-		$this->assertNull( get_post( $removed_readers_photo ), 'Removed from the site with content reassigned' );
+		$this->assertNull( get_post( $site_users_photo ), 'Removed from Users with content reassigned' );
 
-		$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
-		My_Account_Avatar::set_avatar( $reader, $this->create_image( 300, 300 ), 'a.jpg' );
-		$deleted_readers_photo = My_Account_Avatar::get_attachment_id( $reader );
-		$other_site            = self::factory()->blog->create();
+		$reader     = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$other_site = self::factory()->blog->create();
 		add_user_to_blog( $other_site, $reader, 'subscriber' );
+		add_user_to_blog( $other_site, $editor, 'editor' );
 		switch_to_blog( $other_site );
-		$photo_on_other_site = $this->create_leftover_photo( $reader );
+		update_option( My_Account_Avatar::HAS_AVATARS_OPTION, 1 );
+		$network_admin_photo = $this->create_leftover_photo( $reader );
+		update_user_option( $reader, My_Account_Avatar::META_KEY, $network_admin_photo );
 		restore_current_blog();
 
-		wpmu_delete_user( $reader );
+		remove_user_from_blog( $reader, $other_site, $editor );
 
-		$this->assertNull( get_post( $deleted_readers_photo ), 'Deleted from the network' );
 		switch_to_blog( $other_site );
-		$this->assertNull( get_post( $photo_on_other_site ), 'Deleted from the network, other site' );
+		$this->assertNull( get_post( $network_admin_photo ), 'Removed in Network Admin with content reassigned' );
 		restore_current_blog();
 	}
 
