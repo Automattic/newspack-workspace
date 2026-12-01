@@ -27,47 +27,37 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 		esc_html__( 'Recurring donations', 'newspack-plugin' )
 	);
 	?>
-	<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--donations">
-		<thead>
-			<tr>
-				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-product-name"><span class="nobr"><?php esc_html_e( 'Donation', 'newspack-plugin' ); ?></span></th>
-				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
-				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-date"><span class="nobr"><?php echo esc_html_x( 'Next payment', 'table heading', 'newspack-plugin' ); ?></span></th>
-				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-total"><span class="nobr"><?php echo esc_html_x( 'Amount', 'table heading', 'newspack-plugin' ); ?></span></th>
-			</tr>
-		</thead>
-		<tbody>
-			<?php
-			foreach ( $recurring_donations as $subscription ) :
-				$hide_billing  = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
-				$next_payment  = $hide_billing ? '—' : $subscription->get_date_to_display( 'next_payment' );
-				$no_next_date  = $hide_billing || 0 === $subscription->get_time( 'next_payment' );
-				$label         = My_Account_Donations::get_frequency_label( $subscription );
-				$amount        = $hide_billing ? '' : wp_strip_all_tags( wc_price( $subscription->get_total(), [ 'currency' => $subscription->get_currency() ] ) );
-				/* translators: 1: how often the donation renews, for example "Monthly donation". 2: the amount of each payment. */
-				$link_label    = $amount ? sprintf( __( '%1$s of %2$s', 'newspack-plugin' ), $label, $amount ) : $label;
-				$shows_payment = ! $hide_billing && ! $subscription->is_manual() && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
-				?>
-			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
-				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Donation', 'newspack-plugin' ); ?>">
-					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" aria-label="<?php echo esc_attr( $link_label ); ?>"><?php echo esc_html( $label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
-				</td>
-				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
-				</td>
-				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $no_next_date ? ' newspack-my-account__cell--empty' : ''; ?>" data-title="<?php echo esc_attr_x( 'Next payment', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo esc_html( $next_payment ); ?>
-					<?php if ( $shows_payment ) : ?>
-						<br/><small><?php echo esc_html( $subscription->get_payment_method_to_display( 'customer' ) ); ?></small>
+	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
+		<?php
+		foreach ( $recurring_donations as $subscription ) :
+			$hide_billing     = ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( get_current_user_id(), $subscription ) ) || Complimentary_Access::is_complimentary_order( $subscription );
+			$label            = My_Account_Donations::get_frequency_label( $subscription );
+			$has_next_payment = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
+			$next_payment     = $has_next_payment ? $subscription->get_date_to_display( 'next_payment' ) : '';
+			$shows_payment    = $has_next_payment && ! $subscription->is_manual();
+			?>
+		<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>" class="newspack-ui__box newspack-ui__box--border newspack-my-account__donation-card">
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__donation-card__details">
+					<strong class="newspack-ui__font--bold newspack-my-account__donation-card__title"><?php echo $hide_billing ? esc_html( $label ) : wp_kses_post( $subscription->get_formatted_order_total() ); ?></strong>
+					<?php if ( $next_payment ) : ?>
+						<span class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-1 newspack-ui__stack--wrap newspack-ui__font--xs newspack-my-account__donation-card__meta">
+							<span><?php echo esc_html_x( 'Next payment', 'table heading', 'newspack-plugin' ); ?></span>
+							<span><?php echo esc_html( $next_payment ); ?></span>
+						</span>
 					<?php endif; ?>
-				</td>
-				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Amount', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo $hide_billing ? esc_html( '—' ) : wp_kses_post( $subscription->get_formatted_order_total() ); ?>
-				</td>
-			</tr>
-			<?php endforeach; ?>
-		</tbody>
-	</table>
+					<?php if ( $shows_payment ) : ?>
+						<span class="newspack-ui__font--xs newspack-my-account__donation-card__meta"><?php echo esc_html( $subscription->get_payment_method_to_display( 'customer' ) ); ?></span>
+					<?php endif; ?>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-1 newspack-ui__stack--align-center newspack-ui__font--xs newspack-my-account__donation-card__aside">
+					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
+					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
+				</div>
+			</div>
+		</a>
+		<?php endforeach; ?>
+	</div>
 </section>
 <?php endif; ?>
 
