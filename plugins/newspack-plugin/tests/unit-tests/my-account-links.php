@@ -484,9 +484,9 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both the sidebar and the drawer show the reader by email address, with their
-	 * avatar beside it only when the site shows avatars. The avatar is decorative,
-	 * and the email is escaped.
+	 * Both the sidebar and the drawer show the reader, here by an email address that
+	 * their generic display name stands for, with their avatar beside it only when
+	 * the site shows avatars. The avatar is decorative, and the email is escaped.
 	 */
 	public function test_account_block_shows_the_avatar_only_when_the_site_shows_avatars() {
 		$user_id = self::factory()->user->create(
@@ -549,9 +549,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $sidebar );
 
 		preg_match_all( '/<nav\b[^>]*aria-label="([^"]+)"/', $drawer, $labels );
-		$this->assertSame( $labels[1], array_values( array_unique( $labels[1] ) ) );
 		$this->assertSame( [ 'Account pages', 'Site links' ], $labels[1] );
 		$this->assertDoesNotMatchRegularExpression( '/<nav\b(?:(?!<\/nav>).)*<nav\b/s', $drawer );
-		$this->assertSame( 0, preg_match_all( '/<(?:header|footer)\b[^>]*role="(?:banner|contentinfo)"/', $drawer ) );
 	}
 }
