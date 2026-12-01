@@ -140,10 +140,8 @@ final class My_Account_Avatar {
 	private static $processing = false;
 
 	/**
-	 * Whether reader photos are enabled on each site, before the
-	 * `newspack_my_account_avatar_enabled` filter, kept for the rest of the
-	 * request because `get_avatar()` asks on every call. Keyed by site ID, and
-	 * emptied whenever an option or theme it depends on changes.
+	 * Whether reader photos are enabled, before the
+	 * `newspack_my_account_avatar_enabled` filter, keyed by site ID.
 	 *
 	 * @var array<int, bool>
 	 */
@@ -239,8 +237,8 @@ final class My_Account_Avatar {
 	 * site shows avatars. With uploads off, stored photos are kept but not
 	 * shown, and Account settings offers no photo controls; turning uploads
 	 * back on shows the photos again. The settings and theme are read once per
-	 * request and site, since `get_avatar()` asks on every call; the filter
-	 * below still runs every time.
+	 * request and site, and again after either changes, since `get_avatar()`
+	 * asks on every call; the filter below still runs every time.
 	 *
 	 * @return bool
 	 */
@@ -256,6 +254,9 @@ final class My_Account_Avatar {
 		 * one in My Account, and whether stored photos are shown wherever the site
 		 * shows avatars. Returning false hides every stored reader photo, not only
 		 * the upload; the photos are kept and show again once this returns true.
+		 * This filter runs on every call, while filters on the underlying options
+		 * and settings are read once per request, so a per-call override belongs
+		 * here.
 		 *
 		 * @param bool $enabled Whether readers can upload a photo and stored photos are shown.
 		 *                      Defaults to a block theme with the Reader Profile Photos and
