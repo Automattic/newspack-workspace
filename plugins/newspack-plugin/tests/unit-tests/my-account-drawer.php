@@ -357,7 +357,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 	/**
 	 * The pages are built once and served from the object cache after that, until an
-	 * order, subscription or membership of that reader changes, or they verify.
+	 * order, subscription or membership of that reader changes, they verify, or they
+	 * save an address.
 	 */
 	public function test_items_are_cached_until_the_readers_account_changes() {
 		$reader     = $this->sign_in_reader();
@@ -416,6 +417,10 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		do_action( 'newspack_reader_verified', $reader );
 		$this->request_items();
 		$this->assertSame( 4, $tab_builds->count );
+
+		do_action( 'woocommerce_customer_save_address', $reader->ID, 'billing' );
+		$this->request_items();
+		$this->assertSame( 5, $tab_builds->count );
 	}
 
 	/**

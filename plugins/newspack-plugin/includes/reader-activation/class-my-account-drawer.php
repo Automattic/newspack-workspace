@@ -41,6 +41,7 @@ final class My_Account_Drawer {
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'wc_memberships_user_membership_status_changed', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'newspack_reader_verified', [ __CLASS__, 'bust_for_user' ] );
+		\add_action( 'woocommerce_customer_save_address', [ __CLASS__, 'bust_cache' ] );
 	}
 
 	/**
