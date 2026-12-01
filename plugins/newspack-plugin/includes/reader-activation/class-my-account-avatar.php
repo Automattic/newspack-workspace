@@ -191,7 +191,7 @@ final class My_Account_Avatar {
 			$meta = self::get_simple_local_avatar_meta( $user_id );
 			return ! empty( $meta['full'] );
 		}
-		return false;
+		return null !== self::get_orphaned_simple_local_avatar_url( $user_id );
 	}
 
 	/**
@@ -486,13 +486,17 @@ final class My_Account_Avatar {
 			return $args;
 		}
 		$paths = self::get_stored_paths( $user_id );
-		if ( empty( $paths['full'] ) ) {
+		if ( ! empty( $paths['full'] ) ) {
+			$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
+			$url  = self::get_url( ! empty( $paths['small'] ) && $size <= self::SMALL_SIZE ? $paths['small'] : $paths['full'] );
+		} else {
+			$url = self::get_orphaned_simple_local_avatar_url( $user_id );
+		}
+		if ( null === $url ) {
 			return $args;
 		}
-		$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
-		$path = ! empty( $paths['small'] ) && $size <= self::SMALL_SIZE ? $paths['small'] : $paths['full'];
 
-		$args['url']          = self::get_url( $path );
+		$args['url']          = $url;
 		$args['found_avatar'] = true;
 		return $args;
 	}
@@ -787,6 +791,25 @@ final class My_Account_Avatar {
 			? $simple_local_avatars->get_user_local_avatar( $user_id )
 			: \get_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY, true );
 		return is_array( $meta ) ? $meta : [];
+	}
+
+	/**
+	 * The photo a reader uploaded through Simple Local Avatars, once that plugin is
+	 * no longer active to serve it.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string|null URL, or null when there is none or the plugin is active.
+	 */
+	private static function get_orphaned_simple_local_avatar_url( int $user_id ): ?string {
+		if ( self::get_simple_local_avatars() ) {
+			return null;
+		}
+		$meta = self::get_simple_local_avatar_meta( $user_id );
+		if ( empty( $meta['full'] ) || ! is_string( $meta['full'] ) || null === self::get_relative_path( $meta['full'] ) ) {
+			return null;
+		}
+		return $meta['full'];
 	}
 
 	/**

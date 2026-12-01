@@ -490,6 +490,31 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A photo stored through Simple Local Avatars keeps showing after that plugin
+	 * is deactivated, while an avatar it holds from the media library does not.
+	 */
+	public function test_photo_survives_simple_local_avatars_deactivation() {
+		$GLOBALS['simple_local_avatars'] = new Simple_Local_Avatars();
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$full = get_user_meta( $this->user_id, My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY, true )['full'];
+
+		$GLOBALS['simple_local_avatars'] = null;
+		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
+		$this->assertSame( $full, get_avatar_url( $this->user_id ) );
+
+		update_user_meta(
+			$this->user_id,
+			My_Account_Avatar::SIMPLE_LOCAL_AVATARS_META_KEY,
+			[
+				'media_id' => 123,
+				'full'     => 'https://example.test/wp-content/uploads/2026/12/library.jpg',
+			]
+		);
+		$this->assertFalse( My_Account_Avatar::has_avatar( $this->user_id ) );
+		$this->assertStringContainsString( 'gravatar.com', get_avatar_url( $this->user_id ) );
+	}
+
+	/**
 	 * The fallback photo is stored per site, like its files.
 	 */
 	public function test_fallback_paths_are_stored_per_site() {
