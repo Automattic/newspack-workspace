@@ -920,6 +920,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$queued = $this->queued_notices_on( 'donations' );
 		$this->assertCount( 1, $queued );
 		$this->assertStringContainsString( 'Your recurring donation of', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'has stopped.<br>Please <a', $queued[0]['notice'] );
 		$this->assertStringContainsString( 'update your payment method', $queued[0]['notice'] );
 	}
 
@@ -929,7 +930,6 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	 */
 	public function test_notice_shows_once_on_an_integration_hosted_donations_page() {
 		$host = $this->host_donations_on_integration();
-		$this->assertTrue( $this->is_notice_endpoint( $host ) );
 
 		$customer_id = $this->make_current_customer();
 		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
@@ -956,5 +956,23 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 		$this->assertSame( [], $this->queued_notices_on( 'donations' ) );
 		$this->assertCount( 1, $this->queued_notices_on( 'subscriptions' ) );
+	}
+
+	/**
+	 * An integration-hosted donations page is never redirected away, so a reader with
+	 * no donation and a subscription on hold still gets the notice there.
+	 */
+	public function test_notice_shows_on_an_integration_hosted_page_for_a_reader_without_donations() {
+		$host        = $this->host_donations_on_integration();
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+
+		$this->assertCount( 1, $this->queued_notices_on( $host ) );
 	}
 }

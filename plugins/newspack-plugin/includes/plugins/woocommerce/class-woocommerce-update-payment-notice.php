@@ -39,6 +39,11 @@ class WooCommerce_Update_Payment_Notice {
 	 * A subscription's page shows only that subscription's notice. The Donations
 	 * page is added at runtime, since an integration's page can host it.
 	 *
+	 * Our own Donations page counts only for a reader who has donated, because
+	 * `My_Account_Donations::redirect_hidden_endpoints()` sends everyone else away on
+	 * `template_redirect`, and a notice already queued on `wp` would follow them to the
+	 * dashboard.
+	 *
 	 * @var string[]
 	 */
 	const NOTICE_ACCOUNT_ENDPOINTS = [ 'edit-account', 'subscriptions', 'view-subscription', 'orders' ];
@@ -231,7 +236,7 @@ class WooCommerce_Update_Payment_Notice {
 				];
 			}
 
-			$notice = self::get_message( $subscription ) . ' ' . sprintf(
+			$notice = self::get_message( $subscription ) . '<br>' . sprintf(
 					/* translators: %1$s: action URL, %2$s: link attributes */
 				__( 'Please <a href="%1$s" %2$s>update your payment method</a>.', 'newspack-plugin' ),
 				esc_url( $url ),
