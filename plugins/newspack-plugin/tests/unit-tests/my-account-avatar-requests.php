@@ -63,7 +63,7 @@ class Newspack_Test_My_Account_Avatar_Requests extends WP_Ajax_UnitTestCase {
 
 	/**
 	 * Without fetch, a signed-out post and another form's post are left to the
-	 * rest of the page, as before.
+	 * rest of the page.
 	 */
 	public function test_other_requests_are_left_alone() {
 		wp_set_current_user( 0 );
