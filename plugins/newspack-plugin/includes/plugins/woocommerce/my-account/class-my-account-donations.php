@@ -45,6 +45,13 @@ class My_Account_Donations {
 	private static $listed_cache = [];
 
 	/**
+	 * Per-request memo of when each past donation happened, by donation ID.
+	 *
+	 * @var array<int, int>
+	 */
+	private static $history_cache = [];
+
+	/**
 	 * Per-request memo of the section each single subscription or order page belongs to.
 	 *
 	 * @var array<string, string|null>
@@ -181,6 +188,7 @@ class My_Account_Donations {
 		self::$subscriptions_cache = [];
 		self::$orders_cache        = [];
 		self::$listed_cache        = [];
+		self::$history_cache       = [];
 		self::$section_cache       = [];
 	}
 
@@ -317,8 +325,7 @@ class My_Account_Donations {
 	 * @return bool
 	 */
 	public static function user_has_donations( int $user_id ): bool {
-		$donations = self::get_listed_donations( $user_id );
-		return ! empty( $donations['recurring'] ) || ! empty( $donations['previous'] );
+		return ! empty( self::get_user_subscriptions( $user_id )['donations'] ) || ! empty( self::get_user_orders( $user_id )['donations'] );
 	}
 
 	/**
@@ -588,25 +595,54 @@ class My_Account_Donations {
 	/**
 	 * When a past donation happened: the date of a subscription's latest paid parent,
 	 * renewal or switch order, or its start when it was never paid; an order's date.
+	 * Memoised per donation.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
 	 * @return int Timestamp, or 0 when an order has no date.
 	 */
 	public static function get_history_timestamp( $donation ): int {
-		if ( is_a( $donation, 'WC_Subscription' ) ) {
-			$latest = 0;
-			foreach ( [ 'parent', 'renewal', 'switch' ] as $type ) {
-				foreach ( (array) $donation->get_related_orders( 'all', $type ) as $order ) {
-					if ( $order->has_status( self::get_paid_order_statuses() ) ) {
-						$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
-						$latest  = max( $latest, $paid_on ? $paid_on->getTimestamp() : (int) $donation->get_time( 'date_created' ) );
-					}
-				}
-			}
-			return $latest ? $latest : (int) $donation->get_time( 'date_created' );
+		$id = (int) $donation->get_id();
+		if ( isset( self::$history_cache[ $id ] ) ) {
+			return self::$history_cache[ $id ];
 		}
-		$created = $donation->get_date_created();
-		return $created ? $created->getTimestamp() : 0;
+		if ( is_a( $donation, 'WC_Subscription' ) ) {
+			$timestamp = self::get_last_payment_timestamp( $donation );
+			if ( ! $timestamp ) {
+				$timestamp = (int) $donation->get_time( 'start' );
+			}
+			if ( ! $timestamp ) {
+				$timestamp = (int) $donation->get_time( 'date_created' );
+			}
+		} else {
+			$created   = $donation->get_date_created();
+			$timestamp = $created ? $created->getTimestamp() : 0;
+		}
+		self::$history_cache[ $id ] = $timestamp;
+		return $timestamp;
+	}
+
+	/**
+	 * When a subscription last took a payment: the date of its newest paid parent,
+	 * renewal or switch order. Orders are loaded newest first and the walk stops at the
+	 * first paid one, so a long-running donor costs a few loads, not one per payment.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return int Timestamp, or 0 when no order was ever paid.
+	 */
+	private static function get_last_payment_timestamp( $subscription ): int {
+		$order_ids = [];
+		foreach ( [ 'parent', 'renewal', 'switch' ] as $type ) {
+			$order_ids = array_merge( $order_ids, array_map( 'intval', (array) $subscription->get_related_orders( 'ids', $type ) ) );
+		}
+		rsort( $order_ids );
+		foreach ( array_unique( $order_ids ) as $order_id ) {
+			$order = \wc_get_order( $order_id );
+			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
+				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
+				return $paid_on ? $paid_on->getTimestamp() : (int) $subscription->get_time( 'date_created' );
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -629,9 +665,7 @@ class My_Account_Donations {
 		if ( ! $timestamp ) {
 			return '';
 		}
-		$date = new \WC_DateTime( '@' . $timestamp );
-		$date->setTimezone( \wp_timezone() );
-		return \wc_format_datetime( $date );
+		return \wp_date( \get_option( 'date_format' ), $timestamp );
 	}
 
 	/**
@@ -642,7 +676,7 @@ class My_Account_Donations {
 	 */
 	public static function get_frequency_column_label( $donation ): string {
 		if ( ! is_a( $donation, 'WC_Subscription' ) ) {
-			return _x( 'One-time', 'donation frequency', 'newspack-plugin' );
+			return __( 'One-time', 'newspack-plugin' );
 		}
 		return WooCommerce_Subscriptions::get_frequency_label( $donation->get_billing_period(), (int) $donation->get_billing_interval() );
 	}
@@ -722,7 +756,7 @@ class My_Account_Donations {
 			isset( $wp->query_vars['subscriptions'] )
 			&& '' === (string) $wp->query_vars['subscriptions']
 			&& ! self::current_user_has_subscriptions_page()
-			&& self::user_has_donations( $user_id )
+			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;
