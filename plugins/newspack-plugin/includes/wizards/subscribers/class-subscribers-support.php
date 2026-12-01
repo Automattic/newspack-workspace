@@ -40,7 +40,7 @@ final class Subscribers_Support {
 		$network_rows = array_map( fn( $row ) => [ 'status' => $row['raw_status'] ] + $row + array_fill_keys( [ 'id', 'donation', 'unpaid', 'ended' ], 0 ), $network_rows );
 		return self::classify(
 			array_merge( Subscribers_Index::subscription_facts( $user_ids ), $network_rows ),
-			Subscribers_Index::gift_facts( $user_ids ),
+			Subscribers_Index::one_time_facts( $user_ids ),
 			time()
 		);
 	}
@@ -49,7 +49,7 @@ final class Subscribers_Support {
 	 * Classify readers from facts. A reader with no entry reads as `never`, with no donation and no plan.
 	 *
 	 * @param array[] $subscriptions Rows shaped like Subscribers_Index::subscription_facts().
-	 * @param array[] $gifts         Rows shaped like Subscribers_Index::gift_facts().
+	 * @param array[] $gifts         Rows shaped like Subscribers_Index::one_time_facts().
 	 * @param int     $now           Timestamp to classify at.
 	 *
 	 * @return array<int,array{support:string,donation:?array{date:int,id:int,kind:string,onHold:bool},planEver:bool}> By user ID.
@@ -60,10 +60,11 @@ final class Subscribers_Support {
 		 *
 		 * @param int $months Number of months, at least 1.
 		 */
-		$window  = '+' . max( 1, (int) apply_filters( 'newspack_subscribers_gift_window_months', 12 ) ) . ' months';
+		$window  = '+' . max( 1, (int) apply_filters( 'newspack_subscribers_one_time_window_months', 12 ) ) . ' months';
 		$readers = [];
 		// Support is [ when it ended, 1 for a cancellation, value ], and something live never ends. Donation is
-		// [ rank, date, ID, kind, on hold ]. max() compares same-length lists item by item, and [] loses to any.
+		// [ rank, date, ID, kind, on hold ], ranked recurring, on hold, gift in the window, former, older gift.
+		// max() compares same-length lists item by item, and [] loses to any.
 		$keep = function ( int $user_id, array $support, array $donation, bool $plan ) use ( &$readers ) {
 			$reader              = $readers[ $user_id ] ?? [ [], [], false ];
 			$readers[ $user_id ] = [ max( $reader[0], $support ), max( $reader[1], $donation ), $reader[2] || $plan ];

@@ -92,7 +92,7 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 			'order_id' => 900,
 			'date'     => (int) strtotime( $gift ),
 		];
-		add_filter( 'newspack_subscribers_gift_window_months', fn( $default ) => $months ?? $default );
+		add_filter( 'newspack_subscribers_one_time_window_months', fn( $default ) => $months ?? $default );
 		$readers = Subscribers_Support::classify( $subscriptions, $gift['date'] ? [ $gift ] : [], strtotime( '2026-11-30 12:00:00' ) );
 		$this->assertSame( [ $support, $donation, $plan_ever ], array_values( $readers[7] ?? [ 'never', null, false ] ) );
 	}

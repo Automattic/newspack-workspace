@@ -12,7 +12,7 @@ use Newspack\Subscribers_Index;
 use Newspack\WooCommerce_Products;
 
 /**
- * Subscribers_Index::subscription_facts(), gift_facts() and the holder_ids() filters that go with them.
+ * Subscribers_Index::subscription_facts(), one_time_facts() and the holder_ids() filters that go with them.
  *
  * @group WooCommerce_Subscriptions_Integration
  * @group subscribers-wizard
@@ -169,26 +169,27 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group's owner, members and managers have one row each, whatever their other roles in it.
+	 * A group's owner, members and managers have one row each, whatever their other roles in it. The reader it was given to has none.
 	 */
 	public function test_everyone_in_a_group_has_one_row() {
-		[ $member, $manager ] = self::factory()->user->create_many( 2 );
-		$group                = $this->subscribe( [ 'meta' => [ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ] ] );
+		[ $member, $manager, $recipient ] = self::factory()->user->create_many( 3 );
+
+		$group = $this->subscribe( [ 'meta' => [ Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' => 'yes' ] ] );
+		\WCS_Gifting::$recipients = [ $group => $recipient ];
 		add_user_meta( $this->reader, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group );
 		add_user_meta( $member, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group );
 		add_user_meta( $manager, Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY, $group );
 
-		$rows = $this->facts( 'subscription_facts', [ $this->reader, $member, $manager ] );
+		$rows = $this->facts( 'subscription_facts', [ $this->reader, $member, $manager, $recipient ] );
 		$this->assertSame( [ $this->reader, $member, $manager ], array_column( $rows, 'user_id' ) );
 		$this->assertSame( [ $group ], array_unique( array_column( $rows, 'id' ) ) );
 		$this->assertSame( [ $group ], array_column( Subscribers_Index::subscription_facts( [ $member ] ), 'id' ) );
 	}
 
 	/**
-	 * Switched and unlisted subscriptions are never read.
+	 * Unlisted subscriptions are never read.
 	 *
-	 * @testWith ["switched"]
-	 *           ["trash"]
+	 * @testWith ["trash"]
 	 *           ["draft"]
 	 *
 	 * @param string $status Subscription status.
@@ -247,7 +248,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 			'date'     => strtotime( '2026-05-06 07:08:09 UTC' ),
 		];
 		$this->give();
-		$this->assertSame( [ $row ], $this->facts( 'gift_facts', [ $this->reader ] ) );
+		$this->assertSame( [ $row ], $this->facts( 'one_time_facts', [ $this->reader ] ) );
 	}
 
 	/**
@@ -266,7 +267,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	 */
 	public function test_which_orders_are_gifts( array $data, int $gifts ) {
 		$this->give( $data );
-		$this->assertCount( $gifts, $this->facts( 'gift_facts', [ $this->reader ] ) );
+		$this->assertCount( $gifts, $this->facts( 'one_time_facts', [ $this->reader ] ) );
 	}
 
 	/**
@@ -274,7 +275,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	 */
 	public function test_a_parent_order_is_no_gift() {
 		$this->subscribe( [ 'parent_id' => $this->give() ], $this->donation );
-		$this->assertSame( [], $this->facts( 'gift_facts', [ $this->reader ] ) );
+		$this->assertSame( [], $this->facts( 'one_time_facts', [ $this->reader ] ) );
 	}
 
 	/**
@@ -285,7 +286,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 		$this->give();
 		update_option( Donations::NEWSPACK_READER_REVENUE_PLATFORM, 'nrh' );
 		$this->assertSame( [ false ], array_column( $this->facts( 'subscription_facts', [ $this->reader ] ), 'donation' ) );
-		$this->assertSame( [], $this->facts( 'gift_facts', [ $this->reader ] ) );
+		$this->assertSame( [], $this->facts( 'one_time_facts', [ $this->reader ] ) );
 	}
 
 	/**
@@ -294,7 +295,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 	public function test_no_readers_runs_no_query() {
 		$queries = get_num_queries();
 		$this->assertSame( [], Subscribers_Index::subscription_facts( [] ) );
-		$this->assertSame( [], Subscribers_Index::gift_facts( [] ) );
+		$this->assertSame( [], Subscribers_Index::one_time_facts( [] ) );
 		$this->assertSame( $queries, get_num_queries() );
 	}
 
@@ -338,7 +339,7 @@ class Test_Subscribers_Index_Facts extends WP_UnitTestCase {
 		);
 		$this->assertSame(
 			[ [ $this->reader, $gift, strtotime( '2026-04-05 06:07:08 UTC' ) ] ],
-			array_map( 'array_values', $this->facts( 'gift_facts', [ $this->reader ] ) )
+			array_map( 'array_values', $this->facts( 'one_time_facts', [ $this->reader ] ) )
 		);
 		$this->assertSame( [ $recipient ], array_column( Subscribers_Index::subscription_facts( [ $recipient ] ), 'user_id' ) );
 		$this->assertSame( [ $this->reader ], Subscribers_Index::holder_ids( [ 'paid' => true ], 10 ) );

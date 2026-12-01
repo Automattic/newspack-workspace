@@ -1637,7 +1637,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Cost note: every lookup here is per row. wcs_get_users_subscriptions() and
 	 * last_payment_date()'s wc_get_orders() cost a WooCommerce query each, plus one
-	 * order lookup per gift and ended subscription. get_group_memberships() adds, per group
+	 * order lookup per gifted or ended subscription. get_group_memberships() adds, per group
 	 * the reader is in, a subscription load, its settings, and a manager query. The
 	 * two WooCommerce lookups are
 	 * "newest/owned rows for one subscriber" lookups that WooCommerce can't answer
@@ -1701,7 +1701,7 @@ class Subscribers_Wizard extends Wizard {
 		];
 
 		if ( $detailed ) {
-			// Profile-only, like the payment methods: the list never shows donations,
+			// Profile-only, like the payment methods: the list shows one donation per reader,
 			// and scanning a reader's orders on every row would cost a query per row.
 			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
 			$subscriber['donations']     = $donations['items'];
@@ -2745,7 +2745,7 @@ class Subscribers_Wizard extends Wizard {
 	 * on large stores. Above that ceiling the extras are dropped, so the reported
 	 * total/pages under-count — an accepted trade-off at a scale (10k+ filtered
 	 * subscribers) where pixel-accurate paging matters less than not OOMing.
-	 * Nothing caps the `exclude` set, or the list would show readers it must not.
+	 * Nothing caps the `exclude` set but the network index's own limit, or the list would show readers it must not.
 	 *
 	 * @param \WP_REST_Request $request The request.
 	 *
@@ -2856,7 +2856,7 @@ class Subscribers_Wizard extends Wizard {
 		if ( empty( $prototype_statuses ) ) {
 			return [];
 		}
-		// Memoized per status set and scope: the status, plan and Managed on filters
+		// Memoized per status set and scope: the plan, Access and Managed on filters
 		// ask for overlapping sets in one request, each of which would otherwise
 		// repeat the full subscription scan below.
 		sort( $prototype_statuses );
@@ -3212,6 +3212,7 @@ class Subscribers_Wizard extends Wizard {
 		$products = function_exists( 'wc_get_products' ) ? \wc_get_products(
 			[
 				'type'    => [ 'subscription', 'variable-subscription' ],
+				'status'  => [ 'draft', 'pending', 'private', 'publish', 'trash' ],
 				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
 				'limit'   => 1,
 				'return'  => 'ids',

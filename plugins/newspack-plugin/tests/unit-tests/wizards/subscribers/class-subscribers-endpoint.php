@@ -907,7 +907,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 		$this->create_subscription_product( 'Tote bag', 'simple' );
 		match ( $fixture ) {
 			'donation' => update_post_meta( $this->create_subscription_product( 'Donation', 'variable-subscription' ), WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) ),
-			'plan'     => $this->create_subscription_product( 'Plan', 'subscription', 0, false, 'draft' ),
+			'plan'     => $this->create_subscription_product( 'Plan', 'subscription', 0, false, 'trash' ),
 			'group'    => $this->create_individual_subscription( $reader_id, 'cancelled', 0, [ 'meta' => [ self::GROUP_META => 'yes' ] ] ),
 			'network'  => $this->stub_network_index( [ $this->network_index_row( $reader_id, 'expired', 'Fan Membership' ) ] ),
 			default    => null,

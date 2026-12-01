@@ -7,6 +7,8 @@
 
 namespace Newspack;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -99,12 +101,14 @@ final class Subscribers_Index {
 	}
 
 	/**
-	 * Whether WooCommerce stores orders in its own tables (HPOS) rather than posts.
+	 * Whether WooCommerce stores orders in its own tables (HPOS) rather than posts, with or without WooCommerce Subscriptions.
 	 *
 	 * @return bool
 	 */
 	private static function is_hpos(): bool {
-		return function_exists( 'wcs_is_custom_order_tables_usage_enabled' ) && \wcs_is_custom_order_tables_usage_enabled();
+		return function_exists( 'wcs_is_custom_order_tables_usage_enabled' )
+			? \wcs_is_custom_order_tables_usage_enabled()
+			: class_exists( OrderUtil::class ) && OrderUtil::custom_orders_table_usage_is_enabled();
 	}
 
 	/**
@@ -603,7 +607,7 @@ final class Subscribers_Index {
 	 */
 	public static function subscription_facts( ?array $user_ids ): array {
 		global $wpdb;
-		if ( [] === $user_ids ) {
+		if ( [] === $user_ids || ! function_exists( 'wcs_get_subscription' ) ) {
 			return [];
 		}
 		$store           = self::store();
@@ -614,9 +618,10 @@ final class Subscribers_Index {
 		$group_ids       = Group_Subscription_Settings::get_group_subscription_ids();
 		$people          = "SELECT {$user} AS user_id, {$store['id']} AS id FROM {$store['from']} {$join} WHERE {$store['type']} AND {$store['id']} {$of}";
 		if ( ! empty( $group_ids ) ) {
-			$people .= ' UNION ' . self::people_sql( $group_ids, $in, $of );
-			// A group is always a plan.
-			$donation .= " AND {$store['id']} NOT IN (" . self::id_list( $group_ids ) . ')';
+			// A group is always a plan, and belongs to its people even when given.
+			$no_group  = " AND {$store['id']} NOT IN (" . self::id_list( $group_ids ) . ')';
+			$donation .= $no_group;
+			$people   .= "{$no_group} UNION " . self::people_sql( $group_ids, $in, $of );
 		}
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
@@ -625,7 +630,7 @@ final class Subscribers_Index {
 				{$meta( '_schedule_end' )} AS end_date, {$meta( '_schedule_cancelled' )} AS cancelled, {$store['updated']} AS updated
 			FROM ( {$people} ) p
 			INNER JOIN {$store['from']} ON {$store['id']} = p.id
-			WHERE p.user_id {$in} AND {$store['status']} NOT IN ( 'wc-switched', '" . implode( "', '", Subscribers_Wizard::UNLISTED_STATUSES ) . "' )"
+			WHERE p.user_id {$in} AND {$store['status']} NOT IN ( '" . implode( "', '", Subscribers_Wizard::UNLISTED_STATUSES ) . "' )"
 			// phpcs:enable
 		);
 		return array_map(
@@ -649,7 +654,7 @@ final class Subscribers_Index {
 	 *
 	 * @return array[] { user_id: int, order_id: int, date: int } rows.
 	 */
-	public static function gift_facts( ?array $user_ids ): array {
+	public static function one_time_facts( ?array $user_ids ): array {
 		global $wpdb;
 		$product_ids = [] !== $user_ids ? self::donation_product_ids() : [];
 		if ( empty( $product_ids ) ) {
@@ -681,30 +686,18 @@ final class Subscribers_Index {
 	}
 
 	/**
-	 * The products whose subscriptions are donations: the legacy donation product's children plus every flagged product.
+	 * The products whose orders and subscriptions are donations: the legacy donation product's children plus every flagged product.
 	 *
-	 * Trashed flagged products count, as Donations::is_donation_product() reads the flag whatever the product's status.
+	 * Unlike Donations::get_flagged_donation_product_ids(), trashed products count, as is_donation_product() reads the flag whatever the status.
 	 *
 	 * @return int[]
 	 */
 	public static function donation_product_ids(): array {
+		global $wpdb;
 		if ( ! function_exists( 'wc_get_product' ) || ! Donations::is_platform_wc() ) {
 			return [];
 		}
-		$flagged_ids = get_posts(
-			[
-				'post_type'      => 'product',
-				'post_status'    => [ 'any', 'trash' ],
-				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Donation-flagged products only; small meta-filtered set.
-				'fields'         => 'ids',
-				'meta_query'     => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-					[
-						'key'   => WooCommerce_Products::DONATION_FLAG_META_KEY,
-						'value' => wc_bool_to_string( true ),
-					],
-				],
-			]
-		);
+		$flagged_ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s", WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$ids         = array_merge( array_values( Donations::get_donation_product_child_products_ids() ), $flagged_ids );
 		return array_values( array_unique( array_filter( array_map( 'intval', $ids ), fn( $id ) => $id > 0 ) ) );
 	}
