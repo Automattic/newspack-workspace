@@ -1059,8 +1059,8 @@ final class My_Account_Avatar {
 		?>
 		<label for="newspack-reader-photos-filter" class="screen-reader-text"><?php \esc_html_e( 'Filter by reader photos', 'newspack-plugin' ); ?></label>
 		<select name="<?php echo \esc_attr( self::LIST_FILTER_PARAM ); ?>" id="newspack-reader-photos-filter">
-			<option value=""><?php \esc_html_e( 'Without reader photos', 'newspack-plugin' ); ?></option>
-			<option value="1" <?php \selected( $selected ); ?>><?php \esc_html_e( 'Reader photos', 'newspack-plugin' ); ?></option>
+			<option value=""><?php \esc_html_e( 'Hide reader photos', 'newspack-plugin' ); ?></option>
+			<option value="1" <?php \selected( $selected ); ?>><?php \esc_html_e( 'Reader photos only', 'newspack-plugin' ); ?></option>
 		</select>
 		<?php
 	}
@@ -1123,7 +1123,7 @@ final class My_Account_Avatar {
 	 */
 	public static function register_exporter( $exporters ) {
 		$exporters['newspack-reader-avatar'] = [
-			'exporter_friendly_name' => \__( 'Reader profile photo', 'newspack-plugin' ),
+			'exporter_friendly_name' => \__( 'Reader Profile Photo', 'newspack-plugin' ),
 			'callback'               => [ __CLASS__, 'export_personal_data' ],
 		];
 		return $exporters;
@@ -1138,7 +1138,7 @@ final class My_Account_Avatar {
 	 */
 	public static function register_eraser( $erasers ) {
 		$erasers['newspack-reader-avatar'] = [
-			'eraser_friendly_name' => \__( 'Reader profile photo', 'newspack-plugin' ),
+			'eraser_friendly_name' => \__( 'Reader Profile Photo', 'newspack-plugin' ),
 			'callback'             => [ __CLASS__, 'erase_personal_data' ],
 		];
 		return $erasers;
