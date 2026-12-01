@@ -7,18 +7,19 @@
  */
 import { flushSync, useLayoutEffect, useState } from '@wordpress/element';
 
+/** The widths of the columns on show. */
 type MeasuredWidths = {
 	/** Each fitted column's width in pixels, by field id. */
 	fitted: Record< string, number >;
-	/** The checkbox column's width, 0 when the table has none. */
+	/** The checkbox column's width, 0 when there is none. */
 	checkbox: number;
-	/** The row actions column's width, 0 when the table has none. */
+	/** The row actions column's width, 0 when there is none. */
 	actions: number;
 };
 
-/** The widest each column has been. */
+/** The widest each column has been, whether or not it's on show. */
 export type ColumnWidths = MeasuredWidths & {
-	/** What the checkbox and row actions columns take together, counting only those on show. */
+	/** The room the checkbox and row actions columns on show take together. */
 	controls: number;
 };
 
@@ -133,11 +134,12 @@ export function measureColumns( table: HTMLTableElement, fitColumns: string[] ):
 /**
  * Takes each measured width that is wider than the one before it. A width never
  * shrinks, so a column doesn't jump back when the viewer pages or filters. The
- * checkbox column comes and goes with the page's bulk actions, so its room does.
+ * checkbox column comes and goes with the page's bulk actions, so its room counts
+ * only while it shows.
  *
  * @param widths   The widths so far.
  * @param measured The widths just measured.
- * @return The widths, the same object when none grew.
+ * @return The widths, the same object when nothing changed.
  */
 export function growWidths( widths: ColumnWidths, measured?: MeasuredWidths ): ColumnWidths {
 	if ( ! measured ) {

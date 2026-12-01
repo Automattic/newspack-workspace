@@ -51,7 +51,7 @@ A list with a fitted column on show also holds its shares exactly. The fitted co
 - The title's share, and the even split, are of what the fitted, checkbox and action columns leave. The title always has room for 30ch of content.
 - A column's measured width only grows, so it doesn't jump when the viewer pages or filters.
 - A date stays on one line unless its column is narrower than the date.
-- The table's minimum width is 30ch for each column that splits the width, or enough for 30ch in the title's share if that's wider, plus the measured columns. The title takes its share out of that, so with three or more such columns, each is 21 to 24ch wide when the table starts to scroll.
+- The table's minimum width is 30ch for each column that splits the width, or enough for 30ch in the title's share if that's wider, plus the measured columns. The title takes its width out of that, so each is narrower than 30ch when the table starts to scroll: about 21ch once there are three or more.
 - A cell has to be able to wrap at that width. Content kept on one line, such as with `white-space: nowrap`, prints over the next column, so let it wrap under `.newspack-dataviews--fixed` or, when it's short, name its column in `fitColumns`.
 
 Until it's measured, and in a list with no fitted column on show, the table keeps the browser's automatic layout, where a long value can still widen its column.

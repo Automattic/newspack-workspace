@@ -128,15 +128,15 @@ function DataViews( {
 	const isInCard = useContext( TableCardContext );
 	const titledView = useMemo( () => ( view.titleField && view.showTitle === false ? { ...view, showTitle: true } : view ), [ view ] );
 	// DataViews shows no column for an id without a field, so a fixed layout leaves
-	// it no room. The automatic one counts every id, as a caller that applies
-	// `evenColumns` itself does.
-	const shownView = useMemo(
+	// it no room. The automatic layout counts every id, so a list that isn't measured
+	// yet gets the widths of one that never is.
+	const knownView = useMemo(
 		() => ( { ...titledView, fields: titledView.fields?.filter( id => fields.some( field => field.id === id ) ) } ),
 		[ titledView, fields ]
 	);
 	const listRef = useRef< HTMLDivElement >( null );
-	const measured = useColumnWidths( listRef, fitColumnsToMeasure( shownView, fitColumns ) );
-	const fixed = useMemo( () => fixedLayout( shownView, fitColumns, measured.fitted ), [ shownView, fitColumns, measured ] );
+	const measured = useColumnWidths( listRef, fitColumnsToMeasure( knownView, fitColumns ) );
+	const fixed = useMemo( () => fixedLayout( knownView, fitColumns, measured.fitted ), [ knownView, fitColumns, measured ] );
 	const evenView = useMemo(
 		() => ( fixed ? fixedColumns( titledView, fixed.fitted, measured.fitted ) : evenColumns( titledView, fitColumns ) ),
 		[ titledView, fitColumns, fixed, measured ]

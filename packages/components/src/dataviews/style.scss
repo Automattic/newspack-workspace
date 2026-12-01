@@ -104,7 +104,7 @@
 // The list's fitted columns are measured, so only they carry an inline width and
 // the others split the rest evenly. The minimum width is 30ch for each of those
 // others, or enough for 30ch in the title's share if that's wider. The title takes
-// its share out of it, so with three or more of them each ends up at 21 to 24ch.
+// its width out of it, so each ends up narrower than that.
 .newspack-dataviews.newspack-dataviews--fixed .dataviews-view-table {
 	--newspack-dataviews-shared-min-width: max(var(--newspack-dataviews-columns) * var(--newspack-dataviews-column-min-width), var(--newspack-dataviews-column-min-width) / var(--newspack-dataviews-title-share, 1));
 	--newspack-dataviews-table-min-width: calc(var(--newspack-dataviews-shared-min-width) + var(--newspack-dataviews-fixed-width));
