@@ -526,7 +526,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	public function test_frequency_follows_the_order_line_item() {
 		$yearly_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
 		update_post_meta( $yearly_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
-		foreach ( [ $this->monthly_product_id => 'month', $yearly_product_id => 'year' ] as $product_id => $period ) {
+		$periods = [
+			$this->monthly_product_id => 'month',
+			$yearly_product_id        => 'year',
+		];
+		foreach ( $periods as $product_id => $period ) {
 			wc_create_mock_product(
 				[
 					'id'   => $product_id,
@@ -1247,12 +1251,14 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				return array_merge( $hosts, [ wp_parse_url( wc_get_page_permalink( 'myaccount' ), PHP_URL_HOST ) ] );
 			}
 		);
+		// phpcs:disable WordPressVIPMinimum.Hooks.AlwaysReturnInFilter.TerminatingInsteadOfReturn, WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Stands in for the redirect and the exit after it.
 		add_filter(
 			'wp_redirect',
 			function( $location ) {
-				throw new RuntimeException( $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test stand-in for the redirect and exit.
+				throw new RuntimeException( $location );
 			}
 		);
+		// phpcs:enable
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( wc_get_page_permalink( 'myaccount' ) );
 		$this->request_document( [ My_Account_Invoices::INVOICE_ENDPOINT => (string) $order->get_id() ] );
