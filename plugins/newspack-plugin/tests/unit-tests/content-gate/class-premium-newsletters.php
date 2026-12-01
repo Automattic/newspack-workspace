@@ -3139,7 +3139,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * My Account's subscribe button defaults to the primary subscription tier
+	 * My Account's subscribe link defaults to the primary subscription tier
 	 * product, and keeps a product the publisher picked.
 	 */
 	public function test_my_account_cta_defaults_to_the_primary_subscription_product() {

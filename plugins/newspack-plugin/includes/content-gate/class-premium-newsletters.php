@@ -775,7 +775,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Default the Newsletters page's subscribe button to the primary subscription
+	 * Default the Newsletters page's subscribe link to the primary subscription
 	 * tier product, as the countdown banner does.
 	 *
 	 * @param int $product_id Product ID, or 0 for none.
@@ -791,7 +791,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Offer the same products for the Newsletters page's subscribe button as the
+	 * Offer the same products for the Newsletters page's subscribe link as the
 	 * content gate and countdown banner settings do, leaving out the unpublished
 	 * ones the link can't check out.
 	 *
