@@ -843,7 +843,9 @@ final class My_Account_Avatar {
 
 	/**
 	 * Add a processed photo to the media library as the reader's attachment, with
-	 * only the reader avatar size generated for it.
+	 * only the reader avatar size generated for it. The attachment is private, so
+	 * its ID never leads to the reader through the REST API, oEmbed or an
+	 * attachment page; the file itself stays public, as avatars must.
 	 *
 	 * @param int   $user_id   Reader's user ID, the attachment's author.
 	 * @param array $processed The file from create_file().
@@ -870,6 +872,8 @@ final class My_Account_Avatar {
 			[
 				'post_author' => $user_id,
 				'post_title'  => \__( 'Reader profile photo', 'newspack-plugin' ),
+				'post_status' => 'private',
+				'meta_input'  => [ self::ATTACHMENT_FLAG => 1 ],
 			]
 		);
 		\remove_filter( 'wp_editor_set_quality', [ __CLASS__, 'output_quality' ], PHP_INT_MAX );
@@ -882,7 +886,6 @@ final class My_Account_Avatar {
 		if ( \is_wp_error( $attachment_id ) ) {
 			return new \WP_Error( 'upload_failed' );
 		}
-		\update_post_meta( $attachment_id, self::ATTACHMENT_FLAG, 1 );
 		return (int) $attachment_id;
 	}
 

@@ -806,7 +806,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$photo_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 		$base     = [
 			'post_type'   => 'attachment',
-			'post_status' => 'inherit',
+			'post_status' => [ 'inherit', 'private' ],
 			'fields'      => 'ids',
 			'numberposts' => 100,
 		];
@@ -847,6 +847,25 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 
 		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) );
 		$this->assertNotContains( $photo_id, wp_list_pluck( $response->get_data(), 'id' ) );
+	}
+
+	/**
+	 * A reader photo is never public by ID: not through the REST API, oEmbed or
+	 * its attachment page, while its file and the avatar still load.
+	 */
+	public function test_reader_photo_is_private_by_id() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
+		$this->assertSame( '1', get_post_meta( $attachment_id, My_Account_Avatar::ATTACHMENT_FLAG, true ) );
+
+		wp_set_current_user( 0 );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id ) );
+		$this->assertContains( $response->get_status(), [ 401, 403, 404 ] );
+		$this->assertFalse( get_oembed_response_data( $attachment_id, 600 ) );
+		$this->assertFalse( is_post_publicly_viewable( $attachment_id ) );
+
+		$this->assertNotEmpty( wp_get_attachment_url( $attachment_id ) );
+		$this->assertStringContainsString( pathinfo( get_attached_file( $attachment_id ), PATHINFO_FILENAME ), get_avatar_url( $this->user_id ) );
 	}
 
 	/**
