@@ -860,11 +860,12 @@ describe( 'support and donations on the profile', () => {
 		expect( labels ).toEqual( [ 'View subscription', 'Change payment method', 'Refund or cancel' ] );
 	} );
 
-	it( 'lists a donation as a plan on a site that does not track donations', async () => {
-		await renderCards( profile( { subscriptions: [ recurring( { isDonation: false } ) ] } ) );
+	it( 'leaves the last donation out on a site that does not track donations', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( profile( { subscriptions: [], donations: [ gift ] } ) );
+		delete window.newspackSubscribers;
 
-		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Monthly gift' ] );
-		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
+		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription ).toBe( 'rae@example.com' );
 	} );
 
 	it( 'orders cards by status, then newest first, by end date once ended', async () => {

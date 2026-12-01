@@ -353,7 +353,7 @@ export default function PersonProfile() {
 		// Readers. Both crumbs stay clickable so the trail is a way back.
 		const originatedInGroups = backNav.startsWith( '#/groups' );
 		const subscribed = subscribedDate( subscriber );
-		const lastDonation = lastDonationDate( subscriber );
+		const lastDonation = false !== window.newspackSubscribers?.tracksDonations && lastDonationDate( subscriber );
 		setHeaderData( {
 			backNav,
 			sectionName: [
@@ -399,8 +399,8 @@ export default function PersonProfile() {
 	}, [ subscriber, backNav, setHeaderData ] );
 
 	// Every subscription the reader holds, group and individual alike, as cards.
-	// Ordered active-first then newest-first within a status, so what the reader
-	// is paying for now leads and history trails.
+	// Ordered active-first then newest-first within a status (by end date once ended),
+	// so what the reader is paying for now leads and history trails.
 	const allCards = useMemo( () => {
 		if ( ! subscriber ) {
 			return [];

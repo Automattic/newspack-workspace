@@ -442,7 +442,7 @@ export default function SubscriberList() {
 				// Options come from the plans endpoint rather than the loaded rows:
 				// this list is server-paginated, so the plans on the current page are
 				// not the plans on the site. Filtering is server-side too — see
-				// viewToParams, which sends this field's value as the `plan` param.
+				// viewToParams, which sends this field's value as `plan` or `plan_exclude`.
 				elements: planElements,
 				filterBy: { operators: [ 'isAny', 'isNone' ] as Operator[] },
 				getValue: ( { item } ) => visiblePlanEntries( planEntries( item, groupEntriesOf( item ) ) ).map( e => e.plan ),
