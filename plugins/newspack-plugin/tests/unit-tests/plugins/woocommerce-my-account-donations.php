@@ -1133,7 +1133,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
 		$this->assertSame( 'Monthly donation', My_Account_Donations::get_frequency_label( $donation ) );
 		$donation->data['billing_period'] = 'year';
-		$this->assertSame( 'Annual donation', My_Account_Donations::get_frequency_label( $donation ) );
+		$this->assertSame( 'Yearly donation', My_Account_Donations::get_frequency_label( $donation ) );
 		$donation->data['billing_interval'] = 3;
 		$this->assertSame( 'Recurring donation', My_Account_Donations::get_frequency_label( $donation ) );
 	}

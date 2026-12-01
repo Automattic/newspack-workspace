@@ -533,7 +533,7 @@ class My_Account_Donations {
 			case 'month':
 				return __( 'Monthly donation', 'newspack-plugin' );
 			case 'year':
-				return __( 'Annual donation', 'newspack-plugin' );
+				return __( 'Yearly donation', 'newspack-plugin' );
 			default:
 				return __( 'Recurring donation', 'newspack-plugin' );
 		}
