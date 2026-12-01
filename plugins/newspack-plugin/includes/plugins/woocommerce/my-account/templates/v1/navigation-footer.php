@@ -40,7 +40,16 @@ $signed_in_as = $reader->user_email;
 	<div class="newspack-my-account__account">
 		<?php
 		if ( get_option( 'show_avatars' ) ) {
-			echo get_avatar( $reader->ID, 32, '', '', [ 'class' => 'newspack-my-account__avatar' ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
+			echo get_avatar( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
+				$reader->ID,
+				32,
+				'',
+				'',
+				[
+					'class'      => 'newspack-my-account__avatar',
+					'extra_attr' => 'aria-hidden="true"',
+				]
+			);
 		}
 		?>
 		<div class="newspack-my-account__account-details newspack-ui__font--xs">
