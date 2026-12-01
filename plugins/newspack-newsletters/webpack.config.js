@@ -70,15 +70,4 @@ webpackConfig.plugins.push(
 	)
 );
 
-// `newspack-components`' image-upload imports `Button` through the package barrel, which would pull
-// every component and the global design tokens into the small wizard-bridge bundle. Point that one
-// import at the Button module alone.
-webpackConfig.plugins.push(
-	new webpack.NormalModuleReplacementPlugin( /^\.\.\/?$/, resource => {
-		if ( resource.context && /(newspack-components|packages[\\/]components)[\\/]dist[\\/]esm[\\/]image-upload$/.test( resource.context ) ) {
-			resource.request = path.resolve( __dirname, 'webpack-shims/newspack-components-image-upload-barrel.js' );
-		}
-	} )
-);
-
 module.exports = webpackConfig;
