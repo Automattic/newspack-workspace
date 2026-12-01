@@ -442,15 +442,6 @@ interface SetBudgetErrorAction {
 	type: 'SET_BUDGET_ERROR';
 	payload: unknown;
 }
-/**
- * Note the singular "ERROR": `clearSaveStoriesErrors()` in actions.ts actually
- * dispatches the plural `CLEAR_SAVE_STORIES_ERRORS` (see that action creator),
- * so this reducer case can never match it -- a pre-existing bug, not fixed
- * here. Modeled so this dead `case` keeps type-checking.
- */
-interface ClearSaveStoriesErrorAction {
-	type: 'CLEAR_SAVE_STORIES_ERROR';
-}
 
 /**
  * A caught value re-dispatched verbatim as an action payload (as opposed to
@@ -521,5 +512,4 @@ export type StoreAction =
 	| BudgetsAddAction
 	| PullStoryErrorAction
 	| SetStoryErrorAction
-	| SetBudgetErrorAction
-	| ClearSaveStoriesErrorAction;
+	| SetBudgetErrorAction;

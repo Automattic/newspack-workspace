@@ -583,9 +583,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 				ev.preventDefault();
 				form.startLoginFlow( ev.submitter || undefined );
 
-				// `form.action` is HTMLFormElement's built-in action-URL string, which shadows the
-				// hidden `<input name="action">`, so `?.value` is `undefined` at runtime.
-				const action = ( form.action as string & { value?: string } )?.value;
+				const action = actionInput.value;
 
 				if ( ! form.npe?.value ) {
 					return form.endLoginFlow( newspack_reader_activation_labels.invalid_email, 400 );

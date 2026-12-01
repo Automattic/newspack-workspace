@@ -23,19 +23,14 @@ const EditComponent = ( { context: { postType, postId } = {} }: { context?: { po
 };
 
 const blockData = {
+	// block.json's untranslated title comes first so the translated one below wins.
+	...metadata,
 	title: __( 'Article Subtitle', 'newspack-block-theme' ),
 	icon: {
 		src: <Icon icon={ listView } />,
 		foreground: '#36f',
 	},
 	edit: EditComponent,
-	// Possible pre-existing bug (not introduced by this migration, not fixed here): `metadata`
-	// (block.json) also has a `title` key ("Article Subtitle"), and since this spread comes last,
-	// it silently overwrites the translated `title` above at every call -- the __() call's output
-	// is discarded. The cast below only hides `title` from the spread source's static type (so TS
-	// stops flagging that overwrite as a duplicate-property error) while keeping `name`/`category`/
-	// `attributes` fully typed from block.json; it has no effect at runtime.
-	...( metadata as Omit< typeof metadata, 'title' > ),
 };
 
 registerBlockType( metadata.name, blockData );
