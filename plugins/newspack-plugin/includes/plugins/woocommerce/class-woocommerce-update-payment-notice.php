@@ -327,7 +327,7 @@ class WooCommerce_Update_Payment_Notice {
 				$message = sprintf( __( 'Pay %s to restart your monthly donation.', 'newspack-plugin' ), $amount );
 			} elseif ( 'year' === $period ) {
 				/* translators: %s: the amount due. */
-				$message = sprintf( __( 'Pay %s to restart your annual donation.', 'newspack-plugin' ), $amount );
+				$message = sprintf( __( 'Pay %s to restart your yearly donation.', 'newspack-plugin' ), $amount );
 			} else {
 				/* translators: %s: the amount due. */
 				$message = sprintf( __( 'Pay %s to restart your recurring donation.', 'newspack-plugin' ), $amount );
