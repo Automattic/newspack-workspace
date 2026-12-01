@@ -562,10 +562,20 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 
 		switch_theme( 'twentytwentyfive' );
 		$this->assertSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+	}
+
+	/**
+	 * Returning false from `newspack_my_account_avatar_enabled` hides stored
+	 * reader photos, not only the upload, and they show again once it stops.
+	 */
+	public function test_enabled_filter_returning_false_hides_stored_photos() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$photo_url = wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) );
 
 		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
 		$this->assertNotSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 	}
 
 	/**
