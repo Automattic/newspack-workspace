@@ -3354,6 +3354,70 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who owns a tier of the primary subscription gets the upgrade link even
+	 * when they are also a member of someone else's group subscription to another
+	 * tier, which WooCommerce Subscriptions lists among their subscriptions first.
+	 */
+	public function test_my_account_cta_upgrades_a_group_member_who_owns_a_tier() {
+		global $products_database, $subscriptions_database;
+		$user_id  = self::factory()->user->create();
+		$owner_id = self::factory()->user->create();
+		$injected = function ( $subscriptions ) use ( $owner_id ) {
+			$group_subscription = new \WC_Subscription(
+				[
+					'id'          => 549,
+					'customer_id' => $owner_id,
+					'status'      => 'active',
+					'products'    => [ 542 ],
+				]
+			);
+			return [ 549 => $group_subscription ] + $subscriptions;
+		};
+		try {
+			$products_database[541]      = new \WC_Product(
+				[
+					'id'       => 541,
+					'name'     => 'Membership',
+					'type'     => 'grouped',
+					'children' => [ 542, 543 ],
+				]
+			);
+			$products_database[542]      = new \WC_Product(
+				[
+					'id'   => 542,
+					'name' => 'Basic',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[543]      = new \WC_Product(
+				[
+					'id'   => 543,
+					'name' => 'Premium',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[548] = new \WC_Subscription(
+				[
+					'id'          => 548,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 543 ],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 541 );
+			wp_set_current_user( $user_id );
+			add_filter( 'wcs_get_users_subscriptions', $injected );
+
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 541, 'Subscribe', 'newspack-ui__link' ) );
+		} finally {
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+			wp_set_current_user( 0 );
+			unset( $products_database[541], $products_database[542], $products_database[543], $subscriptions_database[548] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
 	 * The modal checkout button the subscribe link and the countdown banner share
 	 * posts the product to the modal checkout.
 	 */
