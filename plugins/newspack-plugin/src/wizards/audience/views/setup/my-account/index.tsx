@@ -14,6 +14,7 @@ import WizardsTab from '../../../../wizards-tab';
 import NewslettersPageFields from '../../../../newsletters/views/settings/my-account-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 
+const AUDIENCE_MANAGEMENT_PATH = '/newspack/v1/wizard/newspack-audience/audience-management';
 const CONTENT_GATING_PATH = '/newspack/v1/wizard/newspack-audience/content-gating';
 const BILLING_PATH = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/settings';
@@ -68,7 +69,7 @@ function changedFields< T extends object >( draft: Partial< T >, saved: T | null
 const hasFields = ( fields: object ) => Object.keys( fields ).length > 0;
 
 export default function MyAccount( props: AudienceSetupSharedProps ) {
-	const { config, saveConfig, wizardApiFetch, inFlight, error } = props;
+	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
 
 	const isBlockTheme = Boolean( newspackAudience.is_block_theme );
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
@@ -151,11 +152,14 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		const steps: ( () => Promise< void > )[] = [];
 		if ( hasFields( readerActivationChanges ) ) {
 			steps.push( async () => {
-				if ( await saveConfig( readerActivationChanges ) ) {
-					setReaderActivationDraft( {} );
-				} else {
-					failures.push( new Error() as WpFetchError );
-				}
+				const data = ( await wizardApiFetch( {
+					path: AUDIENCE_MANAGEMENT_PATH,
+					method: 'POST',
+					quiet: true,
+					data: readerActivationChanges,
+				} ) ) as AudienceManagementResponse;
+				mergeConfig( Object.fromEntries( Object.keys( readerActivationChanges ).map( key => [ key, data.config[ key as keyof Config ] ] ) ) );
+				setReaderActivationDraft( {} );
 			} );
 		}
 		if ( hasFields( membershipsChanges ) ) {

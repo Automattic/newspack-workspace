@@ -18,6 +18,7 @@ jest.mock( '../../../../../../packages/components/src/with-wizard-screen', () =>
 	),
 } ) );
 
+const AUDIENCE_MANAGEMENT = '/newspack/v1/wizard/newspack-audience/audience-management';
 const CONTENT_GATING = '/newspack/v1/wizard/newspack-audience/content-gating';
 const BILLING = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS = '/newspack/v1/wizard/newspack-newsletters/settings';
@@ -80,6 +81,10 @@ const renderTab = ( props = {} ) => {
 			if ( path === BILLING ) {
 				return Promise.resolve( { ...BILLING_SETTINGS, ...data } );
 			}
+			if ( path === AUDIENCE_MANAGEMENT ) {
+				// The server answers with the whole config, including settings other tabs may be editing.
+				return Promise.resolve( { config: { enabled: true, verify_new_reader_accounts: false, oauth_redirect_to_ras: true, ...data } } );
+			}
 			if ( path === CONTENT_GATING ) {
 				return Promise.resolve( { ...responses[ CONTENT_GATING ], ...data } );
 			}
@@ -87,17 +92,17 @@ const renderTab = ( props = {} ) => {
 		}
 		return Promise.resolve( responses[ path ] );
 	} );
-	const saveConfig = jest.fn( () => Promise.resolve( true ) );
+	const mergeConfig = jest.fn();
 	const allProps = {
 		config: { enabled: true, my_account_drawer: false, my_account_avatar_upload: false, my_account_links_menu: '' },
 		inFlight: false,
 		error: false,
 		wizardApiFetch,
-		saveConfig,
+		mergeConfig,
 		...props,
 	};
 	render( <MyAccount { ...allProps } />, { wrapper: MemoryRouter } );
-	return { wizardApiFetch, saveConfig };
+	return { wizardApiFetch, mergeConfig };
 };
 
 // Notices and snackbars also echo into the a11y-speak live regions.
@@ -163,7 +168,7 @@ describe( 'Audience > My Account tab', () => {
 	} );
 
 	it( 'saves each change through the route that owns it, sending only what changed', async () => {
-		const { wizardApiFetch, saveConfig } = renderTab();
+		const { wizardApiFetch, mergeConfig } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 
 		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) );
@@ -175,7 +180,11 @@ describe( 'Audience > My Account tab', () => {
 
 		await save();
 
-		expect( saveConfig ).toHaveBeenCalledWith( { my_account_drawer: true, my_account_links_menu: '7' } );
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_drawer: true, my_account_links_menu: '7' } } )
+		);
+		// Only the keys this tab sent go back into the shared config, so unsaved edits on the Configuration tab survive.
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_drawer: true, my_account_links_menu: '7' } );
 		expect( wizardApiFetch ).toHaveBeenCalledWith(
 			expect.objectContaining( { path: CONTENT_GATING, method: 'POST', data: { show_on_subscription_tab: true } } )
 		);
@@ -193,13 +202,13 @@ describe( 'Audience > My Account tab', () => {
 	} );
 
 	it( 'leaves untouched sources alone', async () => {
-		const { wizardApiFetch, saveConfig } = renderTab();
+		const { wizardApiFetch, mergeConfig } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
 
 		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
 		await save();
 
-		expect( saveConfig ).not.toHaveBeenCalled();
+		expect( mergeConfig ).not.toHaveBeenCalled();
 		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
 		expect( posts ).toHaveLength( 1 );
 		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { footer: 'Tax ID 456' } } ) );

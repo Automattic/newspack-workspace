@@ -98,14 +98,12 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 				if ( Array.isArray( verification_required_by_gates ) ) {
 					setVerificationRequiredByGates( verification_required_by_gates );
 				}
-				return true;
 			} )
-			.catch( ( fetchError: WpFetchError ) => {
-				setError( fetchError );
-				return false;
-			} )
+			.catch( setError )
 			.finally( () => setInFlight( false ) );
 	};
+	// Applies saved values for the given keys only, so unsaved edits to the rest of the config survive.
+	const mergeConfig = ( values: Partial< Config > ) => setConfig( current => ( { ...current, ...values } ) );
 
 	useEffect( () => {
 		window.scrollTo( 0, 0 );
@@ -205,6 +203,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 		fetchConfig,
 		updateConfig,
 		saveConfig,
+		mergeConfig,
 		setInFlight,
 		setError,
 		getSharedProps,
