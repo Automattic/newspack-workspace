@@ -1419,12 +1419,22 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * Set WC()->session to a simple array-backed session double.
+	 * Set WC()->session to an array-backed session double. Like WC_Session_Handler,
+	 * it keeps this request's values apart from what is stored.
 	 *
-	 * @param array $data Initial session data.
+	 * @param array $data Initial session data, loaded and stored alike.
+	 *
+	 * @return object The session double; `stored` holds the serialized stored values.
 	 */
 	private function set_mock_session( $data = [] ) {
 		WC()->session = new class( $data ) {
+			/**
+			 * Stored values, serialized as WC_Session_Handler stores them.
+			 *
+			 * @var array
+			 */
+			public $stored;
+
 			/**
 			 * Session data.
 			 *
@@ -1438,7 +1448,35 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			 * @param array $data Session data.
 			 */
 			public function __construct( $data ) {
-				$this->data = $data;
+				$this->data   = $data;
+				$this->stored = array_map( 'maybe_serialize', $data );
+			}
+
+			/**
+			 * Stored values, as this request loaded them.
+			 *
+			 * @return array
+			 */
+			public function get_session_data() {
+				return $this->stored;
+			}
+
+			/**
+			 * Stored values, read past any cache (WooCommerce 11.3+).
+			 *
+			 * @return array
+			 */
+			public function get_session_data_from_storage() {
+				return $this->stored;
+			}
+
+			/**
+			 * Remove a session value.
+			 *
+			 * @param string $key Key.
+			 */
+			public function __unset( $key ) {
+				unset( $this->data[ $key ] );
 			}
 
 			/**
@@ -1463,6 +1501,7 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 				$this->data[ $key ] = $value;
 			}
 		};
+		return WC()->session;
 	}
 
 	/**
@@ -2140,6 +2179,41 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * The modal's validation-only request runs while WooCommerce's own checkout
+	 * refresh may store to the session, e.g. the Stripe Checkout Session that
+	 * Adaptive Pricing mounts the payment form on. Saved whole, last writer wins,
+	 * the validation request would erase it and the payment form would show
+	 * "We couldn't update your order total".
+	 */
+	public function test_validation_request_keeps_what_a_concurrent_refresh_stored() {
+		$session = $this->set_mock_session(
+			[
+				'customer'               => [ 'email' => '' ],
+				'order_awaiting_payment' => 123,
+			]
+		);
+		$snapshot_session_method = new \ReflectionMethod( \Newspack_Blocks\Modal_Checkout::class, 'snapshot_session_before_validation' );
+		$snapshot_session_method->setAccessible( true );
+		$snapshot_session_method->invoke( null );
+
+		// Validation writes the reader's details. Meanwhile the refresh stores Stripe's
+		// Checkout Session and drops another key.
+		$session->set( 'customer', [ 'email' => 'reader@example.test' ] );
+		$session->stored['wc_stripe_checkout_session'] = maybe_serialize( [ 'session_id' => 'cs_test_concurrent' ] );
+		unset( $session->stored['order_awaiting_payment'] );
+
+		\Newspack_Blocks\Modal_Checkout::merge_concurrent_session_writes();
+
+		$this->assertSame(
+			[ 'session_id' => 'cs_test_concurrent' ],
+			$session->get( 'wc_stripe_checkout_session' ),
+			'The validation request must not erase what a concurrent refresh stored.'
+		);
+		$this->assertNull( $session->get( 'order_awaiting_payment' ), 'Nor restore what it removed.' );
+		$this->assertSame( [ 'email' => 'reader@example.test' ], $session->get( 'customer' ), 'Validation keeps what it wrote.' );
+	}
+
+	/**
 	 * Helper: clear the request-scoped validation-only trust between tests.
 	 */
 	private function reset_validation_only_request() {
@@ -2253,8 +2327,12 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 			}
 		};
 
+		$this->set_mock_session();
+
 		\Newspack_Blocks\Modal_Checkout::process_checkout_action();
 
+		// The merge must run before WooCommerce saves the session at shutdown priority 20.
+		$this->assertSame( 19, has_action( 'shutdown', [ \Newspack_Blocks\Modal_Checkout::class, 'merge_concurrent_session_writes' ] ) );
 		$this->assertSame( 1, WC()->process_checkout_calls );
 		$this->assertSame( '1', $_POST['woocommerce_checkout_update_totals'] );
 		$this->assertSame(
