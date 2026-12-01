@@ -30,7 +30,6 @@ class My_Account_Invoices {
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
-	const STATEMENT_ORDER_STATUSES = [ 'completed', 'processing' ];
 
 	/**
 	 * Whether the Billing history modal has been printed on this request.
@@ -140,7 +139,29 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * An order the current reader may see an invoice for: their own order, not a
+	 * Order statuses WooCommerce counts as paid.
+	 *
+	 * @return string[] Statuses, without the `wc-` prefix.
+	 */
+	public static function get_paid_statuses(): array {
+		return function_exists( 'wc_get_is_paid_statuses' ) ? (array) \wc_get_is_paid_statuses() : [ 'processing', 'completed' ];
+	}
+
+	/**
+	 * Whether an order was paid: it has a paid status, or it was paid and later refunded in full.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return bool
+	 */
+	public static function is_paid_order( $order ): bool {
+		if ( $order->has_status( self::get_paid_statuses() ) ) {
+			return true;
+		}
+		return $order->has_status( 'refunded' ) && (bool) $order->get_date_paid();
+	}
+
+	/**
+	 * An order the current reader may see an invoice for: their own paid order, not a
 	 * subscription or a refund, and one WooCommerce lets them view.
 	 *
 	 * @param int $order_id Order ID.
@@ -163,7 +184,7 @@ class My_Account_Invoices {
 		if ( ! \current_user_can( 'view_order', $order_id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
 			return null;
 		}
-		if ( $order->has_status( [ 'checkout-draft', 'trash' ] ) ) {
+		if ( ! self::is_paid_order( $order ) ) {
 			return null;
 		}
 		return $order;
@@ -313,7 +334,7 @@ class My_Account_Invoices {
 					function( $status ) {
 						return 'wc-' . $status;
 					},
-					self::STATEMENT_ORDER_STATUSES
+					self::get_paid_statuses()
 				),
 				'limit'       => -1,
 			]

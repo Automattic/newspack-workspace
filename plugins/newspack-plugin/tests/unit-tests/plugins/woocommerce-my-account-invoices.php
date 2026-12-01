@@ -138,7 +138,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'status'         => $data['status'],
 				'total'          => $data['total'],
 				'currency'       => $data['currency'],
-				'date_paid'      => $data['date'],
+				'date_paid'      => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
 				'date_created'   => $data['date'],
 				'total_refunded' => $data['total_refunded'] ?? 0,
 				'meta'           => $data['meta'] ?? [],
@@ -190,6 +190,48 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		wp_set_current_user( $manager );
 		$this->assertTrue( current_user_can( 'view_order', $order->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
 		$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+	}
+
+	/**
+	 * Only paid orders have an invoice: unpaid statuses are refused like someone else's order.
+	 */
+	public function test_unpaid_orders_have_no_invoice() {
+		wp_set_current_user( $this->reader_id );
+		$processing = $this->create_order( [ 'status' => 'processing' ] );
+		$this->assertSame( $processing, My_Account_Invoices::get_viewable_order( $processing->get_id() ) );
+
+		foreach ( [ 'pending', 'failed', 'on-hold', 'cancelled', 'checkout-draft', 'trash' ] as $status ) {
+			$order = $this->create_order(
+				[
+					'status'    => $status,
+					'date_paid' => '',
+				]
+			);
+			$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ), $status );
+			$this->assertSame( [], My_Account_Invoices::add_invoice_action( [], $order ), $status );
+		}
+	}
+
+	/**
+	 * An order refunded after it was paid keeps its invoice; a refunded order that was never paid has none.
+	 */
+	public function test_refunded_order_keeps_its_invoice_once_paid() {
+		wp_set_current_user( $this->reader_id );
+		$paid_then_refunded = $this->create_order(
+			[
+				'status'         => 'refunded',
+				'total_refunded' => 10,
+			]
+		);
+		$this->assertSame( $paid_then_refunded, My_Account_Invoices::get_viewable_order( $paid_then_refunded->get_id() ) );
+
+		$never_paid = $this->create_order(
+			[
+				'status'    => 'refunded',
+				'date_paid' => '',
+			]
+		);
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $never_paid->get_id() ) );
 	}
 
 	/**
