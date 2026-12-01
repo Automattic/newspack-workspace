@@ -22,8 +22,8 @@ function renderPage( withDrawer, ready = true ) {
 		<a id="other-link" href="https://example.test/about/">About</a>
 		${
 			withDrawer
-				? `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"${
-						ready ? ' data-side="right" data-drawer-ready' : ''
+				? `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right"${
+						ready ? ' data-drawer-ready' : ''
 				  }>
 			<div class="newspack-ui__modal"><a id="inside" href="${ ACCOUNT_URL }">Account settings</a></div>
 		</dialog>`

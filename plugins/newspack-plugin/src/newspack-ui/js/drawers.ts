@@ -185,8 +185,8 @@ function closeAtOnce( modal: HTMLElement ) {
 /**
  * Set a drawer up: start it on the end of the line of text, close it when its
  * backdrop is clicked, and close it when the reader comes back to the page after
- * following one of its links. Marks the drawer ready once done, so a page whose
- * newspack-ui script never runs can tell not to rely on it.
+ * following one of its links. Marks the drawer ready once done, so a script that
+ * opens it can tell whether opening will show it.
  *
  * @param modal The drawer element.
  */
