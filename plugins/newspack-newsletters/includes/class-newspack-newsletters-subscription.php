@@ -1701,7 +1701,7 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Sanitize the subscribe button URL: an http(s) or root-relative URL, or empty.
+	 * Sanitize the subscribe link URL: an http(s) or root-relative URL, or empty.
 	 *
 	 * @param mixed $url Submitted URL.
 	 *
@@ -1715,7 +1715,7 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Sanitize what the subscribe button does: start a product checkout, or go to a URL.
+	 * Sanitize what the subscribe link does: start a product checkout, or go to a URL.
 	 *
 	 * @param mixed $type Submitted type.
 	 *
@@ -1744,13 +1744,13 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * The product the subscribe button checks out when the publisher hasn't picked one.
+	 * The product the subscribe link checks out when the publisher hasn't picked one.
 	 *
 	 * @return int Product ID, or 0 for none.
 	 */
 	public static function get_premium_cta_default_product() {
 		/**
-		 * Filters the product the Newsletters page's subscribe button checks out
+		 * Filters the product the Newsletters page's subscribe link checks out
 		 * when the publisher hasn't picked one.
 		 *
 		 * @param int $product_id Product ID, or 0 for none.
@@ -1759,14 +1759,14 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * The products the publisher can pick for the subscribe button.
+	 * The products the publisher can pick for the subscribe link.
 	 *
 	 * @return array[] Each with a `label` and a `value` (the product ID).
 	 */
 	public static function get_premium_cta_products() {
 		/**
 		 * Filters the products the publisher can pick for the Newsletters page's
-		 * subscribe button.
+		 * subscribe link.
 		 *
 		 * @param array[] $products Each with a `label` and a `value` (the product ID).
 		 */
@@ -1812,7 +1812,7 @@ class Newspack_Newsletters_Subscription {
 			}
 			/**
 			 * Filters the markup of the button that starts a checkout for the product
-			 * picked for the Newsletters page's subscribe button. Empty hides the button.
+			 * picked for the Newsletters page's subscribe link. Empty hides the link.
 			 *
 			 * @param string $button     Button markup.
 			 * @param int    $product_id Product ID.

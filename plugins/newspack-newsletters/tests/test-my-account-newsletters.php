@@ -992,6 +992,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		foreach ( [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, $type, $product, $url ] as $key ) {
 			$this->assertSame( 'my_account', $fields[ $key ]['group'] );
 		}
+		$this->assertSame( [ 'Subscribe Link Action', 'Subscribe Link Product', 'Subscribe Link URL' ], [ $fields[ $type ]['label'], $fields[ $product ]['label'], $fields[ $url ]['label'] ] );
+		$this->assertSame( 'Subscribe Link Label', $fields[ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION ]['label'] );
 		$this->assertSame( 'toggle', $fields[ $type ]['type'] );
 		$this->assertSame( [ 'product', 'url' ], wp_list_pluck( $fields[ $type ]['options'], 'value' ) );
 		$this->assertSame( [ '', '9' ], wp_list_pluck( $fields[ $product ]['options'], 'value' ) );
