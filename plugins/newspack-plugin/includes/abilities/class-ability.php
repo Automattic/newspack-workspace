@@ -346,8 +346,8 @@ class Ability extends \WP_Ability {
 
 	/**
 	 * Input in the one form an approval, a preflight and a callback all see:
-	 * control keys removed, schema defaults filled in, and top-level scalars
-	 * of a single type cast to it. So `20` and `"20.0"`, an omitted flag and its
+	 * control keys removed, schema defaults filled in, and top-level properties
+	 * with a single scalar type cast to that type. So `20` and `"20.0"`, an omitted flag and its
 	 * default, are the same request, and `"false"` is false rather than a
 	 * non-empty string. Strings stay exactly as validated: a sanitizer would
 	 * rewrite a valid address such as `a%41b@` into another one.

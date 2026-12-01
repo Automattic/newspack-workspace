@@ -389,6 +389,13 @@ final class Access_Abilities {
 			if ( $length_days > 0 ) {
 				$subscription->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + $length_days * DAY_IN_SECONDS ) ] );
 			}
+			// WooCommerce Subscriptions refuses to activate a subscription whose
+			// product is not published, before any activation step runs. That is
+			// a setup problem a retry repeats, so it is reported, not kept.
+			if ( ! $subscription->can_be_updated_to( 'active' ) ) {
+				$subscription->delete( true );
+				return new \WP_Error( 'newspack_access_product_unavailable', __( 'This complimentary product cannot be granted until it is published.', 'newspack-plugin' ), [ 'status' => 400 ] );
+			}
 			$activation_started = true;
 			$subscription->update_status(
 				'active',
@@ -412,7 +419,9 @@ final class Access_Abilities {
 				[
 					'status'          => 500,
 					'subscription_id' => $subscription->get_id(),
-					'state'           => $subscription->get_status(),
+					// The stored status: after a PHP error mid-activation, the object in
+					// memory can say active while the database still says pending.
+					'state'           => wcs_get_subscription( $subscription->get_id() )?->get_status(),
 				]
 			);
 		}
