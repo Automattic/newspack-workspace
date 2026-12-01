@@ -36,7 +36,13 @@ class WooCommerce_Update_Payment_Notice {
 	/**
 	 * My Account endpoints that show the notice. Order pages are left out: an
 	 * unpaid order's page asks for its own payment, and a paid one needs nothing.
-	 * A subscription's page shows only that subscription's notice.
+	 * A subscription's page shows only that subscription's notice. The Donations
+	 * page is added at runtime, since an integration's page can host it.
+	 *
+	 * Our own Donations page counts only for a reader who has donated, because
+	 * `My_Account_Donations::redirect_hidden_endpoints()` sends everyone else away on
+	 * `template_redirect`, and a notice already queued on `wp` would follow them to the
+	 * dashboard.
 	 *
 	 * @var string[]
 	 */
@@ -230,7 +236,7 @@ class WooCommerce_Update_Payment_Notice {
 				];
 			}
 
-			$notice = self::get_message( $subscription ) . ' ' . sprintf(
+			$notice = self::get_message( $subscription ) . ' <br>' . sprintf(
 					/* translators: %1$s: action URL, %2$s: link attributes */
 				__( 'Please <a href="%1$s" %2$s>update your payment method</a>.', 'newspack-plugin' ),
 				esc_url( $url ),
@@ -279,13 +285,17 @@ class WooCommerce_Update_Payment_Notice {
 	 *
 	 * @return bool
 	 */
-	public static function is_notice_endpoint() {
+	public static function is_notice_endpoint(): bool {
 		global $wp;
 		$query_vars = $wp->query_vars ?? [];
 		foreach ( self::NOTICE_ACCOUNT_ENDPOINTS as $endpoint ) {
 			if ( isset( $query_vars[ $endpoint ] ) ) {
 				return true;
 			}
+		}
+		$host = My_Account_Donations::get_host_endpoint();
+		if ( isset( $query_vars[ $host ] ) ) {
+			return My_Account_Donations::is_hosted_by_integration() || My_Account_Donations::user_has_donations( \get_current_user_id() );
 		}
 		return false;
 	}

@@ -5,9 +5,37 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Donations;
+use Newspack\Reader_Activation\Integrations;
+use Newspack\WooCommerce_Products;
 use Newspack\WooCommerce_Update_Payment_Notice;
 
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
+
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../integrations/class-sample-integration.php';
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wc_get_notices' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_notices().
+	 *
+	 * @return array
+	 */
+	function wc_get_notices() {
+		return $GLOBALS['newspack_test_wc_notices'] ?? [];
+	}
+}
 
 /**
  * Tests for WooCommerce_Update_Payment_Notice status allowlist logic.
@@ -47,6 +75,9 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$wc_memberships_membership_subscriptions   = [];
 		global $wcs_grouped_parents;
 		$wcs_grouped_parents = [];
+		global $wc_mock_notices;
+		$wc_mock_notices = [];
+		My_Account_Donations::reset_cache();
 	}
 
 	/**
@@ -775,13 +806,24 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 	/**
 	 * The notice shows on Account settings, the subscriptions list, a subscription's
-	 * page and the Orders list, and nowhere else in My Account.
+	 * page, the Orders list and the Donations page, and nowhere else in My Account,
+	 * whoever hosts donations.
 	 */
 	public function test_notice_endpoint_allowlist() {
-		foreach ( [ 'edit-account', 'subscriptions', 'view-subscription', 'orders' ] as $endpoint ) {
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		foreach ( [ 'edit-account', 'subscriptions', 'view-subscription', 'orders', 'donations' ] as $endpoint ) {
 			$this->assertTrue( $this->is_notice_endpoint( $endpoint ), $endpoint );
 		}
 		foreach ( [ '', 'view-order', 'newsletters', 'payment-methods', 'add-payment-method', 'edit-address', 'group' ] as $endpoint ) {
+			$this->assertFalse( $this->is_notice_endpoint( $endpoint ), $endpoint );
+		}
+
+		$host = $this->host_donations_on_integration();
+		$this->assertTrue( $this->is_notice_endpoint( $host ) );
+		$this->assertFalse( $this->is_notice_endpoint( 'donations' ) );
+		foreach ( [ 'newsletters', 'payment-methods', 'edit-address', 'view-order' ] as $endpoint ) {
 			$this->assertFalse( $this->is_notice_endpoint( $endpoint ), $endpoint );
 		}
 	}
@@ -814,5 +856,123 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $notices );
 		$this->assertStringContainsString( 'Newsroom Plus', $notices[0] );
+	}
+
+	/**
+	 * Make a donation product.
+	 *
+	 * @return int The product ID.
+	 */
+	private function make_donation_product() {
+		wc_create_mock_product(
+			[
+				'id'   => 9101,
+				'name' => 'Monthly donation',
+			]
+		);
+		update_post_meta( 9101, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		return 9101;
+	}
+
+	/**
+	 * Register an active integration whose My Account page hosts donations.
+	 *
+	 * @return string The page's endpoint slug.
+	 */
+	private function host_donations_on_integration() {
+		$integration                       = new Sample_Integration( 'donations-host', 'Donations host' );
+		$integration->my_account_menu_item = [
+			'slug'    => 'partner-donations',
+			'label'   => 'Donations',
+			'section' => 'donations',
+		];
+		Integrations::register( $integration );
+		Integrations::enable( 'donations-host' );
+		Integrations::register_my_account_endpoints();
+		return 'partner-donations';
+	}
+
+	/**
+	 * Run the notice hook for a My Account endpoint.
+	 *
+	 * @param string $endpoint Endpoint query var.
+	 * @return array The notices queued.
+	 */
+	private function queued_notices_on( $endpoint ) {
+		global $wp, $wc_mock_notices;
+		$wc_mock_notices                          = [];
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$query_vars                               = $wp->query_vars;
+		$wp->query_vars                           = [ $endpoint => '' ];
+		WooCommerce_Update_Payment_Notice::maybe_add_wc_notices();
+		$wp->query_vars                           = $query_vars;
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		return $wc_mock_notices;
+	}
+
+	/**
+	 * The notice shows on our own Donations page.
+	 */
+	public function test_notice_shows_on_the_donations_endpoint() {
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		$queued = $this->queued_notices_on( 'donations' );
+		$this->assertCount( 1, $queued );
+		$this->assertStringContainsString( 'Your recurring donation of', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'has stopped. <br>Please <a', $queued[0]['notice'] );
+		$this->assertStringContainsString( 'update your payment method', $queued[0]['notice'] );
+	}
+
+	/**
+	 * The notice shows on an integration's page that hosts donations, once, the same
+	 * as on the Subscriptions page.
+	 */
+	public function test_notice_shows_once_on_an_integration_hosted_donations_page() {
+		$host = $this->host_donations_on_integration();
+
+		$customer_id = $this->make_current_customer();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $this->make_donation_product() );
+
+		$on_host          = $this->queued_notices_on( $host );
+		$on_subscriptions = $this->queued_notices_on( 'subscriptions' );
+		$this->assertCount( 1, $on_host );
+		$this->assertSame( $on_subscriptions, $on_host );
+	}
+
+	/**
+	 * A reader without donations is redirected away from the Donations page, so no
+	 * notice is queued for it, even with another subscription on hold.
+	 */
+	public function test_no_notice_on_the_donations_page_for_a_reader_without_donations() {
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+
+		$this->assertSame( [], $this->queued_notices_on( 'donations' ) );
+		$this->assertCount( 1, $this->queued_notices_on( 'subscriptions' ) );
+	}
+
+	/**
+	 * An integration-hosted donations page is never redirected away, so a reader with
+	 * no donation and a subscription on hold still gets the notice there.
+	 */
+	public function test_notice_shows_on_an_integration_hosted_page_for_a_reader_without_donations() {
+		$host        = $this->host_donations_on_integration();
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product->get_id() );
+
+		$this->assertCount( 1, $this->queued_notices_on( $host ) );
 	}
 }
