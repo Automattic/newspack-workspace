@@ -63,7 +63,7 @@ function renderLazyPage() {
 		<a id="menu-link" href="${ ACCOUNT_URL }">My account</a>
 		<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
 			<div class="newspack-ui__modal">
-				<nav class="newspack-reader-account-drawer__nav" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
+				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
 			</div>
@@ -221,6 +221,27 @@ describe( 'account pages', () => {
 		expect( getNavLinks() ).toHaveLength( 2 );
 		expect( document.querySelector( '.newspack-ui__spinner' ) ).toBeNull();
 		expect( document.activeElement ).toBe( drawer );
+	} );
+
+	it( 'announce the pages politely when they arrive with the drawer open, and only then', async () => {
+		window.newspackUI.announce = jest.fn();
+		renderLazyPage();
+		let request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		document.querySelector( '.newspack-reader__account-link' ).dispatchEvent( new Event( 'pointerenter' ) );
+		request.resolve( { items: ITEMS } );
+		await loadAccountItems( getDrawer() );
+		expect( window.newspackUI.announce ).not.toHaveBeenCalled();
+
+		renderLazyPage();
+		request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS } );
+		await loadAccountItems( getDrawer() );
+		expect( window.newspackUI.announce ).toHaveBeenCalledWith( 'Account pages', false );
+		delete window.newspackUI.announce;
 	} );
 
 	it.each( [

@@ -79,14 +79,19 @@ function createList( links: Array< Pick< AccountItem, 'label' | 'url' > & Partia
 
 /**
  * Put the reader's account pages in the drawer's navigation, or a link to the My
- * Account page when they couldn't be loaded. Focus stays where it is.
+ * Account page when they couldn't be loaded. Focus stays where it is; a screen
+ * reader hears the navigation's name when they arrive with the drawer open.
  *
- * @param nav   The drawer's navigation.
- * @param items The account pages, or null when they couldn't be loaded.
+ * @param drawer The drawer element.
+ * @param nav    The drawer's navigation.
+ * @param items  The account pages, or null when they couldn't be loaded.
  */
-function renderAccountItems( nav: HTMLElement, items: AccountItem[] | null ) {
+function renderAccountItems( drawer: HTMLElement, nav: HTMLElement, items: AccountItem[] | null ) {
 	const links = items?.length ? items : [ { label: nav.dataset.accountLabel || '', url: nav.dataset.accountUrl || '' } ];
 	nav.replaceChildren( createList( links ) );
+	if ( 'open' === drawer.dataset.state ) {
+		window.newspackUI?.announce?.( nav.getAttribute( 'aria-label' ) || '', false );
+	}
 }
 
 /**
@@ -115,10 +120,10 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			}
 			return response.json() as Promise< { items?: AccountItem[] } >;
 		} )
-		.then( data => renderAccountItems( nav, Array.isArray( data?.items ) ? data.items : null ) )
+		.then( data => renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null ) )
 		.catch( () => {
 			itemRequests.delete( drawer );
-			renderAccountItems( nav, null );
+			renderAccountItems( drawer, nav, null );
 		} );
 	itemRequests.set( drawer, request );
 	return request;
