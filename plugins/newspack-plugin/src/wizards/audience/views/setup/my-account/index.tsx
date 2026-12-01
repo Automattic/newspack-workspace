@@ -2,7 +2,7 @@
 /**
  * WordPress dependencies
  */
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
 import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
 import { Stack } from '@wordpress/ui';
@@ -449,11 +449,20 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		invoices: __( 'Invoices and Statements', 'newspack-plugin' ),
 	};
 	const listSections = ( keys: SectionKey[] ) =>
-		formatList( SECTION_ORDER.filter( key => keys.includes( key ) ).map( key => sectionTitles[ key ] ) );
+		formatList(
+			SECTION_ORDER.filter( key => keys.includes( key ) ).map( key =>
+				sprintf(
+					/* translators: %s: name of a settings section, quoted so it reads as one name in a list. */
+					_x( '“%s”', 'settings section name in a list', 'newspack-plugin' ),
+					sectionTitles[ key ]
+				)
+			)
+		);
 	const unloadedSections: SectionKey[] = configFailed
 		? [ 'navigation', ...( canUseReaderAvatars ? ( [ 'profile' ] as SectionKey[] ) : [] ), ...loadFailures ]
 		: loadFailures;
 
+	const reason = saveFailure?.message?.trim();
 	const saveFailureText = saveFailure
 		? [
 				sprintf(
@@ -461,7 +470,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					__( "Couldn't save %s.", 'newspack-plugin' ),
 					listSections( saveFailure.sections )
 				),
-				saveFailure.message,
+				reason && ( /[.!?…]$/.test( reason ) ? reason : `${ reason }.` ),
 				saveFailure.someSaved && __( 'Your other changes were saved.', 'newspack-plugin' ),
 				__( 'Try again.', 'newspack-plugin' ),
 		  ]
