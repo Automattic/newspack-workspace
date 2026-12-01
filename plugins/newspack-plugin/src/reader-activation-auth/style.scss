@@ -108,3 +108,65 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		opacity: 0;
 	}
 }
+
+.newspack-reader-account-drawer {
+	.newspack-reader-account-drawer__identity {
+		min-width: 0;
+	}
+
+	.newspack-reader-account-drawer__email {
+		color: var(--newspack-ui-color-text-muted);
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.newspack-reader-account-drawer__list,
+	.newspack-reader-account-drawer__footer-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.newspack-reader-account-drawer__list,
+	.newspack-reader-account-drawer__sign-out {
+		margin-inline: calc(var(--newspack-ui-spacer-3) * -1);
+	}
+
+	.newspack-reader-account-drawer__list .newspack-ui__button,
+	.newspack-reader-account-drawer__sign-out .newspack-ui__button {
+		--newspack-ui-button-height: var(--newspack-ui-spacer-8);
+		--newspack-ui-button-padding-block: var(--newspack-ui-spacer-1);
+		--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-3);
+		--newspack-ui-button-letter-spacing: normal;
+		--newspack-ui-button-text-transform: none;
+
+		font-weight: var(--newspack-ui-font-weight-medium);
+		margin: 0;
+		width: 100%;
+	}
+
+	.newspack-reader-account-drawer__list .newspack-ui__button {
+		justify-content: flex-start;
+		white-space: normal;
+	}
+
+	.newspack-reader-account-drawer__footer-list {
+		margin-bottom: var(--newspack-ui-spacer-3);
+	}
+
+	.newspack-reader-account-drawer__sign-out {
+		border-top: 1px solid var(--newspack-ui-color-border);
+		padding-top: var(--newspack-ui-spacer-3);
+
+		.newspack-ui__button {
+			justify-content: space-between;
+			text-decoration: none;
+		}
+
+		svg {
+			height: var(--newspack-ui-spacer-4);
+			margin: 0;
+			width: var(--newspack-ui-spacer-4);
+		}
+	}
+}
