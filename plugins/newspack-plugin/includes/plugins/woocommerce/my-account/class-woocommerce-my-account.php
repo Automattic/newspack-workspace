@@ -51,6 +51,8 @@ class WooCommerce_My_Account {
 		\add_filter( 'newspack_ads_should_show_ads', [ __CLASS__, 'suppress_ads' ] ); // Suppress ads on My Account pages.
 		\add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'suppress_popups' ] ); // Suppress popups on My Account pages.
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1000 );
+		\add_filter( 'woocommerce_endpoint_edit-account_title', [ __CLASS__, 'edit_account_title' ] );
+		\add_filter( 'woocommerce_add_success', [ __CLASS__, 'filter_account_saved_notice' ] );
 		\add_filter( 'woocommerce_default_address_fields', [ __CLASS__, 'required_address_fields' ] );
 		\add_filter( 'woocommerce_billing_fields', [ __CLASS__, 'required_address_fields' ] );
 		\add_filter( 'woocommerce_get_checkout_url', [ __CLASS__, 'get_checkout_url' ] );
@@ -367,6 +369,31 @@ class WooCommerce_My_Account {
 		return new \WP_REST_Response( $response );
 	}
 
+
+	/**
+	 * Title of the edit-account endpoint, shown in the browser tab, matching the
+	 * name the menu gives it.
+	 *
+	 * @return string
+	 */
+	public static function edit_account_title() {
+		return __( 'Account settings', 'newspack-plugin' );
+	}
+
+	/**
+	 * Replace WooCommerce's notice for a saved account form with one that names
+	 * what the reader saved, as the page's other notices do.
+	 *
+	 * @param string $message Notice message.
+	 *
+	 * @return string
+	 */
+	public static function filter_account_saved_notice( $message ) {
+		if ( __( 'Account details changed successfully.', 'woocommerce' ) === $message ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce's own string.
+			return My_Account::get_save_account_message();
+		}
+		return $message;
+	}
 
 	/**
 	 * Filter "My Account" items.

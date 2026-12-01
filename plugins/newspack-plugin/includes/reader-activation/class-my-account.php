@@ -356,6 +356,15 @@ class My_Account {
 	}
 
 	/**
+	 * Notice shown once the reader saves the Profile form in Account settings.
+	 *
+	 * @return string
+	 */
+	public static function get_save_account_message(): string {
+		return \__( 'Profile updated.', 'newspack-plugin' );
+	}
+
+	/**
 	 * Route native form POSTs to their handlers on the `template_redirect` hook.
 	 *
 	 * The form `action` value is only used for routing; each target handler runs
@@ -371,7 +380,7 @@ class My_Account {
 		if ( 'newspack_my_account_save_account' === $action ) {
 			$saved = self::handle_save_account();
 			self::set_notice(
-				$saved ? \__( 'Account details changed successfully.', 'newspack-plugin' ) : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+				$saved ? self::get_save_account_message() : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
 				$saved ? 'success' : 'error'
 			);
 			\wp_safe_redirect( self::get_endpoint_url( self::ENDPOINT_EDIT_ACCOUNT ) );
@@ -582,7 +591,7 @@ class My_Account {
 	 */
 	public static function get_endpoints(): array {
 		$endpoints = [
-			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account details', 'newspack-plugin' ),
+			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account settings', 'newspack-plugin' ),
 			self::ENDPOINT_DELETE_ACCOUNT => \__( 'Delete account', 'newspack-plugin' ),
 		];
 		/**
@@ -613,7 +622,7 @@ class My_Account {
 			return \apply_filters(
 				'newspack_my_account_tabs',
 				[
-					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account details', 'newspack-plugin' ),
+					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account settings', 'newspack-plugin' ),
 					'customer-logout'           => \__( 'Sign out', 'newspack-plugin' ),
 				]
 			);

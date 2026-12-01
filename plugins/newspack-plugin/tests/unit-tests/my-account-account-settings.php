@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account;
 use Newspack\WooCommerce_My_Account;
 
 /**
@@ -23,6 +24,31 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		ob_start();
 		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/account-settings.php';
 		return preg_replace( [ '/>\s+/', '/\s+</' ], [ '>', '<' ], ob_get_clean() );
+	}
+
+	/**
+	 * The browser tab names the page as the menu and heading do.
+	 */
+	public function test_edit_account_title_matches_menu() {
+		$this->assertSame( 'Account settings', apply_filters( 'woocommerce_endpoint_edit-account_title', 'Account details', 'edit-account', '' ) ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- WooCommerce's hook name.
+	}
+
+	/**
+	 * WooCommerce's notice for a saved account form is replaced; other notices are left alone.
+	 */
+	public function test_account_saved_notice_names_the_profile() {
+		$this->assertSame( 'Profile updated.', apply_filters( 'woocommerce_add_success', 'Account details changed successfully.' ) );
+		$this->assertSame( 'Address changed successfully.', apply_filters( 'woocommerce_add_success', 'Address changed successfully.' ) );
+		$this->assertSame( 'Profile updated.', My_Account::get_save_account_message() );
+	}
+
+	/**
+	 * The native shell names the endpoint Account settings, in the menu and while
+	 * the reader still has to verify their email.
+	 */
+	public function test_native_labels_say_account_settings() {
+		$this->assertSame( 'Account settings', My_Account::get_endpoints()[ My_Account::ENDPOINT_EDIT_ACCOUNT ] );
+		$this->assertSame( 'Account settings', My_Account::get_tabs()[ My_Account::ENDPOINT_EDIT_ACCOUNT ] );
 	}
 
 	/**
