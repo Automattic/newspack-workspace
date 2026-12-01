@@ -53,15 +53,14 @@
 	}
 
 	&__header {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
 		gap: var(--newspack-ui-spacer-5);
-		justify-content: space-between;
+		grid-template-columns: 1fr;
 		margin-bottom: var(--newspack-ui-spacer-9);
-	}
 
-	&__brand {
-		flex: 1 1 auto;
+		@include mixins.media( mobile ) {
+			grid-template-columns: 1fr 1fr;
+		}
 	}
 
 	&__logo {
@@ -72,10 +71,6 @@
 		object-fit: contain;
 		object-position: left top;
 		width: auto;
-	}
-
-	&__publisher {
-		flex: 0 1 calc(var(--newspack-ui-spacer-1) * 40);
 	}
 
 	& &__title {
@@ -266,6 +261,7 @@
 			text-decoration: none;
 		}
 
+		&__header,
 		&__details {
 			grid-template-columns: 1fr 1fr;
 		}
