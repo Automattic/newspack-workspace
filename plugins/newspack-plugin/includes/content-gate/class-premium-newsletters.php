@@ -164,6 +164,9 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		// Send readers without access from My Account to the primary subscription's checkout.
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_url', [ __CLASS__, 'filter_my_account_cta_default_url' ] );
+
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
 
@@ -768,6 +771,24 @@ class Premium_Newsletters {
 			);
 		}
 		return $list_gates;
+	}
+
+	/**
+	 * Point the Newsletters page's subscribe button at the primary subscription
+	 * tier's checkout, when the site has one and the publisher hasn't set a URL.
+	 *
+	 * @param string $url Default URL.
+	 *
+	 * @return string
+	 */
+	public static function filter_my_account_cta_default_url( $url ) {
+		if ( ! empty( $url ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return $url;
+		}
+		if ( ! Subscriptions_Tiers::get_primary_subscription_tier_product() ) {
+			return $url;
+		}
+		return Subscriptions_Tiers::get_upgrade_subscription_url();
 	}
 
 	/**
