@@ -199,7 +199,9 @@ export async function submitUnsubscribeAll( form: HTMLFormElement ): Promise< vo
 	updateUnsubscribeAllVisibility();
 
 	form.closest( '.newspack-ui__modal-container' )?.setAttribute( 'data-state', 'closed' );
-	window.setTimeout( () => document.querySelector< HTMLButtonElement >( `${ FORM_SELECTOR } button[type="submit"]` )?.focus() );
+	if ( document.querySelector< HTMLElement >( UNSUBSCRIBE_ALL_SECTION )?.hidden ) {
+		window.setTimeout( () => document.querySelector< HTMLButtonElement >( `${ FORM_SELECTOR } button[type="submit"]` )?.focus() );
+	}
 	getSnackbar()?.( response.data?.message || '', response.success ? 'success' : 'error' );
 }
 
@@ -214,9 +216,25 @@ function initUnsubscribeAll(): void {
 	if ( ! opener || ! form || ! modal || ! getSnackbar() ) {
 		return;
 	}
-	opener.addEventListener( 'click', event => {
+	const description = form.querySelector< HTMLElement >( '.newspack-newsletters__manage-unsubscribe-all-description' );
+	if ( description ) {
+		description.id = 'newspack-newsletters-unsubscribe-all-description';
+		modal.setAttribute( 'aria-describedby', description.id );
+	}
+	opener.setAttribute( 'role', 'button' );
+	opener.setAttribute( 'aria-haspopup', 'dialog' );
+	const open = ( event: Event ) => {
 		event.preventDefault();
+		if ( document.querySelector( `${ FORM_SELECTOR }[data-busy]` ) ) {
+			return;
+		}
 		modal.setAttribute( 'data-state', 'open' );
+	};
+	opener.addEventListener( 'click', open );
+	opener.addEventListener( 'keydown', event => {
+		if ( ' ' === event.key ) {
+			open( event );
+		}
 	} );
 	form.addEventListener( 'submit', event => {
 		event.preventDefault();
@@ -241,11 +259,12 @@ export function initManageLists( container: ParentNode = document ): void {
 		if ( ! event.persisted ) {
 			return;
 		}
-		forms.forEach( form => {
+		document.querySelectorAll< HTMLFormElement >( `${ FORM_SELECTOR }, ${ UNSUBSCRIBE_ALL_FORM }` ).forEach( form => {
 			delete form.dataset.busy;
-			const button = form.querySelector< HTMLButtonElement >( 'button[type="submit"]' );
-			button?.classList.remove( LOADING_CLASS );
-			button?.removeAttribute( 'aria-busy' );
+			form.querySelectorAll< HTMLButtonElement >( 'button[type="submit"]' ).forEach( button => {
+				button.classList.remove( LOADING_CLASS );
+				button.removeAttribute( 'aria-busy' );
+			} );
 		} );
 	} );
 	forms.forEach( form => {

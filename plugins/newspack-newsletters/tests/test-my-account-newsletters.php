@@ -39,7 +39,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		\Newspack_Newsletters::set_service_provider( 'test_esp' );
 		Newspack_Newsletters_Test_ESP::$update_calls    = [];
 		Newspack_Newsletters_Test_ESP::$after_next_read     = null;
-		Newspack_Newsletters_Test_ESP::$fail_after_removals = null;
+		Newspack_Newsletters_Test_ESP::$fail_after_removals      = null;
+		Newspack_Newsletters_Test_ESP::$empty_read_after_failure = false;
 
 		foreach ( [ 'morning', 'evening', 'recap', 'archive' ] as $name ) {
 			$list = Subscription_Lists::get_or_create_remote_list(
@@ -435,6 +436,21 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the read after a failed update also fails, no list is reported as removed,
+	 * so the page doesn't show the reader as off lists they may still be on.
+	 */
+	public function test_unsubscribe_from_all_claims_nothing_when_the_follow_up_read_fails() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
+		Newspack_Newsletters_Test_ESP::$fail_after_removals      = 1;
+		Newspack_Newsletters_Test_ESP::$empty_read_after_failure = true;
+
+		$result = Newspack_Newsletters_Subscription::unsubscribe_reader_from_all( $this->email );
+
+		$this->assertWPError( $result );
+		$this->assertSame( [], $result->get_error_data()['removed'] );
+	}
+
+	/**
 	 * With nothing to leave, "Unsubscribe from all" writes nothing and says so.
 	 */
 	public function test_unsubscribe_from_all_with_no_lists_writes_nothing() {
@@ -448,7 +464,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	 * The page's JSON request for "Unsubscribe from all" checks the nonce and returns
 	 * the lists left, so the script can flip every row to "Sign up".
 	 */
-	public function test_unsubscribe_from_all_json_request() {
+	public function test_unsubscribe_from_all_json_request_needs_a_valid_nonce_and_returns_the_lists_left() {
 		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ), $this->id( 'evening' ) ] );
 		$fields = [ Newspack_Newsletters_Subscription::UNSUBSCRIBE_ALL => '1' ];
 

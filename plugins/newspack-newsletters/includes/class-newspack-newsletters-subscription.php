@@ -1691,7 +1691,8 @@ class Newspack_Newsletters_Subscription {
 			<?php
 		endforeach;
 
-		self::render_unsubscribe_all( ! empty( array_intersect_key( $user_lists, array_flip( array_map( 'strval', array_keys( $lists ) ) ) ) ), $nonce );
+		$on_shown_list = ! empty( array_intersect_key( $user_lists, array_flip( array_map( 'strval', array_keys( $lists ) ) ) ) );
+		self::render_unsubscribe_all( $on_shown_list, $nonce );
 	}
 
 	/**
@@ -1703,7 +1704,7 @@ class Newspack_Newsletters_Subscription {
 	 */
 	private static function render_unsubscribe_all( $has_lists, $nonce ) {
 		$confirming = $has_lists && isset( $_GET[ self::UNSUBSCRIBE_ALL ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$page_url   = remove_query_arg( self::UNSUBSCRIBE_ALL );
+		$page_url   = remove_query_arg( [ self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
 		$fields     = sprintf(
 			'<input type="hidden" name="%1$s" value="%2$s" /><input type="hidden" name="%3$s" value="1" />%4$s',
 			esc_attr( self::SUBSCRIPTION_UPDATE ),
@@ -1734,7 +1735,7 @@ class Newspack_Newsletters_Subscription {
 				</form>
 			<?php else : ?>
 				<a
-					href="<?php echo esc_url( add_query_arg( self::UNSUBSCRIBE_ALL, '1' ) ); ?>"
+					href="<?php echo esc_url( add_query_arg( self::UNSUBSCRIBE_ALL, '1', $page_url ) . '#newspack-newsletters-unsubscribe-all-heading' ); ?>"
 					class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide-on-mobile newspack-newsletters__manage-unsubscribe-all-button"
 				><span><?php echo esc_html( $confirm ); ?></span></a>
 			<?php endif; ?>
@@ -1745,15 +1746,14 @@ class Newspack_Newsletters_Subscription {
 		}
 		\Newspack\Newspack_UI::generate_modal(
 			[
-				'id'              => self::UNSUBSCRIBE_ALL,
-				'title'           => __( 'Unsubscribe from all newsletters?', 'newspack-newsletters' ),
-				'content'         => '<p>' . $body . '</p>' . $fields,
-				'content_is_safe' => true,
-				'form'            => 'post',
-				'form_action'     => $page_url,
-				'form_class'      => 'newspack-newsletters__manage-unsubscribe-all-form',
-				'size'            => 'small',
-				'actions'         => [
+				'id'          => self::UNSUBSCRIBE_ALL,
+				'title'       => __( 'Unsubscribe from all newsletters?', 'newspack-newsletters' ),
+				'content'     => '<p class="newspack-newsletters__manage-unsubscribe-all-description">' . $body . '</p>' . $fields,
+				'form'        => 'post',
+				'form_action' => $page_url,
+				'form_class'  => 'newspack-newsletters__manage-unsubscribe-all-form',
+				'size'        => 'small',
+				'actions'     => [
 					'cancel'  => [
 						'label'  => $cancel,
 						'type'   => 'outline',
@@ -1789,18 +1789,43 @@ class Newspack_Newsletters_Subscription {
 
 		$to_remove = array_values( array_intersect( array_map( 'strval', $current_lists ), array_map( 'strval', array_keys( $lists ) ) ) );
 		if ( empty( $to_remove ) ) {
+			if ( empty( $current_lists ) ) {
+				Newspack_Newsletters_Logger::log( 'Unsubscribe from all not confirmed: the ESP reported no lists for this contact.' );
+				do_action(
+					'newspack_log',
+					'newspack_newsletters_unsubscribe_not_confirmed',
+					'The ESP reported no lists for this contact',
+					[
+						'type'       => 'debug',
+						'data'       => [ 'lists' => 'all' ],
+						'user_email' => $email,
+						'file'       => 'newspack_esp_sync',
+					]
+				);
+			}
 			return new WP_Error( 'newspack_newsletters_no_lists_to_remove', __( "We couldn't find any newsletters to unsubscribe you from. Reload the page to check your newsletters.", 'newspack-newsletters' ), [ 'removed' => [] ] );
 		}
 
 		$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], $to_remove, 'User unsubscribed from all lists on My Account page' );
 		if ( is_wp_error( $result ) ) {
 			$lists_after = self::get_contact_lists( $email );
-			$removed     = is_array( $lists_after ) ? array_values( array_diff( $to_remove, array_map( 'strval', $lists_after ) ) ) : [];
-			return new WP_Error(
-				$result->get_error_code(),
-				__( "We couldn't unsubscribe you from every newsletter. The ones still showing Unsubscribe weren't changed.", 'newspack-newsletters' ),
-				[ 'removed' => $removed ]
-			);
+			// Providers report a failed read as no lists, so an empty read can't confirm a removal.
+			$removed = is_array( $lists_after ) && ! empty( $lists_after ) ? array_values( array_diff( $to_remove, array_map( 'strval', $lists_after ) ) ) : [];
+			if ( empty( $removed ) ) {
+				$provider = Newspack_Newsletters::get_service_provider();
+				$message  = $provider
+					? $provider->get_reader_error_message(
+						[
+							'email' => $email,
+							'lists' => $to_remove,
+						],
+						$result
+					)
+					: $result->get_error_message();
+			} else {
+				$message = __( "We couldn't unsubscribe you from every newsletter. The ones still showing Unsubscribe weren't changed.", 'newspack-newsletters' );
+			}
+			return new WP_Error( $result->get_error_code(), $message, [ 'removed' => $removed ] );
 		}
 
 		return [
