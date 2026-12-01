@@ -128,6 +128,16 @@ class Audience_Donations extends Wizard {
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/billing',
 			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'api_get_billing_settings' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+			]
+		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/billing',
+			[
 				'methods'             => \WP_REST_Server::EDITABLE,
 				'callback'            => [ $this, 'api_update_billing_settings' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
@@ -146,6 +156,15 @@ class Audience_Donations extends Wizard {
 	}
 
 	/**
+	 * API endpoint for the invoice and statement settings.
+	 *
+	 * @return WP_REST_Response with the settings.
+	 */
+	public function api_get_billing_settings() {
+		return \rest_ensure_response( My_Account_Invoices::get_settings() );
+	}
+
+	/**
 	 * API endpoint for saving the invoice and statement settings.
 	 *
 	 * @param WP_REST_Request $request Request containing settings.
@@ -153,7 +172,7 @@ class Audience_Donations extends Wizard {
 	 */
 	public function api_update_billing_settings( $request ) {
 		My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message' ] ) ) );
-		return \rest_ensure_response( $this->fetch_all_data() );
+		return \rest_ensure_response( My_Account_Invoices::get_settings() );
 	}
 
 	/**

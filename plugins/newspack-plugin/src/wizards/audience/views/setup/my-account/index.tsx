@@ -15,7 +15,7 @@ import NewslettersPageFields from './newsletters-page-fields';
 import type { NewslettersSetting, NewslettersWizardData } from '../../../../newsletters/types';
 
 const CONTENT_GATING_PATH = '/newspack/v1/wizard/newspack-audience/content-gating';
-const DONATIONS_PATH = '/newspack/v1/wizard/newspack-audience-donations';
+const BILLING_PATH = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS_SETTINGS_PATH = '/newspack/v1/wizard/newspack-newsletters/settings';
 const NEWSLETTERS_GROUP = 'my_account';
 
@@ -75,7 +75,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const showAvatars = Boolean( newspackAudience.show_avatars );
 	const linksMenus = newspackAudience.my_account_links_menus || [];
 	const hasMemberships = Boolean( newspackAudience.has_memberships );
-	const isNewspackPlatform = Boolean( newspackAudience.emails?.isNewspackPlatform );
+	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
 
 	const readerActivationSaved = toReaderActivationValues( config );
@@ -98,11 +98,9 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const [ saveError, setSaveError ] = useState< WpFetchError | null >( null );
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
-	const applyBilling = ( data?: AudienceDonationsWizardData ) => {
-		if ( data?.billing_data ) {
-			setBillingSaved( { footer: data.billing_data.footer || '', cancel_message: data.billing_data.cancel_message || '' } );
-			setCancelMessageDefault( data.billing_data.cancel_message_default || '' );
-		}
+	const applyBilling = ( data: AudienceBillingData ) => {
+		setBillingSaved( { footer: data.footer || '', cancel_message: data.cancel_message || '' } );
+		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
 
 	const applyNewsletters = ( response?: NewslettersWizardData ) => {
@@ -124,8 +122,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 				setMembershipsSaved( { show_on_subscription_tab: Boolean( ( data as ContentGatingViewConfig ).show_on_subscription_tab ) } )
 			);
 		}
-		if ( isNewspackPlatform ) {
-			load( DONATIONS_PATH, data => applyBilling( data as AudienceDonationsWizardData ) );
+		if ( canUseBillingDocuments ) {
+			load( BILLING_PATH, data => applyBilling( data as AudienceBillingData ) );
 		}
 		if ( hasNewsletters ) {
 			load( NEWSLETTERS_SETTINGS_PATH, data => applyNewsletters( data as NewslettersWizardData ) );
@@ -169,8 +167,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		}
 		if ( hasFields( billingChanges ) ) {
 			steps.push( async () => {
-				const data = await wizardApiFetch( { path: `${ DONATIONS_PATH }/billing`, method: 'POST', quiet: true, data: billingChanges } );
-				applyBilling( data as AudienceDonationsWizardData );
+				const data = await wizardApiFetch( { path: BILLING_PATH, method: 'POST', quiet: true, data: billingChanges } );
+				applyBilling( data as AudienceBillingData );
 				setBillingDraft( {} );
 			} );
 		}

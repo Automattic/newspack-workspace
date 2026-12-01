@@ -19,10 +19,10 @@ jest.mock( '../../../../../../packages/components/src/with-wizard-screen', () =>
 } ) );
 
 const CONTENT_GATING = '/newspack/v1/wizard/newspack-audience/content-gating';
-const DONATIONS = '/newspack/v1/wizard/newspack-audience-donations';
+const BILLING = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS = '/newspack/v1/wizard/newspack-newsletters/settings';
 
-const BILLING = { footer: 'Tax ID 123', cancel_message: '', cancel_message_default: 'Thanks for your support.' };
+const BILLING_SETTINGS = { footer: 'Tax ID 123', cancel_message: '', cancel_message_default: 'Thanks for your support.' };
 const NEWSLETTERS_SETTINGS = {
 	settings: {
 		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
@@ -57,7 +57,7 @@ const NEWSLETTERS_SETTINGS = {
 
 const responses = {
 	[ CONTENT_GATING ]: { show_on_subscription_tab: false },
-	[ DONATIONS ]: { billing_data: BILLING },
+	[ BILLING ]: BILLING_SETTINGS,
 	[ NEWSLETTERS ]: NEWSLETTERS_SETTINGS,
 };
 
@@ -68,7 +68,8 @@ const setGlobals = ( overrides = {} ) => {
 		show_avatars: true,
 		has_memberships: true,
 		my_account_links_menus: [ { value: '7', label: 'Account links' } ],
-		emails: { isNewspackPlatform: true, dependencies: { newspackNewsletters: true } },
+		can_use_billing_documents: true,
+		emails: { dependencies: { newspackNewsletters: true } },
 		...overrides,
 	};
 };
@@ -76,8 +77,8 @@ const setGlobals = ( overrides = {} ) => {
 const renderTab = ( props = {} ) => {
 	const wizardApiFetch = jest.fn( ( { path, method, data } ) => {
 		if ( method === 'POST' ) {
-			if ( path === `${ DONATIONS }/billing` ) {
-				return Promise.resolve( { billing_data: { ...BILLING, ...data } } );
+			if ( path === BILLING ) {
+				return Promise.resolve( { ...BILLING_SETTINGS, ...data } );
 			}
 			if ( path === CONTENT_GATING ) {
 				return Promise.resolve( { ...responses[ CONTENT_GATING ], ...data } );
@@ -144,7 +145,7 @@ describe( 'Audience > My Account tab', () => {
 	} );
 
 	it( 'skips the groups whose source is unavailable, and their requests', async () => {
-		setGlobals( { has_memberships: false, emails: { isNewspackPlatform: false, dependencies: { newspackNewsletters: false } } } );
+		setGlobals( { has_memberships: false, can_use_billing_documents: false, emails: { dependencies: { newspackNewsletters: false } } } );
 		const { wizardApiFetch } = renderTab();
 		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Navigation' } ) ).toBeInTheDocument() );
 		expect( wizardApiFetch ).not.toHaveBeenCalled();
@@ -179,7 +180,7 @@ describe( 'Audience > My Account tab', () => {
 			expect.objectContaining( { path: CONTENT_GATING, method: 'POST', data: { show_on_subscription_tab: true } } )
 		);
 		expect( wizardApiFetch ).toHaveBeenCalledWith(
-			expect.objectContaining( { path: `${ DONATIONS }/billing`, method: 'POST', data: { cancel_message: 'Sorry to see you go.' } } )
+			expect.objectContaining( { path: BILLING, method: 'POST', data: { cancel_message: 'Sorry to see you go.' } } )
 		);
 		expect( wizardApiFetch ).toHaveBeenCalledWith(
 			expect.objectContaining( {
@@ -201,7 +202,7 @@ describe( 'Audience > My Account tab', () => {
 		expect( saveConfig ).not.toHaveBeenCalled();
 		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
 		expect( posts ).toHaveLength( 1 );
-		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: `${ DONATIONS }/billing`, data: { footer: 'Tax ID 456' } } ) );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { footer: 'Tax ID 456' } } ) );
 		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled() );
 	} );
 
@@ -216,9 +217,9 @@ describe( 'Audience > My Account tab', () => {
 		await save();
 
 		const postedPaths = () => wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' ).map( ( [ args ] ) => args.path );
-		expect( postedPaths() ).toEqual( [ `${ DONATIONS }/billing` ] );
-		await act( async () => finishBilling( { billing_data: { ...BILLING, footer: 'Tax ID 456' } } ) );
-		await waitFor( () => expect( postedPaths() ).toEqual( [ `${ DONATIONS }/billing`, NEWSLETTERS ] ) );
+		expect( postedPaths() ).toEqual( [ BILLING ] );
+		await act( async () => finishBilling( { ...BILLING_SETTINGS, footer: 'Tax ID 456' } ) );
+		await waitFor( () => expect( postedPaths() ).toEqual( [ BILLING, NEWSLETTERS ] ) );
 	} );
 
 	it( 'keeps the edit and shows the error when a save fails', async () => {
