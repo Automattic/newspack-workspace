@@ -601,10 +601,16 @@ class WooCommerce_Connection {
 	 * @return string URL.
 	 */
 	public static function get_receipt_url( $order ) {
-		if ( Reader_Activation::is_enabled() && My_Account_Invoices::is_available() ) {
-			return My_Account_Invoices::get_invoice_url( $order );
-		}
-		return $order->get_view_order_url();
+		return self::has_invoice() ? My_Account_Invoices::get_invoice_url( $order ) : $order->get_view_order_url();
+	}
+
+	/**
+	 * Whether My Account offers printable invoices, which receipt emails link to.
+	 *
+	 * @return bool
+	 */
+	private static function has_invoice(): bool {
+		return Reader_Activation::is_enabled() && My_Account_Invoices::is_available();
 	}
 
 	/**
@@ -874,7 +880,7 @@ class WooCommerce_Connection {
 			],
 			[
 				'template' => '*RECEIPT_URL*',
-				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), __( 'My Account', 'newspack-plugin' ) ),
+				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), self::has_invoice() ? __( 'your invoice', 'newspack-plugin' ) : __( 'My Account', 'newspack-plugin' ) ),
 			],
 			[
 				'template' => '*ACCOUNT_URL*',

@@ -196,12 +196,15 @@ export const BillingDocuments = () => {
 		<SplitSection.Root>
 			<SplitSection.Header
 				title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
-				description={ __( 'Readers can print invoices and yearly statements of their donations from My Account.', 'newspack-plugin' ) }
+				description={ __(
+					'Readers can print an invoice for each donation and a statement of their donations for any year, from My Account.',
+					'newspack-plugin'
+				) }
 			/>
 			<SplitSection.Content>
 				<ImageUpload
 					withMargin={ false }
-					label={ __( 'Invoice Logo', 'newspack-plugin' ) }
+					label={ __( 'Invoice and Statement Logo', 'newspack-plugin' ) }
 					help={ __(
 						'Shown at the top of invoices and statements. Use a version that reads clearly on a white background.',
 						'newspack-plugin'
@@ -211,7 +214,7 @@ export const BillingDocuments = () => {
 				/>
 				<TextareaControl
 					__nextHasNoMarginBottom
-					label={ __( 'Billing and Invoice Footer', 'newspack-plugin' ) }
+					label={ __( 'Invoice and Statement Footer', 'newspack-plugin' ) }
 					help={ __(
 						'Shown at the bottom of invoices and statements. Use it for details such as your tax ID, or a statement that no goods or services were provided in exchange for a donation.',
 						'newspack-plugin'

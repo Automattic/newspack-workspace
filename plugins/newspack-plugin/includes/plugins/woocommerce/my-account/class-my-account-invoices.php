@@ -665,7 +665,7 @@ class My_Account_Invoices {
 	 */
 	private static function render_document( string $template, array $args ): string {
 		\add_filter( 'newspack_ui_theme_style_active', '__return_false' );
-		$document_title = \esc_html( $args['document_title'] . ' – ' . \get_bloginfo( 'name' ) );
+		$document_title = \esc_html( $args['document_title'] );
 		\add_filter(
 			'pre_get_document_title',
 			function() use ( $document_title ) {
@@ -701,7 +701,7 @@ class My_Account_Invoices {
 			'invoice.php',
 			[
 				/* translators: %s: the invoice number. */
-				'document_title' => sprintf( __( 'Invoice #%s', 'newspack-plugin' ), $order->get_order_number() ),
+				'document_title' => sprintf( __( 'Invoice #%s', 'newspack-plugin' ), $order->get_order_number() ) . ' – ' . \get_bloginfo( 'name' ),
 				'heading'        => __( 'Invoice', 'newspack-plugin' ),
 				'order'          => $order,
 			]
@@ -718,13 +718,19 @@ class My_Account_Invoices {
 	public static function render_statement( int $user_id, string $period ): string {
 		$orders  = self::get_statement_orders( $user_id, $period );
 		$heading = self::ALL_TIME === $period
-			? __( 'All-Time Billing History', 'newspack-plugin' )
+			? __( 'All-time billing history', 'newspack-plugin' )
 			/* translators: %s: a year. */
-			: sprintf( __( '%s Billing History', 'newspack-plugin' ), $period );
+			: sprintf( __( '%s billing history', 'newspack-plugin' ), $period );
+		$title   = sprintf(
+			/* translators: 1: a year, or "All-time". 2: the site name. Also the saved PDF's default file name. */
+			__( '%1$s billing history, %2$s', 'newspack-plugin' ),
+			self::ALL_TIME === $period ? _x( 'All-time', 'statement period in the page title', 'newspack-plugin' ) : $period,
+			\get_bloginfo( 'name' )
+		);
 		return self::render_document(
 			'billing-statement.php',
 			[
-				'document_title' => $heading,
+				'document_title' => $title,
 				'heading'        => $heading,
 				'orders'         => $orders,
 				'totals'         => self::get_totals( $orders ),
@@ -781,13 +787,13 @@ class My_Account_Invoices {
 					'<h%1$d%2$s>%3$s</h%1$d>',
 					(int) $heading_level,
 					3 === $heading_level ? ' class="newspack-ui__font--m"' : '',
-					\esc_html__( 'Donation statements', 'newspack-plugin' )
+					\esc_html__( 'Billing history', 'newspack-plugin' )
 				);
 				?>
 				<p class="newspack-ui__color-text-gray"><?php \esc_html_e( 'Print or save a statement of your donations for a year, or for all time.', 'newspack-plugin' ); ?></p>
 			</div>
 			<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__billing-history-button" aria-haspopup="dialog" data-newspack-billing-history>
-				<?php \esc_html_e( 'Billing history', 'newspack-plugin' ); ?>
+				<?php \esc_html_e( 'View statements', 'newspack-plugin' ); ?>
 			</button>
 		</section>
 		<?php

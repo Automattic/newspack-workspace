@@ -65,7 +65,7 @@ if ( $is_group_member_subscription ) {
 		</td>
 		<td class="order-actions woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions">
 			<?php if ( My_Account_Invoices::get_viewable_order( $order->get_id() ) ) : ?>
-				<?php // translators: placeholder is an order number. ?>
+				<?php /* translators: %s: the order number. */ ?>
 				<a class="newspack-ui__link newspack-my-account__view-invoice" href="<?php echo esc_url( My_Account_Invoices::get_invoice_url( $order ) ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() ) ); ?>"><?php esc_html_e( 'View invoice', 'newspack-plugin' ); ?></a>
 			<?php endif; ?>
 		</td>

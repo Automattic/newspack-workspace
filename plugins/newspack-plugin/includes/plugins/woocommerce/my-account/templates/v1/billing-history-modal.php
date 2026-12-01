@@ -1,7 +1,7 @@
 <?php
 /**
  * Content of the Billing history modal: all time and each year the reader paid in,
- * with their totals. The latest years show first, the rest behind "See all". The
+ * with their totals. The latest years show first, the rest behind "Show all years". The
  * chosen statement opens in a new tab.
  *
  * @package Newspack
@@ -27,7 +27,7 @@ $render_option = function( $value, $label, $totals ) {
 		<span class="newspack-ui__helper-text">
 			<?php
 			/* translators: %s: the total paid in the period, one amount per currency. */
-			echo \wp_kses_post( sprintf( __( 'Total: %s', 'newspack-plugin' ), implode( ' · ', My_Account_Invoices::format_totals( $totals ) ) ) );
+			echo \wp_kses_post( sprintf( __( 'Total donated: %s', 'newspack-plugin' ), implode( ' · ', My_Account_Invoices::format_totals( $totals ) ) ) );
 			?>
 		</span>
 	</label>
@@ -57,7 +57,7 @@ $render_option = function( $value, $label, $totals ) {
 					?>
 				</div>
 				<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__button--wide" aria-controls="newspack-my-account__billing-history-older" data-newspack-billing-history-see-all>
-					<?php \esc_html_e( 'See all', 'newspack-plugin' ); ?>
+					<?php \esc_html_e( 'Show all years', 'newspack-plugin' ); ?>
 					<?php Newspack_UI_Icons::print_svg( 'chevronDown' ); ?>
 				</button>
 			<?php endif; ?>
@@ -65,7 +65,7 @@ $render_option = function( $value, $label, $totals ) {
 	</fieldset>
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
 		<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide">
-			<?php \esc_html_e( 'View billing history', 'newspack-plugin' ); ?>
+			<?php \esc_html_e( 'View statement', 'newspack-plugin' ); ?>
 		</button>
 		<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__modal__close">
 			<?php \esc_html_e( 'Cancel', 'newspack-plugin' ); ?>

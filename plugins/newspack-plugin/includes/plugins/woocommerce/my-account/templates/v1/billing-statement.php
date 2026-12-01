@@ -40,7 +40,7 @@ $formatted_totals = My_Account_Invoices::format_totals( $args['totals'] );
 </section>
 
 <section class="newspack-billing-document__section">
-	<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Details', 'newspack-plugin' ); ?></h2>
+	<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Donations', 'newspack-plugin' ); ?></h2>
 	<?php if ( empty( $orders ) ) : ?>
 		<p><?php \esc_html_e( 'No donations in this period.', 'newspack-plugin' ); ?></p>
 	<?php else : ?>
