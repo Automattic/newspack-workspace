@@ -71,6 +71,7 @@
 			margin-block: 0 var(--newspack-ui-spacer-5);
 			margin-inline: var(--newspack-ui-spacer-3) 0;
 			place-items: center;
+			transition: box-shadow var(--newspack-ui-duration-color) var(--newspack-ui-ease-color);
 			width: var(--newspack-ui-spacer-8);
 
 			img {
