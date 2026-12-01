@@ -42,6 +42,9 @@ class Subscription_Lists {
 		Subscription_List::REMOTE_ID_META,
 		Subscription_List::REMOTE_NAME_META,
 		Subscription_List::SUBSCRIBER_COUNT_META,
+		Subscription_List::FREQUENCY_META,
+		Subscription_List::SECTION_META,
+		'_thumbnail_id',
 	];
 
 	/**
