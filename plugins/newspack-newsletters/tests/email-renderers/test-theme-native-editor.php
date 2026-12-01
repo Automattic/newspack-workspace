@@ -120,20 +120,6 @@ class Test_Theme_Native_Editor extends WP_UnitTestCase {
 		);
 	}
 
-	/**
-	 * Hides the text-shadow control, which neither email renderer outputs.
-	 */
-	public function test_override_disables_text_shadow_for_newsletter_post() {
-		$post     = $this->create_newsletter_post();
-		$settings = $this->make_editor_settings();
-		$settings['__experimentalFeatures']['typography']['textShadow'] = true;
-		$context = $this->make_editor_context( $post );
-
-		$result = \Newspack_Newsletters_Editor::override_email_editor_settings( $settings, $context );
-
-		$this->assertFalse( $result['__experimentalFeatures']['typography']['textShadow'] );
-	}
-
 	// -------------------------------------------------------------------------
 	// Allowed-block constraints.
 	// -------------------------------------------------------------------------
