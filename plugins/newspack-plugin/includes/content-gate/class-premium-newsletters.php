@@ -844,7 +844,7 @@ class Premium_Newsletters {
 				Content_Gate::get_label_with_icon( (string) $label, $icon )
 			);
 		}
-		$markup = Content_Gate::get_modal_checkout_button( $product, $label, $classes, $icon );
+		$markup = Content_Gate::get_modal_checkout_button( $product, (string) $label, (string) $classes, $icon );
 		return '' !== $markup ? $markup : $button;
 	}
 
