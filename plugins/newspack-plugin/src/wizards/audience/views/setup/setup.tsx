@@ -3,7 +3,7 @@
  * WordPress dependencies
  */
 import { __ } from '@wordpress/i18n';
-import { ExternalLink, RangeControl, SelectControl } from '@wordpress/components';
+import { ExternalLink, RangeControl } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 
 /**
@@ -87,9 +87,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 		}, [ prerequisites, requiredPlugins ] );
 
 		const hasNewsletters = Boolean( prerequisites?.esp?.plugins?.[ 'newspack-newsletters' ] );
-		const myAccountLinksMenus = newspackAudience.my_account_links_menus || [];
-		const showAvatars = Boolean( newspackAudience.show_avatars );
-		const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
 
 		return (
 			<WizardsTab
@@ -234,52 +231,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 							toggleOnChange={ value => updateConfig( 'oauth_redirect_to_ras', value ) }
 						/>
 
-						{ ! newspackAudience.is_block_theme && (
-							<ActionCard
-								title={ __( 'My Account Side Panel', 'newspack-plugin' ) }
-								description={ __(
-									'When signed-in readers select My Account, their account links open in a side panel instead of the My Account page.',
-									'newspack-plugin'
-								) }
-								isMedium
-								toggleChecked={ Boolean( config.my_account_drawer ) }
-								toggleOnChange={ value => updateConfig( 'my_account_drawer', value ) }
-							/>
-						) }
-
-						{ canUseReaderAvatars && (
-							<ActionCard
-								title={ __( 'Reader Profile Photos', 'newspack-plugin' ) }
-								description={
-									showAvatars
-										? __(
-												"Let readers upload a photo in My Account to use wherever the site shows their avatar. While this is off, readers' photos are kept but hidden. Review uploads under Reader photos in the Media Library.",
-												'newspack-plugin'
-										  )
-										: __( 'Turn on Show Avatars in Settings > Discussion to use this.', 'newspack-plugin' )
-								}
-								isMedium
-								disabled={ ! showAvatars }
-								toggleChecked={ showAvatars && Boolean( config.my_account_avatar_upload ) }
-								toggleOnChange={ value => updateConfig( 'my_account_avatar_upload', value ) }
-							/>
-						) }
-
-						<Grid columns={ 2 }>
-							<SelectControl
-								__next40pxDefaultSize
-								label={ __( 'My Account Links', 'newspack-plugin' ) }
-								help={ __( "Readers see this menu's links in My Account, above Sign out.", 'newspack-plugin' ) }
-								value={
-									myAccountLinksMenus.some( menu => menu.value === config.my_account_links_menu )
-										? config.my_account_links_menu
-										: ''
-								}
-								options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...myAccountLinksMenus ] }
-								onChange={ value => updateConfig( 'my_account_links_menu', value ) }
-							/>
-						</Grid>
-
 						{ hasNewsletters && (
 							<>
 								<Divider alignment="full-width" variant="tertiary" />
@@ -309,9 +260,6 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 										newsletter_lists: config.newsletter_lists,
 										newsletter_list_initial_size: config.newsletter_list_initial_size,
 										oauth_redirect_to_ras: config.oauth_redirect_to_ras,
-										my_account_links_menu: config.my_account_links_menu,
-										my_account_drawer: config.my_account_drawer,
-										my_account_avatar_upload: config.my_account_avatar_upload,
 										verify_new_reader_accounts: config.verify_new_reader_accounts,
 										sync_esp: config.sync_esp,
 										sync_esp_delete: config.sync_esp_delete,

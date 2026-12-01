@@ -1,0 +1,236 @@
+/**
+ * Audience > My Account tab: which groups show, and where each change is saved.
+ */
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import '@testing-library/jest-dom';
+import MyAccount from './index';
+
+jest.mock( '../../../../../../packages/components/src/with-wizard-screen', () => ( {
+	__esModule: true,
+	default: Component => props => (
+		<>
+			<p>{ props.subHeaderText }</p>
+			{ props.headerActions }
+			<Component { ...props } />
+		</>
+	),
+} ) );
+
+const CONTENT_GATING = '/newspack/v1/wizard/newspack-audience/content-gating';
+const DONATIONS = '/newspack/v1/wizard/newspack-audience-donations';
+const NEWSLETTERS = '/newspack/v1/wizard/newspack-newsletters/settings';
+
+const BILLING = { footer: 'Tax ID 123', cancel_message: '', cancel_message_default: 'Thanks for your support.' };
+const NEWSLETTERS_SETTINGS = {
+	settings: {
+		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
+		newspack_newsletters_my_account_title: {
+			key: 'newspack_newsletters_my_account_title',
+			description: 'Newsletters Page Title',
+			type: 'text',
+			group: 'my_account',
+			value: 'Our newsletters',
+		},
+		newspack_newsletters_my_account_premium_cta_type: {
+			key: 'newspack_newsletters_my_account_premium_cta_type',
+			description: 'Subscribe Link Action',
+			type: 'toggle',
+			group: 'my_account',
+			value: 'product',
+			options: [
+				{ name: 'Product', value: 'product' },
+				{ name: 'Landing page', value: 'url' },
+			],
+		},
+		newspack_newsletters_my_account_premium_cta_url: {
+			key: 'newspack_newsletters_my_account_premium_cta_url',
+			description: 'Subscribe Link URL',
+			type: 'text',
+			group: 'my_account',
+			value: '',
+			show_if: { newspack_newsletters_my_account_premium_cta_type: 'url' },
+		},
+	},
+};
+
+const responses = {
+	[ CONTENT_GATING ]: { show_on_subscription_tab: false },
+	[ DONATIONS ]: { billing_data: BILLING },
+	[ NEWSLETTERS ]: NEWSLETTERS_SETTINGS,
+};
+
+const setGlobals = ( overrides = {} ) => {
+	global.newspackAudience = {
+		is_block_theme: false,
+		can_use_reader_avatars: false,
+		show_avatars: true,
+		has_memberships: true,
+		my_account_links_menus: [ { value: '7', label: 'Account links' } ],
+		emails: { isNewspackPlatform: true, dependencies: { newspackNewsletters: true } },
+		...overrides,
+	};
+};
+
+const renderTab = ( props = {} ) => {
+	const wizardApiFetch = jest.fn( ( { path, method, data } ) => {
+		if ( method === 'POST' ) {
+			if ( path === `${ DONATIONS }/billing` ) {
+				return Promise.resolve( { billing_data: { ...BILLING, ...data } } );
+			}
+			if ( path === CONTENT_GATING ) {
+				return Promise.resolve( { ...responses[ CONTENT_GATING ], ...data } );
+			}
+			return Promise.resolve( responses[ path ] );
+		}
+		return Promise.resolve( responses[ path ] );
+	} );
+	const saveConfig = jest.fn( () => Promise.resolve( true ) );
+	const allProps = {
+		config: { enabled: true, my_account_drawer: false, my_account_avatar_upload: false, my_account_links_menu: '' },
+		inFlight: false,
+		error: false,
+		wizardApiFetch,
+		saveConfig,
+		...props,
+	};
+	render( <MyAccount { ...allProps } />, { wrapper: MemoryRouter } );
+	return { wizardApiFetch, saveConfig };
+};
+
+// Notices and snackbars also echo into the a11y-speak live regions.
+const VISIBLE = { ignore: '.a11y-speak-region, script, style' };
+
+const save = async () => {
+	await act( async () => {
+		fireEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
+	} );
+};
+
+describe( 'Audience > My Account tab', () => {
+	beforeEach( () => setGlobals() );
+
+	it( 'shows every group the site supports, with the classic-theme side panel', async () => {
+		renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		[ 'Navigation', 'Newsletters Page', 'Subscriptions', 'Donations', 'Invoices and Statements' ].forEach( heading =>
+			expect( screen.getByRole( 'heading', { name: heading } ) ).toBeInTheDocument()
+		);
+		expect( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).not.toBeChecked();
+		// The tab saves with one Save button, so on/off settings are checkboxes: a switch would imply the change applies at once.
+		expect( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).toHaveClass( 'components-checkbox-control__input' );
+		expect( screen.getByRole( 'combobox', { name: 'Extra Links' } ) ).toHaveValue( '' );
+		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
+		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveAttribute( 'placeholder', 'Thanks for your support.' );
+		expect( screen.queryByRole( 'heading', { name: 'Profile' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled();
+	} );
+
+	it( 'hides the side panel on block themes and shows profile photos there', async () => {
+		setGlobals( { is_block_theme: true, can_use_reader_avatars: true } );
+		renderTab();
+		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Profile' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'checkbox', { name: 'Open in a Side Panel' } ) ).not.toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toBeEnabled();
+	} );
+
+	it( 'disables profile photos until Show Avatars is on', async () => {
+		setGlobals( { is_block_theme: true, can_use_reader_avatars: true, show_avatars: false } );
+		renderTab( { config: { enabled: true, my_account_avatar_upload: true } } );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toBeDisabled() );
+		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeChecked();
+		expect( screen.getByText( 'Turn on Show Avatars in Settings > Discussion to use this.' ) ).toBeInTheDocument();
+	} );
+
+	it( 'skips the groups whose source is unavailable, and their requests', async () => {
+		setGlobals( { has_memberships: false, emails: { isNewspackPlatform: false, dependencies: { newspackNewsletters: false } } } );
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByRole( 'heading', { name: 'Navigation' } ) ).toBeInTheDocument() );
+		expect( wizardApiFetch ).not.toHaveBeenCalled();
+		[ 'Newsletters Page', 'Subscriptions', 'Donations', 'Invoices and Statements' ].forEach( heading =>
+			expect( screen.queryByRole( 'heading', { name: heading } ) ).not.toBeInTheDocument()
+		);
+	} );
+
+	it( 'shows dependent newsletters fields only for the choice that needs them', async () => {
+		renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
+		expect( screen.queryByLabelText( 'Subscribe Link URL' ) ).not.toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'radio', { name: 'Landing page' } ) );
+		expect( screen.getByLabelText( 'Subscribe Link URL' ) ).toBeInTheDocument();
+	} );
+
+	it( 'saves each change through the route that owns it, sending only what changed', async () => {
+		const { wizardApiFetch, saveConfig } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Open in a Side Panel' } ) );
+		fireEvent.change( screen.getByRole( 'combobox', { name: 'Extra Links' } ), { target: { value: '7' } } );
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'Show Memberships Without a Subscription' } ) );
+		fireEvent.change( screen.getByLabelText( 'Cancellation Message' ), { target: { value: 'Sorry to see you go.' } } );
+		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeEnabled();
+
+		await save();
+
+		expect( saveConfig ).toHaveBeenCalledWith( { my_account_drawer: true, my_account_links_menu: '7' } );
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: CONTENT_GATING, method: 'POST', data: { show_on_subscription_tab: true } } )
+		);
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: `${ DONATIONS }/billing`, method: 'POST', data: { cancel_message: 'Sorry to see you go.' } } )
+		);
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: NEWSLETTERS,
+				method: 'POST',
+				data: { newspack_newsletters_my_account_title: 'Pick your newsletters' },
+			} )
+		);
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'leaves untouched sources alone', async () => {
+		const { wizardApiFetch, saveConfig } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		await save();
+
+		expect( saveConfig ).not.toHaveBeenCalled();
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: `${ DONATIONS }/billing`, data: { footer: 'Tax ID 456' } } ) );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled() );
+	} );
+
+	it( 'sends one save request at a time, so concurrent option writes cannot drop each other', async () => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		let finishBilling;
+		wizardApiFetch.mockImplementationOnce( () => new Promise( resolve => ( finishBilling = resolve ) ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
+		await save();
+
+		const postedPaths = () => wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' ).map( ( [ args ] ) => args.path );
+		expect( postedPaths() ).toEqual( [ `${ DONATIONS }/billing` ] );
+		await act( async () => finishBilling( { billing_data: { ...BILLING, footer: 'Tax ID 456' } } ) );
+		await waitFor( () => expect( postedPaths() ).toEqual( [ `${ DONATIONS }/billing`, NEWSLETTERS ] ) );
+	} );
+
+	it( 'keeps the edit and shows the error when a save fails', async () => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'Could not save the footer.' } ) );
+
+		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
+		await save();
+
+		expect( screen.getByText( 'Could not save the footer.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 456' );
+		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+} );

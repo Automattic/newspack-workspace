@@ -25,6 +25,7 @@ import Payment from './payment';
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import PlatformSelection from '../../components/platform-selection';
 import AdvancedSettings from './advanced-settings';
+import MyAccount from './my-account';
 // NPPD-1538: Emails relocated under Audience > Configuration; grafted into
 // the existing chooser/platform-toggle setup flow as a tab + route.
 import Emails from './emails';
@@ -97,8 +98,12 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 				if ( Array.isArray( verification_required_by_gates ) ) {
 					setVerificationRequiredByGates( verification_required_by_gates );
 				}
+				return true;
 			} )
-			.catch( setError )
+			.catch( ( fetchError: WpFetchError ) => {
+				setError( fetchError );
+				return false;
+			} )
 			.finally( () => setInFlight( false ) );
 	};
 
@@ -156,6 +161,11 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					label: __( 'Emails', 'newspack-plugin' ),
 					path: '/emails',
 					breadcrumbs: [ ...ROOT, { label: __( 'Emails', 'newspack-plugin' ) } ],
+				},
+				config.enabled && {
+					label: __( 'My Account', 'newspack-plugin' ),
+					path: '/my-account',
+					breadcrumbs: [ ...ROOT, { label: __( 'My Account', 'newspack-plugin' ) } ],
 				},
 				// "Advanced settings" hosts the Group labels override, which only makes
 				// sense when the Newspack Content Gate / Group subscriptions feature is on.
@@ -240,6 +250,10 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 						<Route path="/advanced-settings" render={ () => <AdvancedSettings { ...props } /> } />
 					) }
 					<Redirect from="/groups" to="/advanced-settings" />
+					<Route
+						path="/my-account"
+						render={ () => ( configLoaded && ! config.enabled ? <Redirect to="/" /> : <MyAccount { ...props } /> ) }
+					/>
 					<Route
 						path="/emails"
 						render={ () =>

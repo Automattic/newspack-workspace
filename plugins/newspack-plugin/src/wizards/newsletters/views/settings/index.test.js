@@ -423,7 +423,7 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		);
 	} );
 
-	it( 'renders my_account settings in their own section, outside Newsletter posts', async () => {
+	it( 'leaves my_account settings to the Audience My Account tab, on screen and in the saved payload', async () => {
 		apiFetch.mockResolvedValue( {
 			...SETTINGS_FIXTURE,
 			settings: {
@@ -439,10 +439,18 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 			},
 		} );
 		renderWithRouter( <NewslettersSettings /> );
-		await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
-		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Newsletters' );
-		expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument();
-		expect( screen.getAllByLabelText( /Newsletters Page Title/ ) ).toHaveLength( 1 );
+		await waitFor( () => expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument() );
+		expect( screen.queryByText( 'My Account' ) ).not.toBeInTheDocument();
+		expect( screen.queryByLabelText( 'Newsletters Page Title' ) ).not.toBeInTheDocument();
+
+		fireEvent.change( screen.getByLabelText( 'Post option' ), { target: { value: 'changed' } } );
+		await waitFor( () => expect( getSaveAction() ).toEqual( expect.objectContaining( { disabled: false } ) ) );
+		await act( async () => {
+			await getSaveAction().action();
+		} );
+		const save = apiFetch.mock.calls.find( ( [ args ] ) => args.method === 'POST' && args.path.endsWith( '/settings' ) );
+		expect( save[ 0 ].data ).toHaveProperty( 'newspack_newsletters_post_setting', 'changed' );
+		expect( save[ 0 ].data ).not.toHaveProperty( 'newspack_newsletters_my_account_title' );
 	} );
 
 	it( 'does not render Tracking until the wizard endpoint reports configured=true', async () => {
