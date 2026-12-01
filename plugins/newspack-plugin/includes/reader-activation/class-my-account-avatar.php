@@ -125,7 +125,7 @@ final class My_Account_Avatar {
 	 * Avatar sizes, in pixels, sent back to a photo form sent with `fetch`: the
 	 * account menu's and the preview's, each at 1x and 2x.
 	 */
-	const JSON_AVATAR_SIZES = [ 32, 64, 72, 144 ];
+	const JSON_AVATAR_SIZES = [ 32, 64, self::PREVIEW_SIZE, self::PREVIEW_SIZE * 2 ];
 
 	/**
 	 * Image editors used for avatars, in order of preference.
@@ -317,7 +317,8 @@ final class My_Account_Avatar {
 	 * Handle the Account settings form: upload, replace or remove the photo, then
 	 * redirect back to Account settings with a notice, or reply with JSON when the
 	 * form was sent with `fetch`. A form sent with `fetch` after the reader has
-	 * signed out elsewhere gets an error, so the page doesn't wait on a reply.
+	 * signed out elsewhere gets the reload message as JSON, rather than the
+	 * page's HTML, which the script could not read.
 	 */
 	public static function handle_request(): void {
 		$result = self::process_request();
