@@ -228,16 +228,51 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 			return $check->invoke( null, $attrs, $block );
 		};
 
-		$this->assertTrue( $link( [ 'kind' => 'custom', 'url' => 'https://example.test/' ] ) );
-		$this->assertTrue( $link( [ 'kind' => 'post-type', 'id' => $published ] ) );
-		$this->assertFalse( $link( [ 'kind' => 'post-type', 'id' => $draft ] ) );
-		$this->assertFalse( $link( [ 'type' => 'page', 'id' => 999999 ] ) );
+		$this->assertTrue(
+			$link(
+				[
+					'kind' => 'custom',
+					'url'  => 'https://example.test/',
+				] 
+			) 
+		);
+		$this->assertTrue(
+			$link(
+				[
+					'kind' => 'post-type',
+					'id'   => $published,
+				] 
+			) 
+		);
+		$this->assertFalse(
+			$link(
+				[
+					'kind' => 'post-type',
+					'id'   => $draft,
+				] 
+			) 
+		);
+		$this->assertFalse(
+			$link(
+				[
+					'type' => 'page',
+					'id'   => 999999,
+				] 
+			) 
+		);
 
 		$allow_drafts = function () {
 			return [ 'publish', 'draft' ];
 		};
 		add_filter( 'render_block_core_navigation_link_allowed_post_status', $allow_drafts );
-		$this->assertTrue( $link( [ 'type' => 'post', 'id' => $draft ] ) );
+		$this->assertTrue(
+			$link(
+				[
+					'type' => 'post',
+					'id'   => $draft,
+				] 
+			) 
+		);
 		remove_filter( 'render_block_core_navigation_link_allowed_post_status', $allow_drafts );
 	}
 
