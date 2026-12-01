@@ -16,8 +16,8 @@ defined( 'ABSPATH' ) || exit;
  * Invoice:   /my-account/invoice/{order_id}/
  * Statement: /my-account/billing-statement/?period={all|YYYY}
  *
- * The Billing history button and its modal render through the
- * `newspack_my_account_billing_history` action.
+ * The Billing history section, its button and modal render at the end of the
+ * Donations tab, through the `newspack_my_account_billing_history` action.
  */
 class My_Account_Invoices {
 	const INVOICE_ENDPOINT        = 'invoice';
@@ -32,11 +32,11 @@ class My_Account_Invoices {
 	const VISIBLE_YEARS           = 2;
 
 	/**
-	 * Whether the Billing history modal has been printed on this request.
+	 * Whether the Billing history section has been printed on this request.
 	 *
 	 * @var bool
 	 */
-	private static $modal_printed = false;
+	private static $billing_history_printed = false;
 
 	/**
 	 * Initialize.
@@ -54,8 +54,7 @@ class My_Account_Invoices {
 		\add_action( 'init', [ __CLASS__, 'maybe_flush_rewrite_rules' ], 20 );
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
-		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history_button' ] );
-		\add_action( 'woocommerce_account_payment-methods_endpoint', [ __CLASS__, 'render_payment_information_section' ], 20 );
+		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
 	}
 
 	/**
@@ -724,21 +723,38 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Render the Billing history button and its modal, for readers with donations to list.
-	 * The Donations tab renders it with `do_action( 'newspack_my_account_billing_history' )`.
+	 * Render the Billing history section, with its button and modal, for a reader with
+	 * donations to list. Prints once per request, wherever the action fires first.
+	 *
+	 * @param int $heading_level Level of the section heading: 2, or 3 under a host page's own title.
 	 */
-	public static function render_billing_history_button() {
-		if ( ! self::is_available() || ! \is_user_logged_in() ) {
+	public static function render_billing_history( $heading_level = 2 ) {
+		if ( self::$billing_history_printed || ! self::is_available() || ! \is_user_logged_in() ) {
 			return;
 		}
 		$periods = self::get_statement_periods( \get_current_user_id() );
 		if ( empty( $periods ) ) {
 			return;
 		}
+		self::$billing_history_printed = true;
+		$heading_level                 = 3 === (int) $heading_level ? 3 : 2;
 		?>
-		<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__billing-history-button" aria-haspopup="dialog" data-newspack-billing-history>
-			<?php \esc_html_e( 'Billing history', 'newspack-plugin' ); ?>
-		</button>
+		<section id="billing-history" class="newspack-my-account__billing-history newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-3">
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+				<?php
+				printf(
+					'<h%1$d%2$s>%3$s</h%1$d>',
+					(int) $heading_level,
+					3 === $heading_level ? ' class="newspack-ui__font--m"' : '',
+					\esc_html__( 'Donation statements', 'newspack-plugin' )
+				);
+				?>
+				<p class="newspack-ui__color-text-gray"><?php \esc_html_e( 'Print or save a statement of your donations for a year, or for all time.', 'newspack-plugin' ); ?></p>
+			</div>
+			<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__billing-history-button" aria-haspopup="dialog" data-newspack-billing-history>
+				<?php \esc_html_e( 'Billing history', 'newspack-plugin' ); ?>
+			</button>
+		</section>
 		<?php
 		self::render_billing_history_modal( $periods );
 	}
@@ -749,10 +765,6 @@ class My_Account_Invoices {
 	 * @param array $periods Periods, from get_statement_periods().
 	 */
 	private static function render_billing_history_modal( array $periods ) {
-		if ( self::$modal_printed ) {
-			return;
-		}
-		self::$modal_printed = true;
 		ob_start();
 		\load_template(
 			__DIR__ . '/templates/v1/billing-history-modal.php',
@@ -771,24 +783,6 @@ class My_Account_Invoices {
 				'content_is_safe' => true,
 			]
 		);
-	}
-
-	/**
-	 * Until the Donations tab exists, offer the Billing history button on the Payment information page.
-	 */
-	public static function render_payment_information_section() {
-		if ( ! self::is_available() || empty( self::get_statement_periods( \get_current_user_id() ) ) ) {
-			return;
-		}
-		?>
-		<section id="billing-history" class="newspack-my-account__billing-history newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-3">
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-				<h2><?php \esc_html_e( 'Donation statements', 'newspack-plugin' ); ?></h2>
-				<p class="newspack-ui__color-text-gray"><?php \esc_html_e( 'Print or save a statement of your donations for a year, or for all time.', 'newspack-plugin' ); ?></p>
-			</div>
-			<?php \do_action( self::BILLING_HISTORY_ACTION ); ?>
-		</section>
-		<?php
 	}
 }
 My_Account_Invoices::init();

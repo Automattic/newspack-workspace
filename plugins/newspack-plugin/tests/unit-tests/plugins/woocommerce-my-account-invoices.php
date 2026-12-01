@@ -410,6 +410,83 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render the Billing history section through its action.
+	 *
+	 * @param int $heading_level Heading level passed to the action.
+	 * @return string
+	 */
+	private static function render_billing_history( int $heading_level = 2 ): string {
+		ob_start();
+		do_action( My_Account_Invoices::BILLING_HISTORY_ACTION, $heading_level );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The Billing history section prints once per request, however often its action fires.
+	 */
+	public function test_billing_history_prints_once() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+
+		$html = self::render_billing_history();
+		$this->assertSame( 1, substr_count( $html, 'id="billing-history"' ) );
+		$this->assertSame( 1, substr_count( $html, 'data-newspack-billing-history' ) );
+		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__billing-history-form' ) );
+		$this->assertStringContainsString( '<h2>', $html );
+
+		$this->assertSame( '', self::render_billing_history() );
+	}
+
+	/**
+	 * Under a host page's own title, the section heading steps down a level.
+	 */
+	public function test_billing_history_heading_under_host_page() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">', self::render_billing_history( 3 ) );
+	}
+
+	/**
+	 * A reader without donations to list gets no Billing history section.
+	 */
+	public function test_no_billing_history_without_donations() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [ 'product_id' => $this->other_product_id ] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertSame( '', self::render_billing_history() );
+
+		wp_set_current_user( 0 );
+		$this->assertSame( '', self::render_billing_history() );
+	}
+
+	/**
+	 * The Donations tab template fires the Billing history action with its heading level.
+	 */
+	public function test_donations_template_fires_billing_history() {
+		$fired = [];
+		add_action(
+			My_Account_Invoices::BILLING_HISTORY_ACTION,
+			function( $heading_level ) use ( &$fired ) {
+				$fired[] = $heading_level;
+			}
+		);
+		$render = function( $heading_level ) {
+			$recurring_donations = [];
+			$one_off_donations   = [];
+			$current_page        = 1;
+			$max_num_pages       = 1;
+			ob_start();
+			include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/my-donations.php';
+			ob_end_clean();
+		};
+		$render( 2 );
+		$render( 3 );
+		$this->assertSame( [ 2, 3 ], $fired );
+	}
+
+	/**
 	 * Only "all" and four-digit years are statement periods.
 	 */
 	public function test_sanitize_period() {
