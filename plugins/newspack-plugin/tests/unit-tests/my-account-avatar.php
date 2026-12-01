@@ -34,6 +34,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		update_option( 'show_avatars', 1 );
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
 		$this->user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $this->user_id );
 		$GLOBALS['simple_local_avatars'] = null;
@@ -433,6 +434,69 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' );
 		$this->assertWPError( $result );
 		$this->assertSame( 'disabled', $result->get_error_code() );
+	}
+
+	/**
+	 * Uploads are off until the publisher turns on Reader Profile Photos: the
+	 * settings stay hidden and uploads are refused.
+	 */
+	public function test_reader_profile_photos_setting_gates_uploads() {
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, false );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$this->assertSame( '', ob_get_clean() );
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'disabled', $result->get_error_code() );
+
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
+		update_option( 'show_avatars', 0 );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+
+		update_option( 'show_avatars', 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' ) );
+
+		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+	}
+
+	/**
+	 * Turning Reader Profile Photos off keeps stored photos showing and lets the
+	 * reader remove theirs.
+	 */
+	public function test_setting_off_keeps_photos_and_remove() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, false );
+
+		$this->assertStringContainsString( basename( get_attached_file( My_Account_Avatar::get_attachment_id( $this->user_id ) ), '.' . $this->output_extension() ), get_avatar_url( $this->user_id ) );
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'value="remove"', $html );
+		$this->assertStringNotContainsString( 'type="file"', $html );
+	}
+
+	/**
+	 * The setting is stored as 1 or 0, whatever is submitted.
+	 */
+	public function test_setting_sanitization() {
+		$option = \Newspack\Reader_Activation::OPTIONS_PREFIX . My_Account_Avatar::SETTING;
+		foreach ( [
+			'yes'   => 1,
+			'true'  => 1,
+			'1'     => 1,
+			'false' => 0,
+			'0'     => 0,
+			''      => 0,
+		] as $submitted => $stored ) {
+			update_option( $option, $submitted );
+			$this->assertSame( (string) $stored, (string) get_option( $option ), "Submitted: $submitted" );
+		}
+		update_option( $option, [ 'nope' ] );
+		$this->assertSame( '0', (string) get_option( $option ) );
 	}
 
 	/**

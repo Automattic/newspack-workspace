@@ -23,6 +23,8 @@ declare global {
 				| import( '../../../packages/components/src/sortable-newsletter-list-control' ).NewsletterList[]
 				| { errors: Record< string, string > };
 			my_account_links_menus?: Array< { value: string; label: string } >;
+			// Settings > Discussion "Show Avatars", which Reader Profile Photos needs.
+			show_avatars?: boolean;
 			preview_query_keys: {
 				[K in PromptOptionsBaseKey]: string;
 			};

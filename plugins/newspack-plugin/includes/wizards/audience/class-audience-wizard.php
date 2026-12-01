@@ -103,6 +103,7 @@ class Audience_Wizard extends Wizard {
 			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
 			'available_products'      => Content_Gate::get_purchasable_product_options(),
 			'my_account_links_menus'  => My_Account_Links::get_choices(),
+			'show_avatars'            => (bool) get_option( 'show_avatars' ),
 		];
 
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {

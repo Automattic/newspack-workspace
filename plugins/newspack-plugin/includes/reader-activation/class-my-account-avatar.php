@@ -23,6 +23,12 @@ defined( 'ABSPATH' ) || exit;
  */
 final class My_Account_Avatar {
 	/**
+	 * Reader Activation setting that lets readers upload a photo. Off by default,
+	 * because the photos show publicly next to comments.
+	 */
+	const SETTING = 'my_account_avatar_upload';
+
+	/**
 	 * User option holding the attachment ID of the reader's photo. Stored per
 	 * site, like the attachment.
 	 */
@@ -129,6 +135,7 @@ final class My_Account_Avatar {
 	 */
 	public static function init(): void {
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 10, 0 );
+		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize_setting' ], 10, 1 );
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
@@ -152,17 +159,33 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Whether readers can set a photo: only while the site shows avatars.
+	 * Whether readers can upload a photo: only while the publisher allows it and
+	 * the site shows avatars. With uploads off, readers can still remove a photo
+	 * they have, and stored photos keep showing until they do.
 	 *
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
+		$enabled = (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+
 		/**
 		 * Filters whether readers can upload a profile photo in My Account.
 		 *
-		 * @param bool $enabled Whether the upload is offered. Defaults to the "Show Avatars" setting.
+		 * @param bool $enabled Whether the upload is offered. Defaults to the Reader Profile Photos
+		 *                      setting and the "Show Avatars" setting both being on.
 		 */
-		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', (bool) \get_option( 'show_avatars' ) );
+		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', $enabled );
+	}
+
+	/**
+	 * Store the Reader Profile Photos setting as 1 or 0.
+	 *
+	 * @param mixed $value Submitted value.
+	 *
+	 * @return int
+	 */
+	public static function sanitize_setting( $value ): int {
+		return is_scalar( $value ) && \rest_sanitize_boolean( $value ) ? 1 : 0;
 	}
 
 	/**

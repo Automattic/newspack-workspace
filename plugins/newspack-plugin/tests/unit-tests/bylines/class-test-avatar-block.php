@@ -359,6 +359,7 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	public function test_guest_author_never_shows_colliding_reader_photo() {
 		require_once NEWSPACK_ABSPATH . 'tests/mocks/co-authors-plus-mocks.php';
 		update_option( 'show_avatars', 1 );
+		\Newspack\Reader_Activation::update_setting( \Newspack\My_Account_Avatar::SETTING, true );
 		$reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		$image     = imagecreatetruecolor( 200, 200 );
 		$path      = wp_tempnam( 'avatar-block-test' );

@@ -432,6 +432,7 @@ final class Reader_Activation {
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
 			'my_account_links_menu'                        => '',
+			'my_account_avatar_upload'                     => false,
 		];
 
 		/**

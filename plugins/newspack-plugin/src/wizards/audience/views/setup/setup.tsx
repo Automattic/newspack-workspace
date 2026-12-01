@@ -88,6 +88,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 
 		const hasNewsletters = Boolean( prerequisites?.esp?.plugins?.[ 'newspack-newsletters' ] );
 		const myAccountLinksMenus = newspackAudience.my_account_links_menus || [];
+		const showAvatars = Boolean( newspackAudience.show_avatars );
 
 		return (
 			<WizardsTab
@@ -232,6 +233,22 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 							toggleOnChange={ value => updateConfig( 'oauth_redirect_to_ras', value ) }
 						/>
 
+						<ActionCard
+							title={ __( 'Reader Profile Photos', 'newspack-plugin' ) }
+							description={
+								showAvatars
+									? __(
+											'Let readers upload a photo in My Account. It shows next to their comments and in their account menu.',
+											'newspack-plugin'
+									  )
+									: __( 'Turn on Show Avatars in Settings > Discussion to use this.', 'newspack-plugin' )
+							}
+							isMedium
+							disabled={ ! showAvatars }
+							toggleChecked={ showAvatars && Boolean( config.my_account_avatar_upload ) }
+							toggleOnChange={ value => updateConfig( 'my_account_avatar_upload', value ) }
+						/>
+
 						<Grid columns={ 2 }>
 							<SelectControl
 								__next40pxDefaultSize
@@ -277,6 +294,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 										newsletter_list_initial_size: config.newsletter_list_initial_size,
 										oauth_redirect_to_ras: config.oauth_redirect_to_ras,
 										my_account_links_menu: config.my_account_links_menu,
+										my_account_avatar_upload: config.my_account_avatar_upload,
 										verify_new_reader_accounts: config.verify_new_reader_accounts,
 										sync_esp: config.sync_esp,
 										sync_esp_delete: config.sync_esp_delete,
