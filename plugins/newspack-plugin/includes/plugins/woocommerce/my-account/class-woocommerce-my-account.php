@@ -567,43 +567,44 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Handle delete account confirmation.
+	 * Handle the link in the delete account email.
 	 */
 	public static function handle_delete_account() {
-
-		/** Make sure `wp_delete_user()` is available. */
-		require_once ABSPATH . 'wp-admin/includes/user.php';
-
-		if ( ! isset( $_POST[ self::DELETE_ACCOUNT_FORM ] ) ) {
+		if ( ! isset( $_GET[ self::DELETE_ACCOUNT_FORM ] ) || ! \is_user_logged_in() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return;
 		}
 
-		$form_nonce = \sanitize_text_field( $_POST[ self::DELETE_ACCOUNT_FORM ] );
-		if ( ! $form_nonce || ! \wp_verify_nonce( $form_nonce, self::DELETE_ACCOUNT_FORM ) ) {
-			\wp_die( \esc_html__( 'Invalid request.', 'newspack-plugin' ) );
-		}
-
-		if ( ! isset( $_POST['confirm_delete'] ) ) {
-			return;
-		}
-
-		if ( ! \is_user_logged_in() ) {
-			return;
-		}
-
-		$user_id = \get_current_user_id();
-		$user    = \wp_get_current_user();
+		$user = \wp_get_current_user();
 		if ( ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
 		}
 
-		$token           = isset( $_POST['token'] ) ? \sanitize_text_field( $_POST['token'] ) : '';
-		$transient_token = \get_transient( 'np_reader_account_delete_' . $user_id );
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			\wp_die( \esc_html__( 'Invalid request.', 'newspack-plugin' ) );
+		$form_nonce = \sanitize_text_field( \wp_unslash( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! $form_nonce || ! \wp_verify_nonce( $form_nonce, self::DELETE_ACCOUNT_FORM ) ) {
+			WooCommerce_Connection::add_wc_notice( __( 'Invalid nonce.', 'newspack-plugin' ), 'error' );
+			return;
 		}
-		\delete_transient( 'np_reader_account_delete_' . $user_id );
 
+		$token           = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$transient_token = \get_transient( 'np_reader_account_delete_' . $user->ID );
+		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, $token ) ) {
+			WooCommerce_Connection::add_wc_notice( __( 'Invalid token.', 'newspack-plugin' ), 'error' );
+			return;
+		}
+
+		self::delete_account( $user->ID );
+	}
+
+	/**
+	 * Delete a reader's account, using up the token that authorized it.
+	 *
+	 * @param int $user_id The user ID.
+	 */
+	private static function delete_account( $user_id ) {
+		/** Make sure `wp_delete_user()` is available. */
+		require_once ABSPATH . 'wp-admin/includes/user.php';
+
+		\delete_transient( 'np_reader_account_delete_' . $user_id );
 		\wp_delete_user( $user_id );
 		\do_action( 'newspack_after_delete_account', $user_id );
 	}

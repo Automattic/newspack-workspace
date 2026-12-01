@@ -573,12 +573,6 @@ class My_Account_UI_V1 {
 			return;
 		}
 
-		// If the user has clicked the button from the delete account email, show the confirmation modal.
-		$delete_account_form = filter_input( INPUT_GET, WooCommerce_My_Account::DELETE_ACCOUNT_FORM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( ! empty( $delete_account_form ) ) {
-			return self::delete_account_confirmation_modal();
-		}
-
 		// Warn about what the reader pays for, not the `active_subscriptions` item, which
 		// lists what they hold. A gift's buyer pays for it but holds nothing, so their
 		// item is empty. Deleting their account still changes the gift, because
@@ -686,58 +680,6 @@ class My_Account_UI_V1 {
 								'user_id' => $user->ID,
 							],
 						],
-					],
-				],
-			]
-		);
-	}
-
-	/**
-	 * Display a confirmation modal to confirm account deletion.
-	 */
-	public static function delete_account_confirmation_modal() {
-		$delete_account_form = WooCommerce_My_Account::DELETE_ACCOUNT_FORM;
-		$nonce_value         = filter_input( INPUT_GET, $delete_account_form, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$token               = filter_input( INPUT_GET, 'token', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$transient_token     = \get_transient( 'np_reader_account_delete_' . \get_current_user_id() );
-		if ( ! \wp_verify_nonce( $nonce_value, $delete_account_form ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid nonce.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid token.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		ob_start();
-		?>
-		<p>
-			<?php esc_html_e( 'Confirm to delete your account permanently.', 'newspack-plugin' ); ?>&nbsp;
-			<strong><?php esc_html_e( 'Caution, this action is irreversible!', 'newspack-plugin' ); ?></strong>
-		</p>
-		<input type="hidden" name="<?php echo \esc_attr( $delete_account_form ); ?>" value="<?php echo \esc_attr( $nonce_value ); ?>">
-		<input type="hidden" name="token" value="<?php echo \esc_attr( $token ); ?>">
-		<input type="hidden" name="confirm_delete" value="1" />
-		<?php
-		$content = ob_get_clean();
-
-		// Modal to confirm that the email was sent.
-		Newspack_UI::generate_modal(
-			[
-				'id'      => 'delete-account',
-				'title'   => __( 'Delete account', 'newspack-plugin' ),
-				'content' => $content,
-				'size'    => 'small',
-				'form'    => 'POST',
-				'state'   => 'open',
-				'actions' => [
-					'continue' => [
-						'label' => __( 'Delete account', 'newspack-plugin' ),
-						'type'  => 'destructive',
-					],
-					'cancel'   => [
-						'label'  => __( 'Cancel', 'newspack-plugin' ),
-						'type'   => 'outline',
-						'action' => 'close',
 					],
 				],
 			]
