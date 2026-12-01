@@ -79,7 +79,7 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clear the submitted token and put the original script and style registries back.
+	 * Clear the submitted token and put back the request URI and the original script and style registries.
 	 */
 	public function tear_down() {
 		unset( $_POST['g-recaptcha-response'] );
@@ -337,7 +337,8 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 	 */
 	public function test_verify_filter_receives_requested_url_and_wp_register_context() {
 		$this->enable( 'v3' );
-		$_SERVER['REQUEST_URI'] = '/wp-login.php?action=register';
+		// A login-URL plugin serves the form from its own path, which core's default registration URL can't produce.
+		$_SERVER['REQUEST_URI'] = '/custom-login/?action=register';
 		add_filter(
 			'register_url',
 			function () {
@@ -356,7 +357,7 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 		);
 
 		$this->assert_allowed( $this->register() );
-		$this->assertSame( [ home_url( '/wp-login.php?action=register' ), 'wp_register' ], $seen );
+		$this->assertSame( [ home_url( '/custom-login/?action=register' ), 'wp_register' ], $seen );
 	}
 
 	/**
