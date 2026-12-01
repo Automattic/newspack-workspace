@@ -3,13 +3,13 @@
  * My Account avatar: lets a reader upload a profile photo in Account settings,
  * which `get_avatar()` then shows wherever the site shows avatars.
  *
- * Readers lack `upload_files`, so the upload is handled here rather than through
- * the media library: the file is validated, cropped to a square, re-encoded with
- * an editor that writes no EXIF, XMP or IPTC metadata, and saved outside the
- * media library. With Simple Local
- * Avatars active, the photo is stored in its format so it shows everywhere that
- * plugin reaches; otherwise it is stored in our own user meta and served through
- * `pre_get_avatar_data`.
+ * Readers lack `upload_files`, so the upload is handled here: the file is
+ * validated, cropped to a square, and re-encoded with an editor that writes no
+ * EXIF, XMP or IPTC metadata. The result is then added to the media library as an
+ * attachment authored by the reader, so offload, CDN and backup tools handle it
+ * like any other upload, and hidden from the library's listings unless an editor
+ * asks for reader photos. The attachment is served through `pre_get_avatar_data`,
+ * and also assigned in Simple Local Avatars when that plugin is active.
  *
  * @package Newspack
  */
@@ -23,11 +23,30 @@ defined( 'ABSPATH' ) || exit;
  */
 final class My_Account_Avatar {
 	/**
-	 * User option holding the uploaded photo when Simple Local Avatars is not active:
-	 * paths of the full and small copies, relative to the site's uploads directory.
-	 * Stored per site, like the files.
+	 * User option holding the attachment ID of the reader's photo. Stored per
+	 * site, like the attachment.
 	 */
 	const META_KEY = 'newspack_reader_avatar';
+
+	/**
+	 * Post meta marking an attachment as a reader's photo.
+	 */
+	const ATTACHMENT_FLAG = '_newspack_reader_avatar';
+
+	/**
+	 * The one image size generated for reader photos, served to small avatars.
+	 */
+	const IMAGE_SIZE = 'newspack-reader-avatar';
+
+	/**
+	 * Media Library filter value that lists reader photos.
+	 */
+	const LIBRARY_FILTER = 'newspack-reader-photo';
+
+	/**
+	 * Media Library list query parameter that lists reader photos.
+	 */
+	const LIST_FILTER_PARAM = 'newspack_reader_photos';
 
 	/**
 	 * User meta Simple Local Avatars stores its avatar in, read directly only
@@ -43,11 +62,6 @@ final class My_Account_Avatar {
 	const NONCE_FIELD  = 'newspack_my_account_avatar_nonce';
 	const FILE_FIELD   = 'newspack_avatar';
 	const SUBMIT_FIELD = 'newspack_avatar_action';
-
-	/**
-	 * Directory inside uploads that holds the photos.
-	 */
-	const DIRECTORY = 'newspack-avatars';
 
 	/**
 	 * Largest accepted file, in bytes.
@@ -102,6 +116,13 @@ final class My_Account_Avatar {
 	const IMAGE_EDITORS = [ 'Newspack\\My_Account_Avatar_GD_Editor', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
 
 	/**
+	 * Whether a reader photo is being added to the media library right now.
+	 *
+	 * @var bool
+	 */
+	private static $processing = false;
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
@@ -111,6 +132,23 @@ final class My_Account_Avatar {
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
+		\add_action( 'init', [ __CLASS__, 'register_image_size' ], 10, 0 );
+		\add_filter( 'intermediate_image_sizes_advanced', [ __CLASS__, 'filter_image_sizes' ], 10, 3 );
+		\add_action( 'delete_attachment', [ __CLASS__, 'handle_deleted_attachment' ], 10, 1 );
+		\add_filter( 'ajax_query_attachments_args', [ __CLASS__, 'filter_media_modal_query' ], 10, 1 );
+		\add_action( 'pre_get_posts', [ __CLASS__, 'filter_media_list_query' ], 10, 1 );
+		\add_filter( 'rest_attachment_query', [ __CLASS__, 'filter_rest_media_query' ], 10, 1 );
+		\add_filter( 'post_mime_types', [ __CLASS__, 'add_library_filter' ], 10, 1 );
+		\add_action( 'restrict_manage_posts', [ __CLASS__, 'render_library_list_filter' ], 10, 1 );
+		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
+		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
+	}
+
+	/**
+	 * Register the image size generated for reader photos.
+	 */
+	public static function register_image_size(): void {
+		\add_image_size( self::IMAGE_SIZE, self::SMALL_SIZE, self::SMALL_SIZE, true );
 	}
 
 	/**
@@ -147,19 +185,6 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Path and URL of the directory that holds the photos.
-	 *
-	 * @return array{path: string, url: string}
-	 */
-	public static function get_directory(): array {
-		$uploads = \wp_get_upload_dir();
-		return [
-			'path' => \trailingslashit( $uploads['basedir'] ) . self::DIRECTORY,
-			'url'  => \trailingslashit( $uploads['baseurl'] ) . self::DIRECTORY,
-		];
-	}
-
-	/**
 	 * Whether the user can change the photo of the given account: only their own,
 	 * and not while My Account is locked pending email verification. Uploading
 	 * also needs the site to show avatars; removing does not.
@@ -189,14 +214,14 @@ final class My_Account_Avatar {
 	 * @return bool
 	 */
 	public static function has_avatar( int $user_id ): bool {
-		if ( self::get_stored_paths( $user_id ) ) {
+		if ( self::get_attachment_id( $user_id ) ) {
 			return true;
 		}
 		if ( self::get_simple_local_avatars() ) {
 			$meta = self::get_simple_local_avatar_meta( $user_id );
 			return ! empty( $meta['full'] );
 		}
-		return null !== self::get_orphaned_simple_local_avatar_url( $user_id );
+		return false;
 	}
 
 	/**
@@ -390,19 +415,23 @@ final class My_Account_Avatar {
 
 		self::record_upload( $user_id );
 
-		$use_simple_local_avatars = null !== self::get_simple_local_avatars();
-		$files                    = self::create_files( $file_path, $image['mime'], ! $use_simple_local_avatars );
-		if ( \is_wp_error( $files ) ) {
-			return $files;
+		$processed = self::create_file( $file_path, $image['mime'] );
+		if ( \is_wp_error( $processed ) ) {
+			return $processed;
+		}
+		$attachment_id = self::insert_attachment( $user_id, $processed );
+		if ( \is_wp_error( $attachment_id ) ) {
+			return $attachment_id;
 		}
 
-		self::remove_avatar( $user_id );
-
+		$previous_id = self::get_attachment_id( $user_id );
+		\update_user_option( $user_id, self::META_KEY, $attachment_id );
 		$simple_local_avatars = self::get_simple_local_avatars();
 		if ( $simple_local_avatars ) {
-			$simple_local_avatars->assign_new_user_avatar( self::get_url( $files['full'] ), $user_id );
-		} else {
-			\update_user_option( $user_id, self::META_KEY, $files );
+			$simple_local_avatars->assign_new_user_avatar( $attachment_id, $user_id );
+		}
+		if ( $previous_id && $previous_id !== $attachment_id ) {
+			\wp_delete_attachment( $previous_id, true );
 		}
 
 		/**
@@ -415,7 +444,7 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Remove the user's photo and delete the files we created for it.
+	 * Remove the user's photo and delete its attachment.
 	 *
 	 * A Simple Local Avatars avatar set elsewhere, such as from the media library
 	 * in wp-admin, is unassigned when $include_assigned is true; its media is kept.
@@ -424,32 +453,20 @@ final class My_Account_Avatar {
 	 * @param bool $include_assigned Whether to also unassign a Simple Local Avatars avatar we did not upload.
 	 */
 	public static function remove_avatar( int $user_id, bool $include_assigned = true ): void {
-		foreach ( self::get_stored_paths( $user_id ) as $relative_path ) {
-			self::delete_file( $relative_path );
+		$attachment_id = self::get_attachment_id( $user_id );
+		$meta          = self::get_simple_local_avatar_meta( $user_id );
+		$is_own        = $attachment_id && ! empty( $meta['media_id'] ) && (int) $meta['media_id'] === $attachment_id;
+		if ( ! empty( $meta ) && ( $is_own || $include_assigned ) ) {
+			$simple_local_avatars = self::get_simple_local_avatars();
+			if ( $simple_local_avatars ) {
+				$simple_local_avatars->avatar_delete( $user_id );
+			} elseif ( $is_own ) {
+				\delete_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY );
+			}
 		}
 		\delete_user_option( $user_id, self::META_KEY );
-
-		$meta = self::get_simple_local_avatar_meta( $user_id );
-		if ( empty( $meta['full'] ) || ! is_string( $meta['full'] ) ) {
-			return;
-		}
-		$is_own = null !== self::get_relative_path( $meta['full'] );
-		if ( ! $is_own && ! $include_assigned ) {
-			return;
-		}
-		$simple_local_avatars = self::get_simple_local_avatars();
-		if ( $simple_local_avatars ) {
-			$simple_local_avatars->avatar_delete( $user_id );
-			return;
-		}
-		if ( $is_own ) {
-			foreach ( $meta as $url ) {
-				$relative_path = is_string( $url ) ? self::get_relative_path( $url ) : null;
-				if ( $relative_path ) {
-					self::delete_file( $relative_path );
-				}
-			}
-			\delete_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY );
+		if ( $attachment_id ) {
+			\wp_delete_attachment( $attachment_id, true );
 		}
 	}
 
@@ -482,7 +499,7 @@ final class My_Account_Avatar {
 
 	/**
 	 * Serve the uploaded photo through `get_avatar()` when Simple Local Avatars
-	 * has not already supplied one.
+	 * has not already supplied one, including after that plugin is deactivated.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -500,14 +517,13 @@ final class My_Account_Avatar {
 		if ( ! $user_id ) {
 			return $args;
 		}
-		$paths = self::get_stored_paths( $user_id );
-		if ( ! empty( $paths['full'] ) ) {
-			$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
-			$url  = self::get_url( ! empty( $paths['small'] ) && $size <= self::SMALL_SIZE ? $paths['small'] : $paths['full'] );
-		} else {
-			$url = self::get_orphaned_simple_local_avatar_url( $user_id );
+		$attachment_id = self::get_attachment_id( $user_id );
+		if ( ! $attachment_id ) {
+			return $args;
 		}
-		if ( null === $url ) {
+		$size = isset( $args['size'] ) ? (int) $args['size'] : 96;
+		$url  = $size <= self::SMALL_SIZE ? \wp_get_attachment_image_url( $attachment_id, self::IMAGE_SIZE ) : \wp_get_attachment_url( $attachment_id );
+		if ( ! $url ) {
 			return $args;
 		}
 
@@ -743,18 +759,16 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Crop the image to a centered square, scale it down, and save it in the
-	 * photos directory under a random name, without the source's metadata, as
-	 * WebP or else JPEG at a fixed quality, so stored photos stay small whatever
-	 * was uploaded.
+	 * Crop the image to a centered square, scale it down, and save it to a
+	 * temporary file without the source's metadata, as WebP or else JPEG at a
+	 * fixed quality, so stored photos stay small whatever was uploaded.
 	 *
-	 * @param string $file_path    Source image.
-	 * @param string $mime_type    Source MIME type.
-	 * @param bool   $create_small Whether to also save the small copy.
+	 * @param string $file_path Source image.
+	 * @param string $mime_type Source MIME type.
 	 *
-	 * @return array{full: string, small?: string}|\WP_Error Paths relative to the uploads directory.
+	 * @return array{path: string, extension: string}|\WP_Error
 	 */
-	private static function create_files( string $file_path, string $mime_type, bool $create_small ) {
+	private static function create_file( string $file_path, string $mime_type ) {
 		\add_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
 		$editor = \wp_get_image_editor( $file_path, [ 'mime_type' => $mime_type ] );
 		\remove_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
@@ -764,7 +778,7 @@ final class My_Account_Avatar {
 		$editor->maybe_exif_rotate();
 		$editor->set_quality( self::OUTPUT_QUALITY );
 		$output_mime_type = $editor::supports_mime_type( 'image/webp' ) ? 'image/webp' : 'image/jpeg';
-		$extension        = array_search( $output_mime_type, self::OUTPUT_FORMATS, true );
+		$extension        = (string) array_search( $output_mime_type, self::OUTPUT_FORMATS, true );
 		$size             = $editor->get_size();
 		if ( empty( $size['width'] ) || empty( $size['height'] ) ) {
 			return new \WP_Error( 'invalid_image' );
@@ -783,53 +797,272 @@ final class My_Account_Avatar {
 			return new \WP_Error( 'invalid_image' );
 		}
 
-		$directory = self::get_directory();
-		if ( ! \wp_mkdir_p( $directory['path'] ) ) {
-			return new \WP_Error( 'upload_failed' );
-		}
-		$name = \wp_unique_filename( $directory['path'], strtolower( \wp_generate_password( 20, false ) ) . '.' . $extension );
-
-		$saved = $editor->save( \trailingslashit( $directory['path'] ) . $name, $output_mime_type );
-		if ( \is_wp_error( $saved ) || empty( $saved['file'] ) ) {
+		$path  = \trailingslashit( \get_temp_dir() ) . \wp_unique_filename( \get_temp_dir(), 'newspack-avatar-' . strtolower( \wp_generate_password( 12, false ) ) . '.' . $extension );
+		$saved = $editor->save( $path, $output_mime_type );
+		if ( \is_wp_error( $saved ) || empty( $saved['path'] ) ) {
 			return new \WP_Error( 'invalid_image' );
 		}
-		$files = [ 'full' => self::DIRECTORY . '/' . $saved['file'] ];
-
-		if ( $create_small ) {
-			if ( $target > self::SMALL_SIZE ) {
-				$resized = $editor->resize( self::SMALL_SIZE, self::SMALL_SIZE, true );
-				if ( \is_wp_error( $resized ) ) {
-					return $files;
-				}
-			}
-			$small_name = pathinfo( $saved['file'], PATHINFO_FILENAME ) . '-' . self::SMALL_SIZE . '.' . $extension;
-			$small      = $editor->save( \trailingslashit( $directory['path'] ) . $small_name, $output_mime_type );
-			if ( ! \is_wp_error( $small ) && ! empty( $small['file'] ) ) {
-				$files['small'] = self::DIRECTORY . '/' . $small['file'];
-			}
-		}
-		return $files;
+		return [
+			'path'      => $saved['path'],
+			'extension' => $extension,
+		];
 	}
 
 	/**
-	 * Paths of the user's stored photo, relative to the uploads directory.
+	 * Add a processed photo to the media library as the reader's attachment, with
+	 * only the reader avatar size generated for it.
+	 *
+	 * @param int   $user_id   Reader's user ID, the attachment's author.
+	 * @param array $processed The file from create_file().
+	 *
+	 * @return int|\WP_Error Attachment ID.
+	 */
+	private static function insert_attachment( int $user_id, array $processed ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+
+		$file = [
+			'name'     => 'reader-avatar-' . strtolower( \wp_generate_password( 12, false ) ) . '.' . $processed['extension'],
+			'tmp_name' => $processed['path'],
+		];
+
+		self::$processing = true;
+		\add_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
+		\add_filter( 'wp_editor_set_quality', [ __CLASS__, 'output_quality' ], PHP_INT_MAX );
+		$attachment_id = \media_handle_sideload(
+			$file,
+			0,
+			null,
+			[
+				'post_author' => $user_id,
+				'post_title'  => \__( 'Reader profile photo', 'newspack-plugin' ),
+			]
+		);
+		\remove_filter( 'wp_editor_set_quality', [ __CLASS__, 'output_quality' ], PHP_INT_MAX );
+		\remove_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
+		self::$processing = false;
+
+		if ( file_exists( $processed['path'] ) ) {
+			\wp_delete_file( $processed['path'] );
+		}
+		if ( \is_wp_error( $attachment_id ) ) {
+			return new \WP_Error( 'upload_failed' );
+		}
+		\update_post_meta( $attachment_id, self::ATTACHMENT_FLAG, 1 );
+		return (int) $attachment_id;
+	}
+
+	/**
+	 * Quality the reader avatar size is saved at.
+	 *
+	 * @return int
+	 */
+	public static function output_quality(): int {
+		return self::OUTPUT_QUALITY;
+	}
+
+	/**
+	 * Generate only the reader avatar size for reader photos, and never generate it
+	 * for anything else.
+	 *
+	 * @param array $sizes         Image sizes to generate.
+	 * @param array $metadata      Attachment metadata.
+	 * @param int   $attachment_id Attachment ID.
+	 *
+	 * @return array
+	 */
+	public static function filter_image_sizes( $sizes, $metadata = [], $attachment_id = 0 ) {
+		if ( self::$processing || ( $attachment_id && \get_post_meta( (int) $attachment_id, self::ATTACHMENT_FLAG, true ) ) ) {
+			return [
+				self::IMAGE_SIZE => [
+					'width'  => self::SMALL_SIZE,
+					'height' => self::SMALL_SIZE,
+					'crop'   => true,
+				],
+			];
+		}
+		if ( is_array( $sizes ) ) {
+			unset( $sizes[ self::IMAGE_SIZE ] );
+		}
+		return $sizes;
+	}
+
+	/**
+	 * When a reader photo is deleted elsewhere, such as from the media library,
+	 * stop pointing the reader's avatar at it.
+	 *
+	 * @param int $post_id Attachment ID.
+	 */
+	public static function handle_deleted_attachment( $post_id ): void {
+		$post_id = (int) $post_id;
+		if ( ! \get_post_meta( $post_id, self::ATTACHMENT_FLAG, true ) ) {
+			return;
+		}
+		$user_id = (int) \get_post_field( 'post_author', $post_id );
+		if ( ! $user_id ) {
+			return;
+		}
+		if ( (int) \get_user_option( self::META_KEY, $user_id ) === $post_id ) {
+			\delete_user_option( $user_id, self::META_KEY );
+		}
+		$meta = self::get_simple_local_avatar_meta( $user_id );
+		if ( ! empty( $meta['media_id'] ) && (int) $meta['media_id'] === $post_id ) {
+			$simple_local_avatars = self::get_simple_local_avatars();
+			if ( $simple_local_avatars ) {
+				$simple_local_avatars->avatar_delete( $user_id );
+			} else {
+				\delete_user_meta( $user_id, self::SIMPLE_LOCAL_AVATARS_META_KEY );
+			}
+		}
+	}
+
+	/**
+	 * The meta query that keeps reader photos out of a media listing, or lists only them.
+	 *
+	 * @param bool $only_reader_photos Whether to list only reader photos.
+	 *
+	 * @return array
+	 */
+	private static function get_library_meta_query( bool $only_reader_photos ): array {
+		return [
+			'key'     => self::ATTACHMENT_FLAG,
+			'compare' => $only_reader_photos ? 'EXISTS' : 'NOT EXISTS',
+		];
+	}
+
+	/**
+	 * Add a meta query clause to query arguments, keeping any already there.
+	 *
+	 * @param array $args   Query arguments.
+	 * @param array $clause Meta query clause.
+	 *
+	 * @return array
+	 */
+	private static function add_meta_query( array $args, array $clause ): array {
+		$meta_query         = isset( $args['meta_query'] ) && is_array( $args['meta_query'] ) ? $args['meta_query'] : []; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$meta_query[]       = $clause;
+		$args['meta_query'] = $meta_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		return $args;
+	}
+
+	/**
+	 * Keep reader photos out of the media modal and the Media Library grid,
+	 * unless the grid's Reader photos filter is chosen.
+	 *
+	 * @param array $query Query arguments.
+	 *
+	 * @return array
+	 */
+	public static function filter_media_modal_query( $query ) {
+		if ( ! is_array( $query ) ) {
+			return $query;
+		}
+		$only_reader_photos = isset( $query['post_mime_type'] ) && in_array( self::LIBRARY_FILTER, (array) $query['post_mime_type'], true );
+		if ( $only_reader_photos ) {
+			unset( $query['post_mime_type'] );
+		}
+		return self::add_meta_query( $query, self::get_library_meta_query( $only_reader_photos ) );
+	}
+
+	/**
+	 * Keep reader photos out of the Media Library list, unless its Reader photos
+	 * filter is chosen.
+	 *
+	 * @param \WP_Query $query Query.
+	 */
+	public static function filter_media_list_query( $query ): void {
+		global $pagenow;
+		if ( ! \is_admin() || ! $query->is_main_query() || 'upload.php' !== $pagenow ) {
+			return;
+		}
+		$only_reader_photos = self::is_reader_photos_list_requested();
+		$query->set( 'meta_query', self::add_meta_query( [ 'meta_query' => $query->get( 'meta_query' ) ], self::get_library_meta_query( $only_reader_photos ) )['meta_query'] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+	}
+
+	/**
+	 * Keep reader photos out of the REST API's media listing.
+	 *
+	 * @param array $args Query arguments.
+	 *
+	 * @return array
+	 */
+	public static function filter_rest_media_query( $args ) {
+		return is_array( $args ) ? self::add_meta_query( $args, self::get_library_meta_query( false ) ) : $args;
+	}
+
+	/**
+	 * Offer Reader photos in the Media Library's type filter, for moderation.
+	 *
+	 * @param array $post_mime_types Media types the library can filter by.
+	 *
+	 * @return array
+	 */
+	public static function add_library_filter( $post_mime_types ) {
+		global $pagenow;
+		if ( ! \is_admin() || 'upload.php' !== $pagenow || ! is_array( $post_mime_types ) ) {
+			return $post_mime_types;
+		}
+		$post_mime_types[ self::LIBRARY_FILTER ] = [
+			\__( 'Reader photos', 'newspack-plugin' ),
+			\__( 'Manage Reader Photos', 'newspack-plugin' ),
+			/* translators: %s: number of reader photos. */
+			\_n_noop( 'Reader photo <span class="count">(%s)</span>', 'Reader photos <span class="count">(%s)</span>', 'newspack-plugin' ),
+		];
+		return $post_mime_types;
+	}
+
+	/**
+	 * Add a Reader photos filter to the Media Library list. The list's own type
+	 * filter only offers types it finds by MIME type, which reader photos are not.
+	 *
+	 * @param string $post_type Post type of the list.
+	 */
+	public static function render_library_list_filter( $post_type ): void {
+		if ( 'attachment' !== $post_type ) {
+			return;
+		}
+		$selected = self::is_reader_photos_list_requested();
+		?>
+		<label for="newspack-reader-photos-filter" class="screen-reader-text"><?php \esc_html_e( 'Filter by reader photos', 'newspack-plugin' ); ?></label>
+		<select name="<?php echo \esc_attr( self::LIST_FILTER_PARAM ); ?>" id="newspack-reader-photos-filter">
+			<option value=""><?php \esc_html_e( 'Without reader photos', 'newspack-plugin' ); ?></option>
+			<option value="1" <?php \selected( $selected ); ?>><?php \esc_html_e( 'Reader photos', 'newspack-plugin' ); ?></option>
+		</select>
+		<?php
+	}
+
+	/**
+	 * Whether the Media Library list was asked for reader photos.
+	 *
+	 * @return bool
+	 */
+	private static function is_reader_photos_list_requested(): bool {
+		return ! empty( $_GET[ self::LIST_FILTER_PARAM ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only listing filter.
+	}
+
+	/**
+	 * The attachment ID of the user's photo, when it is still a reader photo of theirs.
 	 *
 	 * @param int $user_id User ID.
 	 *
-	 * @return array<string, string>
+	 * @return int Attachment ID, or 0.
 	 */
-	public static function get_stored_paths( int $user_id ): array {
-		$meta = \get_user_option( self::META_KEY, $user_id );
-		if ( ! is_array( $meta ) || empty( $meta['full'] ) ) {
-			return [];
+	public static function get_attachment_id( int $user_id ): int {
+		$attachment_id = (int) \get_user_option( self::META_KEY, $user_id );
+		if ( ! $attachment_id ) {
+			return 0;
 		}
-		$paths = [];
-		foreach ( [ 'full', 'small' ] as $key ) {
-			if ( ! empty( $meta[ $key ] ) && is_string( $meta[ $key ] ) && self::is_own_path( $meta[ $key ] ) ) {
-				$paths[ $key ] = $meta[ $key ];
-			}
+		$attachment = \get_post( $attachment_id );
+		if (
+			! $attachment
+			|| 'attachment' !== $attachment->post_type
+			|| (int) $attachment->post_author !== $user_id
+			|| ! \get_post_meta( $attachment_id, self::ATTACHMENT_FLAG, true )
+		) {
+			return 0;
 		}
-		return isset( $paths['full'] ) ? $paths : [];
+		return $attachment_id;
 	}
 
 	/**
@@ -849,81 +1082,84 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * The photo a reader uploaded through Simple Local Avatars, once that plugin is
-	 * no longer active to serve it.
+	 * Register the personal data exporter for reader photos.
 	 *
-	 * @param int $user_id User ID.
+	 * @param array $exporters Exporters.
 	 *
-	 * @return string|null URL, or null when there is none or the plugin is active.
+	 * @return array
 	 */
-	private static function get_orphaned_simple_local_avatar_url( int $user_id ): ?string {
-		if ( self::get_simple_local_avatars() ) {
-			return null;
-		}
-		$meta = self::get_simple_local_avatar_meta( $user_id );
-		if ( empty( $meta['full'] ) || ! is_string( $meta['full'] ) || null === self::get_relative_path( $meta['full'] ) ) {
-			return null;
-		}
-		return $meta['full'];
+	public static function register_exporter( $exporters ) {
+		$exporters['newspack-reader-avatar'] = [
+			'exporter_friendly_name' => \__( 'Reader profile photo', 'newspack-plugin' ),
+			'callback'               => [ __CLASS__, 'export_personal_data' ],
+		];
+		return $exporters;
 	}
 
 	/**
-	 * Whether a path relative to the uploads directory points inside the photos directory.
+	 * Register the personal data eraser for reader photos.
 	 *
-	 * @param string $relative_path Path relative to the uploads directory.
+	 * @param array $erasers Erasers.
 	 *
-	 * @return bool
+	 * @return array
 	 */
-	private static function is_own_path( string $relative_path ): bool {
-		return 0 === strpos( $relative_path, self::DIRECTORY . '/' )
-			&& false === strpos( $relative_path, '..' )
-			&& false === strpos( $relative_path, '\\' )
-			&& false === strpos( substr( $relative_path, strlen( self::DIRECTORY ) + 1 ), '/' );
+	public static function register_eraser( $erasers ) {
+		$erasers['newspack-reader-avatar'] = [
+			'eraser_friendly_name' => \__( 'Reader profile photo', 'newspack-plugin' ),
+			'callback'             => [ __CLASS__, 'erase_personal_data' ],
+		];
+		return $erasers;
 	}
 
 	/**
-	 * The path, relative to the uploads directory, of a URL inside the photos directory.
+	 * Export the URL of the reader's photo.
 	 *
-	 * @param string $url URL.
+	 * @param string $email_address Email address of the reader.
 	 *
-	 * @return string|null Null when the URL is not one of ours.
+	 * @return array
 	 */
-	private static function get_relative_path( string $url ): ?string {
-		$uploads = \wp_get_upload_dir();
-		$base    = \trailingslashit( $uploads['baseurl'] );
-		if ( 0 !== strpos( $url, $base ) ) {
-			return null;
+	public static function export_personal_data( $email_address ): array {
+		$user          = \get_user_by( 'email', (string) $email_address );
+		$attachment_id = $user ? self::get_attachment_id( (int) $user->ID ) : 0;
+		$data          = [];
+		if ( $attachment_id ) {
+			$data[] = [
+				'group_id'    => 'newspack-reader-avatar',
+				'group_label' => \__( 'Profile Photo', 'newspack-plugin' ),
+				'item_id'     => 'newspack-reader-avatar-' . $attachment_id,
+				'data'        => [
+					[
+						'name'  => \__( 'Photo URL', 'newspack-plugin' ),
+						'value' => (string) \wp_get_attachment_url( $attachment_id ),
+					],
+				],
+			];
 		}
-		$relative_path = substr( $url, strlen( $base ) );
-		return self::is_own_path( $relative_path ) ? $relative_path : null;
+		return [
+			'data' => $data,
+			'done' => true,
+		];
 	}
 
 	/**
-	 * URL of a path relative to the uploads directory.
+	 * Delete the reader's photo.
 	 *
-	 * @param string $relative_path Path relative to the uploads directory.
+	 * @param string $email_address Email address of the reader.
 	 *
-	 * @return string
+	 * @return array
 	 */
-	private static function get_url( string $relative_path ): string {
-		$uploads = \wp_get_upload_dir();
-		return \trailingslashit( $uploads['baseurl'] ) . $relative_path;
-	}
-
-	/**
-	 * Delete a file inside the photos directory.
-	 *
-	 * @param string $relative_path Path relative to the uploads directory.
-	 */
-	private static function delete_file( string $relative_path ): void {
-		if ( ! self::is_own_path( $relative_path ) ) {
-			return;
+	public static function erase_personal_data( $email_address ): array {
+		$user          = \get_user_by( 'email', (string) $email_address );
+		$attachment_id = $user ? self::get_attachment_id( (int) $user->ID ) : 0;
+		if ( $attachment_id ) {
+			self::remove_avatar( (int) $user->ID, false );
 		}
-		$uploads = \wp_get_upload_dir();
-		$path    = \trailingslashit( $uploads['basedir'] ) . $relative_path;
-		if ( file_exists( $path ) ) {
-			\wp_delete_file( $path );
-		}
+		return [
+			'items_removed'  => (bool) $attachment_id,
+			'items_retained' => false,
+			'messages'       => [],
+			'done'           => true,
+		];
 	}
 
 	/**

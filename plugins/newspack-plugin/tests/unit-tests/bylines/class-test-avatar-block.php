@@ -362,10 +362,11 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 		$reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		$image     = imagecreatetruecolor( 200, 200 );
 		$path      = wp_tempnam( 'avatar-block-test' );
+		wp_set_current_user( $reader_id );
 		imagejpeg( $image, $path );
 		$this->assertTrue( \Newspack\My_Account_Avatar::set_avatar( $reader_id, $path, 'reader.jpg' ) );
-		$directory = \Newspack\My_Account_Avatar::get_directory();
-		$this->assertStringStartsWith( $directory['url'], get_avatar_url( $reader_id ) );
+		$photo = pathinfo( get_attached_file( \Newspack\My_Account_Avatar::get_attachment_id( $reader_id ) ), PATHINFO_FILENAME );
+		$this->assertStringContainsString( $photo, get_avatar_url( $reader_id ) );
 
 		$guest = (object) [
 			'ID'            => $reader_id,
@@ -397,11 +398,11 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 		\Newspack\My_Account_Avatar::remove_avatar( $reader_id );
 		wp_delete_file( $path );
 
-		$this->assertStringNotContainsString( $directory['url'], $standalone );
-		$this->assertStringNotContainsString( $directory['url'], $nested );
+		$this->assertStringNotContainsString( $photo, $standalone );
+		$this->assertStringNotContainsString( $photo, $nested );
 		$this->assertTrue( $rest[0]['is_guest'] );
 		foreach ( $rest[0]['avatar_urls'] as $url ) {
-			$this->assertStringNotContainsString( $directory['url'], $url );
+			$this->assertStringNotContainsString( $photo, $url );
 		}
 	}
 }
