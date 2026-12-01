@@ -1,0 +1,10 @@
+@use "~@wordpress/base-styles/variables" as wp-vars;
+
+.newspack-newsletters-local-list-modal__image {
+	aspect-ratio: 1;
+	border-radius: var(--wpds-border-radius-sm, #{wp-vars.$radius-small});
+	display: block;
+	height: auto;
+	object-fit: cover;
+	width: wp-vars.$grid-unit-80;
+}

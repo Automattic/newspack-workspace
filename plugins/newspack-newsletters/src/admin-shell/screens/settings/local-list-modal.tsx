@@ -2,6 +2,7 @@ import apiFetch from '@wordpress/api-fetch';
 import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	BaseControl,
 	Button,
 	Modal,
 	Notice,
@@ -23,6 +24,35 @@ import type { ListKind, SubscriptionListRow } from './types';
 const LOCAL_PATH = '/newspack-newsletters/v1/lists/local';
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
 const AUDIENCES_PATH = '/newspack-newsletters/v1/lists/audiences';
+
+interface MediaAttachment {
+	id: number;
+	url: string;
+	sizes?: Record< string, { url: string } >;
+}
+
+interface MediaFrame {
+	on: ( event: string, callback: () => void ) => void;
+	open: () => void;
+	state: () => { get: ( key: string ) => { first: () => { toJSON: () => MediaAttachment } } };
+}
+
+type MediaFactory = ( options: { title: string; button: { text: string }; library: { type: string }; multiple: boolean } ) => MediaFrame;
+
+const openImageLibrary = ( onSelect: ( attachment: MediaAttachment ) => void ) => {
+	const media = ( window as unknown as { wp?: { media?: MediaFactory } } ).wp?.media;
+	if ( ! media ) {
+		return;
+	}
+	const frame = media( {
+		title: __( 'Select Image', 'newspack-newsletters' ),
+		button: { text: __( 'Use Image', 'newspack-newsletters' ) },
+		library: { type: 'image' },
+		multiple: false,
+	} );
+	frame.on( 'select', () => onSelect( frame.state().get( 'selection' ).first().toJSON() ) );
+	frame.open();
+};
 
 interface AudienceOption {
 	id: string | number;
@@ -69,6 +99,10 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ title, setTitle ] = useState( list?.title || '' );
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
+	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
+	const [ section, setSection ] = useState( list?.section || '' );
+	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
+	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
 	const [ audienceLabel, setAudienceLabel ] = useState< string >( __( 'List', 'newspack-newsletters' ) );
 	const [ audienceHelp, setAudienceHelp ] = useState( '' );
@@ -136,6 +170,8 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
+		const display = { frequency: frequency.trim(), section: section.trim(), image_id: imageId };
+
 		let path;
 		let method;
 		let data;
@@ -143,16 +179,16 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 			// Reachable only once the `! list?.db_id` guard above has passed.
 			path = `${ LISTS_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description };
+			data = { title: trimmedTitle, description, ...display };
 		} else if ( isEdit ) {
 			// `isEdit` is `isEsp || Boolean(list?.db_id)`; the `isEsp` branch is handled above, so here it's the `db_id` disjunct.
 			path = `${ LOCAL_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		} else {
 			path = LOCAL_PATH;
 			method = 'POST';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		}
 
 		try {
@@ -243,6 +279,60 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 								__next40pxDefaultSize
 							/>
 						) }
+						<TextControl
+							label={ __( 'Frequency', 'newspack-newsletters' ) }
+							help={ __( 'Shown to readers next to the list name, for example "Weekly".', 'newspack-newsletters' ) }
+							value={ frequency }
+							onChange={ setFrequency }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<TextControl
+							label={ __( 'Section', 'newspack-newsletters' ) }
+							help={ __(
+								"Lists with the same section are grouped together on the reader's Newsletters page.",
+								'newspack-newsletters'
+							) }
+							value={ section }
+							onChange={ setSection }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<BaseControl __nextHasNoMarginBottom>
+							<BaseControl.VisualLabel>{ __( 'Image', 'newspack-newsletters' ) }</BaseControl.VisualLabel>
+							<VStack spacing={ 2 } alignment="flex-start">
+								{ imageId > 0 && imageUrl && (
+									<img src={ imageUrl } alt="" className="newspack-newsletters-local-list-modal__image" />
+								) }
+								<HStack spacing={ 2 } justify="flex-start">
+									<Button
+										variant="secondary"
+										onClick={ () =>
+											openImageLibrary( attachment => {
+												setImageId( attachment.id );
+												setImageUrl( attachment.sizes?.thumbnail?.url || attachment.url );
+											} )
+										}
+										disabled={ isBusy }
+									>
+										{ imageId > 0 ? __( 'Replace Image', 'newspack-newsletters' ) : __( 'Select Image', 'newspack-newsletters' ) }
+									</Button>
+									{ imageId > 0 && (
+										<Button
+											variant="tertiary"
+											isDestructive
+											onClick={ () => {
+												setImageId( 0 );
+												setImageUrl( '' );
+											} }
+											disabled={ isBusy }
+										>
+											{ __( 'Remove Image', 'newspack-newsletters' ) }
+										</Button>
+									) }
+								</HStack>
+							</VStack>
+						</BaseControl>
 						{ extensions.map( ( ext, index ) => {
 							const render = ext.render as ExtensionRender | undefined;
 							return (
