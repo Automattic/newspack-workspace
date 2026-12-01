@@ -106,11 +106,23 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	private $other_product_id;
 
 	/**
+	 * Global state tests change, as it was before the test.
+	 *
+	 * @var array
+	 */
+	private $saved_globals = [];
+
+	/**
 	 * Set up readers and products, and grant view_order to an order's owner as WooCommerce does.
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $orders_database, $subscriptions_database, $products_database;
+		global $wp_rewrite, $_wp_theme_features, $orders_database, $subscriptions_database, $products_database;
+		$this->saved_globals = [
+			'endpoints'        => $wp_rewrite->endpoints,
+			'title_tag'        => $_wp_theme_features['title-tag'] ?? null,
+			'ext_object_cache' => wp_using_ext_object_cache(),
+		];
 		$orders_database        = [];
 		$subscriptions_database = [];
 		$products_database      = [];
@@ -139,10 +151,29 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Leave no account page flagged for the next test.
+	 * Put back every global, flag and loaded value the tests change.
 	 */
 	public function tear_down() {
-		unset( $GLOBALS['newspack_test_is_account_page'] );
+		global $wp, $wp_rewrite, $_wp_theme_features, $orders_database, $subscriptions_database, $products_database;
+		unset( $GLOBALS['newspack_test_is_account_page'], $GLOBALS['wc_mocks_get_orders_calls'] );
+		$wp->query_vars        = [];
+		$_GET                  = [];
+		$wp_rewrite->endpoints = $this->saved_globals['endpoints'];
+		if ( null === $this->saved_globals['title_tag'] ) {
+			unset( $_wp_theme_features['title-tag'] );
+		} else {
+			$_wp_theme_features['title-tag'] = $this->saved_globals['title_tag']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restores what a test changed.
+		}
+		wp_using_ext_object_cache( $this->saved_globals['ext_object_cache'] );
+		$orders_database        = [];
+		$subscriptions_database = [];
+		$products_database      = [];
+		$defaults               = ( new ReflectionClass( My_Account_Invoices::class ) )->getDefaultProperties();
+		foreach ( [ 'billing_history_printed', 'document_title', 'statement_orders', 'frequency_labels', 'statement_amounts', 'pending_readers' ] as $property ) {
+			$reflection = new ReflectionProperty( My_Account_Invoices::class, $property );
+			$reflection->setAccessible( true );
+			$reflection->setValue( null, $defaults[ $property ] );
+		}
 		parent::tear_down();
 	}
 
@@ -441,7 +472,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	/**
 	 * A refund of the tax on a mixed order's donation line comes off the donation.
 	 */
-	public function test_tax_refund_on_a_mixed_orders_donation_line() {
+	public function test_tax_refunded_on_a_mixed_orders_donation_line_comes_off_the_donation() {
 		$order = $this->create_order(
 			[
 				'total'               => 49,
@@ -514,6 +545,29 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'amount'   => 30.0,
+				'refunded' => 0.0,
+			],
+			My_Account_Invoices::get_statement_amounts( $order )
+		);
+	}
+
+	/**
+	 * A refund of a mixed order's shipping, and of the tax on it, leaves the donation
+	 * whole, since it is a refund of a line other than the donation.
+	 */
+	public function test_refunded_shipping_on_a_mixed_order_leaves_the_donation_whole() {
+		$order = $this->create_order(
+			[
+				'total'               => 81,
+				'total_refunded'      => 11,
+				'refunded_items'      => [ 1003 => 10 ],
+				'refunded_item_taxes' => [ 1003 => [ 1 => 1 ] ],
+				'items'               => [ self::item( 1001, $this->once_product_id, 50 ), self::item( 1002, $this->other_product_id, 20 ), self::item( 1003, 0, 10, 1, 'shipping' ) ],
+			]
+		);
+		$this->assertSame(
+			[
+				'amount'   => 50.0,
 				'refunded' => 0.0,
 			],
 			My_Account_Invoices::get_statement_amounts( $order )
@@ -803,9 +857,24 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
 		$this->assertSame( 0, $GLOBALS['wc_mocks_get_orders_calls'] );
 
+		self::fire_order_hook( $hook, $args, $changed );
+		self::start_new_request();
+		$this->assertSame( [ 'USD' => 15.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+		$this->assertSame( 1, $GLOBALS['wc_mocks_get_orders_calls'] );
+	}
+
+	/**
+	 * Fire a hook about an order.
+	 *
+	 * @param string   $hook  The hook.
+	 * @param array    $args  Its arguments, with `order`, `order_id` and `post` standing for the order and its post.
+	 * @param WC_Order $order The order.
+	 */
+	private static function fire_order_hook( string $hook, array $args, WC_Order $order ): void {
 		$placeholders = [
-			'order'    => $changed,
-			'order_id' => $changed->get_id(),
+			'order'    => $order,
+			'order_id' => $order->get_id(),
+			'post'     => get_post( $order->get_id() ),
 		];
 		do_action(
 			$hook,
@@ -816,9 +885,6 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				$args
 			)
 		);
-		self::start_new_request();
-		$this->assertSame( [ 'USD' => 15.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
-		$this->assertSame( 1, $GLOBALS['wc_mocks_get_orders_calls'] );
 	}
 
 	/**
@@ -840,37 +906,148 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Moving an order to another reader clears the previous reader's cached periods.
+	 * Moving an order to another reader clears the previous reader's cached periods,
+	 * and the new reader's.
 	 */
-	public function test_reassigned_order_clears_the_previous_readers_periods() {
+	public function test_reassigned_order_clears_both_readers_periods() {
 		My_Account_Invoices::register_hooks();
 		$order = $this->create_order( [ 'total' => 10 ] );
 		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+		$this->assertSame( [], My_Account_Invoices::get_statement_periods( $this->other_reader_id ) );
 
-		$order->changes = [ 'customer_id' => $this->other_reader_id ];
-		do_action( 'woocommerce_before_order_object_save', $order, null );
 		$order->set_customer_id( $this->other_reader_id );
+		self::save_order( $order );
+		self::start_new_request();
+		$this->assertSame( [], My_Account_Invoices::get_statement_periods( $this->reader_id ) );
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->other_reader_id )['all'] );
+	}
+
+	/**
+	 * Save an order, firing the hooks WooCommerce fires around the write.
+	 *
+	 * @param WC_Order $order The order.
+	 */
+	private static function save_order( WC_Order $order ): void {
+		do_action( 'woocommerce_before_order_object_save', $order, null );
+		$order->save();
+		do_action( 'woocommerce_update_order', $order->get_id(), $order );
+		do_action( 'woocommerce_after_order_object_save', $order, null );
+	}
+
+	/**
+	 * Remove an order from the store, as its deletion does.
+	 *
+	 * @param WC_Order $order The order.
+	 */
+	private static function remove_order( WC_Order $order ): void {
+		global $orders_database;
+		$orders_database = array_values(
+			array_filter(
+				$orders_database,
+				function( $stored ) use ( $order ) {
+					return $stored !== $order;
+				}
+			)
+		);
+	}
+
+	/**
+	 * A request that reads a reader's periods while an order change is announced but
+	 * not yet written still finds the order, and caches what it finds. Once the write
+	 * is done, a later request works the periods out again instead of reading that.
+	 *
+	 * @dataProvider announced_order_writes
+	 *
+	 * @param string $before_hook The hook WooCommerce or WordPress fires before the write.
+	 * @param array  $before_args Its arguments, with `order`, `order_id` and `post` standing for the order and its post.
+	 * @param string $after_hook  The hook fired once the write is done.
+	 * @param array  $after_args  Its arguments.
+	 */
+	public function test_a_read_before_an_order_write_lands_is_not_served_after_it( string $before_hook, array $before_args, string $after_hook, array $after_args ) {
+		My_Account_Invoices::register_hooks();
+		$order             = $this->create_order( [ 'total' => 10 ] );
+		$order->data['id'] = self::factory()->post->create( [ 'post_type' => 'shop_order' ] );
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+
+		$moves_to_another_reader = 'woocommerce_before_order_object_save' === $before_hook;
+		$order_being_written     = clone $order;
+		if ( $moves_to_another_reader ) {
+			$order_being_written->set_customer_id( $this->other_reader_id );
+		}
+		self::fire_order_hook( $before_hook, $before_args, $order_being_written );
+		self::start_new_request();
+		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'], 'The order is not written yet.' );
+
+		if ( $moves_to_another_reader ) {
+			$order->set_customer_id( $this->other_reader_id );
+			$order->save();
+			$order_being_written->save();
+			do_action( 'woocommerce_update_order', $order->get_id(), $order_being_written );
+		} else {
+			self::remove_order( $order );
+		}
+		self::fire_order_hook( $after_hook, $after_args, $order_being_written );
 		self::start_new_request();
 		$this->assertSame( [], My_Account_Invoices::get_statement_periods( $this->reader_id ) );
 	}
 
 	/**
-	 * A refund's changes clear the cached periods of the reader whose order it refunds,
-	 * including when a store that keeps orders as posts trashes the refund's post.
+	 * Cases for test_a_read_before_an_order_write_lands_is_not_served_after_it().
+	 *
+	 * @return array
 	 */
-	public function test_refund_changes_clear_the_refunded_readers_periods() {
+	public function announced_order_writes(): array {
+		return [
+			'moved to another reader' => [ 'woocommerce_before_order_object_save', [ 'order', null ], 'woocommerce_after_order_object_save', [ 'order', null ] ],
+			'deleted'                 => [ 'woocommerce_before_delete_order', [ 'order_id', 'order' ], 'woocommerce_delete_order', [ 'order_id' ] ],
+			'post deleted'            => [ 'before_delete_post', [ 'order_id', 'post' ], 'deleted_post', [ 'order_id', 'post' ] ],
+		];
+	}
+
+	/**
+	 * In a store that keeps orders as posts, trashing, restoring or deleting the post of
+	 * an order, or of a refund of one, clears the cached periods of the order's reader.
+	 *
+	 * @dataProvider post_changes
+	 *
+	 * @param string $change    The WordPress function that changes the post.
+	 * @param string $post_type The post's type: `shop_order` or `shop_order_refund`.
+	 */
+	public function test_order_post_changes_clear_the_readers_periods( string $change, string $post_type ) {
 		My_Account_Invoices::register_hooks();
 		$this->create_order( [ 'total' => 10 ] );
 		$this->assertSame( [ 'USD' => 10.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
 
-		$order  = $this->create_order( [ 'total' => 5 ] );
-		$refund = new WC_Order_Refund( [ 'parent_id' => $order->get_id() ] );
-		$post   = self::factory()->post->create( [ 'post_type' => 'shop_order_refund' ] );
-		$refund->data['id'] = $post;
+		$order   = $this->create_order( [ 'total' => 5 ] );
+		$post_id = self::factory()->post->create( [ 'post_type' => $post_type ] );
+		if ( 'wp_untrash_post' === $change ) {
+			wp_trash_post( $post_id );
+		}
+		if ( 'shop_order_refund' === $post_type ) {
+			$refund             = new WC_Order_Refund( [ 'parent_id' => $order->get_id() ] );
+			$refund->data['id'] = $post_id;
+		} else {
+			$order->data['id'] = $post_id;
+		}
 		self::start_new_request();
-		do_action( 'trashed_post', $post );
+		'wp_delete_post' === $change ? wp_delete_post( $post_id, true ) : $change( $post_id );
 		self::start_new_request();
 		$this->assertSame( [ 'USD' => 15.0 ], My_Account_Invoices::get_statement_periods( $this->reader_id )['all'] );
+	}
+
+	/**
+	 * Cases for test_order_post_changes_clear_the_readers_periods().
+	 *
+	 * @return array
+	 */
+	public function post_changes(): array {
+		$cases = [];
+		foreach ( [ 'wp_trash_post', 'wp_untrash_post', 'wp_delete_post' ] as $change ) {
+			foreach ( [ 'shop_order', 'shop_order_refund' ] as $post_type ) {
+				$cases[ $change . ', ' . $post_type ] = [ $change, $post_type ];
+			}
+		}
+		return $cases;
 	}
 
 	/**

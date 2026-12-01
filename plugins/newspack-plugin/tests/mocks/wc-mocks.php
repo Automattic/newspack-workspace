@@ -1093,13 +1093,25 @@ class WC_Order {
 	public function get_data() {
 		return $this->data;
 	}
+	/**
+	 * Like WC_Data, read an unsaved change before the stored value. Real WC returns
+	 * 0 for a guest order; a fixture built without a customer must read the same
+	 * way when another suite's query walks it.
+	 */
 	public function get_customer_id() {
-		// Real WC returns 0 for a guest order; a fixture built without a
-		// customer must read the same way when another suite's query walks it.
-		return $this->data['customer_id'] ?? 0;
+		return $this->changes['customer_id'] ?? $this->data['customer_id'] ?? 0;
 	}
+	/**
+	 * Like WC_Data::set_prop() on an order already read, hold the new customer as an
+	 * unsaved change until save(), so get_data() keeps the stored one.
+	 *
+	 * @param int $customer_id Customer ID.
+	 */
 	public function set_customer_id( $customer_id ) {
-		$this->data['customer_id'] = (int) $customer_id;
+		$customer_id = (int) $customer_id;
+		if ( $customer_id !== ( $this->data['customer_id'] ?? 0 ) || array_key_exists( 'customer_id', $this->changes ) ) {
+			$this->changes['customer_id'] = $customer_id;
+		}
 	}
 	/**
 	 * Billing setters, as flat data keys the getters read back.
@@ -1128,8 +1140,35 @@ class WC_Order {
 		}
 		return in_array( $this->data['status'], $statuses, true );
 	}
-	public function get_items() {
-		return $this->data['items'];
+	/**
+	 * Like the real getter, return only the item types asked for, line items by
+	 * default. A fixture item without a type reads as a line item.
+	 *
+	 * @param string|string[] $types Item types.
+	 */
+	public function get_items( $types = 'line_item' ) {
+		$types = (array) $types;
+		return array_filter(
+			(array) ( $this->data['items'] ?? [] ),
+			function ( $item ) use ( $types ) {
+				return in_array( is_object( $item ) && method_exists( $item, 'get_type' ) ? $item->get_type() : 'line_item', $types, true );
+			}
+		);
+	}
+	/**
+	 * Whether the order holds an item of a type, as real WC finds a refund's line by
+	 * the refunded item's ID among refund lines of that type.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
+	 */
+	private function has_item( $item_id, $item_type ) {
+		foreach ( $this->get_items( $item_type ) as $item ) {
+			if ( is_object( $item ) && (int) $item->get_id() === (int) $item_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	public function get_date_paid() {
 		if ( empty( $this->data['date_paid'] ) ) {
@@ -1190,8 +1229,13 @@ class WC_Order {
 	 * @var int
 	 */
 	public $save_calls = 0;
+	/**
+	 * Counts the call and, like WC_Data::apply_changes(), stores the unsaved changes.
+	 */
 	public function save() {
 		$this->save_calls++;
+		$this->data    = array_replace( $this->data, $this->changes );
+		$this->changes = [];
 		return true;
 	}
 	/**
@@ -1213,21 +1257,23 @@ class WC_Order {
 		return (float) ( $this->data['total_refunded'] ?? 0 );
 	}
 	/**
-	 * The amount refunded on a line item, before tax, from `refunded_items` keyed by item ID.
+	 * The amount refunded on an item of a type, before tax, from `refunded_items` keyed by item ID.
 	 *
-	 * @param int $item_id Item ID.
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
 	 */
-	public function get_total_refunded_for_item( $item_id ) {
-		return (float) ( $this->data['refunded_items'][ $item_id ] ?? 0 );
+	public function get_total_refunded_for_item( $item_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_items'][ $item_id ] ?? 0 ) : 0.0;
 	}
 	/**
-	 * The tax refunded on a line item for a tax rate, from `refunded_item_taxes` keyed by item ID, then rate ID.
+	 * The tax refunded on an item of a type for a tax rate, from `refunded_item_taxes` keyed by item ID, then rate ID.
 	 *
-	 * @param int $item_id Item ID.
-	 * @param int $tax_id  Tax rate ID.
+	 * @param int    $item_id   Item ID.
+	 * @param int    $tax_id    Tax rate ID.
+	 * @param string $item_type Item type.
 	 */
-	public function get_tax_refunded_for_item( $item_id, $tax_id ) {
-		return (float) ( $this->data['refunded_item_taxes'][ $item_id ][ $tax_id ] ?? 0 );
+	public function get_tax_refunded_for_item( $item_id, $tax_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_item_taxes'][ $item_id ][ $tax_id ] ?? 0 ) : 0.0;
 	}
 	public function is_paid() {
 		// Real wc_order_is_paid_statuses(): processing and completed.
