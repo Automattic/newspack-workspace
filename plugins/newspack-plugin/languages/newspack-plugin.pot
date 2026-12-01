@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack 6.58.0\n"
+"Project-Id-Version: Newspack 6.58.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-25T10:20:35+00:00\n"
+"POT-Creation-Date: 2026-12-01T16:24:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-plugin\n"
@@ -64,7 +64,7 @@ msgstr ""
 
 #: includes/advanced-settings/class-accessibility-statement-page.php:455
 #: includes/class-default-templates.php:229
-#: includes/class-recaptcha.php:177
+#: includes/class-recaptcha.php:180
 #: includes/data-events/class-api.php:106
 #: includes/emails/class-emails.php:1292
 #: includes/oauth/class-google-login.php:80
@@ -996,21 +996,21 @@ msgid "Updated"
 msgstr ""
 
 #. translators: 1: Privacy Policy URL, 2: Terms of Service URL.
-#: includes/class-recaptcha.php:395
+#: includes/class-recaptcha.php:398
 #, php-format
 msgid "This site is protected by reCAPTCHA and the Google <a href=\"%1$s\" rel=\"noopener noreferrer\" target=\"_blank\">Privacy Policy</a> and <a href=\"%2$s\" rel=\"external\" target=\"_blank\">Terms of Service</a> apply."
 msgstr ""
 
-#: includes/class-recaptcha.php:413
+#: includes/class-recaptcha.php:416
 msgid "Could not complete this request. Please try again later."
 msgstr ""
 
-#: includes/class-recaptcha.php:413
+#: includes/class-recaptcha.php:416
 msgid "Please complete the challenge to continue."
 msgstr ""
 
 #. Translators: error message for reCaptcha.
-#: includes/class-recaptcha.php:471
+#: includes/class-recaptcha.php:474
 #, php-format
 msgid "Error: %s"
 msgstr ""
@@ -6373,7 +6373,7 @@ msgid "Transaction fee (%s)"
 msgstr ""
 
 #: includes/plugins/woocommerce/class-woocommerce-connection.php:337
-#: includes/reader-activation/class-reader-activation.php:2967
+#: includes/reader-activation/class-reader-activation.php:2974
 msgid "Please wait a moment before trying again."
 msgstr ""
 
@@ -8570,32 +8570,32 @@ msgstr ""
 msgid "Cannot register while logged in."
 msgstr ""
 
-#: includes/reader-activation/class-reader-activation.php:3001
+#: includes/reader-activation/class-reader-activation.php:3008
 msgid "Please wait before requesting another verification email."
 msgstr ""
 
-#: includes/reader-activation/class-reader-activation.php:3224
+#: includes/reader-activation/class-reader-activation.php:3231
 msgid "Your personal data will be used to process your order and create an account if one doesn't exist. This information will also support your experience throughout this website, and be used for other purposes described in our privacy policy."
 msgstr ""
 
 #. Translators: %s is the name of the site.
-#: includes/reader-activation/class-reader-activation.php:3241
+#: includes/reader-activation/class-reader-activation.php:3248
 #, php-format
 msgid "Thank you for supporting %s. Your transaction was completed successfully."
 msgstr ""
 
 #. Translators: %s is the name of the site.
-#: includes/reader-activation/class-reader-activation.php:3260
+#: includes/reader-activation/class-reader-activation.php:3267
 #, php-format
 msgid "Thank you for supporting %s. Your account has been created, and your transaction was completed successfully."
 msgstr ""
 
-#: includes/reader-activation/class-reader-activation.php:3286
+#: includes/reader-activation/class-reader-activation.php:3293
 #: dist/audience-wizards.6f4e11da918b19cff96a.js:284
 msgid "I understand this is a recurring subscription and that I can cancel anytime through the My Account Page."
 msgstr ""
 
-#: includes/reader-activation/class-reader-activation.php:3310
+#: includes/reader-activation/class-reader-activation.php:3317
 #: dist/audience-wizards.6f4e11da918b19cff96a.js:284
 msgid "I have read and accept the {{Terms & Conditions}}."
 msgstr ""
