@@ -235,4 +235,21 @@ describe( 'account pages', () => {
 
 		expect( getNavLinks().map( link => [ link.textContent, link.getAttribute( 'href' ) ] ) ).toEqual( [ [ 'My Account', ACCOUNT_URL ] ] );
 	} );
+	it.each( [
+		[ 'fails', request => request.reject( new Error( 'offline' ) ), 2 ],
+		[ 'is refused', request => request.fail( 403 ), 2 ],
+		[ 'lists no pages', request => request.resolve( { items: [] } ), 1 ],
+	] )( 'tries again on the next intent only when the request %s', async ( _, settle, expectedCalls ) => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		const trigger = document.querySelector( '.newspack-reader__account-link' );
+		trigger.dispatchEvent( new Event( 'pointerenter' ) );
+		settle( request );
+		await loadAccountItems( getDrawer() );
+
+		trigger.dispatchEvent( new Event( 'pointerenter' ) );
+		expect( global.fetch ).toHaveBeenCalledTimes( expectedCalls );
+	} );
 } );

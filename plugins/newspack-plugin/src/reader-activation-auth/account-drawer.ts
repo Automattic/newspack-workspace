@@ -94,7 +94,8 @@ function renderAccountItems( nav: HTMLElement, items: AccountItem[] | null ) {
 }
 
 /**
- * Load the reader's account pages into the drawer, once per page.
+ * Load the reader's account pages into the drawer, once per page. A failed load
+ * shows the fallback link and is tried again on the next intent or open.
  *
  * @param drawer The drawer element.
  * @return Settles once the pages, or the fallback link, are in place.
@@ -119,7 +120,10 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			return response.json() as Promise< { items?: AccountItem[] } >;
 		} )
 		.then( data => renderAccountItems( nav, Array.isArray( data?.items ) ? data.items : null ) )
-		.catch( () => renderAccountItems( nav, null ) );
+		.catch( () => {
+			itemRequests.delete( drawer );
+			renderAccountItems( nav, null );
+		} );
 	itemRequests.set( drawer, request );
 	return request;
 }
