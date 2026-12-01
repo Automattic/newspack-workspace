@@ -2314,6 +2314,40 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * The wizard's save can't change a test's setup, whether or not the prompt is
+	 * in a test, and the save's other options still land.
+	 */
+	public function test_wizard_save_skips_test_keys() {
+		$prompt_id = $this->create_test_variant( 'wizard-keys', 'a', [ 'placement' => 'inline' ], [], 60 );
+		update_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_GOAL, 'link_click' );
+		update_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_REVISION, 'kept-revision' );
+		$untested_id = $this->createPopup( null, [ 'placement' => 'inline' ] );
+
+		$sent = [
+			Newspack_Popups_AB_Tests::META_TEST_ID       => 'other-test',
+			Newspack_Popups_AB_Tests::META_VARIANT       => 'b',
+			Newspack_Popups_AB_Tests::META_GOAL          => 'donation',
+			Newspack_Popups_AB_Tests::META_CONTROL_SHARE => 10,
+			Newspack_Popups_AB_Tests::META_REVISION      => 'sent-revision',
+			'frequency'                                  => 'once',
+		];
+		self::assertNotWPError( Newspack_Popups_Model::set_popup_options( $prompt_id, $sent ) );
+		self::assertNotWPError( Newspack_Popups_Model::set_popup_options( $untested_id, $sent ) );
+
+		self::assertSame( 'wizard-keys', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_TEST_ID, true ) );
+		self::assertSame( 'a', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_VARIANT, true ) );
+		self::assertSame( 'link_click', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_GOAL, true ) );
+		self::assertSame( '60', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_CONTROL_SHARE, true ) );
+		self::assertSame( 'kept-revision', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_REVISION, true ) );
+		self::assertSame( 'once', get_post_meta( $prompt_id, 'frequency', true ) );
+
+		foreach ( array_merge( Newspack_Popups_AB_Tests::META_KEYS, [ Newspack_Popups_AB_Tests::META_REVISION ] ) as $meta_key ) {
+			self::assertFalse( metadata_exists( 'post', $untested_id, $meta_key ), $meta_key );
+		}
+		self::assertSame( 'once', get_post_meta( $untested_id, 'frequency', true ) );
+	}
+
+	/**
 	 * With the flag off, the wizard's save is not checked, as the editor's isn't.
 	 */
 	public function test_wizard_save_placement_rule_is_off_with_the_flag() {

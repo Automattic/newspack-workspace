@@ -11,7 +11,7 @@ import { Icon, pullquote } from '@wordpress/icons';
 /**
  * External dependencies.
  */
-import type { ComponentType, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 
 type PlaceholderBlockConfig = {
 	title: string;
@@ -80,14 +80,12 @@ function registerPlaceholderBlock( blockName: string, { title, description, icon
 		title,
 		description,
 		icon,
-		// `withDispatch` itself types the component it wraps as `ComponentType< any >` (see its
-		// own declaration) because a HOC-wrapped edit component's props aren't statically known
-		// to the `@wordpress/data` types. Follow the same convention at this boundary between
-		// `@wordpress/data` and `registerBlockType`'s `BlockEditProps` expectation; the wrapped
-		// component's actual runtime props are unaffected.
+		// `withDispatch` types the component it returns as taking `Record< string, unknown >`,
+		// which the `BlockEditProps` interface can't satisfy. The component passes any props
+		// object through to `edit`, so it's typed as taking one; the runtime props are unaffected.
 		edit: withDispatch( dispatch => ( {
 			removeBlocks: ( dispatch( 'core/block-editor' ) as { removeBlocks: ( ...args: unknown[] ) => unknown } ).removeBlocks,
-		} ) )( edit ) as ComponentType< any >, // eslint-disable-line @typescript-eslint/no-explicit-any
+		} ) )( edit ) as ( props: object ) => ReactElement,
 		supports: {
 			html: false,
 			lock: false,

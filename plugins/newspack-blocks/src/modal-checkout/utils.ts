@@ -601,7 +601,7 @@ export function getFormattedAmount( amount: string, currency: string = 'USD' ): 
  *
  * @return {boolean} Whether the redirect only changes the fragment.
  */
-export function isSameDocumentRedirect( redirect: string, currentUrl: string ): boolean {
+export function isSameDocumentRedirect( redirect: unknown, currentUrl: string ): boolean {
 	if ( ! redirect || typeof redirect !== 'string' ) {
 		return false;
 	}
