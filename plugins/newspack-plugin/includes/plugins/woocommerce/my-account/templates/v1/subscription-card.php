@@ -8,6 +8,7 @@
  *     @type string           $badge        Optional badge label, such as the group label.
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link to the subscription's page.
+ *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
  * }
  *
  * @package Newspack
@@ -21,6 +22,12 @@ $subscription = $args['subscription'];
 $card_title   = (string) $args['title'];
 $badge        = (string) ( $args['badge'] ?? '' );
 $meta         = array_filter( (array) ( $args['meta'] ?? [] ) );
+$more_actions = '';
+if ( ! empty( $args['fire_actions'] ) ) {
+	ob_start();
+	do_action( 'woocommerce_my_subscriptions_actions', $subscription );
+	$more_actions = trim( (string) ob_get_clean() );
+}
 ?>
 <div class="newspack-ui__box newspack-ui__box--border newspack-my-account__subscription-card">
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
@@ -41,5 +48,10 @@ $meta         = array_filter( (array) ( $args['meta'] ?? [] ) );
 			<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
 			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 		</a>
+		<?php if ( $more_actions ) : ?>
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1 newspack-ui__stack--align-center newspack-my-account__subscription-card__actions">
+				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, which its callbacks escape. ?>
+			</div>
+		<?php endif; ?>
 	</div>
 </div>

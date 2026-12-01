@@ -52,6 +52,7 @@ $max_num_pages = $listed['max_num_pages'];
 					'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
 					'meta'         => $meta,
 					'action_label' => __( 'Manage subscription', 'newspack-plugin' ),
+					'fire_actions' => true,
 				]
 			);
 		endforeach;
@@ -70,6 +71,7 @@ $max_num_pages = $listed['max_num_pages'];
 				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
 				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-date"><span class="nobr"><?php echo esc_html_x( 'Ended', 'table heading', 'newspack-plugin' ); ?></span></th>
 				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-total"><span class="nobr"><?php echo esc_html_x( 'Total', 'table heading', 'newspack-plugin' ); ?></span></th>
+				<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-actions">&nbsp;</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -93,6 +95,9 @@ $max_num_pages = $listed['max_num_pages'];
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total<?php echo $hide_billing ? ' newspack-my-account__cell--empty' : ''; ?>" data-title="<?php echo esc_attr_x( 'Total', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo $hide_billing ? esc_html( '—' ) : wp_kses_post( $subscription->get_formatted_order_total() ); ?>
+				</td>
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions">
+					<?php do_action( 'woocommerce_my_subscriptions_actions', $subscription ); ?>
 				</td>
 			</tr>
 			<?php endforeach; ?>

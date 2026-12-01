@@ -27,6 +27,12 @@
 	.newspack-ui__button {
 		flex: none;
 	}
+
+	&__actions {
+		flex: none;
+		position: relative;
+		z-index: 1;
+	}
 }
 
 @include mixins.media-below( mobile ) {
@@ -44,7 +50,7 @@
 			padding-inline: 0 var(--newspack-ui-spacer-6);
 			position: relative;
 
-			&:has(.newspack-ui__button:focus-visible) {
+			&:has(> .newspack-ui__stack > .newspack-ui__button:focus-visible) {
 				@include mixins.focus-edge;
 			}
 
@@ -56,7 +62,7 @@
 				font-weight: var(--newspack-ui-font-weight-medium);
 			}
 
-			.newspack-ui__button {
+			> .newspack-ui__stack > .newspack-ui__button {
 				background: none;
 				font-size: 0;
 				min-height: 0;

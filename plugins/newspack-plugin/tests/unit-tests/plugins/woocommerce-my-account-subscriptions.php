@@ -247,6 +247,29 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Buttons other plugins add through `woocommerce_my_subscriptions_actions` show on
+	 * cards and in the previous subscriptions table.
+	 */
+	public function test_subscription_actions_hook_fires_on_cards_and_rows() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-02-01 10:00:00 UTC' ) ] );
+		$button = function ( $subscription ) {
+			printf( '<a class="button partner-action" href="#">Partner %d</a>', (int) $subscription->get_id() );
+		};
+		add_action( 'woocommerce_my_subscriptions_actions', $button );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+		remove_action( 'woocommerce_my_subscriptions_actions', $button );
+
+		$this->assertSame( 2, substr_count( $output, 'partner-action' ) );
+		$this->assertStringContainsString( 'newspack-my-account__subscription-card__actions', $output );
+		$this->assertStringContainsString( 'woocommerce-orders-table__cell-order-actions', $output );
+	}
+
+	/**
 	 * Previous subscriptions paginate, and current ones stay on the first page.
 	 */
 	public function test_previous_subscriptions_paginate() {
