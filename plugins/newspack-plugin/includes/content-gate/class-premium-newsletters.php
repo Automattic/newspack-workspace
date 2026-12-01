@@ -832,7 +832,7 @@ class Premium_Newsletters {
 				'<a href="%1$s" class="%2$s">%3$s</a>',
 				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ),
 				esc_attr( $classes ),
-				Content_Gate::get_label_with_icon( $label, $icon )
+				Content_Gate::get_label_with_icon( (string) $label, $icon )
 			);
 		}
 		$markup = Content_Gate::get_modal_checkout_button( $product, $label, $classes, $icon );
@@ -842,20 +842,26 @@ class Premium_Newsletters {
 	/**
 	 * Whether the reader already holds a tier of the primary subscription, so the
 	 * subscribe link should switch that subscription rather than sell a second one.
+	 * A group member sees the owner's subscription but can't switch it.
 	 *
-	 * @param \WC_Product $product Product the link checks out.
+	 * @param \WC_Product $product Product the link checks out: the primary subscription or one of its tiers.
 	 *
 	 * @return bool
 	 */
-	private static function should_upgrade_instead( $product ) {
+	private static function should_upgrade_instead( \WC_Product $product ): bool {
 		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) || ! class_exists( 'Newspack\WooCommerce_Subscriptions' ) ) {
 			return false;
 		}
 		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
-		if ( ! $primary || $primary->get_id() !== $product->get_id() ) {
+		if ( ! $primary ) {
 			return false;
 		}
-		return (bool) WooCommerce_Subscriptions::get_user_subscription( $primary );
+		$tier_ids = array_map( 'intval', array_merge( [ $primary->get_id() ], $primary->get_children() ) );
+		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
+			return false;
+		}
+		$subscription = WooCommerce_Subscriptions::get_user_subscription( $primary );
+		return $subscription && (int) $subscription->get_customer_id() === get_current_user_id();
 	}
 
 	/**

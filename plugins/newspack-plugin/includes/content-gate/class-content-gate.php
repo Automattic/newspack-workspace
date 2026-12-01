@@ -3496,7 +3496,7 @@ class Content_Gate {
 				<input type="hidden" name="newspack_checkout" value="1" />
 				<input type="hidden" name="modal_checkout" value="1" />
 				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
-				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( $label, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( (string) $label, (string) $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
 			</form>
 		</div>
 		<?php
@@ -3512,7 +3512,7 @@ class Content_Gate {
 	 *
 	 * @return string
 	 */
-	public static function get_label_with_icon( $label, $icon = '' ) {
+	public static function get_label_with_icon( string $label, string $icon = '' ): string {
 		if ( '' === $icon ) {
 			return esc_html( $label );
 		}

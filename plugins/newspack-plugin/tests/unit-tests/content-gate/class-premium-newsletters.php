@@ -3242,58 +3242,91 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who already holds the primary subscription gets the upgrade flow
-	 * instead of a checkout for a second subscription.
+	 * A reader who already holds a tier of the primary subscription gets the
+	 * upgrade flow on the Newsletters page instead of a checkout for a second
+	 * subscription, whether the link names the primary product or one of its tiers.
+	 * A group member, who sees the owner's subscription, gets the checkout.
 	 */
 	public function test_my_account_cta_sends_subscribers_to_the_upgrade_flow() {
-		global $products_database;
-		$subscriptions = function () {
+		global $products_database, $subscriptions_database;
+		$user_id  = self::factory()->user->create();
+		$owner_id = self::factory()->user->create();
+		$page_url = home_url( '/my-account/newsletters/' );
+		$injected = function ( $subscriptions ) use ( $owner_id ) {
 			return [
-				new class() {
-					/**
-					 * Whether the subscription holds the product.
-					 *
-					 * @param int $product_id Product ID.
-					 */
-					public function has_product( $product_id ) {
-						return 531 === $product_id;
-					}
-
-					/**
-					 * Whether the subscription has one of the statuses.
-					 */
-					public function has_status() {
-						return true;
-					}
-				},
+				new \WC_Subscription(
+					[
+						'id'          => 539,
+						'customer_id' => $owner_id,
+						'status'      => 'active',
+						'products'    => [ 532 ],
+					]
+				),
 			];
 		};
 		try {
-			$products_database[531] = new \WC_Product(
+			$products_database[531]      = new \WC_Product(
 				[
-					'id'   => 531,
-					'name' => 'Digital Subscription',
+					'id'       => 531,
+					'name'     => 'Membership',
+					'type'     => 'grouped',
+					'children' => [ 532, 533 ],
+				]
+			);
+			$products_database[532]      = new \WC_Product(
+				[
+					'id'   => 532,
+					'name' => 'Basic',
 					'type' => 'subscription',
 				]
 			);
+			$products_database[533]      = new \WC_Product(
+				[
+					'id'   => 533,
+					'name' => 'Premium',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[534]      = new \WC_Product(
+				[
+					'id'   => 534,
+					'name' => 'Print Edition',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[538] = new \WC_Subscription(
+				[
+					'id'          => 538,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 532 ],
+				]
+			);
 			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 531 );
-			add_filter( 'wcs_get_users_subscriptions', $subscriptions );
-			wp_set_current_user( self::factory()->user->create() );
+			wp_set_current_user( $user_id );
 
-			$page_url = home_url( '/my-account/newsletters/' );
-			$link     = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url );
+			$link = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url );
 			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ) . '"', $link );
 			$this->assertStringContainsString( 'href="' . esc_url( $page_url ), $link, 'The upgrade opens on the Newsletters page.' );
-			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'Without a page URL, the upgrade opens on the home page.' );
 			$this->assertStringContainsString( 'class="newspack-ui__link"', $link );
 			$this->assertStringContainsString( 'Subscribe <span>now<svg', $link, 'The icon stays with the last word.' );
 			$this->assertStringNotContainsString( 'newspack_modal_checkout_iframe', $link );
 
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'Without a page URL, the upgrade opens on the home page.' );
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 533, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A tier of the primary subscription also upgrades.' );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 534, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A product outside the primary subscription is a checkout.' );
+
+			unset( $subscriptions_database[538] );
+			add_filter( 'wcs_get_users_subscriptions', $injected );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url ), "A group member can't upgrade the owner's subscription." );
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+
 			wp_set_current_user( 0 );
-			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'A signed-out reader gets the checkout.' );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A signed-out reader gets the checkout.' );
 		} finally {
-			remove_filter( 'wcs_get_users_subscriptions', $subscriptions );
-			unset( $products_database[531] );
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+			wp_set_current_user( 0 );
+			unset( $products_database[531], $products_database[532], $products_database[533], $products_database[534], $subscriptions_database[538] );
 			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
 		}
 	}
