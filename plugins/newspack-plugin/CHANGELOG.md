@@ -1,3 +1,10 @@
+## newspack [6.59.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.0...newspack@6.59.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WooCommerce's My Account registration (NPPM-3894) ([#1634](https://github.com/Automattic/newspack-workspace/issues/1634)) ([5468d2a](https://github.com/Automattic/newspack-workspace/commit/5468d2a0fbaa64fa39ccf9196a32002a576311ce))
+
 # newspack [6.59.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.2...newspack@6.59.0) (2026-12-01)
 
 

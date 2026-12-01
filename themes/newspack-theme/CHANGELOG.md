@@ -1,3 +1,10 @@
+## newspack-theme [2.28.4](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.3...newspack-theme@2.28.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** show theme button colours in the Button block colour picker ([#1738](https://github.com/Automattic/newspack-workspace/issues/1738)) ([030e652](https://github.com/Automattic/newspack-workspace/commit/030e6526eef9e47ee75fe75bab129a60aad7668f))
+
 ## newspack-theme [2.28.3](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.2...newspack-theme@2.28.3) (2026-12-01)
 
 
