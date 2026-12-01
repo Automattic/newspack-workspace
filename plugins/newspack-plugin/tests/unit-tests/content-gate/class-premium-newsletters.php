@@ -17,6 +17,8 @@ use Newspack\Group_Subscription_Settings;
 use Newspack\Premium_Newsletters;
 use Newspack\Reader_Activation;
 
+require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
+
 /**
  * Tests for the Premium_Newsletters class.
  *
@@ -3137,7 +3139,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * My Account's subscribe button defaults to the primary subscription tier
+	 * My Account's subscribe link defaults to the primary subscription tier
 	 * product, and keeps a product the publisher picked.
 	 */
 	public function test_my_account_cta_defaults_to_the_primary_subscription_product() {
@@ -3349,6 +3351,82 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			remove_filter( 'wcs_get_users_subscriptions', $injected );
 			wp_set_current_user( 0 );
 			unset( $products_database[531], $products_database[532], $products_database[533], $products_database[534], $subscriptions_database[538] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * A reader who owns a tier of the primary subscription gets the upgrade link even
+	 * when they are also a member of someone else's group subscription to a tier that
+	 * comes earlier in the primary subscription's children, and the upgrade modal
+	 * switches the reader's own subscription, not the group owner's.
+	 */
+	public function test_my_account_cta_upgrades_a_group_member_who_owns_a_tier() {
+		global $products_database, $subscriptions_database;
+		$user_id  = self::factory()->user->create();
+		$owner_id = self::factory()->user->create();
+		$injected = function ( $subscriptions ) use ( $owner_id ) {
+			$group_subscription = new \WC_Subscription(
+				[
+					'id'          => 549,
+					'customer_id' => $owner_id,
+					'status'      => 'active',
+					'products'    => [ 542 ],
+				]
+			);
+			return [ 549 => $group_subscription ] + $subscriptions;
+		};
+		try {
+			$products_database[541]      = new \WC_Product(
+				[
+					'id'       => 541,
+					'name'     => 'Membership',
+					'type'     => 'grouped',
+					'children' => [ 542, 543 ],
+				]
+			);
+			$products_database[542]      = new \WC_Product(
+				[
+					'id'   => 542,
+					'name' => 'Basic',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[543]      = new \WC_Product(
+				[
+					'id'   => 543,
+					'name' => 'Premium',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[548] = new \WC_Subscription(
+				[
+					'id'          => 548,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 543 ],
+					'items'       => [
+						new \WC_Order_Item_Product(
+							[
+								'id'           => 5481,
+								'product_id'   => 543,
+								'variation_id' => 0,
+							]
+						),
+					],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 541 );
+			wp_set_current_user( $user_id );
+			add_filter( 'wcs_get_users_subscriptions', $injected );
+
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 541, 'Subscribe', 'newspack-ui__link' ) );
+			$switch_data = \Newspack\Subscriptions_Tiers::get_product_switch_data( $products_database[541] );
+			$this->assertSame( 548, $switch_data['subscription']->get_id() );
+		} finally {
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+			wp_set_current_user( 0 );
+			unset( $products_database[541], $products_database[542], $products_database[543], $subscriptions_database[548] );
 			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
 		}
 	}

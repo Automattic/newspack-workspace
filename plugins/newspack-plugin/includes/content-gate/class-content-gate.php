@@ -3461,20 +3461,20 @@ class Content_Gate {
 	 * Enqueues what the modal checkout needs. Returns an empty string when
 	 * newspack-blocks or WooCommerce is unavailable.
 	 *
-	 * @param \WC_Product $product Product to check out.
-	 * @param string      $label   Button label, as plain text.
-	 * @param string      $classes Button classes.
-	 * @param string      $icon    Optional icon markup to place after the label's last word.
+	 * @param \WC_Product|null $product Product to check out.
+	 * @param string           $label   Button label, as plain text.
+	 * @param string           $classes Button classes.
+	 * @param string           $icon    Optional icon markup to place after the label's last word.
 	 *
 	 * @return string
 	 */
-	public static function get_modal_checkout_button( $product, $label, $classes, $icon = '' ) {
+	public static function get_modal_checkout_button( ?\WC_Product $product, string $label, string $classes, string $icon = '' ): string {
 		if ( ! $product || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) ) {
 			return '';
 		}
 		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
 		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
-		return self::render_modal_checkout_button( $product->get_id(), \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product ), $label, $classes, $icon );
+		return self::render_modal_checkout_button( $product->get_id(), (array) \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product ), $label, $classes, $icon );
 	}
 
 	/**
@@ -3488,7 +3488,7 @@ class Content_Gate {
 	 *
 	 * @return string
 	 */
-	public static function render_modal_checkout_button( $product_id, $checkout_data, $label, $classes, $icon = '' ) {
+	public static function render_modal_checkout_button( int $product_id, array $checkout_data, string $label, string $classes, string $icon = '' ): string {
 		ob_start();
 		?>
 		<div class="wp-block-newspack-blocks-checkout-button">
@@ -3496,7 +3496,7 @@ class Content_Gate {
 				<input type="hidden" name="newspack_checkout" value="1" />
 				<input type="hidden" name="modal_checkout" value="1" />
 				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
-				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( (string) $label, (string) $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( $label, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
 			</form>
 		</div>
 		<?php

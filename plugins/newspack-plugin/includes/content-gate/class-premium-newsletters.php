@@ -775,7 +775,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Default the Newsletters page's subscribe button to the primary subscription
+	 * Default the Newsletters page's subscribe link to the primary subscription
 	 * tier product, as the countdown banner does.
 	 *
 	 * @param int $product_id Product ID, or 0 for none.
@@ -791,7 +791,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Offer the same products for the Newsletters page's subscribe button as the
+	 * Offer the same products for the Newsletters page's subscribe link as the
 	 * content gate and countdown banner settings do, leaving out the unpublished
 	 * ones the link can't check out.
 	 *
@@ -827,7 +827,8 @@ class Premium_Newsletters {
 	 * @return string
 	 */
 	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
-		if ( '' !== $button || ! function_exists( 'wc_get_product' ) ) {
+		// Both the checkout and the upgrade flow open in newspack-blocks' modal checkout.
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
 			return $button;
 		}
 		$product = \wc_get_product( $product_id );
@@ -843,21 +844,22 @@ class Premium_Newsletters {
 				Content_Gate::get_label_with_icon( (string) $label, $icon )
 			);
 		}
-		$markup = Content_Gate::get_modal_checkout_button( $product, $label, $classes, $icon );
+		$markup = Content_Gate::get_modal_checkout_button( $product, (string) $label, (string) $classes, $icon );
 		return '' !== $markup ? $markup : $button;
 	}
 
 	/**
-	 * Whether the reader already holds a tier of the primary subscription, so the
-	 * subscribe link should switch that subscription rather than sell a second one.
-	 * A group member sees the owner's subscription but can't switch it.
+	 * Whether the reader owns a tier of the primary subscription, so the subscribe
+	 * link should switch that subscription rather than sell a second one. A group
+	 * member sees the owner's subscription among their own but can't switch it, so
+	 * only a subscription the reader owns counts.
 	 *
 	 * @param \WC_Product $product Product the link checks out: the primary subscription or one of its tiers.
 	 *
 	 * @return bool
 	 */
 	private static function should_upgrade_instead( \WC_Product $product ): bool {
-		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) || ! class_exists( 'Newspack\WooCommerce_Subscriptions' ) ) {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
 			return false;
 		}
 		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
@@ -868,8 +870,7 @@ class Premium_Newsletters {
 		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
 			return false;
 		}
-		$subscription = WooCommerce_Subscriptions::get_user_subscription( $primary );
-		return $subscription && (int) $subscription->get_customer_id() === get_current_user_id();
+		return null !== Subscriptions_Tiers::get_owned_subscription( $primary );
 	}
 
 	/**

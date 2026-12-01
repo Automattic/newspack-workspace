@@ -873,7 +873,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $output );
 		$this->assertStringContainsString( 'Monthly', $output );
 		$this->assertStringContainsString( 'March 5, 2026', $output );
-		$this->assertStringNotContainsString( 'newspack-my-account__donation-card', $output );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription-card', $output );
 		$this->assertStringNotContainsString( 'Recurring donations', $output );
 	}
 
