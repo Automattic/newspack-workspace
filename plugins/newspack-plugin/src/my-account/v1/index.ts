@@ -1,0 +1,17 @@
+/**
+ * Customizations for Newspack My Account pages: v1.x.x.
+ */
+
+/**
+ * Internal dependencies.
+ */
+import './global';
+import './account-settings';
+import './subscriptions';
+import './payment-information';
+import './orders';
+import './billing-history';
+import './modal-checkout';
+import './switch-subscription';
+import './group-subscriptions';
+import './style.scss';

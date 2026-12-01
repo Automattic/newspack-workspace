@@ -47,6 +47,13 @@ export const DOCS_SIDEBAR = true;
  */
 export const MOBILE_MENU_QUERY = '(width < 48rem)';
 
+/**
+ * Whether the site has docs search. With `false` the header has no Search button, the mobile
+ * menu and the docs drawer have no search field, and Ctrl or Cmd+K opens nothing, so the site
+ * needs no search index.
+ */
+export const SEARCH = true;
+
 /** The static search index the docs search reads. */
 export const SEARCH_INDEX = '/api/search.json';
 

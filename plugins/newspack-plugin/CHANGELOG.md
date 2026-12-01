@@ -1,3 +1,38 @@
+## newspack [6.59.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.0...newspack@6.59.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WooCommerce's My Account registration (NPPM-3894) ([#1634](https://github.com/Automattic/newspack-workspace/issues/1634)) ([5468d2a](https://github.com/Automattic/newspack-workspace/commit/5468d2a0fbaa64fa39ccf9196a32002a576311ce))
+
+# newspack [6.59.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.2...newspack@6.59.0) (2026-12-01)
+
+
+### Features
+
+* **newspack-plugin:** warn when "Anyone can register" is unsafe ([#1669](https://github.com/Automattic/newspack-workspace/issues/1669)) ([109cd5d](https://github.com/Automattic/newspack-workspace/commit/109cd5ddd523187dfcfc25fd20a442240516687e))
+
+## newspack [6.58.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.1...newspack@6.58.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **reader-activation:** give new readers the Subscriber role ([#1597](https://github.com/Automattic/newspack-workspace/issues/1597)) ([59471f1](https://github.com/Automattic/newspack-workspace/commit/59471f16e941e9faffb95fe973ef18912287c81d))
+
+## newspack [6.58.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.0...newspack@6.58.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WordPress's registration form (NPPM-3893, [#1613](https://github.com/Automattic/newspack-workspace/issues/1613)) ([8b16cbb](https://github.com/Automattic/newspack-workspace/commit/8b16cbb5cf09b6e91780b6138ead9b4ecc6cfebb))
+
+# newspack [6.58.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.57.0...newspack@6.58.0) (2026-11-25)
+
+
+### Features
+
+* **content-gates:** gate content by publication age (Ref NPPD-2435, [#1663](https://github.com/Automattic/newspack-workspace/issues/1663)) ([c636153](https://github.com/Automattic/newspack-workspace/commit/c636153b9a26c19fbae2e5e89ebb2bf0edb48753))
+
 # newspack [6.57.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.56.11...newspack@6.57.0) (2026-11-23)
 
 

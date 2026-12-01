@@ -103,7 +103,7 @@ class PreviewParamNamesTest extends WP_UnitTestCase {
 
 	/**
 	 * Pins the PHP-to-JS contract: the param names are useless unless they arrive
-	 * under the key src/view/preview-links.js reads.
+	 * under the key src/view/preview-links.ts reads.
 	 */
 	public function test_param_names_are_localized_under_the_key_the_view_script_reads() {
 		$this->login_as_prompt_manager();

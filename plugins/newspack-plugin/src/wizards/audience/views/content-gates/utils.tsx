@@ -14,7 +14,7 @@ import { PUBLISHED_AGE_RULE, normalizePublishedAgeValue } from '../../../../cont
  * Get edit gate layout URL.
  */
 export function getEditGateLayoutUrl( gateId: number, gateMode: string ) {
-	const audienceGates = ( window as any ).newspackAudienceContentGates;
+	const audienceGates = window.newspackAudienceContentGates;
 
 	if ( ! audienceGates || typeof audienceGates.edit_gate_layout_url !== 'string' || ! audienceGates.edit_gate_layout_url ) {
 		// Fallback to avoid runtime errors if the global config is not available.

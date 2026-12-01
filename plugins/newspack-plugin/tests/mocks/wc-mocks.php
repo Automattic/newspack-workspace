@@ -329,8 +329,15 @@ class WC_Payment_Gateways {
 }
 
 class WC_DateTime extends DateTime {
+	/**
+	 * Like real WC_DateTime, format the time in its own timezone, not in UTC. A
+	 * fixture date carries a timezone when it names one, as in
+	 * '2025-12-31 22:00:00 America/New_York'.
+	 *
+	 * @param string $format Date format.
+	 */
 	public function date( $format ) {
-		return gmdate( $format, $this->getTimestamp() );
+		return gmdate( $format, $this->getOffsetTimestamp() );
 	}
 	public function date_i18n( $format = 'Y-m-d' ) {
 		return $this->date( $format );
@@ -666,6 +673,15 @@ class WC_Order_Item_Product implements ArrayAccess {
 	}
 	public function get_total() {
 		return $this->data['total'] ?? 0;
+	}
+	public function get_total_tax() {
+		return array_sum( (array) ( $this->data['taxes']['total'] ?? [] ) );
+	}
+	public function get_taxes() {
+		return $this->data['taxes'] ?? [
+			'total'    => [],
+			'subtotal' => [],
+		];
 	}
 	/**
 	 * Like the real getter, resolve the variation first and fall back to the
@@ -1065,13 +1081,37 @@ class WC_Order {
 	public function get_edit_order_url() {
 		return admin_url( 'post.php?post=' . $this->get_id() . '&action=edit' );
 	}
-	public function get_customer_id() {
-		// Real WC returns 0 for a guest order; a fixture built without a
-		// customer must read the same way when another suite's query walks it.
-		return $this->data['customer_id'] ?? 0;
+	/**
+	 * Unsaved changes, as WC_Data keeps them apart from the stored data.
+	 *
+	 * @var array
+	 */
+	public $changes = [];
+	public function get_changes() {
+		return $this->changes;
 	}
+	public function get_data() {
+		return $this->data;
+	}
+	/**
+	 * Like WC_Data, read an unsaved change before the stored value. Real WC returns
+	 * 0 for a guest order; a fixture built without a customer must read the same
+	 * way when another suite's query walks it.
+	 */
+	public function get_customer_id() {
+		return $this->changes['customer_id'] ?? $this->data['customer_id'] ?? 0;
+	}
+	/**
+	 * Like WC_Data::set_prop() on an order already read, hold the new customer as an
+	 * unsaved change until save(), so get_data() keeps the stored one.
+	 *
+	 * @param int $customer_id Customer ID.
+	 */
 	public function set_customer_id( $customer_id ) {
-		$this->data['customer_id'] = (int) $customer_id;
+		$customer_id = (int) $customer_id;
+		if ( $customer_id !== ( $this->data['customer_id'] ?? 0 ) || array_key_exists( 'customer_id', $this->changes ) ) {
+			$this->changes['customer_id'] = $customer_id;
+		}
 	}
 	/**
 	 * Billing setters, as flat data keys the getters read back.
@@ -1100,8 +1140,35 @@ class WC_Order {
 		}
 		return in_array( $this->data['status'], $statuses, true );
 	}
-	public function get_items() {
-		return $this->data['items'];
+	/**
+	 * Like the real getter, return only the item types asked for, line items by
+	 * default. A fixture item without a type reads as a line item.
+	 *
+	 * @param string|string[] $types Item types.
+	 */
+	public function get_items( $types = 'line_item' ) {
+		$types = (array) $types;
+		return array_filter(
+			(array) ( $this->data['items'] ?? [] ),
+			function ( $item ) use ( $types ) {
+				return in_array( is_object( $item ) && method_exists( $item, 'get_type' ) ? $item->get_type() : 'line_item', $types, true );
+			}
+		);
+	}
+	/**
+	 * Whether the order holds an item of a type, as real WC finds a refund's line by
+	 * the refunded item's ID among refund lines of that type.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
+	 */
+	private function has_item( $item_id, $item_type ) {
+		foreach ( $this->get_items( $item_type ) as $item ) {
+			if ( is_object( $item ) && (int) $item->get_id() === (int) $item_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	public function get_date_paid() {
 		if ( empty( $this->data['date_paid'] ) ) {
@@ -1162,8 +1229,13 @@ class WC_Order {
 	 * @var int
 	 */
 	public $save_calls = 0;
+	/**
+	 * Counts the call and, like WC_Data::apply_changes(), stores the unsaved changes.
+	 */
 	public function save() {
 		$this->save_calls++;
+		$this->data    = array_replace( $this->data, $this->changes );
+		$this->changes = [];
 		return true;
 	}
 	/**
@@ -1184,6 +1256,25 @@ class WC_Order {
 	public function get_total_refunded() {
 		return (float) ( $this->data['total_refunded'] ?? 0 );
 	}
+	/**
+	 * The amount refunded on an item of a type, before tax, from `refunded_items` keyed by item ID.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
+	 */
+	public function get_total_refunded_for_item( $item_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_items'][ $item_id ] ?? 0 ) : 0.0;
+	}
+	/**
+	 * The tax refunded on an item of a type for a tax rate, from `refunded_item_taxes` keyed by item ID, then rate ID.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param int    $tax_id    Tax rate ID.
+	 * @param string $item_type Item type.
+	 */
+	public function get_tax_refunded_for_item( $item_id, $tax_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_item_taxes'][ $item_id ][ $tax_id ] ?? 0 ) : 0.0;
+	}
 	public function is_paid() {
 		// Real wc_order_is_paid_statuses(): processing and completed.
 		return $this->has_status( [ 'processing', 'completed' ] );
@@ -1203,7 +1294,9 @@ class WC_Order {
 		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=wc_order_' . $this->get_id();
 	}
 	public function get_order_number() {
-		return (string) $this->get_id();
+		// Real WC filters the number (woocommerce_order_number), which sequential
+		// numbering plugins use to make it differ from the ID.
+		return (string) ( $this->data['order_number'] ?? $this->get_id() );
 	}
 	/**
 	 * Accepts a gateway object or id string, like the real setter.
@@ -1277,6 +1370,9 @@ class WC_Order_Refund {
 	public function get_type() {
 		return 'shop_order_refund';
 	}
+	public function get_parent_id() {
+		return (int) ( $this->data['parent_id'] ?? 0 );
+	}
 	public function get_status() {
 		return 'completed';
 	}
@@ -1349,6 +1445,9 @@ class WC_Subscription {
 	}
 	public function get_payment_method_title() {
 		return $this->data['payment_method_title'] ?? '';
+	}
+	public function get_payment_method_to_display( $context = 'view' ) {
+		return $this->get_payment_method_title();
 	}
 	/**
 	 * Stageable stand-in for WC_Subscription::payment_method_supports(): pass a
@@ -1539,6 +1638,23 @@ class WC_Subscription {
 		// newest related renewal order, paid or not, staged via
 		// `related_orders`. Mixed-type calls (e.g. parent + renewal) keep the
 		// legacy `orders`-array behavior below.
+		if ( 'any' === $types && isset( $this->data['related_orders'] ) ) {
+			// Faithful to real WCS for fixtures staged via `related_orders`: 'any'
+			// expands to parent, renewal and switch orders, and the one with the
+			// highest ID wins. Fixtures staged via `orders` keep the legacy path below.
+			$newest = false;
+			foreach ( [ 'parent', 'renewal', 'switch' ] as $type ) {
+				foreach ( $this->data['related_orders'][ $type ] ?? [] as $order ) {
+					if ( ! is_object( $order ) || ( ! empty( $exclude_statuses ) && $order->has_status( $exclude_statuses ) ) ) {
+						continue;
+					}
+					if ( ! $newest || $order->get_id() > $newest->get_id() ) {
+						$newest = $order;
+					}
+				}
+			}
+			return $newest;
+		}
 		if ( [ 'renewal' ] === (array) $types ) {
 			$renewals = $this->data['related_orders']['renewal'] ?? [];
 			$newest   = false;
@@ -1562,11 +1678,23 @@ class WC_Subscription {
 		}
 		return reset( $this->orders );
 	}
-	public function get_related_orders( $output = 'all', $type = '' ) {
+	public function get_related_orders( $output = 'all', $type = [ 'parent', 'renewal', 'switch' ] ) {
 		// Real WCS expands 'any' to parent/renewal/resubscribe/switch; mirror it
 		// so staging per-type fixtures still reaches production code asking 'any'.
 		if ( 'any' === $type ) {
 			$orders = array_merge( ...array_values( array_map( 'array_values', $this->data['related_orders'] ?? [ [] ] ) ) );
+		} elseif ( is_array( $type ) ) {
+			$orders = [];
+			foreach ( $type as $order_type ) {
+				$orders = array_merge( $orders, array_values( $this->data['related_orders'][ $order_type ] ?? [] ) );
+			}
+			// Real WCS returns related orders newest first, by ID.
+			usort(
+				$orders,
+				function ( $a, $b ) {
+					return $b->get_id() <=> $a->get_id();
+				}
+			);
 		} else {
 			$orders = $this->data['related_orders'][ $type ] ?? [];
 		}
@@ -1687,6 +1815,9 @@ class WC_Subscription {
 	public function get_parent_id() {
 		return $this->data['parent_id'] ?? 0;
 	}
+	public function get_order_number() {
+		return (string) ( $this->data['order_number'] ?? $this->get_id() );
+	}
 	public function is_manual() {
 		// Real WC_Subscription keys this 'requires_manual_renewal'; fixtures also stage the shorter 'is_manual'.
 		return ! empty( $this->data['requires_manual_renewal'] ) || ! empty( $this->data['is_manual'] );
@@ -1717,6 +1848,9 @@ class WC_Subscription {
 			return;
 		}
 		throw new BadMethodCallException( sprintf( 'Call to undefined method %s::%s()', __CLASS__, $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+	public function get_formatted_order_total() {
+		return '$' . number_format( (float) $this->get_total(), 2 );
 	}
 	public function get_view_order_url() {
 		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();
@@ -2149,8 +2283,9 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 		return [];
 	}
 	// Real WCS returns the union of the relationships `order_type` asks for. A renewal
-	// match is the subscription the order's `_subscription_renewal` meta points at; a
-	// parent match is one whose parent ID is this order. Renewal comes first so callers
+	// match is the subscription the order's `_subscription_renewal` meta points at, a
+	// switch match the one its `_subscription_switch` meta points at, and a parent
+	// match one whose parent ID is this order. Renewal comes first so callers
 	// reading the first result keep getting it. With no `order_type` the mock answers
 	// renewals only, unlike real WCS, whose default is parent and switch orders.
 	$order_types = (array) ( $args['order_type'] ?? [] );
@@ -2158,6 +2293,12 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	$matches     = [];
 	if ( empty( $order_types ) || $wants_any || in_array( 'renewal', $order_types, true ) ) {
 		$subscription_id = (int) $order->get_meta( '_subscription_renewal' );
+		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
+			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
+		}
+	}
+	if ( $wants_any || in_array( 'switch', $order_types, true ) ) {
+		$subscription_id = (int) $order->get_meta( '_subscription_switch' );
 		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
 			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
 		}
@@ -2478,15 +2619,37 @@ function wc_prices_include_tax() {
 	global $wcs_mock_prices_include_tax;
 	return ! empty( $wcs_mock_prices_include_tax );
 }
+if ( ! function_exists( 'wc_date_format' ) ) {
+	function wc_date_format() {
+		$format = get_option( 'date_format' );
+		return apply_filters( 'woocommerce_date_format', $format ? $format : 'F j, Y' );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */
 function wc_get_is_paid_statuses() {
 	return [ 'processing', 'completed' ];
 }
+if ( ! function_exists( 'wc_get_order_statuses' ) ) {
+	function wc_get_order_statuses() {
+		return [
+			'wc-pending'        => 'Pending payment',
+			'wc-processing'     => 'Processing',
+			'wc-on-hold'        => 'On hold',
+			'wc-completed'      => 'Completed',
+			'wc-cancelled'      => 'Cancelled',
+			'wc-refunded'       => 'Refunded',
+			'wc-failed'         => 'Failed',
+			'wc-checkout-draft' => 'Draft',
+		];
+	}
+}
 function wc_get_orders( $args ) {
-	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page;
-	$wc_mocks_get_orders_calls = (int) $wc_mocks_get_orders_calls + 1;
+	global $orders_database, $wc_mocks_get_orders_calls, $wc_mocks_orders_ignore_page, $wc_mocks_get_orders_last_args;
+	$wc_mocks_get_orders_calls     = (int) $wc_mocks_get_orders_calls + 1;
+	$wc_mocks_get_orders_last_args = $args;
 	$orders                    = $orders_database;
 	if ( isset( $args['type'] ) ) {
 		// Real WC defaults to every order type, refunds included; a caller has to ask
@@ -2535,6 +2698,16 @@ function wc_get_orders( $args ) {
 					}
 				}
 				return false;
+			}
+		);
+	}
+	if ( ! empty( $args['exclude'] ) ) {
+		// Both order stores leave out the given order IDs.
+		$excluded = array_map( 'intval', (array) $args['exclude'] );
+		$orders   = array_filter(
+			$orders,
+			function( $order ) use ( $excluded ) {
+				return ! in_array( (int) $order->get_id(), $excluded, true );
 			}
 		);
 	}
@@ -2608,6 +2781,14 @@ function wc_get_orders( $args ) {
 		// query args) that hands back the same rows for every page.
 		$page   = ( empty( $wc_mocks_orders_ignore_page ) && isset( $args['page'] ) ) ? max( 1, (int) $args['page'] ) : 1;
 		$orders = array_slice( $orders, ( $page - 1 ) * (int) $args['limit'], (int) $args['limit'] );
+	}
+	if ( 'ids' === ( $args['return'] ?? '' ) ) {
+		return array_map(
+			function( $order ) {
+				return $order->get_id();
+			},
+			array_values( $orders )
+		);
 	}
 	return $orders;
 }
@@ -3071,8 +3252,10 @@ function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';
 	$map = [
-		'myaccount/group-picker.php' => $templates_dir . 'group-picker.php',
-		'myaccount/group.php'        => $templates_dir . 'group.php',
+		'myaccount/group-picker.php'     => $templates_dir . 'group-picker.php',
+		'myaccount/group.php'            => $templates_dir . 'group.php',
+		'myaccount/my-donations.php'     => $templates_dir . 'my-donations.php',
+		'myaccount/my-subscriptions.php' => $templates_dir . 'my-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract
