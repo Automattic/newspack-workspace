@@ -535,7 +535,7 @@ class WooCommerce_My_Account {
 		);
 		\set_transient( 'np_reader_account_delete_' . $user_id, $token, DAY_IN_SECONDS );
 
-		return Emails::send_email(
+		$sent = Emails::send_email(
 			Reader_Activation_Emails::EMAIL_TYPES['DELETE_ACCOUNT'],
 			$user->user_email,
 			[
@@ -545,6 +545,10 @@ class WooCommerce_My_Account {
 				],
 			]
 		);
+		if ( ! $sent || \is_wp_error( $sent ) ) {
+			\delete_transient( 'np_reader_account_delete_' . $user_id );
+		}
+		return $sent;
 	}
 
 	/**
@@ -559,11 +563,14 @@ class WooCommerce_My_Account {
 		if ( ! $user_id || (int) $user_id !== \get_current_user_id() ) {
 			return new \WP_Error( 'invalid_user_id', __( 'Invalid user ID.', 'newspack-plugin' ) );
 		}
-		return \rest_ensure_response(
-			self::send_delete_account_email(
-				\get_user_by( 'id', $user_id )
-			)
-		);
+		$sent = self::send_delete_account_email( \get_user_by( 'id', $user_id ) );
+		if ( \is_wp_error( $sent ) ) {
+			return $sent;
+		}
+		if ( ! $sent ) {
+			return new \WP_Error( 'delete_account_email_failed', __( "We couldn't send the email. Try again.", 'newspack-plugin' ) );
+		}
+		return \rest_ensure_response( true );
 	}
 
 	/**

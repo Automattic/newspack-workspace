@@ -183,4 +183,18 @@ class Newspack_Test_My_Account_Delete_Account_Link extends WP_UnitTestCase {
 
 		$this->assertSame( add_query_arg( WooCommerce_My_Account::AFTER_ACCOUNT_DELETION_PARAM, 1, home_url() ), $location );
 	}
+
+	/**
+	 * A request whose email can't be sent returns an error and leaves no live token.
+	 */
+	public function test_failed_send_returns_an_error_and_no_token() {
+		add_filter( 'pre_wp_mail', '__return_false' );
+		$request = new WP_REST_Request( 'POST', '/newspack/v1/delete-account' );
+		$request->set_body( wp_json_encode( [ 'user_id' => $this->reader_id ] ) );
+
+		$result = WooCommerce_My_Account::api_request_delete_account( $request );
+
+		$this->assertWPError( $result );
+		$this->assertFalse( get_transient( 'np_reader_account_delete_' . $this->reader_id ) );
+	}
 }

@@ -86,10 +86,10 @@ describe( 'newspack-ui modal fetch snackbar', () => {
 
 	it( 'keeps the modal open and shows the error in it when the request fails', async () => {
 		const modal = renderModal();
-		await confirm( modal, { ok: false, json: () => Promise.resolve( { message: 'Nope.' } ) } );
+		await confirm( modal, { ok: false, json: () => Promise.resolve( { code: 'failed', message: 'Nope.', data: { status: 500 } } ) } );
 
 		expect( modal.dataset.state ).toBe( 'open' );
-		expect( modal.querySelector( '.newspack-ui__notice--error' ).textContent ).toContain( 'Nope.' );
+		expect( modal.querySelector( '.newspack-ui__notice--error' ).textContent.trim() ).toBe( 'Nope.' );
 		expect( document.querySelector( '.newspack-ui__snackbar__item' ) ).toBeNull();
 	} );
 } );

@@ -568,7 +568,7 @@ domReady( function () {
 						} )
 						.catch( error => {
 							const errorsDiv = document.createElement( 'div' );
-							errorsDiv.textContent = error || 'An error occurred.';
+							errorsDiv.textContent = error?.message || 'An error occurred.';
 							errorsDiv.classList.add( 'newspack-ui__notice', 'newspack-ui__notice--error' );
 							const errorIcon = getNoticeIcon( 'error' );
 							if ( errorIcon ) {
