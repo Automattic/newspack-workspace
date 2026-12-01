@@ -85,8 +85,8 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Whether the subscription is a gift is recorded with it; an event from an older
-	 * node doesn't say, and records no gift.
+	 * Whether the subscription is a gift is recorded with it. A first event from an
+	 * older node doesn't say, and records no gift.
 	 */
 	public function test_event_records_whether_the_subscription_is_a_gift() {
 		$buyer_id = self::factory()->user->create( [ 'user_email' => 'buyer@example.test' ] );

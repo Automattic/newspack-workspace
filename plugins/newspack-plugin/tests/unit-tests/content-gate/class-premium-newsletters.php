@@ -2371,20 +2371,25 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 
 	/**
 	 * Turning a group on gives its members a check that can add lists, as joining it
-	 * does. Turning it off gives them one that can only take lists away.
+	 * does. Turning it off gives them one that can only take lists away, and so does
+	 * turning it on for a gift's recipient, whose access it doesn't change.
 	 *
 	 * @dataProvider data_group_toggles
 	 *
 	 * @param string $enabled         The group's enabled setting after the toggle.
 	 * @param string $expected_source The source the member is queued with.
+	 * @param bool   $is_recipient    Whether the member is also the gift's recipient.
 	 */
-	public function test_group_toggle_queues_members_by_whether_the_group_is_on( $enabled, $expected_source ) {
+	public function test_group_toggle_queues_members_by_whether_the_group_is_on( $enabled, $expected_source, $is_recipient = false ) {
 		$owner_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
 		$member_id    = $this->create_group_member();
 		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
 		$subscription = $this->create_group_subscription( $owner_id, [ 100 ] );
 		Group_Subscription::update_members( $subscription, [ $member_id ] );
 		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', $enabled );
+		if ( $is_recipient ) {
+			\WCS_Gifting::$recipients[ $subscription->get_id() ] = $member_id;
+		}
 		delete_option( Premium_Newsletters::QUEUE_OPTION );
 
 		do_action( 'newspack_subscription_readers_changed', [ $member_id ], $subscription, true );
@@ -2400,8 +2405,9 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	 */
 	public function data_group_toggles() {
 		return [
-			'turned on'  => [ 'yes', Premium_Newsletters::SOURCE_GROUP_MEMBERSHIP ],
-			'turned off' => [ 'no', Premium_Newsletters::SOURCE_GIFT_REMOVED ],
+			'turned on'                    => [ 'yes', Premium_Newsletters::SOURCE_GROUP_MEMBERSHIP ],
+			'turned off'                   => [ 'no', Premium_Newsletters::SOURCE_GIFT_REMOVED ],
+			'turned on, for the recipient' => [ 'yes', Premium_Newsletters::SOURCE_GIFT_REMOVED, true ],
 		];
 	}
 
