@@ -59,20 +59,22 @@ function isDrawerReady( drawer: HTMLElement ): boolean {
 }
 
 /**
- * A list of links in the drawer's own style.
+ * A list of links with the My Account sidebar's markup, so the shared styles give
+ * both the same look.
  *
- * @param links The links' labels and URLs.
+ * @param links The links' labels and URLs, and their endpoints when known.
  * @return The list element.
  */
-function createList( links: Pick< AccountItem, 'label' | 'url' >[] ): HTMLUListElement {
+function createList( links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' > > > ): HTMLUListElement {
 	const list = document.createElement( 'ul' );
-	list.className = 'newspack-reader-account-drawer__list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half';
-	links.forEach( ( { label, url } ) => {
+	list.className = 'newspack-my-account__navigation-list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half';
+	links.forEach( ( { endpoint, label, url } ) => {
 		const link = document.createElement( 'a' );
 		link.className = 'newspack-ui__button newspack-ui__button--ghost';
 		link.href = url;
 		link.textContent = label;
 		const item = document.createElement( 'li' );
+		item.className = 'woocommerce-MyAccount-navigation-link' + ( endpoint ? ` woocommerce-MyAccount-navigation-link--${ endpoint }` : '' );
 		item.appendChild( link );
 		list.appendChild( item );
 	} );

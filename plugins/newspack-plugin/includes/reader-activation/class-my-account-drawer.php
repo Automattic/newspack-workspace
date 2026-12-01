@@ -263,8 +263,7 @@ final class My_Account_Drawer {
 			\batcache_cancel();
 		}
 
-		$greeting     = self::get_greeting( $user );
-		$footer_items = My_Account_Links::get_footer_items();
+		$greeting = self::get_greeting( $user );
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -292,21 +291,12 @@ final class My_Account_Drawer {
 					</nav>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
-					<?php if ( ! empty( $footer_items ) ) : ?>
-						<nav class="newspack-reader-account-drawer__links" aria-label="<?php \esc_attr_e( 'Site links', 'newspack-plugin' ); ?>">
-							<ul class="newspack-reader-account-drawer__footer-list">
-								<?php foreach ( $footer_items as $footer_item ) : ?>
-									<li><a class="newspack-ui__link newspack-ui__font--xs" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
-								<?php endforeach; ?>
-							</ul>
-						</nav>
-					<?php endif; ?>
-					<div class="newspack-reader-account-drawer__sign-out">
-						<a class="newspack-ui__button newspack-ui__button--ghost" href="<?php echo \esc_url( self::get_sign_out_url() ); ?>">
-							<?php \esc_html_e( 'Sign out', 'newspack-plugin' ); ?>
-							<?php Newspack_UI_Icons::print_svg( 'logout' ); ?>
-						</a>
-					</div>
+					<?php
+					$sign_out_url     = self::get_sign_out_url();
+					$sign_out_label   = \__( 'Sign out', 'newspack-plugin' );
+					$sign_out_classes = 'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout';
+					include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-footer.php';
+					?>
 				</footer>
 			</div>
 		</dialog>

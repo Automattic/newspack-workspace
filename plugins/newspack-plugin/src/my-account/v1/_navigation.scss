@@ -1,4 +1,5 @@
 @use "../../newspack-ui/scss/mixins";
+@use "navigation-items";
 
 .newspack-my-account {
 	&--logged-in.admin-bar {
@@ -62,6 +63,8 @@
 			margin: 0;
 		}
 
+		@include navigation-items.navigation-items;
+
 		.newspack-my-account__site-logo {
 			display: none;
 			height: var(--newspack-ui-spacer-8);
@@ -105,62 +108,8 @@
 			gap: calc(var(--newspack-ui-spacer-1) * 0.75);
 		}
 
-		.newspack-my-account__navigation-list .newspack-ui__button,
-		.woocommerce-MyAccount-navigation-link--customer-logout .newspack-ui__button {
-			--newspack-ui-button-height: var(--newspack-ui-spacer-8);
-			--newspack-ui-button-padding-block: var(--newspack-ui-spacer-1);
-			--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-3);
-			--newspack-ui-button-letter-spacing: normal;
-			--newspack-ui-button-text-transform: none;
-
-			font-weight: var(--newspack-ui-font-weight-medium);
-			margin: 0;
-			width: 100%;
-		}
-
-		.newspack-my-account__navigation-list .newspack-ui__button {
-			justify-content: flex-start;
-			white-space: normal;
-
-			&[aria-current="page"] {
-				font-weight: var(--newspack-ui-font-weight-strong);
-			}
-		}
-
 		.newspack-my-account__navigation-tabs {
 			display: none;
-		}
-
-		.newspack-my-account__navigation-footer {
-			.newspack-my-account__navigation-footer-item .newspack-ui__link {
-				display: inline-block;
-				margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
-			}
-
-			.newspack-my-account__navigation-links {
-				--newspack-ui-color-link: var(--newspack-ui-color-text);
-				--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
-
-				.newspack-ui__link {
-					font-weight: var(--newspack-ui-font-weight-regular);
-				}
-			}
-
-			.woocommerce-MyAccount-navigation-link--customer-logout {
-				border-top: 1px solid var(--newspack-ui-color-border);
-				margin-top: var(--newspack-ui-spacer-3);
-				padding-top: var(--newspack-ui-spacer-3);
-
-				.newspack-ui__button {
-					justify-content: space-between;
-
-					svg {
-						height: var(--newspack-ui-spacer-4);
-						margin: 0;
-						width: var(--newspack-ui-spacer-4);
-					}
-				}
-			}
 		}
 
 		@include mixins.media( tablet ) {

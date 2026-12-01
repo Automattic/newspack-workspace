@@ -178,6 +178,14 @@ describe( 'account pages', () => {
 			[ 'Account settings', `${ ACCOUNT_URL }edit-account/` ],
 			[ 'Donations', `${ ACCOUNT_URL }donations/` ],
 		] );
+		expect(
+			[ ...document.querySelectorAll( '.newspack-reader-account-drawer__nav .newspack-my-account__navigation-list > li' ) ].map(
+				item => item.className
+			)
+		).toEqual( [
+			'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--edit-account',
+			'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--donations',
+		] );
 	} );
 
 	it( 'wait for the drawer to be set up before loading', () => {

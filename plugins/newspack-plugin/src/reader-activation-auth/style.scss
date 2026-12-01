@@ -1,4 +1,6 @@
 @use "../shared/scss/mixins";
+@use "../newspack-ui/scss/mixins" as ui-mixins;
+@use "../my-account/v1/navigation-items";
 
 .newspack-reader-auth {
 	.nphp,
@@ -139,63 +141,15 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		position: relative;
 	}
 
-	.newspack-reader-account-drawer__list,
-	.newspack-reader-account-drawer__footer-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-
-	.newspack-reader-account-drawer__list .newspack-ui__button,
-	.newspack-reader-account-drawer__sign-out .newspack-ui__button {
-		--newspack-ui-button-height: var(--newspack-ui-spacer-8);
-		--newspack-ui-button-padding-block: var(--newspack-ui-spacer-1);
-		--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-3);
-		--newspack-ui-button-letter-spacing: normal;
-		--newspack-ui-button-text-transform: none;
-
-		font-weight: var(--newspack-ui-font-weight-medium);
-		margin: 0;
-		width: 100%;
-	}
-
-	.newspack-reader-account-drawer__list .newspack-ui__button {
-		justify-content: flex-start;
-		white-space: normal;
-	}
-
 	.newspack-reader-account-drawer__footer {
 		padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-6);
 	}
 
-	.newspack-reader-account-drawer__footer-list .newspack-ui__link {
-		display: inline-block;
-		margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
-	}
+	@include navigation-items.navigation-items;
 
-	.newspack-reader-account-drawer__links {
-		--newspack-ui-color-link: var(--newspack-ui-color-text);
-		--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
-
-		.newspack-ui__link {
-			font-weight: var(--newspack-ui-font-weight-regular);
-		}
-	}
-
-	.newspack-reader-account-drawer__sign-out {
-		border-top: 1px solid var(--newspack-ui-color-border);
-		margin-top: var(--newspack-ui-spacer-3);
-		padding-top: var(--newspack-ui-spacer-3);
-
-		.newspack-ui__button {
-			justify-content: space-between;
-			text-decoration: none;
-		}
-
-		svg {
-			height: var(--newspack-ui-spacer-4);
-			margin: 0;
-			width: var(--newspack-ui-spacer-4);
+	@include ui-mixins.media( mobile ) {
+		.newspack-ui__modal {
+			--newspack-ui-modal-width: var(--newspack-ui-width-sidebar);
 		}
 	}
 }
