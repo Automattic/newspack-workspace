@@ -7,7 +7,7 @@
  * the `newspack-ads-prebid` enqueued script.
  *
  * See Newspack_Ads_Bidding::enqueue_scripts() and
- * `newspack-ads/src/prebid/index.js` for additional reference.
+ * `newspack-ads/src/prebid/index.ts` for additional reference.
  *
  * More information on Prebid.js: https://github.com/prebid/Prebid.js/
  *

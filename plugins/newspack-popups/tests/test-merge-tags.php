@@ -94,4 +94,34 @@ class MergeTagsTest extends WP_UnitTestCase {
 
 		$this->assertEquals( '<span class="merge-tag" data-tag="test_tag" >Test tag</span>', Merge_Tags::parse_tags( '{{TEST_TAG}}' ) );
 	}
+
+	public function test_tag_value_shows_as_plain_text() {
+		Merge_Tags::register_tag(
+			'test_tag',
+			[
+				'criteria' => 'test"criteria',
+				'callback' => function() {
+					return '<b>Test & tag</b>';
+				},
+			]
+		);
+
+		$this->assertEquals(
+			'<span class="merge-tag" data-tag="test_tag" data-criteria="test&quot;criteria">&lt;b&gt;Test &amp; tag&lt;/b&gt;</span>',
+			Merge_Tags::parse_tags( '{{test_tag}}' )
+		);
+	}
+
+	/**
+	 * Core stores the site name already escaped, so a second encoding pass would
+	 * show "&amp;" to readers instead of "&".
+	 */
+	public function test_site_name_is_not_double_encoded() {
+		update_option( 'blogname', 'Example & Co' );
+
+		$this->assertEquals(
+			'<span class="merge-tag" data-tag="site_name" >Example &amp; Co</span>',
+			Merge_Tags::parse_tags( '{{site_name}}' )
+		);
+	}
 }

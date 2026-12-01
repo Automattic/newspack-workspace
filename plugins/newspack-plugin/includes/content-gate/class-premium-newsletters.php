@@ -154,6 +154,10 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
+
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
 
@@ -720,7 +724,7 @@ class Premium_Newsletters {
 		// The Premium Newsletters wizard's capability and page slug. The link goes
 		// to the wizard's edit route rather than the gate's post editor, which
 		// edits the layout readers see and not the gate's rules.
-		$can_edit = current_user_can( 'manage_options' );
+		$can_edit = current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
 		foreach ( \Newspack\Newsletters\Subscription_Lists::get_all() as $list ) {
 			// The marker must mean the same thing as the sign-up check, which honors
 			// a list marked exempt. get_post_gates() alone would mark it as gated
@@ -752,6 +756,105 @@ class Premium_Newsletters {
 			);
 		}
 		return $list_gates;
+	}
+
+	/**
+	 * Default the Newsletters page's subscribe link to the primary subscription
+	 * tier product, as the countdown banner does.
+	 *
+	 * @param int $product_id Product ID, or 0 for none.
+	 *
+	 * @return int
+	 */
+	public static function filter_my_account_cta_default_product( $product_id ) {
+		if ( ! empty( $product_id ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return $product_id;
+		}
+		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		return $product ? (int) $product->get_id() : $product_id;
+	}
+
+	/**
+	 * Offer the same products for the Newsletters page's subscribe link as the
+	 * content gate and countdown banner settings do, leaving out the unpublished
+	 * ones the link can't check out.
+	 *
+	 * @param array[] $products Each with a `label` and a `value`.
+	 *
+	 * @return array[]
+	 */
+	public static function filter_my_account_cta_products( $products ) {
+		if ( ! function_exists( 'wc_get_products' ) ) {
+			return $products;
+		}
+		$published = array_filter(
+			Content_Gate::get_purchasable_product_options(),
+			function ( $option ) {
+				$product = \wc_get_product( $option['value'] );
+				return $product && 'publish' === $product->get_status();
+			}
+		);
+		return array_merge( is_array( $products ) ? $products : [], array_values( $published ) );
+	}
+
+	/**
+	 * Render the Newsletters page's subscribe link as a modal checkout for a
+	 * published product, the way the countdown banner's button works. A reader who
+	 * already holds a tier of the primary subscription gets the upgrade flow instead.
+	 *
+	 * @param string $button     Button markup so far.
+	 * @param int    $product_id Product ID.
+	 * @param string $label      Link label, as plain text.
+	 * @param string $classes    Link classes.
+	 * @param string $page_url   URL of the Newsletters page, where the upgrade flow opens.
+	 *
+	 * @return string
+	 */
+	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
+		// Both the checkout and the upgrade flow open in newspack-blocks' modal checkout.
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			return $button;
+		}
+		$product = \wc_get_product( $product_id );
+		if ( ! $product || 'publish' !== $product->get_status() ) {
+			return $button;
+		}
+		$icon = (string) Newspack_UI_Icons::get_svg( 'arrowRight' );
+		if ( self::should_upgrade_instead( $product ) ) {
+			return sprintf(
+				'<a href="%1$s" class="%2$s">%3$s</a>',
+				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ),
+				esc_attr( $classes ),
+				Content_Gate::get_label_with_icon( (string) $label, $icon )
+			);
+		}
+		$markup = Content_Gate::get_modal_checkout_button( $product, (string) $label, (string) $classes, $icon );
+		return '' !== $markup ? $markup : $button;
+	}
+
+	/**
+	 * Whether the reader owns a tier of the primary subscription, so the subscribe
+	 * link should switch that subscription rather than sell a second one. A group
+	 * member sees the owner's subscription among their own but can't switch it, so
+	 * only a subscription the reader owns counts.
+	 *
+	 * @param \WC_Product $product Product the link checks out: the primary subscription or one of its tiers.
+	 *
+	 * @return bool
+	 */
+	private static function should_upgrade_instead( \WC_Product $product ): bool {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return false;
+		}
+		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		if ( ! $primary ) {
+			return false;
+		}
+		$tier_ids = array_map( 'intval', array_merge( [ $primary->get_id() ], $primary->get_children() ) );
+		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
+			return false;
+		}
+		return null !== Subscriptions_Tiers::get_owned_subscription( $primary );
 	}
 
 	/**

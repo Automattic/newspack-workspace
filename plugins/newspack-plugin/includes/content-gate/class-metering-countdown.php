@@ -196,19 +196,7 @@ class Metering_Countdown {
 			if ( ! $product ) {
 				return;
 			}
-			\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
-			\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
-			$checkout_data = \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product );
-			?>
-			<div class="wp-block-newspack-blocks-checkout-button">
-				<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
-					<input type="hidden" name="newspack_checkout" value="1" />
-					<input type="hidden" name="modal_checkout" value="1" />
-					<input type="hidden" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>" />
-					<button type="submit" class="newspack-ui__button <?php echo esc_attr( $button_class ); ?>"><?php echo esc_html( $button_label ); ?></button>
-				</form>
-			</div>
-			<?php
+			echo Content_Gate::get_modal_checkout_button( $product, (string) $button_label, 'newspack-ui__button ' . $button_class ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 	}
 

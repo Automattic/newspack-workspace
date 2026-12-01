@@ -343,6 +343,31 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'returns a drawer’s focus to another of its triggers when the one that opened it is gone', async () => {
+		document.body.innerHTML = `
+			<a id="hidden-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<a id="opener" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<a id="other-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<dialog id="drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" aria-label="My Account">
+				<div class="newspack-ui__modal-container__overlay"></div>
+				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"><a href="https://example.test/">Home</a></section></div>
+			</dialog>
+		`;
+		jest.isolateModules( () => {
+			require( './modals' );
+		} );
+		const drawer = document.getElementById( 'drawer' );
+		document.getElementById( 'hidden-trigger' ).checkVisibility = () => false;
+		document.getElementById( 'other-trigger' ).checkVisibility = () => true;
+		document.getElementById( 'opener' ).focus();
+		await open( drawer );
+		document.getElementById( 'opener' ).remove();
+
+		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
+		await nextTask();
+		expect( document.activeElement.id ).toBe( 'other-trigger' );
+	} );
+
 	it( 'stays open on Escape while a request is in flight', async () => {
 		const { modal } = renderDialog( '<button type="submit">Save</button>' );
 		await open( modal );
@@ -357,9 +382,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'opens again when the browser closes it while a request is in flight', async () => {
 		const { modal } = renderDialog( '<input type="email" id="email" /><button type="submit">Save</button>' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 		await open( modal );
 		setButtonLoading( modal.querySelector( 'button[type="submit"]' ), true );
 
@@ -410,9 +433,7 @@ describe( 'newspack-ui modal dialogs', () => {
 
 	it( 'hosts the notices while open, so they are not made inert', async () => {
 		const { modal } = renderDialog( '<input type="email" />' );
-		const notices = document.createElement( 'div' );
-		notices.id = 'newspack-ui__notices';
-		document.body.appendChild( notices );
+		const notices = document.getElementById( 'newspack-ui__notices' );
 
 		await open( modal );
 		expect( notices.parentElement ).toBe( modal );
@@ -541,5 +562,40 @@ describe( 'newspack-ui modal dialogs', () => {
 		await nextFrame();
 		expect( callsOn( showModal ) ).toBe( 2 );
 		expect( document.activeElement.id ).toBe( 'email' );
+	} );
+} );
+
+describe( 'newspack-ui drawers', () => {
+	it( 'keeps a drawer’s triggers in step and leaves the bottom sheet swipe to other modals', async () => {
+		document.body.innerHTML = `
+			<a id="trigger" href="https://example.test/my-account/" aria-controls="drawer" aria-expanded="false">My Account</a>
+			<div id="drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed">
+				<div class="newspack-ui__modal-container__overlay"></div>
+				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"></section></div>
+			</div>
+			<div id="sheet" class="newspack-ui__modal-container" data-state="closed">
+				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"></section></div>
+			</div>
+		`;
+		const setupSheetDrag = jest.fn();
+		jest.isolateModules( () => {
+			jest.doMock( './sheet-drag', () => ( { setupSheetDrag } ) );
+			require( './modals' );
+		} );
+		jest.dontMock( './sheet-drag' );
+		const drawer = document.getElementById( 'drawer' );
+		const trigger = document.getElementById( 'trigger' );
+
+		expect( setupSheetDrag ).toHaveBeenCalledTimes( 1 );
+		expect( setupSheetDrag ).toHaveBeenCalledWith( document.getElementById( 'sheet' ) );
+
+		drawer.setAttribute( 'data-state', 'open' );
+		await nextTask();
+		expect( trigger.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+
+		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
+		await nextTask();
+		expect( drawer.dataset.state ).toBe( 'closed' );
+		expect( trigger.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 	} );
 } );

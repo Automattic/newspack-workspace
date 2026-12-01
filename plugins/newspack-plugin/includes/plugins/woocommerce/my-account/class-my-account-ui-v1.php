@@ -34,9 +34,11 @@ class My_Account_UI_V1 {
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
+		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
+		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_donation_cancelled_notice' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'add_after_delete_account_notice' ] );
 		\add_action( 'woocommerce_subscription_details_table', [ __CLASS__, 'cancel_subscription_modal' ] );
 		\add_filter( 'query_vars', [ __CLASS__, 'query_vars' ] );
@@ -59,6 +61,7 @@ class My_Account_UI_V1 {
 		\add_action( 'woocommerce_my_account_my_orders_column_order-status', [ __CLASS__, 'render_order_status_column' ] );
 		\add_action( 'woocommerce_my_account_my_orders_column_order-number', [ __CLASS__, 'render_order_number_column' ] );
 		\add_filter( 'woocommerce_account_orders_columns', [ __CLASS__, 'orders_columns' ] );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'cancel_order_modal' ], 20 );
 	}
 
 	/**
@@ -287,6 +290,8 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/form-edit-address.php';
 			case 'myaccount/my-subscriptions.php':
 				return __DIR__ . '/templates/v1/my-subscriptions.php';
+			case 'myaccount/my-donations.php':
+				return __DIR__ . '/templates/v1/my-donations.php';
 			case 'myaccount/view-order.php':
 				return __DIR__ . '/templates/v1/view-order.php';
 			case 'myaccount/view-subscription.php':
@@ -369,10 +374,19 @@ class My_Account_UI_V1 {
 		// Remove "Addresses" (replaced by custom "Payment information" page).
 		unset( $items['edit-address'] );
 
-		// Hide "Orders" for anyone with no orders — even admins/non-readers shouldn't see a tab
-		// that only renders the "No order has been made yet" empty state.
-		if ( isset( $items['orders'] ) && ! self::current_user_has_orders() ) {
+		// Hide "Orders" when it would list nothing — even admins/non-readers shouldn't see a tab
+		// that only renders the "No order has been made yet" empty state. Donations and
+		// subscription payments are listed on their own pages, not here.
+		if ( isset( $items['orders'] ) && ! self::current_user_has_listed_orders() ) {
 			unset( $items['orders'] );
+		}
+
+		if ( isset( $items['subscriptions'] ) ) {
+			if ( ! My_Account_Donations::current_user_has_subscriptions_page() ) {
+				unset( $items['subscriptions'] );
+			} elseif ( My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+				$items['subscriptions'] = __( 'Subscription', 'newspack-plugin' );
+			}
 		}
 
 		// Hide "Payment information" for group members who have no orders of their own —
@@ -404,11 +418,104 @@ class My_Account_UI_V1 {
 			}
 		}
 
-		return $items;
+		return self::position_donations_menu_item( $items );
+	}
+
+	/**
+	 * Place "Donations", or the integration page that hosts donations, directly before
+	 * "Subscriptions", whatever position the integration declared. Without
+	 * "Subscriptions", it takes that place: after "Account settings" and "Newsletters".
+	 *
+	 * @param array $items Menu items.
+	 * @return array Menu items.
+	 */
+	private static function position_donations_menu_item( array $items ): array {
+		$donations = My_Account_Donations::get_host_endpoint();
+		if ( ! isset( $items[ $donations ] ) ) {
+			return $items;
+		}
+		$entry = [ $donations => $items[ $donations ] ];
+		unset( $items[ $donations ] );
+		$keys = array_keys( $items );
+		if ( isset( $items['subscriptions'] ) ) {
+			$position = array_search( 'subscriptions', $keys, true );
+		} else {
+			$position = 0;
+			foreach ( [ 'newsletters', 'edit-account' ] as $candidate ) {
+				if ( isset( $items[ $candidate ] ) ) {
+					$position = array_search( $candidate, $keys, true ) + 1;
+					break;
+				}
+			}
+		}
+		return array_merge(
+			array_slice( $items, 0, $position, true ),
+			$entry,
+			array_slice( $items, $position, null, true )
+		);
+	}
+
+	/**
+	 * Whether a menu item is the current page. A single subscription or order highlights
+	 * the section that lists it: Donations, Subscriptions or Orders.
+	 *
+	 * @param string $endpoint Menu item endpoint.
+	 * @return bool
+	 */
+	public static function is_current_menu_item( $endpoint ): bool {
+		$section = My_Account_Donations::get_current_section();
+		if ( null !== $section ) {
+			return $section === $endpoint;
+		}
+		return function_exists( 'wc_is_current_account_menu_item' ) && \wc_is_current_account_menu_item( $endpoint );
+	}
+
+	/**
+	 * Mark the section of a single subscription or order page as the active menu item.
+	 *
+	 * @param string[] $classes  Menu item classes.
+	 * @param string   $endpoint Menu item endpoint.
+	 * @return string[]
+	 */
+	public static function menu_item_classes( $classes, $endpoint ) {
+		$section = My_Account_Donations::get_current_section();
+		if ( null === $section ) {
+			return $classes;
+		}
+		$classes = array_values( array_diff( (array) $classes, [ 'is-active' ] ) );
+		if ( $section === $endpoint ) {
+			$classes[] = 'is-active';
+		}
+		return $classes;
+	}
+
+	/**
+	 * Where a single subscription or order page's back link goes: the section that lists it,
+	 * when that section is in the menu.
+	 *
+	 * @param \WC_Order|\WC_Subscription $order Order or subscription.
+	 * @return array{url: string, label: string}|null
+	 */
+	public static function get_back_link( $order ): ?array {
+		$section = My_Account_Donations::get_section( $order );
+		if ( ! isset( \wc_get_account_menu_items()[ $section ] ) ) {
+			return null;
+		}
+		$labels = [
+			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
+			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
+			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
+		];
+		return [
+			'url'   => \wc_get_account_endpoint_url( $section ),
+			'label' => $labels[ $section ],
+		];
 	}
 
 	/**
 	 * Check if the current page is a subscription page.
+	 *
+	 * @deprecated Use My_Account_UI_V1::is_current_menu_item(), which also places donations and orders.
 	 *
 	 * @param string $endpoint The current My Account page endpoint.
 	 * @return bool Whether the current page is a subscription page.
@@ -457,7 +564,7 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Display a series of modals to request account deletion.
+	 * Display the modal to request account deletion.
 	 */
 	public static function delete_account_modal() {
 		$user = \wp_get_current_user();
@@ -465,12 +572,6 @@ class My_Account_UI_V1 {
 		// Only if the user is logged in and a reader.
 		if ( ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
-		}
-
-		// If the user has clicked the button from the delete account email, show the confirmation modal.
-		$delete_account_form = filter_input( INPUT_GET, WooCommerce_My_Account::DELETE_ACCOUNT_FORM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( ! empty( $delete_account_form ) ) {
-			return self::delete_account_confirmation_modal();
 		}
 
 		// Warn about what the reader pays for, not the `active_subscriptions` item, which
@@ -500,14 +601,29 @@ class My_Account_UI_V1 {
 			);
 			?>
 		</p>
+		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
 		<?php
 		$alternative_rows = [];
-		if ( $pays_for_subscription || $active_donations ) {
+		$has_recurring    = $pays_for_subscription || $active_donations;
+		if ( $has_recurring && My_Account_Donations::user_has_subscriptions( $user->ID ) ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Subscriptions', 'newspack-plugin' ),
 				'description' => __( 'Review and cancel active subscriptions.', 'newspack-plugin' ),
 				'button'      => __( 'Manage subscriptions', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( 'subscriptions' ),
+			];
+		}
+		if (
+			$has_recurring
+			&& ! empty( My_Account_Donations::get_user_subscriptions( $user->ID )['donations'] )
+			&& function_exists( 'wc_get_account_menu_items' )
+			&& isset( \wc_get_account_menu_items()[ My_Account_Donations::get_host_endpoint() ] )
+		) {
+			$alternative_rows[] = [
+				'title'       => __( 'Donations', 'newspack-plugin' ),
+				'description' => __( 'Review and cancel recurring donations.', 'newspack-plugin' ),
+				'button'      => __( 'Manage donations', 'newspack-plugin' ),
+				'href'        => My_Account::get_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			];
 		}
 		if ( ! empty( $newsletter_subscriptions ) ) {
@@ -538,109 +654,34 @@ class My_Account_UI_V1 {
 		endif;
 		$content_send_email = ob_get_clean();
 
-		ob_start();
-		?>
-		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center">
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-				<h2 class="newspack-ui__font--m"><?php esc_html_e( 'Your account deletion has been requested.', 'newspack-plugin' ); ?></h2>
-				<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'We just sent instructions on how to delete your account to', 'newspack-plugin' ); ?> <strong><?php echo esc_html( $user->user_email ); ?></strong>.</p>
-			</div>
-		</div>
-		<?php
-		$content_email_sent = ob_get_clean();
-
-		Newspack_UI::generate_modal(
-			[
-				'id'    => 'delete-account',
-				'steps' => [
-					'request'    => [
-						'title'   => __( 'Delete account', 'newspack-plugin' ),
-						'content' => $content_send_email,
-						'size'    => $has_alternatives ? 'medium' : 'small',
-						'actions' => [
-							'cancel'  => [
-								'label'  => __( 'Cancel', 'newspack-plugin' ),
-								'type'   => 'outline',
-								'action' => 'close',
-							],
-							'confirm' => [
-								'label' => __( 'Delete account', 'newspack-plugin' ),
-								'type'  => [ 'destructive', 'outline' ],
-								'fetch' => [
-									'url'    => \rest_url( 'newspack/v1/delete-account' ),
-									'method' => 'POST',
-									'next'   => 'email-sent',
-									'nonce'  => \wp_create_nonce( 'wp_rest' ),
-									'body'   => [
-										'user_id' => $user->ID,
-									],
-								],
-							],
-						],
-					],
-					'email-sent' => [
-						'hide_header' => true,
-						'content'     => $content_email_sent,
-						'size'        => 'small',
-						'actions'     => [
-							'continue' => [
-								'label'  => __( 'Continue', 'newspack-plugin' ),
-								'type'   => 'primary',
-								'action' => 'close',
-							],
-						],
-					],
-				],
-			]
-		);
-	}
-
-	/**
-	 * Display a confirmation modal to confirm account deletion.
-	 */
-	public static function delete_account_confirmation_modal() {
-		$delete_account_form = WooCommerce_My_Account::DELETE_ACCOUNT_FORM;
-		$nonce_value         = filter_input( INPUT_GET, $delete_account_form, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$token               = filter_input( INPUT_GET, 'token', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		$transient_token     = \get_transient( 'np_reader_account_delete_' . \get_current_user_id() );
-		if ( ! \wp_verify_nonce( $nonce_value, $delete_account_form ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid nonce.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid token.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-		ob_start();
-		?>
-		<p>
-			<?php esc_html_e( 'Confirm to delete your account permanently.', 'newspack-plugin' ); ?>&nbsp;
-			<strong><?php esc_html_e( 'Caution, this action is irreversible!', 'newspack-plugin' ); ?></strong>
-		</p>
-		<input type="hidden" name="<?php echo \esc_attr( $delete_account_form ); ?>" value="<?php echo \esc_attr( $nonce_value ); ?>">
-		<input type="hidden" name="token" value="<?php echo \esc_attr( $token ); ?>">
-		<input type="hidden" name="confirm_delete" value="1" />
-		<?php
-		$content = ob_get_clean();
-
-		// Modal to confirm that the email was sent.
 		Newspack_UI::generate_modal(
 			[
 				'id'      => 'delete-account',
 				'title'   => __( 'Delete account', 'newspack-plugin' ),
-				'content' => $content,
-				'size'    => 'small',
-				'form'    => 'POST',
-				'state'   => 'open',
+				'content' => $content_send_email,
+				'size'    => $has_alternatives ? 'medium' : 'small',
 				'actions' => [
-					'continue' => [
-						'label' => __( 'Delete account', 'newspack-plugin' ),
-						'type'  => 'destructive',
-					],
-					'cancel'   => [
+					'cancel'  => [
 						'label'  => __( 'Cancel', 'newspack-plugin' ),
 						'type'   => 'outline',
 						'action' => 'close',
+					],
+					'confirm' => [
+						'label' => __( 'Delete account', 'newspack-plugin' ),
+						'type'  => [ 'destructive', 'outline' ],
+						'fetch' => [
+							'url'      => \rest_url( 'newspack/v1/delete-account' ),
+							'method'   => 'POST',
+							'nonce'    => \wp_create_nonce( 'wp_rest' ),
+							'snackbar' => sprintf(
+								// translators: %s is the reader's email address.
+								__( 'Check %s for a link to delete your account.', 'newspack-plugin' ),
+								$user->user_email
+							),
+							'body'     => [
+								'user_id' => $user->ID,
+							],
+						],
 					],
 				],
 			]
@@ -678,6 +719,28 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Replace WooCommerce Subscriptions' cancelled notice with donation wording
+	 * after a reader cancels a donation.
+	 *
+	 * @param WC_Subscription $subscription The cancelled subscription.
+	 */
+	public static function use_donation_cancelled_notice( $subscription ) {
+		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			return;
+		}
+		$notices = \wc_get_notices();
+		foreach ( $notices['success'] ?? [] as $index => $notice ) {
+			$text = is_array( $notice ) ? ( $notice['notice'] ?? '' ) : $notice;
+			if ( 'Your subscription has been cancelled.' === $text ) {
+				$notices['success'][ $index ] = is_array( $notice )
+					? array_merge( $notice, [ 'notice' => __( 'Your donation has been canceled.', 'newspack-plugin' ) ] )
+					: __( 'Your donation has been canceled.', 'newspack-plugin' );
+			}
+		}
+		\wc_set_notices( $notices );
+	}
+
+	/**
 	 * Confirmation modal to cancel a subscription.
 	 * Rendered when viewing a single subscription page.
 	 *
@@ -702,37 +765,70 @@ class My_Account_UI_V1 {
 			)
 		) {
 			$next_payment_date = $next_payment ? $subscription->get_date_to_display( 'next_payment' ) : null;
+			$is_donation       = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
 			ob_start();
-			?>
+			if ( $is_donation ) :
+				?>
+			<p>
+				<?php echo wp_kses( nl2br( esc_html( My_Account_Invoices::get_cancel_message() ) ), [ 'br' => [] ] ); ?>
+			</p>
 			<p>
 				<?php
-				echo wp_kses_post(
-					sprintf(
-					// Translators: %s is either the next payment date, or a generic explanation of when the subscription will end if cancelled.
-						__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
-						"<strong>$next_payment_date</strong>" ?? __( 'the end of your current billing period', 'newspack-plugin' )
-					)
-				);
+				if ( $next_payment_date ) {
+					echo wp_kses_post(
+						sprintf(
+							// Translators: %s is the next payment date.
+							__( 'If you cancel now, your donation will continue until %s.', 'newspack-plugin' ),
+							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
+						)
+					);
+				} else {
+					esc_html_e( 'If you cancel now, no further payments will be taken.', 'newspack-plugin' );
+				}
+				?>
+			</p>
+				<?php if ( $next_payment_date ) : ?>
+			<p class="newspack-ui__color-text-gray">
+					<?php esc_html_e( 'After that, no further payments will be taken.', 'newspack-plugin' ); ?>
+			</p>
+					<?php
+			endif;
+			else :
+				?>
+			<p>
+				<?php
+				if ( $next_payment_date ) {
+					echo wp_kses_post(
+						sprintf(
+							// Translators: %s is the next payment date.
+							__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
+							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
+						)
+					);
+				} else {
+					esc_html_e( 'If you cancel now, your subscription will remain active until the end of your current billing period.', 'newspack-plugin' );
+				}
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
 				<?php esc_html_e( 'After this, your subscription access will end unless you choose to renew.', 'newspack-plugin' ); ?>
 			</p>
-			<?php
+				<?php
+			endif;
 			$content = ob_get_clean();
 			Newspack_UI::generate_modal(
 				[
 					'id'      => 'confirm-subscription-cancellation',
-					'title'   => __( 'Cancel subscription', 'newspack-plugin' ),
+					'title'   => $is_donation ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' ),
 					'content' => $content,
 					'actions' => [
 						'confirm' => [
-							'label' => __( 'Cancel subscription', 'newspack-plugin' ),
+							'label' => $is_donation ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' ),
 							'type'  => 'destructive',
 							'url'   => \wcs_get_users_change_status_link( $subscription->get_id(), 'cancelled' ),
 						],
 						'cancel'  => [
-							'label'  => __( 'Keep subscription', 'newspack-plugin' ),
+							'label'  => $is_donation ? __( 'Keep donation', 'newspack-plugin' ) : __( 'Keep subscription', 'newspack-plugin' ),
 							'type'   => 'outline',
 							'action' => 'close',
 						],
@@ -767,7 +863,7 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Redirect the Orders endpoint to the My Account dashboard for any user with no orders.
+	 * Redirect the Orders endpoint to the My Account dashboard for any user with no orders to list there.
 	 * Pairs with hiding the menu item in `my_account_menu_items()` so bookmarks / typed URLs
 	 * don't dead-end on the empty state.
 	 */
@@ -785,7 +881,7 @@ class My_Account_UI_V1 {
 	/**
 	 * Shared redirect helper: bounce a dead-end My Account endpoint to the dashboard so a
 	 * bookmark / typed URL matches the hidden nav item. The condition mirrors the per-endpoint
-	 * nav-hiding in `my_account_menu_items()`: Orders is hidden for any user with no orders,
+	 * nav-hiding in `my_account_menu_items()`: Orders is hidden for any user with no orders to list,
 	 * Payment Information for a group member without orders or saved billing data.
 	 *
 	 * @param string $endpoint WooCommerce account endpoint slug.
@@ -800,7 +896,7 @@ class My_Account_UI_V1 {
 			return;
 		}
 		$should_redirect = 'orders' === $endpoint
-			? ! self::current_user_has_orders()
+			? ! self::current_user_has_listed_orders()
 			: self::should_suppress_payment_information();
 		if ( ! $should_redirect ) {
 			return;
@@ -859,6 +955,16 @@ class My_Account_UI_V1 {
 		}
 		$cache[ $user_id ] = false;
 		return $cache[ $user_id ];
+	}
+
+	/**
+	 * Whether the Orders page has anything to list for the current user: an order that is
+	 * neither a donation nor a payment for a subscription.
+	 *
+	 * @return bool
+	 */
+	private static function current_user_has_listed_orders() {
+		return My_Account_Donations::user_has_listed_orders( \get_current_user_id() );
 	}
 
 	/**
@@ -1373,7 +1479,7 @@ class My_Account_UI_V1 {
 			false,
 			[
 				'order'   => $order,
-				'actions' => array_diff_key( \wc_get_account_orders_actions( $order ), [ 'view' => true ] ),
+				'actions' => self::get_order_actions( $order ),
 			]
 		);
 		return true;
@@ -1528,7 +1634,7 @@ class My_Account_UI_V1 {
 				case 'month':
 					return __( 'your monthly donation', 'newspack-plugin' );
 				case 'year':
-					return __( 'your annual donation', 'newspack-plugin' );
+					return __( 'your yearly donation', 'newspack-plugin' );
 				default:
 					return __( 'your recurring donation', 'newspack-plugin' );
 			}
@@ -1627,6 +1733,53 @@ class My_Account_UI_V1 {
 			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 		</a>
 		<?php
+	}
+
+	/**
+	 * An order's actions for the order page header, as plugins have filtered them, without
+	 * View, which would link to the page itself. Cancel reads "Cancel order" and comes last.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Actions keyed by slug, each with a `url` and a `name`.
+	 */
+	public static function get_order_actions( $order ): array {
+		$actions = array_diff_key( \wc_get_account_orders_actions( $order ), [ 'view' => true ] );
+		if ( ! empty( $actions['cancel'] ) ) {
+			$cancel_action         = $actions['cancel'];
+			$cancel_action['name'] = __( 'Cancel order', 'newspack-plugin' );
+			unset( $actions['cancel'] );
+			$actions['cancel'] = $cancel_action;
+		}
+		return $actions;
+	}
+
+	/**
+	 * Render the modal that confirms cancelling an order on the order page. Its confirm
+	 * button gets the "Cancel order" link's URL from the my-account script.
+	 */
+	public static function cancel_order_modal(): void {
+		if ( ! \is_user_logged_in() || 'view-order' !== \WC()->query->get_current_endpoint() ) {
+			return;
+		}
+		Newspack_UI::generate_modal(
+			[
+				'id'      => 'confirm-order-cancellation',
+				'title'   => __( 'Cancel order', 'newspack-plugin' ),
+				'content' => '<p>' . \esc_html__( 'The order will be cancelled and can no longer be paid. This cannot be undone.', 'newspack-plugin' ) . '</p>',
+				'actions' => [
+					'confirm' => [
+						'label' => __( 'Cancel order', 'newspack-plugin' ),
+						'type'  => 'destructive',
+						'url'   => '#',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep order', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
 	}
 
 	/**

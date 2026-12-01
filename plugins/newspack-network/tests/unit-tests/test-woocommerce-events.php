@@ -253,6 +253,15 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 			}
 
 			/**
+			 * Meta, none of which is set.
+			 *
+			 * @return string
+			 */
+			public function get_meta() {
+				return '';
+			}
+
+			/**
 			 * Subscription dates and billing terms, which the stand-in leaves empty.
 			 *
 			 * @param string $name Method name.

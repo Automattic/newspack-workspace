@@ -2,7 +2,7 @@
  * WordPress dependencies.
  */
 import { __, sprintf } from '@wordpress/i18n';
-import { useDispatch } from '@wordpress/data';
+import { select, useDispatch } from '@wordpress/data';
 import { useEffect } from '@wordpress/element';
 import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
@@ -12,6 +12,7 @@ import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 	Notice as CoreNotice,
+	TextareaControl,
 	ToggleControl,
 	ExternalLink,
 } from '@wordpress/components';
@@ -60,7 +61,7 @@ export const DonationAmounts = ( { hideHeader = false }: { hideHeader?: boolean 
 
 	const { amounts, currencySymbol, tiered, disabledFrequencies, minimumDonation, trashed } = wizardData.donation_data;
 
-	const changeHandler = ( path: ( string | number )[] ) => ( value: any ) =>
+	const changeHandler = ( path: ( string | number )[] ) => ( value: unknown ) =>
 		updateWizardSettings( {
 			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
 			path: [ 'donation_data', ...path ],
@@ -179,15 +180,101 @@ export const DonationAmounts = ( { hideHeader = false }: { hideHeader?: boolean 
 	);
 };
 
+export const BillingDocuments = () => {
+	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
+	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
+	if ( ! wizardData.billing_data ) {
+		return null;
+	}
+	const changeHandler = ( key: keyof AudienceBillingData ) => ( value: AudienceBillingData[ keyof AudienceBillingData ] ) =>
+		updateWizardSettings( {
+			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+			path: [ 'billing_data', key ],
+			value,
+		} );
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
+				description={ __(
+					'Readers can print an invoice for each donation and a statement of their donations for any year, from My Account.',
+					'newspack-plugin'
+				) }
+			/>
+			<SplitSection.Content>
+				<TextareaControl
+					__nextHasNoMarginBottom
+					label={ __( 'Invoice and Statement Footer', 'newspack-plugin' ) }
+					help={ __(
+						'Shown at the bottom of invoices and statements. Use it for details such as your tax ID, or a statement that no goods or services were provided in exchange for a donation.',
+						'newspack-plugin'
+					) }
+					value={ wizardData.billing_data.footer }
+					onChange={ changeHandler( 'footer' ) }
+					rows={ 4 }
+				/>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+};
+
+export const CancelDonationMessage = () => {
+	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
+	const { updateWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
+	if ( ! wizardData.billing_data ) {
+		return null;
+	}
+	return (
+		<SplitSection.Root>
+			<SplitSection.Header
+				title={ __( 'Canceling Recurring Donations', 'newspack-plugin' ) }
+				description={ __( 'Readers see a thank-you message before they confirm. Replace the default with your own.', 'newspack-plugin' ) }
+			/>
+			<SplitSection.Content>
+				<TextareaControl
+					__nextHasNoMarginBottom
+					label={ __( 'Cancel Recurring Donation Message', 'newspack-plugin' ) }
+					help={ __(
+						'Shown before a reader confirms canceling a recurring donation. Plain text only. Leave empty to use the default message.',
+						'newspack-plugin'
+					) }
+					placeholder={ wizardData.billing_data.cancel_message_default }
+					value={ wizardData.billing_data.cancel_message }
+					onChange={ ( value: string ) =>
+						updateWizardSettings( {
+							slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+							path: [ 'billing_data', 'cancel_message' ],
+							value,
+						} )
+					}
+					rows={ 3 }
+				/>
+			</SplitSection.Content>
+		</SplitSection.Root>
+	);
+};
+
 const Donation = () => {
 	const wizardData = useWizardData( AUDIENCE_DONATIONS_WIZARD_SLUG ) as AudienceDonationsWizardData;
 	const { saveWizardSettings, setHeaderData, resetHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
-	const onSaveDonationSettings = () =>
-		saveWizardSettings( {
+	const onSaveDonationSettings = async () => {
+		// Each save replaces the wizard's data with the server's, so keep the unsaved billing settings for the second one.
+		const billingData = select( WIZARD_STORE_NAMESPACE ).getWizardAPIData( AUDIENCE_DONATIONS_WIZARD_SLUG )?.billing_data;
+		await saveWizardSettings( {
 			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
 			payloadPath: [ 'donation_data' ],
 			auxData: { saveDonationProduct: true },
 		} );
+		if ( ! billingData || select( WIZARD_STORE_NAMESPACE ).getError() ) {
+			return;
+		}
+		await saveWizardSettings( {
+			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
+			section: 'billing',
+			payloadPath: [ 'billing_data' ],
+			updatePayload: { path: [ 'billing_data' ], value: billingData },
+		} );
+	};
 
 	useEffect( () => {
 		setHeaderData( { actions: [ { type: 'primary', label: __( 'Save', 'newspack-plugin' ), action: onSaveDonationSettings } ] } );
@@ -287,6 +374,15 @@ const Donation = () => {
 						<DonationAmounts hideHeader />
 					</SplitSection.Content>
 				</SplitSection.Root>
+			) }
+
+			{ wizardData.billing_data && (
+				<>
+					{ ( hasDonationData || wizardData.donation_page ) && <Divider alignment="full-width" variant="tertiary" /> }
+					<BillingDocuments />
+					<Divider alignment="full-width" variant="tertiary" />
+					<CancelDonationMessage />
+				</>
 			) }
 		</WizardsTab>
 	);

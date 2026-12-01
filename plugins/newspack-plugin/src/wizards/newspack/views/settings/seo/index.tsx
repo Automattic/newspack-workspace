@@ -103,7 +103,7 @@ function Seo() {
 	useEffect( get, [] );
 
 	function get() {
-		wizardApiFetch(
+		wizardApiFetch< SeoData >(
 			{
 				path: PATH,
 			},
@@ -125,7 +125,7 @@ function Seo() {
 			return;
 		}
 		resetError();
-		wizardApiFetch(
+		wizardApiFetch< SeoData >(
 			{
 				path: PATH,
 				method: 'POST',
