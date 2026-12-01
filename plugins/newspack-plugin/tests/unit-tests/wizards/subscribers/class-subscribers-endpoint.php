@@ -888,7 +888,7 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A site has plans when it sells one that isn't a donation, or has a group or a network site.
+	 * A site has plans when it has one that isn't a donation, even in the trash, or a group or a network site.
 	 *
 	 * @testWith ["", "wc", false]
 	 *           ["donation", "wc", false]
@@ -1481,6 +1481,18 @@ class Test_Subscribers_Wizard_Subscribers_Endpoint extends WP_UnitTestCase {
 
 		$plan_ids = array_column( $this->dispatch( [ 'plan' => [ 'Gift Digital' ] ] )->get_data()['items'], 'id' );
 		$this->assertSame( [ $recipient_id ], $plan_ids, 'The plan filter matches the recipient, not the purchaser.' );
+	}
+
+	/**
+	 * A given group still belongs to its own people, so the status filter leaves its recipient out.
+	 */
+	public function test_status_filter_leaves_out_a_given_groups_recipient() {
+		$this->login_admin();
+		$owner_id = $this->create_reader( 'Owner' );
+		$group    = $this->create_individual_subscription( $owner_id, 'active', 0, [ 'meta' => [ self::GROUP_META => 'yes' ] ] );
+		\WCS_Gifting::$recipients[ $group->get_id() ] = $this->create_reader( 'Recipient' );
+
+		$this->assertSame( [ $owner_id ], array_column( $this->dispatch( [ 'status' => [ 'active' ] ] )->get_data()['items'], 'id' ) );
 	}
 
 	/**

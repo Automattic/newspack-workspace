@@ -2745,7 +2745,7 @@ class Subscribers_Wizard extends Wizard {
 	 * on large stores. Above that ceiling the extras are dropped, so the reported
 	 * total/pages under-count — an accepted trade-off at a scale (10k+ filtered
 	 * subscribers) where pixel-accurate paging matters less than not OOMing.
-	 * Nothing caps the `exclude` set but the network index's own limit, or the list would show readers it must not.
+	 * The `exclude` set isn't capped, or the list would show readers it must not. It still can, past the network index's own limit.
 	 *
 	 * @param \WP_REST_Request $request The request.
 	 *
@@ -2888,13 +2888,13 @@ class Subscribers_Wizard extends Wizard {
 		// can exclude by it. The row leaves out what ended unpaid.
 		$wcs_statuses = $this->wcs_statuses_for( $prototype_statuses );
 		$paid         = [ 'cancelled' ] === $prototype_statuses;
+		$group_ids    = $this->group_subscription_ids();
 		if ( ! empty( $wcs_statuses ) && function_exists( 'wcs_get_subscription' ) ) {
-			$ids = Subscribers_Index::holder_ids( compact( 'paid', 'plans_only' ) + [ 'statuses' => $wcs_statuses ], $plans_only ? PHP_INT_MAX : static::FILTER_INCLUDE_CAP );
+			$ids = Subscribers_Index::holder_ids( compact( 'paid', 'plans_only' ) + [ 'statuses' => $wcs_statuses ] + [ 'exclude_ids' => $group_ids ], $plans_only ? PHP_INT_MAX : static::FILTER_INCLUDE_CAP );
 		}
 
 		// Group members inherit their group's status.
-		$group_ids = $this->group_subscription_ids();
-		$ids       = array_merge( $ids, Subscribers_Index::people( Subscribers_Index::ids_where( $group_ids, compact( 'paid' ) + [ 'statuses' => $prototype_statuses ] ) ) );
+		$ids = array_merge( $ids, Subscribers_Index::people( Subscribers_Index::ids_where( $group_ids, compact( 'paid' ) + [ 'statuses' => $prototype_statuses ] ) ) );
 
 		$this->raw_status_ids_cache[ $cache_key ] = array_values( array_unique( array_filter( $ids ) ) );
 		return $this->raw_status_ids_cache[ $cache_key ];
