@@ -625,17 +625,21 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Delete a user's photos on the current site when their account is deleted
-	 * or, on multisite, when they are removed from the site. Runs on
+	 * Delete a user's photos on the current site whenever the user leaves it:
+	 * when their account is deleted, when they are removed from the site, when
+	 * a network user is deleted, and when the site itself is deleted. Runs on
 	 * `delete_user`, before content is reassigned to another user, which would
-	 * otherwise make that user the photos' author and leave the files public.
-	 * Runs on `remove_user_from_blog` too, which fires on each of their sites
-	 * when a network user is deleted, and when a user is removed from a site
-	 * directly, which keeps their content.
+	 * otherwise make that user the photos' author and leave the files public,
+	 * and on `remove_user_from_blog`, which fires with the site switched in
+	 * for the other cases. Sites that have never stored a reader photo are
+	 * skipped, since deleting a site removes every member in turn.
 	 *
 	 * @param int $user_id User ID.
 	 */
 	public static function delete_user_avatar( $user_id ): void {
+		if ( ! self::has_reader_avatars() ) {
+			return;
+		}
 		self::remove_avatar( (int) $user_id );
 	}
 

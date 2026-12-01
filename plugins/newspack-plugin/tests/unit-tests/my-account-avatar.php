@@ -881,6 +881,25 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A user leaving a site that has never stored a reader photo, as every member
+	 * does when the site is deleted, does not search it for photos.
+	 */
+	public function test_user_leaving_a_site_without_reader_photos_skips_the_search() {
+		delete_option( My_Account_Avatar::HAS_AVATARS_OPTION );
+		$photo_searches = 0;
+		$count_searches = function ( $query ) use ( &$photo_searches ) {
+			if ( 'attachment' === $query->get( 'post_type' ) ) {
+				++$photo_searches;
+			}
+		};
+		add_action( 'pre_get_posts', $count_searches );
+		do_action( 'remove_user_from_blog', $this->user_id, get_current_blog_id(), 0 );
+		remove_action( 'pre_get_posts', $count_searches );
+
+		$this->assertSame( 0, $photo_searches );
+	}
+
+	/**
 	 * On multisite, removing a reader from a site while attributing their content
 	 * to someone else deletes their photos rather than handing them over, and
 	 * deleting the reader from the network deletes their photos on every site.
