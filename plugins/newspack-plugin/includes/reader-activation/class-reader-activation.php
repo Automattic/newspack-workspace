@@ -226,7 +226,7 @@ final class Reader_Activation {
 			\wp_enqueue_script(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.js',
-				[ self::SCRIPT_HANDLE ],
+				[ self::SCRIPT_HANDLE, 'newspack-ui' ],
 				Newspack::asset_version( 'reader-auth' ),
 				[
 					'strategy'  => 'defer',
@@ -239,7 +239,7 @@ final class Reader_Activation {
 			\wp_enqueue_style(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.css',
-				[],
+				[ 'newspack-ui' ],
 				Newspack::asset_version( 'reader-auth' )
 			);
 		}
