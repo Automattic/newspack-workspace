@@ -217,9 +217,9 @@ final class My_Account_Avatar {
 
 	/**
 	 * Whether readers can upload a photo: only on a block theme, while the
-	 * publisher allows it and the site shows avatars. With uploads off, readers
-	 * can still remove a photo they have, and stored photos keep showing until
-	 * they do.
+	 * publisher allows it and the site shows avatars. With uploads off, stored
+	 * photos are kept but not shown, and Account settings offers no photo
+	 * controls; turning uploads back on shows the photos again.
 	 *
 	 * @return bool
 	 */
@@ -607,10 +607,12 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Serve the uploaded photo through `get_avatar()` when no earlier filter, such
-	 * as Simple Local Avatars for a staff member, has supplied one. The default
-	 * avatar Simple Local Avatars sets in its local-only mode does not count. Guest
-	 * author lookups are skipped, since a guest author's ID can match a reader's.
+	 * Serve the uploaded photo through `get_avatar()` while uploads are on and no
+	 * earlier filter, such as Simple Local Avatars for a staff member, has
+	 * supplied one. The default avatar Simple Local Avatars sets in its local-only
+	 * mode does not count. Guest author lookups are skipped, since a guest
+	 * author's ID can match a reader's. With uploads off, the site's default
+	 * avatar shows instead.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -618,7 +620,7 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function filter_avatar_data( $args, $id_or_email ) {
-		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() ) {
+		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() || ! self::is_enabled() ) {
 			return $args;
 		}
 		$simple_local_avatars = isset( $args['url'] ) ? self::get_local_only_simple_local_avatars() : null;
@@ -668,9 +670,6 @@ final class My_Account_Avatar {
 			self::mark_has_reader_avatars();
 		}
 		if ( ! self::is_enabled() ) {
-			if ( $has_avatar ) {
-				self::render_remove_only();
-			}
 			return;
 		}
 		$hint_id    = self::FILE_FIELD . '_hint';
@@ -728,22 +727,6 @@ final class My_Account_Avatar {
 					</button>
 				</div>
 			</div>
-		</form>
-		<?php
-	}
-
-	/**
-	 * Print just the Remove action, for a reader who has a photo while the site
-	 * no longer shows avatars.
-	 */
-	private static function render_remove_only(): void {
-		?>
-		<form class="newspack-my-account__avatar-form" method="post" action="">
-			<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
-			<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
-			<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">
-				<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
-			</button>
 		</form>
 		<?php
 	}
