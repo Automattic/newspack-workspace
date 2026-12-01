@@ -73,6 +73,10 @@
 		width: auto;
 	}
 
+	.newspack-ui__status {
+		--newspack-ui-status-color: var(--newspack-ui-color-text);
+	}
+
 	& &__title {
 		margin-bottom: var(--newspack-ui-spacer-6);
 	}
