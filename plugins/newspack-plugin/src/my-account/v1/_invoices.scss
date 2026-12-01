@@ -294,7 +294,7 @@
 }
 
 @media print {
-	@page {
+	@page billing-document {
 		margin: 16mm 14mm 20mm;
 
 		@bottom-left {
@@ -321,6 +321,7 @@
 	.newspack-billing-document {
 		max-width: none;
 		padding: 0;
+		page: billing-document;
 
 		&__print {
 			display: none !important;

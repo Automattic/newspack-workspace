@@ -1069,7 +1069,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 */
 	public function test_page_footer_css() {
 		$css = My_Account_Invoices::get_page_footer_css( '#79 · $50.00' );
-		$this->assertStringStartsWith( '@media print{@page{@bottom-left{content:"', $css );
+		$this->assertStringStartsWith( '@media print{@page billing-document{@bottom-left{content:"', $css );
 		$this->assertStringContainsString( 'counter(page)', $css );
 		$this->assertStringContainsString( 'counter(pages)', $css );
 

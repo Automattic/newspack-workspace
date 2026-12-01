@@ -884,7 +884,8 @@ class My_Account_Invoices {
 
 	/**
 	 * Print styles that put a line of text and the page count in the margin of every
-	 * printed page. Browsers without page margin boxes leave them out.
+	 * printed page of the document, which prints on its own named page so the margins
+	 * stay off other pages. Browsers without page margin boxes leave them out.
 	 *
 	 * @param string $text Plain text for the start of the page footer.
 	 * @return string CSS.
@@ -904,7 +905,7 @@ class My_Account_Invoices {
 		if ( '' !== trim( $text ) ) {
 			$css = '@bottom-left{content:' . self::css_string( $text ) . '}' . $css;
 		}
-		return '@media print{@page{' . $css . '}}';
+		return '@media print{@page billing-document{' . $css . '}}';
 	}
 
 	/**
