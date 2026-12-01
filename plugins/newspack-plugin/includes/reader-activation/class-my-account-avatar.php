@@ -585,16 +585,24 @@ final class My_Account_Avatar {
 
 	/**
 	 * Remove the user's photo, deleting every reader photo attachment they authored,
-	 * including any a failed replace left behind.
+	 * including any a failed replace left behind. The current photo is deleted by
+	 * ID, since `pre_get_posts` and `parse_query` filters, such as a translation
+	 * plugin's language query, still run with `suppress_filters` and can hide it
+	 * from the search for the rest.
 	 *
 	 * @param int $user_id User ID.
 	 *
 	 * @return int Number of attachments deleted.
 	 */
 	public static function remove_avatar( int $user_id ): int {
+		$current_id = $user_id ? self::get_attachment_id( $user_id ) : 0;
 		\delete_user_option( $user_id, self::META_KEY );
 		if ( ! $user_id ) {
 			return 0;
+		}
+		$deleted = 0;
+		if ( $current_id && \wp_delete_attachment( $current_id, true ) ) {
+			++$deleted;
 		}
 		$attachment_ids = \get_posts(
 			[
@@ -608,7 +616,6 @@ final class My_Account_Avatar {
 				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Query filters, such as a translation plugin's, must not hide any of the reader's photos.
 			]
 		);
-		$deleted        = 0;
 		foreach ( $attachment_ids as $attachment_id ) {
 			if ( \wp_delete_attachment( (int) $attachment_id, true ) ) {
 				++$deleted;

@@ -785,6 +785,41 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A `pre_get_posts` filter, such as a translation plugin's language query,
+	 * runs even with `suppress_filters` and can hide the reader's photos from the
+	 * sweep, but Remove, the privacy eraser and account deletion still delete the
+	 * current photo.
+	 */
+	public function test_removal_deletes_current_photo_when_the_sweep_is_narrowed() {
+		$narrow_to_nothing = function ( $query ) {
+			$query->set( 'post__in', [ PHP_INT_MAX ] );
+		};
+		foreach ( [ 'remove', 'erase', 'delete' ] as $path ) {
+			$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+			wp_set_current_user( $reader );
+			My_Account_Avatar::set_avatar( $reader, $this->create_image( 300, 300 ), 'a.jpg' );
+			$current = My_Account_Avatar::get_attachment_id( $reader );
+			$files   = $this->stored_files( $reader );
+
+			add_action( 'pre_get_posts', $narrow_to_nothing );
+			if ( 'remove' === $path ) {
+				$this->assertSame( 1, My_Account_Avatar::remove_avatar( $reader ) );
+			} elseif ( 'erase' === $path ) {
+				$this->assertTrue( My_Account_Avatar::erase_personal_data( get_userdata( $reader )->user_email )['items_removed'] );
+			} else {
+				wp_set_current_user( 0 );
+				wp_delete_user( $reader, $this->user_id );
+			}
+			remove_action( 'pre_get_posts', $narrow_to_nothing );
+
+			$this->assertNull( get_post( $current ), "$path: current photo" );
+			foreach ( $files as $file ) {
+				$this->assertFileDoesNotExist( $file, "$path: current photo file" );
+			}
+		}
+	}
+
+	/**
 	 * An option pointing at an attachment that is not this reader's photo is never
 	 * served or deleted.
 	 */
