@@ -45,6 +45,12 @@ final class My_Account_Avatar {
 	const IMAGE_SIZE = 'newspack-reader-avatar';
 
 	/**
+	 * Autoloaded option set once the site has a reader photo. Until then, none of
+	 * the hooks that only matter for reader photos run.
+	 */
+	const HAS_AVATARS_OPTION = 'newspack_has_reader_avatars';
+
+	/**
 	 * Media Library filter value that lists reader photos.
 	 */
 	const LIBRARY_FILTER = 'newspack-reader-photo';
@@ -133,16 +139,42 @@ final class My_Account_Avatar {
 		\add_filter( 'pre_get_avatar_data', [ __CLASS__, 'filter_avatar_data' ], 20, 2 );
 		\add_action( 'delete_user', [ __CLASS__, 'delete_user_avatar' ], 10, 1 );
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'delete_network_user_avatar' ], 10, 1 );
-		\add_action( 'init', [ __CLASS__, 'register_image_size' ], 10, 0 );
 		\add_filter( 'intermediate_image_sizes_advanced', [ __CLASS__, 'filter_image_sizes' ], 10, 3 );
+		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
+		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
+		if ( self::has_reader_avatars() ) {
+			self::register_reader_avatar_hooks();
+		}
+	}
+
+	/**
+	 * Whether the site has ever stored a reader photo.
+	 *
+	 * @return bool
+	 */
+	public static function has_reader_avatars(): bool {
+		return (bool) \get_option( self::HAS_AVATARS_OPTION );
+	}
+
+	/**
+	 * Hook in what only matters once reader photos exist: the image size, keeping
+	 * them out of media listings, and tidying up when one is deleted.
+	 */
+	public static function register_reader_avatar_hooks(): void {
+		if ( \has_filter( 'rest_attachment_query', [ __CLASS__, 'filter_rest_media_query' ] ) ) {
+			return;
+		}
+		if ( \did_action( 'init' ) ) {
+			self::register_image_size();
+		} else {
+			\add_action( 'init', [ __CLASS__, 'register_image_size' ], 10, 0 );
+		}
 		\add_action( 'delete_attachment', [ __CLASS__, 'handle_deleted_attachment' ], 10, 1 );
 		\add_filter( 'ajax_query_attachments_args', [ __CLASS__, 'filter_media_modal_query' ], 10, 1 );
 		\add_action( 'pre_get_posts', [ __CLASS__, 'filter_media_list_query' ], 10, 1 );
 		\add_filter( 'rest_attachment_query', [ __CLASS__, 'filter_rest_media_query' ], 10, 1 );
 		\add_filter( 'post_mime_types', [ __CLASS__, 'add_library_filter' ], 10, 1 );
 		\add_action( 'restrict_manage_posts', [ __CLASS__, 'render_library_list_filter' ], 10, 1 );
-		\add_filter( 'wp_privacy_personal_data_exporters', [ __CLASS__, 'register_exporter' ], 10, 1 );
-		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_eraser' ], 10, 1 );
 	}
 
 	/**
@@ -491,7 +523,7 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function filter_avatar_data( $args, $id_or_email ) {
-		if ( ! is_array( $args ) || isset( $args['url'] ) || ! empty( $args['force_default'] ) ) {
+		if ( ! is_array( $args ) || isset( $args['url'] ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() ) {
 			return $args;
 		}
 		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
@@ -837,6 +869,10 @@ final class My_Account_Avatar {
 		if ( \is_wp_error( $attachment_id ) ) {
 			return new \WP_Error( 'upload_failed' );
 		}
+		if ( ! self::has_reader_avatars() ) {
+			\update_option( self::HAS_AVATARS_OPTION, 1, true );
+			self::register_reader_avatar_hooks();
+		}
 		return (int) $attachment_id;
 	}
 
@@ -918,8 +954,15 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	private static function add_meta_query( array $args, array $clause ): array {
-		$meta_query         = isset( $args['meta_query'] ) && is_array( $args['meta_query'] ) ? $args['meta_query'] : []; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-		$meta_query[]       = $clause;
+		$existing           = isset( $args['meta_query'] ) && is_array( $args['meta_query'] ) ? $args['meta_query'] : [];
+		$meta_query         = [ $clause ];
+		if ( ! empty( $existing ) ) {
+			$meta_query = [
+				'relation' => 'AND',
+				$existing,
+				$clause,
+			];
+		}
 		$args['meta_query'] = $meta_query; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 		return $args;
 	}

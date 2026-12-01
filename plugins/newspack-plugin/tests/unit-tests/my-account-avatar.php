@@ -821,6 +821,46 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Until the site stores its first reader photo, the media listing hooks are
+	 * not registered; the first upload sets the flag and registers them.
+	 */
+	public function test_reader_avatar_hooks_wait_for_the_first_photo() {
+		$this->assertFalse( My_Account_Avatar::has_reader_avatars() );
+		$this->assertFalse( has_filter( 'rest_attachment_query', [ My_Account_Avatar::class, 'filter_rest_media_query' ] ) );
+		$this->assertFalse( has_filter( 'ajax_query_attachments_args', [ My_Account_Avatar::class, 'filter_media_modal_query' ] ) );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+
+		$this->assertTrue( My_Account_Avatar::has_reader_avatars() );
+		$this->assertArrayHasKey( My_Account_Avatar::HAS_AVATARS_OPTION, wp_load_alloptions() );
+		$this->assertNotFalse( has_filter( 'rest_attachment_query', [ My_Account_Avatar::class, 'filter_rest_media_query' ] ) );
+		$this->assertNotFalse( has_filter( 'ajax_query_attachments_args', [ My_Account_Avatar::class, 'filter_media_modal_query' ] ) );
+	}
+
+	/**
+	 * The listing clause is combined with an existing meta query, never appended
+	 * to it, so an OR relation in the caller's query cannot let reader photos in.
+	 */
+	public function test_listing_clause_wraps_an_existing_meta_query() {
+		$existing = [
+			'relation' => 'OR',
+			[
+				'key'   => 'a',
+				'value' => '1',
+			],
+			[
+				'key'   => 'b',
+				'value' => '1',
+			],
+		];
+		$query    = My_Account_Avatar::filter_media_modal_query( [ 'meta_query' => $existing ] ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$this->assertSame( 'AND', $query['meta_query']['relation'] );
+		$this->assertSame( $existing, $query['meta_query'][0] );
+		$this->assertSame( My_Account_Avatar::ATTACHMENT_FLAG, $query['meta_query'][1]['key'] );
+		$this->assertSame( 'NOT EXISTS', $query['meta_query'][1]['compare'] );
+	}
+
+	/**
 	 * The REST media endpoint does not list reader photos.
 	 */
 	public function test_rest_media_listing_skips_reader_photos() {
