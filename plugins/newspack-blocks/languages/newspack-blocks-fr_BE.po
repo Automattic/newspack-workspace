@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack Blocks 1.0.0-alpha.25\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-blocks\n"
-"POT-Creation-Date: 2026-11-23T14:30:58+00:00\n"
+"POT-Creation-Date: 2026-12-01T11:24:07+00:00\n"
 "PO-Revision-Date: 2024-08-30 08:46-0700\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -35,131 +35,131 @@ msgstr "Une collection de blocs pour les éditeurs d’informations."
 msgid "Automattic"
 msgstr "Automattic"
 
-#: includes/class-modal-checkout.php:413 includes/class-modal-checkout.php:900
+#: includes/class-modal-checkout.php:421 includes/class-modal-checkout.php:1001
 msgid "Invalid nonce."
 msgstr ""
 
-#: includes/class-modal-checkout.php:845
+#: includes/class-modal-checkout.php:946
 msgid "Complete your purchase"
 msgstr ""
 
-#: includes/class-modal-checkout.php:910
+#: includes/class-modal-checkout.php:1011
 msgid "Cart has been emptied."
 msgstr ""
 
 #. Translators: %s is the maximum price.
-#: includes/class-modal-checkout.php:1027
+#: includes/class-modal-checkout.php:1128
 #, php-format
 msgid "Adjusted price must be less than the maximum of %s."
 msgstr ""
 
 #. Translators: %s is the name-your-price custom price.
-#: includes/class-modal-checkout.php:1056
+#: includes/class-modal-checkout.php:1157
 #, php-format
 msgid "Adjusted price must be greater than base price of %s."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1083
-#: includes/class-modal-checkout.php:1187
+#: includes/class-modal-checkout.php:1184
+#: includes/class-modal-checkout.php:1288
 msgid "This product could not be added to the cart."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1146
+#: includes/class-modal-checkout.php:1247
 msgid ""
 "Go back and choose the number you want before changing your subscription."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1163
+#: includes/class-modal-checkout.php:1264
 msgid "This product is not in the cart."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1249
+#: includes/class-modal-checkout.php:1350
 msgid "Updated."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1304
-#: includes/class-modal-checkout.php:1384
+#: includes/class-modal-checkout.php:1405
+#: includes/class-modal-checkout.php:1485
 msgid "Close"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1326
+#: includes/class-modal-checkout.php:1427
 msgid "per"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1438
+#: includes/class-modal-checkout.php:1539
 #, fuzzy
 msgid "Something went wrong. Please try again."
 msgstr ""
 "Un problème est survenu. Veuillez actualiser la page et / ou réessayer."
 
-#: includes/class-modal-checkout.php:1442
+#: includes/class-modal-checkout.php:1543
 msgid "Or"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1676
-#: includes/class-modal-checkout.php:1680
+#: includes/class-modal-checkout.php:1777
+#: includes/class-modal-checkout.php:1781
 msgid "Processing payment..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1684
+#: includes/class-modal-checkout.php:1785
 msgid "Verifying details..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1688
+#: includes/class-modal-checkout.php:1789
 msgid "Finalizing transaction..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1744
+#: includes/class-modal-checkout.php:1845
 msgid ""
 "We're sorry, there was an unexpected error. Please try again in a few "
 "minutes."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1756
+#: includes/class-modal-checkout.php:1857
 msgid "Go back"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2199
+#: includes/class-modal-checkout.php:2300
 msgid "Password mismatch"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2200
+#: includes/class-modal-checkout.php:2301
 msgid "Password strength: Very weak"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2201
+#: includes/class-modal-checkout.php:2302
 msgid "Password strength: Weak"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2202
+#: includes/class-modal-checkout.php:2303
 msgid "Password strength: Medium"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2203
+#: includes/class-modal-checkout.php:2304
 msgid "Password strength: Strong"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2583
+#: includes/class-modal-checkout.php:2684
 msgid "Please enter someone else' email address to receive this gift."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2584
+#: includes/class-modal-checkout.php:2685
 msgid "Please enter a valid email address to receive this gift."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2715
+#: includes/class-modal-checkout.php:2816
 msgid "Close window"
 msgstr ""
 
 #. translators: %s: Site name.
-#: includes/class-modal-checkout.php:2815
+#: includes/class-modal-checkout.php:2916
 #, php-format
 msgid ""
 "You're already a subscriber! You can only have one active subscription at a "
 "time. Thank you for supporting %s."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2826
+#: includes/class-modal-checkout.php:2927
 msgid ""
 "You're already a subscriber! You can only have one subscription at a time. "
 "If you wish to renew an expired subscription, please sign in and visit the "
@@ -168,104 +168,104 @@ msgstr ""
 
 #. translators: 1: Checkout button confirmation text. 2: Order total.
 #. translators: 1 is the name of the item. 2 is the price of the item.
-#: includes/class-modal-checkout.php:2980
+#: includes/class-modal-checkout.php:3081
 #: includes/modal-checkout/class-checkout-data.php:72
 #, php-format
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3163 dist/editor.js:67
+#: includes/class-modal-checkout.php:3264 dist/editor.js:67
 #: src/blocks/iframe/iframe-placeholder.js:153
 msgid "Update"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3480
+#: includes/class-modal-checkout.php:3581
 msgid "Billing details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3481
+#: includes/class-modal-checkout.php:3582
 msgid "Shipping details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3482
+#: includes/class-modal-checkout.php:3583
 msgid "Gift recipient"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3483
-#: includes/class-modal-checkout.php:3484
-#: includes/class-modal-checkout.php:3485
+#: includes/class-modal-checkout.php:3584
+#: includes/class-modal-checkout.php:3585
+#: includes/class-modal-checkout.php:3586
 msgid "Complete your transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3486
+#: includes/class-modal-checkout.php:3587
 msgctxt "Login modal title when logged out user attempts to checkout."
 msgid "Sign in to complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3491
+#: includes/class-modal-checkout.php:3592
 msgctxt "Login modal title when unregistered user attempts to checkout"
 msgid "Register to complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3496
+#: includes/class-modal-checkout.php:3597
 msgid "Continue browsing"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3497
+#: includes/class-modal-checkout.php:3598
 msgid "This donation is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3502
+#: includes/class-modal-checkout.php:3603
 msgid "This purchase is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3504
+#: includes/class-modal-checkout.php:3605
 msgid "Complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3505
+#: includes/class-modal-checkout.php:3606
 msgid "Purchase"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3506
+#: includes/class-modal-checkout.php:3607
 msgid "Edit billing information"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3507 dist/editor.js:40 dist/editor.js:43
+#: includes/class-modal-checkout.php:3608 dist/editor.js:40 dist/editor.js:43
 #: src/blocks/checkout-button/coupon-control.js:145
 #: src/blocks/checkout-button/edit.js:198
 msgid "Cancel"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3508
+#: includes/class-modal-checkout.php:3609
 msgid "Transaction successful"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3509
+#: includes/class-modal-checkout.php:3610
 msgid ""
 "Your contribution directly funds our work. If you're moved to do so, you can "
 "opt to pay more than the standard rate."
 msgstr ""
 
-#: includes/class-modal-checkout.php:3510
+#: includes/class-modal-checkout.php:3611
 msgid "Thank you for your generosity! We couldn't do this without you!"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3511
+#: includes/class-modal-checkout.php:3612
 msgid "Increase your support"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3512
+#: includes/class-modal-checkout.php:3613
 #: src/modal-checkout/templates/form-coupon.php:29
 msgid "Apply"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3513
+#: includes/class-modal-checkout.php:3614
 msgid "We ran into a problem processing this request. Please try again."
 msgstr ""
 
 #. Translators: %s is the site name.
-#: includes/class-modal-checkout.php:3651
+#: includes/class-modal-checkout.php:3752
 #, php-format
 msgid ""
 "Thank you for supporting %s. Your transaction was completed successfully."
