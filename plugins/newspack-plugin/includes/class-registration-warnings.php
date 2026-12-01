@@ -57,7 +57,9 @@ final class Registration_Warnings {
 	/**
 	 * Load the script that updates the warnings before the form is saved.
 	 *
-	 * @param string $hook_suffix Current admin page.
+	 * @param string $hook_suffix Current admin page. Untyped: it is whatever the
+	 *                            action was fired with, and a type would turn a
+	 *                            bad value into a fatal error.
 	 */
 	public static function enqueue_settings_script( $hook_suffix ): void {
 		if ( 'options-general.php' !== $hook_suffix || ! self::can_see_settings_warnings() ) {
@@ -157,7 +159,9 @@ final class Registration_Warnings {
 	/**
 	 * Add both checks to Tools → Site Health.
 	 *
-	 * @param array $tests Site Health tests.
+	 * @param array $tests Site Health tests as filtered so far. Untyped, like the
+	 *                     return: an earlier callback may have replaced them with
+	 *                     anything, and a type would turn that into a fatal error.
 	 * @return array
 	 */
 	public static function add_site_health_tests( $tests ) {
@@ -185,7 +189,8 @@ final class Registration_Warnings {
 	 * of Site Health so the same problem isn't listed twice, and covers the
 	 * roles core doesn't, such as Author and Contributor.
 	 *
-	 * @param array $tests Site Health tests.
+	 * @param array $tests Site Health tests, untyped for the reason given in
+	 *                     add_site_health_tests().
 	 * @return bool
 	 */
 	private static function is_reported_by_core( $tests ): bool {
@@ -342,7 +347,7 @@ final class Registration_Warnings {
 	public static function get_risky_roles(): array {
 		$risky_roles = [];
 		foreach ( array_keys( wp_roles()->roles ) as $role ) {
-			$warning = self::get_role_warning( $role );
+			$warning = self::get_role_warning( (string) $role );
 			if ( $warning ) {
 				$risky_roles[ $role ] = $warning;
 			}
