@@ -413,12 +413,13 @@
 		margin-left: auto;
 		opacity: 1;
 		padding-bottom: env(safe-area-inset-bottom);
+		padding-right: env(safe-area-inset-right);
 		transform: translateX(100%);
 		transition: transform var(--newspack-ui-drawer-duration) var(--newspack-ui-ease-drawer);
 	}
 
 	.newspack-ui__modal__header {
-		padding-top: var(--newspack-ui-spacer-4);
+		padding-top: calc(var(--newspack-ui-spacer-4) + env(safe-area-inset-top));
 		touch-action: auto;
 		user-select: auto;
 
@@ -434,6 +435,8 @@
 	&[data-side="left"] .newspack-ui__modal {
 		margin-left: 0;
 		margin-right: auto;
+		padding-left: env(safe-area-inset-left);
+		padding-right: 0;
 		transform: translateX(-100%);
 	}
 
