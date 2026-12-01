@@ -120,18 +120,17 @@ class Test_Subscribers_Support extends WP_UnitTestCase {
 	/**
 	 * Wanted values make a set to include, or one to leave out when they cover readers with no facts.
 	 *
-	 * @testWith [["active"], [0, 3], []]
-	 *           [["active", "lapsed"], [0, 1, 3], []]
-	 *           [["cancelled"], [], []]
-	 *           [["never"], null, [0, 1, 3]]
-	 *           [["never", "lapsed"], null, [0, 3]]
+	 * @testWith [["active"], {"include": [0, 3]}]
+	 *           [["active", "lapsed"], {"include": [0, 1, 3]}]
+	 *           [["cancelled"], {"include": []}]
+	 *           [["never"], {"exclude": [0, 1, 3]}]
+	 *           [["never", "lapsed"], {"exclude": [0, 3]}]
 	 *
-	 * @param string[]   $wanted  Wanted values.
-	 * @param int[]|null $include Expected readers to include, or null for no limit.
-	 * @param int[]      $exclude Expected readers to leave out.
+	 * @param string[] $wanted Wanted values.
+	 * @param array    $set    Expected readers to include or leave out.
 	 */
-	public function test_user_set( array $wanted, ?array $include, array $exclude ) {
-		$this->assertSame( compact( 'include', 'exclude' ), Subscribers_Support::user_set( [ 'active', 'lapsed', 'never', 'active' ], $wanted ) );
+	public function test_user_set( array $wanted, array $set ) {
+		$this->assertSame( $set, Subscribers_Support::user_set( [ 'active', 'lapsed', 'never', 'active' ], $wanted ) );
 	}
 
 	/**

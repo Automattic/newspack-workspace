@@ -511,7 +511,7 @@ final class Subscribers_Index {
 	 *
 	 *     @type string[] $statuses      WooCommerce Subscriptions statuses, without the `wc-` prefix.
 	 *     @type int[]    $product_ids   Products or variations any line item holds.
-	 *     @type int[]    $exclude_product_ids Products or variations no line item holds.
+	 *     @type bool     $plans_only    Leave out donation subscriptions.
 	 *     @type bool     $complimentary Only subscriptions carrying the complimentary stamp.
 	 *     @type bool     $paid          Leave out subscriptions whose parent order was never paid.
 	 *     @type int[]    $exclude_ids   Subscription IDs to leave out.
@@ -554,8 +554,8 @@ final class Subscribers_Index {
 			}
 			$clauses[] = self::line_item_sql( $store, $where['product_ids'] );
 		}
-		if ( ! empty( $where['exclude_product_ids'] ) ) {
-			$clauses[] = 'NOT ' . self::line_item_sql( $store, $where['exclude_product_ids'] );
+		if ( ! empty( $where['plans_only'] ) ) {
+			$clauses[] = 'NOT ' . self::line_item_sql( $store, self::donation_product_ids() );
 		}
 		if ( ! empty( $where['paid'] ) ) {
 			$clauses[] = 'NOT ' . $store['unpaid'];

@@ -125,12 +125,10 @@ final class Subscribers_Support {
 	 * @param string[] $values Each reader's value, by user ID.
 	 * @param string[] $wanted Values to match.
 	 *
-	 * @return array{include:?int[],exclude:int[]} Readers to list, or null for anyone, and readers to leave out.
+	 * @return array{include?:int[],exclude?:int[]} Readers to list, or readers to leave out.
 	 */
 	public static function user_set( array $values, array $wanted ): array {
-		$never   = in_array( self::NEVER, $wanted, true );
-		$include = $never ? null : array_keys( array_intersect( $values, $wanted ) );
-		$exclude = $never ? array_keys( array_diff( $values, $wanted ) ) : [];
-		return compact( 'include', 'exclude' );
+		$never = in_array( self::NEVER, $wanted, true );
+		return [ ( $never ? 'exclude' : 'include' ) => array_keys( $never ? array_diff( $values, $wanted ) : array_intersect( $values, $wanted ) ) ];
 	}
 }

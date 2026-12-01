@@ -2488,9 +2488,9 @@ class Subscribers_Wizard extends Wizard {
 	 * It is re-encoded in these places, each of which must be changed in step or
 	 * the endpoint's filters will contradict the badge and column they filter on:
 	 *   - customer_ids_for_statuses() below — the endpoint's `status` filter.
-	 *   - customer_ids_for_plans() and customer_ids_for_complimentary() below —
-	 *     the `plan` and `access` filters, which drop a cancelled plan the same way,
-	 *     donations aside.
+	 *   - customer_ids_for_plans(), customer_ids_for_complimentary() and
+	 *     customer_ids_for_managed_on() below — the `plan`, `access` and `managed_on`
+	 *     filters, which drop a cancelled plan the same way, donations aside.
 	 *   - displayStatuses() in src/wizards/subscribers/status.js — the row's
 	 *     status badges.
 	 *   - visiblePlanEntries in src/wizards/subscribers/screens/SubscriberList.jsx
@@ -2778,7 +2778,7 @@ class Subscribers_Wizard extends Wizard {
 				$ids       = array_diff( array_keys( array_filter( $readers, fn( $reader ) => $reader['planEver'] ) ), $ids );
 			}
 			// Readers with no plan can't be listed by ID, so a filter that wants them leaves out the others.
-			$results[] = $not === $never ? [ $ids, [] ] : [ null, $ids ];
+			$results[] = [ ( $not === $never ? 'include' : 'exclude' ) => $ids ];
 		}
 		foreach ( Subscribers_Support::FILTERS as $param => $all ) {
 			$any = (array) $request->get_param( $param );
@@ -2788,7 +2788,7 @@ class Subscribers_Wizard extends Wizard {
 			}
 			$readers ??= Subscribers_Support::for_users( null, $this->network_subscription_index() );
 			$values    = array_map( fn( $reader ) => 'support' === $param ? $reader['support'] : $reader['donation']['kind'] ?? Subscribers_Support::NEVER, $readers );
-			$results[] = array_values( Subscribers_Support::user_set( $values, array_diff( $any ? $any : $all, $not ) ) );
+			$results[] = Subscribers_Support::user_set( $values, array_diff( $any ? $any : $all, $not ) );
 		}
 		if ( in_array( 'complimentary', $access_filter, true ) ) {
 			$sets[] = $this->customer_ids_for_complimentary();
@@ -2797,14 +2797,15 @@ class Subscribers_Wizard extends Wizard {
 			$sets[] = $this->customer_ids_for_managed_on( $managed_filter );
 		}
 
-		$sets    = array_merge( $sets, array_filter( array_column( $results, 0 ), 'is_array' ) );
-		$exclude = array_merge( ...array_column( $results, 1 ) );
+		$sets    = array_merge( $sets, array_column( $results, 'include' ) );
+		$exclude = array_merge( ...array_column( $results, 'exclude' ) );
 		$include = array_shift( $sets );
 		foreach ( $sets as $set ) {
 			$include = array_intersect( $include, $set );
 		}
 
-		return [ $include ? array_values( array_unique( array_slice( array_diff( $include, $exclude ), 0, static::FILTER_INCLUDE_CAP ) ) ) : $include, $exclude ];
+		$include = null === $include ? null : array_slice( array_diff( $include, $exclude ), 0, static::FILTER_INCLUDE_CAP );
+		return [ $include, $exclude ];
 	}
 
 	/**
@@ -2849,19 +2850,19 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * @param string[] $prototype_statuses Prototype statuses (active/pending/on-hold/cancelled).
 	 * @param bool     $include_network    Whether subscriptions other network sites manage count.
-	 * @param bool     $donations          Whether donations count. The set isn't capped without them.
+	 * @param bool     $plans_only         Whether to leave out donations. The set isn't capped then.
 	 *
 	 * @return int[]
 	 */
-	private function customer_ids_for_raw_statuses( array $prototype_statuses, bool $include_network = true, bool $donations = true ): array {
+	private function customer_ids_for_raw_statuses( array $prototype_statuses, bool $include_network = true, bool $plans_only = false ): array {
 		if ( empty( $prototype_statuses ) ) {
 			return [];
 		}
-		// Memoized per status set and scope: the status, plan and Managed on filters
+		// Memoized per status set and scope: the plan, access and Managed on filters
 		// ask for overlapping sets in one request, each of which would otherwise
 		// repeat the full subscription scan below.
 		sort( $prototype_statuses );
-		$cache_key = implode( ',', $prototype_statuses ) . ( $include_network ? '' : ':local' ) . ( $donations ? '' : ':plans' );
+		$cache_key = implode( ',', $prototype_statuses ) . ( $include_network ? '' : ':local' ) . ( $plans_only ? ':plans' : '' );
 		if ( isset( $this->raw_status_ids_cache[ $cache_key ] ) ) {
 			return $this->raw_status_ids_cache[ $cache_key ];
 		}
@@ -2869,7 +2870,7 @@ class Subscribers_Wizard extends Wizard {
 		// The network-inclusive set is the local one plus the network index, so the
 		// costly scan of this site's subscriptions runs once per status set.
 		if ( $include_network ) {
-			$ids = $this->customer_ids_for_raw_statuses( $prototype_statuses, false, $donations );
+			$ids = $this->customer_ids_for_raw_statuses( $prototype_statuses, false, $plans_only );
 			// Subscriptions other network sites manage count like local ones: the row
 			// shows their status, so the filter has to match it. The index holds mapped
 			// statuses.
@@ -2890,10 +2891,7 @@ class Subscribers_Wizard extends Wizard {
 		$wcs_statuses = $this->wcs_statuses_for( $prototype_statuses );
 		$paid         = [ 'cancelled' ] === $prototype_statuses;
 		if ( ! empty( $wcs_statuses ) && function_exists( 'wcs_get_subscription' ) ) {
-			$where = compact( 'paid' ) + [ 'statuses' => $wcs_statuses ];
-			$ids   = $donations
-				? Subscribers_Index::holder_ids( $where, static::FILTER_INCLUDE_CAP )
-				: Subscribers_Index::holder_ids( $where + [ 'exclude_product_ids' => Subscribers_Index::donation_product_ids() ], PHP_INT_MAX );
+			$ids = Subscribers_Index::holder_ids( compact( 'paid', 'plans_only' ) + [ 'statuses' => $wcs_statuses ], $plans_only ? PHP_INT_MAX : static::FILTER_INCLUDE_CAP );
 		}
 
 		// Group members inherit their group's status.
@@ -2971,7 +2969,6 @@ class Subscribers_Wizard extends Wizard {
 		$product_ids = $this->product_ids_for_names( $plan_names );
 		if ( ! empty( $product_ids ) && function_exists( 'wcs_get_subscription' ) ) {
 			$per_product = max( 1, intdiv( $limit, count( $product_ids ) ) );
-			$plans_only  = [ 'exclude_product_ids' => Subscribers_Index::donation_product_ids() ];
 			foreach ( $product_ids as $product_id ) {
 				// A group on this product was matched with all its members above; its
 				// subscription's holder alone may not be one of them (a gifted group).
@@ -2982,7 +2979,8 @@ class Subscribers_Wizard extends Wizard {
 							'product_ids' => [ $product_id ],
 							'statuses'    => $this->wcs_statuses_for( [ 'active', 'pending', 'on-hold' ] ),
 							'exclude_ids' => $group_ids,
-						] + $plans_only,
+							'plans_only'  => true,
+						],
 						$per_product
 					)
 				);
@@ -2994,7 +2992,8 @@ class Subscribers_Wizard extends Wizard {
 							'statuses'    => $this->wcs_statuses_for( [ 'cancelled' ] ),
 							'exclude_ids' => $group_ids,
 							'paid'        => true,
-						] + $plans_only,
+							'plans_only'  => true,
+						],
 						$per_product
 					)
 				);
@@ -3019,7 +3018,7 @@ class Subscribers_Wizard extends Wizard {
 		// The live set is the one customer_ids_for_raw_statuses() memoizes for the access
 		// and Managed on filters, so this costs no extra scan when they are active too.
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], donations: false ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 
 		return array_values( array_unique( array_filter( $ids ) ) );
@@ -3042,8 +3041,8 @@ class Subscribers_Wizard extends Wizard {
 		$cancelled_ids = [];
 
 		if ( in_array( self::MANAGED_ON_THIS_SITE, $places, true ) ) {
-			$ids           = $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], false, false );
-			$cancelled_ids = $this->customer_ids_for_raw_statuses( [ 'cancelled' ], false, false );
+			$ids           = $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], false, true );
+			$cancelled_ids = $this->customer_ids_for_raw_statuses( [ 'cancelled' ], false, true );
 		}
 
 		foreach ( $this->network_subscription_index() as $network_row ) {
@@ -3058,7 +3057,7 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], donations: false ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 
 		return array_values( array_unique( array_filter( $ids ) ) );
@@ -3102,12 +3101,13 @@ class Subscribers_Wizard extends Wizard {
 				'complimentary' => true,
 				'exclude_ids'   => $group_ids,
 				'customer'      => true,
-			] + [ 'exclude_product_ids' => Subscribers_Index::donation_product_ids() ];
+				'plans_only'    => true,
+			];
 			$ids           = array_merge( $ids, Subscribers_Index::holder_ids( $individual + [ 'statuses' => $this->wcs_statuses_for( [ 'active', 'pending', 'on-hold' ] ) ], self::FILTER_INCLUDE_CAP ) );
 			$cancelled_ids = array_merge( $cancelled_ids, Subscribers_Index::holder_ids( $individual + [ 'paid' => true ] + [ 'statuses' => $this->wcs_statuses_for( [ 'cancelled' ] ) ], self::FILTER_INCLUDE_CAP ) );
 		}
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], donations: false ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 		return array_values( array_unique( array_filter( $ids ) ) );
 	}
