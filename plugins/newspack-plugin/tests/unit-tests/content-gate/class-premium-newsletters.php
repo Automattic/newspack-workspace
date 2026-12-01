@@ -3222,30 +3222,43 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 
 	/**
 	 * The subscribe link renders nothing for a product readers can't buy, and
-	 * keeps whatever another filter already rendered.
+	 * keeps whatever another filter already rendered. The product is the primary
+	 * subscription the reader holds, so the upgrade link would render for it
+	 * without the published check.
 	 */
 	public function test_my_account_cta_product_button_needs_a_published_product() {
-		global $products_database;
+		global $products_database, $subscriptions_database;
+		$user_id = self::factory()->user->create();
 		try {
 			$this->assertSame( '<a>Kept</a>', Premium_Newsletters::filter_my_account_cta_product_button( '<a>Kept</a>', 521, 'Subscribe', 'link' ) );
 			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A missing product has no link.' );
-			$products_database[521] = new \WC_Product(
+			$products_database[521]      = new \WC_Product(
 				[
-					'id'     => 521,
-					'name'   => 'Digital Subscription',
-					'type'   => 'subscription',
-					'status' => 'draft',
+					'id'   => 521,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
 				]
 			);
+			$subscriptions_database[521] = new \WC_Subscription(
+				[
+					'id'          => 521,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 521 ],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 521 );
+			wp_set_current_user( $user_id );
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A published product the reader holds gets the upgrade link.' );
+
+			$products_database[521]->set_status( 'draft' );
 			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A draft product has no link.' );
 			$products_database[521]->set_status( 'trash' );
 			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A trashed product has no link.' );
-			$products_database[521]->set_status( 'publish' );
-			if ( ! class_exists( 'Newspack_Blocks' ) ) {
-				$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'Without newspack-blocks there is no modal checkout, so no link.' );
-			}
 		} finally {
-			unset( $products_database[521] );
+			wp_set_current_user( 0 );
+			unset( $products_database[521], $subscriptions_database[521] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
 		}
 	}
 
