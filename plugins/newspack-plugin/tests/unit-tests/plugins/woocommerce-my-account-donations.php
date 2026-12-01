@@ -191,11 +191,12 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	/**
 	 * Create a subscription with a parent order and a renewal order.
 	 *
-	 * @param int $user_id    Customer.
-	 * @param int $product_id Product.
+	 * @param int   $user_id    Customer.
+	 * @param int   $product_id Product.
+	 * @param array $times      Subscription times by type.
 	 * @return WC_Subscription
 	 */
-	private function make_subscription( int $user_id, int $product_id ): WC_Subscription {
+	private function make_subscription( int $user_id, int $product_id, array $times = [] ): WC_Subscription {
 		$subscription_id = $this->next_subscription_id++;
 		$parent          = $this->make_order( $user_id, $product_id );
 		$renewal         = $this->make_order( $user_id, $product_id, [ '_subscription_renewal' => $subscription_id ] );
@@ -207,6 +208,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'parent_id'        => $parent->get_id(),
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
+				'times'            => $times,
 				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
 				'related_orders'   => [
 					'parent'  => [ $parent ],
@@ -812,15 +814,46 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertSame( 'One-time', My_Account_Donations::get_frequency_column_label( $this->make_order( $user_id, self::DONATION_ONCE ) ) );
 		$this->assertSame( 'Monthly', My_Account_Donations::get_frequency_column_label( $this->make_subscription( $user_id, self::DONATION_MONTHLY ) ) );
+		$yearly = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$yearly->set_billing_period( 'year' );
+		$this->assertSame( 'Yearly', My_Account_Donations::get_frequency_column_label( $yearly ) );
 	}
 
 	/**
-	 * An ended recurring donation is listed under Previous donations, not as a card.
+	 * An ended recurring donation that was paid is listed under Previous donations, dated by its last paid order even when a later renewal failed, not as a card.
 	 */
 	public function test_ended_recurring_donation_is_listed_as_previous() {
 		$user_id      = $this->sign_in_reader();
-		$subscription = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
-		$subscription->set_status( 'cancelled' );
+		$order_with = function ( string $status, string $paid_on ) use ( $user_id ) {
+			return new WC_Order(
+				[
+					'customer_id'  => $user_id,
+					'status'       => $status,
+					'total'        => 10,
+					'date_created' => $paid_on,
+					'date_paid'    => 'failed' === $status ? '' : $paid_on,
+					'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				]
+			);
+		};
+		$parent       = $order_with( 'completed', '2026-01-05 10:00:00' );
+		$renewal      = $order_with( 'completed', '2026-03-05 10:00:00' );
+		$failed       = $order_with( 'failed', '2026-04-05 10:00:00' );
+		wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'cancelled',
+				'parent_id'        => $parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [
+					'parent'  => [ $parent ],
+					'renewal' => [ $renewal, $failed ],
+				],
+			]
+		);
 		My_Account_Donations::reset_cache();
 
 		ob_start();
@@ -829,8 +862,158 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $output );
 		$this->assertStringContainsString( 'Monthly', $output );
+		$this->assertStringContainsString( 'March 5, 2026', $output );
 		$this->assertStringNotContainsString( 'newspack-my-account__donation-card', $output );
 		$this->assertStringNotContainsString( 'Recurring donations', $output );
+	}
+
+	/**
+	 * Only donations that took money are listed: unpaid one-off orders and recurring donations that never paid stay out, refunded ones and ended ones with a payment stay in.
+	 */
+	public function test_previous_donations_list_only_paid_donations() {
+		$user_id = $this->sign_in_reader();
+		$paid    = $this->make_order( $user_id, self::DONATION_ONCE );
+		$refund  = new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'refunded',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+			]
+		);
+		foreach ( [ 'failed', 'pending', 'cancelled', 'on-hold' ] as $status ) {
+			new WC_Order(
+				[
+					'customer_id' => $user_id,
+					'status'      => $status,
+					'total'       => 10,
+					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+				]
+			);
+		}
+		$unpaid_parent = new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'failed',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+			]
+		);
+		wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'cancelled',
+				'parent_id'        => $unpaid_parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $unpaid_parent ] ],
+			]
+		);
+		$ended_paid_once = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'date_created' => strtotime( '2026-01-02 10:00:00 UTC' ) ] );
+		$ended_paid_once->set_status( 'cancelled' );
+		My_Account_Donations::reset_cache();
+
+		$listed = My_Account_Donations::get_listed_donations( $user_id );
+
+		$ids = array_map(
+			function ( $donation ) {
+				return $donation->get_id();
+			},
+			$listed['previous']
+		);
+		sort( $ids );
+		$expected = [ $paid->get_id(), $refund->get_id(), $ended_paid_once->get_id() ];
+		sort( $expected );
+		$this->assertSame( $expected, $ids );
+		$this->assertSame( [], $listed['recurring'] );
+	}
+
+	/**
+	 * A reader whose only donation attempts failed has no donations to list, and sees no Donations tab.
+	 */
+	public function test_unpaid_donations_alone_do_not_count_as_donations() {
+		$user_id = $this->sign_in_reader();
+		new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'failed',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		$this->assertFalse( My_Account_Donations::user_has_donations( $user_id ) );
+	}
+
+	/**
+	 * A recurring donation still waiting for its first payment is not listed, and a pending one that was paid is a live card.
+	 */
+	public function test_pending_recurring_donation_is_listed_only_once_paid() {
+		$user_id = $this->sign_in_reader();
+		$unpaid  = new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'failed',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+			]
+		);
+		wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'pending',
+				'parent_id'        => $unpaid->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $unpaid ] ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+		$this->assertFalse( My_Account_Donations::user_has_donations( $user_id ) );
+
+		$paid = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$paid->set_status( 'pending' );
+		My_Account_Donations::reset_cache();
+		$listed = My_Account_Donations::get_listed_donations( $user_id );
+
+		$this->assertSame( [ $paid ], $listed['recurring'] );
+	}
+
+	/**
+	 * Previous donations paginate over the paid donations only.
+	 */
+	public function test_previous_donations_paginate_over_paid_donations() {
+		$user_id = $this->sign_in_reader();
+		$per_page = get_option( 'posts_per_page' );
+		update_option( 'posts_per_page', 1 );
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		new WC_Order(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'failed',
+				'total'       => 10,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '2' );
+		$second_page = ob_get_clean();
+		ob_start();
+		My_Account_Donations::render_endpoint( '3' );
+		$third_page = ob_get_clean();
+		update_option( 'posts_per_page', $per_page );
+
+		$this->assertStringContainsString( '<h2>Previous donations</h2>', $second_page );
+		$this->assertStringNotContainsString( 'woocommerce-Button--next', $second_page );
+		$this->assertStringContainsString( 'You have reached the end of your donations', $third_page );
 	}
 
 	/**

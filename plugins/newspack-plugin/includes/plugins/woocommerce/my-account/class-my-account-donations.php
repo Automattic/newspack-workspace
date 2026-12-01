@@ -38,6 +38,13 @@ class My_Account_Donations {
 	private static $orders_cache = [];
 
 	/**
+	 * Per-request memo of each reader's listed donations.
+	 *
+	 * @var array<int, array{recurring: \WC_Subscription[], previous: array<\WC_Order|\WC_Subscription>}>
+	 */
+	private static $listed_cache = [];
+
+	/**
 	 * Per-request memo of the section each single subscription or order page belongs to.
 	 *
 	 * @var array<string, string|null>
@@ -173,6 +180,7 @@ class My_Account_Donations {
 	public static function reset_cache() {
 		self::$subscriptions_cache = [];
 		self::$orders_cache        = [];
+		self::$listed_cache        = [];
 		self::$section_cache       = [];
 	}
 
@@ -309,7 +317,8 @@ class My_Account_Donations {
 	 * @return bool
 	 */
 	public static function user_has_donations( int $user_id ): bool {
-		return ! empty( self::get_user_subscriptions( $user_id )['donations'] ) || ! empty( self::get_user_orders( $user_id )['donations'] );
+		$donations = self::get_listed_donations( $user_id );
+		return ! empty( $donations['recurring'] ) || ! empty( $donations['previous'] );
 	}
 
 	/**
@@ -531,15 +540,79 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * When a past donation happened: a subscription's end date, else its start; an order's date.
+	 * The reader's donations as listed on the Donations page: recurring donations
+	 * still in progress, and previous donations (paid one-off orders and recurring
+	 * donations that ended after at least one payment), newest first.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{recurring: \WC_Subscription[], previous: array<\WC_Order|\WC_Subscription>}
+	 */
+	public static function get_listed_donations( int $user_id ): array {
+		if ( isset( self::$listed_cache[ $user_id ] ) ) {
+			return self::$listed_cache[ $user_id ];
+		}
+		$recurring = [];
+		$previous  = [];
+		foreach ( self::get_user_orders( $user_id )['donations'] as $order ) {
+			if ( $order->has_status( self::get_paid_order_statuses() ) ) {
+				$previous[] = [ self::get_history_timestamp( $order ), $order ];
+			}
+		}
+		foreach ( self::get_user_subscriptions( $user_id )['donations'] as $subscription ) {
+			if ( $subscription->has_status( 'pending' ) ) {
+				if ( self::get_history_timestamp( $subscription ) ) {
+					$recurring[] = $subscription;
+				}
+			} elseif ( $subscription->has_status( self::LIVE_STATUSES ) ) {
+				$recurring[] = $subscription;
+			} else {
+				$paid_at = self::get_history_timestamp( $subscription );
+				if ( $paid_at ) {
+					$previous[] = [ $paid_at, $subscription ];
+				}
+			}
+		}
+		usort(
+			$previous,
+			function ( $a, $b ) {
+				return $b[0] <=> $a[0];
+			}
+		);
+		self::$listed_cache[ $user_id ] = [
+			'recurring' => $recurring,
+			'previous'  => array_column( $previous, 1 ),
+		];
+		return self::$listed_cache[ $user_id ];
+	}
+
+	/**
+	 * Order statuses that mean a donation was paid: the paid statuses, and refunded.
+	 *
+	 * @return string[]
+	 */
+	private static function get_paid_order_statuses(): array {
+		return array_merge( \wc_get_is_paid_statuses(), [ 'refunded' ] );
+	}
+
+	/**
+	 * When a past donation last took money: the date of a subscription's latest paid
+	 * parent or renewal order; an order's date.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
-	 * @return int Timestamp.
+	 * @return int Timestamp, or 0 when a subscription was never paid.
 	 */
 	public static function get_history_timestamp( $donation ): int {
 		if ( is_a( $donation, 'WC_Subscription' ) ) {
-			$ended = (int) $donation->get_time( 'end' );
-			return $ended ? $ended : (int) $donation->get_time( 'date_created' );
+			$latest = 0;
+			foreach ( [ 'parent', 'renewal', 'switch' ] as $type ) {
+				foreach ( (array) $donation->get_related_orders( 'all', $type ) as $order ) {
+					if ( $order->has_status( self::get_paid_order_statuses() ) ) {
+						$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
+						$latest  = max( $latest, $paid_on ? $paid_on->getTimestamp() : (int) $donation->get_time( 'date_created' ) );
+					}
+				}
+			}
+			return $latest;
 		}
 		$created = $donation->get_date_created();
 		return $created ? $created->getTimestamp() : 0;
@@ -580,19 +653,7 @@ class My_Account_Donations {
 		if ( ! is_a( $donation, 'WC_Subscription' ) ) {
 			return _x( 'One-time', 'donation frequency', 'newspack-plugin' );
 		}
-		$period = 1 === (int) $donation->get_billing_interval() ? $donation->get_billing_period() : '';
-		switch ( $period ) {
-			case 'day':
-				return __( 'Daily', 'newspack-plugin' );
-			case 'week':
-				return __( 'Weekly', 'newspack-plugin' );
-			case 'month':
-				return __( 'Monthly', 'newspack-plugin' );
-			case 'year':
-				return __( 'Annually', 'newspack-plugin' );
-			default:
-				return _x( 'Recurring', 'donation frequency', 'newspack-plugin' );
-		}
+		return WooCommerce_Subscriptions::get_frequency_label( $donation->get_billing_period(), (int) $donation->get_billing_interval() );
 	}
 
 	/**
@@ -614,21 +675,9 @@ class My_Account_Donations {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
-		$previous       = self::get_user_orders( $user_id )['donations'];
-		$recurring      = [];
-		foreach ( self::get_user_subscriptions( $user_id )['donations'] as $subscription ) {
-			if ( $subscription->has_status( self::LIVE_STATUSES ) ) {
-				$recurring[] = $subscription;
-			} else {
-				$previous[] = $subscription;
-			}
-		}
-		usort(
-			$previous,
-			function ( $a, $b ) {
-				return self::get_history_timestamp( $b ) <=> self::get_history_timestamp( $a );
-			}
-		);
+		$donations      = self::get_listed_donations( $user_id );
+		$recurring      = $donations['recurring'];
+		$previous       = $donations['previous'];
 		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
 		$recurring     = 1 === $current_page ? $recurring : [];
 		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
@@ -682,7 +731,7 @@ class My_Account_Donations {
 			isset( $wp->query_vars['subscriptions'] )
 			&& '' === (string) $wp->query_vars['subscriptions']
 			&& ! self::current_user_has_subscriptions_page()
-			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
+			&& self::user_has_donations( $user_id )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;
