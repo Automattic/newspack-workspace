@@ -1134,5 +1134,54 @@ final class Reader_Data {
 		$membership_plans = array_values( array_unique( $membership_plans ) );
 		self::update_item( $data['user_id'], 'active_memberships', $membership_plans );
 	}
+
+	/**
+	 * Compute the reader's active membership plan IDs from WooCommerce Memberships.
+	 *
+	 * Lists stored before the server marked its writes are only rewritten at the
+	 * reader's next login or membership change, so reader-data rules recompute
+	 * them here instead of failing paying members until then.
+	 *
+	 * When the stored list holds the same plans, it is returned as stored, so a
+	 * rule written against its exact form keeps matching.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return array|null Plan IDs, or null when WooCommerce Memberships is unavailable.
+	 */
+	public static function compute_active_memberships( int $user_id ): ?array {
+		if ( $user_id <= 0 ) {
+			return null;
+		}
+
+		/**
+		 * Filters the computed active membership plan IDs. An array replaces the
+		 * WooCommerce Memberships lookup; any other return value is ignored.
+		 *
+		 * @param array|null $plan_ids Plan IDs, or null to compute them.
+		 * @param int        $user_id  User ID.
+		 */
+		$plan_ids = apply_filters( 'newspack_reader_data_compute_active_memberships', null, $user_id );
+		if ( ! is_array( $plan_ids ) ) {
+			if ( ! class_exists( 'WC_Memberships' ) || ! function_exists( 'wc_memberships_get_user_memberships' ) ) {
+				return null;
+			}
+			$plan_ids = [];
+			foreach ( \wc_memberships_get_user_memberships( $user_id, Memberships::$active_statuses ) as $membership ) {
+				$plan_ids[] = $membership->get_plan_id();
+			}
+		}
+		$plan_ids = array_values( array_unique( array_map( 'intval', $plan_ids ) ) );
+
+		$stored     = self::decode_item_list( self::get_data( $user_id, 'active_memberships' ) );
+		$stored_ids = array_values( array_unique( array_map( 'intval', $stored ) ) );
+		$sorted_ids = $plan_ids;
+		sort( $stored_ids );
+		sort( $sorted_ids );
+		if ( ! empty( $stored ) && count( $stored ) === count( $stored_ids ) && $stored_ids === $sorted_ids ) {
+			return $stored;
+		}
+		return $plan_ids;
+	}
 }
 Reader_Data::init();

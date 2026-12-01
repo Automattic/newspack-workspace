@@ -72,7 +72,7 @@ export function matchNewsletter( config: SegmentConfig, ras?: MatchingRas ): unk
 	// client has loaded (see `getValue()`/`setup()` in `../utils`); the non-null
 	// assertion mirrors that pre-existing assumption rather than adding a new guard.
 	const { store } = ras!;
-	const isLoggedIn = Boolean( ( store.get( 'reader' ) as { authenticated?: boolean } | undefined )?.authenticated );
+	const isLoggedIn = Boolean( ( store.get( 'reader' ) as NewspackReader | null )?.authenticated );
 	const isSubscriber =
 		store.get( 'is_newsletter_subscriber' ) || isCountingSignupHint( store.get( 'newsletter_signup_client' ), isLoggedIn ) || isFromEmail();
 	switch ( config.value ) {

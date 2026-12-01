@@ -418,7 +418,7 @@ export const NEWSLETTER_SIGNUP_CLIENT_KEY = 'newsletter_signup_client';
  *
  * @type {Set<string>}
  */
-const warnedReadOnlyKeys = new Set();
+const warnedReadOnlyKeys = new Set< string >();
 
 /**
  * Assert that a key is not read-only.

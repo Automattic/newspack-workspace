@@ -223,12 +223,13 @@ final class Reader_Data_Trust {
 	 *
 	 * @param string $key Reader data key.
 	 *
-	 * @return callable|null Takes a user ID and returns a bool, or null when it
+	 * @return callable|null Takes a user ID and returns the value, or null when it
 	 *                       cannot answer. Null when the key has no resolver.
 	 */
 	private static function get_derived_value_resolver( string $key ): ?callable {
 		$resolvers = [
-			'is_donor' => [ Donations::class, 'compute_is_donor' ],
+			'is_donor'           => [ Donations::class, 'compute_is_donor' ],
+			'active_memberships' => [ Reader_Data::class, 'compute_active_memberships' ],
 		];
 		return $resolvers[ $key ] ?? null;
 	}
