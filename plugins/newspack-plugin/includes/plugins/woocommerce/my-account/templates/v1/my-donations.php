@@ -96,7 +96,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 					}
 					?>
 				</td>
-				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Amount', 'table heading', 'newspack-plugin' ); ?>">
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total<?php echo $hide_billing ? ' newspack-my-account__cell--empty' : ''; ?>" data-title="<?php echo esc_attr_x( 'Amount', 'table heading', 'newspack-plugin' ); ?>">
 					<?php
 					if ( $hide_billing ) {
 						echo esc_html( '—' );
