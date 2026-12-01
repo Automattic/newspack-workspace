@@ -1024,6 +1024,40 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$no_products = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product ] );
 		$this->assertSame( [ '0' ], wp_list_pluck( $no_products['options'], 'value' ) );
 		$this->assertStringContainsString( 'needs WooCommerce and a subscription product', $no_products['help'] );
+
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'draft',
+				'post_title'  => 'Membership',
+			]
+		);
+		$this->assertSame(
+			"Membership isn't published, so readers don't see the link.",
+			Newspack_Newsletters_Settings::with_field_options(
+				[
+					'key'   => $product,
+					'value' => $draft,
+				]
+			)['help']
+		);
+		$primary = function () use ( $draft ) {
+			return $draft;
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$follows_primary = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product ] );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
+		$this->assertStringContainsString( "isn't published", $follows_primary['help'], 'An unpublished primary subscription is flagged too.' );
+		wp_publish_post( $draft );
+		$this->assertStringNotContainsString(
+			"isn't published",
+			Newspack_Newsletters_Settings::with_field_options(
+				[
+					'key'   => $product,
+					'value' => $draft,
+				]
+			)['help'] ?? ''
+		);
 		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
 		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
 	}

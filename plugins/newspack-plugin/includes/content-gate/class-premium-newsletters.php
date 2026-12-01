@@ -792,7 +792,8 @@ class Premium_Newsletters {
 
 	/**
 	 * Offer the same products for the Newsletters page's subscribe button as the
-	 * content gate and countdown banner settings do.
+	 * content gate and countdown banner settings do, leaving out the unpublished
+	 * ones the link can't check out.
 	 *
 	 * @param array[] $products Each with a `label` and a `value`.
 	 *
@@ -802,7 +803,14 @@ class Premium_Newsletters {
 		if ( ! function_exists( 'wc_get_products' ) ) {
 			return $products;
 		}
-		return array_merge( is_array( $products ) ? $products : [], Content_Gate::get_purchasable_product_options() );
+		$published = array_filter(
+			Content_Gate::get_purchasable_product_options(),
+			function ( $option ) {
+				$product = \wc_get_product( $option['value'] );
+				return $product && 'publish' === $product->get_status();
+			}
+		);
+		return array_merge( is_array( $products ) ? $products : [], array_values( $published ) );
 	}
 
 	/**

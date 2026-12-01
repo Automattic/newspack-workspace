@@ -364,7 +364,14 @@ class Newspack_Newsletters_Settings {
 		}
 		$setting['options'] = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
 		$setting['value']   = (string) absint( $setting['value'] ?? 0 );
-		if ( count( $setting['options'] ) < 2 ) {
+		$product_id         = absint( $setting['value'] );
+		if ( ! $product_id ) {
+			$product_id = Newspack_Newsletters_Subscription::get_premium_cta_default_product();
+		}
+		if ( $product_id && 'product' === get_post_type( $product_id ) && 'publish' !== get_post_status( $product_id ) ) {
+			/* translators: %s: product name. */
+			$setting['help'] = sprintf( __( "%s isn't published, so readers don't see the link.", 'newspack-newsletters' ), get_post_field( 'post_title', $product_id ) );
+		} elseif ( count( $setting['options'] ) < 2 ) {
 			$setting['help'] = __( 'The link needs WooCommerce and a subscription product. Until then, use a landing page.', 'newspack-newsletters' );
 		}
 		return $setting;

@@ -3167,8 +3167,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * The subscribe link's product choices add the site's subscription products to
-	 * whatever another filter offered.
+	 * The subscribe link's product choices add the site's published subscription
+	 * products to whatever another filter offered.
 	 */
 	public function test_my_account_cta_products_lists_subscription_products() {
 		global $products_database;
@@ -3185,6 +3185,14 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 					'id'   => 512,
 					'name' => 'Tote Bag',
 					'type' => 'simple',
+				]
+			);
+			$products_database[513] = new \WC_Product(
+				[
+					'id'     => 513,
+					'name'   => 'Draft Subscription',
+					'type'   => 'subscription',
+					'status' => 'draft',
 				]
 			);
 			$offered = [
@@ -3206,9 +3214,9 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 				],
 				Premium_Newsletters::filter_my_account_cta_products( $offered )
 			);
-			$this->assertSame( [ 511 ], wp_list_pluck( Premium_Newsletters::filter_my_account_cta_products( 'not a list' ), 'value' ) );
+			$this->assertSame( [ 511 ], wp_list_pluck( Premium_Newsletters::filter_my_account_cta_products( 'not a list' ), 'value' ), 'Unpublished products are left out.' );
 		} finally {
-			unset( $products_database[511], $products_database[512] );
+			unset( $products_database[511], $products_database[512], $products_database[513] );
 		}
 	}
 
