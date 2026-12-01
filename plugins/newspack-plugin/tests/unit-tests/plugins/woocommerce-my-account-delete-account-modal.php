@@ -129,6 +129,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'data-step', $modal );
 		$this->assertStringNotContainsString( 'email-sent', $modal );
 		$this->assertStringNotContainsString( '&quot;next&quot;', $modal );
+		$this->assertStringContainsString( 'data-fetch="{', $modal );
 		$this->assertStringContainsString( esc_attr( wp_json_encode( 'Check ' . $email . ' for a link to delete your account.' ) ), $modal );
 	}
 

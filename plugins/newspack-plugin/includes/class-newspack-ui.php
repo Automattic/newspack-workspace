@@ -633,14 +633,14 @@ class Newspack_UI {
 								if ( ! empty( $action['action'] ) ) {
 									$classes[] = 'newspack-ui__modal__' . $action['action'];
 								}
-								$fetch_data = ! empty( $action['fetch'] ) ? 'data-fetch=' . \wp_json_encode( $action['fetch'] ) : '';
+								$fetch_data = ! empty( $action['fetch'] ) ? \wp_json_encode( $action['fetch'] ) : '';
 								?>
 								<?php if ( isset( $action['url'] ) ) : ?>
-								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<a href="<?php echo esc_url( $action['url'] ); ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo esc_attr( $fetch_data ); ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php

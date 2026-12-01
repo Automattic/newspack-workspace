@@ -181,6 +181,6 @@ class Newspack_Test_My_Account_Delete_Account_Link extends WP_UnitTestCase {
 			$this->assertSame( 'redirected', $e->getMessage() );
 		}
 
-		$this->assertSame( home_url( '?' . WooCommerce_My_Account::AFTER_ACCOUNT_DELETION_PARAM . '=1' ), $location );
+		$this->assertSame( add_query_arg( WooCommerce_My_Account::AFTER_ACCOUNT_DELETION_PARAM, 1, home_url() ), $location );
 	}
 }
