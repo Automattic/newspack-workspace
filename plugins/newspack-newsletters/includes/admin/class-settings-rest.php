@@ -183,7 +183,7 @@ class Settings_REST {
 
 		$options_payload = $request->get_param( 'options' );
 		if ( is_array( $options_payload ) ) {
-			$schema   = self::get_options_schema();
+			$schema   = self::get_options_schema( false );
 			$to_write = [];
 			foreach ( $options_payload as $key => $value ) {
 				if ( ! isset( $schema[ $key ] ) ) {
@@ -369,16 +369,19 @@ class Settings_REST {
 	/**
 	 * Build the options whitelist plus tracking keys (which live outside `get_settings_list()`).
 	 *
+	 * @param bool $with_options Whether to build the fields' choices, which can run a product query.
+	 *
 	 * @return array
 	 */
-	private static function get_options_schema(): array {
+	private static function get_options_schema( bool $with_options = true ): array {
 		// Render order: cross-cutting options first, then provider-scoped
 		// extras (e.g. Mailchimp footer toggle), then tracking — keeps the
 		// always-relevant settings together at the top of the section.
 		$cross_cutting = [];
 		$provider_scoped = [];
 
-		foreach ( Newspack_Newsletters_Settings::get_settings_list_with_options() as $entry ) {
+		$settings = $with_options ? Newspack_Newsletters_Settings::get_settings_list_with_options() : Newspack_Newsletters_Settings::get_settings_list();
+		foreach ( $settings as $entry ) {
 			$key = isset( $entry['key'] ) ? $entry['key'] : null;
 			if ( ! $key || 'newspack_newsletters_service_provider' === $key ) {
 				continue;

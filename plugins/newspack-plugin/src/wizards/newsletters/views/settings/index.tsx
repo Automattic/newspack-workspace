@@ -18,6 +18,7 @@ import { sprintf, __ } from '@wordpress/i18n';
 import {
 	ExternalLink,
 	Notice as WpNotice,
+	SelectControl as CoreSelectControl,
 	TextareaControl,
 	ToggleControl,
 	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
@@ -1041,7 +1042,7 @@ const NewslettersSettings = () => {
 								}
 								if ( setting.type === 'select' ) {
 									return (
-										<SelectControl
+										<CoreSelectControl
 											key={ setting.key }
 											label={ setting.description }
 											value={ value }
@@ -1049,6 +1050,8 @@ const NewslettersSettings = () => {
 											help={ setting.help }
 											onChange={ onChange }
 											disabled={ inFlight }
+											__next40pxDefaultSize
+											__nextHasNoMarginBottom
 										/>
 									);
 								}
@@ -1074,6 +1077,8 @@ const NewslettersSettings = () => {
 										onChange={ onChange }
 										disabled={ inFlight }
 										withMargin={ false }
+										__next40pxDefaultSize
+										__nextHasNoMarginBottom
 									/>
 								);
 							} ) }

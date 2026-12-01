@@ -1,48 +1,5 @@
 @use "~@wordpress/base-styles/breakpoints" as wp-breakpoints;
 
-.newspack-newsletters {
-	&__lists {
-		flex: 1 1 100%;
-		font-size: 0.8rem;
-		border-radius: 2px;
-		margin: 0 0 1rem;
-
-		ul {
-			list-style: none;
-			padding: 0;
-			margin: 0;
-			display: flex;
-			flex-wrap: wrap;
-			min-width: 250px;
-			li {
-				flex: 1 1 100%;
-				display: flex;
-				min-width: 200px;
-				box-sizing: border-box;
-				margin: 0;
-				padding: 0.5rem 1rem 0.5rem 0;
-			}
-		}
-
-		&__checkbox {
-			flex: 0 0 auto;
-			margin: 0 0.5rem 0 0;
-		}
-
-		&__title {
-			display: block;
-			font-weight: 600;
-		}
-
-		&__description {
-			display: block;
-			font-size: 0.8rem;
-			color: #757575;
-			margin: 0;
-		}
-	}
-}
-
 .newspack-newsletters__manage-header {
 	margin-bottom: var(--newspack-ui-spacer-5);
 
@@ -131,7 +88,7 @@
 
 .newspack-newsletters__manage-section > .newspack-newsletters__manage-premium-cta {
 	color: var(--newspack-ui-color-text-muted);
-	margin: var(--newspack-ui-spacer-1) 0 var(--newspack-ui-spacer-5);
+	margin: var(--newspack-ui-spacer-half) 0 var(--newspack-ui-spacer-5);
 
 	.wp-block-newspack-blocks-checkout-button,
 	form {
@@ -143,7 +100,6 @@
 .newspack-newsletters__manage-premium-cta .newspack-newsletters__manage-premium-cta-link {
 	display: inline;
 	font-size: inherit;
-	font-weight: var(--newspack-ui-font-weight-strong);
 	line-height: inherit;
 	padding: 0;
 	text-align: start;
