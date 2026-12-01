@@ -60,7 +60,6 @@ function renderLazyPage() {
 		<a id="menu-link" href="${ ACCOUNT_URL }">My account</a>
 		<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
 			<div class="newspack-ui__modal">
-				<h2 tabindex="-1">Welcome back.</h2>
 				<nav class="newspack-reader-account-drawer__nav" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
@@ -210,14 +209,15 @@ describe( 'account pages', () => {
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( document.querySelector( '.newspack-ui__spinner' ) ).not.toBeNull();
 
-		const heading = getDrawer().querySelector( 'h2' );
-		heading.focus();
+		const drawer = getDrawer();
+		drawer.setAttribute( 'tabindex', '-1' );
+		drawer.focus();
 		request.resolve( { items: ITEMS } );
 		await loadAccountItems( getDrawer() );
 
 		expect( getNavLinks() ).toHaveLength( 2 );
 		expect( document.querySelector( '.newspack-ui__spinner' ) ).toBeNull();
-		expect( document.activeElement ).toBe( heading );
+		expect( document.activeElement ).toBe( drawer );
 	} );
 
 	it.each( [

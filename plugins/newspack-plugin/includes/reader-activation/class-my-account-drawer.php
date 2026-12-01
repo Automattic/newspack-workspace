@@ -233,37 +233,16 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The drawer's greeting: by first name when the reader has one, else without a name.
-	 *
-	 * @param \WP_User $user The reader.
-	 * @return string Unescaped text.
-	 */
-	public static function get_greeting( \WP_User $user ): string {
-		$first_name = trim( (string) $user->first_name );
-		if ( '' === $first_name ) {
-			return __( 'Welcome back.', 'newspack-plugin' );
-		}
-		/* translators: %s: the reader's first name. */
-		return sprintf( __( 'Welcome back, %s.', 'newspack-plugin' ), $first_name );
-	}
-
-	/**
 	 * Render the drawer.
 	 */
 	public static function render(): void {
 		if ( ! self::should_render() ) {
 			return;
 		}
-		$user = \wp_get_current_user();
-		if ( ! $user->exists() ) {
-			return;
-		}
-		// The drawer carries this user's name and nonces, so this page must never be page-cached, whatever cookies the request came with.
+		// The drawer carries this user's email address and nonces, so this page must never be page-cached, whatever cookies the request came with.
 		if ( function_exists( 'batcache_cancel' ) ) {
 			\batcache_cancel();
 		}
-
-		$greeting = self::get_greeting( $user );
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -273,7 +252,6 @@ final class My_Account_Drawer {
 						<span class="screen-reader-text"><?php \esc_html_e( 'Close', 'newspack-plugin' ); ?></span>
 						<?php Newspack_UI_Icons::print_svg( 'close' ); ?>
 					</button>
-					<h2><?php echo \esc_html( $greeting ); ?></h2>
 				</header>
 				<section class="newspack-ui__modal__content">
 					<nav

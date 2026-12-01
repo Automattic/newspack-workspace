@@ -50,6 +50,24 @@
 			}
 		}
 
+		.newspack-my-account__signed-in {
+			margin: 0 var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-2);
+			overflow-wrap: anywhere;
+		}
+
+		.newspack-my-account__signed-in-label,
+		.newspack-my-account__signed-in-email {
+			display: block;
+		}
+
+		.newspack-my-account__signed-in-label {
+			color: var(--newspack-ui-color-text-muted);
+		}
+
+		.newspack-my-account__signed-in-email {
+			color: var(--newspack-ui-color-text);
+		}
+
 		.woocommerce-MyAccount-navigation-link--customer-logout {
 			margin-top: var(--newspack-ui-spacer-3);
 

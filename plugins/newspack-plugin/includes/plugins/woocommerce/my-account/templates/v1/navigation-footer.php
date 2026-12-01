@@ -20,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $footer_items = My_Account_Links::get_footer_items();
+$signed_in_as = wp_get_current_user()->user_email;
 ?>
 <div class="newspack-my-account__navigation-footer">
 	<?php if ( ! empty( $footer_items ) ) : ?>
@@ -36,6 +37,12 @@ $footer_items = My_Account_Links::get_footer_items();
 	<?php if ( $sign_out_url ) : ?>
 	<ul>
 		<li class="<?php echo esc_attr( $sign_out_classes ); ?>">
+			<?php if ( $signed_in_as ) : ?>
+			<p class="newspack-my-account__signed-in newspack-ui__font--xs">
+				<span class="newspack-my-account__signed-in-label"><?php esc_html_e( 'Signed in as', 'newspack-plugin' ); ?></span>
+				<span class="newspack-my-account__signed-in-email"><?php echo wp_kses( str_replace( '@', '@<wbr>', esc_html( $signed_in_as ) ), [ 'wbr' => [] ] ); ?></span>
+			</p>
+			<?php endif; ?>
 			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
 				<?php echo esc_html( $sign_out_label ); ?>
 				<?php Newspack_UI_Icons::print_svg( 'logout' ); ?>

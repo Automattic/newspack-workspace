@@ -356,13 +356,15 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 
 	/**
 	 * The sidebar and the drawer show the links above Sign out, in a navigation
-	 * landmark of their own.
+	 * landmark of their own, and say who is signed in.
 	 */
 	public function test_sidebar_and_drawer_show_the_links_above_sign_out() {
 		$this->choose( 'nav_menu:' . $this->create_nav_menu() );
 		$this->sign_in_reader();
+		$email = wp_get_current_user()->user_email;
 
 		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
+			$this->assertMatchesRegularExpression( '/Signed in as<\/span>\s*<span class="newspack-my-account__signed-in-email">' . preg_quote( str_replace( '@', '@<wbr>', esc_html( $email ) ), '/' ) . '<\/span>/', $html );
 			$this->assertMatchesRegularExpression( '/<nav[^>]+aria-label="Site links"/', $html );
 			$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 			$this->assertStringContainsString( '>Contact &amp; support<', $html );

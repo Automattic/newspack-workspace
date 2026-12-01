@@ -9,7 +9,7 @@ use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
 
 /**
- * The drawer renders only for a signed-in user, with a greeting, a place to load
+ * The drawer renders only for a signed-in user, with a place to load
  * the My Account pages, and sign out.
  */
 class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
@@ -190,8 +190,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A page carrying the drawer is never page-cached, so one user's name and
-	 * nonces can't be served to another visitor.
+	 * A page carrying the drawer is never page-cached, so one user's email address
+	 * and nonces can't be served to another visitor.
 	 *
 	 * Runs in a separate process so the stubbed batcache_cancel() doesn't leak into
 	 * the rest of the suite.
@@ -229,7 +229,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A signed-in reader gets a labelled drawer dialog with a greeting and sign out,
+	 * A signed-in reader gets a labelled drawer dialog with sign out,
 	 * and a place to load their account pages into. Building those pages is costly, so
 	 * rendering the page never does it.
 	 */
@@ -242,9 +242,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="' . My_Account_Drawer::ELEMENT_ID . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
-		$this->assertStringContainsString( '<h2>Welcome back, Avery.</h2>', $html );
-		$this->assertMatchesRegularExpression( '/newspack-ui__modal__close.*<h2>/s', $html );
-		$this->assertStringNotContainsString( 'reader@', $html );
+		$this->assertStringNotContainsString( '<h2', $html );
+		$this->assertMatchesRegularExpression( '/Signed in as.*reader@<wbr>example\.test.*action=logout/s', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
 		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
@@ -430,29 +429,26 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer welcomes the reader back by first name when they have one, and
-	 * without a name otherwise, never by a display name or their email address.
+	 * The drawer names the reader only by email address, above Sign out, escaped;
+	 * never by first or display name.
 	 */
-	public function test_greeting_uses_the_first_name_only() {
-		$reader = $this->sign_in_reader( [ 'first_name' => 'Avery' ] );
-		$this->assertSame( 'Welcome back, Avery.', My_Account_Drawer::get_greeting( $reader ) );
-
-		update_user_meta( $reader->ID, 'first_name', '   ' );
-		$reader = get_userdata( $reader->ID );
-		$this->assertSame( 'Welcome back.', My_Account_Drawer::get_greeting( $reader ) );
-
+	public function test_drawer_shows_the_email_address_only() {
+		$this->sign_in_reader(
+			[
+				'first_name' => 'Avery',
+				'user_email' => "o'reilly+news@example.test",
+			]
+		);
 		$html = $this->render();
-		$this->assertStringContainsString( '<h2>Welcome back.</h2>', $html );
-		$this->assertStringNotContainsString( 'Avery Reader', $html );
-		$this->assertStringNotContainsString( 'reader@', $html );
+		$this->assertStringNotContainsString( 'Avery', $html );
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email">o&#039;reilly+news@<wbr>example.test</span>', $html );
 	}
 
 	/**
-	 * Reader-entered names and site footer links are escaped.
+	 * Site footer links are escaped.
 	 */
-	public function test_reader_and_footer_text_is_escaped() {
-		$reader = $this->sign_in_reader();
-		update_user_meta( $reader->ID, 'first_name', '<img src=x onerror=alert(1)>' );
+	public function test_footer_text_is_escaped() {
+		$this->sign_in_reader();
 		$footer_items = function() {
 			return [
 				[
@@ -465,8 +461,6 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$html = $this->render();
 		remove_filter( 'newspack_my_account_navigation_footer_items', $footer_items );
 
-		$this->assertStringNotContainsString( '<img src=x', $html );
-		$this->assertStringContainsString( '&lt;img src=x', $html );
 		$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 		$this->assertStringContainsString( '&lt;b&gt;FAQ&lt;/b&gt;', $html );
 	}
