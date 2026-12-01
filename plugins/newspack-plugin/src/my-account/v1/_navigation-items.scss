@@ -44,10 +44,7 @@
 		.newspack-my-account__navigation-links {
 			--newspack-ui-color-link: var(--newspack-ui-color-text);
 			--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
-
-			.newspack-ui__link {
-				font-weight: var(--newspack-ui-font-weight-regular);
-			}
+			--newspack-ui-link-font-weight: var(--newspack-ui-font-weight-regular);
 		}
 
 		.newspack-my-account__signed-in {
