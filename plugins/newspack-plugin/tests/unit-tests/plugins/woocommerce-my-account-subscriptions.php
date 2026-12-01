@@ -270,6 +270,22 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A previous subscription with neither an end nor a canceled date leaves the Ended
+	 * cell empty, though it still sorts by when it last took a payment.
+	 */
+	public function test_ended_cell_is_empty_without_an_end_date() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'start' => strtotime( '2026-02-03 10:00:00 UTC' ) ] );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'woocommerce-orders-table__cell-order-date newspack-my-account__cell--empty', $output );
+		$this->assertStringNotContainsString( 'February 3, 2026', $output );
+	}
+
+	/**
 	 * Previous subscriptions paginate, and current ones stay on the first page.
 	 */
 	public function test_previous_subscriptions_paginate() {

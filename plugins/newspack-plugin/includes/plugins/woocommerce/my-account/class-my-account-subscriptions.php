@@ -52,7 +52,7 @@ class My_Account_Subscriptions {
 			if ( $subscription->has_status( My_Account_Donations::LIVE_STATUSES ) ) {
 				$current[] = $subscription;
 			} else {
-				$previous[] = [ self::get_end_timestamp( $subscription ), $subscription ];
+				$previous[] = [ self::get_sort_timestamp( $subscription ), $subscription ];
 			}
 		}
 		usort(
@@ -89,10 +89,10 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * When a subscription ended: its end date, else when it was canceled, else when it last took a payment or started.
+	 * When a subscription ended: its end date, else when it was canceled.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
-	 * @return int Timestamp.
+	 * @return int Timestamp, or 0 when the subscription has neither date.
 	 */
 	public static function get_end_timestamp( $subscription ): int {
 		foreach ( [ 'end', 'cancelled' ] as $date_type ) {
@@ -101,7 +101,18 @@ class My_Account_Subscriptions {
 				return $timestamp;
 			}
 		}
-		return My_Account_Donations::get_history_timestamp( $subscription );
+		return 0;
+	}
+
+	/**
+	 * Where a previous subscription sorts: when it ended, else when it last took a payment or started.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return int Timestamp.
+	 */
+	private static function get_sort_timestamp( $subscription ): int {
+		$timestamp = self::get_end_timestamp( $subscription );
+		return $timestamp ? $timestamp : My_Account_Donations::get_history_timestamp( $subscription );
 	}
 
 	/**
