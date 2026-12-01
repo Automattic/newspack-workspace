@@ -374,12 +374,17 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * What a statement counts for an order: the donation in it, with the donation's own
-	 * tax, after refunds on the donation. Other products in the same payment, their tax
-	 * and shipping are left out; the invoice covers the whole payment. An order that holds
-	 * nothing but donations counts in full after every refund, including a refund of an
-	 * amount rather than of items, and so does an order the statement filter adds
-	 * without a donation in it.
+	 * What a statement counts for an order. The invoice covers the whole payment.
+	 *
+	 * An order that holds nothing but donations counts its net total: fees, such as a
+	 * covered transaction fee, and shipping included, after every refund. So does an
+	 * order the statement filter adds without a donation in it.
+	 *
+	 * An order mixing donations with other products counts the donation lines alone,
+	 * with their own tax: never the other products, their tax, fees or shipping. Refunds
+	 * on the donation lines come off them, and so does any refund of an amount rather
+	 * than of lines, up to the donation's amount, so a tax document errs low rather
+	 * than high. Refunds on other lines leave the donation whole.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return array {
@@ -408,23 +413,43 @@ class My_Account_Invoices {
 				'refunded' => round( (float) $order->get_total_refunded(), $decimals ),
 			];
 		} else {
-			$paid     = 0.0;
-			$refunded = 0.0;
+			$paid              = 0.0;
+			$donation_refunded = 0.0;
 			foreach ( $donation_items as $item ) {
-				$item_id   = (int) $item->get_id();
-				$paid     += (float) $item->get_total() + (float) $item->get_total_tax();
-				$refunded += (float) $order->get_total_refunded_for_item( $item_id );
-				foreach ( array_keys( (array) ( $item->get_taxes()['total'] ?? [] ) ) as $tax_id ) {
-					$refunded += (float) $order->get_tax_refunded_for_item( $item_id, $tax_id );
-				}
+				$paid              += (float) $item->get_total() + (float) $item->get_total_tax();
+				$donation_refunded += self::get_item_refund( $order, $item );
 			}
-			$amounts = [
-				'amount'   => round( max( 0, min( $paid - $refunded, self::get_net_amount( $order ) ) ), $decimals ),
-				'refunded' => round( $refunded, $decimals ),
+			$allocated = 0.0;
+			foreach ( $order->get_items( [ 'line_item', 'shipping', 'fee' ] ) as $item ) {
+				$allocated += self::get_item_refund( $order, $item );
+			}
+			$unallocated = max( 0, (float) $order->get_total_refunded() - $allocated );
+			$refunded    = min( $paid, $donation_refunded + $unallocated );
+			$amount      = round( max( 0, min( $paid - $refunded, self::get_net_amount( $order ) ) ), $decimals );
+			$amounts     = [
+				'amount'   => $amount,
+				'refunded' => round( $paid - $amount, $decimals ),
 			];
 		}
 		self::$statement_amounts[ $order_id ] = $amounts;
 		return $amounts;
+	}
+
+	/**
+	 * What was refunded on one of an order's lines, its tax included.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line.
+	 * @return float
+	 */
+	private static function get_item_refund( \WC_Order $order, $item ): float {
+		$item_id   = (int) $item->get_id();
+		$item_type = (string) $item->get_type();
+		$refunded  = (float) $order->get_total_refunded_for_item( $item_id, $item_type );
+		foreach ( array_keys( (array) ( $item->get_taxes()['total'] ?? [] ) ) as $tax_id ) {
+			$refunded += (float) $order->get_tax_refunded_for_item( $item_id, $tax_id, $item_type );
+		}
+		return $refunded;
 	}
 
 	/**

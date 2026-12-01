@@ -147,16 +147,17 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		);
 		return new WC_Order(
 			[
-				'customer_id'    => $data['customer_id'],
-				'status'         => $data['status'],
-				'total'          => $data['total'],
-				'currency'       => $data['currency'],
-				'date_paid'      => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
-				'date_created'   => $data['date'],
-				'total_refunded' => $data['total_refunded'] ?? 0,
-				'refunded_items' => $data['refunded_items'] ?? [],
-				'meta'           => $data['meta'] ?? [],
-				'items'          => $data['items'] ?? [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
+				'customer_id'         => $data['customer_id'],
+				'status'              => $data['status'],
+				'total'               => $data['total'],
+				'currency'            => $data['currency'],
+				'date_paid'           => array_key_exists( 'date_paid', $data ) ? $data['date_paid'] : $data['date'],
+				'date_created'        => $data['date'],
+				'total_refunded'      => $data['total_refunded'] ?? 0,
+				'refunded_items'      => $data['refunded_items'] ?? [],
+				'refunded_item_taxes' => $data['refunded_item_taxes'] ?? [],
+				'meta'                => $data['meta'] ?? [],
+				'items'               => $data['items'] ?? [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
 			]
 		);
 	}
@@ -414,6 +415,68 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Total donated: $92.00', $statement );
 		$this->assertStringContainsString( '$30.00 $10.00 refunded', $statement );
 		$this->assertStringNotContainsString( '$25.00 refunded', $statement );
+	}
+
+	/**
+	 * A refund of the tax on a mixed order's donation line comes off the donation.
+	 */
+	public function test_tax_refund_on_a_mixed_orders_donation_line() {
+		$order = $this->create_order(
+			[
+				'total'               => 49,
+				'total_refunded'      => 2,
+				'refunded_item_taxes' => [ 502 => [ 1 => 2 ] ],
+				'items'               => [ self::item( 501, $this->other_product_id, 25 ), self::item( 502, $this->once_product_id, 20, 4 ) ],
+			]
+		);
+		$this->assertSame(
+			[
+				'amount'   => 22.0,
+				'refunded' => 2.0,
+			],
+			My_Account_Invoices::get_statement_amounts( $order )
+		);
+	}
+
+	/**
+	 * A refund of an amount rather than of lines, on a mixed order, comes off the
+	 * donation first and never past it, and the row's refund is what was paid less
+	 * what the statement counts.
+	 *
+	 * @dataProvider amount_only_refunds
+	 *
+	 * @param float $refund   The amount refunded.
+	 * @param float $amount   What the statement counts.
+	 * @param float $refunded What the row shows as refunded.
+	 */
+	public function test_amount_only_refund_on_a_mixed_order_comes_off_the_donation( float $refund, float $amount, float $refunded ) {
+		$order = $this->create_order(
+			[
+				'total'          => 70,
+				'total_refunded' => $refund,
+				'items'          => [ self::item( 601, $this->once_product_id, 50 ), self::item( 602, $this->other_product_id, 20 ) ],
+			]
+		);
+		$this->assertSame(
+			[
+				'amount'   => $amount,
+				'refunded' => $refunded,
+			],
+			My_Account_Invoices::get_statement_amounts( $order )
+		);
+	}
+
+	/**
+	 * Cases for test_amount_only_refund_on_a_mixed_order_comes_off_the_donation().
+	 *
+	 * @return array
+	 */
+	public function amount_only_refunds(): array {
+		return [
+			'part of the donation' => [ 15.0, 35.0, 15.0 ],
+			'all of the donation'  => [ 50.0, 0.0, 50.0 ],
+			'more than donated'    => [ 60.0, 0.0, 50.0 ],
+		];
 	}
 
 	/**
