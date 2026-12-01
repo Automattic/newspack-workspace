@@ -139,6 +139,14 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Leave no account page flagged for the next test.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['newspack_test_is_account_page'] );
+		parent::tear_down();
+	}
+
+	/**
 	 * Create an order.
 	 *
 	 * @param array $data Order data: customer, product, total, status, date and more.
@@ -537,11 +545,10 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * In a site timezone behind UTC, a payment made late on New Year's Eve falls in the
-	 * old year, though it is already January 1 in UTC.
+	 * A payment falls in the year of its local payment time: one made late on New Year's
+	 * Eve in New York is in the old year, though it is already January 1 in UTC.
 	 */
-	public function test_statement_year_follows_the_site_timezone() {
-		update_option( 'timezone_string', 'America/New_York' );
+	public function test_payments_fall_in_the_year_of_their_local_payment_time() {
 		$new_years_eve = $this->create_order(
 			[
 				'total' => 10,
