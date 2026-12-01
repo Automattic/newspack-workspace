@@ -1779,8 +1779,8 @@ class Newspack_Newsletters_Subscription {
 		}
 		// Scope to the My Account page so this template_redirect handler doesn't
 		// process the POST on unrelated requests. My_Account::is_account_page()
-		// covers both the WooCommerce and native shells; a no-op when
-		// newspack-plugin is absent.
+		// covers both the WooCommerce and native shells; without newspack-plugin,
+		// WooCommerce's own check applies.
 		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
 			if ( ! \Newspack\My_Account::is_account_page() ) {
 				return;
