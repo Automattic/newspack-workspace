@@ -387,9 +387,9 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 	/**
 	 * The registration screen loads the client and Google's API, which the login screens don't load.
 	 * The client is built without the plugin's shared webpack chunk and runs without jQuery, so neither
-	 * loads here, and neither do the chunk's stylesheets. The client keeps its own stylesheet.
+	 * loads here, and neither do the chunk's stylesheets. The client's own stylesheet loads.
 	 */
-	public function test_register_screen_enqueues_client() {
+	public function test_register_screen_enqueues_client_without_commons_or_jquery() {
 		$this->enable( 'v2_invisible' );
 		do_action( 'login_form_register' );
 		do_action( 'login_enqueue_scripts' );

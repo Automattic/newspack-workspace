@@ -19,7 +19,7 @@ describe( 'addHiddenV3Field', () => {
 		delete global.newspack_recaptcha_data;
 	} );
 
-	it( 'sets up the token field without an error on a page without jQuery', async () => {
+	it( 'sets up the token field without throwing on a page without jQuery', async () => {
 		const form = document.createElement( 'form' );
 		form.setAttribute( 'data-newspack-recaptcha', 'test_action' );
 
