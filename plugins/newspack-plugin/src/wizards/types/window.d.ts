@@ -25,6 +25,8 @@ declare global {
 			my_account_links_menus?: Array< { value: string; label: string } >;
 			// Settings > Discussion "Show Avatars", which Reader Profile Photos needs.
 			show_avatars?: boolean;
+			// Reader Profile Photos is offered on block themes only.
+			can_use_reader_avatars?: boolean;
 			preview_query_keys: {
 				[K in PromptOptionsBaseKey]: string;
 			};

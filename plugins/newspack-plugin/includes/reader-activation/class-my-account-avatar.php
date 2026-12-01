@@ -159,20 +159,30 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Whether readers can upload a photo: only while the publisher allows it and
-	 * the site shows avatars. With uploads off, readers can still remove a photo
-	 * they have, and stored photos keep showing until they do.
+	 * Whether the publisher can offer reader photo uploads: on block themes only.
+	 *
+	 * @return bool
+	 */
+	public static function is_available(): bool {
+		return \wp_is_block_theme();
+	}
+
+	/**
+	 * Whether readers can upload a photo: only on a block theme, while the
+	 * publisher allows it and the site shows avatars. With uploads off, readers
+	 * can still remove a photo they have, and stored photos keep showing until
+	 * they do.
 	 *
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
-		$enabled = (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
+		$enabled = self::is_available() && (bool) \get_option( 'show_avatars' ) && (bool) Reader_Activation::get_setting( self::SETTING );
 
 		/**
 		 * Filters whether readers can upload a profile photo in My Account.
 		 *
-		 * @param bool $enabled Whether the upload is offered. Defaults to the Reader Profile Photos
-		 *                      setting and the "Show Avatars" setting both being on.
+		 * @param bool $enabled Whether the upload is offered. Defaults to a block theme with the
+		 *                      Reader Profile Photos and "Show Avatars" settings both on.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', $enabled );
 	}

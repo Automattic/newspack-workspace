@@ -360,6 +360,8 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 		require_once NEWSPACK_ABSPATH . 'tests/mocks/co-authors-plus-mocks.php';
 		update_option( 'show_avatars', 1 );
 		\Newspack\Reader_Activation::update_setting( \Newspack\My_Account_Avatar::SETTING, true );
+		$original_theme = get_stylesheet();
+		switch_theme( 'twentytwentyfive' );
 		$reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		$image     = imagecreatetruecolor( 200, 200 );
 		$path      = wp_tempnam( 'avatar-block-test' );
@@ -397,6 +399,7 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 
 		unset( $GLOBALS['_test_cap_coauthors'] );
 		\Newspack\My_Account_Avatar::remove_avatar( $reader_id );
+		switch_theme( $original_theme );
 		wp_delete_file( $path );
 
 		$this->assertStringNotContainsString( $photo, $standalone );

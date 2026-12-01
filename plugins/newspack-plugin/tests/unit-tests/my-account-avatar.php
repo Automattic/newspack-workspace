@@ -22,6 +22,13 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	private $user_id;
 
 	/**
+	 * Theme active before the test.
+	 *
+	 * @var string
+	 */
+	private $original_theme;
+
+	/**
 	 * Temporary files to clean up.
 	 *
 	 * @var string[]
@@ -33,6 +40,8 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
+		$this->original_theme = get_stylesheet();
+		switch_theme( 'twentytwentyfive' );
 		update_option( 'show_avatars', 1 );
 		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
 		$this->user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
@@ -63,6 +72,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		}
 		unset( $GLOBALS['simple_local_avatars'], $GLOBALS['pagenow'], $_GET[ My_Account_Avatar::LIST_FILTER_PARAM ] );
 		$_POST = [];
+		switch_theme( $this->original_theme );
 		parent::tear_down();
 	}
 
@@ -461,6 +471,42 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
 		$this->assertFalse( My_Account_Avatar::is_enabled() );
 		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+	}
+
+	/**
+	 * On a classic theme photo uploads are off whatever the settings, while a
+	 * stored photo keeps showing and can still be removed.
+	 */
+	public function test_classic_theme_turns_uploads_off() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
+
+		register_theme_directory( DIR_TESTDATA . '/themedir1' );
+		search_theme_directories( true );
+		switch_theme( 'theme1' );
+		$this->assertFalse( wp_is_block_theme() );
+
+		$this->assertFalse( My_Account_Avatar::is_available() );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+		$result = My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 100, 100 ), 'photo.jpg' );
+		$this->assertWPError( $result );
+		$this->assertSame( 'disabled', $result->get_error_code() );
+
+		$this->assertSame( wp_get_attachment_url( $attachment_id ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'value="remove"', $html );
+		$this->assertStringNotContainsString( 'type="file"', $html );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$this->assertSame( '', ob_get_clean() );
+
+		add_filter( 'newspack_my_account_avatar_enabled', '__return_true' );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		remove_filter( 'newspack_my_account_avatar_enabled', '__return_true' );
 	}
 
 	/**
