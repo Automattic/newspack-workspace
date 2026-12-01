@@ -2,7 +2,7 @@
 /**
  * WordPress dependencies
  */
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
 import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
 
@@ -37,6 +37,24 @@ type BillingValues = {
 
 type NewslettersValues = Record< string, string >;
 
+type SectionKey = 'navigation' | 'profile' | 'newsletters' | 'subscriptions' | 'donations' | 'invoices';
+
+const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 'subscriptions', 'donations', 'invoices' ];
+
+const FIELD_SECTIONS: Record< string, SectionKey > = {
+	my_account_drawer: 'navigation',
+	my_account_links_menu: 'navigation',
+	my_account_avatar_upload: 'profile',
+	cancel_message: 'donations',
+	footer: 'invoices',
+};
+
+type SaveFailure = {
+	sections: SectionKey[];
+	someSaved: boolean;
+	message?: string;
+};
+
 const MyAccountScreen = withWizardScreen( ( { children }: { children?: React.ReactNode } ) => <>{ children }</> );
 
 const toReaderActivationValues = ( config: Config ): ReaderActivationValues => ( {
@@ -69,7 +87,7 @@ function changedFields< T extends object >( draft: Partial< T >, saved: T | null
 const hasFields = ( fields: object ) => Object.keys( fields ).length > 0;
 
 export default function MyAccount( props: AudienceSetupSharedProps ) {
-	const { config, mergeConfig, wizardApiFetch, inFlight, error } = props;
+	const { config, mergeConfig, wizardApiFetch, inFlight } = props;
 
 	const isBlockTheme = Boolean( newspackAudience.is_block_theme );
 	const canUseReaderAvatars = Boolean( newspackAudience.can_use_reader_avatars );
@@ -95,8 +113,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 
 	const [ pending, setPending ] = useState( 0 );
 	const [ isSaving, setIsSaving ] = useState( false );
-	const [ loadError, setLoadError ] = useState< WpFetchError | null >( null );
-	const [ saveError, setSaveError ] = useState< WpFetchError | null >( null );
+	const [ loadFailures, setLoadFailures ] = useState< SectionKey[] >( [] );
+	const [ saveFailure, setSaveFailure ] = useState< SaveFailure | null >( null );
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
 	const applyBilling = ( data: AudienceBillingData ) => {
@@ -111,23 +129,23 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	};
 
 	useEffect( () => {
-		const load = ( path: string, apply: ( data: unknown ) => void ) => {
+		const load = ( path: string, sectionKeys: SectionKey[], apply: ( data: unknown ) => void ) => {
 			setPending( count => count + 1 );
 			wizardApiFetch( { path, quiet: true } )
 				.then( apply )
-				.catch( setLoadError )
+				.catch( () => setLoadFailures( failed => [ ...failed, ...sectionKeys ] ) )
 				.finally( () => setPending( count => count - 1 ) );
 		};
 		if ( hasMemberships ) {
-			load( CONTENT_GATING_PATH, data =>
+			load( CONTENT_GATING_PATH, [ 'subscriptions' ], data =>
 				setMembershipsSaved( { show_on_subscription_tab: Boolean( ( data as ContentGatingViewConfig ).show_on_subscription_tab ) } )
 			);
 		}
 		if ( canUseBillingDocuments ) {
-			load( BILLING_PATH, data => applyBilling( data as AudienceBillingData ) );
+			load( BILLING_PATH, [ 'donations', 'invoices' ], data => applyBilling( data as AudienceBillingData ) );
 		}
 		if ( hasNewsletters ) {
-			load( NEWSLETTERS_SETTINGS_PATH, data => applyNewsletters( data as NewslettersWizardData ) );
+			load( NEWSLETTERS_SETTINGS_PATH, [ 'newsletters' ], data => applyNewsletters( data as NewslettersWizardData ) );
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
@@ -145,57 +163,76 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const isDirty = [ readerActivationChanges, membershipsChanges, billingChanges, newslettersChanges ].some( hasFields );
 	const isBusy = isSaving || inFlight || pending > 0;
 
+	const sectionsOf = ( fields: object ) => Object.keys( fields ).map( key => FIELD_SECTIONS[ key ] );
+
 	const save = async () => {
-		setSaveError( null );
+		setSaveFailure( null );
 		setIsSaving( true );
-		const failures: WpFetchError[] = [];
-		const steps: ( () => Promise< void > )[] = [];
+		const steps: { sections: SectionKey[]; run: () => Promise< void > }[] = [];
 		if ( hasFields( readerActivationChanges ) ) {
-			steps.push( async () => {
-				const data = ( await wizardApiFetch( {
-					path: AUDIENCE_MANAGEMENT_PATH,
-					method: 'POST',
-					quiet: true,
-					data: readerActivationChanges,
-				} ) ) as AudienceManagementResponse;
-				mergeConfig( Object.fromEntries( Object.keys( readerActivationChanges ).map( key => [ key, data.config[ key as keyof Config ] ] ) ) );
-				setReaderActivationDraft( {} );
+			steps.push( {
+				sections: sectionsOf( readerActivationChanges ),
+				run: async () => {
+					const data = ( await wizardApiFetch( {
+						path: AUDIENCE_MANAGEMENT_PATH,
+						method: 'POST',
+						quiet: true,
+						data: readerActivationChanges,
+					} ) ) as AudienceManagementResponse;
+					mergeConfig(
+						Object.fromEntries( Object.keys( readerActivationChanges ).map( key => [ key, data.config[ key as keyof Config ] ] ) )
+					);
+					setReaderActivationDraft( {} );
+				},
 			} );
 		}
 		if ( hasFields( membershipsChanges ) ) {
-			steps.push( async () => {
-				const data = await wizardApiFetch( { path: CONTENT_GATING_PATH, method: 'POST', quiet: true, data: membershipsChanges } );
-				setMembershipsSaved( { show_on_subscription_tab: Boolean( ( data as ContentGatingViewConfig ).show_on_subscription_tab ) } );
-				setMembershipsDraft( {} );
+			steps.push( {
+				sections: [ 'subscriptions' ],
+				run: async () => {
+					const data = await wizardApiFetch( { path: CONTENT_GATING_PATH, method: 'POST', quiet: true, data: membershipsChanges } );
+					setMembershipsSaved( { show_on_subscription_tab: Boolean( ( data as ContentGatingViewConfig ).show_on_subscription_tab ) } );
+					setMembershipsDraft( {} );
+				},
 			} );
 		}
 		if ( hasFields( billingChanges ) ) {
-			steps.push( async () => {
-				const data = await wizardApiFetch( { path: BILLING_PATH, method: 'POST', quiet: true, data: billingChanges } );
-				applyBilling( data as AudienceBillingData );
-				setBillingDraft( {} );
+			steps.push( {
+				sections: sectionsOf( billingChanges ),
+				run: async () => {
+					const data = await wizardApiFetch( { path: BILLING_PATH, method: 'POST', quiet: true, data: billingChanges } );
+					applyBilling( data as AudienceBillingData );
+					setBillingDraft( {} );
+				},
 			} );
 		}
 		if ( hasFields( newslettersChanges ) ) {
-			steps.push( async () => {
-				const data = await wizardApiFetch( { path: NEWSLETTERS_SETTINGS_PATH, method: 'POST', quiet: true, data: newslettersChanges } );
-				applyNewsletters( data as NewslettersWizardData );
-				setNewslettersDraft( {} );
+			steps.push( {
+				sections: [ 'newsletters' ],
+				run: async () => {
+					const data = await wizardApiFetch( { path: NEWSLETTERS_SETTINGS_PATH, method: 'POST', quiet: true, data: newslettersChanges } );
+					applyNewsletters( data as NewslettersWizardData );
+					setNewslettersDraft( {} );
+				},
 			} );
 		}
+		const failedSections: SectionKey[] = [];
+		let failedSteps = 0;
+		let message: string | undefined;
 		// One request at a time: concurrent option writes race on the object cache's `notoptions` entry, and a lost write reads back as unsaved.
 		for ( const step of steps ) {
 			try {
-				await step();
+				await step.run();
 			} catch ( fetchError ) {
-				failures.push( fetchError as WpFetchError );
+				failedSteps++;
+				failedSections.push( ...step.sections );
+				message = message || ( fetchError as WpFetchError )?.message;
 			}
 		}
 		setIsSaving( false );
-		const shownError = failures.find( failure => failure.message );
-		if ( shownError ) {
-			setSaveError( shownError );
-		} else if ( ! failures.length ) {
+		if ( failedSteps ) {
+			setSaveFailure( { sections: failedSections, someSaved: failedSteps < steps.length, message } );
+		} else {
 			setSavedCount( count => count + 1 );
 		}
 	};
@@ -397,7 +434,37 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		);
 	}
 
-	const shownError = saveError || error || null;
+	const sectionTitles: Record< SectionKey, string > = {
+		navigation: __( 'Navigation', 'newspack-plugin' ),
+		profile: __( 'Profile', 'newspack-plugin' ),
+		newsletters: __( 'Newsletters Page', 'newspack-plugin' ),
+		subscriptions: __( 'Subscriptions', 'newspack-plugin' ),
+		donations: __( 'Donations', 'newspack-plugin' ),
+		invoices: __( 'Invoices and Statements', 'newspack-plugin' ),
+	};
+	const listSections = ( keys: SectionKey[] ) =>
+		SECTION_ORDER.filter( key => keys.includes( key ) )
+			.map( key => sectionTitles[ key ] )
+			// translators: separates the names of settings sections in a list, e.g. "Donations, Profile".
+			.join( __( ', ', 'newspack-plugin' ) );
+
+	let saveFailureText = '';
+	if ( saveFailure ) {
+		saveFailureText = saveFailure.someSaved
+			? sprintf(
+					/* translators: %s: names of the settings sections that weren't saved. */
+					__( "Couldn't save %s. Your other changes were saved. Try again.", 'newspack-plugin' ),
+					listSections( saveFailure.sections )
+			  )
+			: sprintf(
+					/* translators: %s: names of the settings sections that weren't saved. */
+					__( "Couldn't save %s. Try again.", 'newspack-plugin' ),
+					listSections( saveFailure.sections )
+			  );
+		if ( saveFailure.message ) {
+			saveFailureText += ` ${ saveFailure.message }`;
+		}
+	}
 
 	return (
 		<MyAccountScreen
@@ -407,14 +474,18 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		>
 			{ confirmDialog }
 			<WizardsTab isFetching={ isBusy }>
-				{ loadError && (
+				{ loadFailures.length > 0 && (
 					<Notice status="error" isDismissible={ false } politeness="polite">
-						{ loadError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+						{ sprintf(
+							/* translators: %s: names of the settings sections that couldn't be loaded. */
+							__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
+							listSections( loadFailures )
+						) }
 					</Notice>
 				) }
-				{ shownError && (
-					<Notice status="error" isDismissible={ false }>
-						{ shownError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+				{ saveFailure && (
+					<Notice status="error" isDismissible={ false } politeness="polite">
+						{ saveFailureText }
 					</Notice>
 				) }
 				{ sections.map( ( section, index ) => (

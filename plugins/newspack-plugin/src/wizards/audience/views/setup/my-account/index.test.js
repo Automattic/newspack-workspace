@@ -75,8 +75,11 @@ const setGlobals = ( overrides = {} ) => {
 	};
 };
 
-const renderTab = ( props = {} ) => {
+const renderTab = ( props = {}, failingReads = {} ) => {
 	const wizardApiFetch = jest.fn( ( { path, method, data } ) => {
+		if ( ! method && failingReads[ path ] ) {
+			return Promise.reject( { message: 'Server error' } );
+		}
 		if ( method === 'POST' ) {
 			if ( path === BILLING ) {
 				return Promise.resolve( { ...BILLING_SETTINGS, ...data } );
@@ -231,16 +234,52 @@ describe( 'Audience > My Account tab', () => {
 		await waitFor( () => expect( postedPaths() ).toEqual( [ BILLING, NEWSLETTERS ] ) );
 	} );
 
-	it( 'keeps the edit and shows the error when a save fails', async () => {
+	it( 'keeps the edit and names the section when the only save fails', async () => {
 		const { wizardApiFetch } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
-		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'Could not save the footer.' } ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: 'The footer is too long.' } ) );
 
 		fireEvent.change( screen.getByLabelText( 'Invoice and Statement Footer' ), { target: { value: 'Tax ID 456' } } );
 		await save();
 
-		expect( screen.getByText( 'Could not save the footer.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByText( "Couldn't save Invoices and Statements. Try again. The footer is too long.", VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 456' );
 		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'saves what it can when one section fails, and says which one did not save', async () => {
+		const { wizardApiFetch } = renderTab();
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		wizardApiFetch.mockImplementationOnce( () => Promise.reject( { message: '' } ) );
+
+		fireEvent.change( screen.getByLabelText( 'Cancellation Message' ), { target: { value: 'Sorry to see you go.' } } );
+		fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Pick your newsletters' } } );
+		await save();
+
+		const postedPaths = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' ).map( ( [ args ] ) => args.path );
+		expect( postedPaths ).toEqual( [ BILLING, NEWSLETTERS ] );
+		expect( screen.getByText( "Couldn't save Donations. Your other changes were saved. Try again.", VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByLabelText( 'Cancellation Message' ) ).toHaveValue( 'Sorry to see you go.' );
+		expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Our newsletters' );
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeEnabled();
+		expect( screen.queryByText( 'Settings saved.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'shows only its own save errors, not the wizard-wide error', async () => {
+		renderTab( { error: { message: 'Could not save the Configuration tab.' } } );
+		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
+		expect( screen.queryByText( 'Could not save the Configuration tab.', VISIBLE ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'says which section could not be loaded', async () => {
+		const { wizardApiFetch } = renderTab( {}, { [ BILLING ]: 'fail' } );
+		await waitFor( () => expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toBeInTheDocument() );
+		await waitFor( () =>
+			expect(
+				screen.getByText( "Couldn't load Donations, Invoices and Statements. Reload the page to try again.", VISIBLE )
+			).toBeInTheDocument()
+		);
+		expect( wizardApiFetch ).toHaveBeenCalledWith( expect.objectContaining( { path: BILLING } ) );
+		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
 	} );
 } );
