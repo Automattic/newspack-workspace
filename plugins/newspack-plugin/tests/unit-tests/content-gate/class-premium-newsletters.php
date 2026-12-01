@@ -2939,9 +2939,10 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			/**
 			 * Fail the way an unreadable order would.
 			 *
+			 * @param string|string[] $types Item types.
 			 * @throws \RuntimeException Always.
 			 */
-			public function get_items() {
+			public function get_items( $types = 'line_item' ) {
 				self::$esp_calls_before_sweep = count( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
 				throw new \RuntimeException( 'Unreadable order.' );
 			}

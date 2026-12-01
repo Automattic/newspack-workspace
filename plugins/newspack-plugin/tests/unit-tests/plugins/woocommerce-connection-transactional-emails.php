@@ -7,6 +7,7 @@
 
 use Newspack\Donations;
 use Newspack\Emails;
+use Newspack\My_Account_Invoices;
 use Newspack\Reader_Revenue_Emails;
 use Newspack\WooCommerce_Connection;
 
@@ -206,9 +207,10 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 	}
 
 	/**
-	 * The receipt link reads "your invoice" in the default wording, which ends
-	 * "…a copy of this receipt from %s"; an email saved with the older "…at %s"
-	 * sentence keeps "My Account", so it never reads "at your invoice".
+	 * The receipt link points to the order's printable invoice and reads "your invoice"
+	 * in the default wording, which ends "…a copy of this receipt from %s"; an email
+	 * saved with the older "…at %s" sentence keeps "My Account", so it never reads
+	 * "at your invoice".
 	 *
 	 * @dataProvider receipt_link_text_cases
 	 *
@@ -230,7 +232,8 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 		WooCommerce_Connection::send_customizable_receipt_email( $order->get_id() );
 
 		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
-		self::assertMatchesRegularExpression( '#this receipt (from|at) <a href="[^"]*">' . preg_quote( $expected, '#' ) . '</a>#', $body );
+		self::assertSame( 1, preg_match( '#this receipt (from|at) <a href="([^"]*)">' . preg_quote( $expected, '#' ) . '</a>#', $body, $link ) );
+		self::assertSame( esc_url( My_Account_Invoices::get_invoice_url( $order ) ), $link[2] );
 	}
 
 	/**

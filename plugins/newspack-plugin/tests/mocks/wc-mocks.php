@@ -329,8 +329,15 @@ class WC_Payment_Gateways {
 }
 
 class WC_DateTime extends DateTime {
+	/**
+	 * Like real WC_DateTime, format the time in its own timezone, not in UTC. A
+	 * fixture date carries a timezone when it names one, as in
+	 * '2025-12-31 22:00:00 America/New_York'.
+	 *
+	 * @param string $format Date format.
+	 */
 	public function date( $format ) {
-		return gmdate( $format, $this->getTimestamp() );
+		return gmdate( $format, $this->getOffsetTimestamp() );
 	}
 	public function date_i18n( $format = 'Y-m-d' ) {
 		return $this->date( $format );
@@ -666,6 +673,15 @@ class WC_Order_Item_Product implements ArrayAccess {
 	}
 	public function get_total() {
 		return $this->data['total'] ?? 0;
+	}
+	public function get_total_tax() {
+		return array_sum( (array) ( $this->data['taxes']['total'] ?? [] ) );
+	}
+	public function get_taxes() {
+		return $this->data['taxes'] ?? [
+			'total'    => [],
+			'subtotal' => [],
+		];
 	}
 	/**
 	 * Like the real getter, resolve the variation first and fall back to the
@@ -1065,13 +1081,37 @@ class WC_Order {
 	public function get_edit_order_url() {
 		return admin_url( 'post.php?post=' . $this->get_id() . '&action=edit' );
 	}
-	public function get_customer_id() {
-		// Real WC returns 0 for a guest order; a fixture built without a
-		// customer must read the same way when another suite's query walks it.
-		return $this->data['customer_id'] ?? 0;
+	/**
+	 * Unsaved changes, as WC_Data keeps them apart from the stored data.
+	 *
+	 * @var array
+	 */
+	public $changes = [];
+	public function get_changes() {
+		return $this->changes;
 	}
+	public function get_data() {
+		return $this->data;
+	}
+	/**
+	 * Like WC_Data, read an unsaved change before the stored value. Real WC returns
+	 * 0 for a guest order; a fixture built without a customer must read the same
+	 * way when another suite's query walks it.
+	 */
+	public function get_customer_id() {
+		return $this->changes['customer_id'] ?? $this->data['customer_id'] ?? 0;
+	}
+	/**
+	 * Like WC_Data::set_prop() on an order already read, hold the new customer as an
+	 * unsaved change until save(), so get_data() keeps the stored one.
+	 *
+	 * @param int $customer_id Customer ID.
+	 */
 	public function set_customer_id( $customer_id ) {
-		$this->data['customer_id'] = (int) $customer_id;
+		$customer_id = (int) $customer_id;
+		if ( $customer_id !== ( $this->data['customer_id'] ?? 0 ) || array_key_exists( 'customer_id', $this->changes ) ) {
+			$this->changes['customer_id'] = $customer_id;
+		}
 	}
 	/**
 	 * Billing setters, as flat data keys the getters read back.
@@ -1100,8 +1140,35 @@ class WC_Order {
 		}
 		return in_array( $this->data['status'], $statuses, true );
 	}
-	public function get_items() {
-		return $this->data['items'];
+	/**
+	 * Like the real getter, return only the item types asked for, line items by
+	 * default. A fixture item without a type reads as a line item.
+	 *
+	 * @param string|string[] $types Item types.
+	 */
+	public function get_items( $types = 'line_item' ) {
+		$types = (array) $types;
+		return array_filter(
+			(array) ( $this->data['items'] ?? [] ),
+			function ( $item ) use ( $types ) {
+				return in_array( is_object( $item ) && method_exists( $item, 'get_type' ) ? $item->get_type() : 'line_item', $types, true );
+			}
+		);
+	}
+	/**
+	 * Whether the order holds an item of a type, as real WC finds a refund's line by
+	 * the refunded item's ID among refund lines of that type.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
+	 */
+	private function has_item( $item_id, $item_type ) {
+		foreach ( $this->get_items( $item_type ) as $item ) {
+			if ( is_object( $item ) && (int) $item->get_id() === (int) $item_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	public function get_date_paid() {
 		if ( empty( $this->data['date_paid'] ) ) {
@@ -1162,8 +1229,13 @@ class WC_Order {
 	 * @var int
 	 */
 	public $save_calls = 0;
+	/**
+	 * Counts the call and, like WC_Data::apply_changes(), stores the unsaved changes.
+	 */
 	public function save() {
 		$this->save_calls++;
+		$this->data    = array_replace( $this->data, $this->changes );
+		$this->changes = [];
 		return true;
 	}
 	/**
@@ -1183,6 +1255,25 @@ class WC_Order {
 	}
 	public function get_total_refunded() {
 		return (float) ( $this->data['total_refunded'] ?? 0 );
+	}
+	/**
+	 * The amount refunded on an item of a type, before tax, from `refunded_items` keyed by item ID.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param string $item_type Item type.
+	 */
+	public function get_total_refunded_for_item( $item_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_items'][ $item_id ] ?? 0 ) : 0.0;
+	}
+	/**
+	 * The tax refunded on an item of a type for a tax rate, from `refunded_item_taxes` keyed by item ID, then rate ID.
+	 *
+	 * @param int    $item_id   Item ID.
+	 * @param int    $tax_id    Tax rate ID.
+	 * @param string $item_type Item type.
+	 */
+	public function get_tax_refunded_for_item( $item_id, $tax_id, $item_type = 'line_item' ) {
+		return $this->has_item( $item_id, $item_type ) ? (float) ( $this->data['refunded_item_taxes'][ $item_id ][ $tax_id ] ?? 0 ) : 0.0;
 	}
 	public function is_paid() {
 		// Real wc_order_is_paid_statuses(): processing and completed.
@@ -1278,6 +1369,9 @@ class WC_Order_Refund {
 	}
 	public function get_type() {
 		return 'shop_order_refund';
+	}
+	public function get_parent_id() {
+		return (int) ( $this->data['parent_id'] ?? 0 );
 	}
 	public function get_status() {
 		return 'completed';
@@ -2186,8 +2280,9 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 		return [];
 	}
 	// Real WCS returns the union of the relationships `order_type` asks for. A renewal
-	// match is the subscription the order's `_subscription_renewal` meta points at; a
-	// parent match is one whose parent ID is this order. Renewal comes first so callers
+	// match is the subscription the order's `_subscription_renewal` meta points at, a
+	// switch match the one its `_subscription_switch` meta points at, and a parent
+	// match one whose parent ID is this order. Renewal comes first so callers
 	// reading the first result keep getting it. With no `order_type` the mock answers
 	// renewals only, unlike real WCS, whose default is parent and switch orders.
 	$order_types = (array) ( $args['order_type'] ?? [] );
@@ -2195,6 +2290,12 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	$matches     = [];
 	if ( empty( $order_types ) || $wants_any || in_array( 'renewal', $order_types, true ) ) {
 		$subscription_id = (int) $order->get_meta( '_subscription_renewal' );
+		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
+			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
+		}
+	}
+	if ( $wants_any || in_array( 'switch', $order_types, true ) ) {
+		$subscription_id = (int) $order->get_meta( '_subscription_switch' );
 		if ( $subscription_id > 0 && isset( $subscriptions_database[ $subscription_id ] ) ) {
 			$matches[ $subscription_id ] = $subscriptions_database[ $subscription_id ];
 		}
