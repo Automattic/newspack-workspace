@@ -147,7 +147,9 @@ describe( 'Audience > My Account tab', () => {
 		renderTab( { config: { enabled: true, my_account_avatar_upload: true } } );
 		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toBeDisabled() );
 		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).not.toBeChecked();
-		expect( screen.getByText( 'Turn on Show Avatars in Settings > Discussion to use this.' ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Reader Profile Photos' } ) ).toHaveAccessibleDescription(
+			"Readers can upload a photo to use wherever the site shows their avatar. While this is off, readers' photos are kept but hidden. Review uploads under Reader photos in the Media Library. Turn on Show Avatars in Settings > Discussion to use this."
+		);
 	} );
 
 	it( 'skips the groups whose source is unavailable, and their requests', async () => {

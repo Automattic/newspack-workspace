@@ -306,14 +306,15 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<CheckboxControl
 							__nextHasNoMarginBottom
 							label={ __( 'Reader Profile Photos', 'newspack-plugin' ) }
-							help={
-								showAvatars
-									? __(
-											"Readers can upload a photo to use wherever the site shows their avatar. While this is off, readers' photos are kept but hidden. Review uploads under Reader photos in the Media Library.",
-											'newspack-plugin'
-									  )
-									: __( 'Turn on Show Avatars in Settings > Discussion to use this.', 'newspack-plugin' )
-							}
+							help={ [
+								__(
+									"Readers can upload a photo to use wherever the site shows their avatar. While this is off, readers' photos are kept but hidden. Review uploads under Reader photos in the Media Library.",
+									'newspack-plugin'
+								),
+								! showAvatars && __( 'Turn on Show Avatars in Settings > Discussion to use this.', 'newspack-plugin' ),
+							]
+								.filter( Boolean )
+								.join( ' ' ) }
 							checked={ showAvatars && readerActivation.my_account_avatar_upload }
 							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_avatar_upload: value } ) ) }
 							disabled={ isBusy || ! showAvatars }
@@ -332,7 +333,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					<SplitSection.Header
 						title={ __( 'Newsletters Page', 'newspack-plugin' ) }
 						description={ __(
-							'Optional. Change the wording readers see on this page and where its subscribe link goes.',
+							'Optional. Change the wording of the Newsletters page in My Account, and where its subscribe link goes.',
 							'newspack-plugin'
 						) }
 					/>
@@ -356,7 +357,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 				<SplitSection.Root>
 					<SplitSection.Header
 						title={ __( 'Subscriptions', 'newspack-plugin' ) }
-						description={ __( 'Readers review and manage their subscriptions here.', 'newspack-plugin' ) }
+						description={ __( 'Readers manage their subscriptions on the Subscriptions page in My Account.', 'newspack-plugin' ) }
 					/>
 					<SplitSection.Content>
 						<CheckboxControl
