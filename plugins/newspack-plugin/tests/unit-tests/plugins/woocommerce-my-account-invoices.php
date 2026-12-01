@@ -592,6 +592,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 					'status'           => 'active',
 					'billing_period'   => $period,
 					'billing_interval' => 1,
+					'products'         => [ $this->once_product_id ],
 				]
 			);
 			$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
@@ -661,10 +662,41 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'status'           => 'active',
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
+				'products'         => [ $this->once_product_id ],
 			]
 		);
 		$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
 		$this->assertSame( 'Monthly', My_Account_Invoices::get_frequency_label( $renewal ) );
+	}
+
+	/**
+	 * A one-time donation bought in the same order as a subscription reads One-time:
+	 * the order is that subscription's first payment, but the subscription doesn't hold
+	 * the donation's product.
+	 */
+	public function test_one_time_donation_beside_a_subscription_reads_one_time() {
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+		$order = $this->create_order(
+			[
+				'items' => [ self::item( 701, $this->once_product_id, 20 ), self::item( 702, $this->other_product_id, 10 ) ],
+			]
+		);
+		wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'parent_id'        => $order->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'products'         => [ $this->other_product_id ],
+			]
+		);
+		$this->assertSame( 'One-time', My_Account_Invoices::get_frequency_label( $order ) );
 	}
 
 	/**
@@ -677,6 +709,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'status'           => 'active',
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
+				'products'         => [ $this->once_product_id ],
 			]
 		);
 		$switch       = $this->create_order( [ 'meta' => [ '_subscription_switch' => $subscription->get_id() ] ] );

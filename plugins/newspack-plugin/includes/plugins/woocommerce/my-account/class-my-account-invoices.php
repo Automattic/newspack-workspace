@@ -763,9 +763,10 @@ class My_Account_Invoices {
 	 * How often a statement order's donation recurs, named as the rest of the product
 	 * names it. Read from the order's own donation line item when its product is a
 	 * subscription product, so a payment keeps the frequency it was made at after the
-	 * reader switches; otherwise from the subscription the order paid for, which covers
-	 * a deleted product and a subscription built by hand or migrated with a simple
-	 * product; one-time without one.
+	 * reader switches. Otherwise read from a subscription the order paid for that holds
+	 * the line's product, which covers a deleted product and a subscription built by hand
+	 * or migrated with a simple product. One-time otherwise, as for a one-time donation
+	 * bought alongside a subscription.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
@@ -775,22 +776,24 @@ class My_Account_Invoices {
 		if ( isset( self::$frequency_labels[ $order_key ] ) ) {
 			return self::$frequency_labels[ $order_key ];
 		}
-		$product = self::get_statement_product( $order );
-		$label   = $product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product )
-			? self::get_product_frequency_label( $product )
-			: self::get_subscription_frequency_label( $order );
+		$item    = self::get_statement_item( $order );
+		$product = $item && method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		if ( $product instanceof \WC_Product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product ) ) {
+			$label = self::get_product_frequency_label( $product );
+		} else {
+			$label = $item ? self::get_subscription_frequency_label( $order, $item ) : __( 'One-time', 'newspack-plugin' );
+		}
 		self::$frequency_labels[ $order_key ] = $label;
 		return $label;
 	}
 
 	/**
-	 * The product of an order's first donation line item, or of its first line item when
-	 * it holds no donation.
+	 * An order's first donation line item, or its first line item when it holds no donation.
 	 *
 	 * @param \WC_Order $order The order.
-	 * @return \WC_Product|null The product, or null when it no longer exists.
+	 * @return \WC_Order_Item_Product|null
 	 */
-	private static function get_statement_product( \WC_Order $order ): ?\WC_Product {
+	private static function get_statement_item( \WC_Order $order ) {
 		$items     = array_values( $order->get_items() );
 		$donations = array_values(
 			array_filter(
@@ -800,9 +803,7 @@ class My_Account_Invoices {
 				}
 			)
 		);
-		$item      = $donations[0] ?? $items[0] ?? null;
-		$product   = $item && method_exists( $item, 'get_product' ) ? $item->get_product() : null;
-		return $product instanceof \WC_Product ? $product : null;
+		return $donations[0] ?? $items[0] ?? null;
 	}
 
 	/**
@@ -820,18 +821,23 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * How often the subscription an order paid for recurs, for its first payment, a
-	 * renewal, a switch or a resubscribe; one-time without one.
+	 * How often the subscription an order paid for recurs, as its first payment, a
+	 * renewal, a switch or a resubscribe, when that subscription holds the line's
+	 * product; one-time otherwise.
 	 *
-	 * @param \WC_Order $order The order.
+	 * @param \WC_Order              $order The order.
+	 * @param \WC_Order_Item_Product $item  The order's donation line.
 	 * @return string
 	 */
-	private static function get_subscription_frequency_label( \WC_Order $order ): string {
+	private static function get_subscription_frequency_label( \WC_Order $order, $item ): string {
 		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
-			$subscriptions = \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] );
-			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
-			if ( $subscription ) {
-				return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+			$product_ids = array_filter( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ] );
+			foreach ( (array) \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] ) as $subscription ) {
+				foreach ( $product_ids as $product_id ) {
+					if ( $subscription->has_product( $product_id ) ) {
+						return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+					}
+				}
 			}
 		}
 		return __( 'One-time', 'newspack-plugin' );
