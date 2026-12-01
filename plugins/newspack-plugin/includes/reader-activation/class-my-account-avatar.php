@@ -234,12 +234,13 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Whether readers can upload a photo: only on a block theme, while the
-	 * publisher allows it and the site shows avatars. With uploads off, stored
-	 * photos are kept but not shown, and Account settings offers no photo
-	 * controls; turning uploads back on shows the photos again. The settings and
-	 * theme are read once per request and site, since `get_avatar()` asks on
-	 * every call; the filter below still runs every time.
+	 * Whether reader photos are on, so readers can upload one and stored photos
+	 * are shown: only on a block theme, while the publisher allows it and the
+	 * site shows avatars. With uploads off, stored photos are kept but not
+	 * shown, and Account settings offers no photo controls; turning uploads
+	 * back on shows the photos again. The settings and theme are read once per
+	 * request and site, since `get_avatar()` asks on every call; the filter
+	 * below still runs every time.
 	 *
 	 * @return bool
 	 */
@@ -251,10 +252,14 @@ final class My_Account_Avatar {
 		$enabled = self::$enabled_by_site[ $site_id ];
 
 		/**
-		 * Filters whether readers can upload a profile photo in My Account.
+		 * Filters whether reader profile photos are on: whether readers can upload
+		 * one in My Account, and whether stored photos are shown wherever the site
+		 * shows avatars. Returning false hides every stored reader photo, not only
+		 * the upload; the photos are kept and show again once this returns true.
 		 *
-		 * @param bool $enabled Whether the upload is offered. Defaults to a block theme with the
-		 *                      Reader Profile Photos and "Show Avatars" settings both on.
+		 * @param bool $enabled Whether readers can upload a photo and stored photos are shown.
+		 *                      Defaults to a block theme with the Reader Profile Photos and
+		 *                      "Show Avatars" settings both on.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_avatar_enabled', $enabled );
 	}
@@ -644,8 +649,9 @@ final class My_Account_Avatar {
 	 * earlier filter, such as Simple Local Avatars for a staff member, has
 	 * supplied one. The default avatar Simple Local Avatars sets in its local-only
 	 * mode does not count. Guest author lookups are skipped, since a guest
-	 * author's ID can match a reader's. With uploads off, the site's default
-	 * avatar shows instead.
+	 * author's ID can match a reader's. With uploads off, or when this steps
+	 * aside for any other reason, `get_avatar()` shows what it would without a
+	 * reader photo, such as the reader's Gravatar when they have one.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
