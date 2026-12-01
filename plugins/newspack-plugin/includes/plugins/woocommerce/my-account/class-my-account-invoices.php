@@ -653,17 +653,15 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Whether wp_head() prints a title tag by itself: classic themes that support
-	 * `title-tag`, or a block template's own title. Block themes print theirs only when
-	 * a block template is rendered, which these pages never are.
+	 * Whether wp_head() prints a title tag by itself: on themes that support `title-tag`,
+	 * through core or an SEO plugin that replaces core's tag, or from a block template.
+	 * Block themes print theirs only when a block template is rendered, which these pages
+	 * never are.
 	 *
 	 * @return bool
 	 */
 	public static function theme_prints_title_tag(): bool {
-		if ( false !== \has_action( 'wp_head', '_block_template_render_title_tag' ) ) {
-			return true;
-		}
-		return \current_theme_supports( 'title-tag' ) && false !== \has_action( 'wp_head', '_wp_render_title_tag' );
+		return \current_theme_supports( 'title-tag' ) || false !== \has_action( 'wp_head', '_block_template_render_title_tag' );
 	}
 
 	/**

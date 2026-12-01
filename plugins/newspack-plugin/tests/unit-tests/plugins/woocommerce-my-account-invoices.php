@@ -549,20 +549,31 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both documents print exactly one title tag, whether the theme prints its own
-	 * (a classic theme with `title-tag` support) or not (a block theme outside a block
-	 * template), so a saved PDF always gets its name.
+	 * Both documents print exactly one title tag: the theme's own where it supports
+	 * `title-tag`, through core or an SEO plugin that replaces core's tag, and ours on a
+	 * block theme outside a block template, so a saved PDF always gets its name.
 	 *
-	 * @dataProvider title_tag_support_cases
+	 * @dataProvider title_tag_cases
 	 *
 	 * @param bool $supports_title_tag Whether the theme supports `title-tag`.
+	 * @param bool $seo_plugin_title   Whether a plugin replaces core's title tag with its own.
 	 */
-	public function test_documents_print_one_title_tag( bool $supports_title_tag ) {
+	public function test_documents_print_one_title_tag( bool $supports_title_tag, bool $seo_plugin_title ) {
+		global $_wp_theme_features;
 		if ( $supports_title_tag ) {
-			$this->setExpectedIncorrectUsage( "add_theme_support( 'title-tag' )" );
-			add_theme_support( 'title-tag' );
+			$_wp_theme_features['title-tag'] = true; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- add_theme_support() refuses title-tag after wp_loaded.
 		} else {
-			remove_theme_support( 'title-tag' );
+			unset( $_wp_theme_features['title-tag'] );
+		}
+		if ( $seo_plugin_title ) {
+			remove_action( 'wp_head', '_wp_render_title_tag', 1 );
+			add_action(
+				'wp_head',
+				function() {
+					echo '<title>' . wp_get_document_title() . '</title>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test stand-in for an SEO plugin's title tag.
+				},
+				1
+			);
 		}
 		wp_set_current_user( $this->reader_id );
 		update_option( 'blogname', 'Riverbend Gazette' );
@@ -582,10 +593,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function title_tag_support_cases(): array {
+	public function title_tag_cases(): array {
 		return [
-			'classic theme with title-tag'   => [ true ],
-			'block theme outside a template' => [ false ],
+			'classic theme'                    => [ true, false ],
+			'classic theme with an SEO plugin' => [ true, true ],
+			'block theme outside a template'   => [ false, false ],
 		];
 	}
 
