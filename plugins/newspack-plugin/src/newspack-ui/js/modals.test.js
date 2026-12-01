@@ -343,6 +343,31 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'returns a drawer’s focus to another of its triggers when the one that opened it is gone', async () => {
+		document.body.innerHTML = `
+			<a id="hidden-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<a id="opener" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<a id="other-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
+			<dialog id="drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" aria-label="My Account">
+				<div class="newspack-ui__modal-container__overlay"></div>
+				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"><a href="https://example.test/">Home</a></section></div>
+			</dialog>
+		`;
+		jest.isolateModules( () => {
+			require( './modals' );
+		} );
+		const drawer = document.getElementById( 'drawer' );
+		document.getElementById( 'hidden-trigger' ).checkVisibility = () => false;
+		document.getElementById( 'other-trigger' ).checkVisibility = () => true;
+		document.getElementById( 'opener' ).focus();
+		await open( drawer );
+		document.getElementById( 'opener' ).remove();
+
+		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
+		await nextTask();
+		expect( document.activeElement.id ).toBe( 'other-trigger' );
+	} );
+
 	it( 'stays open on Escape while a request is in flight', async () => {
 		const { modal } = renderDialog( '<button type="submit">Save</button>' );
 		await open( modal );

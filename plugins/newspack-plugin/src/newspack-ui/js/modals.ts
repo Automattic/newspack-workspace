@@ -4,7 +4,7 @@
  */
 
 import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
-import { applyDrawerState, isDrawer, setupDrawer } from './drawers';
+import { applyDrawerState, getFallbackTrigger, isDrawer, setupDrawer } from './drawers';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
 import { resetSteps, showStep } from './modal-steps';
@@ -258,13 +258,13 @@ function closeDialog( modal: NewspackDialogElement ) {
 
 	const opener = modal._opener;
 	modal._opener = null;
+	let target = opener?.isConnected ? opener : null;
+	if ( ! target && isDrawer( modal ) ) {
+		target = getFallbackTrigger( modal ) || null;
+	}
 	const active = modal.ownerDocument.activeElement;
-	if (
-		opener?.isConnected &&
-		typeof opener.focus === 'function' &&
-		( ! active || active === modal.ownerDocument.body || modal.contains( active ) )
-	) {
-		opener.focus();
+	if ( target && typeof target.focus === 'function' && ( ! active || active === modal.ownerDocument.body || modal.contains( active ) ) ) {
+		target.focus();
 	}
 }
 

@@ -6,6 +6,8 @@
 
 import { travelDuration } from 'newspack-motion';
 
+import { isVisible } from './focus';
+
 export const DRAWER_CLASS = 'newspack-ui__modal-container--drawer';
 
 export type DrawerSide = 'left' | 'right';
@@ -89,6 +91,17 @@ function getTriggers( modal: HTMLElement ): HTMLElement[] {
 	return [ ...document.querySelectorAll< HTMLElement >( '[aria-controls]' ) ].filter(
 		trigger => trigger.getAttribute( 'aria-controls' ) === modal.id
 	);
+}
+
+/**
+ * Where focus goes when a drawer closes and the element that opened it is gone, as
+ * when the page replaced it: the first of its triggers still on the page and shown.
+ *
+ * @param modal The drawer element.
+ * @return The trigger, if any.
+ */
+export function getFallbackTrigger( modal: HTMLElement ): HTMLElement | undefined {
+	return getTriggers( modal ).find( trigger => trigger.isConnected && isVisible( trigger ) );
 }
 
 /**
