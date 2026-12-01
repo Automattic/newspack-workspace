@@ -362,6 +362,20 @@ describe( 'Archive rules', () => {
 		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] );
 	} );
 
+	it( 'keeps archive pages on a gate without a Post types rule when another rule is edited', async () => {
+		await renderEdit();
+		await act( async () => {
+			dispatch( WIZARD_STORE_NAMESPACE ).setAPIDataForWizard( {
+				slug: AUDIENCE_CONTENT_GATES_WIZARD_SLUG,
+				data: { gates: [ ARCHIVE_ONLY_GATE ], config: {} },
+			} );
+		} );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add a category' } ) );
+		await runHeaderAction( 'Save' );
+
+		expect( savedGate().archive_rules ).toEqual( [ { slug: 'post_type_archives', value: [ 'newspack_collection' ] } ] );
+	} );
+
 	it( 'drops a stored archive page when the Post types rule is turned off', async () => {
 		await renderEdit();
 		await act( async () => {

@@ -506,10 +506,13 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const handleContentRulesChange = ( rules: GateContentRule[] ) => {
 		setContentRules( rules );
 		const nextIncluded = getIncludedPostTypes( rules );
+		const hadPostTypesRule = contentRules.some( rule => rule.slug === 'post_types' );
 		const hasPostTypesRule = rules.some( rule => rule.slug === 'post_types' );
 		const dropped = archiveOptions
 			.map( option => option.value )
-			.filter( value => ( ! hasPostTypesRule || includedPostTypes.includes( value ) ) && ! nextIncluded.includes( value ) );
+			.filter(
+				value => ( ( hadPostTypesRule && ! hasPostTypesRule ) || includedPostTypes.includes( value ) ) && ! nextIncluded.includes( value )
+			);
 		if ( ! dropped.length ) {
 			return;
 		}
