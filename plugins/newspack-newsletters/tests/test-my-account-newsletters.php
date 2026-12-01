@@ -37,7 +37,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		parent::set_up();
 		add_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
 		\Newspack_Newsletters::set_service_provider( 'test_esp' );
-		Newspack_Newsletters_Test_ESP::$update_calls = [];
+		Newspack_Newsletters_Test_ESP::$update_calls    = [];
+		Newspack_Newsletters_Test_ESP::$after_next_read = null;
 
 		foreach ( [ 'morning', 'evening', 'recap', 'archive' ] as $name ) {
 			$list = Subscription_Lists::get_or_create_remote_list(
@@ -134,9 +135,44 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Unsubscribing a reader who is not a contact yet does not create the contact.
+	 * A sign-up that lands from another tab while this click is in flight survives it,
+	 * because each click sends the ESP only its own list.
 	 */
-	public function test_unsubscribing_a_reader_who_is_not_a_contact_creates_nothing() {
+	public function test_concurrent_sign_up_is_not_undone_by_another_click() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		$email   = $this->email;
+		$evening = $this->id( 'evening' );
+		$morning = $this->id( 'morning' );
+		Newspack_Newsletters_Test_ESP::$after_next_read = function () use ( $email, $morning, $evening ) {
+			Newspack_Newsletters_Test_ESP::set_contact( $email, [ $morning, $evening ] );
+		};
+
+		Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
+
+		$this->assertSame( [ $this->id( 'evening' ), $this->id( 'morning' ), $this->id( 'recap' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * A reader who is already a contact is held to the same sign-up gate as a first
+	 * sign-up, which is where restricted lists are refused.
+	 */
+	public function test_existing_contact_sign_up_is_held_to_the_sign_up_gate() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		add_filter( 'newspack_newsletters_subscribe_lists', '__return_empty_array' );
+
+		$result = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
+		remove_filter( 'newspack_newsletters_subscribe_lists', '__return_empty_array' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
+		$this->assertSame( [ $this->id( 'morning' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * An unsubscribe from a list the ESP does not report for the reader is refused rather
+	 * than confirmed, because a failed read looks the same, and nothing is written.
+	 */
+	public function test_unsubscribe_the_esp_cannot_confirm_is_refused() {
 		$subscribe_calls = 0;
 		add_action(
 			'newspack_newsletters_contact_subscribed',
@@ -147,8 +183,9 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$result = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'evening' ), 'unsubscribe' );
 
-		$this->assertFalse( $result['subscribed'] );
+		$this->assertWPError( $result );
 		$this->assertSame( 0, $subscribe_calls );
+		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
 		$this->assertArrayNotHasKey( $this->email, get_option( Newspack_Newsletters_Test_ESP::CONTACTS_OPTION, [] ) );
 	}
 
@@ -244,28 +281,14 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A post without a valid nonce changes nothing.
-	 */
-	public function test_post_without_valid_nonce_changes_nothing() {
-		$_POST = [
-			Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'invalid',
-			Newspack_Newsletters_Subscription::LIST_ID_FIELD       => $this->id( 'evening' ),
-			Newspack_Newsletters_Subscription::LIST_ACTION_FIELD   => 'subscribe',
-		];
-
-		Newspack_Newsletters_Subscription::process_subscription_update();
-
-		$this->assertSame( [], $this->reader_lists() );
-	}
-
-	/**
-	 * Call the single-list AJAX handler and return its decoded JSON response.
+	 * Post a single-list change asking for JSON, as the page script does, and return
+	 * the decoded response.
 	 *
 	 * @param array $post Posted fields.
-	 * @return array
+	 * @return array|null
 	 */
-	private function call_ajax( array $post ) {
-		$_POST = $post;
+	private function post_for_json( array $post ) {
+		$_POST = $post + [ Newspack_Newsletters_Subscription::RESPONSE_FIELD => 'json' ];
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		$die_handler = function () {
 			return function () {
@@ -275,7 +298,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		add_filter( 'wp_die_ajax_handler', $die_handler );
 		ob_start();
 		try {
-			Newspack_Newsletters_Subscription::handle_list_subscription_ajax();
+			Newspack_Newsletters_Subscription::process_subscription_update();
 		} catch ( WPAjaxDieContinueException $e ) {
 			unset( $e );
 		}
@@ -286,19 +309,20 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The AJAX handler applies the change and returns the new state, or refuses a bad nonce.
+	 * A change asking for JSON gets the new state back instead of a redirect, and a bad
+	 * nonce gets an error the script can show.
 	 */
-	public function test_ajax_handler_updates_the_list_and_checks_the_nonce() {
+	public function test_json_request_returns_the_new_state_and_checks_the_nonce() {
 		$fields = [
 			Newspack_Newsletters_Subscription::LIST_ID_FIELD     => $this->id( 'evening' ),
 			Newspack_Newsletters_Subscription::LIST_ACTION_FIELD => 'subscribe',
 		];
 
-		$refused = $this->call_ajax( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'invalid' ] );
+		$refused = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'invalid' ] );
 		$this->assertFalse( $refused['success'] );
 		$this->assertSame( [], $this->reader_lists() );
 
-		$accepted = $this->call_ajax( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ] );
+		$accepted = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ] );
 		$this->assertTrue( $accepted['success'] );
 		$this->assertTrue( $accepted['data']['subscribed'] );
 		$this->assertSame( [ $this->id( 'evening' ) ], $accepted['data']['lists_to_add'] );

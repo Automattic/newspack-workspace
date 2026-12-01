@@ -1,3 +1,5 @@
+@use "~@wordpress/base-styles/breakpoints" as wp-breakpoints;
+
 .newspack-newsletters {
 	&__lists {
 		flex: 1 1 100%;
@@ -109,7 +111,7 @@
 		margin: 0;
 	}
 
-	@media (min-width: 782px) {
+	@media (min-width: wp-breakpoints.$break-medium) {
 		.newspack-newsletters__manage-list {
 			column-gap: var(--newspack-ui-spacer-5);
 			grid-template-columns: minmax(0, 1fr) auto;

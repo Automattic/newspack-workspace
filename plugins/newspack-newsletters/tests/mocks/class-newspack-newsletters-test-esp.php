@@ -26,6 +26,14 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 	public static $update_calls = [];
 
 	/**
+	 * Called once, right after the next contact-lists read, to stand in for another
+	 * request writing to the ESP at that moment.
+	 *
+	 * @var callable|null
+	 */
+	public static $after_next_read = null;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -223,7 +231,13 @@ class Newspack_Newsletters_Test_ESP extends Newspack_Newsletters_Service_Provide
 	 */
 	public function get_contact_lists( $email ) {
 		$contacts = $this->contacts();
-		return isset( $contacts[ $email ] ) ? $contacts[ $email ] : [];
+		$lists    = isset( $contacts[ $email ] ) ? $contacts[ $email ] : [];
+		if ( self::$after_next_read ) {
+			$callback              = self::$after_next_read;
+			self::$after_next_read = null;
+			$callback();
+		}
+		return $lists;
 	}
 
 	/**

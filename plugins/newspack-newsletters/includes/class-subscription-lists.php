@@ -30,8 +30,9 @@ class Subscription_Lists {
 	const CPT = 'newspack_nl_list';
 
 	/**
-	 * Post meta keys that carry a Subscription List's provider settings. A write to
-	 * any of these invalidates the list caches (see maybe_flush_cache_for_meta()).
+	 * Post meta keys that carry a Subscription List's provider settings or the fields
+	 * readers see, including its image. A write to any of these invalidates the list
+	 * caches (see maybe_flush_cache_for_meta()).
 	 *
 	 * @var string[]
 	 */

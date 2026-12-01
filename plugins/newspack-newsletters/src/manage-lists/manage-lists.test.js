@@ -1,8 +1,8 @@
-import { submitListForm } from './manage-lists';
+import { initManageLists, submitListForm } from './manage-lists';
 
 function renderList( { subscribed = false } = {} ) {
 	document.body.innerHTML = `
-		<form class="newspack-newsletters__manage-list-form">
+		<form class="newspack-newsletters__manage-list-form" method="post">
 			<input type="hidden" name="newspack_newsletters_subscription" value="nonce" />
 			<input type="hidden" name="newspack_newsletters_list" value="the-evening" />
 			<input type="hidden" name="newspack_newsletters_list_action" value="${ subscribed ? 'unsubscribe' : 'subscribe' }" />
@@ -30,18 +30,19 @@ describe( 'submitListForm', () => {
 
 	beforeEach( () => {
 		createNotice = jest.fn();
-		window.newspackNewslettersManageLists = { ajaxUrl: '/wp-admin/admin-ajax.php', action: 'newspack_newsletters_update_list_subscription' };
 		window.newspackUI = { notices: { createNotice } };
 		window.newspackRAS = [];
 	} );
 
-	it( 'flips the button to the new state and confirms it after a sign-up', async () => {
+	it( 'posts to the page asking for JSON, then flips the button and confirms a sign-up', async () => {
 		const { form, button, action } = renderList();
 		respondWith( { success: true, data: { subscribed: true, message: "You're signed up for The Evening.", lists_to_add: [ 'the-evening' ] } } );
 
 		await submitListForm( form );
 
-		expect( window.fetch.mock.calls[ 0 ][ 1 ].body.get( 'action' ) ).toBe( 'newspack_newsletters_update_list_subscription' );
+		const [ url, request ] = window.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( window.location.href );
+		expect( request.body.get( 'newspack_newsletters_response' ) ).toBe( 'json' );
 		expect( button.textContent ).toBe( 'Unsubscribe' );
 		expect( button.getAttribute( 'aria-label' ) ).toBe( 'Unsubscribe from The Evening' );
 		expect( button.classList.contains( 'newspack-ui__button--secondary' ) ).toBe( true );
@@ -53,19 +54,19 @@ describe( 'submitListForm', () => {
 
 	it( 'keeps the button as it was and shows the error when the server refuses', async () => {
 		const { form, button, action } = renderList( { subscribed: true } );
-		respondWith( { success: false, data: { message: 'This newsletter is not available.' } } );
+		respondWith( { success: false, data: { message: "We couldn't unsubscribe you from The Evening." } } );
 
 		await submitListForm( form );
 
 		expect( button.textContent ).toBe( 'Unsubscribe' );
 		expect( action.value ).toBe( 'unsubscribe' );
-		expect( createNotice ).toHaveBeenCalledWith( 'This newsletter is not available.', 'error' );
+		expect( createNotice ).toHaveBeenCalledWith( "We couldn't unsubscribe you from The Evening.", 'error' );
 		expect( form.submit ).not.toHaveBeenCalled();
 	} );
 
-	it( 'falls back to a regular form post when the response is not the expected JSON', async () => {
+	it( 'posts the form the regular way when the response is not JSON', async () => {
 		const { form } = renderList();
-		window.fetch = jest.fn().mockRejectedValue( new Error( 'network' ) );
+		window.fetch = jest.fn().mockResolvedValue( { json: () => Promise.reject( new SyntaxError( 'Unexpected token <' ) ) } );
 
 		await submitListForm( form );
 
@@ -73,14 +74,27 @@ describe( 'submitListForm', () => {
 		expect( createNotice ).not.toHaveBeenCalled();
 	} );
 
-	it( 'announces through a live region when the page has no snackbar', async () => {
+	it( 'posts the form the regular way for an error when the page has no snackbar to show it', async () => {
 		delete window.newspackUI;
 		const { form } = renderList();
+		respondWith( { success: false, data: { message: 'This newsletter is not available.' } } );
+
+		await submitListForm( form );
+
+		expect( form.submit ).toHaveBeenCalled();
+	} );
+
+	it( 'announces a confirmation through a live region that exists before it, when there is no snackbar', async () => {
+		delete window.newspackUI;
+		const { form } = renderList();
+		initManageLists();
+		const region = document.querySelector( '[role="status"]' );
+		expect( region.textContent ).toBe( '' );
 		respondWith( { success: true, data: { subscribed: true, message: "You're signed up for The Evening.", lists_to_add: [] } } );
 
 		await submitListForm( form );
 
-		const region = document.querySelector( '[role="status"]' );
+		expect( document.querySelector( '[role="status"]' ) ).toBe( region );
 		expect( region.textContent ).toBe( "You're signed up for The Evening." );
 		expect( window.newspackRAS ).toHaveLength( 0 );
 	} );
