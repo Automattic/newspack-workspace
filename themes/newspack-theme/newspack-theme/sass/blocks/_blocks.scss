@@ -1396,10 +1396,16 @@ hr {
 
 	.wp-block-accordion-heading {
 		font-size: var(--newspack-theme-font-size-base);
+		margin: 0;
 	}
 
-	.wp-block-accordion-heading__toggle:hover .wp-block-accordion-heading__toggle-title {
-		text-decoration: none;
+	.wp-block-accordion-heading__toggle:is(:hover, :active, :focus) {
+		background: transparent;
+		color: inherit;
+
+		.wp-block-accordion-heading__toggle-title {
+			text-decoration: none;
+		}
 	}
 }
 
@@ -1432,6 +1438,29 @@ hr {
 
 			&:focus-visible {
 				outline: thin dotted;
+			}
+		}
+	}
+}
+
+//! Tabs block
+.wp-block-tabs {
+	.wp-block-tab-list {
+		border-bottom: 1px solid var(--newspack-theme-color-border);
+		gap: 0;
+
+		button {
+			background: transparent;
+			border-radius: 0;
+			color: inherit;
+			transition: box-shadow 125ms ease-in-out;
+
+			&[aria-selected="true"]::before {
+				border-bottom-width: 4px;
+			}
+
+			&:is(:hover, :active, :focus) {
+				box-shadow: inset 0 -4px 0 0 var(--newspack-theme-color-border-light);
 			}
 		}
 	}
