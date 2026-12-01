@@ -729,9 +729,11 @@ class My_Account_Invoices {
 
 	/**
 	 * How often a statement order's donation recurs, named as the rest of the product
-	 * names it. Read from the order's own donation line item, so a payment keeps the
-	 * frequency it was made at after the reader switches; from the subscription the
-	 * order paid for when the item's product is gone; one-time otherwise.
+	 * names it. Read from the order's own donation line item when its product is a
+	 * subscription product, so a payment keeps the frequency it was made at after the
+	 * reader switches; otherwise from the subscription the order paid for, which covers
+	 * a deleted product and a subscription built by hand or migrated with a simple
+	 * product; one-time without one.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
@@ -742,7 +744,9 @@ class My_Account_Invoices {
 			return self::$frequency_labels[ $order_key ];
 		}
 		$product = self::get_statement_product( $order );
-		$label   = $product ? self::get_product_frequency_label( $product ) : self::get_subscription_frequency_label( $order );
+		$label   = $product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product )
+			? self::get_product_frequency_label( $product )
+			: self::get_subscription_frequency_label( $order );
 		self::$frequency_labels[ $order_key ] = $label;
 		return $label;
 	}
@@ -770,17 +774,15 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * How often a product recurs: its subscription period, or one-time.
+	 * How often a subscription product recurs.
 	 *
-	 * @param \WC_Product $product The product.
+	 * @param \WC_Product $product The subscription product.
 	 * @return string
 	 */
 	private static function get_product_frequency_label( \WC_Product $product ): string {
 		$product_key = 'product:' . $product->get_id();
 		if ( ! isset( self::$frequency_labels[ $product_key ] ) ) {
-			self::$frequency_labels[ $product_key ] = class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product )
-				? WooCommerce_Subscriptions::get_frequency_label( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) )
-				: __( 'One-time', 'newspack-plugin' );
+			self::$frequency_labels[ $product_key ] = WooCommerce_Subscriptions::get_frequency_label( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) );
 		}
 		return self::$frequency_labels[ $product_key ];
 	}

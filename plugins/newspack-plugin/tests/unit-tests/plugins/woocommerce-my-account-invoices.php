@@ -638,6 +638,29 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A renewal of a subscription built by hand or migrated, whose line holds a simple
+	 * product, takes its frequency from the subscription.
+	 */
+	public function test_renewal_with_a_simple_product_reads_its_subscription() {
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+			]
+		);
+		$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$this->assertSame( 'Monthly', My_Account_Invoices::get_frequency_label( $renewal ) );
+	}
+
+	/**
 	 * A paid switch order whose product is gone takes its frequency from the subscription it switched.
 	 */
 	public function test_switch_order_falls_back_to_its_subscription() {
