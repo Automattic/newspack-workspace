@@ -42,6 +42,10 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 		: __( 'Add payment method', 'newspack-plugin' );
 }
 
+if ( ! empty( $actions['reactivate']['name'] ) && My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
+	$actions['reactivate']['name'] = __( 'Keep subscription', 'newspack-plugin' );
+}
+
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">

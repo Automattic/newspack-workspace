@@ -1,6 +1,6 @@
 <?php
 /**
- * My Account: the Subscriptions page's lists.
+ * My Account: the Subscriptions page's lists, and the notice on a canceled subscription's page.
  *
  * @package Newspack
  */
@@ -19,6 +19,13 @@ class My_Account_Subscriptions {
 	 * @var array<int, array{current: \WC_Subscription[], previous: \WC_Subscription[]}>
 	 */
 	private static $listed_cache = [];
+
+	/**
+	 * Initialize hooks.
+	 */
+	public static function init() {
+		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_cancellation_notice' ], 5, 2 );
+	}
 
 	/**
 	 * Clear the per-request memo.
@@ -140,4 +147,49 @@ class My_Account_Subscriptions {
 		/* translators: %s: subscription number. */
 		return sprintf( _x( '#%s', 'hash before order number', 'newspack-plugin' ), $subscription->get_order_number() );
 	}
+
+	/**
+	 * Whether a subscription's page says it was canceled and stays active until its
+	 * end date. Recurring donations are left out.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function shows_cancellation_notice( $subscription ): bool {
+		return $subscription instanceof \WC_Subscription
+			&& $subscription->has_status( 'pending-cancel' )
+			&& (int) $subscription->get_time( 'end' ) > time()
+			&& ! My_Account_Donations::is_donation_subscription( $subscription );
+	}
+
+	/**
+	 * Render the notice under a canceled subscription's header, with WooCommerce
+	 * Subscriptions' reactivate action when the reader can take it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array            $actions      The reader's actions on the subscription, keyed by action.
+	 */
+	public static function render_cancellation_notice( $subscription, $actions = [] ) {
+		if ( ! self::shows_cancellation_notice( $subscription ) ) {
+			return;
+		}
+		$reactivate_url = is_array( $actions ) && ! empty( $actions['reactivate']['url'] ) ? $actions['reactivate']['url'] : '';
+		?>
+		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-notice" role="status">
+			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
+				<p>
+					<?php
+					/* translators: %s: the date the canceled subscription ends. */
+					echo \esc_html( sprintf( __( 'This subscription is canceled. It stays active until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
+					?>
+				</p>
+				<?php if ( $reactivate_url ) : ?>
+					<a class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile reactivate" href="<?php echo \esc_url( $reactivate_url ); ?>"><?php esc_html_e( 'Keep subscription', 'newspack-plugin' ); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+		<?php
+	}
 }
+My_Account_Subscriptions::init();

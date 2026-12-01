@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the My Account Subscriptions page.
+ * Tests for the My Account Subscriptions page and the notice on a canceled subscription's page.
  *
  * @package Newspack\Tests
  */
@@ -13,7 +13,7 @@ require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
 
 /**
- * Test the Subscriptions page lists.
+ * Test the Subscriptions page lists and the cancellation notice.
  *
  * @group My_Account_Subscriptions
  */
@@ -175,5 +175,49 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 2, $first['max_num_pages'] );
 		$this->assertSame( [], $second['current'] );
 		$this->assertSame( strtotime( '2026-01-01 10:00:00 UTC' ), My_Account_Subscriptions::get_end_timestamp( $second['previous'][0] ) );
+	}
+
+	/**
+	 * The notice shows only on a canceled subscription that is still active until a
+	 * future end date, and never on a recurring donation.
+	 */
+	public function test_cancellation_notice_condition() {
+		$user_id = $this->sign_in_reader();
+		$future  = time() + 5 * DAY_IN_SECONDS;
+
+		$this->assertTrue( My_Account_Subscriptions::shows_cancellation_notice( $this->make_subscription( $user_id, self::DIGITAL, 'pending-cancel', [ 'end' => $future ] ) ) );
+		$this->assertFalse( My_Account_Subscriptions::shows_cancellation_notice( $this->make_subscription( $user_id, self::DIGITAL, 'pending-cancel', [ 'end' => time() - DAY_IN_SECONDS ] ) ) );
+		$this->assertFalse( My_Account_Subscriptions::shows_cancellation_notice( $this->make_subscription( $user_id, self::DIGITAL, 'active', [ 'end' => $future ] ) ) );
+		$this->assertFalse( My_Account_Subscriptions::shows_cancellation_notice( $this->make_subscription( $user_id, self::DIGITAL, 'cancelled', [ 'end' => $future ] ) ) );
+		$this->assertFalse( My_Account_Subscriptions::shows_cancellation_notice( $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'pending-cancel', [ 'end' => $future ] ) ) );
+	}
+
+	/**
+	 * The notice names the end date, and offers the reactivate action only when the
+	 * reader has it.
+	 */
+	public function test_cancellation_notice_offers_reactivate_action() {
+		$user_id      = $this->sign_in_reader();
+		$end          = strtotime( '2030-03-16 10:00:00 UTC' );
+		$subscription = $this->make_subscription( $user_id, self::DIGITAL, 'pending-cancel', [ 'end' => $end ] );
+		$reactivate   = [
+			'reactivate' => [
+				'url'  => 'https://example.test/?change_subscription_to=active',
+				'name' => 'Keep subscription',
+			],
+		];
+
+		ob_start();
+		My_Account_Subscriptions::render_cancellation_notice( $subscription, $reactivate );
+		$with_action = ob_get_clean();
+		ob_start();
+		My_Account_Subscriptions::render_cancellation_notice( $subscription, [] );
+		$without_action = ob_get_clean();
+
+		$this->assertStringContainsString( 'This subscription is canceled. It stays active until March 16, 2030.', $with_action );
+		$this->assertStringContainsString( 'href="https://example.test/?change_subscription_to=active"', $with_action );
+		$this->assertStringContainsString( 'Keep subscription', $with_action );
+		$this->assertStringContainsString( 'It stays active until March 16, 2030.', $without_action );
+		$this->assertStringNotContainsString( '<a ', $without_action );
 	}
 }
