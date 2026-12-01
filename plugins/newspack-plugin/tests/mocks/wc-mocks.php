@@ -1446,6 +1446,9 @@ class WC_Subscription {
 	public function get_payment_method_title() {
 		return $this->data['payment_method_title'] ?? '';
 	}
+	public function get_payment_method_to_display( $context = 'view' ) {
+		return $this->get_payment_method_title();
+	}
 	/**
 	 * Stageable stand-in for WC_Subscription::payment_method_supports(): pass a
 	 * `payment_method_supports` array of supported features to restrict them;
@@ -3249,9 +3252,10 @@ function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';
 	$map = [
-		'myaccount/group-picker.php' => $templates_dir . 'group-picker.php',
-		'myaccount/group.php'        => $templates_dir . 'group.php',
-		'myaccount/my-donations.php' => $templates_dir . 'my-donations.php',
+		'myaccount/group-picker.php'     => $templates_dir . 'group-picker.php',
+		'myaccount/group.php'            => $templates_dir . 'group.php',
+		'myaccount/my-donations.php'     => $templates_dir . 'my-donations.php',
+		'myaccount/my-subscriptions.php' => $templates_dir . 'my-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

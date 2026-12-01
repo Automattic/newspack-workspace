@@ -190,6 +190,7 @@ class My_Account_Donations {
 		self::$listed_cache        = [];
 		self::$history_cache       = [];
 		self::$section_cache       = [];
+		My_Account_Subscriptions::reset_cache();
 	}
 
 	/**
