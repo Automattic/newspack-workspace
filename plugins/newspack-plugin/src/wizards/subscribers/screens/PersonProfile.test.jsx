@@ -885,20 +885,14 @@ describe( 'support and donations on the profile', () => {
 		expect( titles( 'Subscriptions' ) ).toEqual( ordered );
 	} );
 
-	it( 'folds each section on its own beside a live card, and keeps it open through a refetch', async () => {
+	it( 'folds plans only, and only beside a live plan', async () => {
 		const pair = [ 1, 2 ].map( id => subscription( { id, plan: `Ended ${ id }`, ...ended( `2026-01-0${ 3 - id }` ) } ) );
-		const endedGifts = pair.map( entry => ( { ...entry, id: entry.id + 2, isDonation: true } ) );
-		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...endedGifts ] } ) );
-		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
-		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Ended 1', 'Ended 2' ] );
+		const gifts = [ recurring(), ...pair.map( entry => ( { ...entry, id: entry.id + 2, isDonation: true } ) ) ];
+		await renderCards( profile( { subscriptions: [ ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Ended 1', 'Ended 2' ] );
 
 		cleanup();
-		await renderCards( profile( { subscriptions: [ subscription(), ...pair, recurring(), ...endedGifts ] } ) );
-		fireEvent.click( section( 'Donations' ).getByRole( 'button', { name: 'Show 2 more cancelled subscriptions' } ) );
-		await chooseCardAction( 'Weekly digest', 'Refund or cancel' );
-		await act( async () => {
-			fireEvent.click( screen.getByRole( 'button', { name: 'Confirm' } ) );
-		} );
+		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
 		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
 		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
 	} );

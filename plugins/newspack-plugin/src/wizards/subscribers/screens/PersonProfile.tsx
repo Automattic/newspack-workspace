@@ -66,7 +66,7 @@ import { GROUP_LABEL, GROUP_LABEL_PLURAL, groupViewLabel } from '../labels';
 import { groupDetailHref, isInternalHashPath } from '../links';
 import { STATUS_LABELS, STATUS_BADGE_INTENT, SUPPORT_INDICATORS, SUPPORT_LABELS, statusRank } from '../status';
 import { isNetworkSubscription, shouldShowPaymentMethods } from '../network';
-import type { Dispatch, ReactNode, SetStateAction } from 'react';
+import type { ReactNode } from 'react';
 import type { StatusName, StatusTone } from '../../../../packages/components/src/status-indicator';
 import type {
 	ApiError,
@@ -86,7 +86,7 @@ import type {
 const { useParams, useLocation } = Router;
 
 // Cancelled subscriptions are folded away behind a "Show N more" toggle whenever
-// their section still holds a live one — a past cancellation next to a current
+// the reader still holds a live plan — a past cancellation next to a current
 // plan is history, not status. A fully churned reader keeps everything visible,
 // since hiding it would leave the profile looking empty. This mirrors the
 // Subscription column's rule in SubscriberList (see the SOURCE OF TRUTH note on
@@ -268,73 +268,11 @@ const viewSubscriptionAction = ( name: string, href?: string ) => ( {
 	href,
 } );
 
-/**
- * A section's cards, the cancelled ones folded away beside a live one. The screen
- * holds the open state, so it survives the refetch after an action.
- */
-function SectionCards( {
-	cards,
-	showCancelled,
-	setShowCancelled,
-}: {
-	cards: Array< { status?: string; node: ReactNode } >;
-	showCancelled: boolean;
-	setShowCancelled: Dispatch< SetStateAction< boolean > >;
-} ) {
-	const liveCards = cards.filter( card => 'cancelled' !== card.status );
-	const foldCancelled = HIDE_CANCELLED_WHEN_LIVE && liveCards.length > 0 && worthCollapsing( cards.length - liveCards.length );
-	const collapsedCards = foldCancelled ? liveCards : cards;
-	const hiddenCount = cards.length - collapsedCards.length;
-	const visibleCards = showCancelled ? cards : collapsedCards;
-	return (
-		<>
-			{ visibleCards.map( card => card.node ) }
-			{ hiddenCount > 0 && (
-				<HStack justify="flex-start">
-					<Button
-						variant="link"
-						onClick={ () => setShowCancelled( value => ! value ) }
-						aria-expanded={ showCancelled }
-						// When collapsed, the accessible name extends the visible
-						// "Show N more" with what it reveals (WCAG 2.5.3 wants the
-						// visible label to be a substring of the accessible name).
-						// When expanded, the visible "Show less" is unambiguous on
-						// its own, so no override — the visible text is the name.
-						aria-label={
-							showCancelled
-								? undefined
-								: sprintf(
-										// translators: %d is the number of hidden cancelled subscriptions.
-										_n(
-											'Show %d more cancelled subscription',
-											'Show %d more cancelled subscriptions',
-											hiddenCount,
-											'newspack-plugin'
-										),
-										hiddenCount
-								  )
-						}
-					>
-						{ showCancelled
-							? __( 'Show less', 'newspack-plugin' )
-							: sprintf(
-									// translators: %d is the number of hidden cancelled subscriptions.
-									_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
-									hiddenCount
-							  ) }
-					</Button>
-				</HStack>
-			) }
-		</>
-	);
-}
-
 export default function PersonProfile() {
 	const { id } = useParams< { id: string } >();
 	const location = useLocation();
 	const { setHeaderData } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const [ showCancelled, setShowCancelled ] = useState( false );
-	const [ showCancelledDonations, setShowCancelledDonations ] = useState( false );
 
 	// Return to wherever the profile was opened from. HashRouter drops
 	// location.state across a reload, so the origin travels as a `from` query
@@ -461,9 +399,9 @@ export default function PersonProfile() {
 	}, [ subscriber, backNav, setHeaderData ] );
 
 	// Every subscription the reader holds, group and individual alike, as cards.
-	// Ordered active-first then newest-first within a status, by end date once
-	// ended, so what the reader is paying for now leads and history trails.
-	const cards = useMemo( () => {
+	// Ordered active-first then newest-first within a status, so what the reader
+	// is paying for now leads and history trails.
+	const allCards = useMemo( () => {
 		if ( ! subscriber ) {
 			return [];
 		}
@@ -488,8 +426,7 @@ export default function PersonProfile() {
 			return {
 				key: `group-${ group.id }`,
 				status: group.status,
-				date: group.createdAt,
-				ended: group.ended,
+				date: group.ended ? group.ended.date : group.createdAt,
 				isDonation: false,
 				node: (
 					<SubscriptionCard
@@ -531,8 +468,7 @@ export default function PersonProfile() {
 				return {
 					key: cardKey,
 					status: subscription.status,
-					date: subscription.startDate,
-					ended: subscription.ended,
+					date: subscription.ended ? subscription.ended.date : subscription.startDate,
 					node: (
 						<SubscriptionCard
 							key={ cardKey }
@@ -643,8 +579,7 @@ export default function PersonProfile() {
 			return {
 				key: `subscription-${ subscription.id }`,
 				status: subscription.status,
-				date: subscription.startDate,
-				ended: subscription.ended,
+				date: subscription.ended ? subscription.ended.date : subscription.startDate,
 				isDonation: subscription.isDonation,
 				node: (
 					<SubscriptionCard
@@ -681,15 +616,18 @@ export default function PersonProfile() {
 		} );
 
 		return [ ...groupCards, ...individualCards ].sort(
-			( a, b ) =>
-				statusRank( a.status ) - statusRank( b.status ) ||
-				( b.ended?.date || '' ).localeCompare( a.ended?.date || '' ) ||
-				( b.date || '' ).localeCompare( a.date || '' )
+			( a, b ) => statusRank( a.status ) - statusRank( b.status ) || ( b.date || '' ).localeCompare( a.date || '' )
 		);
 	}, [ subscriber ] );
 
-	const planCards = cards.filter( card => ! card.isDonation );
-	const recurringCards = cards.filter( card => card.isDonation );
+	// Donations have their own section.
+	const cards = useMemo( () => allCards.filter( card => ! card.isDonation ), [ allCards ] );
+	const recurringCards = allCards.filter( card => card.isDonation );
+	const liveCards = useMemo( () => cards.filter( card => 'cancelled' !== card.status ), [ cards ] );
+	const foldCancelled = HIDE_CANCELLED_WHEN_LIVE && liveCards.length > 0 && worthCollapsing( cards.length - liveCards.length );
+	const collapsedCards = foldCancelled ? liveCards : cards;
+	const hiddenCount = cards.length - collapsedCards.length;
+	const visibleCards = showCancelled ? cards : collapsedCards;
 	const hasOneTime = ( subscriber?.donations || [] ).length > 0;
 	// Readers who never donated see no Donations section at all.
 	const hasDonations = recurringCards.length > 0 || hasOneTime;
@@ -753,12 +691,48 @@ export default function PersonProfile() {
 
 			<Row title={ __( 'Subscriptions', 'newspack-plugin' ) } showDivider={ hasDonations || shouldShowPaymentMethods( subscriber ) }>
 				<VStack spacing={ 4 }>
-					{ 0 === planCards.length && (
+					{ 0 === cards.length && (
 						<Card __experimentalCoreCard className="newspack-subscribers__card">
 							<p>{ __( 'No subscriptions on file.', 'newspack-plugin' ) }</p>
 						</Card>
 					) }
-					<SectionCards cards={ planCards } showCancelled={ showCancelled } setShowCancelled={ setShowCancelled } />
+					{ visibleCards.map( card => card.node ) }
+					{ hiddenCount > 0 && (
+						<HStack justify="flex-start">
+							<Button
+								variant="link"
+								onClick={ () => setShowCancelled( value => ! value ) }
+								aria-expanded={ showCancelled }
+								// When collapsed, the accessible name extends the visible
+								// "Show N more" with what it reveals (WCAG 2.5.3 wants the
+								// visible label to be a substring of the accessible name).
+								// When expanded, the visible "Show less" is unambiguous on
+								// its own, so no override — the visible text is the name.
+								aria-label={
+									showCancelled
+										? undefined
+										: sprintf(
+												// translators: %d is the number of hidden cancelled subscriptions.
+												_n(
+													'Show %d more cancelled subscription',
+													'Show %d more cancelled subscriptions',
+													hiddenCount,
+													'newspack-plugin'
+												),
+												hiddenCount
+										  )
+								}
+							>
+								{ showCancelled
+									? __( 'Show less', 'newspack-plugin' )
+									: sprintf(
+											// translators: %d is the number of hidden cancelled subscriptions.
+											_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
+											hiddenCount
+									  ) }
+							</Button>
+						</HStack>
+					) }
 				</VStack>
 			</Row>
 
@@ -767,11 +741,7 @@ export default function PersonProfile() {
 					{ recurringCards.length > 0 && (
 						<VStack spacing={ 4 }>
 							<SectionHeader heading={ 3 } size="small" title={ __( 'Recurring', 'newspack-plugin' ) } noMargin />
-							<SectionCards
-								cards={ recurringCards }
-								showCancelled={ showCancelledDonations }
-								setShowCancelled={ setShowCancelledDonations }
-							/>
+							{ recurringCards.map( card => card.node ) }
 						</VStack>
 					) }
 					{ hasOneTime && (
