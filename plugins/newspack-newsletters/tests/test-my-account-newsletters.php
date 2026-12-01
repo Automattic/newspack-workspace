@@ -1092,12 +1092,10 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The settings are sanitized on save, whichever screen saves them, and both
-	 * settings screens group them with the page title and intro, showing the product
-	 * or the URL field to match the link's action. The product choices are built
-	 * only for the settings screens, never for the shared list every admin request reads.
+	 * The subscribe link's settings are sanitized on every save path, through the
+	 * sanitize_option filters, whatever screen writes them.
 	 */
-	public function test_premium_settings_are_sanitized_and_grouped() {
+	public function test_premium_settings_are_sanitized() {
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "<b>Join</b> us\nnow" );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, '<i>Join</i>' );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'popup' );
@@ -1111,7 +1109,14 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertSame( '', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION ) );
 		$this->assertSame( '/subscribe', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( '/subscribe' ) );
 		$this->assertSame( '', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( [ 'https://example.test' ] ) );
+	}
 
+	/**
+	 * Offer one product for the subscribe link, as newspack-plugin does.
+	 *
+	 * @return callable The filter callback, to remove afterwards.
+	 */
+	private function offer_a_premium_cta_product() {
 		$products = function () {
 			return [
 				[
@@ -1121,17 +1126,36 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 			];
 		};
 		add_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
-		$queried = did_filter( 'newspack_newsletters_my_account_premium_cta_products' );
-		$shared  = array_column( Newspack_Newsletters_Settings::get_settings_list(), null, 'key' );
+		return $products;
+	}
+
+	/**
+	 * The product choices run a product query, so the shared settings list every
+	 * admin request reads never builds them.
+	 */
+	public function test_shared_settings_list_never_builds_the_product_choices() {
+		$products = $this->offer_a_premium_cta_product();
+		$queried  = did_filter( 'newspack_newsletters_my_account_premium_cta_products' );
+
+		$shared = array_column( Newspack_Newsletters_Settings::get_settings_list(), null, 'key' );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
+
 		$this->assertSame( [], $shared[ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ]['options'] );
-		$this->assertSame( $queried, did_filter( 'newspack_newsletters_my_account_premium_cta_products' ), 'The shared list never asks for products.' );
+		$this->assertSame( $queried, did_filter( 'newspack_newsletters_my_account_premium_cta_products' ) );
+	}
+
+	/**
+	 * The settings screens group the subscribe link's settings with the page title
+	 * and intro, and show the product or the URL field to match the link's action.
+	 */
+	public function test_settings_screens_group_the_premium_settings_by_link_action() {
+		$products = $this->offer_a_premium_cta_product();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
 		$schema = Settings_REST::get_settings( new WP_REST_Request( 'GET', '/newspack-newsletters/v1/admin-shell/settings' ) )->get_data()['schema'];
 		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
-		$fields = [];
-		foreach ( $schema as $field ) {
-			$fields[ $field['key'] ] = $field;
-		}
+
+		$fields  = array_column( $schema, null, 'key' );
 		$type    = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION;
 		$product = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION;
 		$url     = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION;
@@ -1146,56 +1170,65 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Select a product', $fields[ $product ]['options'][0]['name'] );
 		$this->assertSame( '0', $fields[ $product ]['default'] );
 		$this->assertStringNotContainsString( 'WooCommerce', $fields[ $product ]['help'] );
+		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
+		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
+	}
 
-		$default = function () {
+	/**
+	 * With a primary subscription, the "0" choice says it follows that product.
+	 */
+	public function test_follow_choice_names_the_primary_subscription() {
+		$products = $this->offer_a_premium_cta_product();
+		$default  = function () {
 			return 9;
 		};
-		add_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default );
+
 		$options = Newspack_Newsletters_Subscription::get_premium_cta_product_options();
 		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
 		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default );
-		$this->assertSame( 'Digital Subscription (primary subscription)', $options[0]['name'], 'With a primary subscription, 0 names it.' );
 
-		$no_products = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product ] );
-		$this->assertSame( [ '0' ], wp_list_pluck( $no_products['options'], 'value' ) );
-		$this->assertStringContainsString( 'needs WooCommerce and a subscription product', $no_products['help'] );
+		$this->assertSame( 'Digital Subscription (primary subscription)', $options[0]['name'] );
+	}
 
-		$draft = self::factory()->post->create(
+	/**
+	 * With no product to pick, the picker says what the link needs.
+	 */
+	public function test_product_picker_without_products_explains_what_the_link_needs() {
+		$setting = Newspack_Newsletters_Settings::with_field_options( [ 'key' => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ] );
+
+		$this->assertSame( [ '0' ], wp_list_pluck( $setting['options'], 'value' ) );
+		$this->assertStringContainsString( 'needs WooCommerce and a subscription product', $setting['help'] );
+	}
+
+	/**
+	 * The picker flags an unpublished product, whether the publisher picked it or the
+	 * link follows it as the primary subscription, and stops once it's published.
+	 */
+	public function test_product_picker_flags_an_unpublished_product() {
+		$product_option = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION;
+		$draft          = self::factory()->post->create(
 			[
 				'post_type'   => 'product',
 				'post_status' => 'draft',
 				'post_title'  => 'Membership',
 			]
 		);
-		$this->assertSame(
-			"Membership isn't published, so readers don't see the link.",
-			Newspack_Newsletters_Settings::with_field_options(
-				[
-					'key'   => $product,
-					'value' => $draft,
-				]
-			)['help']
-		);
-		$primary = function () use ( $draft ) {
+		$picked         = [
+			'key'   => $product_option,
+			'value' => $draft,
+		];
+		$primary        = function () use ( $draft ) {
 			return $draft;
 		};
+
+		$this->assertSame( "Membership isn't published, so readers don't see the link.", Newspack_Newsletters_Settings::with_field_options( $picked )['help'] );
 		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
-		$follows_primary = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product ] );
+		$follows_primary = Newspack_Newsletters_Settings::with_field_options( [ 'key' => $product_option ] );
 		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $primary );
-		$this->assertStringContainsString( "isn't published", $follows_primary['help'], 'An unpublished primary subscription is flagged too.' );
+		$this->assertStringContainsString( "isn't published", $follows_primary['help'] );
 		wp_publish_post( $draft );
-		$this->assertStringNotContainsString(
-			"isn't published",
-			Newspack_Newsletters_Settings::with_field_options(
-				[
-					'key'   => $product,
-					'value' => $draft,
-				]
-			)['help'] ?? ''
-		);
-		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
-		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
+		$this->assertStringNotContainsString( "isn't published", Newspack_Newsletters_Settings::with_field_options( $picked )['help'] ?? '' );
 	}
 
 	/**
