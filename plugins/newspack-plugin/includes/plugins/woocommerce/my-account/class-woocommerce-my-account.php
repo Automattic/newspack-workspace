@@ -747,7 +747,7 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Redirect to "Account details" if accessing "My Account" directly.
+	 * Redirect to "Account settings" if accessing "My Account" directly.
 	 * Do not redirect if the request is a resubscribe or renewal request, as
 	 * these requests do their own redirect to the cart/checkout page.
 	 * Do not redirect if this request is a membership cancellation.

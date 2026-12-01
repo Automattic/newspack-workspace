@@ -424,9 +424,9 @@ class My_Account {
 	}
 
 	/**
-	 * Redirect the base account page to the Account details endpoint.
+	 * Redirect the base account page to the Account settings endpoint.
 	 *
-	 * The dashboard has no standalone view; Account details is the default.
+	 * The dashboard has no standalone view; Account settings is the default.
 	 */
 	public static function redirect_dashboard_to_account_details(): void {
 		if ( ! \is_user_logged_in() || ! self::is_account_page() ) {
@@ -605,10 +605,10 @@ class My_Account {
 	/**
 	 * Get the ordered set of navigation tabs (slug => label).
 	 *
-	 * Account details first, then integration endpoints, then logout last. The
+	 * Account settings first, then integration endpoints, then logout last. The
 	 * dashboard and the delete-account endpoint are intentionally excluded:
-	 * the base account URL redirects to Account details, and account deletion
-	 * lives within the Account details screen.
+	 * the base account URL redirects to Account settings, and account deletion
+	 * lives within the Account settings screen.
 	 *
 	 * @return array<string,string>
 	 */
