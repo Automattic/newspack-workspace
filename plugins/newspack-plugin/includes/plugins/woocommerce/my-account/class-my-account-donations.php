@@ -594,7 +594,7 @@ class My_Account_Donations {
 
 	/**
 	 * When a past donation happened: the date of a subscription's latest paid parent,
-	 * renewal or switch order, or its start when it was never paid; an order's date.
+	 * renewal or switch order, or its start (else its creation date) when it was never paid; an order's date.
 	 * Memoised per donation.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
@@ -630,16 +630,11 @@ class My_Account_Donations {
 	 * @return int Timestamp, or 0 when no order was ever paid.
 	 */
 	private static function get_last_payment_timestamp( $subscription ): int {
-		$order_ids = [];
-		foreach ( [ 'parent', 'renewal', 'switch' ] as $type ) {
-			$order_ids = array_merge( $order_ids, array_map( 'intval', (array) $subscription->get_related_orders( 'ids', $type ) ) );
-		}
-		rsort( $order_ids );
-		foreach ( array_unique( $order_ids ) as $order_id ) {
+		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
 			$order = \wc_get_order( $order_id );
 			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
 				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
-				return $paid_on ? $paid_on->getTimestamp() : (int) $subscription->get_time( 'date_created' );
+				return $paid_on ? $paid_on->getTimestamp() : 0;
 			}
 		}
 		return 0;
@@ -665,7 +660,7 @@ class My_Account_Donations {
 		if ( ! $timestamp ) {
 			return '';
 		}
-		return \wp_date( \get_option( 'date_format' ), $timestamp );
+		return \wp_date( \wc_date_format(), $timestamp );
 	}
 
 	/**
