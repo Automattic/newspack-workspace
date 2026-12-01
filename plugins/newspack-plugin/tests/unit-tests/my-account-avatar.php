@@ -88,6 +88,29 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a JPEG carrying an EXIF description and an XMP packet.
+	 *
+	 * @param string $exif_text Text stored in the EXIF ImageDescription tag.
+	 * @param string $xmp_text  Text stored in the XMP packet.
+	 *
+	 * @return string Path.
+	 */
+	private function create_jpeg_with_metadata( string $exif_text, string $xmp_text ): string {
+		$path   = $this->create_image( 600, 400 );
+		$jpeg   = file_get_contents( $path ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$ascii  = $exif_text . "\0";
+		$tiff   = 'II' . pack( 'v', 42 ) . pack( 'V', 8 ) . pack( 'v', 1 ) . pack( 'vvVV', 0x010E, 2, strlen( $ascii ), 26 ) . pack( 'V', 0 ) . $ascii;
+		$exif   = "Exif\0\0" . $tiff;
+		$xmp    = "http://ns.adobe.com/xap/1.0/\0" . '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description>' . $xmp_text . '</rdf:Description></rdf:RDF></x:xmpmeta>';
+		$app1   = static function ( string $payload ): string {
+			return "\xFF\xE1" . pack( 'n', strlen( $payload ) + 2 ) . $payload;
+		};
+		$tagged = substr( $jpeg, 0, 2 ) . $app1( $exif ) . $app1( $xmp ) . substr( $jpeg, 2 );
+		file_put_contents( $path, $tagged ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
+		return $path;
+	}
+
+	/**
 	 * Absolute path of a stored file.
 	 *
 	 * @param string $relative_path Path relative to uploads.
@@ -118,6 +141,47 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$small = getimagesize( $this->uploads_path( $meta['small'] ) );
 		$this->assertSame( [ 128, 128 ], [ $small[0], $small[1] ] );
 		$this->assertTrue( My_Account_Avatar::has_avatar( $this->user_id ) );
+	}
+
+	/**
+	 * EXIF and XMP in the upload, such as a phone's GPS position, are not kept in
+	 * either saved copy.
+	 */
+	public function test_set_avatar_strips_metadata() {
+		$source = $this->create_jpeg_with_metadata( 'NEWSPACK-EXIF-MARKER', 'NEWSPACK-XMP-MARKER' );
+		$this->assertStringContainsString( 'NEWSPACK-EXIF-MARKER', (string) @exif_read_data( $source )['ImageDescription'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+
+		$this->assertTrue( My_Account_Avatar::set_avatar( $this->user_id, $source, 'portrait.jpg' ) );
+		$paths = My_Account_Avatar::get_stored_paths( $this->user_id );
+		$this->assertArrayHasKey( 'small', $paths );
+
+		foreach ( $paths as $relative_path ) {
+			$contents = file_get_contents( $this->uploads_path( $relative_path ) ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+			$this->assertStringNotContainsString( 'NEWSPACK-EXIF-MARKER', $contents );
+			$this->assertStringNotContainsString( 'NEWSPACK-XMP-MARKER', $contents );
+			$this->assertStringNotContainsString( 'http://ns.adobe.com/xap/1.0/', $contents );
+			$exif = @exif_read_data( $this->uploads_path( $relative_path ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$this->assertArrayNotHasKey( 'ImageDescription', is_array( $exif ) ? $exif : [] );
+		}
+	}
+
+	/**
+	 * The Imagick fallback, used when GD is unavailable, also saves no EXIF or XMP.
+	 */
+	public function test_imagick_fallback_strips_metadata() {
+		My_Account_Avatar::image_editors();
+		if ( ! \Newspack\My_Account_Avatar_Imagick_Editor::test() ) {
+			$this->markTestSkipped( 'Imagick is not available.' );
+		}
+		$editor = new \Newspack\My_Account_Avatar_Imagick_Editor( $this->create_jpeg_with_metadata( 'NEWSPACK-EXIF-MARKER', 'NEWSPACK-XMP-MARKER' ) );
+		$this->assertTrue( $editor->load() );
+		$saved = $editor->save( get_temp_dir() . 'avatar-imagick-test.jpg', 'image/jpeg' );
+		$this->assertIsArray( $saved );
+		$this->temp_files[] = $saved['path'];
+
+		$contents = file_get_contents( $saved['path'] ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$this->assertStringNotContainsString( 'NEWSPACK-EXIF-MARKER', $contents );
+		$this->assertStringNotContainsString( 'NEWSPACK-XMP-MARKER', $contents );
 	}
 
 	/**

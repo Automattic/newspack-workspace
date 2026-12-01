@@ -4,8 +4,9 @@
  * which `get_avatar()` then shows wherever the site shows avatars.
  *
  * Readers lack `upload_files`, so the upload is handled here rather than through
- * the media library: the file is validated, cropped to a square, re-encoded (which
- * also drops its metadata) and saved outside the media library. With Simple Local
+ * the media library: the file is validated, cropped to a square, re-encoded with
+ * an editor that writes no EXIF, XMP or IPTC metadata, and saved outside the
+ * media library. With Simple Local
  * Avatars active, the photo is stored in its format so it shows everywhere that
  * plugin reaches; otherwise it is stored in our own user meta and served through
  * `pre_get_avatar_data`.
@@ -71,7 +72,7 @@ final class My_Account_Avatar {
 	const RATE_LIMIT_PREFIX = 'newspack_avatar_uploads_';
 
 	/**
-	 * Accepted file types.
+	 * Accepted file types, when the image editor can write them.
 	 */
 	const MIME_TYPES = [
 		'jpg|jpeg|jpe' => 'image/jpeg',
@@ -87,6 +88,11 @@ final class My_Account_Avatar {
 		'png'  => 'image/png',
 		'webp' => 'image/webp',
 	];
+
+	/**
+	 * Image editors used for avatars, in order of preference.
+	 */
+	const IMAGE_EDITORS = [ 'WP_Image_Editor_GD', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
 
 	/**
 	 * Initialize hooks.
@@ -348,12 +354,13 @@ final class My_Account_Avatar {
 			return new \WP_Error( 'too_large' );
 		}
 
-		$check = \wp_check_filetype_and_ext( $file_path, $file_name, self::MIME_TYPES );
+		$mime_types = self::get_mime_types();
+		$check      = \wp_check_filetype_and_ext( $file_path, $file_name, $mime_types );
 		if ( empty( $check['type'] ) || empty( $check['ext'] ) ) {
 			return new \WP_Error( 'invalid_type' );
 		}
 		$image = \wp_getimagesize( $file_path );
-		if ( ! $image || empty( $image['mime'] ) || ! in_array( $image['mime'], self::MIME_TYPES, true ) || $image['mime'] !== $check['type'] ) {
+		if ( ! $image || empty( $image['mime'] ) || ! in_array( $image['mime'], $mime_types, true ) || $image['mime'] !== $check['type'] ) {
 			return new \WP_Error( 'invalid_type' );
 		}
 		if ( empty( $image[0] ) || empty( $image[1] ) ) {
@@ -506,7 +513,7 @@ final class My_Account_Avatar {
 					class="newspack-my-account__avatar-input"
 					name="<?php echo \esc_attr( self::FILE_FIELD ); ?>"
 					id="<?php echo \esc_attr( self::FILE_FIELD ); ?>"
-					accept="image/jpeg,image/png,image/webp"
+					accept="<?php echo \esc_attr( implode( ',', self::get_mime_types() ) ); ?>"
 					aria-describedby="<?php echo \esc_attr( $hint_id ); ?>"
 				/>
 				<span class="newspack-my-account__avatar-hint" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
@@ -593,8 +600,38 @@ final class My_Account_Avatar {
 	}
 
 	/**
+	 * Accepted file types: JPEG and PNG, plus WebP when the avatar image editor
+	 * can write it.
+	 *
+	 * @return array<string, string> Extension patterns => MIME types.
+	 */
+	public static function get_mime_types(): array {
+		$mime_types = self::MIME_TYPES;
+		\add_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
+		$supports_webp = \wp_image_editor_supports( [ 'mime_type' => 'image/webp' ] );
+		\remove_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
+		if ( ! $supports_webp ) {
+			unset( $mime_types['webp'] );
+		}
+		return $mime_types;
+	}
+
+	/**
+	 * The image editors offered to `wp_get_image_editor()` while an avatar is
+	 * processed: GD, which writes no metadata, or else Imagick with metadata stripped.
+	 *
+	 * @return string[]
+	 */
+	public static function image_editors(): array {
+		require_once ABSPATH . WPINC . '/class-wp-image-editor.php';
+		require_once ABSPATH . WPINC . '/class-wp-image-editor-imagick.php';
+		require_once __DIR__ . '/class-my-account-avatar-imagick-editor.php';
+		return self::IMAGE_EDITORS;
+	}
+
+	/**
 	 * Crop the image to a centered square, scale it down, and save it in the
-	 * photos directory under a random name. Re-encoding drops the file's metadata.
+	 * photos directory under a random name, without the source's metadata.
 	 *
 	 * @param string $file_path    Source image.
 	 * @param string $mime_type    Source MIME type, kept for the saved files.
@@ -603,13 +640,13 @@ final class My_Account_Avatar {
 	 * @return array{full: string, small?: string}|\WP_Error Paths relative to the uploads directory.
 	 */
 	private static function create_files( string $file_path, string $mime_type, bool $create_small ) {
+		\add_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
 		$editor = \wp_get_image_editor( $file_path, [ 'mime_type' => $mime_type ] );
+		\remove_filter( 'wp_image_editors', [ __CLASS__, 'image_editors' ], PHP_INT_MAX );
 		if ( \is_wp_error( $editor ) ) {
 			return new \WP_Error( 'invalid_image' );
 		}
-		if ( method_exists( $editor, 'maybe_exif_rotate' ) ) {
-			$editor->maybe_exif_rotate();
-		}
+		$editor->maybe_exif_rotate();
 		$size = $editor->get_size();
 		if ( empty( $size['width'] ) || empty( $size['height'] ) ) {
 			return new \WP_Error( 'invalid_image' );
@@ -661,7 +698,7 @@ final class My_Account_Avatar {
 	 *
 	 * @return array<string, string>
 	 */
-	private static function get_stored_paths( int $user_id ): array {
+	public static function get_stored_paths( int $user_id ): array {
 		$meta = \get_user_meta( $user_id, self::META_KEY, true );
 		if ( ! is_array( $meta ) || empty( $meta['full'] ) ) {
 			return [];
