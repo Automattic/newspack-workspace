@@ -117,6 +117,17 @@ final class My_Account_Avatar {
 	const OUTPUT_QUALITY = 80;
 
 	/**
+	 * Size, in pixels, of the photo shown in Account settings.
+	 */
+	const PREVIEW_SIZE = 72;
+
+	/**
+	 * Avatar sizes, in pixels, sent back to a photo form sent with `fetch`: the
+	 * account menu's and the preview's, each at 1x and 2x.
+	 */
+	const JSON_AVATAR_SIZES = [ 32, 64, self::PREVIEW_SIZE, self::PREVIEW_SIZE * 2 ];
+
+	/**
 	 * Image editors used for avatars, in order of preference.
 	 */
 	const IMAGE_EDITORS = [ 'Newspack\\My_Account_Avatar_GD_Editor', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
@@ -206,9 +217,9 @@ final class My_Account_Avatar {
 
 	/**
 	 * Whether readers can upload a photo: only on a block theme, while the
-	 * publisher allows it and the site shows avatars. With uploads off, readers
-	 * can still remove a photo they have, and stored photos keep showing until
-	 * they do.
+	 * publisher allows it and the site shows avatars. With uploads off, stored
+	 * photos are kept but not shown, and Account settings offers no photo
+	 * controls; turning uploads back on shows the photos again.
 	 *
 	 * @return bool
 	 */
@@ -304,12 +315,19 @@ final class My_Account_Avatar {
 
 	/**
 	 * Handle the Account settings form: upload, replace or remove the photo, then
-	 * redirect back to Account settings with a notice.
-	 *
-	 * @codeCoverageIgnore
+	 * redirect back to Account settings with a notice, or reply with JSON when the
+	 * form was sent with `fetch`. A form sent with `fetch` after the reader has
+	 * signed out elsewhere gets the reload message as JSON, rather than the
+	 * page's HTML, which the script could not read.
 	 */
 	public static function handle_request(): void {
 		$result = self::process_request();
+		if ( \wp_is_json_request() ) {
+			$response = null === $result ? self::get_signed_out_json_response() : self::get_json_response( $result, \get_current_user_id() );
+			if ( null !== $response ) {
+				\wp_send_json( $response );
+			}
+		}
 		if ( null === $result ) {
 			return;
 		}
@@ -379,6 +397,51 @@ final class My_Account_Avatar {
 		return [
 			'type'    => 'success',
 			'message' => \__( 'Profile photo updated.', 'newspack-plugin' ),
+		];
+	}
+
+	/**
+	 * The reply to a photo form sent with `fetch`, which stays on the page: the
+	 * notice, whether the user now has a photo, and their avatar URLs at the sizes
+	 * Account settings and the account menu show, so both can update in place.
+	 *
+	 * @param array{type: string, message: string} $result  Result from process_request().
+	 * @param int                                  $user_id User whose photo the form changed.
+	 *
+	 * @return array{success: bool, message: string, has_avatar: bool, avatar_urls: array<int, string>}
+	 */
+	public static function get_json_response( array $result, int $user_id ): array {
+		$avatar_urls = [];
+		foreach ( self::JSON_AVATAR_SIZES as $size ) {
+			$url = $user_id ? \get_avatar_url( $user_id, [ 'size' => $size ] ) : false;
+			if ( $url ) {
+				$avatar_urls[ $size ] = $url;
+			}
+		}
+		return [
+			'success'     => 'success' === $result['type'],
+			'message'     => $result['message'],
+			'has_avatar'  => $user_id && self::has_avatar( $user_id ),
+			'avatar_urls' => $avatar_urls,
+		];
+	}
+
+	/**
+	 * The reply to a photo form sent with `fetch` by a visitor who is no longer
+	 * signed in.
+	 *
+	 * @return array{success: bool, message: string, has_avatar: bool, avatar_urls: array<int, string>}|null Null when the request is not this form, or the visitor is signed in.
+	 */
+	private static function get_signed_out_json_response(): ?array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- routing only; nothing changes.
+		if ( \is_user_logged_in() || ! isset( $_POST['action'] ) || self::ACTION !== \sanitize_text_field( \wp_unslash( $_POST['action'] ) ) ) {
+			return null;
+		}
+		return [
+			'success'     => false,
+			'message'     => self::get_error_message( 'expired' ),
+			'has_avatar'  => false,
+			'avatar_urls' => [],
 		];
 	}
 
@@ -545,10 +608,12 @@ final class My_Account_Avatar {
 	}
 
 	/**
-	 * Serve the uploaded photo through `get_avatar()` when no earlier filter, such
-	 * as Simple Local Avatars for a staff member, has supplied one. The default
-	 * avatar Simple Local Avatars sets in its local-only mode does not count. Guest
-	 * author lookups are skipped, since a guest author's ID can match a reader's.
+	 * Serve the uploaded photo through `get_avatar()` while uploads are on and no
+	 * earlier filter, such as Simple Local Avatars for a staff member, has
+	 * supplied one. The default avatar Simple Local Avatars sets in its local-only
+	 * mode does not count. Guest author lookups are skipped, since a guest
+	 * author's ID can match a reader's. With uploads off, the site's default
+	 * avatar shows instead.
 	 *
 	 * @param array $args        Avatar data arguments.
 	 * @param mixed $id_or_email User ID, email, WP_User, WP_Post or WP_Comment.
@@ -556,7 +621,7 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function filter_avatar_data( $args, $id_or_email ) {
-		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() ) {
+		if ( ! is_array( $args ) || ! empty( $args['force_default'] ) || ! self::has_reader_avatars() || ! self::is_enabled() ) {
 			return $args;
 		}
 		$simple_local_avatars = isset( $args['url'] ) ? self::get_local_only_simple_local_avatars() : null;
@@ -590,8 +655,10 @@ final class My_Account_Avatar {
 
 	/**
 	 * Print the photo controls for Account settings: the current avatar, a file
-	 * field, and Upload or Replace and Remove buttons. A plain form post, so it
-	 * works without JavaScript.
+	 * field, and Upload or Change and Remove buttons. A plain form post, so it
+	 * works without JavaScript; with it, the form is sent with `fetch` and the
+	 * page stays put. Remove is printed hidden when there is no photo, so it can
+	 * be shown once one is uploaded.
 	 *
 	 * @param \WP_User $user The signed-in user.
 	 */
@@ -604,9 +671,6 @@ final class My_Account_Avatar {
 			self::mark_has_reader_avatars();
 		}
 		if ( ! self::is_enabled() ) {
-			if ( $has_avatar ) {
-				self::render_remove_only();
-			}
 			return;
 		}
 		$hint_id    = self::FILE_FIELD . '_hint';
@@ -616,11 +680,21 @@ final class My_Account_Avatar {
 			self::get_max_file_size_label()
 		);
 		?>
-		<form class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-start newspack-ui__stack--gap-5" method="post" action="" enctype="multipart/form-data">
+		<form
+			class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-start newspack-ui__stack--gap-4"
+			method="post"
+			action=""
+			enctype="multipart/form-data"
+			data-label-upload="<?php \esc_attr_e( 'Upload photo', 'newspack-plugin' ); ?>"
+			data-label-change="<?php \esc_attr_e( 'Change photo', 'newspack-plugin' ); ?>"
+			data-error-upload="<?php \esc_attr_e( 'We couldn\'t upload your photo. Try again.', 'newspack-plugin' ); ?>"
+			data-error-remove="<?php \esc_attr_e( 'We couldn\'t remove your photo. Try again.', 'newspack-plugin' ); ?>"
+			data-error-too-large="<?php echo \esc_attr( self::get_error_message( 'too_large' ) ); ?>"
+		>
 			<?php
 			echo \get_avatar( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_avatar() escapes its markup.
 				$user->ID,
-				64,
+				self::PREVIEW_SIZE,
 				'',
 				'',
 				[
@@ -629,7 +703,7 @@ final class My_Account_Avatar {
 				]
 			);
 			?>
-			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
 				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
 					<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
 					<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
@@ -643,35 +717,17 @@ final class My_Account_Avatar {
 					accept="<?php echo \esc_attr( implode( ',', self::get_mime_types() ) ); ?>"
 					aria-describedby="<?php echo \esc_attr( $hint_id ); ?>"
 				/>
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-2 newspack-ui__spacing-top--1">
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small">
+					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small">
 						<?php echo \esc_html( $has_avatar ? \__( 'Change photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
-					<?php if ( $has_avatar ) : ?>
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">
+					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small<?php echo $has_avatar ? '' : ' hidden'; ?>"<?php echo $has_avatar ? '' : ' hidden'; ?>>
 						<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
 					</button>
-					<?php endif; ?>
 				</div>
 			</div>
-		</form>
-		<?php
-	}
-
-	/**
-	 * Print just the Remove action, for a reader who has a photo while the site
-	 * no longer shows avatars.
-	 */
-	private static function render_remove_only(): void {
-		?>
-		<form class="newspack-my-account__avatar-form" method="post" action="">
-			<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
-			<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
-			<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">
-				<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
-			</button>
 		</form>
 		<?php
 	}

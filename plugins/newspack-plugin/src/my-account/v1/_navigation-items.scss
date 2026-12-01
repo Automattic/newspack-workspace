@@ -61,6 +61,8 @@
 			flex: none;
 			height: var(--newspack-ui-spacer-6);
 			object-fit: cover;
+			outline: 1px solid var(--newspack-ui-color-border);
+			outline-offset: -1px;
 			width: var(--newspack-ui-spacer-6);
 		}
 

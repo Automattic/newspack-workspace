@@ -51,6 +51,7 @@ class WooCommerce_My_Account {
 		\add_filter( 'newspack_ads_should_show_ads', [ __CLASS__, 'suppress_ads' ] ); // Suppress ads on My Account pages.
 		\add_filter( 'newspack_popups_assess_has_disabled_popups', [ __CLASS__, 'suppress_popups' ] ); // Suppress popups on My Account pages.
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1000 );
+		\add_filter( 'woocommerce_endpoint_edit-account_title', [ __CLASS__, 'edit_account_title' ] );
 		\add_filter( 'woocommerce_default_address_fields', [ __CLASS__, 'required_address_fields' ] );
 		\add_filter( 'woocommerce_billing_fields', [ __CLASS__, 'required_address_fields' ] );
 		\add_filter( 'woocommerce_get_checkout_url', [ __CLASS__, 'get_checkout_url' ] );
@@ -76,6 +77,7 @@ class WooCommerce_My_Account {
 			\add_filter( 'send_email_change_email', '__return_false' );
 			\add_action( 'init', [ __CLASS__, 'restrict_account_content' ], 100 );
 			\add_filter( 'woocommerce_save_account_details_required_fields', [ __CLASS__, 'remove_required_fields' ] );
+			\add_filter( 'woocommerce_add_success', [ __CLASS__, 'filter_account_saved_notice' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'verify_saved_account_details' ] );
 			\add_action( 'logout_redirect', [ __CLASS__, 'redirect_to_home_after_logout' ] );
 			\add_action( 'woocommerce_account_subscriptions_endpoint', [ __CLASS__, 'append_membership_table' ], 11 );
@@ -367,6 +369,31 @@ class WooCommerce_My_Account {
 		return new \WP_REST_Response( $response );
 	}
 
+
+	/**
+	 * Title of the edit-account endpoint, shown in the browser tab, matching the
+	 * name the menu gives it.
+	 *
+	 * @return string
+	 */
+	public static function edit_account_title() {
+		return __( 'Account settings', 'newspack-plugin' );
+	}
+
+	/**
+	 * Replace WooCommerce's notice for a saved account form with one that names
+	 * what the reader saved, as the page's other notices do.
+	 *
+	 * @param string $message Notice message.
+	 *
+	 * @return string
+	 */
+	public static function filter_account_saved_notice( $message ) {
+		if ( __( 'Account details changed successfully.', 'woocommerce' ) === $message ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce's own string.
+			return My_Account::get_save_account_message();
+		}
+		return $message;
+	}
 
 	/**
 	 * Filter "My Account" items.
@@ -720,7 +747,7 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Redirect to "Account details" if accessing "My Account" directly.
+	 * Redirect to "Account settings" if accessing "My Account" directly.
 	 * Do not redirect if the request is a resubscribe or renewal request, as
 	 * these requests do their own redirect to the cart/checkout page.
 	 * Do not redirect if this request is a membership cancellation.

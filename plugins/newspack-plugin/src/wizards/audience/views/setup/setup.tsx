@@ -253,7 +253,7 @@ export default withWizardScreen< AudienceSetupSharedProps >(
 								description={
 									showAvatars
 										? __(
-												'Let readers upload a photo in My Account to use wherever the site shows their avatar. Review uploads under Reader photos in the Media Library.',
+												"Let readers upload a photo in My Account to use wherever the site shows their avatar. While this is off, readers' photos are kept but hidden. Review uploads under Reader photos in the Media Library.",
 												'newspack-plugin'
 										  )
 										: __( 'Turn on Show Avatars in Settings > Discussion to use this.', 'newspack-plugin' )
