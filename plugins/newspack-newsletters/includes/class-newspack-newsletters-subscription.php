@@ -1781,7 +1781,11 @@ class Newspack_Newsletters_Subscription {
 		// process the POST on unrelated requests. My_Account::is_account_page()
 		// covers both the WooCommerce and native shells; a no-op when
 		// newspack-plugin is absent.
-		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) && ! \Newspack\My_Account::is_account_page() ) {
+		if ( method_exists( 'Newspack\My_Account', 'is_account_page' ) ) {
+			if ( ! \Newspack\My_Account::is_account_page() ) {
+				return;
+			}
+		} elseif ( function_exists( 'is_account_page' ) && ! is_account_page() ) {
 			return;
 		}
 		$wants_json = isset( $_POST[ self::RESPONSE_FIELD ] ) && 'json' === $_POST[ self::RESPONSE_FIELD ];
@@ -1902,12 +1906,13 @@ class Newspack_Newsletters_Subscription {
 			$result = Newspack_Newsletters_Contacts::add_and_remove_lists( $email, [], [ $list_id ], 'User unsubscribed from a list on My Account page' );
 		} elseif ( ! $subscribe && empty( $current_lists ) ) {
 			// Providers report a failed read as no lists, so this can't be confirmed as done.
+			Newspack_Newsletters_Logger::log( 'Unsubscribe not confirmed: the ESP reported no lists for this contact.' );
 			do_action(
 				'newspack_log',
 				'newspack_newsletters_unsubscribe_not_confirmed',
-				'Unsubscribe from a list the ESP did not report for this contact',
+				'The ESP reported no lists for this contact',
 				[
-					'type'       => 'error',
+					'type'       => 'debug',
 					'data'       => [ 'list' => $list_id ],
 					'user_email' => $email,
 					'file'       => 'newspack_esp_sync',
@@ -1948,13 +1953,14 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Add a reader to one list. A first sign-up goes through Contacts::subscribe(),
-	 * as on every sign-up form; a reader who is already a contact gets the one list
-	 * added, after the same sign-up gate subscribe() applies.
+	 * Add a reader to one list. A reader on none of the site's lists goes through
+	 * Contacts::subscribe(), as on every sign-up form, so their first newsletter
+	 * fires the sign-up hook even when the ESP already has them on unrelated lists.
+	 * Anyone else gets the one list added, after the same sign-up gate.
 	 *
 	 * @param string $email   Reader email address.
 	 * @param string $list_id Public ID of the list.
-	 * @param bool   $is_new  Whether the reader is on no list yet.
+	 * @param bool   $is_new  Whether the reader is on none of the site's lists.
 	 *
 	 * @return bool|WP_Error
 	 */

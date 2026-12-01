@@ -71,6 +71,7 @@ describe( 'submitListForm', () => {
 		await submitListForm( form );
 
 		expect( form.submit ).toHaveBeenCalled();
+		expect( form.dataset.busy ).toBe( 'true' );
 		expect( createNotice ).not.toHaveBeenCalled();
 	} );
 
@@ -82,6 +83,7 @@ describe( 'submitListForm', () => {
 		await submitListForm( form );
 
 		expect( form.submit ).toHaveBeenCalled();
+		expect( form.dataset.busy ).toBe( 'true' );
 	} );
 
 	it( 'announces a confirmation through a live region that exists before it, when there is no snackbar', async () => {

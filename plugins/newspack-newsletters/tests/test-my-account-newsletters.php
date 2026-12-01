@@ -198,6 +198,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$result = Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'evening' ), 'unsubscribe' );
 
+		$this->assertNotWPError( $result );
 		$this->assertFalse( $result['subscribed'] );
 		$this->assertSame( [], Newspack_Newsletters_Test_ESP::$update_calls );
 	}
@@ -260,6 +261,27 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$this->assertSame( [ $this->id( 'recap' ) ], $subscribed_lists );
 		$this->assertSame( [ $this->id( 'recap' ) ], $this->reader_lists() );
+	}
+
+	/**
+	 * A contact the ESP has only on lists this site doesn't offer is signed up through
+	 * Contacts::subscribe(), so their first newsletter here fires the sign-up hook.
+	 */
+	public function test_contact_on_no_site_list_signs_up_through_contact_subscribe() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ 'esp-only-list' ] );
+		$subscribed_lists = null;
+		add_action(
+			'newspack_newsletters_contact_subscribed',
+			function ( $provider, $contact, $lists ) use ( &$subscribed_lists ) {
+				$subscribed_lists = $lists;
+			},
+			10,
+			3
+		);
+
+		Newspack_Newsletters_Subscription::update_reader_list( $this->email, $this->id( 'recap' ), 'subscribe' );
+
+		$this->assertSame( [ $this->id( 'recap' ) ], $subscribed_lists );
 	}
 
 	/**
@@ -333,6 +355,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$refused = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => 'invalid' ] );
 		$this->assertFalse( $refused['success'] );
+		$this->assertSame( 'Your session has expired. Reload the page and try again.', $refused['data']['message'] );
 		$this->assertSame( [], $this->reader_lists() );
 
 		$accepted = $this->post_for_json( $fields + [ Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE => wp_create_nonce( Newspack_Newsletters_Subscription::SUBSCRIPTION_UPDATE ) ] );

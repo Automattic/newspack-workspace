@@ -148,6 +148,17 @@ export function initManageLists( container: ParentNode = document ): void {
 	if ( ! getSnackbar() ) {
 		ensureLiveRegion();
 	}
+	window.addEventListener( 'pageshow', event => {
+		if ( ! event.persisted ) {
+			return;
+		}
+		forms.forEach( form => {
+			delete form.dataset.busy;
+			const button = form.querySelector< HTMLButtonElement >( 'button[type="submit"]' );
+			button?.classList.remove( LOADING_CLASS );
+			button?.removeAttribute( 'aria-busy' );
+		} );
+	} );
 	forms.forEach( form => {
 		form.addEventListener( 'submit', event => {
 			event.preventDefault();
