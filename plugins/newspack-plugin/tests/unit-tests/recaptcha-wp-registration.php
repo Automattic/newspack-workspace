@@ -387,7 +387,7 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 	/**
 	 * The registration screen loads the client and Google's API, which the login screens don't load.
 	 * The client is built without the plugin's shared webpack chunk and runs without jQuery, so neither
-	 * loads here. The client keeps its own stylesheet; the chunk's stylesheets style nothing on this screen.
+	 * loads here, and neither do the chunk's stylesheets. The client keeps its own stylesheet.
 	 */
 	public function test_register_screen_enqueues_client() {
 		$this->enable( 'v2_invisible' );
@@ -398,7 +398,7 @@ class Test_Recaptcha_WP_Registration extends WP_UnitTestCase {
 		$this->assertTrue( wp_script_is( 'newspack-recaptcha-api', 'enqueued' ), "Google's API should load." );
 		$this->assertFalse( wp_script_is( 'jquery', 'enqueued' ), 'jQuery should not load: the client runs without it.' );
 		$this->assertFalse( wp_script_is( 'newspack_commons', 'enqueued' ), 'The shared chunk should not load: the client is built without it.' );
-		$this->assertTrue( wp_style_is( 'newspack-recaptcha', 'enqueued' ), "The client's stylesheet should still load." );
+		$this->assertTrue( wp_style_is( 'newspack-recaptcha', 'enqueued' ), "The client's stylesheet should load." );
 		$this->assertFalse( wp_style_is( 'newspack-commons', 'enqueued' ), "The shared chunk's stylesheet should not load." );
 		$this->assertFalse( wp_style_is( 'wp-components', 'enqueued' ), "The shared chunk's stylesheet dependency should not load." );
 	}
