@@ -108,8 +108,8 @@ function renderV2Widget( form: HTMLFormElement, onSuccess: ( () => void ) | null
 			);
 		}
 	};
-	// Refresh reCAPTCHA widgets on Woo checkout update and error.
-	if ( jQuery ) {
+	// Refresh reCAPTCHA widgets on Woo checkout update and error. Pages without jQuery have no Woo checkout.
+	if ( typeof jQuery !== 'undefined' ) {
 		jQuery( document ).on( 'updated_checkout', () => renderV2Widget( form, onSuccess, onError ) );
 		jQuery( document.body ).on( 'checkout_error', () => renderV2Widget( form, onSuccess, onError ) );
 	}
