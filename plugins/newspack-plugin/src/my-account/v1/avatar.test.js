@@ -222,7 +222,7 @@ describe( 'enhanceAvatarForm', () => {
 		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint' );
 	} );
 
-	it( 'falls back to its own error when the request fails', async () => {
+	it( 'falls back to its own error when the request fails, linked to the button used', async () => {
 		const { form, removeButton } = renderForm( { hasAvatar: true } );
 		global.fetch = jest.fn( () => Promise.reject( new Error( 'offline' ) ) );
 		enhanceAvatarForm( form );
@@ -231,6 +231,8 @@ describe( 'enhanceAvatarForm', () => {
 		await flush();
 
 		expect( getError().textContent ).toContain( "We couldn't remove your photo. Try again." );
+		expect( removeButton.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_error' );
+		expect( form.querySelector( 'button[value="upload"]' ).getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint' );
 		expect( removeButton.hidden ).toBe( false );
 		expect( removeButton.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
 		expect( document.activeElement ).toBe( removeButton );

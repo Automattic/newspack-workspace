@@ -60,16 +60,24 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 	const errorId = `${ input.id || input.name }_error`;
 	const errorParent = form.querySelector( '.newspack-my-account__avatar-control' ) || form;
 
-	const clearError = () => {
-		form.querySelector( `#${ errorId }` )?.remove();
-		if ( hintId ) {
-			button.setAttribute( 'aria-describedby', hintId );
+	const describe = ( target: HTMLButtonElement, withError: boolean ) => {
+		const ids = [ target === button ? hintId : '', withError ? errorId : '' ].filter( Boolean ).join( ' ' );
+		if ( ids ) {
+			target.setAttribute( 'aria-describedby', ids );
 		} else {
-			button.removeAttribute( 'aria-describedby' );
+			target.removeAttribute( 'aria-describedby' );
 		}
 	};
 
-	const showError = ( message: string ) => {
+	const clearError = () => {
+		form.querySelector( `#${ errorId }` )?.remove();
+		describe( button, false );
+		if ( removeButton ) {
+			describe( removeButton, false );
+		}
+	};
+
+	const showError = ( message: string, acting: HTMLButtonElement ) => {
 		clearError();
 		const error = document.createElement( 'span' );
 		error.id = errorId;
@@ -80,7 +88,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 			error.prepend( icon );
 		}
 		errorParent.appendChild( error );
-		button.setAttribute( 'aria-describedby', [ hintId, errorId ].filter( Boolean ).join( ' ' ) );
+		describe( acting, true );
 		announce( message, true );
 	};
 
@@ -135,7 +143,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		setBusy( acting, false );
 
 		if ( ! result || typeof result.message !== 'string' || ! result.success ) {
-			showError( result?.message || fallback );
+			showError( result?.message || fallback, acting );
 			acting.focus();
 			return;
 		}
@@ -172,7 +180,7 @@ export function enhanceAvatarForm( form: HTMLFormElement ): void {
 		const maxSize = parseInt( form.querySelector< HTMLInputElement >( 'input[name="MAX_FILE_SIZE"]' )?.value || '', 10 );
 		if ( maxSize && file.size > maxSize ) {
 			input.value = '';
-			showError( form.dataset.errorTooLarge || '' );
+			showError( form.dataset.errorTooLarge || '', button );
 			button.focus();
 			return;
 		}
