@@ -566,6 +566,15 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 			$this->user_id
 		);
 		$this->assertSame( 'https://example.test/local.jpg', $args['url'] );
+
+		$args = My_Account_Avatar::filter_avatar_data(
+			[
+				'size' => 96,
+				'url'  => false,
+			],
+			$this->user_id
+		);
+		$this->assertFalse( $args['url'] );
 	}
 
 	/**

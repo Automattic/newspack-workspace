@@ -485,7 +485,7 @@ final class My_Account_Avatar {
 	 * @return array
 	 */
 	public static function filter_avatar_data( $args, $id_or_email ) {
-		if ( ! is_array( $args ) || ! empty( $args['url'] ) || ! empty( $args['force_default'] ) ) {
+		if ( ! is_array( $args ) || isset( $args['url'] ) || ! empty( $args['force_default'] ) ) {
 			return $args;
 		}
 		if ( isset( $args['user_type'] ) && 'guest-user' === $args['user_type'] ) {
