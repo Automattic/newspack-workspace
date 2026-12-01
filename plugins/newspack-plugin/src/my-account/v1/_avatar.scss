@@ -1,4 +1,5 @@
 @use "../../newspack-ui/scss/mixins";
+@use "../../shared/scss/mixins" as shared;
 
 .newspack-my-account {
 	.newspack-my-account__avatar-form {
@@ -19,48 +20,17 @@
 	}
 
 	.newspack-my-account__avatar-input {
-		border-radius: var(--newspack-ui-radius-button);
-		color: var(--newspack-ui-color-text-muted);
 		font-family: var(--newspack-ui-font-family-control);
-		font-size: var(--newspack-ui-font-size-xs);
-		line-height: var(--newspack-ui-line-height-xs);
+		font-size: var(--newspack-ui-font-size-small);
+		line-height: var(--newspack-ui-line-height-small);
 		max-width: 100%;
-
-		&::file-selector-button {
-			background: transparent;
-			border: 0;
-			border-radius: var(--newspack-ui-radius-button);
-			box-shadow: inset 0 0 0 1px var(--newspack-ui-color-border-outline);
-			color: var(--newspack-ui-color-text);
-			cursor: pointer;
-			font-family: var(--newspack-ui-button-font-family);
-			font-size: var(--newspack-ui-font-size-small);
-			font-weight: var(--newspack-ui-button-font-weight);
-			line-height: var(--newspack-ui-line-height-small);
-			margin-inline-end: var(--newspack-ui-spacer-2);
-			min-height: var(--newspack-ui-spacer-7);
-			padding: var(--newspack-ui-spacer-1) var(--newspack-ui-spacer-2);
-			transition: background-color var(--newspack-ui-duration-color) ease;
-		}
-
-		@media ( hover: hover ) and ( pointer: fine ) {
-			&:hover::file-selector-button {
-				background: var(--newspack-ui-color-neutral-fill);
-			}
-		}
-
-		&:focus {
-			outline: none;
-		}
 
 		&:focus-visible {
 			@include mixins.focus-edge( var(--newspack-ui-color-focus), 2px );
 		}
+	}
 
-		@media ( forced-colors: active ) {
-			&::file-selector-button {
-				border: 1px solid CanvasText;
-			}
-		}
+	.is-enhanced .newspack-my-account__avatar-input {
+		@include shared.visuallyHidden;
 	}
 }
