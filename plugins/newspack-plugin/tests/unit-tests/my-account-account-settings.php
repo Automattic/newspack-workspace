@@ -34,12 +34,13 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * WooCommerce's notice for a saved account form is replaced; other notices are left alone.
+	 * WooCommerce's notice for a saved account form is replaced; other notices are
+	 * left alone. The filter is only hooked with Audience Management on, whose
+	 * Account settings form saves the profile alone.
 	 */
 	public function test_account_saved_notice_names_the_profile() {
-		$this->assertSame( 'Profile updated.', apply_filters( 'woocommerce_add_success', 'Account details changed successfully.' ) );
-		$this->assertSame( 'Address changed successfully.', apply_filters( 'woocommerce_add_success', 'Address changed successfully.' ) );
-		$this->assertSame( 'Profile updated.', My_Account::get_save_account_message() );
+		$this->assertSame( 'Profile updated.', WooCommerce_My_Account::filter_account_saved_notice( 'Account details changed successfully.' ) );
+		$this->assertSame( 'Address changed successfully.', WooCommerce_My_Account::filter_account_saved_notice( 'Address changed successfully.' ) );
 	}
 
 	/**
