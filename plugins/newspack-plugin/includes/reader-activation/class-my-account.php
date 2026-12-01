@@ -344,7 +344,7 @@ class My_Account {
 	 * @param string $message Notice message.
 	 * @param string $type    'success' | 'error'.
 	 */
-	private static function set_notice( string $message, string $type = 'success' ): void {
+	public static function set_notice( string $message, string $type = 'success' ): void {
 		\set_transient(
 			self::NOTICE_TRANSIENT_PREFIX . \get_current_user_id(),
 			[

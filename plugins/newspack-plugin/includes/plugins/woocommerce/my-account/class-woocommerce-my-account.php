@@ -576,30 +576,47 @@ class WooCommerce_My_Account {
 	/**
 	 * Handle the link in the delete account email.
 	 */
-	public static function handle_delete_account() {
-		if ( ! isset( $_GET[ self::DELETE_ACCOUNT_FORM ] ) || ! \is_user_logged_in() ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	public static function handle_delete_account(): void {
+		if ( ! isset( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			return;
 		}
 
 		$user = \wp_get_current_user();
+		if ( ! \is_user_logged_in() ) {
+			self::redirect_without_delete_link();
+		}
 		if ( ! Reader_Activation::is_user_reader( $user ) ) {
 			return;
 		}
 
-		$form_nonce = \sanitize_text_field( \wp_unslash( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! $form_nonce || ! \wp_verify_nonce( $form_nonce, self::DELETE_ACCOUNT_FORM ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid nonce.', 'newspack-plugin' ), 'error' );
-			return;
-		}
-
+		$form_nonce      = \sanitize_text_field( \wp_unslash( $_GET[ self::DELETE_ACCOUNT_FORM ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$token           = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$transient_token = \get_transient( 'np_reader_account_delete_' . $user->ID );
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, $token ) ) {
-			WooCommerce_Connection::add_wc_notice( __( 'Invalid token.', 'newspack-plugin' ), 'error' );
-			return;
+		if (
+			! $form_nonce || ! \wp_verify_nonce( $form_nonce, self::DELETE_ACCOUNT_FORM )
+			|| ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, $token )
+		) {
+			self::redirect_without_delete_link( __( "This link has expired or can't be used. Select Delete account to request a new one.", 'newspack-plugin' ) );
 		}
 
 		self::delete_account( $user->ID );
+	}
+
+	/**
+	 * Send the reader back to the page without the deletion link's nonce and token.
+	 *
+	 * @param string $notice Optional error notice to show after the redirect.
+	 */
+	private static function redirect_without_delete_link( string $notice = '' ): void {
+		if ( $notice ) {
+			if ( \function_exists( 'wc_add_notice' ) && \function_exists( 'WC' ) && WC()->session ) {
+				\wc_add_notice( $notice, 'error' );
+			} else {
+				My_Account::set_notice( $notice, 'error' );
+			}
+		}
+		\wp_safe_redirect( \remove_query_arg( [ self::DELETE_ACCOUNT_FORM, 'token' ] ) );
+		exit;
 	}
 
 	/**
@@ -607,7 +624,7 @@ class WooCommerce_My_Account {
 	 *
 	 * @param int $user_id The user ID.
 	 */
-	private static function delete_account( $user_id ) {
+	private static function delete_account( int $user_id ): void {
 		/** Make sure `wp_delete_user()` is available. */
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 
