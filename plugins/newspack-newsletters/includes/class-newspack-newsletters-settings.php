@@ -240,7 +240,7 @@ class Newspack_Newsletters_Settings {
 				'type'              => 'textarea',
 				'group'             => 'my_account',
 				'placeholder'       => __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
-				'help'              => esc_html__( "Shown once on the page to readers who can't sign up for subscriber-only newsletters.", 'newspack-newsletters' ),
+				'help'              => __( "Shown once on the page to readers who can't sign up for subscriber-only newsletters.", 'newspack-newsletters' ),
 				'onboarding'        => false,
 			),
 			array(
@@ -262,8 +262,8 @@ class Newspack_Newsletters_Settings {
 				'group'             => 'my_account',
 				'placeholder'       => $premium_cta_default_url,
 				'help'              => '' !== $premium_cta_default_url
-					? esc_html__( 'Leave empty to open your subscription checkout.', 'newspack-newsletters' )
-					: esc_html__( 'Leave empty to hide the button.', 'newspack-newsletters' ),
+					? __( 'Leave empty to open your subscription checkout.', 'newspack-newsletters' )
+					: __( 'Leave empty to hide the button.', 'newspack-newsletters' ),
 				'onboarding'        => false,
 			),
 		);
