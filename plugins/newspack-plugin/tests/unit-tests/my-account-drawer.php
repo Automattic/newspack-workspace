@@ -243,7 +243,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__modal-container--drawer', $html );
 		$this->assertStringContainsString( 'aria-label="My Account"', $html );
 		$this->assertStringNotContainsString( '<h2', $html );
-		$this->assertMatchesRegularExpression( '/Signed in as.*reader@<wbr>example\.test.*action=logout/s', $html );
+		$this->assertMatchesRegularExpression( '/Signed in as.*>reader@example\.test<.*action=logout/s', $html );
 		$this->assertStringContainsString( 'action=logout', $html );
 		$this->assertStringContainsString( 'data-items-url="' . esc_url( rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) ) . '"', $html );
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $html );
@@ -441,7 +441,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		);
 		$html = $this->render();
 		$this->assertStringNotContainsString( 'Avery', $html );
-		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email">o&#039;reilly+news@<wbr>example.test</span>', $html );
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="o&#039;reilly+news@example.test">o&#039;reilly+news@example.test</span>', $html );
 	}
 
 	/**

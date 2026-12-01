@@ -364,7 +364,7 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$email = wp_get_current_user()->user_email;
 
 		foreach ( [ $this->render_sidebar(), $this->render_drawer() ] as $html ) {
-			$this->assertMatchesRegularExpression( '/Signed in as<\/span>\s*<span class="newspack-my-account__signed-in-email">' . preg_quote( str_replace( '@', '@<wbr>', esc_html( $email ) ), '/' ) . '<\/span>/', $html );
+			$this->assertMatchesRegularExpression( '/Signed in as<\/span>\s*<span class="newspack-my-account__signed-in-email" title="' . preg_quote( esc_attr( $email ), '/' ) . '">' . preg_quote( esc_html( $email ), '/' ) . '<\/span>/', $html );
 			$this->assertMatchesRegularExpression( '/<nav[^>]+aria-label="Site links"/', $html );
 			$this->assertStringContainsString( 'href="https://example.test/faq/"', $html );
 			$this->assertStringContainsString( '>Contact &amp; support<', $html );

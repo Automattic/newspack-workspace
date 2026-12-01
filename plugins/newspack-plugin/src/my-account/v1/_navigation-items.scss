@@ -52,7 +52,7 @@
 
 		.newspack-my-account__signed-in {
 			margin: 0 var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-2);
-			overflow-wrap: anywhere;
+			min-width: 0;
 		}
 
 		.newspack-my-account__signed-in-label,
@@ -66,6 +66,9 @@
 
 		.newspack-my-account__signed-in-email {
 			color: var(--newspack-ui-color-text);
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		.woocommerce-MyAccount-navigation-link--customer-logout {
