@@ -711,15 +711,17 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Deleting the account deletes the photo's attachment and files.
+	 * Deleting the account deletes the photo's attachment and files, even when the
+	 * account's content is reassigned to someone else.
 	 */
 	public function test_deleting_user_deletes_avatar() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 		$files         = $this->stored_files( $this->user_id );
 
+		$reassign = self::factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( 0 );
-		wp_delete_user( $this->user_id );
+		wp_delete_user( $this->user_id, $reassign );
 
 		$this->assertNull( get_post( $attachment_id ) );
 		foreach ( $files as $path ) {
