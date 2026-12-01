@@ -173,6 +173,15 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
 	}
 
+	.newspack-reader-account-drawer__links {
+		--newspack-ui-color-link: var(--newspack-ui-color-text);
+		--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
+
+		.newspack-ui__link {
+			font-weight: var(--newspack-ui-font-weight-regular);
+		}
+	}
+
 	.newspack-reader-account-drawer__sign-out {
 		border-top: 1px solid var(--newspack-ui-color-border);
 		margin-top: var(--newspack-ui-spacer-3);

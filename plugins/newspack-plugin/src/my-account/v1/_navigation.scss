@@ -149,6 +149,15 @@
 				margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
 			}
 
+			.newspack-my-account__navigation-links {
+				--newspack-ui-color-link: var(--newspack-ui-color-text);
+				--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
+
+				.newspack-ui__link {
+					font-weight: var(--newspack-ui-font-weight-regular);
+				}
+			}
+
 			.woocommerce-MyAccount-navigation-link--customer-logout {
 				border-top: 1px solid var(--newspack-ui-color-border);
 				margin-top: var(--newspack-ui-spacer-3);

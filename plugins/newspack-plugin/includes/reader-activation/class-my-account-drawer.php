@@ -296,7 +296,7 @@ final class My_Account_Drawer {
 						<nav class="newspack-reader-account-drawer__links" aria-label="<?php \esc_attr_e( 'Site links', 'newspack-plugin' ); ?>">
 							<ul class="newspack-reader-account-drawer__footer-list">
 								<?php foreach ( $footer_items as $footer_item ) : ?>
-									<li><a class="newspack-ui__link newspack-ui__link--muted newspack-ui__font--xs" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
+									<li><a class="newspack-ui__link newspack-ui__font--xs" href="<?php echo \esc_url( $footer_item['url'] ); ?>"><?php echo \esc_html( $footer_item['label'] ); ?></a></li>
 								<?php endforeach; ?>
 							</ul>
 						</nav>

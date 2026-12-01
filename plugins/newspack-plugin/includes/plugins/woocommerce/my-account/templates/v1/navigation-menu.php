@@ -69,7 +69,7 @@ $footer_items  = Newspack\My_Account_Links::get_footer_items();
 			<ul>
 				<?php foreach ( $footer_items as $item ) : ?>
 					<li class="newspack-my-account__navigation-footer-item">
-						<a class="newspack-ui__link newspack-ui__link--muted newspack-ui__font--xs" href="<?php echo esc_url( $item['url'] ); ?>"><?php echo esc_html( $item['label'] ); ?></a>
+						<a class="newspack-ui__link newspack-ui__font--xs" href="<?php echo esc_url( $item['url'] ); ?>"><?php echo esc_html( $item['label'] ); ?></a>
 					</li>
 				<?php endforeach; ?>
 			</ul>
