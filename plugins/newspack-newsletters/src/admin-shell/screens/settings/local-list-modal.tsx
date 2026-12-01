@@ -2,7 +2,6 @@ import apiFetch from '@wordpress/api-fetch';
 import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	BaseControl,
 	Button,
 	Modal,
 	Notice,
@@ -17,6 +16,7 @@ import { __ } from '@wordpress/i18n';
 import { notifyError } from '../../notices';
 import { errorMessage } from '../../utils/errors';
 import { getLocalListModalExtensions } from '../../../wizard-bridge/extensions';
+import ImageUpload from 'newspack-components/dist/esm/image-upload';
 
 import type { ReactNode } from 'react';
 import type { ListKind, SubscriptionListRow } from './types';
@@ -24,35 +24,6 @@ import type { ListKind, SubscriptionListRow } from './types';
 const LOCAL_PATH = '/newspack-newsletters/v1/lists/local';
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
 const AUDIENCES_PATH = '/newspack-newsletters/v1/lists/audiences';
-
-interface MediaAttachment {
-	id: number;
-	url: string;
-	sizes?: Record< string, { url: string } >;
-}
-
-interface MediaFrame {
-	on: ( event: string, callback: () => void ) => void;
-	open: () => void;
-	state: () => { get: ( key: string ) => { first: () => { toJSON: () => MediaAttachment } } };
-}
-
-type MediaFactory = ( options: { title: string; button: { text: string }; library: { type: string }; multiple: boolean } ) => MediaFrame;
-
-const openImageLibrary = ( onSelect: ( attachment: MediaAttachment ) => void ) => {
-	const media = ( window as unknown as { wp?: { media?: MediaFactory } } ).wp?.media;
-	if ( ! media ) {
-		return;
-	}
-	const frame = media( {
-		title: __( 'Select Image', 'newspack-newsletters' ),
-		button: { text: __( 'Use Image', 'newspack-newsletters' ) },
-		library: { type: 'image' },
-		multiple: false,
-	} );
-	frame.on( 'select', () => onSelect( frame.state().get( 'selection' ).first().toJSON() ) );
-	frame.open();
-};
 
 interface AudienceOption {
 	id: string | number;
@@ -298,46 +269,25 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
-						<BaseControl
-							id="newspack-newsletters-list-image"
+						<ImageUpload
+							className="newspack-newsletters-local-list-modal__image-upload"
+							withMargin={ false }
+							label={ __( 'Image', 'newspack-newsletters' ) }
 							help={ __( 'Shown as a square next to the list on larger screens.', 'newspack-newsletters' ) }
-							__nextHasNoMarginBottom
-						>
-							<BaseControl.VisualLabel>{ __( 'Image', 'newspack-newsletters' ) }</BaseControl.VisualLabel>
-							<VStack spacing={ 2 } alignment="flex-start">
-								{ imageId > 0 && imageUrl && (
-									<img src={ imageUrl } alt="" className="newspack-newsletters-local-list-modal__image" />
-								) }
-								<HStack spacing={ 2 } justify="flex-start">
-									<Button
-										variant="secondary"
-										aria-describedby="newspack-newsletters-list-image__help"
-										onClick={ () =>
-											openImageLibrary( attachment => {
-												setImageId( attachment.id );
-												setImageUrl( attachment.sizes?.thumbnail?.url || attachment.url );
-											} )
-										}
-										disabled={ isBusy }
-									>
-										{ imageId > 0 ? __( 'Replace Image', 'newspack-newsletters' ) : __( 'Select Image', 'newspack-newsletters' ) }
-									</Button>
-									{ imageId > 0 && (
-										<Button
-											variant="tertiary"
-											isDestructive
-											onClick={ () => {
-												setImageId( 0 );
-												setImageUrl( '' );
-											} }
-											disabled={ isBusy }
-										>
-											{ __( 'Remove Image', 'newspack-newsletters' ) }
-										</Button>
-									) }
-								</HStack>
-							</VStack>
-						</BaseControl>
+							image={ imageId > 0 && imageUrl ? { id: imageId, url: imageUrl } : null }
+							buttonLabel={ __( 'Upload Image', 'newspack-newsletters' ) }
+							actionLabels={ {
+								upload: __( 'Upload Image', 'newspack-newsletters' ),
+								replace: __( 'Replace Image', 'newspack-newsletters' ),
+								remove: __( 'Remove Image', 'newspack-newsletters' ),
+							} }
+							disabled={ isBusy }
+							onChange={ image => {
+								const sizes = image?.sizes as Record< string, { url?: string } > | undefined;
+								setImageId( image?.id || 0 );
+								setImageUrl( image ? sizes?.thumbnail?.url || image.url : '' );
+							} }
+						/>
 						{ extensions.map( ( ext, index ) => {
 							const render = ext.render as ExtensionRender | undefined;
 							return (

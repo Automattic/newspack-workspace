@@ -95,7 +95,7 @@ describe( 'LocalListModal — ESP mode', () => {
 
 		fireEvent.change( screen.getByLabelText( /Frequency/ ), { target: { value: ' Daily ' } } );
 		fireEvent.click( screen.getByRole( 'button', { name: /^Remove Image$/ } ) );
-		expect( screen.getByRole( 'button', { name: /^Select Image$/ } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: /^Upload Image$/ } ) ).toBeInTheDocument();
 		fireEvent.click( screen.getByRole( 'button', { name: /^Save changes$/ } ) );
 
 		await waitFor( () =>
