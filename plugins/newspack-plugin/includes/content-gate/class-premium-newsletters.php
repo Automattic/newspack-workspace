@@ -164,7 +164,9 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
-		add_filter( 'newspack_newsletters_my_account_premium_cta_default_url', [ __CLASS__, 'filter_my_account_cta_default_url' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 4 );
 
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
@@ -773,22 +775,70 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Point the Newsletters page's subscribe button at the primary subscription
-	 * tier's checkout, when the site has one, the checkout modal can open, and the
-	 * publisher hasn't set a URL.
+	 * Default the Newsletters page's subscribe button to the primary subscription
+	 * tier product, as the countdown banner does.
 	 *
-	 * @param string $url Default URL.
+	 * @param int $product_id Product ID, or 0 for none.
+	 *
+	 * @return int
+	 */
+	public static function filter_my_account_cta_default_product( $product_id ) {
+		if ( ! empty( $product_id ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return $product_id;
+		}
+		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		return $product ? (int) $product->get_id() : $product_id;
+	}
+
+	/**
+	 * Offer the same products for the Newsletters page's subscribe button as the
+	 * content gate and countdown banner settings do.
+	 *
+	 * @param array[] $products Each with a `label` and a `value`.
+	 *
+	 * @return array[]
+	 */
+	public static function filter_my_account_cta_products( $products ) {
+		if ( ! function_exists( 'wc_get_products' ) ) {
+			return $products;
+		}
+		return array_merge( is_array( $products ) ? $products : [], Content_Gate::get_purchasable_product_options() );
+	}
+
+	/**
+	 * Render the Newsletters page's subscribe button as a modal checkout for the
+	 * picked product, the way the countdown banner's button works.
+	 *
+	 * @param string $button     Button markup so far.
+	 * @param int    $product_id Product ID.
+	 * @param string $label      Button label.
+	 * @param string $classes    Button classes.
 	 *
 	 * @return string
 	 */
-	public static function filter_my_account_cta_default_url( $url ) {
-		if ( ! empty( $url ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
-			return $url;
+	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes ) {
+		if ( '' !== $button || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) || ! function_exists( 'wc_get_product' ) ) {
+			return $button;
 		}
-		if ( ! Subscriptions_Tiers::get_primary_subscription_tier_product() ) {
-			return $url;
+		$product = \wc_get_product( $product_id );
+		if ( ! $product ) {
+			return $button;
 		}
-		return Subscriptions_Tiers::get_upgrade_subscription_url();
+		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
+		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
+		$checkout_data = \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product );
+		ob_start();
+		?>
+		<div class="wp-block-newspack-blocks-checkout-button">
+			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
+				<input type="hidden" name="newspack_checkout" value="1" />
+				<input type="hidden" name="modal_checkout" value="1" />
+				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>" />
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><span><?php echo esc_html( $label ); ?></span></button>
+			</form>
+		</div>
+		<?php
+		return (string) ob_get_clean();
 	}
 
 	/**

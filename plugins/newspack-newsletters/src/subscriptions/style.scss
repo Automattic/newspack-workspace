@@ -182,7 +182,8 @@
 		background: var(--newspack-ui-color-surface-sunken);
 	}
 
-	.newspack-newsletters__manage-list-form .newspack-ui__button {
+	.newspack-newsletters__manage-list-form .newspack-ui__button,
+	.newspack-newsletters__manage-list-locked .newspack-ui__button {
 		min-width: calc(var(--newspack-ui-spacer-base) * 18);
 	}
 

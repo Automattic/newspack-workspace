@@ -74,8 +74,6 @@ class Newspack_Newsletters_Settings {
 			'value' => 'manual',
 		];
 
-		$premium_cta_default_url = Newspack_Newsletters_Subscription::get_premium_cta_default_url();
-
 		$settings_list = array(
 			array(
 				'description' => esc_html__( 'Service Provider', 'newspack-newsletters' ),
@@ -254,16 +252,61 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 			array(
+				'default'           => 'product',
+				'description'       => esc_html__( 'Subscribe Button Action', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_premium_cta_type' ],
+				'type'              => 'toggle',
+				'options'           => [
+					[
+						'name'  => __( 'Product', 'newspack-newsletters' ),
+						'value' => 'product',
+					],
+					[
+						'name'  => __( 'Landing page', 'newspack-newsletters' ),
+						'value' => 'url',
+					],
+				],
+				'help'              => __( 'Whether the subscribe button starts a product checkout or goes to a landing page.', 'newspack-newsletters' ),
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => (string) Newspack_Newsletters_Subscription::get_premium_cta_default_product(),
+				'description'       => esc_html__( 'Subscribe Button Product', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION,
+				'sanitize_callback' => 'absint',
+				'type'              => 'select',
+				'options'           => array_merge(
+					[
+						[
+							'name'  => __( 'Select a product', 'newspack-newsletters' ),
+							'value' => '',
+						],
+					],
+					array_map(
+						function ( $product ) {
+							return [
+								'name'  => isset( $product['label'] ) ? (string) $product['label'] : '',
+								'value' => isset( $product['value'] ) ? (string) $product['value'] : '',
+							];
+						},
+						Newspack_Newsletters_Subscription::get_premium_cta_products()
+					)
+				),
+				'show_if'           => [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION => 'product' ],
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
 				'default'           => '',
 				'description'       => esc_html__( 'Subscribe Button URL', 'newspack-newsletters' ),
-				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION,
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION,
 				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_premium_cta_url' ],
 				'type'              => 'text',
+				'help'              => __( 'Landing page the subscribe button goes to.', 'newspack-newsletters' ),
+				'show_if'           => [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION => 'url' ],
 				'group'             => 'my_account',
-				'placeholder'       => $premium_cta_default_url,
-				'help'              => '' !== $premium_cta_default_url
-					? __( 'Leave empty to open your subscription checkout.', 'newspack-newsletters' )
-					: __( 'Leave empty to hide the button.', 'newspack-newsletters' ),
 				'onboarding'        => false,
 			),
 		);
@@ -625,12 +668,12 @@ class Newspack_Newsletters_Settings {
 		$description = $setting['description'];
 		$value       = empty( $setting['value'] ) && ! empty( $setting['default'] ) ? $setting['default'] : $setting['value'];
 
-		if ( 'select' === $type ) {
+		if ( 'select' === $type || 'toggle' === $type ) {
 			$options     = $setting['options'];
 			$add_options = '';
 
 			foreach ( $options as $option ) {
-				$add_options .= '<option ' . ( $value === $option['value'] ? 'selected' : '' ) . ' value="' . esc_attr( $option['value'] ) . '">' . esc_html( $option['name'] ) . '</option>';
+				$add_options .= '<option ' . ( (string) $value === (string) $option['value'] ? 'selected' : '' ) . ' value="' . esc_attr( $option['value'] ) . '">' . esc_html( $option['name'] ) . '</option>';
 			}
 
 			$allowed_html = array(

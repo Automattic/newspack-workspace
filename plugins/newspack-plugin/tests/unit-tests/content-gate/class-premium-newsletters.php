@@ -3136,17 +3136,18 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * My Account's subscribe button defaults to the primary subscription tier's
-	 * checkout, and only when the site has one and no URL was set.
+	 * My Account's subscribe button defaults to the primary subscription tier
+	 * product, and keeps a product the publisher picked.
 	 */
-	public function test_my_account_cta_defaults_to_the_primary_subscription_checkout() {
+	public function test_my_account_cta_defaults_to_the_primary_subscription_product() {
 		global $products_database;
-		require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
-		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_default_url', [ Premium_Newsletters::class, 'filter_my_account_cta_default_url' ] ) );
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ Premium_Newsletters::class, 'filter_my_account_cta_default_product' ] ) );
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_products', [ Premium_Newsletters::class, 'filter_my_account_cta_products' ] ) );
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ Premium_Newsletters::class, 'filter_my_account_cta_product_button' ] ) );
 
 		try {
 			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
-			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_default_url( '' ), 'No primary subscription, no default.' );
+			$this->assertSame( 0, Premium_Newsletters::filter_my_account_cta_default_product( 0 ), 'No primary subscription, no default.' );
 
 			$products_database[501] = new \WC_Product(
 				[
@@ -3157,8 +3158,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			);
 			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 501 );
 
-			$this->assertSame( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url(), Premium_Newsletters::filter_my_account_cta_default_url( '' ) );
-			$this->assertSame( 'https://example.com/join', Premium_Newsletters::filter_my_account_cta_default_url( 'https://example.com/join' ), 'A URL set earlier is kept.' );
+			$this->assertSame( 501, Premium_Newsletters::filter_my_account_cta_default_product( 0 ) );
+			$this->assertSame( 77, Premium_Newsletters::filter_my_account_cta_default_product( 77 ), 'A product picked earlier is kept.' );
 		} finally {
 			unset( $products_database[501] );
 			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );

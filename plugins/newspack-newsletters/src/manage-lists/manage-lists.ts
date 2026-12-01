@@ -21,6 +21,7 @@ const UNSUBSCRIBE_ALL_BUTTON = '.newspack-newsletters__manage-unsubscribe-all-bu
 const UNSUBSCRIBE_ALL_FORM = '.newspack-newsletters__manage-unsubscribe-all-form';
 const UNSUBSCRIBE_ALL_PREMIUM_NOTE = '.newspack-newsletters__manage-unsubscribe-all-premium';
 const PREMIUM_UNSUBSCRIBE_FORM = '.newspack-newsletters__manage-premium-unsubscribe-form';
+const LOCKED_SIGN_UP = '.newspack-newsletters__manage-list-locked';
 
 function getSnackbar(): ( ( message: string, type?: string ) => unknown ) | null {
 	const createNotice = window.newspackUI?.notices?.createNotice;
@@ -59,6 +60,10 @@ export function setListState( form: HTMLFormElement, subscribed: boolean ): void
 	actionField.value = nextAction;
 	if ( 'true' === form.dataset.locked ) {
 		form.hidden = ! subscribed;
+		const lockedSignUp = form.parentElement?.querySelector< HTMLElement >( LOCKED_SIGN_UP );
+		if ( lockedSignUp ) {
+			lockedSignUp.hidden = subscribed;
+		}
 	}
 	button.classList.toggle( 'newspack-ui__button--primary', ! subscribed );
 	button.classList.toggle( 'newspack-ui__button--secondary', subscribed );
@@ -95,18 +100,6 @@ export function updateUnsubscribeAllVisibility(): void {
 	document.querySelectorAll< HTMLElement >( UNSUBSCRIBE_ALL_PREMIUM_NOTE ).forEach( note => {
 		note.hidden = ! onPremiumList;
 	} );
-}
-
-/**
- * Move focus to the nearest list button still shown, after a list's own button hides.
- *
- * @param form The list's form, now hidden.
- */
-function focusNearestListButton( form: HTMLFormElement ): void {
-	const forms = [ ...document.querySelectorAll< HTMLFormElement >( FORM_SELECTOR ) ];
-	const index = forms.indexOf( form );
-	const nearest = [ ...forms.slice( index + 1 ), ...forms.slice( 0, Math.max( index, 0 ) ).reverse() ].find( candidate => ! candidate.hidden );
-	nearest?.querySelector< HTMLButtonElement >( 'button[type="submit"]' )?.focus();
 }
 
 /**
@@ -185,7 +178,7 @@ export async function submitListForm( form: HTMLFormElement ): Promise< void > {
 	setListState( form, Boolean( response.data?.subscribed ) );
 	updateUnsubscribeAllVisibility();
 	if ( form.hidden ) {
-		focusNearestListButton( form );
+		form.parentElement?.querySelector< HTMLButtonElement >( `${ LOCKED_SIGN_UP } button` )?.focus();
 	}
 	if ( snackbar ) {
 		snackbar( message, 'success' );

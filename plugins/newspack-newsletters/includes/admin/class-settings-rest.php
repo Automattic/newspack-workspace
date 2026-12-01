@@ -401,6 +401,7 @@ class Settings_REST {
 				'placeholder' => isset( $entry['placeholder'] ) ? $entry['placeholder'] : '',
 				'provider'    => $entry_provider,
 				'group'       => isset( $entry['group'] ) && is_string( $entry['group'] ) ? $entry['group'] : '',
+				'show_if'     => isset( $entry['show_if'] ) && is_array( $entry['show_if'] ) ? $entry['show_if'] : null,
 				'options'     => isset( $entry['options'] ) && is_array( $entry['options'] ) ? array_values( $entry['options'] ) : [],
 				'sanitize'    => isset( $entry['sanitize_callback'] ) && is_callable( $entry['sanitize_callback'] )
 					? $entry['sanitize_callback']

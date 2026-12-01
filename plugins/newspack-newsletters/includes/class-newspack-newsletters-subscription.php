@@ -33,7 +33,9 @@ class Newspack_Newsletters_Subscription {
 
 	const MY_ACCOUNT_PREMIUM_MESSAGE_OPTION      = 'newspack_newsletters_my_account_premium_message';
 	const MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION = 'newspack_newsletters_my_account_premium_button_label';
-	const MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION   = 'newspack_newsletters_my_account_premium_button_url';
+	const MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION     = 'newspack_newsletters_my_account_premium_cta_type';
+	const MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION  = 'newspack_newsletters_my_account_premium_cta_product_id';
+	const MY_ACCOUNT_PREMIUM_CTA_URL_OPTION      = 'newspack_newsletters_my_account_premium_cta_url';
 
 	const LIST_ACTION_FIELD   = 'newspack_newsletters_list_action';
 	const LIST_ID_FIELD       = 'newspack_newsletters_list';
@@ -42,6 +44,7 @@ class Newspack_Newsletters_Subscription {
 	const CONFIRM_FIELD       = 'newspack_newsletters_confirm';
 	const CONFIRM_UNSUBSCRIBE = 'newspack_newsletters_confirm_unsubscribe';
 	const PREMIUM_UNSUBSCRIBE = 'newspack_newsletters_premium_unsubscribe';
+	const PREMIUM_CTA_MESSAGE_ID = 'newspack-newsletters-premium-cta-message';
 
 	/**
 	 * Memoized lists config. Null is the cache-miss sentinel (see get_lists_config()).
@@ -84,7 +87,9 @@ class Newspack_Newsletters_Subscription {
 		// The Newspack wizard saves these with update_option(), which skips the settings API.
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, 'sanitize_textarea_field' );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, 'sanitize_text_field' );
-		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, [ __CLASS__, 'sanitize_premium_cta_url' ] );
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, [ __CLASS__, 'sanitize_premium_cta_type' ] );
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 'absint' );
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, [ __CLASS__, 'sanitize_premium_cta_url' ] );
 
 		/** Subscription intents */
 		add_action( 'wp_ajax_' . self::ASYNC_ACTION, [ __CLASS__, 'handle_async_subscribe' ] );
@@ -1710,38 +1715,98 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Where the subscribe button goes when the publisher hasn't set a URL.
+	 * Sanitize what the subscribe button does: start a product checkout, or go to a URL.
 	 *
-	 * @return string
+	 * @param mixed $type Submitted type.
+	 *
+	 * @return string 'product' or 'url'.
 	 */
-	public static function get_premium_cta_default_url() {
+	public static function sanitize_premium_cta_type( $type ) {
+		return 'url' === $type ? 'url' : 'product';
+	}
+
+	/**
+	 * The product the subscribe button checks out when the publisher hasn't picked one.
+	 *
+	 * @return int Product ID, or 0 for none.
+	 */
+	public static function get_premium_cta_default_product() {
 		/**
-		 * Filters where the Newsletters page's subscribe button goes when the publisher
-		 * hasn't set a URL. An empty string hides the button.
+		 * Filters the product the Newsletters page's subscribe button checks out
+		 * when the publisher hasn't picked one.
 		 *
-		 * @param string $url Default URL.
+		 * @param int $product_id Product ID, or 0 for none.
 		 */
-		return self::sanitize_premium_cta_url( apply_filters( 'newspack_newsletters_my_account_premium_cta_default_url', '' ) );
+		return absint( apply_filters( 'newspack_newsletters_my_account_premium_cta_default_product', 0 ) );
+	}
+
+	/**
+	 * The products the publisher can pick for the subscribe button.
+	 *
+	 * @return array[] Each with a `label` and a `value` (the product ID).
+	 */
+	public static function get_premium_cta_products() {
+		/**
+		 * Filters the products the publisher can pick for the Newsletters page's
+		 * subscribe button.
+		 *
+		 * @param array[] $products Each with a `label` and a `value` (the product ID).
+		 */
+		$products = apply_filters( 'newspack_newsletters_my_account_premium_cta_products', [] );
+		return is_array( $products ) ? $products : [];
 	}
 
 	/**
 	 * The message and button shown to readers who can't sign up for some premium lists.
 	 *
 	 * @return array {
-	 *     @type string $message Message, as plain text.
-	 *     @type string $label   Button label.
-	 *     @type string $url     Button URL. Empty when there is no button.
+	 *     @type string $message    Message, as plain text.
+	 *     @type string $label      Button label.
+	 *     @type string $type       'product' to start a checkout, 'url' to go to a URL.
+	 *     @type int    $product_id Product the button checks out.
+	 *     @type string $url        URL the button goes to.
 	 * }
 	 */
 	public static function get_premium_cta() {
 		$message = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, '' ) ) );
 		$label   = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, '' ) ) );
-		$url     = self::sanitize_premium_cta_url( (string) get_option( self::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, '' ) );
 		return [
-			'message' => '' !== $message ? $message : __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
-			'label'   => '' !== $label ? $label : __( 'Subscribe now', 'newspack-newsletters' ),
-			'url'     => '' !== $url ? $url : self::get_premium_cta_default_url(),
+			'message'    => '' !== $message ? $message : __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
+			'label'      => '' !== $label ? $label : __( 'Subscribe now', 'newspack-newsletters' ),
+			'type'       => self::sanitize_premium_cta_type( get_option( self::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'product' ) ),
+			'product_id' => absint( get_option( self::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, self::get_premium_cta_default_product() ) ),
+			'url'        => self::sanitize_premium_cta_url( (string) get_option( self::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, '' ) ),
 		];
+	}
+
+	/**
+	 * The subscribe button's markup, or an empty string when it has nowhere to go.
+	 *
+	 * @param array $cta The message and button, from get_premium_cta().
+	 *
+	 * @return string
+	 */
+	public static function get_premium_cta_button( $cta ) {
+		$classes = 'newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile';
+		if ( 'product' === $cta['type'] ) {
+			if ( ! $cta['product_id'] ) {
+				return '';
+			}
+			/**
+			 * Filters the markup of the button that starts a checkout for the product
+			 * picked for the Newsletters page's subscribe button. Empty hides the button.
+			 *
+			 * @param string $button     Button markup.
+			 * @param int    $product_id Product ID.
+			 * @param string $label      Button label.
+			 * @param string $classes    Button classes.
+			 */
+			return (string) apply_filters( 'newspack_newsletters_my_account_premium_cta_product_button', '', $cta['product_id'], $cta['label'], $classes );
+		}
+		if ( '' === $cta['url'] ) {
+			return '';
+		}
+		return sprintf( '<a href="%1$s" class="%2$s"><span>%3$s</span></a>', esc_url( $cta['url'] ), esc_attr( $classes ), esc_html( $cta['label'] ) );
 	}
 
 	/**
@@ -1876,10 +1941,8 @@ class Newspack_Newsletters_Subscription {
 		$cta = self::get_premium_cta();
 		?>
 		<div class="newspack-ui__box newspack-newsletters__manage-premium-cta">
-			<p><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
-			<?php if ( '' !== $cta['url'] ) : ?>
-				<a href="<?php echo esc_url( $cta['url'] ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"><span><?php echo esc_html( $cta['label'] ); ?></span></a>
-			<?php endif; ?>
+			<p id="<?php echo esc_attr( self::PREMIUM_CTA_MESSAGE_ID ); ?>"><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php echo self::get_premium_cta_button( $cta ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 		<?php
 	}
@@ -2136,6 +2199,8 @@ class Newspack_Newsletters_Subscription {
 		if ( ! $image && $with_image_column ) {
 			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
 		}
+		static $badge_count = 0;
+		$badge_id  = $gate_state['premium'] ? 'newspack-newsletters-premium-badge-' . ( ++$badge_count ) : '';
 		$form_data = '';
 		if ( $gate_state['locked'] ) {
 			$form_data = ' data-locked="true"';
@@ -2153,7 +2218,7 @@ class Newspack_Newsletters_Subscription {
 						<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $frequency ); ?></span>
 					<?php endif; ?>
 					<?php if ( $gate_state['premium'] ) : ?>
-						<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php esc_html_e( 'Subscriber-only', 'newspack-newsletters' ); ?></span>
+						<span id="<?php echo esc_attr( $badge_id ); ?>" class="newspack-ui__badge newspack-ui__badge--secondary"><?php esc_html_e( 'Subscriber-only', 'newspack-newsletters' ); ?></span>
 					<?php endif; ?>
 				</p>
 				<?php if ( ! empty( $list['description'] ) ) : ?>
@@ -2161,8 +2226,10 @@ class Newspack_Newsletters_Subscription {
 				<?php endif; ?>
 			</div>
 			<?php
+			if ( $gate_state['locked'] ) {
+				self::render_locked_sign_up( $names['subscribe'], $labels['subscribe'], $badge_id, $subscribed );
+			}
 			if ( $gate_state['locked'] && ! $subscribed ) :
-				// The list ID stays out of the markup: nothing on this row can be submitted.
 				?>
 			</li>
 				<?php
@@ -2202,6 +2269,30 @@ class Newspack_Newsletters_Subscription {
 				><span><?php echo esc_html( $labels[ $action ] ); ?></span></button>
 			</form>
 		</li>
+		<?php
+	}
+
+	/**
+	 * Render the Sign up button of a list the reader can't join, disabled. It sits
+	 * outside any form and carries no list ID, so it can't post anything. A reader
+	 * still on the list gets it hidden, behind their Unsubscribe button.
+	 *
+	 * @param string $name     Accessible name of the button.
+	 * @param string $label    Visible label of the button.
+	 * @param string $badge_id ID of the row's Subscriber-only badge.
+	 * @param bool   $hidden   Whether to hide it for now.
+	 */
+	private static function render_locked_sign_up( $name, $label, $badge_id, $hidden ) {
+		?>
+		<div class="newspack-newsletters__manage-list-locked"<?php echo $hidden ? ' hidden' : ''; ?>>
+			<button
+				type="button"
+				class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"
+				aria-disabled="true"
+				aria-label="<?php echo esc_attr( $name ); ?>"
+				aria-describedby="<?php echo esc_attr( trim( $badge_id . ' ' . self::PREMIUM_CTA_MESSAGE_ID ) ); ?>"
+			><span><?php echo esc_html( $label ); ?></span></button>
+		</div>
 		<?php
 	}
 

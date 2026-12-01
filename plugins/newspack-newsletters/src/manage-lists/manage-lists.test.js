@@ -277,7 +277,12 @@ function renderPremiumPage( { withDialog = true } = {} ) {
 		</form>`;
 	document.body.innerHTML = `
 		${ row( 'la-fourchette', 'unsubscribe', 'data-premium-title="Unsubscribe from La Fourchette?"' ) }
-		${ row( 'weekend-kitchen', 'unsubscribe', 'data-locked="true"' ) }
+		<div class="row">
+			<div class="newspack-newsletters__manage-list-locked" hidden>
+				<button type="button" aria-disabled="true" aria-label="Sign up for weekend-kitchen"><span>Sign up</span></button>
+			</div>
+			${ row( 'weekend-kitchen', 'unsubscribe', 'data-locked="true"' ) }
+		</div>
 		<section class="newspack-newsletters__manage-unsubscribe-all">
 			<span class="newspack-newsletters__manage-unsubscribe-all-premium"></span>
 		</section>
@@ -300,6 +305,7 @@ function renderPremiumPage( { withDialog = true } = {} ) {
 	return {
 		premium: forms[ 0 ],
 		locked: forms[ 1 ],
+		lockedSignUp: document.querySelector( '.newspack-newsletters__manage-list-locked' ),
 		modal: document.querySelector( 'dialog' ),
 		dialogForm: document.querySelector( '.newspack-newsletters__manage-premium-unsubscribe-form' ),
 		note: document.querySelector( '.newspack-newsletters__manage-unsubscribe-all-premium' ),
@@ -398,28 +404,25 @@ describe( 'leaving a subscriber-only list', () => {
 } );
 
 describe( 'a subscriber-only list the reader cannot join', () => {
-	it( 'loses its button once the reader leaves it', () => {
-		const { locked } = renderPremiumPage();
+	it( 'swaps to its disabled Sign up button once the reader leaves it', () => {
+		const { locked, lockedSignUp } = renderPremiumPage();
 
 		setListState( locked, false );
 
 		expect( locked.hidden ).toBe( true );
+		expect( lockedSignUp.hidden ).toBe( false );
 		expect( locked.querySelector( '[name="newspack_newsletters_list_action"]' ).value ).toBe( 'subscribe' );
 	} );
 
-	it( 'hands focus to the next list once the reader leaves it with its own button', async () => {
+	it( 'moves focus to the disabled Sign up button once the reader leaves it', async () => {
 		window.newspackUI = { notices: { createNotice: jest.fn() } };
-		const { premium, locked } = renderPremiumPage();
-		const extra = premium.cloneNode( true );
-		extra.removeAttribute( 'data-premium-title' );
-		document.body.insertBefore( extra, locked.nextSibling );
+		const { locked, lockedSignUp } = renderPremiumPage();
 		locked.querySelector( 'button' ).focus();
 		respondWith( { success: true, data: { subscribed: false, message: "You've unsubscribed from Weekend Kitchen." } } );
 
 		await submitListForm( locked );
 
-		expect( locked.hidden ).toBe( true );
-		expect( document.activeElement ).toBe( extra.querySelector( 'button' ) );
+		expect( document.activeElement ).toBe( lockedSignUp.querySelector( 'button' ) );
 	} );
 
 	it( 'is skipped when focus moves to the first row after Unsubscribe from all', async () => {

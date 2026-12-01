@@ -20,6 +20,8 @@ import {
 	Notice as WpNotice,
 	TextareaControl,
 	ToggleControl,
+	__experimentalToggleGroupControl as ToggleGroupControl, // eslint-disable-line @wordpress/no-unsafe-wp-apis
+	__experimentalToggleGroupControlOption as ToggleGroupControlOption, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
@@ -1005,15 +1007,58 @@ const NewslettersSettings = () => {
 							description={ __( 'Optional. What readers see on the Newsletters page in My Account.', 'newspack-plugin' ) }
 						/>
 						<SplitSection.Content className="newspack-newsletters-settings-stack">
-							{ myAccountSettings.map( setting =>
-								setting.type === 'textarea' ? (
+							{ myAccountSettings.map( setting => {
+								const valueOf = ( key: string ) => {
+									const raw = newslettersConfig?.[ key ];
+									return raw === false || raw === null || raw === undefined ? '' : String( raw );
+								};
+								const shown = Object.entries( setting.show_if || {} ).every(
+									( [ dependency, expected ] ) => valueOf( dependency ) === expected
+								);
+								if ( ! shown ) {
+									return null;
+								}
+								const value = valueOf( setting.key );
+								const onChange = ( next: string ) => updateConfiguration( { newslettersConfig: { [ setting.key ]: next } } );
+								if ( setting.type === 'toggle' ) {
+									return (
+										<ToggleGroupControl
+											key={ setting.key }
+											label={ setting.description || '' }
+											value={ value }
+											help={ setting.help }
+											onChange={ next => onChange( String( next ?? '' ) ) }
+											isBlock
+											__nextHasNoMarginBottom
+											__next40pxDefaultSize
+										>
+											{ ( setting.options || [] ).map( option => (
+												<ToggleGroupControlOption key={ option.value } label={ option.name } value={ option.value } />
+											) ) }
+										</ToggleGroupControl>
+									);
+								}
+								if ( setting.type === 'select' ) {
+									return (
+										<SelectControl
+											key={ setting.key }
+											label={ setting.description }
+											value={ value }
+											options={ ( setting.options || [] ).map( option => ( { label: option.name, value: option.value } ) ) }
+											help={ setting.help }
+											onChange={ onChange }
+											disabled={ inFlight }
+										/>
+									);
+								}
+								return setting.type === 'textarea' ? (
 									<TextareaControl
 										key={ setting.key }
 										label={ setting.description }
-										value={ ( newslettersConfig?.[ setting.key ] || '' ) as string }
+										value={ value }
 										placeholder={ setting.placeholder }
 										help={ setting.help }
-										onChange={ ( value: string ) => updateConfiguration( { newslettersConfig: { [ setting.key ]: value } } ) }
+										onChange={ onChange }
 										disabled={ inFlight }
 										rows={ 3 }
 										__nextHasNoMarginBottom
@@ -1022,15 +1067,15 @@ const NewslettersSettings = () => {
 									<TextControl
 										key={ setting.key }
 										label={ setting.description }
-										value={ ( newslettersConfig?.[ setting.key ] || '' ) as string }
+										value={ value }
 										placeholder={ setting.placeholder }
 										help={ setting.help }
-										onChange={ ( value: string ) => updateConfiguration( { newslettersConfig: { [ setting.key ]: value } } ) }
+										onChange={ onChange }
 										disabled={ inFlight }
 										withMargin={ false }
 									/>
-								)
-							) }
+								);
+							} ) }
 						</SplitSection.Content>
 					</SplitSection.Root>
 				</>

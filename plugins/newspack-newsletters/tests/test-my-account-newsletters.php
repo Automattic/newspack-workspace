@@ -78,7 +78,9 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION );
-		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION );
 		unset( $_GET[ Newspack_Newsletters_Subscription::CONFIRM_UNSUBSCRIBE ] );
 		Newspack_Newsletters::memoize_service_provider();
 		parent::tear_down();
@@ -778,7 +780,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	 * A reader without access sees a premium list in its place, with its badge and
 	 * the page's one message, and nothing on its row that can be submitted.
 	 */
-	public function test_locked_premium_list_shows_without_a_way_to_sign_up() {
+	public function test_locked_premium_list_shows_with_a_disabled_sign_up() {
 		$this->gate( 'recap', true );
 		$this->gate( 'evening', true );
 		$this->lists['recap']->update( [ 'section' => 'Subscriber-only newsletters' ] );
@@ -794,9 +796,11 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Newsletters marked Subscriber-only come with a subscription.', $html );
 		$this->assertStringNotContainsString( 'value="' . $this->id( 'recap' ) . '"', $html, 'A locked list never prints its ID.' );
 		$this->assertStringNotContainsString( 'value="' . $this->id( 'evening' ) . '"', $html );
-		$this->assertStringNotContainsString( 'aria-label="Sign up for Recap"', $html );
-		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-list-form' ), 'Only the open list has a button.' );
-		$this->assertStringNotContainsString( 'Subscribe now', $html, 'No URL, no button.' );
+		$this->assertMatchesRegularExpression( '/<button\s+type="button"[^>]*aria-disabled="true"\s+aria-label="Sign up for Recap"\s+aria-describedby="newspack-newsletters-premium-badge-\d+ newspack-newsletters-premium-cta-message"/', $html, 'A locked list shows its Sign up button, disabled and explained.' );
+		$this->assertSame( 2, substr_count( $html, 'aria-disabled="true"' ) );
+		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-list-form' ), 'Only the open list has a form.' );
+		$this->assertStringContainsString( 'id="newspack-newsletters-premium-cta-message"', $html );
+		$this->assertStringNotContainsString( 'Subscribe now', $html, 'No product, no button.' );
 	}
 
 	/**
@@ -905,56 +909,92 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The message and button use the publisher's settings, fall back to defaults, and
-	 * the button needs a URL.
+	 * The message and button use the publisher's settings and fall back to defaults.
+	 * The button starts a checkout for a product, defaulting to the one the filter
+	 * names, or goes to a URL, and needs one or the other.
 	 */
 	public function test_premium_message_and_button_settings() {
-		$this->assertSame( 'Newsletters marked Subscriber-only come with a subscription.', Newspack_Newsletters_Subscription::get_premium_cta()['message'] );
-		$this->assertSame( 'Subscribe now', Newspack_Newsletters_Subscription::get_premium_cta()['label'] );
-		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta()['url'] );
+		$cta = Newspack_Newsletters_Subscription::get_premium_cta();
+		$this->assertSame( 'Newsletters marked Subscriber-only come with a subscription.', $cta['message'] );
+		$this->assertSame( 'Subscribe now', $cta['label'] );
+		$this->assertSame( 'product', $cta['type'] );
+		$this->assertSame( 0, $cta['product_id'] );
+		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta_button( $cta ), 'No product, no button.' );
 
-		$default_url = function () {
-			return 'https://example.test/?upgrade-subscription=1';
+		$default_product = function () {
+			return 42;
 		};
-		add_filter( 'newspack_newsletters_my_account_premium_cta_default_url', $default_url );
-		$this->assertSame( 'https://example.test/?upgrade-subscription=1', Newspack_Newsletters_Subscription::get_premium_cta()['url'] );
+		$product_button  = function ( $button, $product_id, $label ) {
+			return '<button data-product="' . $product_id . '">' . $label . '</button>';
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10, 3 );
+		$this->assertSame( '<button data-product="42">Subscribe now</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ) );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, 7 );
+		$this->assertSame( '<button data-product="7">Subscribe now</button>', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A picked product wins over the default.' );
 
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "Join today.\nIt's quick." );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, 'Become a member' );
-		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, 'https://example.test/join' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'url' );
+		$this->assertSame( '', Newspack_Newsletters_Subscription::get_premium_cta_button( Newspack_Newsletters_Subscription::get_premium_cta() ), 'A landing page with no URL has no button.' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, 'https://example.test/join' );
 		$this->gate( 'recap', true );
 		$html = $this->render_page();
-		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_url', $default_url );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_default_product', $default_product );
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_product_button', $product_button, 10 );
 
 		$this->assertStringContainsString( 'Join today.<br />', $html );
 		$this->assertStringContainsString( 'href="https://example.test/join"', $html );
 		$this->assertStringContainsString( '<span>Become a member</span>', $html );
+		$this->assertStringNotContainsString( 'data-product=', $html );
 	}
 
 	/**
 	 * The settings are sanitized on save, whichever screen saves them, and both
-	 * settings screens group them with the page title and intro.
+	 * settings screens group them with the page title and intro, showing the product
+	 * or the URL field to match the button's action.
 	 */
 	public function test_premium_settings_are_sanitized_and_grouped() {
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, "<b>Join</b> us\nnow" );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, '<i>Join</i>' );
-		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, 'javascript:alert(1)' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, 'popup' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION, '12abc' );
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION, 'javascript:alert(1)' );
 
 		$this->assertSame( "Join us\nnow", get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION ) );
 		$this->assertSame( 'Join', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION ) );
-		$this->assertSame( '', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION ) );
+		$this->assertSame( 'product', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION ) );
+		$this->assertSame( 12, (int) get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION ) );
+		$this->assertSame( '', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION ) );
 		$this->assertSame( '/subscribe', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( '/subscribe' ) );
 		$this->assertSame( '', Newspack_Newsletters_Subscription::sanitize_premium_cta_url( [ 'https://example.test' ] ) );
 
+		$products = function () {
+			return [
+				[
+					'label' => 'Digital Subscription',
+					'value' => 9,
+				],
+			];
+		};
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$schema = Settings_REST::get_settings( new WP_REST_Request( 'GET', '/newspack-newsletters/v1/admin-shell/settings' ) )->get_data()['schema'];
+		remove_filter( 'newspack_newsletters_my_account_premium_cta_products', $products );
 		$fields = [];
 		foreach ( $schema as $field ) {
 			$fields[ $field['key'] ] = $field;
 		}
-		foreach ( [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION ] as $key ) {
+		$type    = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION;
+		$product = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_PRODUCT_OPTION;
+		$url     = Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_URL_OPTION;
+		foreach ( [ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, $type, $product, $url ] as $key ) {
 			$this->assertSame( 'my_account', $fields[ $key ]['group'] );
 		}
-		$this->assertSame( 'Leave empty to hide the button.', $fields[ Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION ]['help'] );
+		$this->assertSame( 'toggle', $fields[ $type ]['type'] );
+		$this->assertSame( [ 'product', 'url' ], wp_list_pluck( $fields[ $type ]['options'], 'value' ) );
+		$this->assertSame( [ '', '9' ], wp_list_pluck( $fields[ $product ]['options'], 'value' ) );
+		$this->assertSame( [ $type => 'product' ], $fields[ $product ]['show_if'] );
+		$this->assertSame( [ $type => 'url' ], $fields[ $url ]['show_if'] );
 	}
 }

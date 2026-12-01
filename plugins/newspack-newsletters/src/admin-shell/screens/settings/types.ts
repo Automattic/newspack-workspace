@@ -58,6 +58,7 @@ export interface OptionsSchemaField {
 	provider?: string;
 	group?: string;
 	options?: { name: string; value: string }[];
+	show_if?: Record< string, string > | null;
 }
 
 /** The aggregated settings payload from `GET /newspack-newsletters/v1/admin-shell/settings`. */
