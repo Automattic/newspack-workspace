@@ -2,11 +2,6 @@
 
 .newspack-my-account__billing-history {
 	margin-top: var(--newspack-ui-spacer-9);
-
-	h2,
-	p {
-		margin: 0;
-	}
 }
 
 .newspack-my-account__billing-history-form {
@@ -18,8 +13,11 @@
 	}
 
 	h3 {
-		margin: 0;
 		text-transform: uppercase;
+	}
+
+	[hidden] {
+		display: none !important;
 	}
 
 	.newspack-ui__helper-text {
@@ -107,7 +105,7 @@
 		font-weight: var(--newspack-ui-font-weight-strong);
 		letter-spacing: 0.02em;
 		line-height: var(--newspack-ui-line-height-xs);
-		margin-bottom: calc(var(--newspack-ui-spacer-1) / 2);
+		margin-bottom: var(--newspack-ui-spacer-half);
 		text-transform: uppercase;
 	}
 
@@ -115,7 +113,7 @@
 		border-block: 1px solid var(--newspack-ui-color-border);
 		display: flex;
 		flex-direction: column;
-		gap: calc(var(--newspack-ui-spacer-1) / 2);
+		gap: var(--newspack-ui-spacer-half);
 		padding-block: var(--newspack-ui-spacer-5);
 	}
 
@@ -210,7 +208,7 @@
 			tr {
 				border-bottom: 1px solid var(--newspack-ui-color-border);
 				display: grid;
-				gap: calc(var(--newspack-ui-spacer-1) / 2) var(--newspack-ui-spacer-3);
+				gap: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
 				grid-template-columns: 1fr auto;
 				padding-block: var(--newspack-ui-spacer-2);
 			}
