@@ -692,13 +692,18 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Store a new time a reader's orders last changed.
+	 * Store a new time a reader's orders last changed, to the microsecond and never the
+	 * one already stored, so two changes close together still give two keys.
 	 *
 	 * @param int $user_id The reader.
 	 * @return string The time, as a cache key part.
 	 */
 	private static function new_last_changed( int $user_id ): string {
-		$last_changed = str_replace( '.', '', (string) microtime( true ) );
+		$previous = \wp_cache_get( self::LAST_CHANGED_KEY . $user_id, self::CACHE_GROUP );
+		do {
+			[ $microseconds, $seconds ] = explode( ' ', microtime() );
+			$last_changed               = $seconds . substr( $microseconds, 2, 6 );
+		} while ( $last_changed === $previous );
 		\wp_cache_set( self::LAST_CHANGED_KEY . $user_id, $last_changed, self::CACHE_GROUP );
 		return $last_changed;
 	}
