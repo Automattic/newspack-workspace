@@ -1,3 +1,17 @@
+## @automattic/newspack-blocks [4.36.14](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.13...newspack-blocks@4.36.14) (2026-12-01)
+
+
+### Bug Fixes
+
+* **modal-checkout:** refine checkout details summary rendering ([#1735](https://github.com/Automattic/newspack-workspace/issues/1735)) ([284218f](https://github.com/Automattic/newspack-workspace/commit/284218f9b9a5d162ba314087158b8c4324b3b89f))
+
+## @automattic/newspack-blocks [4.36.13](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.12...newspack-blocks@4.36.13) (2026-12-01)
+
+
+### Bug Fixes
+
+* **modal-checkout:** keep session writes from a concurrent refresh (NPPM-3954, [#1726](https://github.com/Automattic/newspack-workspace/issues/1726)) ([9514bcc](https://github.com/Automattic/newspack-workspace/commit/9514bcc403e574b3e6e1e53221bca1455f260f5d))
+
 ## @automattic/newspack-blocks [4.36.12](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.11...newspack-blocks@4.36.12) (2026-11-23)
 
 

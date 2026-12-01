@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Newspack
  * Description: An advanced open-source publishing and revenue-generating platform for news organizations.
- * Version: 6.58.0
+ * Version: 6.59.1
  * Requires PHP: 8.1
  * Author: Automattic
  * Author URI: https://newspack.com/
@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 // No-op touch to trigger the E2E release gate for a first end-to-end run (Part of NPPM-2919). Revert before merge.
 
-define( 'NEWSPACK_PLUGIN_VERSION', '6.58.0' );
+define( 'NEWSPACK_PLUGIN_VERSION', '6.59.1' );
 
 // Path to the main Newspack plugin file.
 if ( ! defined( 'NEWSPACK_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, defined immediately below.
