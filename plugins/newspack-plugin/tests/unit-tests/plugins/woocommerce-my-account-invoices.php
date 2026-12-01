@@ -549,6 +549,47 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Both documents print exactly one title tag, whether the theme prints its own
+	 * (a classic theme with `title-tag` support) or not (a block theme outside a block
+	 * template), so a saved PDF always gets its name.
+	 *
+	 * @dataProvider title_tag_support_cases
+	 *
+	 * @param bool $supports_title_tag Whether the theme supports `title-tag`.
+	 */
+	public function test_documents_print_one_title_tag( bool $supports_title_tag ) {
+		if ( $supports_title_tag ) {
+			$this->setExpectedIncorrectUsage( "add_theme_support( 'title-tag' )" );
+			add_theme_support( 'title-tag' );
+		} else {
+			remove_theme_support( 'title-tag' );
+		}
+		wp_set_current_user( $this->reader_id );
+		update_option( 'blogname', 'Riverbend Gazette' );
+		$order = $this->create_invoice_order( [] );
+
+		$invoice = My_Account_Invoices::render_invoice( $order );
+		$this->assertSame( 1, substr_count( $invoice, '<title>' ) );
+		$this->assertStringContainsString( '<title>Invoice #' . $order->get_order_number() . ', Riverbend Gazette</title>', $invoice );
+
+		$statement = My_Account_Invoices::render_statement( $this->reader_id, '2025' );
+		$this->assertSame( 1, substr_count( $statement, '<title>' ) );
+		$this->assertStringContainsString( '<title>2025 statement, Riverbend Gazette</title>', $statement );
+	}
+
+	/**
+	 * Cases for test_documents_print_one_title_tag().
+	 *
+	 * @return array
+	 */
+	public function title_tag_support_cases(): array {
+		return [
+			'classic theme with title-tag'   => [ true ],
+			'block theme outside a template' => [ false ],
+		];
+	}
+
+	/**
 	 * Create an order that renders as an invoice, with WooCommerce's totals rows.
 	 *
 	 * @param array $totals Totals rows, keyed as WooCommerce keys them.

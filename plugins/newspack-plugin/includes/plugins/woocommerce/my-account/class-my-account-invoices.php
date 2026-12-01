@@ -631,6 +631,9 @@ class My_Account_Invoices {
 			},
 			PHP_INT_MAX
 		);
+		if ( ! self::theme_prints_title_tag() ) {
+			\add_action( 'wp_head', [ __CLASS__, 'print_title_tag' ], 1 );
+		}
 		ob_start();
 		\load_template(
 			__DIR__ . '/templates/v1/billing-document.php',
@@ -647,6 +650,27 @@ class My_Account_Invoices {
 			)
 		);
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Whether wp_head() prints a title tag by itself: classic themes that support
+	 * `title-tag`, or a block template's own title. Block themes print theirs only when
+	 * a block template is rendered, which these pages never are.
+	 *
+	 * @return bool
+	 */
+	public static function theme_prints_title_tag(): bool {
+		if ( false !== \has_action( 'wp_head', '_block_template_render_title_tag' ) ) {
+			return true;
+		}
+		return \current_theme_supports( 'title-tag' ) && false !== \has_action( 'wp_head', '_wp_render_title_tag' );
+	}
+
+	/**
+	 * Print the page's title tag, for themes that don't print one here.
+	 */
+	public static function print_title_tag(): void {
+		echo '<title>' . \wp_get_document_title() . '</title>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the pre_get_document_title filter render_document() adds, as core's _wp_render_title_tag() relies on.
 	}
 
 	/**
