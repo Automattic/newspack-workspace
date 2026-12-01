@@ -1013,7 +1013,16 @@ class My_Account_Invoices {
 	 */
 	public static function get_cancel_message(): string {
 		$message = self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) );
-		return '' !== $message ? $message : __( 'We appreciate your generous support, even if you can no longer donate at this time.', 'newspack-plugin' );
+		return '' !== $message ? $message : self::get_default_cancel_message();
+	}
+
+	/**
+	 * The message shown when a reader cancels a recurring donation and the publisher set none.
+	 *
+	 * @return string
+	 */
+	public static function get_default_cancel_message(): string {
+		return __( 'We appreciate your generous support, even if you can no longer donate at this time.', 'newspack-plugin' );
 	}
 
 	/**
@@ -1047,13 +1056,15 @@ class My_Account_Invoices {
 	 *
 	 * @return array {
 	 *     @type string $footer         Footer HTML.
-	 *     @type string $cancel_message Message shown when a reader cancels a recurring donation, empty for the default.
+	 *     @type string $cancel_message         Message shown when a reader cancels a recurring donation, empty for the default.
+	 *     @type string $cancel_message_default The default message.
 	 * }
 	 */
 	public static function get_settings(): array {
 		return [
-			'footer'         => self::get_footer(),
-			'cancel_message' => self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) ),
+			'footer'                 => self::get_footer(),
+			'cancel_message'         => self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) ),
+			'cancel_message_default' => self::get_default_cancel_message(),
 		];
 	}
 
