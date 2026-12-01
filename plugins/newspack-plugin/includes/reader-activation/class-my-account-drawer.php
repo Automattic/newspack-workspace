@@ -54,47 +54,28 @@ final class My_Account_Drawer {
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => [ __CLASS__, 'api_get_items' ],
 				'permission_callback' => 'is_user_logged_in',
-				'args'                => [
-					'url' => [
-						'type'              => 'string',
-						'sanitize_callback' => 'esc_url_raw',
-					],
-				],
 			]
 		);
 	}
 
 	/**
-	 * List the signed-in reader's My Account pages, marking the one the given page URL
-	 * is on. Never cached by a proxy or the browser, as it is one reader's own data.
+	 * List the signed-in reader's My Account pages. Never cached by a proxy or the
+	 * browser, as it is one reader's own data.
 	 *
-	 * @param \WP_REST_Request $request The request.
 	 * @return \WP_REST_Response
 	 */
-	public static function api_get_items( \WP_REST_Request $request ): \WP_REST_Response {
-		$page  = self::normalize_url( (string) $request->get_param( 'url' ) );
+	public static function api_get_items(): \WP_REST_Response {
 		$items = [];
-		foreach ( self::get_cached_menu_items( \get_current_user_id() ) as $endpoint => $item ) {
+		foreach ( self::get_cached_menu_items() as $endpoint => $item ) {
 			$items[] = [
 				'endpoint' => (string) $endpoint,
 				'label'    => $item['label'],
-				'url'      => $item['url'],
-				'current'  => '' !== $page && self::normalize_url( $item['url'] ) === $page,
+				'url'      => \esc_url_raw( $item['url'] ),
 			];
 		}
 		$response = new \WP_REST_Response( [ 'items' => $items ] );
 		$response->header( 'Cache-Control', 'no-store, private' );
 		return $response;
-	}
-
-	/**
-	 * A URL without its fragment or trailing slash, to compare pages.
-	 *
-	 * @param string $url The URL.
-	 * @return string
-	 */
-	private static function normalize_url( string $url ): string {
-		return \untrailingslashit( (string) strtok( $url, '#' ) );
 	}
 
 	/**
@@ -108,16 +89,16 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * A reader's My Account pages, from the object cache when they were built for
-	 * this reader in this language within the last five minutes. Changes the busting
-	 * hooks don't catch, like joining a group subscription, show after that. Only ever
-	 * builds them for the signed-in user, as the account menu filters read the current user.
+	 * The signed-in reader's My Account pages, from the object cache when they were
+	 * built for this reader in this language within the last five minutes. Changes the
+	 * busting hooks don't catch, like joining a group subscription, show after that.
+	 * Only ever for the signed-in user, as the account menu filters read the current user.
 	 *
-	 * @param int $user_id The signed-in reader.
 	 * @return array<string, array{label: string, url: string}>
 	 */
-	public static function get_cached_menu_items( int $user_id ): array {
-		$locale = \determine_locale();
+	private static function get_cached_menu_items(): array {
+		$user_id = \get_current_user_id();
+		$locale  = \determine_locale();
 		$cached = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && isset( $cached['items'] ) && is_array( $cached['items'] ) ) {
 			return $cached['items'];
@@ -154,7 +135,7 @@ final class My_Account_Drawer {
 	 * @param string $to       New status.
 	 * @param mixed  $order    The order object, when WooCommerce passes it.
 	 */
-	public static function bust_for_order( $order_id, $from = '', $to = '', $order = null ): void {
+	public static function bust_for_order( int $order_id, string $from = '', string $to = '', $order = null ): void {
 		if ( ! is_object( $order ) && function_exists( 'wc_get_order' ) ) {
 			$order = \wc_get_order( $order_id );
 		}

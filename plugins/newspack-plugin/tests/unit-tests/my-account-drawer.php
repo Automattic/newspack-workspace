@@ -272,13 +272,10 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	/**
 	 * Request the reader's account pages from the drawer's route.
 	 *
-	 * @param array $params Query parameters.
 	 * @return WP_REST_Response
 	 */
-	private function request_items( array $params = [] ) {
-		$request = new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE );
-		$request->set_query_params( $params );
-		return rest_get_server()->dispatch( $request );
+	private function request_items() {
+		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) );
 	}
 
 	/**
@@ -290,7 +287,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 	/**
 	 * The route lists the signed-in reader's own pages, as the My Account navigation
-	 * does, marks the page the reader is on, and is never stored by a cache.
+	 * does, even right after another reader's pages were cached, and is never stored
+	 * by a cache.
 	 */
 	public function test_items_route_lists_the_readers_own_pages() {
 		$other = self::factory()->user->create();
@@ -303,10 +301,12 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 				return $tabs;
 			}
 		);
+		wp_set_current_user( $other );
+		$this->assertContains( 'other-readers-page', wp_list_pluck( $this->request_items()->get_data()['items'], 'endpoint' ) );
+
 		$this->sign_in_reader();
 		$expected = My_Account_Drawer::get_menu_items();
-
-		$response = $this->request_items( [ 'url' => My_Account::get_endpoint_url( 'edit-account' ) ] );
+		$response = $this->request_items();
 		$items    = $response->get_data()['items'];
 
 		$this->assertSame( 200, $response->get_status() );
@@ -314,8 +314,25 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertSame( array_keys( $expected ), wp_list_pluck( $items, 'endpoint' ) );
 		$this->assertSame( array_column( $expected, 'url' ), wp_list_pluck( $items, 'url' ) );
 		$this->assertNotContains( 'other-readers-page', wp_list_pluck( $items, 'endpoint' ) );
-		$current = wp_list_filter( $items, [ 'current' => true ] );
-		$this->assertSame( [ 'edit-account' ], array_values( wp_list_pluck( $current, 'endpoint' ) ) );
+	}
+
+	/**
+	 * Cached pages carry their language, so a reader who switches language gets labels
+	 * in the new one rather than the cached ones.
+	 */
+	public function test_items_are_rebuilt_in_another_language() {
+		$this->sign_in_reader();
+		$tab_builds = $this->count_tab_builds();
+
+		$this->request_items();
+		$locale = function() {
+			return 'fr_FR';
+		};
+		add_filter( 'determine_locale', $locale );
+		$this->request_items();
+		remove_filter( 'determine_locale', $locale );
+
+		$this->assertSame( 2, $tab_builds->count );
 	}
 
 	/**

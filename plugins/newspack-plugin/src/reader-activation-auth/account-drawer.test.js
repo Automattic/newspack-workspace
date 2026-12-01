@@ -72,7 +72,7 @@ function renderLazyPage() {
 /**
  * Replace fetch with one whose response the test settles.
  *
- * @return {{ resolve: Function, reject: Function }} Settles the pending request.
+ * @return {{ resolve: Function, fail: Function, reject: Function }} Settles the pending request: with a body, with an error status, or with a network error.
  */
 function deferFetch() {
 	const control = {};
@@ -153,39 +153,51 @@ describe( 'initAccountDrawer', () => {
 
 describe( 'account pages', () => {
 	const ITEMS = [
-		{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/`, current: false },
-		{ endpoint: 'donations', label: 'Donations', url: `${ ACCOUNT_URL }donations/`, current: true },
+		{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/` },
+		{ endpoint: 'donations', label: 'Donations', url: `${ ACCOUNT_URL }donations/` },
 	];
 
-	it( 'load once, when the reader first reaches for a trigger', async () => {
+	it.each( [ 'pointerenter', 'focus', 'touchstart' ] )( 'load once, when the reader first reaches for a trigger (%s)', async eventType => {
 		renderLazyPage();
 		const request = deferFetch();
 		initAccountDrawer( ACCOUNT_URL );
 
-		document.querySelector( '.newspack-reader__account-link' ).dispatchEvent( new Event( 'pointerenter' ) );
-		document.getElementById( 'menu-link' ).dispatchEvent( new Event( 'focus' ) );
-		document.getElementById( 'menu-link' ).dispatchEvent( new Event( 'touchstart' ) );
-		click( document.getElementById( 'menu-link' ) );
-
+		document.querySelector( '.newspack-reader__account-link' ).dispatchEvent( new Event( eventType ) );
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		const [ url, options ] = global.fetch.mock.calls[ 0 ];
-		expect( url.startsWith( `${ ITEMS_URL }?url=` ) ).toBe( true );
+		expect( url ).toBe( ITEMS_URL );
 		expect( options.headers[ 'X-WP-Nonce' ] ).toBe( 'nonce-123' );
+
+		document.getElementById( 'menu-link' ).dispatchEvent( new Event( eventType ) );
+		click( document.getElementById( 'menu-link' ) );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 
 		request.resolve( { items: ITEMS } );
 		await loadAccountItems( getDrawer() );
-		expect( getNavLinks().map( link => [ link.textContent, link.getAttribute( 'href' ), link.getAttribute( 'aria-current' ) ] ) ).toEqual( [
-			[ 'Account settings', `${ ACCOUNT_URL }edit-account/`, null ],
-			[ 'Donations', `${ ACCOUNT_URL }donations/`, 'page' ],
+		expect( getNavLinks().map( link => [ link.textContent, link.getAttribute( 'href' ) ] ) ).toEqual( [
+			[ 'Account settings', `${ ACCOUNT_URL }edit-account/` ],
+			[ 'Donations', `${ ACCOUNT_URL }donations/` ],
 		] );
+	} );
+
+	it( 'wait for the drawer to be set up before loading', () => {
+		renderLazyPage();
+		getDrawer().removeAttribute( 'data-drawer-ready' );
+		deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+
+		document.querySelector( '.newspack-reader__account-link' ).dispatchEvent( new Event( 'pointerenter' ) );
+		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
 
 	it( 'load when the drawer opens first, and appear without moving focus', async () => {
 		renderLazyPage();
 		const request = deferFetch();
+		const trigger = document.querySelector( '.newspack-reader__account-link' );
+		trigger.focus();
 		initAccountDrawer( ACCOUNT_URL );
 
-		click( document.querySelector( '.newspack-reader__account-link' ) );
+		click( trigger );
 		expect( getDrawer().dataset.state ).toBe( 'open' );
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( document.querySelector( '.newspack-ui__spinner' ) ).not.toBeNull();

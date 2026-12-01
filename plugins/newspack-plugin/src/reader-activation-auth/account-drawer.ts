@@ -19,11 +19,10 @@ const TRIGGER_SELECTOR = '.newspack-reader__account-link, [data-newspack-reader-
 const NAV_SELECTOR = '.newspack-reader-account-drawer__nav';
 
 /** One of the reader's My Account pages. */
-export interface AccountItem {
+interface AccountItem {
 	endpoint: string;
 	label: string;
 	url: string;
-	current: boolean;
 }
 
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
@@ -62,20 +61,17 @@ export function isDrawerReady( drawer: HTMLElement ): boolean {
 /**
  * A list of links in the drawer's own style.
  *
- * @param links The links' labels, URLs and whether each is the current page.
+ * @param links The links' labels and URLs.
  * @return The list element.
  */
-function createList( links: Pick< AccountItem, 'label' | 'url' | 'current' >[] ): HTMLUListElement {
+function createList( links: Pick< AccountItem, 'label' | 'url' >[] ): HTMLUListElement {
 	const list = document.createElement( 'ul' );
 	list.className = 'newspack-reader-account-drawer__list newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half';
-	links.forEach( ( { label, url, current } ) => {
+	links.forEach( ( { label, url } ) => {
 		const link = document.createElement( 'a' );
 		link.className = 'newspack-ui__button newspack-ui__button--ghost';
 		link.href = url;
 		link.textContent = label;
-		if ( current ) {
-			link.setAttribute( 'aria-current', 'page' );
-		}
 		const item = document.createElement( 'li' );
 		item.appendChild( link );
 		list.appendChild( item );
@@ -90,8 +86,8 @@ function createList( links: Pick< AccountItem, 'label' | 'url' | 'current' >[] )
  * @param nav   The drawer's navigation.
  * @param items The account pages, or null when they couldn't be loaded.
  */
-export function renderAccountItems( nav: HTMLElement, items: AccountItem[] | null ) {
-	const links = items?.length ? items : [ { label: nav.dataset.accountLabel || '', url: nav.dataset.accountUrl || '', current: false } ];
+function renderAccountItems( nav: HTMLElement, items: AccountItem[] | null ) {
+	const links = items?.length ? items : [ { label: nav.dataset.accountLabel || '', url: nav.dataset.accountUrl || '' } ];
 	nav.replaceChildren( createList( links ) );
 }
 
@@ -110,9 +106,7 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 	if ( ! nav?.dataset.itemsUrl ) {
 		return Promise.resolve();
 	}
-	const url = new URL( nav.dataset.itemsUrl, window.location.href );
-	url.searchParams.set( 'url', window.location.href );
-	const request = fetch( url.toString(), {
+	const request = fetch( nav.dataset.itemsUrl, {
 		credentials: 'same-origin',
 		headers: { 'X-WP-Nonce': nav.dataset.nonce || '' },
 	} )
@@ -133,7 +127,7 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
  */
 function handleTriggerIntent() {
 	const drawer = getAccountDrawer();
-	if ( drawer ) {
+	if ( drawer && isDrawerReady( drawer ) ) {
 		loadAccountItems( drawer );
 	}
 }
