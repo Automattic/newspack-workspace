@@ -3040,6 +3040,29 @@ final class Reader_Activation {
 	}
 
 	/**
+	 * Whether a reader's display name is a placeholder made from their email address.
+	 *
+	 * An empty name or email counts as one. A name the reader saved on purpose does
+	 * not. Unlike reader_has_generic_display_name(), the opt-out constant does not
+	 * apply, since it only decides whether to prompt readers for a real name.
+	 *
+	 * @param \WP_User $user Reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_email_derived_display_name( \WP_User $user ): bool {
+		$display_name = (string) $user->display_name;
+		$email        = (string) $user->user_email;
+		if ( '' === $display_name || '' === $email ) {
+			return true;
+		}
+		if ( \get_user_meta( $user->ID, self::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
+			return false;
+		}
+		return self::is_display_name_derived_from_email( $display_name, $email );
+	}
+
+	/**
 	 * Whether the current reader is rate limited.
 	 *
 	 * @param \WP_User $user WP_User object to be verified.

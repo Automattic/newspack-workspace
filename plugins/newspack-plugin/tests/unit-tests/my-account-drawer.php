@@ -7,6 +7,7 @@
 
 use Newspack\My_Account;
 use Newspack\My_Account_Drawer;
+use Newspack\Reader_Activation;
 
 /**
  * The drawer renders only for a signed-in user, with a place to load
@@ -502,25 +503,53 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 
 	/**
 	 * A reader with a real display name is shown by that name alone, not by email
-	 * address, and the name is not forced left to right.
+	 * address, and the name direction follows its own text.
 	 */
 	public function test_drawer_shows_a_real_display_name_instead_of_the_email() {
 		$this->sign_in_reader( [ 'display_name' => 'Avery Reader' ] );
 		$html = $this->render();
-		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" title="Avery Reader">Avery Reader</span>', $html );
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="auto" title="Avery Reader">Avery Reader</span>', $html );
 		$this->assertStringContainsString( 'Signed in as', $html );
 		$this->assertStringNotContainsString( 'reader@example.test', $html );
 	}
 
 	/**
-	 * A generic or empty display name falls back to the email address.
+	 * A generic display name falls back to the email address.
 	 */
-	public function test_drawer_shows_the_email_for_a_generic_or_empty_display_name() {
-		$reader = $this->sign_in_reader( [ 'user_email' => 'reader@example.test' ] );
-		foreach ( [ 'reader', '' ] as $name ) {
-			wp_get_current_user()->display_name = $name;
-			$html = $this->render();
-			$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="ltr" title="reader@example.test">reader@example.test</span>', $html, "display name '$name'" );
-		}
+	public function test_drawer_shows_the_email_for_a_generic_display_name() {
+		$this->sign_in_reader(
+			[
+				'user_email'   => 'reader@example.test',
+				'display_name' => 'reader',
+			]
+		);
+		$this->assertStringContainsString( '<span class="newspack-my-account__signed-in-email" dir="ltr" title="reader@example.test">reader@example.test</span>', $this->render() );
+	}
+
+	/**
+	 * An empty name or email counts as a placeholder, and a name the reader saved
+	 * on purpose does not, even when it matches the email.
+	 */
+	public function test_email_derived_display_name_helper() {
+		$reader = $this->sign_in_reader(
+			[
+				'user_email'   => 'jane.doe@example.test',
+				'display_name' => 'jane-doe',
+			]
+		);
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+
+		update_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, 1 );
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$this->assertStringContainsString( 'title="jane-doe"', $this->render() );
+
+		delete_user_meta( $reader->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME );
+		$reader->display_name = 'Jane Doe';
+		$this->assertFalse( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
+		$reader->display_name = 'Jane Doe';
+		$reader->user_email   = '';
+		$this->assertTrue( Reader_Activation::has_email_derived_display_name( $reader ) );
 	}
 }
