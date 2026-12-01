@@ -223,7 +223,7 @@ class Newspack_Newsletters_Settings {
 			),
 			array(
 				'default'           => '',
-				'description'       => esc_html__( 'Newsletters page intro', 'newspack-newsletters' ),
+				'description'       => esc_html__( 'Newsletters page description', 'newspack-newsletters' ),
 				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION,
 				'sanitize_callback' => 'sanitize_textarea_field',
 				'type'              => 'textarea',

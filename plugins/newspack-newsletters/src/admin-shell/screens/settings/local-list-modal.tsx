@@ -281,16 +281,16 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 						) }
 						<TextControl
 							label={ __( 'Frequency', 'newspack-newsletters' ) }
-							help={ __( 'Shown to readers next to the list name, for example "Weekly".', 'newspack-newsletters' ) }
+							help={ __( 'Tells readers how often to expect it, for example "Weekly".', 'newspack-newsletters' ) }
 							value={ frequency }
 							onChange={ setFrequency }
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
 						<TextControl
-							label={ __( 'Section', 'newspack-newsletters' ) }
+							label={ __( 'Section heading', 'newspack-newsletters' ) }
 							help={ __(
-								"Lists with the same section are grouped together on the reader's Newsletters page.",
+								'Lists with the same heading appear together on the Newsletters page in My Account. Leave empty to show this list at the top.',
 								'newspack-newsletters'
 							) }
 							value={ section }
@@ -298,7 +298,11 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
-						<BaseControl __nextHasNoMarginBottom>
+						<BaseControl
+							id="newspack-newsletters-list-image"
+							help={ __( 'Shown as a square next to the list on larger screens.', 'newspack-newsletters' ) }
+							__nextHasNoMarginBottom
+						>
 							<BaseControl.VisualLabel>{ __( 'Image', 'newspack-newsletters' ) }</BaseControl.VisualLabel>
 							<VStack spacing={ 2 } alignment="flex-start">
 								{ imageId > 0 && imageUrl && (
@@ -307,6 +311,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 								<HStack spacing={ 2 } justify="flex-start">
 									<Button
 										variant="secondary"
+										aria-describedby="newspack-newsletters-list-image__help"
 										onClick={ () =>
 											openImageLibrary( attachment => {
 												setImageId( attachment.id );

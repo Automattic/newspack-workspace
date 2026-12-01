@@ -1002,10 +1002,7 @@ const NewslettersSettings = () => {
 					<SplitSection.Root>
 						<SplitSection.Header
 							title={ __( 'My Account', 'newspack-plugin' ) }
-							description={ __(
-								'Set the title and introduction readers see on the Newsletters page in My Account.',
-								'newspack-plugin'
-							) }
+							description={ __( 'Optional. Shown above the newsletters readers can sign up for in My Account.', 'newspack-plugin' ) }
 						/>
 						<SplitSection.Content className="newspack-newsletters-settings-stack">
 							{ myAccountSettings.map( setting =>

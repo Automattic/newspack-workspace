@@ -213,7 +213,7 @@ export default function SettingsScreen(): ReactElement {
 			{ myAccountSchema.length > 0 && (
 				<OptionsSection
 					title={ __( 'My Account', 'newspack-newsletters' ) }
-					description={ __( 'Set the title and introduction readers see on the Newsletters page in My Account.', 'newspack-newsletters' ) }
+					description={ __( 'Optional. Shown above the newsletters readers can sign up for in My Account.', 'newspack-newsletters' ) }
 					options={ data?.options }
 					schema={ myAccountSchema }
 					activeProvider={ savedSlug }

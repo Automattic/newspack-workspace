@@ -620,7 +620,7 @@ class Subscription_List {
 			if ( $image_id && ! wp_attachment_is_image( $image_id ) ) {
 				return new \WP_Error(
 					'newspack_newsletters_list_invalid_image',
-					__( 'The list image must be an image from the media library.', 'newspack-newsletters' ),
+					__( 'Choose an image from the media library.', 'newspack-newsletters' ),
 					[ 'status' => 400 ]
 				);
 			}
