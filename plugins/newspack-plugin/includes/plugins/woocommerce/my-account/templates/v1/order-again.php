@@ -19,13 +19,15 @@ if ( $contains_subscription ) {
 	if ( empty( $subscriptions ) ) {
 		return;
 	}
-	if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( reset( $subscriptions ) ) ) {
-		$button_text = __( 'Restart donation', 'newspack-plugin' );
-	}
+	$all_donations = true;
 	foreach ( $subscriptions as $subscription ) {
 		if ( ! wcs_can_user_resubscribe_to( $subscription, get_current_user_id() ) ) {
 			return;
 		}
+		$all_donations = $all_donations && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
+	}
+	if ( $all_donations ) {
+		$button_text = __( 'Restart donation', 'newspack-plugin' );
 	}
 }
 ?>
