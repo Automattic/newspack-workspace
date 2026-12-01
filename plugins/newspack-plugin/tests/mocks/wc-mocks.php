@@ -1741,7 +1741,7 @@ class WC_Subscription {
 		throw new BadMethodCallException( sprintf( 'Call to undefined method %s::%s()', __CLASS__, $name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 	public function get_formatted_order_total() {
-		return '$' . number_format( (float) ( $this->data['total'] ?? 15 ), 2 );
+		return '$' . number_format( (float) $this->get_total(), 2 );
 	}
 	public function get_view_order_url() {
 		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();

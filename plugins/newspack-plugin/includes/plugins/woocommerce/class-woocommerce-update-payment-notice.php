@@ -280,7 +280,7 @@ class WooCommerce_Update_Payment_Notice {
 	 *
 	 * @return bool
 	 */
-	public static function is_notice_endpoint() {
+	public static function is_notice_endpoint(): bool {
 		global $wp;
 		$query_vars = $wp->query_vars ?? [];
 		foreach ( self::NOTICE_ACCOUNT_ENDPOINTS as $endpoint ) {
@@ -288,8 +288,9 @@ class WooCommerce_Update_Payment_Notice {
 				return true;
 			}
 		}
-		if ( class_exists( __NAMESPACE__ . '\\My_Account_Donations' ) && isset( $query_vars[ My_Account_Donations::get_host_endpoint() ] ) ) {
-			return true;
+		$host = My_Account_Donations::get_host_endpoint();
+		if ( isset( $query_vars[ $host ] ) ) {
+			return My_Account_Donations::is_hosted_by_integration() || My_Account_Donations::user_has_donations( \get_current_user_id() );
 		}
 		return false;
 	}
