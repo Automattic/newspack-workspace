@@ -12,7 +12,7 @@ describe( 'formatList', () => {
 	} );
 
 	it( 'falls back to commas when the locale tag is rejected by Intl', () => {
-		document.documentElement.lang = 'pt_PT_ao90';
+		document.documentElement.lang = 'pt-PT-ao90';
 		expect( formatList( [ 'A', 'B' ] ) ).toBe( 'A, B' );
 	} );
 } );

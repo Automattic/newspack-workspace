@@ -452,7 +452,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		formatList(
 			SECTION_ORDER.filter( key => keys.includes( key ) ).map( key =>
 				sprintf(
-					/* translators: %s: name of a settings section, quoted so it reads as one name in a list. */
+					/* translators: %s: name of a settings section, quoted so it reads as one name in a list. Use your language's quotation marks. */
 					_x( '“%s”', 'settings section name in a list', 'newspack-plugin' ),
 					sectionTitles[ key ]
 				)
@@ -467,10 +467,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 		? [
 				sprintf(
 					/* translators: %s: names of the settings sections that weren't saved. */
-					__( "Couldn't save %s.", 'newspack-plugin' ),
+					__( 'Couldn’t save %s.', 'newspack-plugin' ),
 					listSections( saveFailure.sections )
 				),
-				reason && ( /[.!?…]$/.test( reason ) ? reason : `${ reason }.` ),
+				reason &&
+					( /[\p{Sentence_Terminal}…]["'”’»)\]]*$/u.test( reason )
+						? reason
+						: sprintf(
+								/* translators: %s: a server error message that has no closing punctuation. */
+								_x( '%s.', 'server error reason as a sentence', 'newspack-plugin' ),
+								reason
+						  ) ),
 				saveFailure.someSaved && __( 'Your other changes were saved.', 'newspack-plugin' ),
 				__( 'Try again.', 'newspack-plugin' ),
 		  ]
@@ -491,7 +498,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<Notice status="error" isDismissible={ false } politeness="polite">
 							{ sprintf(
 								/* translators: %s: names of the settings sections that couldn't be loaded. */
-								__( "Couldn't load %s. Reload the page to try again.", 'newspack-plugin' ),
+								__( 'Couldn’t load %s. Reload the page to try again.', 'newspack-plugin' ),
 								listSections( unloadedSections )
 							) }
 						</Notice>
