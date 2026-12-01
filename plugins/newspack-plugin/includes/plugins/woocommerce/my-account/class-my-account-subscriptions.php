@@ -18,19 +18,19 @@ class My_Account_Subscriptions {
 	 *
 	 * @var array<int, array{current: \WC_Subscription[], previous: \WC_Subscription[]}>
 	 */
-	private static $listed_cache = [];
+	private static array $listed_cache = [];
 
 	/**
 	 * Initialize hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_cancellation_notice' ], 5, 2 );
 	}
 
 	/**
 	 * Clear the per-request memo.
 	 */
-	public static function reset_cache() {
+	public static function reset_cache(): void {
 		self::$listed_cache = [];
 	}
 
@@ -57,7 +57,7 @@ class My_Account_Subscriptions {
 		}
 		usort(
 			$previous,
-			function ( $a, $b ) {
+			function ( array $a, array $b ): int {
 				return $b[0] <=> $a[0];
 			}
 		);
@@ -94,7 +94,7 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return int Timestamp, or 0 when the subscription has neither date.
 	 */
-	public static function get_end_timestamp( $subscription ): int {
+	public static function get_end_timestamp( \WC_Subscription $subscription ): int {
 		foreach ( [ 'end', 'cancelled' ] as $date_type ) {
 			$timestamp = (int) $subscription->get_time( $date_type );
 			if ( $timestamp ) {
@@ -110,7 +110,7 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return int Timestamp.
 	 */
-	private static function get_sort_timestamp( $subscription ): int {
+	private static function get_sort_timestamp( \WC_Subscription $subscription ): int {
 		$timestamp = self::get_end_timestamp( $subscription );
 		return $timestamp ? $timestamp : My_Account_Donations::get_history_timestamp( $subscription );
 	}
@@ -120,7 +120,7 @@ class My_Account_Subscriptions {
 	 *
 	 * @param array $args Card arguments, as the subscription-card template documents them.
 	 */
-	public static function render_card( array $args ) {
+	public static function render_card( array $args ): void {
 		\load_template( __DIR__ . '/templates/v1/subscription-card.php', false, $args );
 	}
 
@@ -133,7 +133,7 @@ class My_Account_Subscriptions {
 	 * @param int              $user_id      User ID.
 	 * @return bool
 	 */
-	public static function hides_billing( $subscription, int $user_id ): bool {
+	public static function hides_billing( \WC_Subscription $subscription, int $user_id ): bool {
 		if ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( $user_id, $subscription ) ) {
 			return true;
 		}
@@ -149,7 +149,7 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string
 	 */
-	public static function get_name( $subscription ): string {
+	public static function get_name( \WC_Subscription $subscription ): string {
 		$items = $subscription->get_items();
 		$item  = reset( $items );
 		if ( $item ) {
@@ -166,9 +166,8 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
-	public static function shows_cancellation_notice( $subscription ): bool {
-		return $subscription instanceof \WC_Subscription
-			&& $subscription->has_status( 'pending-cancel' )
+	public static function shows_cancellation_notice( \WC_Subscription $subscription ): bool {
+		return $subscription->has_status( 'pending-cancel' )
 			&& (int) $subscription->get_time( 'end' ) > time()
 			&& ! My_Account_Donations::is_donation_subscription( $subscription );
 	}
@@ -177,11 +176,11 @@ class My_Account_Subscriptions {
 	 * Render the notice under a canceled subscription's header, with WooCommerce
 	 * Subscriptions' reactivate action when the reader can take it.
 	 *
-	 * @param \WC_Subscription $subscription Subscription.
-	 * @param array            $actions      The reader's actions on the subscription, keyed by action.
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
 	 */
-	public static function render_cancellation_notice( $subscription, $actions = [] ) {
-		if ( ! self::shows_cancellation_notice( $subscription ) ) {
+	public static function render_cancellation_notice( $subscription, $actions = [] ): void {
+		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_cancellation_notice( $subscription ) ) {
 			return;
 		}
 		$reactivate_url = is_array( $actions ) && ! empty( $actions['reactivate']['url'] ) ? $actions['reactivate']['url'] : '';

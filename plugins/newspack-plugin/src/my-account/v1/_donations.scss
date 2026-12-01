@@ -8,9 +8,3 @@
 		order: 4;
 	}
 }
-
-.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations + :is(.newspack-my-account__donations, .newspack-my-account__billing-history) {
-	border-top: 0;
-	margin-top: var(--newspack-ui-spacer-9);
-	padding-top: 0;
-}
