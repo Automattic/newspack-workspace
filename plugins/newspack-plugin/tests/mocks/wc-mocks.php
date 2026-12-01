@@ -1581,11 +1581,23 @@ class WC_Subscription {
 		}
 		return reset( $this->orders );
 	}
-	public function get_related_orders( $output = 'all', $type = '' ) {
+	public function get_related_orders( $output = 'all', $type = [ 'parent', 'renewal', 'switch' ] ) {
 		// Real WCS expands 'any' to parent/renewal/resubscribe/switch; mirror it
 		// so staging per-type fixtures still reaches production code asking 'any'.
 		if ( 'any' === $type ) {
 			$orders = array_merge( ...array_values( array_map( 'array_values', $this->data['related_orders'] ?? [ [] ] ) ) );
+		} elseif ( is_array( $type ) ) {
+			$orders = [];
+			foreach ( $type as $order_type ) {
+				$orders = array_merge( $orders, array_values( $this->data['related_orders'][ $order_type ] ?? [] ) );
+			}
+			// Real WCS returns related orders newest first, by ID.
+			usort(
+				$orders,
+				function ( $a, $b ) {
+					return $b->get_id() <=> $a->get_id();
+				}
+			);
 		} else {
 			$orders = $this->data['related_orders'][ $type ] ?? [];
 		}
@@ -2500,6 +2512,13 @@ function wc_prices_include_tax() {
 	global $wcs_mock_prices_include_tax;
 	return ! empty( $wcs_mock_prices_include_tax );
 }
+if ( ! function_exists( 'wc_date_format' ) ) {
+	function wc_date_format() {
+		$format = get_option( 'date_format' );
+		return apply_filters( 'woocommerce_date_format', $format ? $format : 'F j, Y' );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */

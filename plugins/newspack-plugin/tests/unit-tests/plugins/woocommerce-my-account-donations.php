@@ -189,6 +189,28 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create an order dated on a given day, with a paid date unless it failed.
+	 *
+	 * @param int    $user_id    Customer.
+	 * @param string $status     Order status.
+	 * @param string $date       Creation date, which is also the paid date unless the order failed.
+	 * @param int    $product_id Product.
+	 * @return WC_Order
+	 */
+	private function make_dated_order( int $user_id, string $status, string $date, int $product_id ): WC_Order {
+		return new WC_Order(
+			[
+				'customer_id'  => $user_id,
+				'status'       => $status,
+				'total'        => 10,
+				'date_created' => $date,
+				'date_paid'    => 'failed' === $status ? '' : $date,
+				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+	}
+
+	/**
 	 * Create a subscription with a parent order and a renewal order.
 	 *
 	 * @param int   $user_id    Customer.
@@ -824,21 +846,9 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 */
 	public function test_ended_recurring_donation_is_listed_as_previous() {
 		$user_id      = $this->sign_in_reader();
-		$order_with = function ( string $status, string $paid_on ) use ( $user_id ) {
-			return new WC_Order(
-				[
-					'customer_id'  => $user_id,
-					'status'       => $status,
-					'total'        => 10,
-					'date_created' => $paid_on,
-					'date_paid'    => 'failed' === $status ? '' : $paid_on,
-					'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
-				]
-			);
-		};
-		$parent       = $order_with( 'completed', '2026-01-05 10:00:00' );
-		$renewal      = $order_with( 'completed', '2026-03-05 10:00:00' );
-		$failed       = $order_with( 'failed', '2026-04-05 10:00:00' );
+		$parent  = $this->make_dated_order( $user_id, 'completed', '2026-01-05 10:00:00', self::DONATION_MONTHLY );
+		$renewal = $this->make_dated_order( $user_id, 'completed', '2026-03-05 10:00:00', self::DONATION_MONTHLY );
+		$failed  = $this->make_dated_order( $user_id, 'failed', '2026-04-05 10:00:00', self::DONATION_MONTHLY );
 		wcs_create_subscription(
 			[
 				'id'               => $this->next_subscription_id++,
@@ -965,7 +975,10 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'parent_id'        => $unpaid->get_id(),
 				'billing_period'   => 'month',
 				'billing_interval' => 1,
-				'times'            => [ 'start' => strtotime( '2026-02-03 10:00:00 UTC' ) ],
+				'times'            => [
+					'start'        => strtotime( '2026-02-03 10:00:00 UTC' ),
+					'date_created' => strtotime( '2026-02-20 10:00:00 UTC' ),
+				],
 				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
 				'related_orders'   => [ 'parent' => [ $unpaid ] ],
 			]
@@ -996,32 +1009,11 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 */
 	public function test_previous_donations_are_ordered_newest_first() {
 		$user_id    = $this->sign_in_reader();
-		$new_order  = function ( string $status, string $date ) use ( $user_id ) {
-			return new WC_Order(
-				[
-					'customer_id'  => $user_id,
-					'status'       => $status,
-					'total'        => 10,
-					'date_created' => $date,
-					'date_paid'    => 'completed' === $status ? $date : '',
-					'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
-				]
-			);
-		};
-		$newest     = $new_order( 'completed', '2026-03-01 10:00:00' );
-		$oldest     = $new_order( 'failed', '2026-01-01 10:00:00' );
-		$parent     = new WC_Order(
-			[
-				'customer_id'  => $user_id,
-				'status'       => 'completed',
-				'total'        => 10,
-				'date_created' => '2025-12-01 10:00:00',
-				'date_paid'    => '2025-12-01 10:00:00',
-				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
-			]
-		);
-		$renewal    = $new_order( 'completed', '2026-02-01 10:00:00' );
-		$failed     = $new_order( 'failed', '2026-04-01 10:00:00' );
+		$newest  = $this->make_dated_order( $user_id, 'completed', '2026-03-01 10:00:00', self::DONATION_ONCE );
+		$oldest  = $this->make_dated_order( $user_id, 'failed', '2026-01-01 10:00:00', self::DONATION_ONCE );
+		$parent  = $this->make_dated_order( $user_id, 'completed', '2025-12-01 10:00:00', self::DONATION_MONTHLY );
+		$renewal = $this->make_dated_order( $user_id, 'completed', '2026-02-01 10:00:00', self::DONATION_MONTHLY );
+		$failed  = $this->make_dated_order( $user_id, 'failed', '2026-04-01 10:00:00', self::DONATION_MONTHLY );
 		$subscription = wcs_create_subscription(
 			[
 				'id'               => $this->next_subscription_id++,
