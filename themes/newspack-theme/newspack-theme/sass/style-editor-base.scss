@@ -1159,8 +1159,7 @@ ul.wp-block-list {
 
 	.wp-block-accordion-heading {
 		font-size: var(--newspack-theme-font-size-base);
-		margin-bottom: 0;
-		margin-top: 0;
+		margin: 0;
 	}
 
 	.wp-block-accordion-heading__toggle:hover .wp-block-accordion-heading__toggle-title {
@@ -1207,8 +1206,8 @@ ul.wp-block-list {
 .wp-block-tabs {
 	.wp-block-tab-list button {
 		font-family: var(--newspack-theme-font-heading);
-		font-weight: bold;
 		font-size: 16px;
+		font-weight: bold;
 	}
 
 	:where(.wp-block-tab-list button)[aria-selected="true"]::before {
