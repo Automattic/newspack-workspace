@@ -41,6 +41,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		Newspack_Newsletters_Test_ESP::$after_next_read     = null;
 		Newspack_Newsletters_Test_ESP::$fail_after_removals      = null;
 		Newspack_Newsletters_Test_ESP::$empty_read_after_failure = false;
+		Newspack_Newsletters_Test_ESP::$read_error               = null;
 
 		foreach ( [ 'morning', 'evening', 'recap', 'archive' ] as $name ) {
 			$list = Subscription_Lists::get_or_create_remote_list(
@@ -677,6 +678,20 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		ob_start();
 		Newspack_Newsletters_Subscription::endpoint_content();
 		return ob_get_clean();
+	}
+
+	/**
+	 * When the ESP can't say which lists the reader is on, the page says so instead
+	 * of showing every list with Sign up, as if the reader were on none.
+	 */
+	public function test_failed_contact_read_shows_an_error_instead_of_the_lists() {
+		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
+		Newspack_Newsletters_Test_ESP::$read_error = new WP_Error( 'test_esp_read_failed', 'The ESP is down.' );
+
+		$html = $this->render_page();
+
+		$this->assertStringContainsString( 'We couldn&#039;t load your newsletters.', $html );
+		$this->assertStringNotContainsString( 'newspack-newsletters__manage-list-form', $html );
 	}
 
 	/**

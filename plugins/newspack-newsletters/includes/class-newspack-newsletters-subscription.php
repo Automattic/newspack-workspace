@@ -1606,9 +1606,31 @@ class Newspack_Newsletters_Subscription {
 					</ul>
 					<?php
 				endif;
-				self::render_manage_lists( self::get_page_lists(), self::get_contact_lists( $email ) );
+				$user_lists = self::get_contact_lists( $email );
+				if ( is_array( $user_lists ) ) {
+					self::render_manage_lists( self::get_page_lists(), $user_lists );
+				} else {
+					self::render_contact_lists_error();
+				}
 				?>
 			<?php endif; ?>
+		<?php
+	}
+
+	/**
+	 * Render the error that stands in for the lists when the ESP can't say which
+	 * lists the reader is on, so the page never shows them as on none.
+	 */
+	private static function render_contact_lists_error() {
+		?>
+		<div class="newspack-ui__notice newspack-ui__notice--error" role="alert">
+			<?php
+			if ( method_exists( 'Newspack\Newspack_UI', 'print_notice_icon' ) ) {
+				\Newspack\Newspack_UI::print_notice_icon( 'error' );
+			}
+			?>
+			<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php esc_html_e( "We couldn't load your newsletters. Reload the page and try again.", 'newspack-newsletters' ); ?></p>
+		</div>
 		<?php
 	}
 
