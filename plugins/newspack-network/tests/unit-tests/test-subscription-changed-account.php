@@ -100,6 +100,22 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An event that leaves the gift flag out says nothing about it, so the recorded
+	 * flag stays. An event that sends it replaces it.
+	 */
+	public function test_event_without_the_gift_flag_keeps_the_recorded_one() {
+		$buyer_id = self::factory()->user->create( [ 'user_email' => 'buyer@example.test' ] );
+		$is_gift  = fn() => get_user_meta( $buyer_id, Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY, true )['https://a.example.test'][42]['is_gift'];
+
+		$this->subscription( 'buyer@example.test', 'active', [ 'is_gift' => true ] )->process_in_node();
+		$this->subscription( 'buyer@example.test' )->process_in_node();
+		$this->assertTrue( $is_gift() );
+
+		$this->subscription( 'buyer@example.test', 'active', [ 'is_gift' => false ] )->process_in_node();
+		$this->assertFalse( $is_gift() );
+	}
+
+	/**
 	 * The subscription's dates and price are recorded with it, so other sites can show them.
 	 */
 	public function test_event_records_the_subscription_billing() {
