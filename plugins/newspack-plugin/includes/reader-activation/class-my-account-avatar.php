@@ -505,7 +505,7 @@ final class My_Account_Avatar {
 				'fields'           => 'ids',
 				'posts_per_page'   => 100,
 				'no_found_rows'    => true,
-				'suppress_filters' => false,
+				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Query filters, such as a translation plugin's, must not hide any of the reader's photos.
 			]
 		);
 		$deleted        = 0;

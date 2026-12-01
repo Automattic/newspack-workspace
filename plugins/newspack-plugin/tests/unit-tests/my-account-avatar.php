@@ -719,6 +719,24 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Query filters, such as a translation plugin narrowing results to one
+	 * language, do not stop Remove from finding the reader's photos.
+	 */
+	public function test_removal_ignores_query_filters() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$leftover = $this->create_leftover_photo( $this->user_id );
+		$narrow   = function ( $where ) {
+			return $where . ' AND 1 = 0';
+		};
+		add_filter( 'posts_where', $narrow );
+		$removed = My_Account_Avatar::remove_avatar( $this->user_id );
+		remove_filter( 'posts_where', $narrow );
+
+		$this->assertSame( 2, $removed );
+		$this->assertNull( get_post( $leftover ) );
+	}
+
+	/**
 	 * An option pointing at an attachment that is not this reader's photo is never
 	 * served or deleted.
 	 */
