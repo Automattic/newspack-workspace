@@ -74,6 +74,8 @@ class Newspack_Newsletters_Settings {
 			'value' => 'manual',
 		];
 
+		$premium_cta_default_url = Newspack_Newsletters_Subscription::get_premium_cta_default_url();
+
 		$settings_list = array(
 			array(
 				'description' => esc_html__( 'Service Provider', 'newspack-newsletters' ),
@@ -228,6 +230,40 @@ class Newspack_Newsletters_Settings {
 				'sanitize_callback' => 'sanitize_textarea_field',
 				'type'              => 'textarea',
 				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Message for Non-Subscribers', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION,
+				'sanitize_callback' => 'sanitize_textarea_field',
+				'type'              => 'textarea',
+				'group'             => 'my_account',
+				'placeholder'       => __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
+				'help'              => esc_html__( "Shown once on the page to readers who can't sign up for subscriber-only newsletters.", 'newspack-newsletters' ),
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Subscribe Button Label', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION,
+				'sanitize_callback' => 'sanitize_text_field',
+				'type'              => 'text',
+				'group'             => 'my_account',
+				'placeholder'       => __( 'Subscribe now', 'newspack-newsletters' ),
+				'onboarding'        => false,
+			),
+			array(
+				'default'           => '',
+				'description'       => esc_html__( 'Subscribe Button URL', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_premium_cta_url' ],
+				'type'              => 'text',
+				'group'             => 'my_account',
+				'placeholder'       => $premium_cta_default_url,
+				'help'              => '' !== $premium_cta_default_url
+					? esc_html__( 'Leave empty to open your subscription checkout.', 'newspack-newsletters' )
+					: esc_html__( 'Leave empty to hide the button.', 'newspack-newsletters' ),
 				'onboarding'        => false,
 			),
 		);

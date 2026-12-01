@@ -31,10 +31,17 @@ class Newspack_Newsletters_Subscription {
 	const MY_ACCOUNT_TITLE_OPTION = 'newspack_newsletters_my_account_title';
 	const MY_ACCOUNT_INTRO_OPTION = 'newspack_newsletters_my_account_intro';
 
-	const LIST_ACTION_FIELD = 'newspack_newsletters_list_action';
-	const LIST_ID_FIELD     = 'newspack_newsletters_list';
-	const RESPONSE_FIELD    = 'newspack_newsletters_response';
-	const UNSUBSCRIBE_ALL   = 'newspack_newsletters_unsubscribe_all';
+	const MY_ACCOUNT_PREMIUM_MESSAGE_OPTION      = 'newspack_newsletters_my_account_premium_message';
+	const MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION = 'newspack_newsletters_my_account_premium_button_label';
+	const MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION   = 'newspack_newsletters_my_account_premium_button_url';
+
+	const LIST_ACTION_FIELD   = 'newspack_newsletters_list_action';
+	const LIST_ID_FIELD       = 'newspack_newsletters_list';
+	const RESPONSE_FIELD      = 'newspack_newsletters_response';
+	const UNSUBSCRIBE_ALL     = 'newspack_newsletters_unsubscribe_all';
+	const CONFIRM_FIELD       = 'newspack_newsletters_confirm';
+	const CONFIRM_UNSUBSCRIBE = 'newspack_newsletters_confirm_unsubscribe';
+	const PREMIUM_UNSUBSCRIBE = 'newspack_newsletters_premium_unsubscribe';
 
 	/**
 	 * Memoized lists config. Null is the cache-miss sentinel (see get_lists_config()).
@@ -73,6 +80,11 @@ class Newspack_Newsletters_Subscription {
 		add_action( 'newspack_my_account_content', [ __CLASS__, 'render_native_my_account_content' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_subscription_update' ] );
 		add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ] );
+
+		// The Newspack wizard saves these with update_option(), which skips the settings API.
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, 'sanitize_textarea_field' );
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, 'sanitize_text_field' );
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, [ __CLASS__, 'sanitize_premium_cta_url' ] );
 
 		/** Subscription intents */
 		add_action( 'wp_ajax_' . self::ASYNC_ACTION, [ __CLASS__, 'handle_async_subscribe' ] );
@@ -1578,7 +1590,7 @@ class Newspack_Newsletters_Subscription {
 					</ul>
 					<?php
 				endif;
-				self::render_manage_lists( self::get_manageable_lists(), self::get_contact_lists( $email ) );
+				self::render_manage_lists( self::get_page_lists(), self::get_contact_lists( $email ) );
 				?>
 			<?php endif; ?>
 		<?php
@@ -1596,6 +1608,140 @@ class Newspack_Newsletters_Subscription {
 		 * @param array|WP_Error $lists_config Associative array with list configuration keyed by list ID or WP_Error.
 		 */
 		return apply_filters( 'newspack_newsletters_manage_newsletters_available_lists', self::get_lists_config() );
+	}
+
+	/**
+	 * Public IDs of the lists an access gate restricts, whether or not the current
+	 * reader gets past the gate.
+	 *
+	 * Read from the same gate map as the Subscribe block, so a list counts only when
+	 * its entry holds at least one gate.
+	 *
+	 * @return bool[] True for each premium list, keyed by public ID.
+	 */
+	public static function get_premium_list_ids() {
+		if ( ! class_exists( 'Newspack_Newsletters_Blocks' ) ) {
+			return [];
+		}
+		$premium = [];
+		foreach ( Newspack_Newsletters_Blocks::get_list_gates() as $list_id => $gates ) {
+			if ( is_array( $gates ) && ! empty( $gates ) ) {
+				$premium[ (string) $list_id ] = true;
+			}
+		}
+		return $premium;
+	}
+
+	/**
+	 * The lists the Newsletters page shows the current reader.
+	 *
+	 * That is every list the reader can manage, plus the premium lists they can see
+	 * but not join. Access Control withholds those from the filtered config and Woo
+	 * Memberships removes them from the manageable lists, so they are the premium
+	 * lists the unfiltered config has and the manageable lists lack. A list no gate
+	 * reports stays hidden, whatever removed it: a gate that hides its lists from
+	 * readers leaves them out of the gate map too.
+	 *
+	 * Locked lists are for display, and for leaving: a reader can unsubscribe from one
+	 * they are still on, but never sign up for one.
+	 *
+	 * @return array|WP_Error {
+	 *     @type array[] $lists   List configuration keyed by public ID, in list order.
+	 *     @type bool[]  $premium True for each premium list on the page, keyed by public ID.
+	 *     @type bool[]  $locked  True for each premium list the reader can't join, keyed by public ID.
+	 * }
+	 */
+	public static function get_page_lists() {
+		$lists = self::get_manageable_lists();
+		if ( is_wp_error( $lists ) ) {
+			return $lists;
+		}
+		$lists   = is_array( $lists ) ? $lists : [];
+		$premium = self::get_premium_list_ids();
+		$locked  = [];
+		if ( ! empty( $premium ) ) {
+			$all_lists = self::get_unfiltered_lists_config();
+			if ( ! is_wp_error( $all_lists ) ) {
+				$ordered = [];
+				foreach ( $all_lists as $list_id => $list ) {
+					if ( isset( $lists[ $list_id ] ) ) {
+						$ordered[ $list_id ] = $lists[ $list_id ];
+					} elseif ( isset( $premium[ (string) $list_id ] ) ) {
+						$ordered[ $list_id ]           = $list;
+						$locked[ (string) $list_id ] = true;
+					}
+				}
+				$lists = $ordered + $lists;
+			}
+		}
+		return [
+			'lists'   => $lists,
+			'premium' => array_intersect_key( $premium, array_flip( array_map( 'strval', array_keys( $lists ) ) ) ),
+			'locked'  => $locked,
+		];
+	}
+
+	/**
+	 * Whether unsubscribing from a list needs the reader to confirm first: a premium
+	 * list the reader has access to, which comes with their subscription.
+	 *
+	 * @param array  $page_lists The page's lists, from get_page_lists().
+	 * @param string $list_id    Public ID of the list.
+	 *
+	 * @return bool
+	 */
+	private static function is_included_premium_list( $page_lists, $list_id ) {
+		$list_id = (string) $list_id;
+		return isset( $page_lists['premium'][ $list_id ] ) && ! isset( $page_lists['locked'][ $list_id ] );
+	}
+
+	/**
+	 * Sanitize the subscribe button URL: an http(s) or root-relative URL, or empty.
+	 *
+	 * @param mixed $url Submitted URL.
+	 *
+	 * @return string
+	 */
+	public static function sanitize_premium_cta_url( $url ) {
+		if ( ! is_string( $url ) ) {
+			return '';
+		}
+		return esc_url_raw( trim( $url ), [ 'http', 'https' ] );
+	}
+
+	/**
+	 * Where the subscribe button goes when the publisher hasn't set a URL.
+	 *
+	 * @return string
+	 */
+	public static function get_premium_cta_default_url() {
+		/**
+		 * Filters where the Newsletters page's subscribe button goes when the publisher
+		 * hasn't set a URL. An empty string hides the button.
+		 *
+		 * @param string $url Default URL.
+		 */
+		return self::sanitize_premium_cta_url( apply_filters( 'newspack_newsletters_my_account_premium_cta_default_url', '' ) );
+	}
+
+	/**
+	 * The message and button shown to readers who can't sign up for some premium lists.
+	 *
+	 * @return array {
+	 *     @type string $message Message, as plain text.
+	 *     @type string $label   Button label.
+	 *     @type string $url     Button URL. Empty when there is no button.
+	 * }
+	 */
+	public static function get_premium_cta() {
+		$message = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, '' ) ) );
+		$label   = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_PREMIUM_BUTTON_LABEL_OPTION, '' ) ) );
+		$url     = self::sanitize_premium_cta_url( (string) get_option( self::MY_ACCOUNT_PREMIUM_BUTTON_URL_OPTION, '' ) );
+		return [
+			'message' => '' !== $message ? $message : __( 'Newsletters marked Subscriber-only come with a subscription.', 'newspack-newsletters' ),
+			'label'   => '' !== $label ? $label : __( 'Subscribe now', 'newspack-newsletters' ),
+			'url'     => '' !== $url ? $url : self::get_premium_cta_default_url(),
+		];
 	}
 
 	/**
@@ -1632,14 +1778,15 @@ class Newspack_Newsletters_Subscription {
 	/**
 	 * Render the lists a reader can sign up for or unsubscribe from, one button per list.
 	 *
-	 * @param array    $lists      Associative array with list configuration keyed by list ID.
-	 * @param string[] $user_lists Public IDs of the lists the reader is on.
+	 * @param array|WP_Error $page_lists The page's lists, from get_page_lists().
+	 * @param string[]       $user_lists Public IDs of the lists the reader is on.
 	 */
-	private static function render_manage_lists( $lists, $user_lists ) {
+	private static function render_manage_lists( $page_lists, $user_lists ) {
 		$page_title = trim( sanitize_text_field( (string) get_option( self::MY_ACCOUNT_TITLE_OPTION, '' ) ) );
 		$page_intro = trim( sanitize_textarea_field( (string) get_option( self::MY_ACCOUNT_INTRO_OPTION, '' ) ) );
 		$user_lists = is_array( $user_lists ) ? array_flip( array_map( 'strval', $user_lists ) ) : [];
 		$nonce      = wp_create_nonce( self::SUBSCRIPTION_UPDATE );
+		$lists      = is_wp_error( $page_lists ) ? $page_lists : $page_lists['lists'];
 
 		self::enqueue_manage_lists_script();
 
@@ -1671,6 +1818,11 @@ class Newspack_Newsletters_Subscription {
 			}
 		}
 
+		$locked     = $page_lists['locked'];
+		$cta_shown  = empty( $locked );
+		$confirming = isset( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$on_premium = false;
+
 		foreach ( self::group_lists_by_section( $lists ) as $index => $group ) :
 			$heading_id = sprintf( 'newspack-newsletters-section-%d', $index );
 			?>
@@ -1678,10 +1830,30 @@ class Newspack_Newsletters_Subscription {
 				<?php if ( '' !== $group['title'] ) : ?>
 					<h2 id="<?php echo esc_attr( $heading_id ); ?>" class="newspack-ui__font--m"><?php echo esc_html( $group['title'] ); ?></h2>
 				<?php endif; ?>
+				<?php
+				if ( ! $cta_shown && ! empty( array_intersect_key( $locked, array_flip( array_map( 'strval', array_keys( $group['lists'] ) ) ) ) ) ) {
+					self::render_premium_cta();
+					$cta_shown = true;
+				}
+				?>
 				<ul class="newspack-newsletters__manage-lists">
 					<?php
 					foreach ( $group['lists'] as $list_id => $list ) {
-						self::render_manage_list_item( $list_id, $list, isset( $user_lists[ (string) $list_id ] ), $nonce, $with_image_column );
+						$subscribed  = isset( $user_lists[ (string) $list_id ] );
+						$is_included = self::is_included_premium_list( $page_lists, $list_id );
+						$on_premium  = $on_premium || ( $subscribed && $is_included );
+						self::render_manage_list_item(
+							$list_id,
+							$list,
+							$subscribed,
+							$nonce,
+							$with_image_column,
+							[
+								'premium'    => isset( $page_lists['premium'][ (string) $list_id ] ),
+								'locked'     => isset( $locked[ (string) $list_id ] ),
+								'confirming' => $subscribed && $is_included && (string) $list_id === $confirming,
+							]
+						);
 					}
 					?>
 				</ul>
@@ -1690,19 +1862,91 @@ class Newspack_Newsletters_Subscription {
 		endforeach;
 
 		$on_shown_list = ! empty( array_intersect_key( $user_lists, array_flip( array_map( 'strval', array_keys( $lists ) ) ) ) );
-		self::render_unsubscribe_all( $on_shown_list, $nonce );
+		self::render_unsubscribe_all( $on_shown_list, $nonce, $on_premium );
+		if ( ! empty( $page_lists['premium'] ) && count( $page_lists['premium'] ) > count( $locked ) ) {
+			self::render_premium_unsubscribe_dialog( $nonce );
+		}
+	}
+
+	/**
+	 * Render the message and button for readers who can't sign up for some premium
+	 * lists. Shown once, at the top of the first section that has one.
+	 */
+	private static function render_premium_cta() {
+		$cta = self::get_premium_cta();
+		?>
+		<div class="newspack-ui__box newspack-newsletters__manage-premium-cta">
+			<p id="newspack-newsletters-premium-cta"><?php echo nl2br( esc_html( $cta['message'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+			<?php if ( '' !== $cta['url'] ) : ?>
+				<a href="<?php echo esc_url( $cta['url'] ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"><span><?php echo esc_html( $cta['label'] ); ?></span></a>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The text explaining what unsubscribing from a premium list means.
+	 *
+	 * @return string
+	 */
+	private static function get_premium_unsubscribe_description() {
+		return __( 'This newsletter is included in your subscription, which stays active. You can sign up again here at any time.', 'newspack-newsletters' );
+	}
+
+	/**
+	 * Render the dialog that confirms unsubscribing from a premium list. The page
+	 * script fills in the list and the title when it opens it.
+	 *
+	 * @param string $nonce Subscription update nonce.
+	 */
+	private static function render_premium_unsubscribe_dialog( $nonce ) {
+		if ( ! method_exists( 'Newspack\Newspack_UI', 'generate_modal' ) ) {
+			return;
+		}
+		$fields = sprintf(
+			'<input type="hidden" name="%1$s" value="%2$s" /><input type="hidden" name="%3$s" value="" /><input type="hidden" name="%4$s" value="unsubscribe" /><input type="hidden" name="%5$s" value="1" />%6$s',
+			esc_attr( self::SUBSCRIPTION_UPDATE ),
+			esc_attr( $nonce ),
+			esc_attr( self::LIST_ID_FIELD ),
+			esc_attr( self::LIST_ACTION_FIELD ),
+			esc_attr( self::CONFIRM_FIELD ),
+			wp_referer_field( false )
+		);
+		\Newspack\Newspack_UI::generate_modal(
+			[
+				'id'          => self::PREMIUM_UNSUBSCRIBE,
+				'title'       => __( 'Unsubscribe', 'newspack-newsletters' ),
+				'content'     => '<p class="newspack-newsletters__manage-premium-unsubscribe-description">' . esc_html( self::get_premium_unsubscribe_description() ) . '</p>' . $fields,
+				'form'        => 'post',
+				'form_action' => remove_query_arg( [ self::CONFIRM_UNSUBSCRIBE, self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] ),
+				'form_class'  => 'newspack-newsletters__manage-premium-unsubscribe-form',
+				'size'        => 'small',
+				'actions'     => [
+					'cancel'  => [
+						'label'  => __( 'Cancel', 'newspack-newsletters' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+					'confirm' => [
+						'label' => __( 'Unsubscribe', 'newspack-newsletters' ),
+						'type'  => 'primary',
+					],
+				],
+			]
+		);
 	}
 
 	/**
 	 * Render the "Unsubscribe from all" section, its confirmation dialog, and the
 	 * confirmation step that stands in for the dialog without JavaScript.
 	 *
-	 * @param bool   $has_lists Whether the reader is on any list the page shows.
-	 * @param string $nonce     Subscription update nonce.
+	 * @param bool   $has_lists  Whether the reader is on any list the page shows.
+	 * @param string $nonce      Subscription update nonce.
+	 * @param bool   $on_premium Whether the reader is on a premium list that comes with their subscription.
 	 */
-	private static function render_unsubscribe_all( $has_lists, $nonce ) {
+	private static function render_unsubscribe_all( $has_lists, $nonce, $on_premium = false ) {
 		$confirming = $has_lists && isset( $_GET[ self::UNSUBSCRIBE_ALL ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$page_url   = remove_query_arg( [ self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
+		$page_url   = remove_query_arg( [ self::UNSUBSCRIBE_ALL, self::CONFIRM_UNSUBSCRIBE, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
 		$fields     = sprintf(
 			'<input type="hidden" name="%1$s" value="%2$s" /><input type="hidden" name="%3$s" value="1" />%4$s',
 			esc_attr( self::SUBSCRIPTION_UPDATE ),
@@ -1710,7 +1954,13 @@ class Newspack_Newsletters_Subscription {
 			esc_attr( self::UNSUBSCRIBE_ALL ),
 			wp_referer_field( false )
 		);
-		$body       = esc_html__( "You'll stop getting every newsletter on this page. You can sign up again at any time.", 'newspack-newsletters' );
+		$body       = sprintf(
+			'%1$s <span class="newspack-newsletters__manage-unsubscribe-all-premium"%2$s>%3$s</span> %4$s',
+			esc_html__( "You'll stop getting every newsletter on this page.", 'newspack-newsletters' ),
+			$on_premium ? '' : ' hidden',
+			esc_html__( 'This includes subscriber-only newsletters, but your subscription stays active.', 'newspack-newsletters' ),
+			esc_html__( 'You can sign up again at any time.', 'newspack-newsletters' )
+		);
 		$confirm    = __( 'Unsubscribe from all', 'newspack-newsletters' );
 		$cancel     = __( 'Cancel', 'newspack-newsletters' );
 		?>
@@ -1768,8 +2018,9 @@ class Newspack_Newsletters_Subscription {
 
 	/**
 	 * Unsubscribe the reader from every list the Newsletters page shows, in one
-	 * contact update so the ESP sync and Data Events see a single change. Lists the
-	 * page doesn't show are kept.
+	 * contact update so the ESP sync and Data Events see a single change. That
+	 * includes premium lists, those the reader has access to and those they are still
+	 * on without it. Lists the page doesn't show are kept.
 	 *
 	 * @param string $email Reader email address.
 	 *
@@ -1779,7 +2030,8 @@ class Newspack_Newsletters_Subscription {
 	 * } On error, the error data carries `removed`: the lists the ESP did drop before failing.
 	 */
 	public static function unsubscribe_reader_from_all( $email ) {
-		$lists         = self::get_manageable_lists();
+		$page_lists    = self::get_page_lists();
+		$lists         = is_wp_error( $page_lists ) ? $page_lists : $page_lists['lists'];
 		$current_lists = self::get_contact_lists( $email );
 		if ( is_wp_error( $lists ) || ! is_array( $current_lists ) ) {
 			return new WP_Error( 'newspack_newsletters_contact_lists_unavailable', __( "We couldn't update your newsletters. Reload the page and try again.", 'newspack-newsletters' ), [ 'removed' => [] ] );
@@ -1840,8 +2092,23 @@ class Newspack_Newsletters_Subscription {
 	 * @param bool   $subscribed Whether the reader is on the list.
 	 * @param string $nonce      Subscription update nonce.
 	 * @param bool   $with_image_column Whether other lists on the page have an image, so a list without one keeps its place.
+	 * @param array  $premium {
+	 *     How the list is gated, if it is.
+	 *
+	 *     @type bool $premium    Whether an access gate restricts the list.
+	 *     @type bool $locked     Whether the reader can't sign up for it.
+	 *     @type bool $confirming Whether to show the step that confirms unsubscribing, in place of the button.
+	 * }
 	 */
-	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false ) {
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $premium = [] ) {
+		$premium   = wp_parse_args(
+			$premium,
+			[
+				'premium'    => false,
+				'locked'     => false,
+				'confirming' => false,
+			]
+		);
 		$title     = (string) $list['title'];
 		$frequency = isset( $list['frequency'] ) ? trim( (string) $list['frequency'] ) : '';
 		$image_id  = isset( $list['image_id'] ) ? (int) $list['image_id'] : 0;
@@ -1869,6 +2136,13 @@ class Newspack_Newsletters_Subscription {
 		if ( ! $image && $with_image_column ) {
 			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
 		}
+		$form_data = '';
+		if ( $premium['locked'] ) {
+			$form_data = ' data-locked="true"';
+		} elseif ( $premium['premium'] ) {
+			/* translators: %s: Newsletter name. */
+			$form_data = ' data-premium-title="' . esc_attr( sprintf( __( 'Unsubscribe from %s?', 'newspack-newsletters' ), $title ) ) . '"';
+		}
 		?>
 		<li class="newspack-newsletters__manage-list<?php echo $image ? ' newspack-newsletters__manage-list--has-image' : ''; ?>">
 			<?php echo $image; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -1878,12 +2152,41 @@ class Newspack_Newsletters_Subscription {
 					<?php if ( '' !== $frequency ) : ?>
 						<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $frequency ); ?></span>
 					<?php endif; ?>
+					<?php if ( $premium['premium'] ) : ?>
+						<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php esc_html_e( 'Subscriber-only', 'newspack-newsletters' ); ?></span>
+					<?php endif; ?>
 				</p>
 				<?php if ( ! empty( $list['description'] ) ) : ?>
 					<p class="newspack-newsletters__manage-list-description"><?php echo esc_html( $list['description'] ); ?></p>
 				<?php endif; ?>
 			</div>
-			<form method="post" class="newspack-newsletters__manage-list-form">
+			<?php
+			if ( $premium['locked'] && ! $subscribed ) :
+				// The list ID stays out of the markup: nothing on this row can be submitted.
+				?>
+			</li>
+				<?php
+				return;
+			endif;
+			if ( $premium['confirming'] ) :
+				$page_url = remove_query_arg( [ self::CONFIRM_UNSUBSCRIBE, self::UNSUBSCRIBE_ALL, self::SUBSCRIPTION_UPDATE . '_subscribed' ] );
+				?>
+				<form method="post" action="<?php echo esc_url( $page_url ); ?>" id="newspack-newsletters-confirm-unsubscribe" class="newspack-newsletters__manage-list-confirm">
+					<p><?php echo esc_html( self::get_premium_unsubscribe_description() ); ?></p>
+					<input type="hidden" name="<?php echo esc_attr( self::SUBSCRIPTION_UPDATE ); ?>" value="<?php echo esc_attr( $nonce ); ?>" />
+					<?php wp_referer_field(); ?>
+					<input type="hidden" name="<?php echo esc_attr( self::LIST_ID_FIELD ); ?>" value="<?php echo esc_attr( $list_id ); ?>" />
+					<input type="hidden" name="<?php echo esc_attr( self::LIST_ACTION_FIELD ); ?>" value="unsubscribe" />
+					<input type="hidden" name="<?php echo esc_attr( self::CONFIRM_FIELD ); ?>" value="1" />
+					<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile" aria-label="<?php echo esc_attr( $names['unsubscribe'] ); ?>"><span><?php echo esc_html( $labels['unsubscribe'] ); ?></span></button>
+					<a href="<?php echo esc_url( $page_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile"><span><?php esc_html_e( 'Cancel', 'newspack-newsletters' ); ?></span></a>
+				</form>
+			</li>
+				<?php
+				return;
+			endif;
+			?>
+			<form method="post" class="newspack-newsletters__manage-list-form"<?php echo $form_data; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 				<input type="hidden" name="<?php echo esc_attr( self::SUBSCRIPTION_UPDATE ); ?>" value="<?php echo esc_attr( $nonce ); ?>" />
 				<?php wp_referer_field(); ?>
 				<input type="hidden" name="<?php echo esc_attr( self::LIST_ID_FIELD ); ?>" value="<?php echo esc_attr( $list_id ); ?>" />
@@ -1988,16 +2291,22 @@ class Newspack_Newsletters_Subscription {
 		}
 
 		if ( isset( $_POST[ self::LIST_ID_FIELD ], $_POST[ self::LIST_ACTION_FIELD ] ) ) {
-			$result = self::update_reader_list(
+			$list_id = sanitize_text_field( wp_unslash( $_POST[ self::LIST_ID_FIELD ] ) );
+			$result  = self::update_reader_list(
 				$email,
-				sanitize_text_field( wp_unslash( $_POST[ self::LIST_ID_FIELD ] ) ),
-				sanitize_text_field( wp_unslash( $_POST[ self::LIST_ACTION_FIELD ] ) )
+				$list_id,
+				sanitize_text_field( wp_unslash( $_POST[ self::LIST_ACTION_FIELD ] ) ),
+				! empty( $_POST[ self::CONFIRM_FIELD ] )
 			);
 			if ( $wants_json ) {
 				if ( is_wp_error( $result ) ) {
 					wp_send_json_error( [ 'message' => $result->get_error_message() ], 400 );
 				}
 				wp_send_json_success( $result );
+			}
+			if ( is_wp_error( $result ) && 'newspack_newsletters_confirm_required' === $result->get_error_code() ) {
+				wp_safe_redirect( add_query_arg( self::CONFIRM_UNSUBSCRIBE, rawurlencode( $list_id ), remove_query_arg( self::SUBSCRIPTION_UPDATE . '_subscribed', wp_get_referer() ) ) . '#newspack-newsletters-confirm-unsubscribe' );
+				exit;
 			}
 			if ( is_wp_error( $result ) ) {
 				self::add_account_notice( $result->get_error_message(), 'error' );
@@ -2046,9 +2355,14 @@ class Newspack_Newsletters_Subscription {
 	 * Only the one list is sent to the ESP, so two requests in flight at once
 	 * cannot undo each other the way a full-set update would.
 	 *
-	 * @param string $email   Reader email address.
-	 * @param string $list_id Public ID of the list.
-	 * @param string $action  'subscribe' or 'unsubscribe'.
+	 * A premium list the reader can't join is shown on the page but refused here
+	 * like any list the page doesn't offer; the reader can only leave it. Leaving a
+	 * premium list that comes with their subscription needs `$confirmed`.
+	 *
+	 * @param string $email     Reader email address.
+	 * @param string $list_id   Public ID of the list.
+	 * @param string $action    'subscribe' or 'unsubscribe'.
+	 * @param bool   $confirmed Whether the reader confirmed leaving a premium list.
 	 *
 	 * @return array|WP_Error {
 	 *     @type bool     $subscribed   Whether the reader is now on the list.
@@ -2056,9 +2370,11 @@ class Newspack_Newsletters_Subscription {
 	 *     @type string[] $lists_to_add Lists the reader just joined.
 	 * }
 	 */
-	public static function update_reader_list( $email, $list_id, $action ) {
-		$lists = self::get_manageable_lists();
-		if ( is_wp_error( $lists ) || ! isset( $lists[ $list_id ] ) || ! in_array( $action, [ 'subscribe', 'unsubscribe' ], true ) ) {
+	public static function update_reader_list( $email, $list_id, $action, $confirmed = false ) {
+		$page_lists = self::get_page_lists();
+		$lists      = is_wp_error( $page_lists ) ? $page_lists : $page_lists['lists'];
+		$is_locked  = ! is_wp_error( $page_lists ) && isset( $page_lists['locked'][ (string) $list_id ] );
+		if ( is_wp_error( $lists ) || ! isset( $lists[ $list_id ] ) || ! in_array( $action, [ 'subscribe', 'unsubscribe' ], true ) || ( $is_locked && 'subscribe' === $action ) ) {
 			return new WP_Error( 'newspack_newsletters_invalid_list', __( "This newsletter isn't available anymore. Reload the page to see the current list.", 'newspack-newsletters' ) );
 		}
 
@@ -2072,6 +2388,14 @@ class Newspack_Newsletters_Subscription {
 		$title        = wp_specialchars_decode( (string) $lists[ $list_id ]['title'], ENT_QUOTES );
 		$is_on_list   = in_array( $list_id, array_map( 'strval', $current_lists ), true );
 		$lists_to_add = [];
+
+		if ( ! $subscribe && $is_on_list && ! $confirmed && self::is_included_premium_list( $page_lists, $list_id ) ) {
+			return new WP_Error(
+				'newspack_newsletters_confirm_required',
+				/* translators: %s: Newsletter name. */
+				sprintf( __( 'Confirm you want to unsubscribe from %s.', 'newspack-newsletters' ), $title )
+			);
+		}
 
 		if ( $subscribe && ! $is_on_list ) {
 			$lists_config = self::get_lists_config();

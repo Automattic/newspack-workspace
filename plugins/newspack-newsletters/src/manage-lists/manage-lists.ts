@@ -19,6 +19,8 @@ const LIST_FIELD = 'newspack_newsletters_list';
 const UNSUBSCRIBE_ALL_SECTION = '.newspack-newsletters__manage-unsubscribe-all';
 const UNSUBSCRIBE_ALL_BUTTON = '.newspack-newsletters__manage-unsubscribe-all-button';
 const UNSUBSCRIBE_ALL_FORM = '.newspack-newsletters__manage-unsubscribe-all-form';
+const UNSUBSCRIBE_ALL_PREMIUM_NOTE = '.newspack-newsletters__manage-unsubscribe-all-premium';
+const PREMIUM_UNSUBSCRIBE_FORM = '.newspack-newsletters__manage-premium-unsubscribe-form';
 
 function getSnackbar(): ( ( message: string, type?: string ) => unknown ) | null {
 	const createNotice = window.newspackUI?.notices?.createNotice;
@@ -55,6 +57,9 @@ export function setListState( form: HTMLFormElement, subscribed: boolean ): void
 	}
 	const nextAction: ListAction = subscribed ? 'unsubscribe' : 'subscribe';
 	actionField.value = nextAction;
+	if ( 'true' === form.dataset.locked ) {
+		form.hidden = ! subscribed;
+	}
 	button.classList.toggle( 'newspack-ui__button--primary', ! subscribed );
 	button.classList.toggle( 'newspack-ui__button--secondary', subscribed );
 	const label = button.dataset[ `${ nextAction }Label` ] || '';
@@ -67,17 +72,29 @@ export function setListState( form: HTMLFormElement, subscribed: boolean ): void
 }
 
 /**
- * Show "Unsubscribe from all" only while the reader is on at least one list.
+ * Whether the reader is on any of the lists whose forms match a selector.
+ *
+ * @param selector Selector for the list forms.
+ */
+function isOnAnyList( selector: string ): boolean {
+	return [ ...document.querySelectorAll< HTMLInputElement >( `${ selector } input[name="${ ACTION_FIELD }"]` ) ].some(
+		field => 'unsubscribe' === field.value
+	);
+}
+
+/**
+ * Show "Unsubscribe from all" only while the reader is on at least one list, and its
+ * note about subscriber-only newsletters only while they are on one of those.
  */
 export function updateUnsubscribeAllVisibility(): void {
 	const section = document.querySelector< HTMLElement >( UNSUBSCRIBE_ALL_SECTION );
-	if ( ! section ) {
-		return;
+	if ( section ) {
+		section.hidden = ! isOnAnyList( FORM_SELECTOR );
 	}
-	const onAnyList = [ ...document.querySelectorAll< HTMLInputElement >( `${ FORM_SELECTOR } input[name="${ ACTION_FIELD }"]` ) ].some(
-		field => 'unsubscribe' === field.value
-	);
-	section.hidden = ! onAnyList;
+	const onPremiumList = isOnAnyList( `${ FORM_SELECTOR }[data-premium-title]` );
+	document.querySelectorAll< HTMLElement >( UNSUBSCRIBE_ALL_PREMIUM_NOTE ).forEach( note => {
+		note.hidden = ! onPremiumList;
+	} );
 }
 
 /**
@@ -200,9 +217,78 @@ export async function submitUnsubscribeAll( form: HTMLFormElement ): Promise< vo
 
 	form.closest( '.newspack-ui__modal-container' )?.setAttribute( 'data-state', 'closed' );
 	if ( document.querySelector< HTMLElement >( UNSUBSCRIBE_ALL_SECTION )?.hidden ) {
-		window.setTimeout( () => document.querySelector< HTMLButtonElement >( `${ FORM_SELECTOR } button[type="submit"]` )?.focus() );
+		window.setTimeout( () => document.querySelector< HTMLButtonElement >( `${ FORM_SELECTOR }:not([hidden]) button[type="submit"]` )?.focus() );
 	}
 	getSnackbar()?.( response.data?.message || '', response.success ? 'success' : 'error' );
+}
+
+/**
+ * Unsubscribe from a subscriber-only list from its confirmation dialog, then update
+ * the list's row. Falls back to a regular post of the dialog's form, which carries the
+ * confirmation, when the request cannot complete.
+ *
+ * @param form     The dialog's form.
+ * @param listForm The form of the list being left.
+ */
+export async function submitPremiumUnsubscribe( form: HTMLFormElement, listForm: HTMLFormElement ): Promise< void > {
+	if ( form.dataset.busy ) {
+		return;
+	}
+	const button = form.querySelector< HTMLButtonElement >( 'button[type="submit"]:not(.newspack-ui__modal__close)' );
+	form.dataset.busy = 'true';
+	button?.classList.add( LOADING_CLASS );
+	button?.setAttribute( 'aria-busy', 'true' );
+
+	const response = await postForJson( form );
+	if ( ! response ) {
+		form.submit();
+		return;
+	}
+
+	delete form.dataset.busy;
+	button?.classList.remove( LOADING_CLASS );
+	button?.removeAttribute( 'aria-busy' );
+	if ( response.success ) {
+		setListState( listForm, Boolean( response.data?.subscribed ) );
+		updateUnsubscribeAllVisibility();
+	}
+	form.closest( '.newspack-ui__modal-container' )?.setAttribute( 'data-state', 'closed' );
+	getSnackbar()?.( response.data?.message || '', response.success ? 'success' : 'error' );
+}
+
+/**
+ * Set up the dialog that confirms leaving a subscriber-only list.
+ *
+ * @return Opens the dialog for a list's form, or null when the dialog can't be used.
+ */
+function initPremiumUnsubscribe(): ( ( listForm: HTMLFormElement ) => void ) | null {
+	const form = document.querySelector< HTMLFormElement >( PREMIUM_UNSUBSCRIBE_FORM );
+	const modal = form?.closest< HTMLElement >( '.newspack-ui__modal-container' );
+	const listField = form?.querySelector< HTMLInputElement >( `input[name="${ LIST_FIELD }"]` );
+	if ( ! form || ! modal || ! listField || ! getSnackbar() ) {
+		return null;
+	}
+	const description = form.querySelector< HTMLElement >( '.newspack-newsletters__manage-premium-unsubscribe-description' );
+	if ( description ) {
+		description.id = 'newspack-newsletters-premium-unsubscribe-description';
+		modal.setAttribute( 'aria-describedby', description.id );
+	}
+	const title = modal.querySelector< HTMLElement >( '.newspack-ui__modal__header h2' );
+	let listForm: HTMLFormElement | null = null;
+	form.addEventListener( 'submit', event => {
+		event.preventDefault();
+		if ( listForm ) {
+			submitPremiumUnsubscribe( form, listForm );
+		}
+	} );
+	return ( nextListForm: HTMLFormElement ) => {
+		listForm = nextListForm;
+		listField.value = nextListForm.querySelector< HTMLInputElement >( `input[name="${ LIST_FIELD }"]` )?.value || '';
+		if ( title ) {
+			title.textContent = nextListForm.dataset.premiumTitle || '';
+		}
+		modal.setAttribute( 'data-state', 'open' );
+	};
 }
 
 /**
@@ -267,9 +353,21 @@ export function initManageLists( container: ParentNode = document ): void {
 			} );
 		} );
 	} );
+	const openPremiumUnsubscribe = initPremiumUnsubscribe();
 	forms.forEach( form => {
 		form.addEventListener( 'submit', event => {
+			const leavingPremium =
+				form.dataset.premiumTitle && 'unsubscribe' === form.querySelector< HTMLInputElement >( `input[name="${ ACTION_FIELD }"]` )?.value;
+			if ( leavingPremium && ! openPremiumUnsubscribe ) {
+				return;
+			}
 			event.preventDefault();
+			if ( leavingPremium && openPremiumUnsubscribe ) {
+				if ( ! form.dataset.busy ) {
+					openPremiumUnsubscribe( form );
+				}
+				return;
+			}
 			submitListForm( form );
 		} );
 	} );

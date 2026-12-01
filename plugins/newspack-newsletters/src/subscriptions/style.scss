@@ -125,6 +125,29 @@
 	}
 }
 
+.newspack-newsletters__manage-premium-cta {
+	align-items: center;
+	display: grid;
+	gap: var(--newspack-ui-spacer-3);
+
+	p {
+		margin: 0;
+	}
+}
+
+.newspack-newsletters__manage-list .newspack-newsletters__manage-list-confirm {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--newspack-ui-spacer-2);
+	grid-column: 1 / -1;
+	margin: 0;
+
+	p {
+		flex: 1 1 100%;
+		margin: 0;
+	}
+}
+
 .newspack-newsletters__manage-unsubscribe-all .newspack-newsletters__manage-unsubscribe-all-confirm {
 	display: flex;
 	flex-wrap: wrap;
@@ -163,7 +186,8 @@
 		min-width: calc(var(--newspack-ui-spacer-base) * 18);
 	}
 
-	.newspack-newsletters__manage-unsubscribe-all {
+	.newspack-newsletters__manage-unsubscribe-all,
+	.newspack-newsletters__manage-premium-cta {
 		column-gap: var(--newspack-ui-spacer-5);
 		grid-template-columns: minmax(0, 1fr) auto;
 	}

@@ -1002,7 +1002,7 @@ const NewslettersSettings = () => {
 					<SplitSection.Root>
 						<SplitSection.Header
 							title={ __( 'My Account', 'newspack-plugin' ) }
-							description={ __( 'Optional. Shown above the newsletters readers can sign up for in My Account.', 'newspack-plugin' ) }
+							description={ __( 'Optional. What readers see on the Newsletters page in My Account.', 'newspack-plugin' ) }
 						/>
 						<SplitSection.Content className="newspack-newsletters-settings-stack">
 							{ myAccountSettings.map( setting =>
@@ -1024,6 +1024,7 @@ const NewslettersSettings = () => {
 										label={ setting.description }
 										value={ ( newslettersConfig?.[ setting.key ] || '' ) as string }
 										placeholder={ setting.placeholder }
+										help={ setting.help }
 										onChange={ ( value: string ) => updateConfiguration( { newslettersConfig: { [ setting.key ]: value } } ) }
 										disabled={ inFlight }
 										withMargin={ false }
