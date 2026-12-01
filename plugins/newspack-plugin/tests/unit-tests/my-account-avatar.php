@@ -1149,6 +1149,44 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A photo form sent with fetch gets back the notice, whether the reader has a
+	 * photo, and their avatar URLs at each size the page shows, so the page can
+	 * update without reloading.
+	 */
+	public function test_json_response_reports_photo_and_avatar_urls() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$small_url = wp_get_attachment_image_url( My_Account_Avatar::get_attachment_id( $this->user_id ), My_Account_Avatar::IMAGE_SIZE );
+
+		$response = My_Account_Avatar::get_json_response(
+			[
+				'type'    => 'success',
+				'message' => 'Profile photo updated.',
+			],
+			$this->user_id
+		);
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( 'Profile photo updated.', $response['message'] );
+		$this->assertTrue( $response['has_avatar'] );
+		$this->assertSame( [ 32, 64, 128 ], array_keys( $response['avatar_urls'] ) );
+		foreach ( $response['avatar_urls'] as $url ) {
+			$this->assertSame( $small_url, $url );
+		}
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		$response = My_Account_Avatar::get_json_response(
+			[
+				'type'    => 'error',
+				'message' => 'Profile photos are turned off on this site.',
+			],
+			$this->user_id
+		);
+		$this->assertFalse( $response['success'] );
+		$this->assertFalse( $response['has_avatar'] );
+		$this->assertSame( get_avatar_url( $this->user_id, [ 'size' => 64 ] ), $response['avatar_urls'][64] );
+		$this->assertNotSame( $small_url, $response['avatar_urls'][64] );
+	}
+
+	/**
 	 * The settings render only for the signed-in owner, with Remove only when
 	 * there is a photo to remove.
 	 */
@@ -1167,7 +1205,15 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '"', $html );
 		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
-		$this->assertStringNotContainsString( 'Remove photo', $html );
+		$this->assertStringContainsString( 'data-label-upload="Upload photo"', $html );
+		$this->assertStringContainsString( 'data-label-change="Change photo"', $html );
+		$this->assertStringContainsString( 'data-error-too-large="' . esc_attr( My_Account_Avatar::get_error_message( 'too_large' ) ) . '"', $html );
+		$this->assertMatchesRegularExpression( '/data-error-upload="[^"]+"/', $html );
+		$this->assertMatchesRegularExpression( '/data-error-remove="[^"]+"/', $html );
+		preg_match( '/<button[^>]*value="remove"[^>]*>/', $html, $remove_button );
+		$this->assertNotEmpty( $remove_button, 'Remove is printed, hidden, so it can be shown after an upload.' );
+		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $remove_button[0] );
+		$this->assertStringContainsString( ' hidden"', $remove_button[0] );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		ob_start();
@@ -1178,6 +1224,9 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<button[^>]*value="upload"[^>]*>/', $html );
 		preg_match( '/<button[^>]*value="upload"[^>]*>/', $html, $upload_button );
 		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $upload_button[0] );
+		preg_match( '/<button[^>]*value="remove"[^>]*>/', $html, $remove_button );
+		$this->assertStringNotContainsString( 'hidden', $remove_button[0] );
+		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $remove_button[0] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		ob_start();

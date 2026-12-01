@@ -1,23 +1,48 @@
 /**
  * Profile photo: with JavaScript, the Upload photo button opens the file picker and
- * choosing a photo submits the form, marking it busy.
+ * choosing a photo sends the form with fetch, so the page stays put; Remove does too.
  */
 
 import { enhanceAvatarForm } from './avatar';
 
+const DEFAULT_URLS = {
+	32: 'https://example.test/default-32.png',
+	64: 'https://example.test/default-64.png',
+	128: 'https://example.test/default-128.png',
+};
+const PHOTO_URLS = {
+	32: 'https://example.test/photo.webp',
+	64: 'https://example.test/photo.webp?64',
+	128: 'https://example.test/photo.webp?128',
+};
+
 /**
- * Render the photo form as the server prints it.
+ * Render the photo form as the server prints it, with the account menu's avatar.
  *
- * @return {Object} The form, its file input and its upload button.
+ * @param {Object}  options           Options.
+ * @param {boolean} options.hasAvatar Whether the reader has a photo.
+ * @return {Object} The form, its file input and its buttons.
  */
-function renderForm() {
+function renderForm( { hasAvatar = false } = {} ) {
 	document.body.innerHTML = `
-		<form class="newspack-my-account__avatar-form" method="post" enctype="multipart/form-data">
+		<img class="avatar newspack-my-account__avatar" src="${ DEFAULT_URLS[ 32 ] }" srcset="${ DEFAULT_URLS[ 64 ] } 2x" width="32" height="32" />
+		<form class="newspack-my-account__avatar-form" method="post" action="" enctype="multipart/form-data"
+			data-label-upload="Upload photo"
+			data-label-change="Change photo"
+			data-error-upload="We couldn't upload your photo. Try again."
+			data-error-remove="We couldn't remove your photo. Try again."
+			data-error-too-large="That photo is over 5 MB. Try a smaller one.">
+			<img class="avatar newspack-my-account__avatar-preview" src="${ DEFAULT_URLS[ 64 ] }" srcset="${ DEFAULT_URLS[ 128 ] } 2x" width="64" height="64" />
 			<label for="newspack_avatar">Profile photo</label>
-			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
 			<span id="newspack_avatar_hint">Up to 5 MB.</span>
-			<button type="submit" name="newspack_avatar_action" value="upload">Upload photo</button>
-			<button type="submit" name="newspack_avatar_action" value="remove">Remove photo</button>
+			<input type="hidden" name="MAX_FILE_SIZE" value="5242880" />
+			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
+			<input type="hidden" name="newspack_my_account_avatar_nonce" value="abc" />
+			<input type="hidden" name="action" value="newspack_my_account_avatar" />
+			<button type="submit" name="newspack_avatar_action" value="upload">${ hasAvatar ? 'Change photo' : 'Upload photo' }</button>
+			<button type="submit" name="newspack_avatar_action" value="remove" class="${ hasAvatar ? '' : 'hidden' }" ${
+				hasAvatar ? '' : 'hidden'
+			}>Remove photo</button>
 		</form>
 	`;
 	const form = document.querySelector( 'form' );
@@ -26,10 +51,57 @@ function renderForm() {
 		form,
 		input: form.querySelector( 'input[type="file"]' ),
 		button: form.querySelector( 'button[value="upload"]' ),
+		removeButton: form.querySelector( 'button[value="remove"]' ),
 	};
 }
 
+/**
+ * Choose a file in the picker.
+ *
+ * @param {HTMLInputElement} input File input.
+ * @param {number}           size  File size in bytes.
+ * @return {File} The file.
+ */
+function chooseFile( input, size = 1 ) {
+	const file = new File( [ 'x'.repeat( size ) ], 'photo.jpg', { type: 'image/jpeg' } );
+	Object.defineProperty( input, 'files', { value: [ file ], configurable: true } );
+	input.dispatchEvent( new Event( 'change' ) );
+	return file;
+}
+
+/**
+ * A fetch stand-in that answers once `respond` is called.
+ *
+ * @return {Object} The mock and its resolver.
+ */
+function deferredFetch() {
+	let respond;
+	global.fetch = jest.fn(
+		() =>
+			new Promise( resolve => {
+				respond = body => resolve( { ok: body.success, json: () => Promise.resolve( body ) } );
+			} )
+	);
+	return { respond: body => respond( body ) };
+}
+
+const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+
 describe( 'enhanceAvatarForm', () => {
+	let createNotice;
+	let announce;
+
+	beforeEach( () => {
+		createNotice = jest.fn();
+		announce = jest.fn();
+		window.newspackUI = { notices: { createNotice }, announce };
+	} );
+
+	afterEach( () => {
+		delete window.newspackUI;
+		delete global.fetch;
+	} );
+
 	it( 'takes the file field out of the tab order and describes the button with the hint', () => {
 		const { form, input, button } = renderForm();
 		enhanceAvatarForm( form );
@@ -50,29 +122,167 @@ describe( 'enhanceAvatarForm', () => {
 		expect( form.requestSubmit ).not.toHaveBeenCalled();
 	} );
 
-	it( 'submits with the upload button once a photo is chosen, shows it busy, and makes Remove inert', () => {
-		const { form, input, button } = renderForm();
+	it( 'uploads a chosen photo with fetch, showing the form busy until the reply', async () => {
+		const { form, input, button, removeButton } = renderForm();
+		const { respond } = deferredFetch();
 		enhanceAvatarForm( form );
 
-		Object.defineProperty( input, 'files', { value: [ new File( [ 'x' ], 'photo.jpg', { type: 'image/jpeg' } ) ] } );
-		input.dispatchEvent( new Event( 'change' ) );
+		const file = chooseFile( input );
 
-		expect( form.requestSubmit ).toHaveBeenCalledWith( button );
+		expect( form.requestSubmit ).not.toHaveBeenCalled();
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, options ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( window.location.href );
+		expect( options.method ).toBe( 'POST' );
+		expect( options.headers.Accept ).toBe( 'application/json' );
+		expect( options.body.get( 'newspack_avatar_action' ) ).toBe( 'upload' );
+		expect( options.body.get( 'newspack_avatar' ) ).toEqual( file );
+		expect( options.body.get( 'action' ) ).toBe( 'newspack_my_account_avatar' );
+		expect( options.body.get( 'newspack_my_account_avatar_nonce' ) ).toBe( 'abc' );
 		expect( form.getAttribute( 'aria-busy' ) ).toBe( 'true' );
 		expect( button.classList.contains( 'newspack-ui__button--loading' ) ).toBe( true );
 		expect( button.getAttribute( 'aria-disabled' ) ).toBe( 'true' );
-		expect( form.querySelector( 'button[value="remove"]' ).disabled ).toBe( true );
+		expect( removeButton.disabled ).toBe( true );
+
+		respond( { success: true, message: 'Profile photo updated.', has_avatar: true, avatar_urls: PHOTO_URLS } );
+		await flush();
+
+		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
+		expect( button.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
+		expect( removeButton.disabled ).toBe( false );
+		expect( createNotice ).toHaveBeenCalledWith( 'Profile photo updated.' );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( PHOTO_URLS[ 64 ] );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'srcset' ) ).toBe( `${ PHOTO_URLS[ 128 ] } 2x` );
+		expect( document.querySelector( '.newspack-my-account__avatar' ).getAttribute( 'src' ) ).toBe( PHOTO_URLS[ 32 ] );
+		expect( document.querySelector( '.newspack-my-account__avatar' ).getAttribute( 'srcset' ) ).toBe( `${ PHOTO_URLS[ 64 ] } 2x` );
+		expect( button.textContent ).toBe( 'Change photo' );
+		expect( removeButton.hidden ).toBe( false );
+		expect( removeButton.classList.contains( 'hidden' ) ).toBe( false );
+		expect( document.activeElement ).toBe( button );
+	} );
+
+	it( 'removes the photo with fetch without sending a file, then offers Upload photo with focus on it', async () => {
+		const { form, button, removeButton } = renderForm( { hasAvatar: true } );
+		const { respond } = deferredFetch();
+		enhanceAvatarForm( form );
+
+		removeButton.focus();
+		removeButton.click();
+
+		expect( form.requestSubmit ).not.toHaveBeenCalled();
+		const [ , options ] = global.fetch.mock.calls[ 0 ];
+		expect( options.body.get( 'newspack_avatar_action' ) ).toBe( 'remove' );
+		expect( options.body.has( 'newspack_avatar' ) ).toBe( false );
+		expect( form.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+		expect( removeButton.classList.contains( 'newspack-ui__button--loading' ) ).toBe( true );
+
+		respond( { success: true, message: 'Profile photo removed.', has_avatar: false, avatar_urls: DEFAULT_URLS } );
+		await flush();
+
+		expect( createNotice ).toHaveBeenCalledWith( 'Profile photo removed.' );
+		expect( button.textContent ).toBe( 'Upload photo' );
+		expect( removeButton.hidden ).toBe( true );
+		expect( removeButton.classList.contains( 'hidden' ) ).toBe( true );
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 64 ] );
+		expect( document.activeElement ).toBe( button );
+	} );
+
+	it( 'shows a refused upload as an inline error, announces it, and keeps the photo and focus', async () => {
+		const { form, input, button, removeButton } = renderForm( { hasAvatar: true } );
+		const { respond } = deferredFetch();
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		respond( { success: false, message: 'That file isn’t a photo we can use. Try a JPG or PNG.', has_avatar: true, avatar_urls: PHOTO_URLS } );
+		await flush();
+
+		const error = form.nextElementSibling;
+		expect( error.classList.contains( 'newspack-ui__notice--error' ) ).toBe( true );
+		expect( error.textContent ).toContain( 'That file isn’t a photo we can use.' );
+		expect( announce ).toHaveBeenCalledWith( 'That file isn’t a photo we can use. Try a JPG or PNG.', true );
+		expect( createNotice ).not.toHaveBeenCalled();
+		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 64 ] );
+		expect( button.textContent ).toBe( 'Change photo' );
+		expect( removeButton.hidden ).toBe( false );
+		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
+		expect( document.activeElement ).toBe( button );
+
+		chooseFile( input );
+		expect( form.nextElementSibling ).toBeNull();
+	} );
+
+	it( 'falls back to its own error when the request fails', async () => {
+		const { form, removeButton } = renderForm( { hasAvatar: true } );
+		global.fetch = jest.fn( () => Promise.reject( new Error( 'offline' ) ) );
+		enhanceAvatarForm( form );
+
+		removeButton.click();
+		await flush();
+
+		expect( form.nextElementSibling.textContent ).toContain( "We couldn't remove your photo. Try again." );
+		expect( removeButton.hidden ).toBe( false );
+		expect( removeButton.classList.contains( 'newspack-ui__button--loading' ) ).toBe( false );
+		expect( document.activeElement ).toBe( removeButton );
+	} );
+
+	it( 'falls back to its own error when the reply is not JSON', async () => {
+		const { form, input } = renderForm();
+		global.fetch = jest.fn( () => Promise.resolve( { ok: true, json: () => Promise.reject( new SyntaxError( 'Unexpected token <' ) ) } ) );
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		await flush();
+
+		expect( form.nextElementSibling.textContent ).toContain( "We couldn't upload your photo. Try again." );
+	} );
+
+	it( 'marks the error as an alert when the page has no announcer', async () => {
+		delete window.newspackUI;
+		const { form, input } = renderForm();
+		global.fetch = jest.fn( () => Promise.reject( new Error( 'offline' ) ) );
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		await flush();
+
+		expect( form.nextElementSibling.getAttribute( 'role' ) ).toBe( 'alert' );
+	} );
+
+	it( 'refuses a photo over the size limit without uploading it', () => {
+		const { form, input, button } = renderForm();
+		global.fetch = jest.fn();
+		enhanceAvatarForm( form );
+
+		chooseFile( input, 5242881 );
+
+		expect( global.fetch ).not.toHaveBeenCalled();
+		expect( form.nextElementSibling.textContent ).toContain( 'That photo is over 5 MB. Try a smaller one.' );
+		expect( announce ).toHaveBeenCalledWith( 'That photo is over 5 MB. Try a smaller one.', true );
+		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
+		expect( document.activeElement ).toBe( button );
 	} );
 
 	it( 'does nothing when the picker is closed without a photo', () => {
 		const { form, input } = renderForm();
+		global.fetch = jest.fn();
 		enhanceAvatarForm( form );
 
 		Object.defineProperty( input, 'files', { value: [] } );
 		input.dispatchEvent( new Event( 'change' ) );
 
-		expect( form.requestSubmit ).not.toHaveBeenCalled();
+		expect( global.fetch ).not.toHaveBeenCalled();
 		expect( form.hasAttribute( 'aria-busy' ) ).toBe( false );
+	} );
+
+	it( 'ignores Remove while an upload is in progress', () => {
+		const { form, input, removeButton } = renderForm( { hasAvatar: true } );
+		deferredFetch();
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		removeButton.click();
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'leaves a form without a file field, such as Remove only, untouched', () => {
@@ -98,7 +308,7 @@ describe( 'enhanceAvatarForm', () => {
 					<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal">
 						<button type="submit" name="newspack_avatar_action" value="upload" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small">Change photo</button>
-						<button type="submit" name="newspack_avatar_action" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small newspack-ui--block-on-interaction">Remove photo</button>
+						<button type="submit" name="newspack_avatar_action" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive newspack-ui__button--small">Remove photo</button>
 					</div>
 				</div>
 			</form>
