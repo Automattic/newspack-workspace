@@ -1044,6 +1044,44 @@ class Subscriptions_Tiers {
 	}
 
 	/**
+	 * The active subscription the user owns to the product, or to one of its children
+	 * when it has them.
+	 *
+	 * Unlike {@see WooCommerce_Subscriptions::get_user_subscription()}, this skips the
+	 * group subscriptions `wcs_get_users_subscriptions` lists for a group member: they
+	 * belong to the group's owner, so the member can't switch them.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @param int|null    $user_id Optional user ID. Defaults to the current user.
+	 *
+	 * @return \WC_Subscription|null
+	 */
+	public static function get_owned_subscription( $product, $user_id = null ) {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! $product ) {
+			return null;
+		}
+		$user_id = (int) ( $user_id ?? get_current_user_id() );
+		if ( ! $user_id ) {
+			return null;
+		}
+		$children      = method_exists( $product, 'get_children' ) ? $product->get_children() : [];
+		$product_ids   = ! empty( $children ) ? $children : [ $product->get_id() ];
+		$subscriptions = wcs_get_users_subscriptions( $user_id );
+		foreach ( $product_ids as $product_id ) {
+			foreach ( $subscriptions as $subscription ) {
+				if (
+					(int) $subscription->get_user_id() === $user_id
+					&& $subscription->has_product( $product_id )
+					&& $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES )
+				) {
+					return $subscription;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Get the switch data from the given product for the current user.
 	 *
 	 * @param \WC_Product $product Product.
@@ -1056,7 +1094,7 @@ class Subscriptions_Tiers {
 			return $switch_data;
 		}
 
-		$user_subscription = WooCommerce_Subscriptions::get_user_subscription( $product );
+		$user_subscription = self::get_owned_subscription( $product );
 		if ( $user_subscription ) {
 			$product_id = $product->get_id();
 			$item       = null;

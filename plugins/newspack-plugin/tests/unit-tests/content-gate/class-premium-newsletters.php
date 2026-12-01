@@ -3357,8 +3357,9 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 
 	/**
 	 * A reader who owns a tier of the primary subscription gets the upgrade link even
-	 * when they are also a member of someone else's group subscription to another
-	 * tier, which WooCommerce Subscriptions lists among their subscriptions first.
+	 * when they are also a member of someone else's group subscription to a tier that
+	 * comes earlier in the primary subscription's children, and the upgrade modal
+	 * switches the reader's own subscription, not the group owner's.
 	 */
 	public function test_my_account_cta_upgrades_a_group_member_who_owns_a_tier() {
 		global $products_database, $subscriptions_database;
@@ -3404,6 +3405,15 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 					'customer_id' => $user_id,
 					'status'      => 'active',
 					'products'    => [ 543 ],
+					'items'       => [
+						new \WC_Order_Item_Product(
+							[
+								'id'           => 5481,
+								'product_id'   => 543,
+								'variation_id' => 0,
+							]
+						),
+					],
 				]
 			);
 			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 541 );
@@ -3411,6 +3421,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			add_filter( 'wcs_get_users_subscriptions', $injected );
 
 			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 541, 'Subscribe', 'newspack-ui__link' ) );
+			$switch_data = \Newspack\Subscriptions_Tiers::get_product_switch_data( $products_database[541] );
+			$this->assertSame( 548, $switch_data['subscription']->get_id() );
 		} finally {
 			remove_filter( 'wcs_get_users_subscriptions', $injected );
 			wp_set_current_user( 0 );

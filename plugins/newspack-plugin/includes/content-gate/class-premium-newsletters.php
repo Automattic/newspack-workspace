@@ -859,7 +859,7 @@ class Premium_Newsletters {
 	 * @return bool
 	 */
 	private static function should_upgrade_instead( \WC_Product $product ): bool {
-		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) || ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
 			return false;
 		}
 		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
@@ -870,18 +870,7 @@ class Premium_Newsletters {
 		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
 			return false;
 		}
-		$user_id = get_current_user_id();
-		foreach ( wcs_get_users_subscriptions( $user_id ) as $subscription ) {
-			if ( (int) $subscription->get_customer_id() !== $user_id || ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
-				continue;
-			}
-			foreach ( $tier_ids as $tier_id ) {
-				if ( $subscription->has_product( $tier_id ) ) {
-					return true;
-				}
-			}
-		}
-		return false;
+		return null !== Subscriptions_Tiers::get_owned_subscription( $primary );
 	}
 
 	/**
