@@ -7,6 +7,9 @@
  */
 
 import { initAccountDrawer, isPlainClick, loadAccountItems } from './account-drawer';
+import { connectDrawerTrigger, openDrawer } from '../newspack-ui/js/drawers';
+
+window.newspackUI = { connectDrawerTrigger, openDrawer };
 
 const ACCOUNT_URL = 'https://example.test/my-account/';
 

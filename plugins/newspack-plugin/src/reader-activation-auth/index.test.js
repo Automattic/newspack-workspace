@@ -12,6 +12,9 @@ jest.mock( './auth-modal', () => ( {
 jest.mock( './verification-modal', () => ( { openVerificationModal: jest.fn() } ) );
 jest.mock( './auth-form', () => ( {} ) );
 
+const { connectDrawerTrigger, openDrawer } = jest.requireActual( '../newspack-ui/js/drawers' );
+window.newspackUI = { connectDrawerTrigger, openDrawer };
+
 const ACCOUNT_URL = 'https://example.test/my-account/';
 
 /**

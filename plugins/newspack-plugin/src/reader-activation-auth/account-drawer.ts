@@ -4,13 +4,9 @@
  * only on the page for a signed-in reader, so without it every link keeps going to
  * the page, and the signed-out sign-in modal is untouched. Building the reader's list
  * of account pages is costly, so the page renders the drawer without it and loads it
- * once the reader shows intent to open the drawer.
+ * once the reader shows intent to open the drawer. Opening and wiring the drawer go
+ * through window.newspackUI, so the drawer code ships once, in the newspack-ui script.
  */
-
-/**
- * Internal dependencies
- */
-import { connectDrawerTrigger, openDrawer } from '../newspack-ui/js/drawers';
 
 const ACCOUNT_DRAWER_ID = 'newspack-reader-account-drawer';
 
@@ -149,7 +145,7 @@ function handleTriggerClick( event: MouseEvent ) {
 		return;
 	}
 	event.preventDefault();
-	openDrawer( drawer, event.currentTarget as HTMLElement );
+	window.newspackUI?.openDrawer?.( drawer, event.currentTarget as HTMLElement );
 	loadAccountItems( drawer );
 }
 
@@ -169,7 +165,7 @@ export function initAccountDrawer( accountUrl?: string ) {
 		if ( drawer.contains( trigger ) ) {
 			return;
 		}
-		connectDrawerTrigger( trigger, drawer );
+		window.newspackUI?.connectDrawerTrigger?.( trigger, drawer );
 		trigger.addEventListener( 'click', handleTriggerClick );
 		trigger.addEventListener( 'pointerenter', handleTriggerIntent );
 		trigger.addEventListener( 'focus', handleTriggerIntent );

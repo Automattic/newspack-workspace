@@ -1380,9 +1380,11 @@ class Newspack_UI {
 						}
 						window.newspackUI.notices.openNotice( actionNotice, false );
 					} );
+					var demoDrawer = document.getElementById( 'newspack-my-account__ui-demo-drawer' );
 					document.querySelectorAll( '.ui-demo-open-drawer' ).forEach( function( button ) {
+						window.newspackUI.connectDrawerTrigger( button, demoDrawer );
 						button.addEventListener( 'click', function() {
-							window.newspackUI.openDrawer( document.getElementById( 'newspack-my-account__ui-demo-drawer' ), button );
+							window.newspackUI.openDrawer( demoDrawer, button );
 						} );
 					} );
 					document.getElementById( 'ui-demo-open-confirm' ).addEventListener( 'click', function() {
