@@ -149,45 +149,98 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Under an active subscription the block shows the count, when it resets, the link
-	 * lifetime and how gifting works.
+	 * The reset date as the block shows it.
+	 *
+	 * @return string
+	 */
+	private function reset_date(): string {
+		return My_Account_Donations::format_timestamp( Content_Gifting::get_current_expiration_timestamp() );
+	}
+
+	/**
+	 * The meter element in the rendered block.
+	 *
+	 * @param string $html Rendered block.
+	 * @return string
+	 */
+	private function meter( string $html ): string {
+		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__gift-meter"[^>]*>\s*<span[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
+		return $matches[0];
+	}
+
+	/**
+	 * Under an active subscription the block shows the count, a meter that says the same,
+	 * when the count resets, the link lifetime and how gifting works.
 	 */
 	public function test_render_shows_allowance_under_active_subscription() {
 		$this->store_used( 3 );
-		$html = $this->render( $this->make_subscription() );
+		$html  = $this->render( $this->make_subscription() );
+		$meter = $this->meter( $html );
 
 		$this->assertStringContainsString( 'Gift articles', $html );
-		$this->assertStringContainsString( '7 articles left to gift', $html );
-		$this->assertStringContainsString( 'Your allowance resets to 10 on ' . My_Account_Donations::format_timestamp( Content_Gifting::get_current_expiration_timestamp() ) . '.', $html );
-		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
 		$this->assertStringContainsString( 'Articles with limited access show a gift button when you can read them.', $html );
+		$this->assertStringContainsString( '>7 of 10 left</p>', $html );
+		$this->assertStringContainsString( '>Back to 10 on ' . $this->reset_date() . '</p>', $html );
+		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__box', $html );
+
+		$this->assertStringContainsString( 'role="meter"', $meter );
+		$this->assertStringContainsString( 'aria-label="Articles left to gift"', $meter );
+		$this->assertStringContainsString( 'aria-valuemin="0"', $meter );
+		$this->assertStringContainsString( 'aria-valuemax="10"', $meter );
+		$this->assertStringContainsString( 'aria-valuenow="7"', $meter );
+		$this->assertStringContainsString( 'aria-valuetext="7 of 10 left"', $meter );
+		$this->assertStringContainsString( 'style="inline-size: 70%"', $meter );
 	}
 
 	/**
-	 * A reader who hasn't gifted yet is told the full limit, without a reset date.
+	 * A reader who hasn't gifted yet sees the full count and how often it renews, without
+	 * a reset date.
 	 */
 	public function test_render_when_nothing_used() {
-		$html = $this->render( $this->make_subscription() );
-		$this->assertStringContainsString( '10 articles left to gift', $html );
-		$this->assertStringContainsString( 'You can gift 10 articles each month.', $html );
-		$this->assertStringNotContainsString( 'resets to', $html );
+		$html  = $this->render( $this->make_subscription() );
+		$meter = $this->meter( $html );
+
+		$this->assertStringContainsString( '>10 of 10 left</p>', $html );
+		$this->assertStringContainsString( '>10 each month</p>', $html );
+		$this->assertStringNotContainsString( 'Back to', $html );
+		$this->assertStringNotContainsString( $this->reset_date(), $html );
+		$this->assertStringContainsString( 'aria-valuenow="10"', $meter );
+		$this->assertStringContainsString( 'style="inline-size: 100%"', $meter );
 	}
 
 	/**
-	 * A reader who has used every gift is told so.
+	 * The renewal wording follows the period the publisher chose.
+	 */
+	public function test_render_when_nothing_used_names_the_period() {
+		foreach ( [ 'day', 'week', 'month' ] as $interval ) {
+			Content_Gifting::set_gifting_reset_interval( $interval );
+			$this->assertStringContainsString( '>10 each ' . $interval . '</p>', $this->render( $this->make_subscription() ), $interval );
+		}
+	}
+
+	/**
+	 * A reader who has used every gift is told when they can gift again, and the meter is
+	 * empty.
 	 */
 	public function test_render_when_no_gifts_left() {
 		$this->store_used( 10 );
-		$html = $this->render( $this->make_subscription() );
-		$this->assertStringContainsString( 'No articles left to gift', $html );
-		$this->assertStringContainsString( 'Your allowance resets to 10 on ', $html );
+		$html  = $this->render( $this->make_subscription() );
+		$meter = $this->meter( $html );
+
+		$this->assertStringContainsString( '>0 of 10 left</p>', $html );
+		$this->assertStringContainsString( '>You can gift again on ' . $this->reset_date() . '</p>', $html );
+		$this->assertStringNotContainsString( 'Back to', $html );
+		$this->assertStringContainsString( 'aria-valuenow="0"', $meter );
+		$this->assertStringContainsString( 'aria-valuetext="0 of 10 left"', $meter );
+		$this->assertStringContainsString( 'style="inline-size: 0%"', $meter );
 	}
 
 	/**
 	 * A subscription that is about to end still shows the block.
 	 */
 	public function test_render_for_pending_cancel_subscription() {
-		$this->assertStringContainsString( 'left to gift', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
+		$this->assertStringContainsString( 'role="meter"', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
 	}
 
 	/**
