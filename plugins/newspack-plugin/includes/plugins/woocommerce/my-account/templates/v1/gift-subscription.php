@@ -33,10 +33,9 @@ if ( $is_giver ) {
 	$paid      = (int) $subscription->get_meta( Gift_Subscriptions::META_PAID );
 	$parent    = $subscription->get_parent();
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
-	if ( $paid ) {
-		$rows[] = [ __( 'Sent', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $paid ) ];
+	if ( ! Gift_Subscriptions::is_waiting( $subscription ) ) {
+		$rows[] = [ __( 'Status', 'newspack-plugin' ), Gift_Subscriptions::get_state_label( $state ) ];
 	}
-	$rows[] = [ __( 'Status', 'newspack-plugin' ), 'sent' === $state ? My_Account_Gift_Subscriptions::get_waiting_label( $subscription ) : Gift_Subscriptions::get_state_label( $state ) ];
 	if ( $parent && $paid ) {
 		$payment = sprintf(
 			/* translators: 1: amount paid, 2: date paid. */
@@ -72,7 +71,7 @@ $badge_modifier = 'active' === $state ? 'success' : 'secondary';
 		<?php endif; ?>
 		<h1 class="newspack-my-account__page-title newspack-ui__font--l"><?php echo esc_html( $gift_title ); ?></h1>
 		<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php esc_html_e( 'Gift', 'newspack-plugin' ); ?></span>
-		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state ) ); ?></span>
+		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
 	</div>
 </header>
 
@@ -80,7 +79,7 @@ $badge_modifier = 'active' === $state ? 'success' : 'secondary';
 if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 	My_Account_Gift_Subscriptions::render_waiting_callout( $subscription );
 } elseif ( ! $is_giver && $end ) {
-	$notice_type = 'active' === $state ? 'info' : 'warning';
+	$notice_type = 'info';
 	$notice_text = 'active' === $state
 		/* translators: 1: name of the reader who gave the gift, 2: date it ends. */
 		? sprintf( __( 'Your gift from %1$s runs until %2$s. It doesn’t renew.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( $end ) )

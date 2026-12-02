@@ -29,7 +29,7 @@ $listed           = array_merge(
 	[
 		'current'  => $gifts['current'],
 		'previous' => $gifts['previous'],
-	] 
+	]
 );
 $waiting_gifts    = 1 === $current_page ? $gifts['waiting'] : [];
 $given_gifts      = 1 === $current_page ? $gifts['given'] : [];
@@ -128,7 +128,13 @@ if ( 1 === $current_page ) {
 					<?php endif; ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
+					<?php
+					if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && Gift_Subscriptions::is_gift( $subscription ) ) {
+						My_Account_UI_V1::render_status( 'ended', Gift_Subscriptions::get_state_label( 'ended' ) );
+					} else {
+						My_Account_UI_V1::render_subscription_status( $subscription );
+					}
+					?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $ended_on ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo esc_html( $ended_on ); ?>

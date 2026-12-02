@@ -314,28 +314,20 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Label of a giver-facing state.
+	 * Label of a gift's state. A gift waiting for its recipient was sent, for
+	 * the giver, and hasn't started, for the recipient.
 	 *
-	 * @param string $state State from get_giver_state().
+	 * @param string $state     State from get_giver_state().
+	 * @param bool   $for_giver Whether the giver is the one reading it.
 	 * @return string
 	 */
-	public static function get_state_label( string $state ): string {
+	public static function get_state_label( string $state, bool $for_giver = true ): string {
 		$labels = [
-			'sent'   => __( 'Sent', 'newspack-plugin' ),
+			'sent'   => $for_giver ? __( 'Sent', 'newspack-plugin' ) : __( 'Not started', 'newspack-plugin' ),
 			'active' => __( 'Active', 'newspack-plugin' ),
 			'ended'  => __( 'Ended', 'newspack-plugin' ),
 		];
 		return $labels[ $state ] ?? $labels['ended'];
-	}
-
-	/**
-	 * The status My_Account_UI_V1::render_status() draws for a state.
-	 *
-	 * @param string $state State from get_giver_state().
-	 * @return string
-	 */
-	public static function get_state_status( string $state ): string {
-		return 'active' === $state ? 'active' : $state;
 	}
 
 	/**

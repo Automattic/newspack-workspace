@@ -408,6 +408,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'sent', 'active', 'ended', 'on-hold', 'expired' ] );
 		$this->assertSame( [ 'Sent', 'Active', 'Ended', 'Ended', 'Ended' ], $labels );
+		$this->assertSame( 'Not started', Gift_Subscriptions::get_state_label( 'sent', false ), 'The recipient didn’t send the gift.' );
 	}
 
 	/**

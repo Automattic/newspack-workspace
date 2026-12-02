@@ -14,10 +14,10 @@ defined( 'ABSPATH' ) || exit;
  * My Account gift subscriptions.
  */
 class My_Account_Gift_Subscriptions {
-	const PICKER_ID         = 'gift-plan-picker';
-	const PLANS_PICKER_ID   = 'subscribe-plan-picker';
-	const ENDING_SOON_DAYS  = 7;
-	const ENDING_SOON_YEARS = 14;
+	const PICKER_ID               = 'gift-plan-picker';
+	const PLANS_PICKER_ID         = 'subscribe-plan-picker';
+	const ENDING_SOON_DAYS        = 7;
+	const ENDING_SOON_DAYS_YEARLY = 14;
 
 	/**
 	 * Split a reader's listed subscriptions into their own, the gifts they
@@ -82,7 +82,7 @@ class My_Account_Gift_Subscriptions {
 			[
 				'subscription' => $subscription,
 				'title'        => esc_html( Gift_Subscriptions::get_title( $subscription ) ),
-				'status'       => Gift_Subscriptions::get_state_status( $state ),
+				'status'       => $state,
 				'status_label' => Gift_Subscriptions::get_state_label( $state ),
 				'meta'         => $meta,
 				'action_label' => __( 'View gift', 'newspack-plugin' ),
@@ -125,7 +125,7 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * Markup of a button.
+	 * Markup of a button that opens a dialog.
 	 *
 	 * @param string $label   Label.
 	 * @param string $variant Button variant.
@@ -137,7 +137,7 @@ class My_Account_Gift_Subscriptions {
 		foreach ( $attrs as $name => $value ) {
 			$attributes .= ' ' . esc_attr( $name ) . '="' . esc_attr( $value ) . '"';
 		}
-		return '<button type="button" class="newspack-ui__button newspack-ui__button--' . esc_attr( $variant ) . ' newspack-ui__button--medium-on-mobile"' . $attributes . '>' . esc_html( $label ) . '</button>';
+		return '<button type="button" class="newspack-ui__button newspack-ui__button--' . esc_attr( $variant ) . ' newspack-ui__button--medium-on-mobile" aria-haspopup="dialog"' . $attributes . '>' . esc_html( $label ) . '</button>';
 	}
 
 	/**
@@ -150,8 +150,9 @@ class My_Account_Gift_Subscriptions {
 		}
 		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 		echo '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--give">';
+		echo '<h2>' . esc_html__( 'Give a subscription', 'newspack-plugin' ) . '</h2>';
 		self::render_callout(
-			__( 'Give a subscription', 'newspack-plugin' ),
+			'',
 			__( 'Pay once for someone else’s subscription. It doesn’t renew.', 'newspack-plugin' ),
 			self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
 		);
@@ -278,16 +279,15 @@ class My_Account_Gift_Subscriptions {
 			sprintf( __( '%s. Start it whenever you like.', 'newspack-plugin' ), Gift_Subscriptions::get_description( $subscription ) ),
 			self::get_button( __( 'Start gift', 'newspack-plugin' ), 'primary', [ 'data-newspack-gift-modal' => $modal_id ] )
 		);
-		$end = \wcs_add_time( max( 1, (int) $subscription->get_billing_interval() ), (string) $subscription->get_billing_period(), time() );
+		$end = Gift_Subscriptions::get_end_time( $subscription, time() );
 		ob_start();
 		?>
 		<p>
 			<?php
 			/* translators: %s: date the gift would end. */
-			echo esc_html( sprintf( __( 'Your gift and your subscription will run at the same time. Your subscription renews as usual, and your gift ends on %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
+			echo esc_html( sprintf( __( 'Your gift starts today and ends on %s. Your other subscriptions keep running as they are.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
 			?>
 		</p>
-		<p><?php esc_html_e( 'To use the gift instead of paying, cancel your subscription first, then start the gift.', 'newspack-plugin' ); ?></p>
 		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::FORM_ACTION_FIELD ); ?>" value="start">
 		<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
 		<?php
@@ -407,7 +407,7 @@ class My_Account_Gift_Subscriptions {
 		if ( $gifts ) {
 			$gift   = end( $gifts );
 			$end    = (int) $gift->get_time( 'end' );
-			$window = ( 'year' === $gift->get_billing_period() ? self::ENDING_SOON_YEARS : self::ENDING_SOON_DAYS ) * DAY_IN_SECONDS;
+			$window = ( 'year' === $gift->get_billing_period() ? self::ENDING_SOON_DAYS_YEARLY : self::ENDING_SOON_DAYS ) * DAY_IN_SECONDS;
 			if ( ! $end || $end - time() > $window ) {
 				return;
 			}
