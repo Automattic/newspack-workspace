@@ -1294,13 +1294,18 @@ class Access_Rules {
 	 * The customer's paid orders containing one of the given products, newest
 	 * first, optionally limited to orders created after a cutoff timestamp.
 	 *
-	 * A null $cutoff walks the whole history, so it suits an admin-side caller
-	 * or the front end only as the fallback for an older WooCommerce (see
-	 * customer_bought_product_matches_id_only()). Callers pass user IDs only: a
-	 * string in `customer` would match billing emails, which
-	 * has_one_time_purchase() does not trust. `date ID` is the sort key because
-	 * `date` alone is not unique: same-second orders (imports, batch renewals)
-	 * could straddle a page boundary and be skipped or repeated.
+	 * A null $cutoff walks the whole history. On the front end that happens in
+	 * the fallback for an older WooCommerce (see
+	 * customer_bought_product_matches_id_only()) and in the My Account listing
+	 * of one-time purchases when a gate grants lifetime access, which caps the
+	 * walk with $max_matches. Callers pass user IDs only: a string in `customer`
+	 * would match billing emails, which has_one_time_purchase() does not trust.
+	 * `date ID` is the sort key because `date` alone is not unique: same-second
+	 * orders (imports, batch renewals) could straddle a page boundary and be
+	 * skipped or repeated.
+	 *
+	 * @internal Public so My Account lists a reader's one-time purchases from the
+	 *           orders the rule counts; not an API for other plugins.
 	 *
 	 * @param int[]    $customer    Non-empty list of user IDs to match. Callers must
 	 *                              reject an empty list: both
@@ -1313,7 +1318,7 @@ class Access_Rules {
 	 *
 	 * @return \WC_Order[] Matching orders, newest first.
 	 */
-	private static function get_paid_orders_with_products( $customer, $product_ids, $cutoff, $max_matches = 0 ) {
+	public static function get_paid_orders_with_products( $customer, $product_ids, $cutoff, $max_matches = 0 ) {
 		$paid_statuses = function_exists( 'wc_get_is_paid_statuses' ) ? \wc_get_is_paid_statuses() : [ 'processing', 'completed' ];
 		$page_size     = max( 1, (int) self::$paid_orders_page_size );
 		$query         = [
