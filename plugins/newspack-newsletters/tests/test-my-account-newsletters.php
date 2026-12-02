@@ -733,6 +733,19 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A section's name and description print escaped once on the page.
+	 */
+	public function test_page_escapes_section_text_once() {
+		$section = Subscription_List_Sections::create_section( 'News & Views \\ x', 'Q&A "quoted" C:\\path <3' );
+		$this->lists['recap']->update( [ 'section_id' => $section['id'] ] );
+
+		$html = $this->render_page();
+
+		$this->assertStringContainsString( '>News &amp; Views \\ x</h2>', $html );
+		$this->assertStringContainsString( '>Q&amp;A &quot;quoted&quot; C:\\path &lt;3</p>', $html );
+	}
+
+	/**
 	 * Render the Newsletters page for the current reader.
 	 *
 	 * @return string

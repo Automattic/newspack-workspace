@@ -39,7 +39,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return void
 	 */
-	public static function init() {
+	public static function init(): void {
 		add_action( 'init', [ __CLASS__, 'register_taxonomy' ] );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
 
@@ -54,7 +54,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return void
 	 */
-	public static function register_taxonomy() {
+	public static function register_taxonomy(): void {
 		register_taxonomy(
 			self::TAXONOMY,
 			Subscription_Lists::CPT,
@@ -89,7 +89,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return void
 	 */
-	public static function flush_list_caches() {
+	public static function flush_list_caches(): void {
 		Subscription_Lists::flush_cache();
 		Newspack_Newsletters_Subscription::clear_lists_cache();
 	}
@@ -103,20 +103,24 @@ class Subscription_List_Sections {
 	 * @param string $taxonomy   Taxonomy slug.
 	 * @return void
 	 */
-	public static function maybe_flush_list_caches_for_terms( $object_id, $terms, $tt_ids, $taxonomy ) {
+	public static function maybe_flush_list_caches_for_terms( int $object_id, array $terms, array $tt_ids, string $taxonomy ): void {
 		if ( self::TAXONOMY === $taxonomy ) {
 			self::flush_list_caches();
 		}
 	}
 
 	/**
-	 * Normalize a section name for comparison: trimmed and case-insensitive.
+	 * A section name as core stores it in the term: sanitized, then escaped.
 	 *
 	 * @param string $name Section name.
 	 * @return string
 	 */
-	private static function normalize_name( $name ) {
-		return mb_strtolower( trim( sanitize_text_field( (string) $name ) ) );
+	private static function stored_name( string $name ): string {
+		$name = trim( sanitize_text_field( $name ) );
+		if ( '' === $name ) {
+			return '';
+		}
+		return trim( wp_unslash( sanitize_term_field( 'name', wp_slash( $name ), 0, self::TAXONOMY, 'db' ) ) );
 	}
 
 	/**
@@ -126,15 +130,15 @@ class Subscription_List_Sections {
 	 * @return array {
 	 *     @type int    $id          Term ID.
 	 *     @type string $name        Section name, unescaped.
-	 *     @type string $description Section description.
+	 *     @type string $description Section description, unescaped.
 	 *     @type int    $order       Position, starting at 1. 0 when never ordered.
 	 * }
 	 */
-	private static function term_to_array( $term ) {
+	private static function term_to_array( \WP_Term $term ): array {
 		return [
 			'id'          => (int) $term->term_id,
 			'name'        => wp_specialchars_decode( $term->name, ENT_QUOTES ),
-			'description' => $term->description,
+			'description' => wp_specialchars_decode( $term->description, ENT_QUOTES ),
 			'order'       => (int) get_term_meta( $term->term_id, self::ORDER_META, true ),
 		];
 	}
@@ -144,7 +148,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return array[] Sections, see term_to_array().
 	 */
-	public static function get_sections() {
+	public static function get_sections(): array {
 		$terms = get_terms(
 			[
 				'taxonomy'   => self::TAXONOMY,
@@ -175,9 +179,8 @@ class Subscription_List_Sections {
 	 * @param int $id Term ID.
 	 * @return array|null Section, see term_to_array(), or null when there is none.
 	 */
-	public static function get_section( $id ) {
-		$id = absint( $id );
-		if ( ! $id ) {
+	public static function get_section( int $id ): ?array {
+		if ( $id <= 0 ) {
 			return null;
 		}
 		$term = get_term( $id, self::TAXONOMY );
@@ -194,14 +197,23 @@ class Subscription_List_Sections {
 	 * @param int    $exclude_id Term ID to skip, e.g. the section being renamed.
 	 * @return int Term ID, or 0 when no section has that name.
 	 */
-	public static function find_by_name( $name, $exclude_id = 0 ) {
-		$normalized = self::normalize_name( $name );
-		if ( '' === $normalized ) {
+	public static function find_by_name( string $name, int $exclude_id = 0 ): int {
+		$stored = mb_strtolower( self::stored_name( $name ) );
+		if ( '' === $stored ) {
 			return 0;
 		}
-		foreach ( self::get_sections() as $section ) {
-			if ( (int) $exclude_id !== $section['id'] && self::normalize_name( $section['name'] ) === $normalized ) {
-				return $section['id'];
+		$terms = get_terms(
+			[
+				'taxonomy'   => self::TAXONOMY,
+				'hide_empty' => false,
+			]
+		);
+		if ( is_wp_error( $terms ) ) {
+			return 0;
+		}
+		foreach ( $terms as $term ) {
+			if ( $exclude_id !== (int) $term->term_id && mb_strtolower( $term->name ) === $stored ) {
+				return (int) $term->term_id;
 			}
 		}
 		return 0;
@@ -214,8 +226,8 @@ class Subscription_List_Sections {
 	 * @param int    $exclude_id Term ID allowed to hold the name already.
 	 * @return string|WP_Error Sanitized name, or error.
 	 */
-	private static function validate_name( $name, $exclude_id = 0 ) {
-		$name = trim( sanitize_text_field( (string) $name ) );
+	private static function validate_name( string $name, int $exclude_id = 0 ): string|WP_Error {
+		$name = trim( sanitize_text_field( $name ) );
 		if ( '' === $name ) {
 			return new WP_Error(
 				'newspack_newsletters_section_invalid_name',
@@ -240,15 +252,15 @@ class Subscription_List_Sections {
 	 * @param string $description Optional description.
 	 * @return array|WP_Error The section, or error.
 	 */
-	public static function create_section( $name, $description = '' ) {
+	public static function create_section( string $name, string $description = '' ): array|WP_Error {
 		$name = self::validate_name( $name );
 		if ( is_wp_error( $name ) ) {
 			return $name;
 		}
 		$result = wp_insert_term(
-			$name,
+			wp_slash( $name ),
 			self::TAXONOMY,
-			[ 'description' => sanitize_textarea_field( (string) $description ) ]
+			[ 'description' => wp_slash( sanitize_textarea_field( $description ) ) ]
 		);
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -261,13 +273,14 @@ class Subscription_List_Sections {
 	/**
 	 * Rename a section or change its description.
 	 *
-	 * @param int    $id          Term ID.
-	 * @param string $name        Section name.
-	 * @param string $description Description.
+	 * @param int         $id          Term ID.
+	 * @param string      $name        Section name.
+	 * @param string|null $description Description, or null to keep the current one.
 	 * @return array|WP_Error The section, or error.
 	 */
-	public static function update_section( $id, $name, $description = '' ) {
-		if ( ! self::get_section( $id ) ) {
+	public static function update_section( int $id, string $name, ?string $description = null ): array|WP_Error {
+		$section = self::get_section( $id );
+		if ( ! $section ) {
 			return self::not_found_error();
 		}
 		$name = self::validate_name( $name, $id );
@@ -275,11 +288,11 @@ class Subscription_List_Sections {
 			return $name;
 		}
 		$result = wp_update_term(
-			(int) $id,
+			$id,
 			self::TAXONOMY,
 			[
-				'name'        => $name,
-				'description' => sanitize_textarea_field( (string) $description ),
+				'name'        => wp_slash( $name ),
+				'description' => wp_slash( sanitize_textarea_field( $description ?? $section['description'] ) ),
 			]
 		);
 		if ( is_wp_error( $result ) ) {
@@ -292,13 +305,13 @@ class Subscription_List_Sections {
 	 * Delete a section. Its lists stay, without a section.
 	 *
 	 * @param int $id Term ID.
-	 * @return true|WP_Error
+	 * @return bool|WP_Error True, or error.
 	 */
-	public static function delete_section( $id ) {
+	public static function delete_section( int $id ): bool|WP_Error {
 		if ( ! self::get_section( $id ) ) {
 			return self::not_found_error();
 		}
-		$result = wp_delete_term( (int) $id, self::TAXONOMY );
+		$result = wp_delete_term( $id, self::TAXONOMY );
 		if ( true !== $result ) {
 			return new WP_Error(
 				'newspack_newsletters_section_delete_failed',
@@ -317,9 +330,9 @@ class Subscription_List_Sections {
 	 * @param int[] $ids Term IDs, in their new order.
 	 * @return array[] Sections in their new order.
 	 */
-	public static function reorder_sections( $ids ) {
+	public static function reorder_sections( array $ids ): array {
 		$current = wp_list_pluck( self::get_sections(), 'id' );
-		$ids     = array_values( array_intersect( array_unique( array_map( 'absint', (array) $ids ) ), $current ) );
+		$ids     = array_values( array_intersect( array_unique( array_map( 'absint', $ids ) ), $current ) );
 		$ordered = array_merge( $ids, array_values( array_diff( $current, $ids ) ) );
 		foreach ( $ordered as $index => $term_id ) {
 			update_term_meta( $term_id, self::ORDER_META, $index + 1 );
@@ -333,7 +346,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return void
 	 */
-	private static function normalize_section_order() {
+	private static function normalize_section_order(): void {
 		foreach ( self::get_sections() as $index => $section ) {
 			if ( $index + 1 !== $section['order'] ) {
 				update_term_meta( $section['id'], self::ORDER_META, $index + 1 );
@@ -346,7 +359,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return int
 	 */
-	private static function get_next_section_order() {
+	private static function get_next_section_order(): int {
 		$orders = wp_list_pluck( self::get_sections(), 'order' );
 		return empty( $orders ) ? 1 : max( $orders ) + 1;
 	}
@@ -355,10 +368,10 @@ class Subscription_List_Sections {
 	 * Put lists in a new order. Lists missing from `$ids` keep their position.
 	 *
 	 * @param int[] $ids Subscription List post IDs, in their new order.
-	 * @return true|WP_Error
+	 * @return bool|WP_Error True, or error.
 	 */
-	public static function reorder_lists( $ids ) {
-		$ids = array_values( array_unique( array_map( 'absint', (array) $ids ) ) );
+	public static function reorder_lists( array $ids ): bool|WP_Error {
+		$ids = array_values( array_unique( array_map( 'absint', $ids ) ) );
 		foreach ( $ids as $id ) {
 			if ( Subscription_Lists::CPT !== get_post_type( $id ) ) {
 				return new WP_Error(
@@ -396,10 +409,11 @@ class Subscription_List_Sections {
 	 * @param int $position New `menu_order`.
 	 * @return void
 	 */
-	public static function set_list_order( $id, $position ) {
+	public static function set_list_order( int $id, int $position ): void {
 		global $wpdb;
-		$wpdb->update( $wpdb->posts, [ 'menu_order' => (int) $position ], [ 'ID' => (int) $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-		clean_post_cache( (int) $id );
+		// wp_update_post() would bump post_modified and fire save_post for every list on each drag.
+		$wpdb->update( $wpdb->posts, [ 'menu_order' => $position ], [ 'ID' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+		clean_post_cache( $id );
 	}
 
 	/**
@@ -407,7 +421,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return int
 	 */
-	public static function get_next_list_order() {
+	public static function get_next_list_order(): int {
 		global $wpdb;
 		$max = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare( "SELECT MAX(menu_order) FROM $wpdb->posts WHERE post_type = %s", Subscription_Lists::CPT )
@@ -420,7 +434,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return WP_Error
 	 */
-	private static function not_found_error() {
+	private static function not_found_error(): WP_Error {
 		return new WP_Error(
 			'newspack_newsletters_section_not_found',
 			__( 'Section not found.', 'newspack-newsletters' ),
@@ -433,7 +447,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return void
 	 */
-	public static function register_api_endpoints() {
+	public static function register_api_endpoints(): void {
 		$permission = [ 'Newspack_Newsletters', 'api_administration_permissions_check' ];
 		$fields     = [
 			'name'        => [
@@ -525,7 +539,7 @@ class Subscription_List_Sections {
 	 *
 	 * @return \WP_REST_Response
 	 */
-	public static function api_get_sections() {
+	public static function api_get_sections(): \WP_REST_Response {
 		return rest_ensure_response( self::get_sections() );
 	}
 
@@ -535,8 +549,8 @@ class Subscription_List_Sections {
 	 * @param WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|WP_Error
 	 */
-	public static function api_create_section( $request ) {
-		return rest_ensure_response( self::create_section( $request->get_param( 'name' ), (string) $request->get_param( 'description' ) ) );
+	public static function api_create_section( WP_REST_Request $request ): \WP_REST_Response|WP_Error {
+		return rest_ensure_response( self::create_section( (string) $request->get_param( 'name' ), (string) $request->get_param( 'description' ) ) );
 	}
 
 	/**
@@ -545,12 +559,12 @@ class Subscription_List_Sections {
 	 * @param WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|WP_Error
 	 */
-	public static function api_update_section( $request ) {
+	public static function api_update_section( WP_REST_Request $request ): \WP_REST_Response|WP_Error {
 		return rest_ensure_response(
 			self::update_section(
 				(int) $request->get_param( 'id' ),
-				$request->get_param( 'name' ),
-				(string) $request->get_param( 'description' )
+				(string) $request->get_param( 'name' ),
+				$request->has_param( 'description' ) ? (string) $request->get_param( 'description' ) : null
 			)
 		);
 	}
@@ -561,7 +575,7 @@ class Subscription_List_Sections {
 	 * @param WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|WP_Error
 	 */
-	public static function api_delete_section( $request ) {
+	public static function api_delete_section( WP_REST_Request $request ): \WP_REST_Response|WP_Error {
 		$result = self::delete_section( (int) $request->get_param( 'id' ) );
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -575,7 +589,7 @@ class Subscription_List_Sections {
 	 * @param WP_REST_Request $request Request.
 	 * @return \WP_REST_Response
 	 */
-	public static function api_reorder_sections( $request ) {
+	public static function api_reorder_sections( WP_REST_Request $request ): \WP_REST_Response {
 		return rest_ensure_response( self::reorder_sections( (array) $request->get_param( 'ids' ) ) );
 	}
 
@@ -585,7 +599,7 @@ class Subscription_List_Sections {
 	 * @param WP_REST_Request $request Request.
 	 * @return \WP_REST_Response|WP_Error
 	 */
-	public static function api_reorder_lists( $request ) {
+	public static function api_reorder_lists( WP_REST_Request $request ): \WP_REST_Response|WP_Error {
 		$result = self::reorder_lists( (array) $request->get_param( 'ids' ) );
 		if ( is_wp_error( $result ) ) {
 			return $result;
