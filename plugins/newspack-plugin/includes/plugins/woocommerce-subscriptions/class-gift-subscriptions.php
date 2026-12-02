@@ -60,7 +60,7 @@ class Gift_Subscriptions {
 	/**
 	 * Hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		\add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_configs' ] );
 		\add_filter( 'newspack_reader_activation_settings_config', [ __CLASS__, 'add_setting_config' ] );
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
@@ -177,7 +177,7 @@ class Gift_Subscriptions {
 	 * @param string $key   Setting name.
 	 * @param mixed  $value Setting value.
 	 */
-	public static function save_setting( $key, $value ) {
+	public static function save_setting( $key, $value ): void {
 		if ( self::SETTING === $key ) {
 			self::update_setting( (bool) $value );
 		}
@@ -755,7 +755,7 @@ class Gift_Subscriptions {
 	 * @param array     $data   Posted data.
 	 * @param \WP_Error $errors Errors.
 	 */
-	public static function validate_checkout( $data, $errors ) {
+	public static function validate_checkout( $data, $errors ): void {
 		if ( ! self::is_gift_cart() ) {
 			return;
 		}
@@ -775,7 +775,7 @@ class Gift_Subscriptions {
 	 * @param string                 $cart_key Cart item key.
 	 * @param array                  $values   Cart item.
 	 */
-	public static function mark_line_item( $item, $cart_key, $values ) {
+	public static function mark_line_item( $item, $cart_key, $values ): void {
 		if ( ! empty( $values[ self::CART_ITEM_KEY ] ) && $item instanceof \WC_Order_Item_Product ) {
 			$item->add_meta_data( self::META_GIFT, '1', true );
 		}
@@ -819,7 +819,7 @@ class Gift_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Subscription created at checkout.
 	 */
-	public static function mark_gift( $subscription ) {
+	public static function mark_gift( $subscription ): void {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() || ! self::has_gift_line_item( $subscription ) ) {
 			return;
 		}
@@ -875,7 +875,7 @@ class Gift_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Subscription made active.
 	 */
-	public static function start_unopened_gift( $subscription ) {
+	public static function start_unopened_gift( $subscription ): void {
 		if ( ! self::is_gift( $subscription ) || $subscription->get_meta( self::META_OPENED ) ) {
 			return;
 		}
@@ -927,7 +927,7 @@ class Gift_Subscriptions {
 	 *
 	 * @param int $order_id Order ID.
 	 */
-	public static function prepare_paid_gifts( $order_id ) {
+	public static function prepare_paid_gifts( $order_id ): void {
 		$order = \wc_get_order( $order_id );
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( ! $order || 0 >= (float) $order->get_total() ) {
@@ -1009,7 +1009,7 @@ class Gift_Subscriptions {
 	 *
 	 * @param int $order_id Order ID.
 	 */
-	public static function send_paid_gift_emails( $order_id ) {
+	public static function send_paid_gift_emails( $order_id ): void {
 		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) ) {
 				self::send_received_email( $subscription );
@@ -1310,7 +1310,7 @@ class Gift_Subscriptions {
 	 * @param string   $user_login Login.
 	 * @param \WP_User $user       User.
 	 */
-	public static function start_on_login( $user_login, $user ) {
+	public static function start_on_login( $user_login, $user ): void {
 		if ( ! $user instanceof \WP_User ) {
 			return;
 		}
@@ -1322,7 +1322,7 @@ class Gift_Subscriptions {
 	/**
 	 * Handle the "Open gift" form the gift link shows.
 	 */
-	public static function process_open_link() {
+	public static function process_open_link(): void {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- The gift key is the check.
 		$subscription_id = isset( $_POST[ self::LINK_GIFT_ARG ] ) ? absint( $_POST[ self::LINK_GIFT_ARG ] ) : 0;
 		$key             = isset( $_POST[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::LINK_KEY_ARG ] ) ) : '';
@@ -1555,7 +1555,7 @@ class Gift_Subscriptions {
 	 * forms, start a waiting gift for a recipient who visits My Account with no
 	 * other access, and show notices carried over from the gift link.
 	 */
-	public static function process_account_requests() {
+	public static function process_account_requests(): void {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return;
 		}
