@@ -12,14 +12,15 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Lists the institutions that give a reader access through Access Control's
  * institution rule. An institution is listed only while the reader matches it,
- * read the way the gate reads it (Institution::evaluate()), so the list agrees
- * with the paywall the reader meets.
+ * by the same match the gate makes, so the list agrees with the paywall the
+ * reader meets.
  */
 class My_Account_Institution_Access {
 	/**
-	 * Per-request memo of each reader's entries.
+	 * Per-request memo of entries, per reader and current user: an IP range matches
+	 * only for the current user.
 	 *
-	 * @var array<int, array[]>
+	 * @var array<string, array[]>
 	 */
 	private static array $entries_cache = [];
 
@@ -113,15 +114,16 @@ class My_Account_Institution_Access {
 	 *     @type int    $id    Institution ID.
 	 *     @type string $name  Institution name, decoded.
 	 *     @type string $match How the reader matches: `email_domain`, `reader_data`,
-	 *                         `ip_range`, or an empty string when a filter on the
-	 *                         institution's rules decides it.
+	 *                         `ip_range`, or an empty string when no single
+	 *                         rule matches alone.
 	 * }
 	 */
 	public static function get_entries( int $user_id ): array {
-		if ( isset( self::$entries_cache[ $user_id ] ) ) {
-			return self::$entries_cache[ $user_id ];
+		$cache_key = $user_id . '|' . \get_current_user_id();
+		if ( isset( self::$entries_cache[ $cache_key ] ) ) {
+			return self::$entries_cache[ $cache_key ];
 		}
-		self::$entries_cache[ $user_id ] = [];
+		self::$entries_cache[ $cache_key ] = [];
 		if ( ! $user_id || ! self::is_enabled() ) {
 			return [];
 		}
@@ -141,7 +143,7 @@ class My_Account_Institution_Access {
 		}
 		usort( $entries, fn( $a, $b ) => strnatcasecmp( $a['name'], $b['name'] ) );
 
-		self::$entries_cache[ $user_id ] = $entries;
+		self::$entries_cache[ $cache_key ] = $entries;
 		return $entries;
 	}
 
