@@ -94,6 +94,8 @@ n ci-build all
 
 This also provisions the workspace-root lint tooling — ESLint, Stylelint, and PHP_CodeSniffer with the WP coding standards (`./vendor`) — used by the pre-commit hook. See [AGENTS.md](AGENTS.md) for how the hook behaves and how to bypass it.
 
+If the Docker VM runs low on memory, a build can stop partway and leave some plugins without their built CSS and JavaScript. Set `NEWSPACK_BUILD_CONCURRENCY` in `.env` to a small number, such as `2`, to build fewer packages at once. `n build` and `n ci-build` use the new value on their next run.
+
 ## The N script
 
 The `n` script will help you perform actions inside the containers. Some examples:
