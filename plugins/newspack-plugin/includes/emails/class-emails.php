@@ -315,7 +315,15 @@ class Emails {
 		// the email post. Restoring symmetry via try/finally
 		// guarantees the locale is restored even if a wp_mail filter
 		// throws.
-		$switched_locale = \switch_to_locale( \get_user_locale( \wp_get_current_user() ) );
+		/**
+		 * Filters the locale an email is sent in.
+		 *
+		 * @param string     $locale      Locale, the current user's by default.
+		 * @param string|int $config_name Email config name or email post ID.
+		 * @param string     $to          Recipient's email address.
+		 */
+		$locale          = \apply_filters( 'newspack_email_locale', \get_user_locale( \wp_get_current_user() ), $config_name, $to );
+		$switched_locale = \switch_to_locale( $locale );
 		try {
 			if ( 'string' === gettype( $config_name ) ) {
 				// String path: looked up by type name. Used by every
@@ -704,7 +712,7 @@ class Emails {
 		try {
 			$email_send_result = wp_mail( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail
 				$to,
-				$email_config['subject'],
+				self::get_email_subject( $email_config['subject'], $placeholders ),
 				self::get_email_payload( $config_name, $placeholders ),
 				$headers
 			);
@@ -726,6 +734,26 @@ class Emails {
 		}
 
 		return $email_send_result;
+	}
+
+	/**
+	 * An email's subject with its placeholders filled in, as plain text.
+	 *
+	 * @param string $subject      Subject, as saved on the email post.
+	 * @param array  $placeholders Dynamic content substitutions.
+	 * @return string
+	 */
+	public static function get_email_subject( $subject, $placeholders = [] ) {
+		$placeholders[] = [
+			'template' => '*SITE_TITLE*',
+			'value'    => get_bloginfo( 'name' ),
+		];
+		foreach ( $placeholders as $placeholder ) {
+			if ( isset( $placeholder['template'], $placeholder['value'] ) && is_scalar( $placeholder['value'] ) ) {
+				$subject = str_replace( $placeholder['template'], wp_strip_all_tags( (string) $placeholder['value'] ), $subject );
+			}
+		}
+		return html_entity_decode( $subject, ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**
