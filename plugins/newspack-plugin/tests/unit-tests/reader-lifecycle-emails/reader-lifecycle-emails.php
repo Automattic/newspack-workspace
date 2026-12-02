@@ -71,6 +71,13 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A subject fills the site URL as well as the site title.
+	 */
+	public function test_subject_fills_the_site_url() {
+		$this->assertSame( 'News from ' . get_bloginfo( 'wpurl' ), Emails::get_email_subject( 'News from *SITE_URL*' ) );
+	}
+
+	/**
 	 * A sent email's subject has its placeholders filled.
 	 */
 	public function test_sent_subject_is_filled() {

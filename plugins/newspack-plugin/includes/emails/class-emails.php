@@ -729,17 +729,27 @@ class Emails {
 	}
 
 	/**
-	 * An email's subject with its placeholders filled in, as plain text.
+	 * An email's subject with its placeholders filled in, as plain text. The site's own
+	 * placeholders are filled first, in the same order as the body.
 	 *
 	 * @param string $subject      Subject, as saved on the email post.
 	 * @param array  $placeholders Dynamic content substitutions.
 	 * @return string
 	 */
 	public static function get_email_subject( $subject, $placeholders = [] ) {
-		$placeholders[] = [
-			'template' => '*SITE_TITLE*',
-			'value'    => get_bloginfo( 'name' ),
-		];
+		$placeholders = array_merge(
+			[
+				[
+					'template' => '*SITE_TITLE*',
+					'value'    => get_bloginfo( 'name' ),
+				],
+				[
+					'template' => '*SITE_URL*',
+					'value'    => get_bloginfo( 'wpurl' ),
+				],
+			],
+			(array) $placeholders
+		);
 		foreach ( $placeholders as $placeholder ) {
 			if ( isset( $placeholder['template'], $placeholder['value'] ) && is_scalar( $placeholder['value'] ) ) {
 				$subject = str_replace( $placeholder['template'], wp_strip_all_tags( (string) $placeholder['value'] ), $subject );
