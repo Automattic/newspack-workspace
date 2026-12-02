@@ -160,7 +160,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	/**
 	 * A card is good through the last second of its expiry month, and two-digit years read as 20YY.
 	 */
-	public function test_card_expiry_timestamp() {
+	public function test_card_is_good_through_the_end_of_its_expiry_month() {
 		$card = $this->save_card( '02', '2028' );
 		$this->assertSame( gmmktime( 23, 59, 59, 2, 29, 2028 ), Card_Expiry_Warning::get_card_expiry_timestamp( $card ) );
 
@@ -350,7 +350,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	/**
 	 * The status reads as a warning naming the card, expiring or expired, and as before otherwise.
 	 */
-	public function test_status_label_and_modifier() {
+	public function test_status_warns_of_an_expiring_or_expired_card() {
 		$card         = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
 		$this->assertSame( 'Card expiring', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
@@ -414,7 +414,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	/**
 	 * The page notice names the card and the payment date, and its button opens the change payment method checkout.
 	 */
-	public function test_page_notice() {
+	public function test_page_notice_names_the_card_and_date_and_opens_the_card_change() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$next         = $this->renewal_in_two_months();
 		$subscription = $this->make_subscription( $next );
