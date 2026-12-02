@@ -20,10 +20,15 @@ defined( 'ABSPATH' ) || exit;
  * so the reader gets one email, not two. Subscriptions sends the invoice before
  * this email, so a later invoice for the same order, such as the one sent once the
  * retries run out or one an admin resends, still goes out.
+ *
+ * A Stripe renewal that needs the reader to confirm the payment with their bank is
+ * marked failed too, but Stripe emails the reader a link to confirm it, so this
+ * email stays out of the way.
  */
 final class Payment_Failed_Email {
-	const EMAIL_TYPE = 'reader-revenue-payment-failed';
-	const SENT_META  = '_newspack_payment_failed_email_sent';
+	const EMAIL_TYPE              = 'reader-revenue-payment-failed';
+	const SENT_META               = '_newspack_payment_failed_email_sent';
+	const AUTHENTICATION_META     = '_newspack_payment_failed_authentication_required';
 
 	/**
 	 * Hook into WooCommerce Subscriptions.
@@ -33,6 +38,7 @@ final class Payment_Failed_Email {
 			return;
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
+		add_action( 'wc_gateway_stripe_process_payment_authentication_required', [ __CLASS__, 'mark_authentication_required' ] );
 		add_action( 'woocommerce_subscription_renewal_payment_failed', [ __CLASS__, 'handle_payment_failed' ], 10, 2 );
 		add_filter( 'woocommerce_email_enabled_customer_renewal_invoice', [ __CLASS__, 'maybe_disable_renewal_invoice' ], 10, 2 );
 	}
@@ -92,7 +98,21 @@ final class Payment_Failed_Email {
 			&& $order instanceof \WC_Order
 			&& ! $subscription->is_manual()
 			&& ! $order->get_meta( self::SENT_META )
+			&& ! $order->get_meta( self::AUTHENTICATION_META )
 			&& ! Reader_Lifecycle_Emails::is_admin_action();
+	}
+
+	/**
+	 * Mark a renewal order whose payment Stripe holds for the reader to confirm with
+	 * their bank, before Stripe marks it failed.
+	 *
+	 * @param \WC_Order $order The renewal order.
+	 */
+	public static function mark_authentication_required( $order ): void {
+		if ( $order instanceof \WC_Order && ! $order->get_meta( self::AUTHENTICATION_META ) ) {
+			$order->update_meta_data( self::AUTHENTICATION_META, time() );
+			$order->save_meta_data();
+		}
 	}
 
 	/**

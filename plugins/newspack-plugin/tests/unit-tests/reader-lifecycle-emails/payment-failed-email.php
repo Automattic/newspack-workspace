@@ -129,6 +129,22 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A Stripe renewal waiting for the reader to confirm the payment with their bank
+	 * gets Stripe's email, not this one, and keeps WooCommerce Subscriptions' invoice.
+	 */
+	public function test_payment_awaiting_authentication_is_skipped() {
+		add_action( 'wc_gateway_stripe_process_payment_authentication_required', [ Payment_Failed_Email::class, 'mark_authentication_required' ] );
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		do_action( 'wc_gateway_stripe_process_payment_authentication_required', $order, null );
+		remove_action( 'wc_gateway_stripe_process_payment_authentication_required', [ Payment_Failed_Email::class, 'mark_authentication_required' ] );
+
+		$this->assertFalse( Payment_Failed_Email::handle_payment_failed( $subscription, $order ) );
+		$this->assertSame( 0, $this->sent_count() );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+	}
+
+	/**
 	 * A failure while the email is off sends nothing and leaves no marker.
 	 */
 	public function test_email_off_sends_nothing() {
