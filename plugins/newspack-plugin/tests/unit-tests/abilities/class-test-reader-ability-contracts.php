@@ -24,6 +24,7 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	const REFUND = 'newspack/refund-order';
 	const LOOKUP  = 'newspack/test-lookup';
 	const PARTIAL = 'newspack/test-partial-money';
+	const CREATES = 'newspack/test-creates-object';
 
 	/**
 	 * A reader with a paid order.
@@ -97,6 +98,24 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	 * second step fails after the first one moved money.
 	 */
 	public function register_lookup() {
+		Registry::register(
+			self::CREATES,
+			[
+				'label'            => 'Create a subscription',
+				'description'      => 'Creates the object the call acts on.',
+				'tier'             => Registry::TIER_ACCOUNT,
+				'input_schema'     => [
+					'type'       => 'object',
+					'properties' => [ 'user_id' => [ 'type' => 'integer' ] ],
+				],
+				'reader'           => fn( $input ) => [
+					'user_id'     => (int) $input['user_id'],
+					'object_type' => empty( $input['subscription_id'] ) ? null : 'subscription',
+					'object_id'   => $input['subscription_id'] ?? null,
+				],
+				'execute_callback' => fn() => [ 'subscription_id' => 321 ],
+			]
+		);
 		Registry::register(
 			self::PARTIAL,
 			[
@@ -521,6 +540,18 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	public function test_canonical_input_keeps_validated_strings() {
 		$canonical = wp_get_ability( 'newspack/find-reader' )->canonical_input( [ 'email' => 'a%41b@example.test' ] );
 		$this->assertSame( 'a%41b@example.test', $canonical['email'] );
+	}
+
+	/**
+	 * A call that creates the object it acts on records that object, so a
+	 * grant's row names the subscription it made.
+	 */
+	public function test_a_created_object_is_recorded() {
+		$this->execute( self::CREATES, [ 'user_id' => $this->reader_id ] );
+
+		$row = $this->last_log_row();
+		$this->assertSame( 'subscription', $row['object_type'] );
+		$this->assertSame( 321, (int) $row['object_id'] );
 	}
 
 	/**

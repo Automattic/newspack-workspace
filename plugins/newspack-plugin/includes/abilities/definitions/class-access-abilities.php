@@ -367,6 +367,17 @@ final class Access_Abilities {
 		if ( ! $published || 'publish' !== $published->get_status() ) {
 			return new WP_Error( 'newspack_access_product_unavailable', __( 'This complimentary product cannot be granted until it is published.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
+		$held = self::held_complimentary_subscription( $user_id, $product->get_id() );
+		if ( $held ) {
+			return new WP_Error(
+				'newspack_access_already_granted',
+				__( 'This reader already has complimentary access to this product.', 'newspack-plugin' ),
+				[
+					'status'          => 409,
+					'subscription_id' => $held,
+				]
+			);
+		}
 		$period       = class_exists( '\WC_Subscriptions_Product' ) ? \WC_Subscriptions_Product::get_period( $product ) : '';
 		$interval     = class_exists( '\WC_Subscriptions_Product' ) ? (int) \WC_Subscriptions_Product::get_interval( $product ) : 0;
 		$subscription = wcs_create_subscription(
@@ -436,6 +447,28 @@ final class Access_Abilities {
 			'subscription_id' => $subscription->get_id(),
 			'ends'            => $length_days > 0 ? $subscription->get_date( 'end' ) : null,
 		];
+	}
+
+	/**
+	 * The reader's live complimentary subscription to a product, if any, so a
+	 * second grant does not stack another one on it.
+	 *
+	 * @param int $user_id    Reader.
+	 * @param int $product_id Product or variation.
+	 * @return int Subscription ID, or 0.
+	 */
+	private static function held_complimentary_subscription( int $user_id, int $product_id ): int {
+		foreach ( wcs_get_users_subscriptions( $user_id ) as $subscription ) {
+			if (
+				(int) $subscription->get_customer_id() === $user_id
+				&& $subscription->has_status( [ 'active', 'on-hold', 'pending-cancel' ] )
+				&& Complimentary_Access::is_complimentary_order( $subscription )
+				&& $subscription->has_product( $product_id )
+			) {
+				return $subscription->get_id();
+			}
+		}
+		return 0;
 	}
 
 	/**
