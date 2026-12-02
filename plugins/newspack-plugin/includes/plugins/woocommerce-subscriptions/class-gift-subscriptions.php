@@ -1280,15 +1280,19 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Start a waiting gift when its recipient signs in.
+	 * Start a waiting gift when its recipient signs in: the one whose link
+	 * they followed, if they did, otherwise the oldest.
 	 *
 	 * @param string   $user_login Login.
 	 * @param \WP_User $user       User.
 	 */
 	public static function start_on_login( $user_login, $user ) {
-		if ( $user instanceof \WP_User ) {
-			self::maybe_start_for_user( (int) $user->ID );
+		if ( ! $user instanceof \WP_User ) {
+			return;
 		}
+		$link   = self::get_link();
+		$linked = $link['gift'] ? \wcs_get_subscription( $link['gift'] ) : null;
+		self::maybe_start_for_user( (int) $user->ID, $linked instanceof \WC_Subscription ? $linked : null );
 	}
 
 	/**

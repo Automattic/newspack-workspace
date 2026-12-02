@@ -1049,4 +1049,18 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'value="' . self::KEY . '"', $footer, 'The Open gift form still carries the key.' );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
+
+	/**
+	 * Signing in after following a gift link starts that gift, not the oldest.
+	 */
+	public function test_signing_in_from_the_link_starts_the_linked_gift() {
+		$older  = $this->create_waiting_gift();
+		$linked = $this->create_waiting_gift();
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $linked->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		Gift_Subscriptions::start_on_login( 'sam', get_userdata( $this->recipient_id ) );
+
+		$this->assertTrue( $linked->has_status( 'active' ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $older ) );
+	}
 }
