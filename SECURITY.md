@@ -16,7 +16,7 @@ For vulnerabilities in WordPress itself, please refer to [the WordPress handbook
 
 We support the latest stable release, published from this repository. Fixes go into that release and may not be backported to older ones, so check that a finding reproduces on the latest release before reporting it.
 
-Code that is not in a stable release, such as development branches, alpha builds and open pull requests, is not supported yet. Neither is code in a stable release that runs only when a feature constant is defined, because no site runs it until Newspack turns the feature on for that site. Code behind a setting that a site can change in wp-admin is released and supported, even when the setting is off by default.
+Code that is not in a stable release, such as development branches, alpha builds and open pull requests, is not supported yet. Neither is code in a stable release that runs only when a feature constant is defined, unless the [Newspack help center](https://help.newspack.com/) describes that feature as available. A feature it describes, including as experimental or still rolling out, is supported even when Newspack has to turn it on for a site. Code behind a setting that a site can change in wp-admin is released and supported, even when the setting is off by default.
 
 The standalone Newspack plugin and theme repositories are archived, and this is now the canonical home for them. Report issues in that code against this repository.
 
