@@ -5677,22 +5677,22 @@ msgstr "Jährlich"
 #: dist/commons.js:131 packages/components/src/settings/DateRangeSetting.js:138
 #, php-format
 msgid "%s days"
-msgstr ""
+msgstr "%s Tage"
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1218
 #, php-format
 msgid "%s weeks"
-msgstr ""
+msgstr "%s Wochen"
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1219
 #, php-format
 msgid "%s months"
-msgstr ""
+msgstr "%s Monate"
 
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1220
 #, php-format
 msgid "%s years"
-msgstr ""
+msgstr "%s Jahre"
 
 #. translators: 1: Subscription interval. 2: Subscription period.
 #: includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions.php:1234
