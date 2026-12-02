@@ -33,8 +33,8 @@ export const isManualProvider = () => 'manual' === getServiceProviderSlug();
 /**
  * Newsletter-visibility option descriptions, worded for the active provider.
  *
- * Shared so the editor visibility toggle and the list's Quick Edit panel can't
- * drift. On WP 7.2+ the editor uses a PHP copy instead, in
+ * Shared by the editor visibility toggle and the list's Quick Edit panel. On
+ * WP 7.2+ the editor uses a PHP copy instead, in
  * Newspack_Newsletters_Editor::register_entity_fields(); keep the two in step.
  * For the manual provider the "sent by email" framing is dropped, since
  * nothing is sent through an ESP.
