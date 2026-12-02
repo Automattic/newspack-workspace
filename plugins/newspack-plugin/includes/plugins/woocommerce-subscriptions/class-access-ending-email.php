@@ -15,15 +15,24 @@ defined( 'ABSPATH' ) || exit;
  * or its end date moves.
  *
  * WooCommerce Subscriptions has its own expiration reminder, which also goes out for
- * these subscriptions. While this email is on, that reminder is held back for a
- * canceled subscription, so the reader gets one reminder. It still goes out for a
- * subscription that ends because it was sold for a fixed term.
+ * these subscriptions. It is held back for a canceled subscription when this email
+ * went out for the same end date, or is scheduled and on, so the reader gets one
+ * reminder. It still goes out when this email has nothing scheduled, such as for a
+ * subscription canceled less than a week before it ends, and for a subscription that
+ * ends because it was sold for a fixed term.
+ *
+ * Subscriptions canceled before this email existed get theirs scheduled once, in
+ * batches, by a background job.
  */
 final class Access_Ending_Email {
 	const EMAIL_TYPE   = 'reader-revenue-access-ending';
 	const ACTION_HOOK  = 'newspack_access_ending_email';
 	const ACTION_GROUP = 'newspack';
 	const SENT_META    = '_newspack_access_ending_email_sent';
+
+	const BACKFILL_HOOK   = 'newspack_access_ending_email_backfill';
+	const BACKFILL_OPTION = 'newspack_access_ending_email_backfilled';
+	const BACKFILL_BATCH  = 100;
 
 	/**
 	 * Hook into WooCommerce Subscriptions.
@@ -37,6 +46,8 @@ final class Access_Ending_Email {
 		add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'handle_status_updated' ], 10, 3 );
 		add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'handle_date_updated' ], 10, 2 );
 		add_action( self::ACTION_HOOK, [ __CLASS__, 'send' ] );
+		add_action( 'action_scheduler_init', [ __CLASS__, 'maybe_schedule_backfill' ] );
+		add_action( self::BACKFILL_HOOK, [ __CLASS__, 'backfill' ] );
 		add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'maybe_disable_expiry_notification' ], 10, 2 );
 	}
 
@@ -154,6 +165,64 @@ final class Access_Ending_Email {
 	}
 
 	/**
+	 * Whether a subscription's email is scheduled.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function is_scheduled( $subscription ): bool {
+		return function_exists( 'as_has_scheduled_action' )
+			&& $subscription instanceof \WC_Subscription
+			&& as_has_scheduled_action( self::ACTION_HOOK, [ (int) $subscription->get_id() ], self::ACTION_GROUP );
+	}
+
+	/**
+	 * Queue the one-time pass that schedules the email for subscriptions canceled
+	 * before it existed.
+	 *
+	 * @return bool Whether the pass was queued.
+	 */
+	public static function maybe_schedule_backfill(): bool {
+		if ( get_option( self::BACKFILL_OPTION ) || ! function_exists( 'as_enqueue_async_action' ) ) {
+			return false;
+		}
+		update_option( self::BACKFILL_OPTION, time(), true );
+		as_enqueue_async_action( self::BACKFILL_HOOK, [ 0 ], self::ACTION_GROUP, true );
+		return true;
+	}
+
+	/**
+	 * Schedule the email for one batch of canceled subscriptions, then queue the next.
+	 *
+	 * @param int $offset How many canceled subscriptions earlier batches covered.
+	 * @return int How many subscriptions the batch covered.
+	 */
+	public static function backfill( $offset = 0 ): int {
+		if ( ! function_exists( 'wcs_get_subscriptions' ) ) {
+			return 0;
+		}
+		$offset        = max( 0, (int) $offset );
+		$subscriptions = (array) wcs_get_subscriptions(
+			[
+				'subscription_status'    => 'pending-cancel',
+				'subscriptions_per_page' => self::BACKFILL_BATCH,
+				'offset'                 => $offset,
+				'orderby'                => 'ID',
+				'order'                  => 'ASC',
+			]
+		);
+		if ( count( $subscriptions ) >= self::BACKFILL_BATCH && function_exists( 'as_enqueue_async_action' ) ) {
+			as_enqueue_async_action( self::BACKFILL_HOOK, [ $offset + self::BACKFILL_BATCH ], self::ACTION_GROUP );
+		}
+		foreach ( $subscriptions as $subscription ) {
+			if ( ! self::is_scheduled( $subscription ) ) {
+				self::reschedule( $subscription );
+			}
+		}
+		return count( $subscriptions );
+	}
+
+	/**
 	 * Schedule the email when a subscription is canceled to run to its end date, and
 	 * drop it when it leaves that status, so a later cancellation gets its own reminder.
 	 *
@@ -247,14 +316,22 @@ final class Access_Ending_Email {
 
 	/**
 	 * Hold back WooCommerce Subscriptions' expiration reminder for a canceled
-	 * subscription while this email is on.
+	 * subscription this email covers: it went out for the same end date, or it is
+	 * scheduled and on.
 	 *
 	 * @param bool                  $enabled      Whether the reminder is enabled.
 	 * @param \WC_Subscription|null $subscription Subscription the reminder is for.
 	 * @return bool
 	 */
 	public static function maybe_disable_expiry_notification( $enabled, $subscription = null ) {
-		if ( $enabled && $subscription instanceof \WC_Subscription && $subscription->has_status( 'pending-cancel' ) && Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
+		if ( ! $enabled || ! $subscription instanceof \WC_Subscription || ! $subscription->has_status( 'pending-cancel' ) ) {
+			return $enabled;
+		}
+		$end = (int) $subscription->get_time( 'end' );
+		if ( $end && (int) $subscription->get_meta( self::SENT_META ) === $end ) {
+			return false;
+		}
+		if ( self::is_scheduled( $subscription ) && Emails::can_send_email( self::EMAIL_TYPE ) ) {
 			return false;
 		}
 		return $enabled;

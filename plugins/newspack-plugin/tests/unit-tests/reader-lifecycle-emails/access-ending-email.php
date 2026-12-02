@@ -29,6 +29,8 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 		$products_database      = [];
 		reset_phpmailer_instance();
 		as_unschedule_all_actions( Access_Ending_Email::ACTION_HOOK );
+		as_unschedule_all_actions( Access_Ending_Email::BACKFILL_HOOK );
+		delete_option( Access_Ending_Email::BACKFILL_OPTION );
 		$this->register_email_config( [ Access_Ending_Email::class, 'add_email_config' ] );
 		$this->create_email_post( Access_Ending_Email::EMAIL_TYPE, 'Your *RECURRING_TYPE* ends on *END_DATE*', '<p>*ENDING_DETAIL*|*BUTTON_TEXT*|*SUBSCRIPTION_URL*</p>' );
 	}
@@ -39,6 +41,7 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 	public function tear_down() {
 		$this->tear_down_lifecycle_emails();
 		as_unschedule_all_actions( Access_Ending_Email::ACTION_HOOK );
+		as_unschedule_all_actions( Access_Ending_Email::BACKFILL_HOOK );
 		remove_all_filters( 'newspack_access_ending_email_days' );
 		parent::tear_down();
 	}
@@ -182,11 +185,13 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The WooCommerce Subscriptions expiration reminder is held back for canceled subscriptions only.
+	 * The WooCommerce Subscriptions expiration reminder is held back for a canceled
+	 * subscription whose reminder is scheduled, never for one that isn't canceled.
 	 */
 	public function test_expiration_reminder_is_replaced_for_canceled_subscriptions() {
-		$canceled = $this->create_canceled( time() + 7 * DAY_IN_SECONDS );
-		$active   = $this->create_subscription();
+		$canceled = $this->create_canceled( time() + 30 * DAY_IN_SECONDS );
+		Access_Ending_Email::handle_status_updated( $canceled, 'pending-cancel', 'active' );
+		$active = $this->create_subscription();
 		$this->assertFalse( Access_Ending_Email::maybe_disable_expiry_notification( true, $canceled ) );
 		$this->assertTrue( Access_Ending_Email::maybe_disable_expiry_notification( true, $active ), 'A fixed-term subscription keeps its reminder.' );
 
@@ -199,5 +204,50 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 			);
 		}
 		$this->assertTrue( Access_Ending_Email::maybe_disable_expiry_notification( true, $canceled ), 'With this email off, the reminder is kept.' );
+	}
+
+	/**
+	 * A canceled subscription with nothing scheduled here keeps its expiration reminder.
+	 */
+	public function test_expiration_reminder_goes_out_when_nothing_is_scheduled() {
+		$canceled = $this->create_canceled( time() + 2 * DAY_IN_SECONDS );
+		Access_Ending_Email::handle_status_updated( $canceled, 'pending-cancel', 'active' );
+		$this->assertFalse( Access_Ending_Email::is_scheduled( $canceled ) );
+		$this->assertTrue( Access_Ending_Email::maybe_disable_expiry_notification( true, $canceled ) );
+	}
+
+	/**
+	 * Once this email went out for the end date, the expiration reminder is held
+	 * back; after the end date moves, it goes out again.
+	 */
+	public function test_expiration_reminder_is_held_back_after_this_email_went_out() {
+		$end      = time() + 7 * DAY_IN_SECONDS;
+		$canceled = $this->create_canceled( $end );
+		Access_Ending_Email::send( $canceled->get_id() );
+		$this->assertFalse( Access_Ending_Email::is_scheduled( $canceled ) );
+		$this->assertFalse( Access_Ending_Email::maybe_disable_expiry_notification( true, $canceled ) );
+
+		$canceled->data['times']['end'] = $end + DAY_IN_SECONDS;
+		$this->assertTrue( Access_Ending_Email::maybe_disable_expiry_notification( true, $canceled ) );
+	}
+
+	/**
+	 * The one-time pass schedules the reminder for subscriptions canceled before this
+	 * email existed, and is queued once.
+	 */
+	public function test_backfill_schedules_existing_cancellations() {
+		$end      = time() + 30 * DAY_IN_SECONDS;
+		$canceled = $this->create_canceled( $end );
+		$active   = $this->create_subscription();
+		$this->assertFalse( Access_Ending_Email::is_scheduled( $canceled ) );
+
+		$this->assertTrue( Access_Ending_Email::maybe_schedule_backfill() );
+		$this->assertTrue( as_has_scheduled_action( Access_Ending_Email::BACKFILL_HOOK, [ 0 ], Access_Ending_Email::ACTION_GROUP ) );
+		$this->assertFalse( Access_Ending_Email::maybe_schedule_backfill(), 'Queued once.' );
+
+		$this->assertSame( 1, Access_Ending_Email::backfill( 0 ) );
+		$this->assertSame( $end - 7 * DAY_IN_SECONDS, $this->scheduled_time( $canceled ) );
+		$this->assertFalse( $this->scheduled_time( $active ) );
+		$this->assertFalse( as_has_scheduled_action( Access_Ending_Email::BACKFILL_HOOK, [ Access_Ending_Email::BACKFILL_BATCH ], Access_Ending_Email::ACTION_GROUP ), 'A short batch ends the pass.' );
 	}
 }
