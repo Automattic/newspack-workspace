@@ -33,6 +33,27 @@ class Gate_Integration {
 		add_filter( 'newspack_collections_ctas', [ __CLASS__, 'filter_ctas' ], 10, 2 );
 		add_filter( 'rest_prepare_' . Post_Type::get_post_type(), [ __CLASS__, 'filter_rest_response' ], 10, 2 );
 		add_filter( 'infinite_scroll_archive_supported', [ __CLASS__, 'disable_infinite_scroll_on_gated_archive' ] );
+		add_filter( 'newspack_content_gate_inline_fade', [ __CLASS__, 'disable_fade_on_collections' ], 10, 2 );
+	}
+
+	/**
+	 * Turn off the gate's fade on a Collection.
+	 *
+	 * The fade covers the teaser above the gate, and a Collection's page prints
+	 * the gate with no teaser above it, so the fade would cover the intro instead.
+	 * The gate is built once for every place it appears, so REST responses and
+	 * theme templates that print the Collection's content drop the fade too.
+	 *
+	 * @param bool           $with_fade Whether the gate uses its layout's fade.
+	 * @param \WP_Post|mixed $post      The restricted post.
+	 *
+	 * @return bool
+	 */
+	public static function disable_fade_on_collections( $with_fade, $post ) {
+		if ( $post instanceof \WP_Post && Post_Type::get_post_type() === $post->post_type ) {
+			return false;
+		}
+		return $with_fade;
 	}
 
 	/**
@@ -135,7 +156,8 @@ class Gate_Integration {
 	 * already shows the excerpt, and a Collection's body is never shown to
 	 * a reader with access either.
 	 *
-	 * restrict_post() staged the layout with the fade, so this renders it again without it.
+	 * Prints the gate restrict_post() already rendered, without the fade
+	 * ({@see self::disable_fade_on_collections()}), rather than rendering it again.
 	 *
 	 * @param int $collection_id Collection post ID.
 	 *
@@ -147,10 +169,9 @@ class Gate_Integration {
 		if ( ! Content_Gate::did_restrict_post( $collection_id ) ) {
 			return false;
 		}
-		// The inline gate, without the fade: there's no teaser above it to fade
-		// out, so the fade would cover the intro instead. Empty for an overlay layout.
+		// The inline gate. Empty for an overlay layout.
 		echo '<div class="entry-content">';
-		echo Content_Gate::get_inline_gate_html( $collection_id, false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered gate layout, as for posts.
+		echo Content_Gate::get_article_gate_html( $collection_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered gate layout, as for posts.
 		echo '</div>';
 		// Classic themes print the overlay gate from get_footer. Block themes
 		// print it after a post content block, which this template doesn't have.

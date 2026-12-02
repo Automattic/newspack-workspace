@@ -292,6 +292,7 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 		[ $rendered, $output ] = $this->render_single_gate();
 		$this->assertFalse( $rendered, 'The loop has not restricted the Collection yet.' );
 		$this->assertSame( '', $output );
+		$this->assertSame( '', Content_Gate::get_article_gate_html( $this->collection_id ) );
 	}
 
 	/**
@@ -362,6 +363,58 @@ class Test_Gate_Integration extends \WP_UnitTestCase {
 		$this->assertTrue( $rendered );
 		$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $output );
 		$this->assertStringNotContainsString( 'linear-gradient', $output );
+	}
+
+	/**
+	 * The page renders the gate layout once. A second render reruns its blocks,
+	 * and a Homepage Posts block in the gate would then skip the posts the first
+	 * render showed.
+	 */
+	public function test_single_gate_renders_layout_once() {
+		$renders = 0;
+		add_filter(
+			'newspack_gate_layout_content',
+			function ( $content, $layout_id ) use ( &$renders ) {
+				if ( $this->layout_id === (int) $layout_id ) {
+					++$renders;
+				}
+				return $content;
+			},
+			10,
+			2
+		);
+		$this->go_to_collection();
+
+		[ $rendered, $output ] = $this->render_single_gate();
+
+		$this->assertTrue( $rendered );
+		$this->assertStringContainsString( self::LAYOUT_TEXT, $output );
+		$this->assertSame( 1, $renders );
+	}
+
+	/**
+	 * Turning the fade off for Collections leaves it on for posts.
+	 */
+	public function test_posts_keep_fade() {
+		update_post_meta( $this->layout_id, 'inline_fade', true );
+		update_post_meta( $this->layout_id, 'visible_paragraphs', 2 );
+		Content_Gate::update_gate_settings(
+			$this->gate_id,
+			[
+				'content_rules' => [
+					[
+						'slug'  => 'post_types',
+						'value' => [ 'post', Post_Type::get_post_type() ],
+					],
+				],
+			]
+		);
+		$post_id = self::factory()->post->create( [ 'post_content' => '<!-- wp:paragraph --><p>Post body text.</p><!-- /wp:paragraph -->' ] );
+		$this->go_to( get_permalink( $post_id ) );
+		the_post();
+
+		$this->assertTrue( Content_Gate::did_restrict_post( $post_id ), 'Setup: the loop restricted the post.' );
+		$this->assertStringContainsString( 'linear-gradient', Content_Gate::get_article_gate_html( $post_id ) );
 	}
 
 	/**

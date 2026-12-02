@@ -653,13 +653,24 @@ class Content_Gate {
 	 * @return array{teaser: string, gate: string}
 	 */
 	private static function build_restriction( $post ) {
+		/**
+		 * Filters whether a restricted post's inline gate uses its layout's fade.
+		 *
+		 * The fade covers the teaser above the gate. A page that prints the gate
+		 * without the teaser can turn it off, or it covers whatever sits above
+		 * the gate instead.
+		 *
+		 * @param bool     $with_fade Whether to apply the fade. Default true.
+		 * @param \WP_Post $post      The restricted post.
+		 */
+		$with_fade = (bool) apply_filters( 'newspack_content_gate_inline_fade', true, $post );
 		// Pass the ID explicitly for the same reason self::get_restricted_post_excerpt()
 		// does below: get_gate_layout_id()'s is_singular() fallback resolves to nothing
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate   = self::get_inline_gate_html( $post->ID );
-		$teaser = self::get_restricted_post_excerpt( $post );
+		$gate      = self::get_inline_gate_html( $post->ID, $with_fade );
+		$teaser    = self::get_restricted_post_excerpt( $post );
 
 		return [
 			'teaser' => $teaser,
@@ -2228,6 +2239,27 @@ class Content_Gate {
 	 */
 	public static function did_restrict_post( int $post_id ): bool {
 		return true === self::get_article_restriction( $post_id );
+	}
+
+	/**
+	 * The gate {@see self::restrict_post()} staged for the article being read
+	 * on this request.
+	 *
+	 * For a template that prints the gate itself instead of through
+	 * 'the_content'. Printing this copy, rather than rendering the layout
+	 * again, keeps its blocks from running twice: a block that skips posts
+	 * already on the page, such as Homepage Posts, counts the first render's
+	 * posts as shown.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string The gate HTML. Empty when restrict_post() didn't restrict
+	 *                the post, or when the layout is an overlay.
+	 */
+	public static function get_article_gate_html( int $post_id ): string {
+		if ( ! self::did_restrict_post( $post_id ) ) {
+			return '';
+		}
+		return self::$restricted_content[ $post_id ]['gate'] ?? '';
 	}
 
 	/**
