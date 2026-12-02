@@ -226,7 +226,8 @@ const ABTestPanel = ( {
 	// Running is the server's rule, since the server drops goal and split changes
 	// while it holds: a published A and a published challenger split readers,
 	// whatever the test's other prompts are. Until then the goal and split can
-	// still change without mixing results.
+	// still change without mixing results. Before the lookup returns, A can't see
+	// a published challenger, so A's goal and split wait for it.
 	const versions = [ { variant, status }, ...others ];
 	const isRunning =
 		versions.some( prompt => 'a' === prompt.variant && 'publish' === prompt.status ) &&
