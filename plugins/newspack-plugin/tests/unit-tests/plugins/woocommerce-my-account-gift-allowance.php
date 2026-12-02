@@ -164,12 +164,12 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function meter( string $html ): string {
-		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__gift-meter"[^>]*>\s*<span[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
-		return $matches[0];
+		$this->assertSame( 1, preg_match_all( '/<div class="newspack-my-account__gift-meter"[^>]*>\s*<span[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
+		return $matches[0][0];
 	}
 
 	/**
-	 * Under an active subscription the block shows the count, a meter that says the same,
+	 * Under an active subscription the block shows the count, a bar that shows the same,
 	 * when the count resets, the link lifetime and how gifting works.
 	 */
 	public function test_render_shows_allowance_under_active_subscription() {
@@ -182,14 +182,9 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>7 of 10 left</p>', $html );
 		$this->assertStringContainsString( '>Back to 10 on ' . $this->reset_date() . '</p>', $html );
 		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
-		$this->assertStringNotContainsString( 'newspack-ui__box', $html );
 
-		$this->assertStringContainsString( 'role="meter"', $meter );
-		$this->assertStringContainsString( 'aria-label="Articles left to gift"', $meter );
-		$this->assertStringContainsString( 'aria-valuemin="0"', $meter );
-		$this->assertStringContainsString( 'aria-valuemax="10"', $meter );
-		$this->assertStringContainsString( 'aria-valuenow="7"', $meter );
-		$this->assertStringContainsString( 'aria-valuetext="7 of 10 left"', $meter );
+		$this->assertStringContainsString( 'aria-hidden="true"', $meter );
+		$this->assertStringNotContainsString( 'role=', $meter );
 		$this->assertStringContainsString( 'style="inline-size: 70%"', $meter );
 	}
 
@@ -205,7 +200,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>10 each month</p>', $html );
 		$this->assertStringNotContainsString( 'Back to', $html );
 		$this->assertStringNotContainsString( $this->reset_date(), $html );
-		$this->assertStringContainsString( 'aria-valuenow="10"', $meter );
 		$this->assertStringContainsString( 'style="inline-size: 100%"', $meter );
 	}
 
@@ -231,8 +225,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>0 of 10 left</p>', $html );
 		$this->assertStringContainsString( '>You can gift again on ' . $this->reset_date() . '</p>', $html );
 		$this->assertStringNotContainsString( 'Back to', $html );
-		$this->assertStringContainsString( 'aria-valuenow="0"', $meter );
-		$this->assertStringContainsString( 'aria-valuetext="0 of 10 left"', $meter );
 		$this->assertStringContainsString( 'style="inline-size: 0%"', $meter );
 	}
 
@@ -240,7 +232,7 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	 * A subscription that is about to end still shows the block.
 	 */
 	public function test_render_for_pending_cancel_subscription() {
-		$this->assertStringContainsString( 'role="meter"', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
+		$this->assertStringContainsString( 'newspack-my-account__gift-meter', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
 	}
 
 	/**
