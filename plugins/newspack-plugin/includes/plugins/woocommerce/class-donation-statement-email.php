@@ -127,7 +127,7 @@ final class Donation_Statement_Email {
 		$next = as_next_scheduled_action( self::RUN_HOOK, [], self::ACTION_GROUP );
 		if ( ! is_int( $next ) ) {
 			$next = self::get_next_run_time( time() );
-			as_schedule_single_action( $next, self::RUN_HOOK, [], self::ACTION_GROUP );
+			as_schedule_single_action( $next, self::RUN_HOOK, [], self::ACTION_GROUP, true );
 		}
 		update_option( self::SCHEDULED_OPTION, $next, false );
 		return $next;
@@ -145,7 +145,7 @@ final class Donation_Statement_Email {
 		if ( ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
 			return false;
 		}
-		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 0, self::BY_DATE_PAID ], self::ACTION_GROUP );
+		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 0, self::BY_DATE_PAID ], self::ACTION_GROUP, true );
 		return true;
 	}
 
@@ -241,6 +241,7 @@ final class Donation_Statement_Email {
 	 */
 	private static function queue_batch( int $year, int $after_id, string $by ): void {
 		if ( function_exists( 'as_schedule_single_action' ) ) {
+			// Not unique: Action Scheduler matches unique actions by hook and group alone, and the batch queuing this one is still running.
 			as_schedule_single_action( time() + self::get_batch_delay(), self::BATCH_HOOK, [ $year, $after_id, $by ], self::ACTION_GROUP );
 		}
 	}

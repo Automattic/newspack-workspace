@@ -333,6 +333,22 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Starting a run while one is queued doesn't queue a second.
+	 */
+	public function test_run_is_queued_once() {
+		$this->assertTrue( Donation_Statement_Email::run( 2025 ) );
+		Donation_Statement_Email::run( 2025 );
+		$pending = as_get_scheduled_actions(
+			[
+				'hook'   => Donation_Statement_Email::BATCH_HOOK,
+				'status' => 'pending',
+			],
+			'ids'
+		);
+		$this->assertCount( 1, $pending );
+	}
+
+	/**
 	 * The yearly run lands on January 15 in the site's timezone, and is scheduled once.
 	 */
 	public function test_yearly_schedule() {
