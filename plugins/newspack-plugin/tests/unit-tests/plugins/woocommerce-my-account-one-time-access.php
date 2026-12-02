@@ -8,6 +8,7 @@
 use Newspack\Content_Gate;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_One_Time_Access;
+use Newspack\WooCommerce_My_Account;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
@@ -252,9 +253,11 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 
 	/**
 	 * A reader whose only access is a one-time purchase still has a Subscriptions page,
-	 * and a reader with one subscription is not sent past the page that lists the purchase.
+	 * and a reader with one subscription is not sent past the page that lists the purchase,
+	 * even by WooCommerce_My_Account's filter, which answers without reading the value.
 	 */
 	public function test_one_time_access_keeps_the_subscriptions_page() {
+		add_filter( 'wcs_my_account_redirect_to_single_subscription', [ WooCommerce_My_Account::class, 'redirect_to_single_subscription' ] );
 		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
 		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
 
@@ -262,6 +265,6 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 		My_Account_Donations::reset_cache();
 
 		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
-		$this->assertFalse( My_Account_One_Time_Access::filter_redirect_to_single_subscription( true ) );
+		$this->assertFalse( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
 	}
 }
