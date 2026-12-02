@@ -10,7 +10,9 @@ import LoadingState from '../../components/loading-state';
 import ListsSection from './lists-section';
 import OptionsSection from './options-section';
 import ProviderSection from './provider-section';
+import SectionsSection from './sections-section';
 import useListsData from './use-lists-data';
+import useSectionsData from './use-sections-data';
 import useSettingsData from './use-settings-data';
 
 import type { ReactElement } from 'react';
@@ -20,7 +22,13 @@ const MY_ACCOUNT_GROUP = 'my_account';
 
 export default function SettingsScreen(): ReactElement {
 	const { data, isLoading, error, save: saveSettings, reload: reloadSettings } = useSettingsData();
-	const { lists, isLoading: isListsLoading, error: listsError, patchList, reload: reloadLists } = useListsData();
+	const { lists, isLoading: isListsLoading, error: listsError, patchList, reorderLists, reload: reloadLists } = useListsData();
+	const { sections, isLoading: isSectionsLoading, error: sectionsError, reload: reloadSections, reorderSections } = useSectionsData();
+
+	const handleSectionsChanged = useCallback( () => {
+		reloadSections();
+		reloadLists();
+	}, [ reloadSections, reloadLists ] );
 
 	const savedSlug = data?.provider?.selected || '';
 
@@ -225,12 +233,21 @@ export default function SettingsScreen(): ReactElement {
 					disabled={ isSaving }
 				/>
 			) }
+			<SectionsSection
+				sections={ sections }
+				isLoading={ isSectionsLoading }
+				error={ sectionsError }
+				onReorder={ reorderSections }
+				onChanged={ handleSectionsChanged }
+			/>
 			<ListsSection
 				lists={ lists }
+				sections={ sections }
 				isLoading={ isListsLoading }
 				error={ listsError }
 				canAddLocal={ !! data?.lists_can_add_local }
 				onPatchList={ patchList }
+				onReorderLists={ reorderLists }
 				onLocalListChanged={ reloadLists }
 			/>
 		</VStack>

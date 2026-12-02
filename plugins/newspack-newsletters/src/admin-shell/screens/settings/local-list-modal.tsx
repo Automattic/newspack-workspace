@@ -16,10 +16,11 @@ import { __ } from '@wordpress/i18n';
 import { notifyError } from '../../notices';
 import { errorMessage } from '../../utils/errors';
 import { getLocalListModalExtensions } from '../../../wizard-bridge/extensions';
+import { fetchSections } from './sections-api';
 import ImageUpload from 'newspack-components/dist/esm/image-upload';
 
 import type { ReactNode } from 'react';
-import type { ListKind, SubscriptionListRow } from './types';
+import type { ListKind, ListSection, SubscriptionListRow } from './types';
 
 const LOCAL_PATH = '/newspack-newsletters/v1/lists/local';
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
@@ -71,7 +72,8 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
 	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
-	const [ section, setSection ] = useState( list?.section || '' );
+	const [ sectionId, setSectionId ] = useState( list?.section_id || 0 );
+	const [ sections, setSections ] = useState< ListSection[] >( [] );
 	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
 	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
@@ -115,6 +117,28 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		};
 	}, [ isEsp ] );
 
+	useEffect( () => {
+		let cancelled = false;
+		fetchSections()
+			.then( response => {
+				if ( ! cancelled && Array.isArray( response ) ) {
+					setSections( response );
+				}
+			} )
+			.catch( () => {} );
+		return () => {
+			cancelled = true;
+		};
+	}, [] );
+
+	const sectionOptions = useMemo(
+		() => [
+			{ label: __( 'No section', 'newspack-newsletters' ), value: '0' },
+			...sections.map( item => ( { label: item.name, value: String( item.id ) } ) ),
+		],
+		[ sections ]
+	);
+
 	const audienceOptions = useMemo( () => {
 		const options = audiences.map( a => ( { label: a.name, value: String( a.id ) } ) );
 		// Empty audience means "leave wiring untouched" server-side, so only offer it when there's no wiring to leave.
@@ -141,7 +165,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
-		const display = { frequency: frequency.trim(), section: section.trim(), image_id: imageId };
+		const display = { frequency: frequency.trim(), section_id: sectionId, image_id: imageId };
 
 		let path;
 		let method;
@@ -258,14 +282,15 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
-						<TextControl
-							label={ __( 'Section Heading', 'newspack-newsletters' ) }
+						<SelectControl
+							label={ __( 'Section', 'newspack-newsletters' ) }
 							help={ __(
-								'Lists with the same heading appear together on the Newsletters page in My Account. Leave empty to show this list at the top.',
+								'Puts this list under a section heading on the Newsletters page in My Account. Lists without a section appear first.',
 								'newspack-newsletters'
 							) }
-							value={ section }
-							onChange={ setSection }
+							value={ String( sectionId ) }
+							options={ sectionOptions }
+							onChange={ ( value: string ) => setSectionId( Number( value ) ) }
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>

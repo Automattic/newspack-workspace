@@ -22,8 +22,18 @@ export interface SubscriptionListRow {
 	image_id?: number;
 	image_url?: string;
 	frequency?: string;
+	section_id?: number;
 	section?: string;
+	order?: number;
 	[ key: string ]: unknown;
+}
+
+/** A section grouping lists on the reader's Newsletters page, from `GET /newspack-newsletters/v1/lists/sections`. */
+export interface ListSection {
+	id: number;
+	name: string;
+	description: string;
+	order: number;
 }
 
 /** A service-provider choice for the `<SelectControl>` in `ProviderSection`. */
