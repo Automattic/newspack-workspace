@@ -33,7 +33,7 @@ if ( $is_giver ) {
 	$paid      = (int) $subscription->get_meta( Gift_Subscriptions::META_PAID );
 	$parent    = $subscription->get_parent();
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
-	if ( ! Gift_Subscriptions::is_waiting( $subscription ) ) {
+	if ( in_array( $state, [ 'active', 'ended' ], true ) ) {
 		$rows[] = [ __( 'Status', 'newspack-plugin' ), Gift_Subscriptions::get_state_label( $state ) ];
 	}
 	if ( $parent && $paid ) {
