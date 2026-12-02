@@ -1088,4 +1088,18 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		}
 	}
+
+	/**
+	 * A reader signed in to another account who follows a gift link that no
+	 * longer works isn't asked to sign in, since they already are.
+	 */
+	public function test_dead_link_tells_a_signed_in_reader_where_the_gift_is() {
+		$gift = $this->create_waiting_gift();
+		wp_set_current_user( $this->giver_id );
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'link-used', true ) => 'notice' ], $this->get_notices() );
+		$this->assertNotSame( Gift_Subscriptions::get_link_notice( 'link-used' ), Gift_Subscriptions::get_link_notice( 'link-used', true ) );
+	}
 }

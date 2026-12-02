@@ -1421,7 +1421,7 @@ class Gift_Subscriptions {
 			return $subscription;
 		}
 		if ( ! self::is_valid_key( $subscription, $key ) ) {
-			\wc_add_notice( self::get_link_notice( 'link-used' ), 'notice' );
+			\wc_add_notice( self::get_link_notice( 'link-used', (bool) $user_id ), 'notice' );
 		} elseif ( $user_id ) {
 			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
 		} else {
@@ -1508,12 +1508,15 @@ class Gift_Subscriptions {
 	/**
 	 * Notice for where the gift link led.
 	 *
-	 * @param string $notice Notice name.
+	 * @param string $notice    Notice name.
+	 * @param bool   $signed_in Whether the reader is signed in.
 	 * @return string
 	 */
-	private static function get_link_notice( string $notice ): string {
+	public static function get_link_notice( string $notice, bool $signed_in = false ): string {
 		$notices = [
-			'link-used' => __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
+			'link-used' => $signed_in
+				? __( 'This gift link no longer works. If the gift was sent to another address, sign in with that address to find it.', 'newspack-plugin' )
+				: __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
 			'signed-in' => __( 'You’re signed in to a different account. Sign out, then open the gift link again.', 'newspack-plugin' ),
 			'sign-in'   => __( 'Sign in to open your gift.', 'newspack-plugin' ),
 		];
