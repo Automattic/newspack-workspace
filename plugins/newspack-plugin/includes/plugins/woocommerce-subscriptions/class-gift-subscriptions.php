@@ -55,7 +55,7 @@ class Gift_Subscriptions {
 	 *
 	 * @var array<string, \WC_Subscription[]>
 	 */
-	private static $gifts_cache = [];
+	private static array $gifts_cache = [];
 
 	/**
 	 * Hooks.
@@ -65,7 +65,7 @@ class Gift_Subscriptions {
 		\add_filter( 'newspack_reader_activation_settings_config', [ __CLASS__, 'add_setting_config' ] );
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
-		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 2 );
+		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_checkout_create_order_line_item', [ __CLASS__, 'mark_line_item' ], 10, 3 );
@@ -234,7 +234,12 @@ class Gift_Subscriptions {
 			return false;
 		}
 		$gifting = self::get_product_gifting( $product, $parent );
-		return '' === $gifting ? 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' ) : 'enabled' === $gifting;
+		if ( '' !== $gifting ) {
+			return 'enabled' === $gifting;
+		}
+		return method_exists( 'WCSG_Admin', 'is_gifting_enabled_for_all_products' )
+			? (bool) \WCSG_Admin::is_gifting_enabled_for_all_products()
+			: 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' );
 	}
 
 	/**
@@ -385,7 +390,7 @@ class Gift_Subscriptions {
 	 * @param \WC_Product $product Product.
 	 * @return string
 	 */
-	public static function get_product_length_label( $product ): string {
+	public static function get_product_length_label( \WC_Product $product ): string {
 		return self::get_length_label(
 			(string) \WC_Subscriptions_Product::get_period( $product ),
 			(int) \WC_Subscriptions_Product::get_interval( $product )
@@ -659,12 +664,12 @@ class Gift_Subscriptions {
 	 *
 	 * @param array $cart_item_data Cart item data.
 	 * @param int   $product_id     Product ID.
+	 * @param int   $variation_id   Variation ID, or 0.
 	 * @return array
 	 */
-	public static function add_cart_item_data( $cart_item_data, $product_id ) {
+	public static function add_cart_item_data( $cart_item_data, $product_id, $variation_id = 0 ) {
 		$requested = filter_input( INPUT_GET, self::CART_ITEM_KEY, FILTER_SANITIZE_NUMBER_INT );
 		if ( $requested && self::is_enabled() ) {
-			$variation_id = filter_input( INPUT_GET, 'variation_id', FILTER_SANITIZE_NUMBER_INT );
 			if ( self::is_giftable_product( $variation_id ? (int) $variation_id : (int) $product_id ) ) {
 				$cart_item_data[ self::CART_ITEM_KEY ] = 1;
 			}
@@ -902,7 +907,7 @@ class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 * @return \WC_Subscription[]
 	 */
-	private static function get_unopened_order_gifts( $order_id ): array {
+	private static function get_unopened_order_gifts( int $order_id ): array {
 		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
 			return [];
 		}
@@ -924,7 +929,7 @@ class Gift_Subscriptions {
 	 */
 	public static function prepare_paid_gifts( $order_id ) {
 		$order = \wc_get_order( $order_id );
-		foreach ( self::get_unopened_order_gifts( $order_id ) as $subscription ) {
+		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( ! $order || 0 >= (float) $order->get_total() ) {
 				self::refuse_free_gift( $subscription );
 				continue;
@@ -964,8 +969,8 @@ class Gift_Subscriptions {
 
 	/**
 	 * Create a reader account for a gift recipient. It has no password:
-	 * opening the gift from its email signs them in. The checkout that paid for the gift doesn't
-	 * claim it as the buyer's registration.
+	 * opening the gift from its email signs them in. The checkout that paid
+	 * for the gift doesn't claim it as the buyer's registration.
 	 *
 	 * @param string $email Email address.
 	 * @param string $name  Name the giver entered.
@@ -1005,7 +1010,7 @@ class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 */
 	public static function send_paid_gift_emails( $order_id ) {
-		foreach ( self::get_unopened_order_gifts( $order_id ) as $subscription ) {
+		foreach ( self::get_unopened_order_gifts( (int) $order_id ) as $subscription ) {
 			if ( $subscription->get_meta( self::META_PAID ) && ! $subscription->get_meta( self::META_EMAIL_SENT ) ) {
 				self::send_received_email( $subscription );
 			}

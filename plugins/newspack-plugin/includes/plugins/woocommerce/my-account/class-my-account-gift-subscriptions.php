@@ -238,7 +238,7 @@ class My_Account_Gift_Subscriptions {
 	 * @param \WC_Product $product Product.
 	 * @return string Escaped.
 	 */
-	private static function get_gift_price_label( $product ): string {
+	private static function get_gift_price_label( \WC_Product $product ): string {
 		/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
 		return wp_kses_post( sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( Gift_Subscriptions::get_product_length_label( $product ) ), \wc_price( \wc_get_price_to_display( $product ) ) ) );
 	}

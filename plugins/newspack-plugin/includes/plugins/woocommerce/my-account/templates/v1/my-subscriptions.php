@@ -156,7 +156,7 @@ if ( 1 === $current_page ) {
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php
-					if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) && Gift_Subscriptions::is_gift( $subscription ) ) {
+					if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) ) {
 						My_Account_UI_V1::render_status( 'ended', Gift_Subscriptions::get_state_label( 'ended' ) );
 					} else {
 						My_Account_UI_V1::render_subscription_status( $subscription );
