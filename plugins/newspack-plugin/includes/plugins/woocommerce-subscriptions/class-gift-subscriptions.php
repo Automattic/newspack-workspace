@@ -193,9 +193,10 @@ class Gift_Subscriptions {
 
 	/**
 	 * Whether a product can be bought as a gift: a published subscription that
-	 * is not a donation, with no free trial, synced renewal date, seats or
-	 * subscription limit, so one payment buys exactly one billing period, and
-	 * that the gifting extension lets readers give.
+	 * is not a donation, with no free trial, synced renewal date, seats,
+	 * subscription limit or name-your-price amount, so one payment buys exactly
+	 * one billing period at a set price, and that the gifting extension lets
+	 * readers give.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -227,8 +228,23 @@ class Gift_Subscriptions {
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
 			return false;
 		}
+		if ( self::is_name_your_price( $product ) ) {
+			return false;
+		}
 		$gifting = self::get_product_gifting( $product, $parent );
 		return '' === $gifting ? 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' ) : 'enabled' === $gifting;
+	}
+
+	/**
+	 * Whether the reader names the price of a product.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @return bool
+	 */
+	private static function is_name_your_price( \WC_Product $product ): bool {
+		return class_exists( '\WC_Name_Your_Price_Helpers' )
+			? (bool) \WC_Name_Your_Price_Helpers::is_nyp( $product )
+			: 'yes' === $product->get_meta( '_nyp' );
 	}
 
 	/**

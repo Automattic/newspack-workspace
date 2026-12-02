@@ -994,4 +994,21 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a trial out.' );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $trial ) );
 	}
+
+	/**
+	 * A plan whose price the reader names can't be given: the picker has no
+	 * price to show, and the gift would cost whatever the giver typed.
+	 */
+	public function test_name_your_price_plans_are_not_giftable() {
+		Gift_Subscriptions::update_setting( true );
+		wc_create_mock_product(
+			[
+				'id'   => 9708,
+				'type' => 'subscription',
+				'meta' => [ '_nyp' => 'yes' ],
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9708 ) );
+	}
 }
