@@ -1933,6 +1933,10 @@ class WC_Subscriptions {
 
 if ( ! class_exists( 'WCS_My_Account_Auto_Renew_Toggle' ) ) {
 	class WCS_My_Account_Auto_Renew_Toggle {
+		public static function is_enabled() {
+			return false;
+		}
+
 		public static function can_user_toggle_auto_renewal( $subscription ) {
 			return false;
 		}
