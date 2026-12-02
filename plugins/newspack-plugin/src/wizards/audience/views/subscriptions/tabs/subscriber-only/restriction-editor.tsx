@@ -166,7 +166,7 @@ export default function RestrictionEditor( { restriction, saving, onSave, onClos
 				<Drawer.Action variant="secondary" disabled={ saving } closes>
 					{ __( 'Cancel', 'newspack-plugin' ) }
 				</Drawer.Action>
-				<Drawer.Action variant="primary" isBusy={ saving } disabled={ saving || ! isComplete } onClick={ handleSave }>
+				<Drawer.Action variant="primary" isBusy={ saving } disabled={ saving || ! isComplete } accessibleWhenDisabled onClick={ handleSave }>
 					{ __( 'Save', 'newspack-plugin' ) }
 				</Drawer.Action>
 			</Drawer.Footer>
