@@ -639,17 +639,12 @@ final class Recaptcha {
 	/**
 	 * Load the reCAPTCHA client on the registration screen.
 	 *
-	 * The login screens load none of what the client relies on elsewhere. If the
-	 * client doesn't run, nobody gets a token and every person is refused.
+	 * The login screens run `login_enqueue_scripts`, not `wp_enqueue_scripts`, so the
+	 * client that protects forms elsewhere isn't loaded here. If the client doesn't
+	 * run, nobody gets a token and every person is refused.
 	 */
 	public static function enqueue_wp_registration_scripts() {
-		// The client's bundle can wait on the plugin's shared webpack chunk before it runs.
-		// The chunk's stylesheet styles nothing on this screen.
-		Newspack::load_common_assets();
-		\wp_dequeue_style( 'newspack-commons' );
 		self::register_scripts();
-		// The client calls jQuery without checking for it; without it the v2 client throws before it attaches to the form.
-		\wp_enqueue_script( 'jquery' );
 	}
 
 	/**
