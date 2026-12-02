@@ -275,7 +275,7 @@ describe( 'version A', () => {
 		expect( screen.getByText( 'Version B · Draft' ) ).toBeTruthy();
 	} );
 
-	it( 'shows the goal and split read-only once every version is published', async () => {
+	it( 'shows the goal and split read-only once A and B are published', async () => {
 		mockEditor.status = 'publish';
 		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish', status_label: 'Published' } ) ] );
 		inTest( 'a', { newspack_popups_ab_test_goal: 'subscription', newspack_popups_ab_control_share: 60 } );
