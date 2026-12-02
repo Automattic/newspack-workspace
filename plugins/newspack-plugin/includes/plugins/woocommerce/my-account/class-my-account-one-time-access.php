@@ -95,7 +95,9 @@ class My_Account_One_Time_Access {
 	 * The one-time purchase rule values of every published gate with custom access on.
 	 *
 	 * @return array[] Sanitized rule values. A rule naming no product or carrying an
-	 *                 unreadable duration grants nothing, so it is left out.
+	 *                 unreadable duration grants nothing, so it is left out, and so is
+	 *                 a rule that shares its group with another: a group grants access
+	 *                 only when all its rules pass, so the purchase alone gives none.
 	 */
 	private static function get_rules(): array {
 		$gates = array_merge(
@@ -107,17 +109,17 @@ class My_Account_One_Time_Access {
 			if ( \is_wp_error( $gate ) || empty( $gate['custom_access']['active'] ) ) {
 				continue;
 			}
-			foreach ( (array) ( $gate['custom_access']['access_rules'] ?? [] ) as $group ) {
-				foreach ( (array) $group as $rule ) {
-					if ( ! is_array( $rule ) || 'one_time_purchase' !== ( $rule['slug'] ?? '' ) ) {
-						continue;
-					}
-					$value = Access_Rules::sanitize_one_time_purchase_value( $rule['value'] ?? [] );
-					if ( empty( $value['product_ids'] ) || false === Access_Rules::get_one_time_purchase_cutoff( $value ) ) {
-						continue;
-					}
-					$rules[ md5( \wp_json_encode( $value ) ) ] = $value;
+			foreach ( Access_Rules::normalize_rules( (array) ( $gate['custom_access']['access_rules'] ?? [] ) ) as $group ) {
+				$group = array_filter( (array) $group, fn( $rule ) => is_array( $rule ) && isset( $rule['slug'] ) );
+				$rule  = reset( $group );
+				if ( 1 !== count( $group ) || 'one_time_purchase' !== $rule['slug'] ) {
+					continue;
 				}
+				$value = Access_Rules::sanitize_one_time_purchase_value( $rule['value'] ?? [] );
+				if ( empty( $value['product_ids'] ) || false === Access_Rules::get_one_time_purchase_cutoff( $value ) ) {
+					continue;
+				}
+				$rules[ md5( \wp_json_encode( $value ) ) ] = $value;
 			}
 		}
 		return array_values( $rules );

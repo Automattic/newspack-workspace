@@ -41,6 +41,11 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	const SUBSCRIPTION_PRODUCT = 9304;
 
 	/**
+	 * A pass that grants access only alongside a subscription.
+	 */
+	const ADD_ON_PASS = 9305;
+
+	/**
 	 * The signed-in reader.
 	 *
 	 * @var int
@@ -232,6 +237,26 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 
 		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
 		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $other_reader ) );
+	}
+
+	/**
+	 * A purchase that a gate counts only alongside another rule gives no access by itself.
+	 */
+	public function test_leaves_out_purchases_a_gate_pairs_with_another_rule() {
+		$this->create_gate(
+			[
+				[
+					self::one_time_rule( self::ADD_ON_PASS, 30, 'days' ),
+					[
+						'slug'  => 'subscription',
+						'value' => [ self::SUBSCRIPTION_PRODUCT ],
+					],
+				],
+			]
+		);
+		$this->buy( self::ADD_ON_PASS, '-5 days' );
+
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
 	}
 
 	/**
