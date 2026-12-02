@@ -15,4 +15,5 @@ import './billing-history';
 import './modal-checkout';
 import './switch-subscription';
 import './group-subscriptions';
+import './gift-subscriptions';
 import './style.scss';

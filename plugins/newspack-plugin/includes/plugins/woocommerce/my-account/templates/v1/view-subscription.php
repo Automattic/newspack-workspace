@@ -14,6 +14,11 @@ defined( 'ABSPATH' ) || exit;
 
 wc_print_notices();
 
+if ( Gift_Subscriptions::is_gift( $subscription ) && ( Gift_Subscriptions::is_giver( $subscription, get_current_user_id() ) || Gift_Subscriptions::is_recipient( $subscription, get_current_user_id() ) ) ) {
+	\load_template( __DIR__ . '/gift-subscription.php', false, [ 'subscription' => $subscription ] );
+	return;
+}
+
 $is_group_member_subscription = Group_Subscription::is_group_subscription( $subscription )
 	&& Group_Subscription::user_is_member( get_current_user_id(), $subscription );
 $hide_billing                 = $is_group_member_subscription || Complimentary_Access::is_complimentary_order( $subscription );
