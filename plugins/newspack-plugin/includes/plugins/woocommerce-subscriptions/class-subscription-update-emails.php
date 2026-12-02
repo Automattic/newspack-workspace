@@ -39,6 +39,20 @@ class Subscription_Update_Emails {
 	private static $replaced_switch_emails = [];
 
 	/**
+	 * IDs of subscriptions whose payment method change form was submitted in this request.
+	 *
+	 * @var int[]
+	 */
+	private static $pay_shortcode_changes = [];
+
+	/**
+	 * IDs of subscriptions whose payment method change form was processed successfully.
+	 *
+	 * @var int[]
+	 */
+	private static $pay_shortcode_successes = [];
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
@@ -50,6 +64,8 @@ class Subscription_Update_Emails {
 		\add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_configs' ] );
 		\add_action( 'woocommerce_subscription_payment_method_updated', [ __CLASS__, 'queue_payment_method_update' ] );
 		\add_action( 'woocommerce_subscription_failing_payment_method_updated', [ __CLASS__, 'unqueue_payment_method_update' ] );
+		\add_action( 'woocommerce_subscription_change_payment_method_via_pay_shortcode', [ __CLASS__, 'start_pay_shortcode_change' ] );
+		\add_filter( 'woocommerce_subscriptions_process_payment_for_change_method_via_pay_shortcode', [ __CLASS__, 'record_pay_shortcode_result' ], PHP_INT_MAX, 2 );
 		\add_action( 'woocommerce_subscriptions_switch_completed', [ __CLASS__, 'handle_switch_completed' ], 5 );
 		\add_filter( 'woocommerce_email_enabled_customer_completed_switch_order', [ __CLASS__, 'maybe_disable_switch_email' ], 10, 2 );
 		\add_action( 'shutdown', [ __CLASS__, 'send_queued_payment_method_updates' ] );
@@ -198,6 +214,35 @@ class Subscription_Update_Emails {
 	}
 
 	/**
+	 * Note that the reader submitted the change payment method form.
+	 *
+	 * WooCommerce Subscriptions updates the payment method before the gateway
+	 * validates or charges the card, so a change made through this form is only
+	 * confirmed once the gateway reports success.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 */
+	public static function start_pay_shortcode_change( $subscription ) {
+		if ( $subscription instanceof \WC_Subscription ) {
+			self::$pay_shortcode_changes[ $subscription->get_id() ] = $subscription->get_id();
+		}
+	}
+
+	/**
+	 * Note a successful change made through the change payment method form.
+	 *
+	 * @param array            $result       Payment result.
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return array Unchanged payment result.
+	 */
+	public static function record_pay_shortcode_result( $result, $subscription ) {
+		if ( $subscription instanceof \WC_Subscription && is_array( $result ) && 'success' === ( $result['result'] ?? '' ) ) {
+			self::$pay_shortcode_successes[ $subscription->get_id() ] = $subscription->get_id();
+		}
+		return $result;
+	}
+
+	/**
 	 * Send one "Payment method updated" email for the request's first changed
 	 * subscription. Choosing to use the new card for every subscription
 	 * updates them all in one request, which is still one change.
@@ -205,9 +250,12 @@ class Subscription_Update_Emails {
 	 * @return bool Whether an email was sent.
 	 */
 	public static function send_queued_payment_method_updates(): bool {
-		$ids                          = array_diff( self::$payment_method_updates, self::$switched_subscriptions );
-		self::$payment_method_updates = [];
-		if ( empty( $ids ) || ! function_exists( 'wcs_get_subscription' ) ) {
+		$ids                           = array_diff( self::$payment_method_updates, self::$switched_subscriptions );
+		$failed_change                 = ! empty( array_diff( self::$pay_shortcode_changes, self::$pay_shortcode_successes ) );
+		self::$payment_method_updates  = [];
+		self::$pay_shortcode_changes   = [];
+		self::$pay_shortcode_successes = [];
+		if ( empty( $ids ) || $failed_change || ! function_exists( 'wcs_get_subscription' ) ) {
 			return false;
 		}
 		$subscription = \wcs_get_subscription( reset( $ids ) );

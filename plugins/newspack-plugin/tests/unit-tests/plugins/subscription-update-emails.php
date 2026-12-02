@@ -35,7 +35,7 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 		$products_database      = [];
 		$subscriptions_database = [];
 		\WC_Payment_Tokens::$tokens = [];
-		foreach ( [ 'payment_method_updates', 'switched_subscriptions', 'replaced_switch_emails' ] as $property ) {
+		foreach ( [ 'payment_method_updates', 'switched_subscriptions', 'replaced_switch_emails', 'pay_shortcode_changes', 'pay_shortcode_successes' ] as $property ) {
 			$reflection = new ReflectionProperty( Subscription_Update_Emails::class, $property );
 			$reflection->setAccessible( true );
 			$reflection->setValue( null, [] );
@@ -182,6 +182,51 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 		self::assertStringContainsString( 'Your donation to', $body );
 		self::assertStringContainsString( 'Your next donation is on March 3, 2027.', $body );
 		self::assertStringContainsString( 'Manage donation', $body );
+	}
+
+	/**
+	 * On the change payment method form, WooCommerce Subscriptions updates the
+	 * payment method before the gateway validates or charges the card. The
+	 * change is confirmed only once the gateway reports success.
+	 */
+	public function test_change_form_confirms_only_after_gateway_success() {
+		$subscription = $this->stage_subscription( false );
+
+		Subscription_Update_Emails::start_pay_shortcode_change( $subscription );
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		$result = Subscription_Update_Emails::record_pay_shortcode_result( [ 'result' => 'success' ], $subscription );
+
+		self::assertSame( [ 'result' => 'success' ], $result, 'The payment result passes through unchanged.' );
+		self::assertTrue( Subscription_Update_Emails::send_queued_payment_method_updates() );
+		self::assertCount( 1, $this->get_sent() );
+	}
+
+	/**
+	 * A card the gateway declines on the change payment method form sends nothing.
+	 */
+	public function test_change_form_declined_card_sends_nothing() {
+		$subscription = $this->stage_subscription( false );
+
+		Subscription_Update_Emails::start_pay_shortcode_change( $subscription );
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		Subscription_Update_Emails::record_pay_shortcode_result( [ 'result' => 'failure' ], $subscription );
+
+		self::assertFalse( Subscription_Update_Emails::send_queued_payment_method_updates() );
+		self::assertEmpty( $this->get_sent() );
+	}
+
+	/**
+	 * A change payment method form that stops before the gateway reports a
+	 * result, on invalid card fields or a gateway exception, sends nothing.
+	 */
+	public function test_change_form_without_a_result_sends_nothing() {
+		$subscription = $this->stage_subscription( false );
+
+		Subscription_Update_Emails::start_pay_shortcode_change( $subscription );
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+
+		self::assertFalse( Subscription_Update_Emails::send_queued_payment_method_updates() );
+		self::assertEmpty( $this->get_sent() );
 	}
 
 	/**
