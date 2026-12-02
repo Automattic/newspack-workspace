@@ -11,12 +11,12 @@ if ! command -v pnpm >/dev/null 2>&1; then
     corepack enable pnpm >/dev/null
 fi
 
-# Optional cap on how many workspace packages pnpm builds at once. Unset keeps
-# pnpm's default. Lower it in .env on a machine where parallel webpack builds
-# exhaust the Docker VM's memory: the failing build exits with no error text,
-# and the packages that already ran `clean` are left with no dist/.
+# Optional cap on how many workspace packages pnpm builds at once. Unset or
+# empty keeps pnpm's default. Lower it in .env on a machine where parallel
+# webpack builds exhaust the Docker VM's memory: the failing build exits with no
+# error text, and the packages that already ran `clean` are left with no dist/.
 # Only positive whole numbers are accepted: pnpm reads 0 or less as "available
-# CPUs minus N", which would raise the cap instead of lowering it.
+# CPUs minus N", which follows the CPU count instead of the number written.
 # Exported because `pnpm run build` spawns nested pnpm runs, and pnpm reads
 # npm_config_* settings from the environment.
 if [ -n "$NEWSPACK_BUILD_CONCURRENCY" ]; then
