@@ -944,11 +944,14 @@ class Gift_Subscriptions {
 
 	/**
 	 * Cancel a gift whose order cost nothing, so a coupon can't send branded
-	 * emails and create accounts for free.
+	 * emails and create accounts for free. Without the recipient's address, the
+	 * gifting extension, which runs next, doesn't create their account either.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
 	private static function refuse_free_gift( \WC_Subscription $subscription ): void {
+		$subscription->delete_meta_data( '_recipient_user_email_address' );
+		$subscription->save();
 		try {
 			$subscription->update_status( 'cancelled', __( 'Gift canceled: its order cost nothing.', 'newspack-plugin' ) );
 		} catch ( \Exception $e ) {

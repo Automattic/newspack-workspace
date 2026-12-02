@@ -861,6 +861,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( $gift->has_status( 'cancelled' ) );
 		$this->assertFalse( email_exists( 'new.reader@example.test' ) );
+		$this->assertSame( '', (string) $gift->get_meta( '_recipient_user_email_address' ), 'The gifting extension finds no recipient to create an account for.' );
 		$this->assertSame( [], $this->get_last_email_recipients() );
 	}
 
