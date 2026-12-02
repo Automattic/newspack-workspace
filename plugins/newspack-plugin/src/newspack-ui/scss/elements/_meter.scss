@@ -1,26 +1,24 @@
 .newspack-ui {
 	&__meter {
-		--newspack-ui-meter-color: var(--newspack-ui-color-text);
-
 		background: var(--newspack-ui-color-border);
 		block-size: calc(var(--newspack-ui-spacer-1) * 0.75);
 		border-radius: var(--newspack-ui-border-radius-xs);
 		overflow: hidden;
 
 		&--primary {
-			--newspack-ui-meter-color: var(--newspack-ui-color-primary);
+			--newspack-ui-meter-tone: var(--newspack-ui-color-primary);
 		}
 
 		&--success {
-			--newspack-ui-meter-color: var(--newspack-ui-color-success);
+			--newspack-ui-meter-tone: var(--newspack-ui-color-success);
 		}
 
 		&--warning {
-			--newspack-ui-meter-color: var(--newspack-ui-color-warning-dot);
+			--newspack-ui-meter-tone: var(--newspack-ui-color-warning-dot);
 		}
 
 		&--error {
-			--newspack-ui-meter-color: var(--newspack-ui-color-error);
+			--newspack-ui-meter-tone: var(--newspack-ui-color-error);
 		}
 
 		@media ( forced-colors: active ) {
@@ -28,7 +26,7 @@
 		}
 
 		&__fill {
-			background: var(--newspack-ui-meter-color);
+			background: var(--newspack-ui-meter-color, var(--newspack-ui-meter-tone, var(--newspack-ui-color-text)));
 			block-size: 100%;
 			border-radius: inherit;
 			display: block;

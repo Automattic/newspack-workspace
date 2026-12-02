@@ -108,7 +108,7 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 | `newspack-ui__meter--warning` | `--newspack-ui-color-warning-dot` |
 | `newspack-ui__meter--error` | `--newspack-ui-color-error` |
 
-To use another color, set `--newspack-ui-meter-color` on the meter. Never let the color carry meaning on its own: the text next to the bar states the value, and the state when there is one.
+To use another color, set `--newspack-ui-meter-color` on the meter or on any ancestor. It wins over the modifiers, and newspack-ui never sets it itself. Never let the color carry meaning on its own: the text next to the bar states the value, and the state when there is one.
 
 When visible text already gives the value, hide the bar from assistive technology:
 
