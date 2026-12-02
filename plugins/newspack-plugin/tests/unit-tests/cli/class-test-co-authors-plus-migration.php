@@ -207,6 +207,65 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Co-Authors Plus caches each post's author terms with no expiry, so a renamed term
+	 * would keep showing the old slug on the posts that use it.
+	 *
+	 * @dataProvider linked_user_terms
+	 */
+	public function test_live_run_clears_cached_author_terms_of_the_posts_it_moves( $has_own_term ) {
+		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		$term_id = wp_insert_term( 'linked123', 'author', [ 'slug' => 'cap-linked123' ] )['term_id'];
+		if ( ! $has_own_term ) {
+			wp_delete_term( $term_id, 'author' );
+			$term_id = wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] )['term_id'];
+		} else {
+			wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		}
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, [ (int) $term_id ], 'author' );
+		$other_post_id = self::factory()->post->create();
+		wp_cache_set( 'coauthors_post_' . $post_id, [ 'stale' ], 'co-authors-plus' );
+		wp_cache_set( 'coauthors_post_' . $other_post_id, [ 'untouched' ], 'co-authors-plus' );
+		wp_cache_set( 'author-term-linked123', 'stale', 'co-authors-plus' );
+		$this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertFalse( wp_cache_get( 'coauthors_post_' . $post_id, 'co-authors-plus' ) );
+		$this->assertFalse( wp_cache_get( 'author-term-linked123', 'co-authors-plus' ) );
+		$this->assertSame( [ 'untouched' ], wp_cache_get( 'coauthors_post_' . $other_post_id, 'co-authors-plus' ) );
+	}
+
+	/**
+	 * Co-Authors Plus lists authors by reading each term's name as a login.
+	 *
+	 * @dataProvider linked_user_terms
+	 */
+	public function test_live_run_names_the_author_term_after_the_user_login( $has_own_term ) {
+		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		if ( $has_own_term ) {
+			wp_insert_term( 'linked123', 'author', [ 'slug' => 'cap-linked123' ] );
+		}
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate( [ 'live' => true ] );
+
+		$term = get_term_by( 'slug', 'cap-jane-doe', 'author' );
+		$this->assertSame( 'linked123', $term->name );
+	}
+
+	public function test_dry_run_leaves_author_terms_alone() {
+		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
+		$this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate();
+
+		$this->assertSame( 'jane-doe', get_term_by( 'slug', 'cap-jane-doe', 'author' )->name );
+	}
+
 	public function test_verbose_linked_dry_run_does_not_read_as_a_change() {
 		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
 		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );
@@ -266,7 +325,7 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Migrating either would move the guest author's posts to another byline, or to none.
+	 * Migrating any of these would move the guest author's posts to another byline, or to none.
 	 *
 	 * @dataProvider unusable_slugs
 	 */

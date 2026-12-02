@@ -458,21 +458,17 @@ class Co_Authors_Plus {
 					self::delete_guest_author_post( $guest_author->ID );
 				}
 
+				// Co-Authors Plus reads an author term's name as the user's login, so the term the posts end up on must carry it.
+				// The slug is kept, so the author archive URL is preserved.
+				$term_args = [ 'name' => $linked_user->data->user_login ];
 				if ( $wp_user_term ) {
-					// Update the user term to match the guest author term's name, so the author archive URL is preserved.
-					$result = wp_update_term(
-						$wp_user_term->term_id,
-						'author',
-						[
-							'name' => $guest_term->name,
-							'slug' => $guest_term->slug,
-						]
-					);
-					if ( is_wp_error( $result ) ) {
-						WP_CLI::warning( sprintf( 'Could not update the WP User CAP term: %s', $result->get_error_message() ) );
-					} else {
-						WP_CLI::success( sprintf( 'Updated the WP User CAP term: %d.', $result['term_id'] ) );
-					}
+					$term_args['slug'] = $guest_term->slug;
+				}
+				$result = wp_update_term( $wp_user_term ? $wp_user_term->term_id : $guest_term->term_id, 'author', $term_args );
+				if ( is_wp_error( $result ) ) {
+					WP_CLI::warning( sprintf( 'Could not update the CAP term: %s', $result->get_error_message() ) );
+				} else {
+					WP_CLI::success( sprintf( 'Updated the CAP term: %d.', $result['term_id'] ) );
 				}
 			}
 
@@ -480,6 +476,7 @@ class Co_Authors_Plus {
 			self::assign_user_meta( $guest_author_data, $user_id );
 
 			if ( self::$live ) {
+				self::refresh_author_caches( $wp_user_term ? $wp_user_term->term_id : $guest_term->term_id, [ $linked_user->data->user_nicename, $author_slug ] );
 				$linked_user->add_role( \Newspack\Guest_Contributor_Role::CONTRIBUTOR_NO_EDIT_ROLE_NAME );
 			} else {
 				WP_CLI::log( sprintf( 'Would add the Non-Editing Contributor role to user #%d.', $user_id ) );
@@ -535,10 +532,28 @@ class Co_Authors_Plus {
 	}
 
 	/**
+	 * Clear what Co-Authors Plus cached about an author term that was renamed.
+	 *
+	 * It caches each post's author terms with no expiry and clears them only when a post is saved
+	 * or its terms are set, so a renamed term would keep showing the old slug on those posts.
+	 *
+	 * @param int      $term_id   The author term that was renamed.
+	 * @param string[] $nicenames User nicenames whose cached term lookup may be outdated.
+	 */
+	private static function refresh_author_caches( $term_id, $nicenames ) {
+		foreach ( get_objects_in_term( $term_id, 'author' ) as $post_id ) {
+			wp_cache_delete( 'coauthors_post_' . $post_id, 'co-authors-plus' );
+		}
+		foreach ( array_unique( $nicenames ) as $nicename ) {
+			wp_cache_delete( 'author-term-' . $nicename, 'co-authors-plus' );
+		}
+	}
+
+	/**
 	 * Assign user props from guest author post's data.
 	 *
 	 * @param array  $guest_author_data The guest author post's data.
-	 * @param int    $user_id The user ID to update the avatar for.
+	 * @param int    $user_id The ID of the user to update.
 	 * @param string $author_slug Intended author slug. Must match the of the Guest Author slug (w/o "cap-" prefix).
 	 * @return bool False if the user could not be updated, true otherwise.
 	 */
@@ -582,7 +597,7 @@ class Co_Authors_Plus {
 	 * Assign user meta from guest author post's meta.
 	 *
 	 * @param array $guest_author_data The guest author post's meta, read before the post is deleted.
-	 * @param int   $user_id The user ID to update the avatar for.
+	 * @param int   $user_id The ID of the user to update.
 	 * @return bool True if the user meta was updated, false otherwise.
 	 */
 	private static function assign_user_meta( $guest_author_data, $user_id ) {
