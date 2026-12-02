@@ -455,7 +455,7 @@ class WooCommerce_My_Account {
 					$default_disabled_items[] = 'downloads';
 				}
 			}
-			if ( function_exists( 'wcs_user_has_subscription' ) && ! \wcs_user_has_subscription( $customer_id ) && ! My_Account_One_Time_Access::user_has_entries( $customer_id ) ) {
+			if ( function_exists( 'wcs_user_has_subscription' ) && ! \wcs_user_has_subscription( $customer_id ) && ! My_Account_One_Time_Access::user_has_entries( $customer_id ) && ! My_Account_Institution_Access::user_has_entries( $customer_id ) ) {
 				$default_disabled_items[] = 'subscriptions';
 			}
 

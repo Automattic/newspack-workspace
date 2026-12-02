@@ -1,7 +1,7 @@
 <?php
 /**
  * Subscriptions section on the My Account page: current subscriptions as cards, access from
- * one-time purchases as cards, then previous subscriptions.
+ * one-time purchases and from institutions as cards, then previous subscriptions.
  *
  * Replaces the WooCommerce Subscriptions template, whose own page of subscriptions is
  * set aside so current subscriptions always lead the first page.
@@ -17,11 +17,12 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-$user_id       = get_current_user_id();
-$listed        = My_Account_Subscriptions::get_page( $user_id, $current_page ?? 1 );
-$current_page  = $listed['current_page'];
-$max_num_pages = $listed['max_num_pages'];
-$has_one_time  = 1 === $current_page && My_Account_One_Time_Access::user_has_entries( $user_id );
+$user_id          = get_current_user_id();
+$listed           = My_Account_Subscriptions::get_page( $user_id, $current_page ?? 1 );
+$current_page     = $listed['current_page'];
+$max_num_pages    = $listed['max_num_pages'];
+$has_one_time     = 1 === $current_page && My_Account_One_Time_Access::user_has_entries( $user_id );
+$has_institutions = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
 ?>
 <?php if ( ! empty( $listed['current'] ) ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--current">
@@ -66,6 +67,9 @@ $has_one_time  = 1 === $current_page && My_Account_One_Time_Access::user_has_ent
 <?php
 if ( $has_one_time ) {
 	My_Account_One_Time_Access::render_section( $user_id );
+}
+if ( $has_institutions ) {
+	My_Account_Institution_Access::render_section( $user_id );
 }
 ?>
 
@@ -124,7 +128,7 @@ if ( $has_one_time ) {
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $has_one_time ) : ?>
+<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $has_one_time && ! $has_institutions ) : ?>
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 		<?php

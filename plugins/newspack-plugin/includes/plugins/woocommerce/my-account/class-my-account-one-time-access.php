@@ -56,14 +56,14 @@ class My_Account_One_Time_Access {
 
 	/**
 	 * Whether the Subscriptions page lists one-time purchases: the site uses Newspack's
-	 * My Account, whose template renders the list, Access Control is on, and WooCommerce
+	 * My Account, whose template renders the list, Access Control's gates are active, and WooCommerce
 	 * Memberships, which lists its own memberships there, is off.
 	 *
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
 		return version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' )
-			&& Content_Gate::is_newspack_feature_enabled()
+			&& Content_Gate::is_gating_active()
 			&& ! Memberships::is_active();
 	}
 
