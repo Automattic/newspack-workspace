@@ -308,14 +308,15 @@ class My_Account_Subscriptions {
 			/* translators: 1: last four digits of the card, 2: date of the next payment. */
 			$message = sprintf( __( 'Your card ending in %1$s expires before your next payment on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
 		}
-		$link    = self::get_card_update_link( $subscription, is_array( $actions ) ? $actions : null );
-		$classes = 'newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile' . ( $link['opens_modal'] ? ' change_payment_method' : '' );
+		$link = self::get_card_update_link( $subscription, is_array( $actions ) ? $actions : null );
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-notice" role="status">
 			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
-				<p><?php echo \esc_html( $message ); ?></p>
-				<a class="<?php echo \esc_attr( $classes ); ?>" href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?></a>
+			<div>
+				<p>
+					<?php echo \esc_html( $message ); ?>
+					<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?> <span class="screen-reader-text"><?php echo \esc_html( self::get_name( $subscription ) ); ?></span></a>
+				</p>
 			</div>
 		</div>
 		<?php

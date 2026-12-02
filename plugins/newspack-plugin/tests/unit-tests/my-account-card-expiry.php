@@ -409,7 +409,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page notice names the card and the payment date, and its button opens the change payment method checkout.
+	 * The page notice names the card and the payment date, and its link opens the change payment method checkout.
 	 */
 	public function test_page_notice_names_the_card_and_date_and_opens_the_card_change() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
@@ -421,12 +421,12 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringContainsString( 'Your card ending in 4242 expires before your next payment on ' . wp_date( wc_date_format(), $next ) . '.', $html );
-		$this->assertMatchesRegularExpression( '/<a class="[^"]*change_payment_method"[^>]*href="https:\/\/example\.test\/change"/', $html );
-		$this->assertStringContainsString( 'Update payment method', $html );
+		$this->assertStringContainsString( '<a class="change_payment_method" href="https://example.test/change">Update payment method <span class="screen-reader-text">', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__button', $html );
 	}
 
 	/**
-	 * Without the change payment method action, the button leads to the saved payment methods instead.
+	 * Without the change payment method action, the link leads to the saved payment methods instead.
 	 */
 	public function test_page_notice_falls_back_to_payment_methods() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
