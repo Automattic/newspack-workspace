@@ -126,6 +126,21 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The site link in the footer of the email built from the default template keeps
+	 * the footer's text color, rather than the primary color every other link gets.
+	 */
+	public function test_footer_site_link_keeps_the_footer_text_color() {
+		$template = include dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/payment-failed.php';
+		update_post_meta( $this->lifecycle_email_posts[0], \Newspack_Newsletters::EMAIL_HTML_META, $template['email_html'] );
+		$subscription = $this->create_subscription( [], true );
+
+		$this->assertTrue( Payment_Failed_Email::handle_payment_failed( $subscription, $this->create_failed_renewal( $subscription ) ) );
+		$site_url = esc_url( get_bloginfo( 'wpurl' ) );
+		$this->assertSame( 1, preg_match( '#<a [^>]*>' . preg_quote( $site_url, '#' ) . '</a>#', quoted_printable_decode( $this->last_sent()->body ), $link ) );
+		$this->assertStringContainsString( 'style="color:' . \Newspack\newspack_get_theme_colors()['primary_text_color'] . ' !important"', $link[0] );
+	}
+
+	/**
 	 * A later renewal that fails gets its own email.
 	 */
 	public function test_next_renewal_failure_sends_again() {

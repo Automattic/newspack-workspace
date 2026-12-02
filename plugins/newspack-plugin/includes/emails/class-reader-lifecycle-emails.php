@@ -100,6 +100,21 @@ final class Reader_Lifecycle_Emails {
 	}
 
 	/**
+	 * A link to the site for the email footer. It carries the footer's text color
+	 * inline, as the email's stylesheet colors every link with the primary color,
+	 * which is also the footer's background.
+	 *
+	 * @return string HTML.
+	 */
+	public static function get_footer_site_link(): string {
+		return sprintf(
+			'<a href="%1$s" style="color:%2$s !important">%1$s</a>',
+			esc_url( get_bloginfo( 'wpurl' ) ),
+			esc_attr( newspack_get_theme_colors()['primary_text_color'] )
+		);
+	}
+
+	/**
 	 * Why the reader got an email about a subscription or recurring donation, with a
 	 * link to the site.
 	 *
@@ -107,7 +122,7 @@ final class Reader_Lifecycle_Emails {
 	 * @return string HTML.
 	 */
 	public static function get_footer_note( $subscription ): string {
-		$link = sprintf( '<a href="%1$s">%1$s</a>', esc_url( get_bloginfo( 'wpurl' ) ) );
+		$link = self::get_footer_site_link();
 		if ( self::is_donation( $subscription ) ) {
 			/* translators: %s: link to site url. */
 			return sprintf( __( 'You received this email about your donation to %s.', 'newspack-plugin' ), $link );
@@ -234,7 +249,7 @@ final class Reader_Lifecycle_Emails {
 		$end_date    = wp_date( $date_format, strtotime( '+7 days' ) );
 		$next_date   = wp_date( $date_format, strtotime( '+30 days' ) );
 		$retry_date  = wp_date( $date_format, strtotime( '+2 days' ) );
-		$site_link   = sprintf( '<a href="%1$s">%1$s</a>', esc_url( get_bloginfo( 'wpurl' ) ) );
+		$site_link   = self::get_footer_site_link();
 
 		$substitutions['html'] = array_merge(
 			(array) ( $substitutions['html'] ?? [] ),

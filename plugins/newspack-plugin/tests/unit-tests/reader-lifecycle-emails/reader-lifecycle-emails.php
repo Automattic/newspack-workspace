@@ -210,5 +210,6 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 		foreach ( [ '*PAYMENT_URL*', '*STATEMENT_URL*' ] as $token ) {
 			$this->assertArrayHasKey( $token, $substitutions['url'] );
 		}
+		$this->assertStringContainsString( 'style="color:' . \Newspack\newspack_get_theme_colors()['primary_text_color'] . ' !important"', $substitutions['raw']['*FOOTER_NOTE*'] );
 	}
 }
