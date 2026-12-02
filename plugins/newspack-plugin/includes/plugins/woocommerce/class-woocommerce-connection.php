@@ -26,6 +26,11 @@ class WooCommerce_Connection {
 	const FORMER_SUBSCRIBER_STATUSES = [ 'on-hold', 'cancelled', 'expired' ];
 
 	/**
+	 * Subscription meta marking that the cancellation email went out.
+	 */
+	const CANCELLATION_EMAIL_SENT_META = '_newspack_subscription_cancelled_email_sent';
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -968,7 +973,7 @@ class WooCommerce_Connection {
 			return false;
 		}
 
-		$email_sent_meta = '_newspack_subscription_cancelled_email_sent';
+		$email_sent_meta = self::CANCELLATION_EMAIL_SENT_META;
 		if ( $subscription->get_meta( $email_sent_meta, true ) ) {
 			return false;
 		}

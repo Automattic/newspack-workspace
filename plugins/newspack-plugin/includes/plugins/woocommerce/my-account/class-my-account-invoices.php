@@ -598,6 +598,16 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * Forget the statement orders, amounts and frequency labels loaded on this request,
+	 * so a job that walks many readers doesn't hold every reader's orders in memory.
+	 */
+	public static function reset_request_cache(): void {
+		self::$statement_orders  = [];
+		self::$statement_amounts = [];
+		self::$frequency_labels  = [];
+	}
+
+	/**
 	 * Totals of the amounts a statement counts for orders, by currency, the store's
 	 * currency first. Amounts in different currencies are never added together.
 	 *

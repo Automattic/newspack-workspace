@@ -2356,6 +2356,17 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	return array_values( $matches );
 }
 
+function wcs_is_order_last_renewal_of_subscription( $order, $subscription ) {
+	global $orders_database;
+	$last = 0;
+	foreach ( (array) $orders_database as $candidate ) {
+		if ( (int) $candidate->get_meta( '_subscription_renewal' ) === (int) $subscription->get_id() ) {
+			$last = max( $last, (int) $candidate->get_id() );
+		}
+	}
+	return $last === (int) $order->get_id();
+}
+
 function wcs_order_contains_subscription( $order, $order_type = [ 'parent', 'switch' ] ) {
 	return ! empty( wcs_get_subscriptions_for_order( $order, [ 'order_type' => $order_type ] ) );
 }
@@ -2811,11 +2822,49 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	if ( isset( $args['date_paid'] ) && is_string( $args['date_paid'] ) && str_contains( $args['date_paid'], '...' ) ) {
+		// Support the '{timestamp}...{timestamp}' range form. Real WC includes both ends.
+		[ $start, $end ] = array_map( 'intval', explode( '...', $args['date_paid'], 2 ) );
+		$orders          = array_filter(
+			$orders,
+			function( $order ) use ( $start, $end ) {
+				$date_paid = $order->get_date_paid();
+				return $date_paid && $date_paid->getTimestamp() >= $start && $date_paid->getTimestamp() <= $end;
+			}
+		);
+	}
+	if ( ! empty( $args['newspack_donation_statement_after'] ) ) {
+		// The custom-post-type store has no `field_query`; the caller narrows the query with a `posts_where` filter on this query var.
+		$after  = (int) $args['newspack_donation_statement_after'];
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $after ) {
+				return (int) $order->get_id() > $after;
+			}
+		);
+	}
+	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
+		// HPOS's `field_query`, here only for the order ID compared with '>'.
+		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {
+			$after  = (int) $clause['value'];
+			$orders = array_filter(
+				$orders,
+				function( $order ) use ( $after ) {
+					return (int) $order->get_id() > $after;
+				}
+			);
+		}
+	}
 	// Real WC sorts by creation date, newest first unless `order` says ASC. The ID
 	// tie-breaker stands in for `'orderby' => 'date ID'`; with `date` alone real WC
-	// leaves orders created in the same second in no fixed order.
+	// leaves orders created in the same second in no fixed order. `'orderby' => 'ID'`
+	// sorts by ID alone.
 	$descending = 'ASC' !== strtoupper( (string) ( $args['order'] ?? '' ) );
-	$sort_key   = function( $order ) {
+	$by_id      = in_array( $args['orderby'] ?? '', [ 'ID', 'id' ], true );
+	$sort_key   = function( $order ) use ( $by_id ) {
+		if ( $by_id ) {
+			return [ $order->get_id() ];
+		}
 		$date_created = $order->get_date_created();
 		return [ $date_created ? $date_created->getTimestamp() : 0, $order->get_id() ];
 	};
@@ -3207,6 +3256,47 @@ if ( ! class_exists( 'WCS_Customer_Store' ) ) {
 		}
 		public function get_users_subscription_ids( $user_id ) {
 			return self::$mock_user_subscription_ids[ $user_id ] ?? [];
+		}
+	}
+}
+
+if ( ! class_exists( 'WCS_Retry_Manager' ) ) {
+	/**
+	 * Mock of WCS_Retry_Manager. Retries are on when the real setting is 'yes'; drive
+	 * the store's retry counts via the static $mock_retry_counts map ( order_id => int ).
+	 */
+	class WCS_Retry_Manager {
+		public static $mock_retry_counts = [];
+		public static function is_retry_enabled() {
+			return 'yes' === get_option( 'woocommerce_subscriptions_enable_retry', 'no' );
+		}
+		public static function store() {
+			return new class() {
+				public function get_retry_count_for_order( $order_id ) {
+					return WCS_Retry_Manager::$mock_retry_counts[ $order_id ] ?? 0;
+				}
+			};
+		}
+	}
+}
+
+if ( ! class_exists( 'WCS_Retry_Rule' ) ) {
+	/**
+	 * Mock of WCS_Retry_Rule, read from the same raw rule data as the real class.
+	 */
+	class WCS_Retry_Rule {
+		protected $data;
+		public function __construct( $rule_data ) {
+			$this->data = $rule_data;
+		}
+		public function get_retry_interval() {
+			return $this->data['retry_after_interval'] ?? 0;
+		}
+		public function has_email_template( $recipient = 'customer' ) {
+			return ! empty( $this->data[ 'email_template_' . $recipient ] );
+		}
+		public function get_email_template( $recipient = 'customer' ) {
+			return $this->data[ 'email_template_' . $recipient ] ?? '';
 		}
 	}
 }
