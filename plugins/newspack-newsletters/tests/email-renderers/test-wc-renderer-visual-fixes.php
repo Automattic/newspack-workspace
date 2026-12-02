@@ -793,6 +793,72 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		$stack  = '.' . Block_Normalizer::STACK_CLASS;
 
 		$this->assertStringContainsString( $stack . ' > tbody > tr > td', $styles, 'The cell selector should be a child chain, not a descendant one.' );
-		$this->assertStringNotContainsString( $stack . ' td {', $styles, 'A descendant selector would collapse nested tables too.' );
+		// Match the selector itself, not a formatting of it: a descendant regression would
+		// appear mid-list as `<stack> td,` or `<stack> td{`, neither of which has a space
+		// before the brace, so asserting on `<stack> td {` would pass for the regression.
+		$this->assertDoesNotMatchRegularExpression(
+			'/' . preg_quote( $stack, '/' ) . '\s+td\s*[,{]/',
+			$styles,
+			'A descendant selector would collapse tables nested inside the stacked cells.'
+		);
+	}
+
+	/**
+	 * End to end: a rendered media-text block carries the marker, and the rule that acts
+	 * on it survives into the final HTML.
+	 *
+	 * The unit tests above cover each half on its own. This is the one that fails if they
+	 * stop meeting: if the package renames its wrapper table class the marker never lands,
+	 * and if the inliner drops the rule the marker does nothing. Either way the block
+	 * silently goes back to sitting side by side on a phone.
+	 */
+	public function test_rendered_media_text_is_marked_and_the_rule_survives() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true ) );
+
+		$this->assertStringContainsString( 'email-block-media-text', $html, 'The package should have rendered a media-text wrapper table.' );
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The rendered wrapper table should carry the stacking marker.' );
+		$this->assertMatchesRegularExpression(
+			'/@media[^{]*max-width:\s*660px[^{]*\{[^}]*' . preg_quote( Block_Normalizer::STACK_CLASS, '/' ) . '/',
+			$html,
+			'The phone rule for the marker should survive into the final HTML.'
+		);
+	}
+
+	/**
+	 * An author who turns off Stack on mobile gets the block left alone.
+	 */
+	public function test_rendered_media_text_opted_out_is_not_marked() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, false ) );
+
+		$this->assertStringContainsString( 'email-block-media-text', $html, 'The package should still have rendered the block.' );
+		$this->assertStringNotContainsString( Block_Normalizer::STACK_CLASS, $html, 'An opted-out block should not be marked for stacking.' );
+	}
+
+	/**
+	 * Serialized core/media-text markup with a real attachment.
+	 *
+	 * @param int     $id      Attachment ID for the media half.
+	 * @param boolean $stacked Whether the block stacks on mobile.
+	 * @return string
+	 */
+	private function media_text_block( int $id, bool $stacked ): string {
+		$src   = esc_url( wp_get_attachment_url( $id ) );
+		$attrs = wp_json_encode(
+			$stacked ? [
+				'mediaId'   => $id,
+				'mediaType' => 'image',
+			] : [
+				'mediaId'           => $id,
+				'mediaType'         => 'image',
+				'isStackedOnMobile' => false,
+			] 
+		);
+		$class = $stacked ? 'wp-block-media-text is-stacked-on-mobile' : 'wp-block-media-text';
+		return '<!-- wp:media-text ' . $attrs . ' --><div class="' . $class . '">'
+			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Stacking copy.</p><!-- /wp:paragraph --></div>'
+			. '</div><!-- /wp:media-text -->';
 	}
 }

@@ -377,9 +377,13 @@ class Block_Normalizer {
 	 * text. The child combinators keep the collapse on the marked table's own rows,
 	 * leaving tables nested inside its cells laid out as tables.
 	 *
-	 * `box-sizing` is load-bearing: the package gives the cells their own padding
-	 * (10px on the media, 0 8% on the text), which under the default content box
-	 * would be added to the full width and push the email wider than the screen.
+	 * The stacked cells drop their side padding. The package sets it asymmetrically
+	 * (10px on the media cell, 0 8% on the text cell), so left in place the two
+	 * halves start at different offsets and read as misaligned once they sit above
+	 * each other. The package's own column stacking zeroes the same way. `box-sizing`
+	 * stays as a guard: any padding that survives is then taken out of the declared
+	 * width instead of added to it, which is what pushed the email wider than the
+	 * screen before the padding was dropped.
 	 *
 	 * Rules whose selectors match nothing are dropped from the rendered email, so an
 	 * email using neither feature carries neither rule.
@@ -393,8 +397,11 @@ class Block_Normalizer {
 		return (string) $styles
 			. '@media screen and (max-width: 660px) {'
 			. ' .' . self::GAP_CLASS . ' { padding-' . $side . ': 0 !important; }'
-			. ' ' . $stack . ', ' . $stack . ' > tbody, ' . $stack . ' > tbody > tr, ' . $stack . ' > tbody > tr > td'
-			. ' { box-sizing: border-box !important; display: block !important; width: 100% !important; }'
+			. ' ' . $stack . ', ' . $stack . ' > tbody, ' . $stack . ' > tbody > tr'
+			. ' { display: block !important; width: 100% !important; }'
+			. ' ' . $stack . ' > tbody > tr > td'
+			. ' { box-sizing: border-box !important; display: block !important; width: 100% !important;'
+			. ' padding-left: 0 !important; padding-right: 0 !important; }'
 			. ' }';
 	}
 
