@@ -343,6 +343,31 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'closes the dropdown that opened it and returns focus to the dropdown toggle', async () => {
+		const { modal } = renderDialog(
+			'<input type="email" />',
+			`<div class="newspack-ui__dropdown active">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Manage</button>
+				<div class="newspack-ui__dropdown__content"><a id="item" href="#">Cancel</a></div>
+			</div>
+			<div class="newspack-ui__dropdown active" id="other">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Other</button>
+			</div>`
+		);
+		const toggle = document.querySelector( '.newspack-ui__dropdown__toggle' );
+		document.getElementById( 'item' ).focus();
+		await open( modal );
+
+		const dropdowns = document.querySelectorAll( '.newspack-ui__dropdown' );
+		expect( dropdowns[ 0 ].classList.contains( 'active' ) ).toBe( false );
+		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+		expect( dropdowns[ 1 ].classList.contains( 'active' ) ).toBe( false );
+
+		modal.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		await nextTask();
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
 	it( 'returns a drawer’s focus to another of its triggers when the one that opened it is gone', async () => {
 		document.body.innerHTML = `
 			<a id="hidden-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
