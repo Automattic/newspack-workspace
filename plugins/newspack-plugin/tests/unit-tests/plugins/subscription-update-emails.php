@@ -232,6 +232,42 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Using the new card for every subscription confirms the first one with a
+	 * payment scheduled, so the email can say when the card is next charged.
+	 */
+	public function test_updating_all_subscriptions_confirms_one_with_a_next_payment() {
+		$on_hold                  = $this->stage_subscription( true );
+		$on_hold->data['times']   = [];
+		$on_hold->data['status']  = 'on-hold';
+		Subscription_Update_Emails::queue_payment_method_update( $on_hold );
+		Subscription_Update_Emails::queue_payment_method_update( $this->stage_subscription( false ) );
+		Subscription_Update_Emails::send_queued_payment_method_updates();
+
+		$sent = $this->get_sent();
+		self::assertCount( 1, $sent );
+		self::assertStringContainsString( 'Your subscription to', $sent[0]['body'] );
+		self::assertStringContainsString( 'Your next payment is on March 3, 2027.', $sent[0]['body'] );
+	}
+
+	/**
+	 * With no subscription scheduled for a payment, the first one is confirmed.
+	 */
+	public function test_updating_all_subscriptions_without_next_payments_confirms_the_first() {
+		$donation                = $this->stage_subscription( true );
+		$donation->data['times'] = [];
+		$subscription                = $this->stage_subscription( false );
+		$subscription->data['times'] = [];
+		Subscription_Update_Emails::queue_payment_method_update( $donation );
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		Subscription_Update_Emails::send_queued_payment_method_updates();
+
+		$sent = $this->get_sent();
+		self::assertCount( 1, $sent );
+		self::assertStringContainsString( 'Your donation to', $sent[0]['body'] );
+		self::assertStringNotContainsString( 'Your next', $sent[0]['body'] );
+	}
+
+	/**
 	 * A donation's payment method email speaks of the donation.
 	 */
 	public function test_donation_card_change_uses_donation_wording() {

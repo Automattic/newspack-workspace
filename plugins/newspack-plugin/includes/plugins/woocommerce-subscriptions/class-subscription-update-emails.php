@@ -243,9 +243,14 @@ class Subscription_Update_Emails {
 	}
 
 	/**
-	 * Send one "Payment method updated" email for the request's first changed
-	 * subscription. Choosing to use the new card for every subscription
-	 * updates them all in one request, which is still one change.
+	 * Send one "Payment method updated" email for the request's changes.
+	 * Choosing to use the new card for every subscription updates them all in
+	 * one request, which is still one change, confirmed on the first changed
+	 * subscription with a payment scheduled.
+	 *
+	 * Leaving out subscriptions switched in the same request is defensive: no
+	 * switch in WooCommerce Subscriptions or Stripe changes the payment method
+	 * in the same request today.
 	 *
 	 * @return bool Whether an email was sent.
 	 */
@@ -258,11 +263,18 @@ class Subscription_Update_Emails {
 		if ( empty( $ids ) || $failed_change || ! function_exists( 'wcs_get_subscription' ) ) {
 			return false;
 		}
-		$subscription = \wcs_get_subscription( reset( $ids ) );
-		if ( ! $subscription instanceof \WC_Subscription ) {
-			return false;
+		$first = null;
+		foreach ( $ids as $id ) {
+			$subscription = \wcs_get_subscription( $id );
+			if ( ! $subscription instanceof \WC_Subscription ) {
+				continue;
+			}
+			if ( $subscription->get_time( 'next_payment' ) > 0 ) {
+				return self::send_payment_method_updated_email( $subscription );
+			}
+			$first = $first ?? $subscription;
 		}
-		return self::send_payment_method_updated_email( $subscription );
+		return $first ? self::send_payment_method_updated_email( $first ) : false;
 	}
 
 	/**
