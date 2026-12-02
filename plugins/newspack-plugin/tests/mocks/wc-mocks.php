@@ -1619,7 +1619,8 @@ class WC_Subscription {
 	}
 	/**
 	 * Recording stand-in for WC_Subscription::update_status(): applies the
-	 * status and records the transition with its note on `status_updates`.
+	 * status, records the transition with its note on `status_updates`, and
+	 * fires `woocommerce_subscription_status_{$status}` as the real method does.
 	 * Faithful to the real method's refusal: when `can_update_to` is staged and
 	 * disallows the target, it throws instead of applying.
 	 *
@@ -1637,6 +1638,7 @@ class WC_Subscription {
 			'status' => $status,
 			'note'   => $note,
 		];
+		do_action( 'woocommerce_subscription_status_' . $status, $this );
 	}
 	public function add_order_note( $note ) {
 		$this->data['order_notes'][] = $note;

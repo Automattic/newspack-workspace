@@ -698,7 +698,6 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$before = time();
 
 		$gift->update_status( 'active' );
-		Gift_Subscriptions::start_unopened_gift( $gift );
 
 		$this->assertSame( 0, $gift->get_time( 'next_payment' ) );
 		$this->assertEqualsWithDelta( strtotime( '+1 month', $before ), $gift->get_time( 'end' ), 5 );
@@ -1154,5 +1153,158 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Gift_Subscriptions::send_received_email( $created );
 		$this->assertStringContainsString( esc_html( Gift_Subscriptions::get_sign_in_text( $created, $email ) ), quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body ) );
 		$this->assertSame( 'Opening the gift signs you in as ' . $email . ', so don’t forward this email.', Gift_Subscriptions::get_sign_in_text( $created, $email ) );
+	}
+
+	/**
+	 * Stand in for WooCommerce's cart. Defines WC(), so only a test running in
+	 * its own process may call it.
+	 *
+	 * @param array $items Cart items.
+	 * @param float $total Cart total.
+	 */
+	private function stub_cart( array $items, float $total = 8 ): void {
+		if ( ! $this->isInIsolation() ) {
+			$this->fail( 'stub_cart() defines WC(), which would leak into later tests outside a separate process.' );
+		}
+		if ( ! function_exists( 'WC' ) ) {
+			/**
+			 * Stand-in for WooCommerce's WC(), isolated to this process.
+			 *
+			 * @return object
+			 */
+			function WC() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionNameInvalid, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce global, isolated to a separate test process.
+				return $GLOBALS['newspack_test_wc'];
+			}
+		}
+		$cart        = new class( $items ) extends WC_Cart {
+			/**
+			 * Cart total.
+			 *
+			 * @var float
+			 */
+			public $total = 0;
+
+			/**
+			 * Cart total.
+			 *
+			 * @param string $context Context.
+			 * @return float
+			 */
+			public function get_total( $context = 'view' ) {
+				return $this->total;
+			}
+		};
+		$cart->total = $total;
+		$GLOBALS['newspack_test_wc'] = (object) [ 'cart' => $cart ];
+		$GLOBALS['wc_mock_notices']  = [];
+	}
+
+	/**
+	 * A cart item picked from the gift plan picker.
+	 *
+	 * @param int $product_id Product ID.
+	 * @return array
+	 */
+	private function gift_cart_item( int $product_id = self::MONTHLY ): array {
+		return [
+			'product_id'                      => $product_id,
+			'variation_id'                    => 0,
+			Gift_Subscriptions::CART_ITEM_KEY => 1,
+		];
+	}
+
+	/**
+	 * A gift from the plan picker is bought on its own, and only while its plan
+	 * can still be given.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cart_refuses_mixed_gifts_and_plans_no_longer_giftable() {
+		Gift_Subscriptions::update_setting( true );
+		wc_create_mock_product(
+			[
+				'id'   => 9709,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_trial_length' => 7 ],
+			]
+		);
+
+		$this->stub_cart( [ $this->gift_cart_item() ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'A gift on its own checks out.' );
+
+		$this->stub_cart(
+			[
+				$this->gift_cart_item(),
+				[
+					'product_id'   => self::YEARLY,
+					'variation_id' => 0,
+				],
+			]
+		);
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ), 'A gift with other items is refused.' );
+
+		$this->stub_cart( [ $this->gift_cart_item( 9709 ) ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ), 'A plan that can no longer be given is refused.' );
+	}
+
+	/**
+	 * A gift can't be checked out for nothing, with a coupon for example.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_checkout_refuses_a_free_gift() {
+		Gift_Subscriptions::update_setting( true );
+		$_POST[ Gift_Subscriptions::FIELD_NAME ] = 'Sam Okafor';
+
+		$this->stub_cart( [ $this->gift_cart_item() ], 8 );
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [], $errors->get_error_codes() );
+
+		$this->stub_cart( [ $this->gift_cart_item() ], 0 );
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [ 'newspack_gift_free' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * Following the gift link signed out opens nothing by itself, even from a
+	 * page of this site: the key isn't spent, the gift still waits, and nobody
+	 * is signed in.
+	 */
+	public function test_following_the_link_opens_nothing_by_itself() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_SERVER['HTTP_REFERER'] = home_url();
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( 0, get_current_user_id() );
+	}
+
+	/**
+	 * Someone signed in to another account who follows the gift link is told
+	 * so, and the link keeps working for the recipient.
+	 */
+	public function test_following_the_link_signed_in_as_someone_else() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->giver_id );
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'signed-in' ) => 'notice' ], $this->get_notices() );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( $this->giver_id, get_current_user_id() );
 	}
 }
