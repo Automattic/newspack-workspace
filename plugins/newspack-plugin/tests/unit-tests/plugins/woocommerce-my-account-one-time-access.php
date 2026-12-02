@@ -201,11 +201,15 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A month bought on March 1 ends when the gate's cutoff first reaches it: a month
-	 * back from March 29 overflows February to March 1, three days before April 1.
+	 * A month bought on March 1 ends when the gate's cutoff first reaches it: in a year
+	 * without February 29, a month back from March 29 overflows to March 1, three days
+	 * before April 1.
 	 */
 	public function test_a_month_ends_when_the_gate_first_denies_it() {
-		$year      = (int) gmdate( 'Y' ) + 1;
+		$year = (int) gmdate( 'Y' ) + 1;
+		while ( checkdate( 2, 29, $year ) ) {
+			++$year;
+		}
 		$purchased = $this->buy( self::CALENDAR_PASS, $year . '-03-01 12:00:00' )->get_date_created()->getTimestamp();
 
 		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
