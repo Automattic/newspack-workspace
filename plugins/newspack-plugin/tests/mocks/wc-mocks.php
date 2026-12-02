@@ -1734,6 +1734,7 @@ class WC_Subscription {
 	public function update_dates( $dates ) {
 		foreach ( $dates as $type => $date ) {
 			$this->data['dates'][ $type ] = $date;
+			$this->data['times'][ $type ] = $date ? strtotime( $date . ' UTC' ) : 0;
 		}
 	}
 	public function delete_date( $type ) {
@@ -1829,6 +1830,9 @@ class WC_Subscription {
 	 */
 	public function get_requires_manual_renewal() {
 		return ! empty( $this->data['requires_manual_renewal'] );
+	}
+	public function set_requires_manual_renewal( $value ) {
+		$this->data['requires_manual_renewal'] = (bool) $value;
 	}
 	public function get_cancelled_email_sent() {
 		return $this->data['cancelled_email_sent'] ?? '';
@@ -2042,6 +2046,9 @@ if ( ! class_exists( 'WC_Subscriptions_Product' ) ) {
 		public static function get_interval( $product ) {
 			$interval = is_object( $product ) && method_exists( $product, 'get_meta' ) ? (int) $product->get_meta( '_subscription_period_interval' ) : 0;
 			return $interval > 0 ? $interval : 1;
+		}
+		public static function get_trial_length( $product ) {
+			return is_object( $product ) && method_exists( $product, 'get_meta' ) ? (int) $product->get_meta( '_subscription_trial_length' ) : 0;
 		}
 		/**
 		 * Mirror of WCS's expiration-date resolver: `_subscription_length`
@@ -2580,6 +2587,18 @@ function wcs_price_string( $args = [] ) {
 	return 1 === $interval
 		? sprintf( '%s / %s', $amount, $period )
 		: sprintf( '%s every %d %ss', $amount, $interval, $period );
+}
+if ( ! function_exists( 'wcs_add_time' ) ) {
+	/**
+	 * Mirror of wcs_add_time(): a number of periods added to a timestamp.
+	 *
+	 * @param int    $number_of_periods Number of periods.
+	 * @param string $period            day, week, month or year.
+	 * @param int    $from_timestamp    Timestamp to count from.
+	 */
+	function wcs_add_time( $number_of_periods, $period, $from_timestamp ) {
+		return strtotime( sprintf( '+%d %s', $number_of_periods, $period ), $from_timestamp );
+	}
 }
 function wcs_get_canonical_product_id( $item ) {
 	if ( is_object( $item ) && method_exists( $item, 'get_product_id' ) ) {

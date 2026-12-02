@@ -1,0 +1,435 @@
+<?php
+/**
+ * Tests gift subscriptions: one billing period, paid once, started by the recipient.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Emails;
+use Newspack\Gift_Subscriptions;
+use Newspack\Reader_Activation;
+use Newspack\WooCommerce_Connection;
+
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
+
+/**
+ * Gift subscriptions.
+ *
+ * @group Gift_Subscriptions
+ */
+class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
+
+	/**
+	 * Monthly plan product ID.
+	 */
+	const MONTHLY = 9701;
+
+	/**
+	 * Yearly plan product ID.
+	 */
+	const YEARLY = 9702;
+
+	/**
+	 * Next mock subscription ID.
+	 *
+	 * @var int
+	 */
+	private $next_id = 9800;
+
+	/**
+	 * Reader who buys gifts.
+	 *
+	 * @var int
+	 */
+	private $giver_id;
+
+	/**
+	 * Reader who receives gifts.
+	 *
+	 * @var int
+	 */
+	private $recipient_id;
+
+	/**
+	 * Published email posts, so Emails::send_email() sends.
+	 *
+	 * @var int[]
+	 */
+	private $email_posts = [];
+
+	/**
+	 * Set up products, readers and the gift emails.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database, $products_database;
+		$subscriptions_database  = [];
+		$products_database       = [];
+		WCS_Gifting::$recipients = [];
+		reset_phpmailer_instance();
+
+		wc_create_mock_product(
+			[
+				'id'   => self::MONTHLY,
+				'name' => 'Digital access',
+				'type' => 'subscription',
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => self::YEARLY,
+				'name' => 'All access',
+				'type' => 'subscription',
+				'meta' => [ '_subscription_period' => 'year' ],
+			]
+		);
+
+		$this->giver_id     = self::factory()->user->create(
+			[
+				'user_email'   => 'maya.chen@yourgroovydomain.com',
+				'display_name' => 'Maya Chen',
+			]
+		);
+		$this->recipient_id = self::factory()->user->create(
+			[
+				'user_email'   => 'sam.okafor@yourgroovydomain.com',
+				'display_name' => 'Sam Okafor',
+			]
+		);
+
+		add_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		add_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10, 2 );
+		Emails::reset_email_configs_cache();
+		foreach ( [ Gift_Subscriptions::EMAIL_RECEIVED, Gift_Subscriptions::EMAIL_OPENED ] as $type ) {
+			$this->email_posts[] = wp_insert_post(
+				[
+					'post_type'   => Emails::POST_TYPE,
+					'post_status' => 'publish',
+					'post_title'  => $type,
+					'meta_input'  => [
+						Emails::EMAIL_CONFIG_NAME_META => $type,
+						\Newspack_Newsletters::EMAIL_HTML_META => '<p>*GIFT_DESCRIPTION*</p>',
+					],
+				]
+			);
+		}
+	}
+
+	/**
+	 * Reset the stores and filters.
+	 */
+	public function tear_down() {
+		global $subscriptions_database;
+		$subscriptions_database  = [];
+		WCS_Gifting::$recipients = [];
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		remove_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10 );
+		foreach ( $this->email_posts as $post_id ) {
+			wp_delete_post( $post_id, true );
+		}
+		$this->email_posts = [];
+		Emails::reset_email_configs_cache();
+		delete_option( Gift_Subscriptions::ENABLE_OPTION );
+		delete_option( Gift_Subscriptions::DEFAULT_OPTION );
+		reset_phpmailer_instance();
+		parent::tear_down();
+	}
+
+	/**
+	 * List each gift under its recipient, as the gifting extension does.
+	 *
+	 * @param array $subscriptions Subscriptions keyed by ID.
+	 * @param int   $user_id       User ID.
+	 * @return array
+	 */
+	public function list_gifts_for_recipient( $subscriptions, $user_id ): array {
+		foreach ( WCS_Gifting::$recipients as $subscription_id => $recipient_id ) {
+			if ( (int) $recipient_id === (int) $user_id ) {
+				$subscriptions[ $subscription_id ] = wcs_get_subscription( $subscription_id );
+			}
+		}
+		return $subscriptions;
+	}
+
+	/**
+	 * Create a subscription.
+	 *
+	 * @param array $data Overrides.
+	 * @return WC_Subscription
+	 */
+	private function create_subscription( array $data = [] ): WC_Subscription {
+		$product_id = $data['product_id'] ?? self::MONTHLY;
+		unset( $data['product_id'] );
+		return wcs_create_subscription(
+			array_merge(
+				[
+					'id'                 => $this->next_id++,
+					'customer_id'        => $this->giver_id,
+					'status'             => 'pending',
+					'billing_period'     => self::YEARLY === $product_id ? 'year' : 'month',
+					'billing_interval'   => 1,
+					'billing_first_name' => 'Maya',
+					'billing_last_name'  => 'Chen',
+					'billing_email'      => 'maya.chen@yourgroovydomain.com',
+					'items'              => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				],
+				$data
+			)
+		);
+	}
+
+	/**
+	 * Create a paid gift waiting for the recipient.
+	 *
+	 * @param array $data Overrides.
+	 * @return WC_Subscription
+	 */
+	private function create_waiting_gift( array $data = [] ): WC_Subscription {
+		$gift = $this->create_subscription(
+			array_merge(
+				[
+					'meta' => [
+						Gift_Subscriptions::META_GIFT => '1',
+						Gift_Subscriptions::META_PAID => time() - HOUR_IN_SECONDS,
+						Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
+						'_recipient_user'             => (string) $this->recipient_id,
+					],
+				],
+				$data
+			)
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+		return $gift;
+	}
+
+	/**
+	 * Addresses the last email went to.
+	 *
+	 * @return string[]
+	 */
+	private function get_last_email_recipients(): array {
+		$mailer = tests_retrieve_phpmailer_instance();
+		$sent   = $mailer->get_sent();
+		return $sent ? array_map(
+			function ( $to ) {
+				return $to[0];
+			},
+			$sent->to
+		) : [];
+	}
+
+	/**
+	 * A gift bought at checkout is set never to renew: manual renewal, no next payment.
+	 */
+	public function test_checkout_marks_gift_as_never_renewing() {
+		Gift_Subscriptions::update_setting( true );
+		$subscription = $this->create_subscription(
+			[
+				'meta' => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
+			]
+		);
+		$subscription->update_dates( [ 'next_payment' => gmdate( 'Y-m-d H:i:s', strtotime( '+1 month' ) ) ] );
+
+		Gift_Subscriptions::mark_gift( $subscription );
+
+		$this->assertTrue( Gift_Subscriptions::is_gift( $subscription ) );
+		$this->assertTrue( $subscription->get_requires_manual_renewal(), 'A gift must never charge the giver automatically.' );
+		$this->assertSame( 0, $subscription->get_time( 'next_payment' ), 'A gift has no next payment.' );
+	}
+
+	/**
+	 * Paying for an order of gifts doesn't activate them; anything else activates as usual.
+	 */
+	public function test_paid_order_keeps_gifts_pending() {
+		$gift = $this->create_waiting_gift();
+		$this->assertFalse( Gift_Subscriptions::keep_waiting_gifts_pending( true, 'completed', 'pending', [ $gift ] ) );
+
+		$own = $this->create_subscription();
+		$this->assertTrue( Gift_Subscriptions::keep_waiting_gifts_pending( true, 'completed', 'pending', [ $own ] ) );
+
+		$gift->update_meta_data( Gift_Subscriptions::META_OPENED, time() );
+		$this->assertTrue( Gift_Subscriptions::keep_waiting_gifts_pending( true, 'completed', 'pending', [ $gift ] ) );
+	}
+
+	/**
+	 * A started gift still never renews: no next payment, manual renewal, and a fixed end.
+	 */
+	public function test_started_gift_never_renews() {
+		$gift = $this->create_waiting_gift();
+		$gift->update_dates( [ 'next_payment' => gmdate( 'Y-m-d H:i:s', strtotime( '+1 month' ) ) ] );
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+
+		$this->assertTrue( $gift->get_requires_manual_renewal() );
+		$this->assertSame( 0, $gift->get_time( 'next_payment' ) );
+		$this->assertGreaterThan( time(), $gift->get_time( 'end' ) );
+		$this->assertSame( [], Gift_Subscriptions::remove_actions( [ 'cancel' => [] ], $gift ), 'Neither reader can cancel or renew a gift.' );
+		$this->assertFalse( Gift_Subscriptions::deny_for_gift( true, $gift ), 'A gift can not be renewed early or resubscribed to.' );
+	}
+
+	/**
+	 * A waiting gift gives no access, to anyone; once started, only the recipient gets it.
+	 */
+	public function test_access_only_from_activation() {
+		$gift = $this->create_waiting_gift();
+
+		$this->assertSame( [], WooCommerce_Connection::get_active_subscriptions_for_user( $this->recipient_id ) );
+		$this->assertFalse( Gift_Subscriptions::user_has_access( $this->recipient_id ) );
+		$this->assertSame( [], WooCommerce_Connection::get_active_subscriptions_for_user( $this->giver_id ) );
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( [ $gift->get_id() ], WooCommerce_Connection::get_active_subscriptions_for_user( $this->recipient_id ) );
+		$this->assertSame( [], WooCommerce_Connection::get_active_subscriptions_for_user( $this->giver_id ), 'The giver never gets access from a gift.' );
+	}
+
+	/**
+	 * Starting a gift runs one billing period from now.
+	 */
+	public function test_activation_sets_dates() {
+		$monthly = $this->create_waiting_gift();
+		$yearly  = $this->create_waiting_gift( [ 'product_id' => self::YEARLY ] );
+		$before  = time();
+
+		Gift_Subscriptions::activate( $monthly );
+		Gift_Subscriptions::activate( $yearly );
+
+		$this->assertTrue( $monthly->has_status( 'active' ) );
+		$this->assertEqualsWithDelta( $before, $monthly->get_time( 'start' ), 5 );
+		$this->assertEqualsWithDelta( strtotime( '+1 month', $before ), $monthly->get_time( 'end' ), 5 );
+		$this->assertEqualsWithDelta( strtotime( '+1 year', $before ), $yearly->get_time( 'end' ), 5 );
+		$this->assertEqualsWithDelta( $before, (int) $monthly->get_meta( Gift_Subscriptions::META_OPENED ), 5 );
+		$this->assertFalse( Gift_Subscriptions::is_waiting( $monthly ) );
+		$this->assertFalse( Gift_Subscriptions::activate( $monthly ), 'A gift starts once.' );
+	}
+
+	/**
+	 * A gift whose recipient has no access starts on its own.
+	 */
+	public function test_gift_starts_for_recipient_without_access() {
+		$gift = $this->create_waiting_gift();
+
+		$started = Gift_Subscriptions::maybe_start_for_user( $this->recipient_id );
+
+		$this->assertSame( $gift->get_id(), $started ? $started->get_id() : null );
+		$this->assertTrue( $gift->has_status( 'active' ) );
+	}
+
+	/**
+	 * A recipient who already pays keeps their gift waiting until they choose to
+	 * start it, and starting it leaves their own subscription alone.
+	 */
+	public function test_subscribed_recipient_gift_waits_until_started() {
+		$next_payment = gmdate( 'Y-m-d H:i:s', strtotime( '+12 days' ) );
+		$own          = $this->create_subscription(
+			[
+				'customer_id' => $this->recipient_id,
+				'status'      => 'active',
+			]
+		);
+		$own->update_dates( [ 'next_payment' => $next_payment ] );
+		$gift = $this->create_waiting_gift();
+
+		$this->assertNull( Gift_Subscriptions::maybe_start_for_user( $this->recipient_id ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( [ $gift->get_id() ], array_map( fn( $s ) => $s->get_id(), Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) ) );
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ), 'Start gift starts it.' );
+
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertTrue( $own->has_status( 'active' ) );
+		$this->assertSame( $next_payment, $own->get_date( 'next_payment' ), 'The recipient keeps their own renewal.' );
+	}
+
+	/**
+	 * The giver only ever sees Sent, Active or Ended.
+	 */
+	public function test_giver_sees_only_sent_active_or_ended() {
+		$gift = $this->create_waiting_gift();
+		$this->assertSame( 'sent', Gift_Subscriptions::get_giver_state( $gift ) );
+
+		$expected = [
+			'active'         => 'active',
+			'pending-cancel' => 'active',
+			'on-hold'        => 'active',
+			'expired'        => 'ended',
+			'cancelled'      => 'ended',
+			'pending'        => 'ended',
+		];
+		$gift->update_meta_data( Gift_Subscriptions::META_OPENED, time() );
+		foreach ( $expected as $status => $state ) {
+			$gift->set_status( $status );
+			$this->assertSame( $state, Gift_Subscriptions::get_giver_state( $gift ), "Status $status." );
+		}
+
+		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'sent', 'active', 'ended', 'on-hold', 'expired' ] );
+		$this->assertSame( [ 'Sent', 'Active', 'Ended', 'Ended', 'Ended' ], $labels );
+	}
+
+	/**
+	 * Starting a gift emails the giver, not the recipient.
+	 */
+	public function test_activation_emails_the_giver() {
+		$gift = $this->create_waiting_gift();
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertSame( [ 'maya.chen@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+	}
+
+	/**
+	 * The gift email goes to the recipient, with a key only it carries.
+	 */
+	public function test_received_email_goes_to_recipient() {
+		$gift = $this->create_waiting_gift();
+
+		$this->assertTrue( Gift_Subscriptions::send_received_email( $gift ) );
+
+		$this->assertSame( [ 'sam.okafor@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertNotEmpty( $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
+
+	/**
+	 * The setting wraps the WooCommerce Subscriptions gifting switch, and is off by default.
+	 */
+	public function test_setting_on_and_off() {
+		$this->assertFalse( Gift_Subscriptions::get_setting() );
+		$this->assertFalse( Gift_Subscriptions::is_enabled() );
+		$this->assertFalse( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
+
+		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, true );
+
+		$this->assertSame( 'yes', get_option( Gift_Subscriptions::ENABLE_OPTION ) );
+		$this->assertSame( 'enabled', get_option( Gift_Subscriptions::DEFAULT_OPTION ) );
+		$this->assertTrue( Gift_Subscriptions::is_enabled() );
+		$this->assertTrue( Reader_Activation::get_setting( Gift_Subscriptions::SETTING ) );
+
+		Reader_Activation::update_setting( Gift_Subscriptions::SETTING, false );
+
+		$this->assertSame( 'no', get_option( Gift_Subscriptions::ENABLE_OPTION ) );
+		$this->assertFalse( Gift_Subscriptions::is_enabled() );
+
+		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
+		$this->assertFalse( Gift_Subscriptions::is_enabled(), 'Gifting is off where the site can not offer it.' );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::SETTING, Reader_Activation::get_settings() );
+	}
+
+	/**
+	 * With the setting off, checkout makes no new gifts, but gifts already bought still start.
+	 */
+	public function test_setting_off_stops_new_gifts_only() {
+		$subscription = $this->create_subscription(
+			[
+				'meta' => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
+			]
+		);
+		Gift_Subscriptions::mark_gift( $subscription );
+		$this->assertFalse( Gift_Subscriptions::is_gift( $subscription ), 'No new gifts while the setting is off.' );
+
+		$gift = $this->create_waiting_gift();
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ), 'A gift bought earlier still starts.' );
+	}
+}
