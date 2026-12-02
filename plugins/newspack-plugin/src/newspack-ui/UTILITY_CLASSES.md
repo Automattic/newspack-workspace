@@ -131,6 +131,8 @@ When the text next to the bar is only a name, make the bar a `meter` that carrie
 </div>
 ```
 
+In content filtered by `wp_kses_post()`, such as notice messages and modal content, use the first pattern: kses keeps `role` and `aria-labelledby` but strips the `aria-value*` attributes, so a `meter` there would have no value.
+
 ---
 
 ## Spacing (Margin)
