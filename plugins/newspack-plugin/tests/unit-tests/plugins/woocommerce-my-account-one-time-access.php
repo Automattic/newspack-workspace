@@ -234,6 +234,23 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WooCommerce's own My Account has no template for the list, so it neither keeps
+	 * the Subscriptions page nor stops the redirect to a single subscription.
+	 */
+	public function test_lists_nothing_on_woocommerce_my_account() {
+		$this->buy( self::MONTH_PASS, '-5 days' );
+		$use_woocommerce_my_account = fn() => '0.0.0';
+		add_filter( 'newspack_my_account_version', $use_woocommerce_my_account );
+
+		$this->assertFalse( My_Account_One_Time_Access::is_enabled() );
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		remove_filter( 'newspack_my_account_version', $use_woocommerce_my_account );
+	}
+
+	/**
 	 * A reader whose only access is a one-time purchase still has a Subscriptions page,
 	 * and a reader with one subscription is not sent past the page that lists the purchase.
 	 */
