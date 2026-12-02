@@ -264,10 +264,12 @@ class My_Account_Subscriptions {
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-card__notice">
 			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
-			<p>
-				<?php echo \esc_html( $message ); ?>
-				<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?> <span class="screen-reader-text"><?php echo \esc_html( $title ); ?></span></a>
-			</p>
+			<div>
+				<p>
+					<?php echo \esc_html( $message ); ?>
+					<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?> <span class="screen-reader-text"><?php echo \esc_html( $title ); ?></span></a>
+				</p>
+			</div>
 		</div>
 		<?php
 	}
