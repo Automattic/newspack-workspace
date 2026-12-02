@@ -193,8 +193,9 @@ class WC_Payment_Tokens {
 	}
 	/**
 	 * Faithful to WC_Payment_Tokens::get_customer_tokens(): customers below 1
-	 * (guests) get an empty array, and a non-empty $gateway_id restricts the
-	 * result to that gateway's tokens.
+	 * (guests) get an empty array, a non-empty $gateway_id restricts the result
+	 * to that gateway's tokens, and the result runs through the
+	 * woocommerce_get_customer_payment_tokens filter, which gateways hook.
 	 *
 	 * @param int    $customer_id Customer ID.
 	 * @param string $gateway_id  Optional gateway ID filter.
@@ -203,7 +204,7 @@ class WC_Payment_Tokens {
 		if ( $customer_id < 1 ) {
 			return [];
 		}
-		return array_filter(
+		$tokens = array_filter(
 			self::$tokens,
 			function ( $token ) use ( $customer_id, $gateway_id ) {
 				if ( ! method_exists( $token, 'get_user_id' ) || (int) $token->get_user_id() !== (int) $customer_id ) {
@@ -212,6 +213,7 @@ class WC_Payment_Tokens {
 				return '' === $gateway_id || $token->get_gateway_id() === $gateway_id;
 			}
 		);
+		return apply_filters( 'woocommerce_get_customer_payment_tokens', $tokens, $customer_id, $gateway_id );
 	}
 	/**
 	 * Faithful to WC_Payment_Tokens::set_users_default(): exactly one of the
@@ -1460,6 +1462,9 @@ class WC_Subscription {
 	}
 	public function get_payment_method_to_display( $context = 'view' ) {
 		return $this->get_payment_method_title();
+	}
+	public function get_payment_tokens() {
+		return $this->data['payment_tokens'] ?? [];
 	}
 	/**
 	 * Stageable stand-in for WC_Subscription::payment_method_supports(): pass a
