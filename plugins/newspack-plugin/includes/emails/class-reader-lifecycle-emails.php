@@ -10,8 +10,8 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Sends lifecycle emails in the reader's language and words a subscription or a
- * recurring donation the way the rest of the product does.
+ * Sends lifecycle emails and words a subscription or a recurring donation the way
+ * the rest of the product does.
  */
 final class Reader_Lifecycle_Emails {
 	/**
@@ -48,47 +48,19 @@ final class Reader_Lifecycle_Emails {
 	}
 
 	/**
-	 * Send an email to a reader in a given locale.
-	 *
-	 * The email post is looked up before the switch, so an email sent for the first
-	 * time is saved in the site's language rather than in the first reader's.
+	 * Send an email to a reader. Emails go out in the site's language, the language
+	 * the email post is saved in, so the values filled in match the rest of the email.
 	 *
 	 * @param string   $type         Email config name.
 	 * @param string   $to           Recipient's email address.
-	 * @param string   $locale       Locale to send in.
-	 * @param callable $placeholders Returns the placeholders, called in the locale.
+	 * @param callable $placeholders Returns the placeholders, called only when the email is on.
 	 * @return bool Whether the email was sent.
 	 */
-	public static function send( string $type, string $to, string $locale, callable $placeholders ): bool {
+	public static function send( string $type, string $to, callable $placeholders ): bool {
 		if ( ! $to || ! Emails::can_send_email( $type ) ) {
 			return false;
 		}
-		$use_locale = static function () use ( $locale ) {
-			return $locale;
-		};
-		$switched = $locale ? switch_to_locale( $locale ) : false;
-		if ( $locale ) {
-			add_filter( 'newspack_email_locale', $use_locale );
-		}
-		try {
-			return (bool) Emails::send_email( $type, $to, $placeholders() );
-		} finally {
-			remove_filter( 'newspack_email_locale', $use_locale );
-			if ( $switched ) {
-				restore_previous_locale();
-			}
-		}
-	}
-
-	/**
-	 * The locale of the reader a subscription belongs to.
-	 *
-	 * @param \WC_Subscription $subscription Subscription.
-	 * @return string
-	 */
-	public static function get_locale( $subscription ): string {
-		$user_id = (int) $subscription->get_customer_id();
-		return $user_id ? get_user_locale( $user_id ) : get_locale();
+		return (bool) Emails::send_email( $type, $to, $placeholders() );
 	}
 
 	/**

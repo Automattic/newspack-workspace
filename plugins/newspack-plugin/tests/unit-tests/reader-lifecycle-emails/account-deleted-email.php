@@ -77,29 +77,4 @@ class Newspack_Test_Account_Deleted_Email extends WP_UnitTestCase {
 		$this->assertFalse( Account_Deleted_Email::send( $reader ) );
 		$this->assertSame( 0, $this->sent_count() );
 	}
-
-	/**
-	 * The email goes out in the reader's language.
-	 */
-	public function test_uses_the_readers_locale() {
-		$reader = self::factory()->user->create(
-			[
-				'role'   => 'subscriber',
-				'locale' => 'de_DE',
-			]
-		);
-		$locales = [];
-		add_filter(
-			'newspack_email_locale',
-			function ( $locale ) use ( &$locales ) {
-				$locales[] = $locale;
-				return $locale;
-			},
-			99
-		);
-		wp_delete_user( $reader );
-		do_action( 'newspack_after_delete_account', $reader );
-		remove_all_filters( 'newspack_email_locale' );
-		$this->assertSame( [ 'de_DE' ], $locales );
-	}
 }

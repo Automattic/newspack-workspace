@@ -315,15 +315,7 @@ class Emails {
 		// the email post. Restoring symmetry via try/finally
 		// guarantees the locale is restored even if a wp_mail filter
 		// throws.
-		/**
-		 * Filters the locale an email is sent in.
-		 *
-		 * @param string     $locale      Locale, the current user's by default.
-		 * @param string|int $config_name Email config name or email post ID.
-		 * @param string     $to          Recipient's email address.
-		 */
-		$locale          = \apply_filters( 'newspack_email_locale', \get_user_locale( \wp_get_current_user() ), $config_name, $to );
-		$switched_locale = \switch_to_locale( $locale );
+		$switched_locale = \switch_to_locale( \get_user_locale( \wp_get_current_user() ) );
 		try {
 			if ( 'string' === gettype( $config_name ) ) {
 				// String path: looked up by type name. Used by every

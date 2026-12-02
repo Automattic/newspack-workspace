@@ -13,7 +13,7 @@ use Newspack\Wizards\Newspack\Email_Preview;
 require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
 
 /**
- * Tests subject placeholders, the send locale, the template builder and preview samples.
+ * Tests subject placeholders, sending, the template builder and preview samples.
  *
  * @group reader-lifecycle-emails
  */
@@ -46,7 +46,6 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$this->tear_down_lifecycle_emails();
-		remove_all_filters( 'newspack_email_locale' );
 		parent::tear_down();
 	}
 
@@ -91,33 +90,6 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Lifecycle emails go out in the reader's locale, not the current user's.
-	 */
-	public function test_send_uses_the_readers_locale() {
-		$this->create_email_post( self::TYPE, 'Subject', '<p>Body</p>' );
-		$locales = [];
-		add_filter(
-			'newspack_email_locale',
-			function ( $locale ) use ( &$locales ) {
-				$locales[] = $locale;
-				return $locale;
-			},
-			99
-		);
-		$sent = Reader_Lifecycle_Emails::send(
-			self::TYPE,
-			'reader@example.com',
-			'fr_FR',
-			function () {
-				return [];
-			}
-		);
-		$this->assertTrue( $sent );
-		$this->assertSame( [ 'fr_FR' ], $locales );
-		$this->assertSame( 'en_US', apply_filters( 'newspack_email_locale', 'en_US', self::TYPE, 'reader@example.com' ), 'The locale override is removed after sending.' );
-	}
-
-	/**
 	 * Nothing is sent while the email is turned off.
 	 */
 	public function test_send_skips_an_email_that_is_off() {
@@ -126,7 +98,6 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 		$sent   = Reader_Lifecycle_Emails::send(
 			self::TYPE,
 			'reader@example.com',
-			'en_US',
 			function () use ( &$called ) {
 				$called = true;
 				return [];

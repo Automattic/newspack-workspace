@@ -11,8 +11,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Sends the "Account deleted" email after a reader deletes their own account from
- * My Account. The address, name and language are read just before the account is
- * removed, since none of them can be looked up afterwards.
+ * My Account. The address is read just before the account is removed, since it
+ * can't be looked up afterwards.
  *
  * Only the reader's own deletion sends it. An admin deleting a user in wp-admin
  * gets no email here: that is how spam and test accounts are cleared out, and a
@@ -22,9 +22,9 @@ final class Account_Deleted_Email {
 	const EMAIL_TYPE = 'reader-activation-account-deleted';
 
 	/**
-	 * Readers about to be deleted in this request, by user ID.
+	 * Addresses of readers about to be deleted in this request, by user ID.
 	 *
-	 * @var array[]
+	 * @var array<int, string>
 	 */
 	private static $pending = [];
 
@@ -60,7 +60,7 @@ final class Account_Deleted_Email {
 	}
 
 	/**
-	 * Keep a reader's address and language before their account is deleted.
+	 * Keep a reader's address before their account is deleted.
 	 *
 	 * @param int           $user_id  User ID.
 	 * @param int|null      $reassign Unused.
@@ -73,10 +73,7 @@ final class Account_Deleted_Email {
 		if ( ! $user || ! $user->user_email ) {
 			return;
 		}
-		self::$pending[ (int) $user_id ] = [
-			'email'  => $user->user_email,
-			'locale' => get_user_locale( $user ),
-		];
+		self::$pending[ (int) $user_id ] = $user->user_email;
 	}
 
 	/**
@@ -90,13 +87,12 @@ final class Account_Deleted_Email {
 		if ( empty( self::$pending[ $user_id ] ) || get_userdata( $user_id ) ) {
 			return false;
 		}
-		$reader = self::$pending[ $user_id ];
+		$email = self::$pending[ $user_id ];
 		unset( self::$pending[ $user_id ] );
 
 		return Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
-			$reader['email'],
-			$reader['locale'],
+			$email,
 			function () {
 				return [];
 			}

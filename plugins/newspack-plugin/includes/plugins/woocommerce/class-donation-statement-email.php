@@ -246,7 +246,6 @@ final class Donation_Statement_Email {
 		$sent = Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			$user->user_email,
-			get_user_locale( $user ),
 			function () use ( $orders, $year ) {
 				return [
 					[

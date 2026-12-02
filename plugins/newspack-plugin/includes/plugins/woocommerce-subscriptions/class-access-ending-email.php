@@ -207,7 +207,6 @@ final class Access_Ending_Email {
 		$sent = Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
-			Reader_Lifecycle_Emails::get_locale( $subscription ),
 			function () use ( $subscription, $end ) {
 				$is_donation = Reader_Lifecycle_Emails::is_donation( $subscription );
 				return [

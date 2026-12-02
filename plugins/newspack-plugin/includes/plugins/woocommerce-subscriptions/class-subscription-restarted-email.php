@@ -145,7 +145,6 @@ final class Subscription_Restarted_Email {
 		return Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
-			Reader_Lifecycle_Emails::get_locale( $subscription ),
 			function () use ( $subscription ) {
 				$is_donation  = Reader_Lifecycle_Emails::is_donation( $subscription );
 				$next_payment = (int) $subscription->get_time( 'next_payment' );

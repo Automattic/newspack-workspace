@@ -111,7 +111,6 @@ final class Payment_Failed_Email {
 		$sent = Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
-			Reader_Lifecycle_Emails::get_locale( $subscription ),
 			function () use ( $subscription, $order ) {
 				return [
 					[
