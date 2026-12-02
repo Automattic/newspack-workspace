@@ -1108,6 +1108,46 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift that starts when its recipient signs in is announced the next
+	 * time they open My Account, once.
+	 */
+	public function test_gift_started_at_sign_in_is_announced_once() {
+		$gift = $this->create_waiting_gift();
+
+		Gift_Subscriptions::start_on_login( 'sam', get_userdata( $this->recipient_id ) );
+		wp_set_current_user( $this->recipient_id );
+		$this->visit_account_page();
+
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertSame( [ 'success' ], array_values( $this->get_notices() ) );
+
+		$GLOBALS['wc_mock_notices'] = [];
+		$this->visit_account_page();
+		$this->assertSame( [], $this->get_notices() );
+	}
+
+	/**
+	 * The gift link cookie is forgotten once the gift's recipient signs in or
+	 * lands on it signed in, and kept for anyone else.
+	 */
+	public function test_gift_link_is_forgotten_once_its_recipient_is_signed_in() {
+		$gift = $this->create_waiting_gift();
+		$link = $gift->get_id() . ':' . self::KEY;
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $link; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		Gift_Subscriptions::start_on_login( 'riley', get_userdata( $this->giver_id ) );
+		$this->assertSame( $link, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		Gift_Subscriptions::start_on_login( 'sam', get_userdata( $this->recipient_id ) );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $link; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->recipient_id );
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+	}
+
+	/**
 	 * The "Open gift" form opens the gift with the key from the gift link
 	 * cookie. Posted without that cookie, from another site for example, or
 	 * with the cookie of another gift, it opens nothing, even with the key in

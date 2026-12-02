@@ -32,6 +32,7 @@ class Gift_Subscriptions {
 	const META_EMAIL_SENT       = '_newspack_gift_email_sent';
 	const META_CREATED_ACCOUNT  = '_newspack_gift_created_account';
 	const META_RESENDS          = '_newspack_gift_resends';
+	const USER_META_STARTED     = '_newspack_gift_started';
 	const CART_ITEM_KEY         = 'newspack_gift';
 	const FIELD_NAME            = 'newspack_gift_recipient_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
@@ -1305,7 +1306,9 @@ class Gift_Subscriptions {
 
 	/**
 	 * Start a waiting gift when its recipient signs in: the one whose link
-	 * they followed, if they did, otherwise the oldest.
+	 * they followed, if they did, otherwise the oldest. Signing in can happen
+	 * on any page, so the started notice waits in user meta until the reader
+	 * next opens My Account.
 	 *
 	 * @param string   $user_login Login.
 	 * @param \WP_User $user       User.
@@ -1316,7 +1319,14 @@ class Gift_Subscriptions {
 		}
 		$link   = self::get_link();
 		$linked = $link['gift'] ? \wcs_get_subscription( $link['gift'] ) : null;
-		self::maybe_start_for_user( (int) $user->ID, $linked instanceof \WC_Subscription ? $linked : null );
+		$linked = $linked instanceof \WC_Subscription && self::is_recipient( $linked, (int) $user->ID ) ? $linked : null;
+		if ( $linked ) {
+			self::forget_link();
+		}
+		$started = self::maybe_start_for_user( (int) $user->ID, $linked );
+		if ( $started ) {
+			\update_user_meta( $user->ID, self::USER_META_STARTED, $started->get_id() );
+		}
 	}
 
 	/**
@@ -1432,6 +1442,9 @@ class Gift_Subscriptions {
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
+			if ( $link['gift'] === $subscription_id ) {
+				self::forget_link();
+			}
 			return $subscription;
 		}
 		if ( $link['gift'] !== $subscription_id ) {
@@ -1574,6 +1587,14 @@ class Gift_Subscriptions {
 		// phpcs:enable
 		if ( $notice_gift && ! self::is_recipient( $notice_gift, $user_id ) ) {
 			$notice_gift = null;
+		}
+		$login_gift = $user_id ? absint( \get_user_meta( $user_id, self::USER_META_STARTED, true ) ) : 0;
+		if ( $login_gift ) {
+			\delete_user_meta( $user_id, self::USER_META_STARTED );
+			$login_gift = \wcs_get_subscription( $login_gift );
+			if ( 'started' !== $notice && $login_gift && self::is_recipient( $login_gift, $user_id ) && $login_gift->has_status( 'active' ) ) {
+				self::add_started_notice( $login_gift );
+			}
 		}
 		if ( in_array( $notice, [ 'link-used', 'link-expired', 'signed-in', 'sign-in' ], true ) && ( ! $user_id || 'signed-in' === $notice ) ) {
 			\wc_add_notice( self::get_link_notice( $notice ), 'notice' );
