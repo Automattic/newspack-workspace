@@ -19,7 +19,7 @@ function renderList( { subscribed = false } = {} ) {
 			<input type="hidden" name="newspack_newsletters_list_action" value="${ subscribed ? 'unsubscribe' : 'subscribe' }" />
 			<button
 				type="submit"
-				class="newspack-ui__button ${ subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--primary' }"
+				class="newspack-ui__button ${ subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--outline' }"
 				aria-label="${ subscribed ? 'Unsubscribe from The Evening' : 'Sign up for The Evening' }"
 				data-subscribe-label="Sign up"
 				data-subscribe-name="Sign up for The Evening"
