@@ -98,7 +98,7 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 
 ## Meter
 
-`newspack-ui__meter` is a thin bar that shows an amount out of a known total, such as gifts left in a period. Set the fill's width with an inline `inline-size` percentage. The bar fills from the start edge, so it mirrors in right-to-left languages.
+`newspack-ui__meter` is a thin bar that shows an amount out of a known total, such as gifts left in a period. Set the fill's width with an inline `width` percentage, not `inline-size`, which `wp_kses_post()` strips. The bar fills from the start edge, so it mirrors in right-to-left languages.
 
 | Class | Fill color |
 |-------|------------|
@@ -115,7 +115,7 @@ When visible text already gives the value, hide the bar from assistive technolog
 ```html
 <p>7 of 10 left</p>
 <div class="newspack-ui__meter" aria-hidden="true">
-	<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+	<span class="newspack-ui__meter__fill" style="width: 70%"></span>
 </div>
 ```
 
@@ -124,7 +124,7 @@ When the bar stands on its own, make it a `meter` with a name and its value:
 ```html
 <p id="gifts-label">Gift articles</p>
 <div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="gifts-label" aria-valuemin="0" aria-valuemax="10" aria-valuenow="7" aria-valuetext="7 of 10 left">
-	<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+	<span class="newspack-ui__meter__fill" style="width: 70%"></span>
 </div>
 ```
 

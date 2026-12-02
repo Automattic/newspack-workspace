@@ -1036,7 +1036,7 @@ class Newspack_UI {
 						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Default</p>
 					</div>
 					<div class="newspack-ui__meter" aria-hidden="true">
-						<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 70%"></span>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
@@ -1045,7 +1045,7 @@ class Newspack_UI {
 						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Primary</p>
 					</div>
 					<div class="newspack-ui__meter newspack-ui__meter--primary" aria-hidden="true">
-						<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 70%"></span>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
@@ -1054,7 +1054,7 @@ class Newspack_UI {
 						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Success</p>
 					</div>
 					<div class="newspack-ui__meter newspack-ui__meter--success" aria-hidden="true">
-						<span class="newspack-ui__meter__fill" style="inline-size: 100%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 100%"></span>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
@@ -1063,7 +1063,7 @@ class Newspack_UI {
 						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Warning</p>
 					</div>
 					<div class="newspack-ui__meter newspack-ui__meter--warning" aria-hidden="true">
-						<span class="newspack-ui__meter__fill" style="inline-size: 20%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 20%"></span>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
@@ -1072,13 +1072,13 @@ class Newspack_UI {
 						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Error</p>
 					</div>
 					<div class="newspack-ui__meter newspack-ui__meter--error" aria-hidden="true">
-						<span class="newspack-ui__meter__fill" style="inline-size: 10%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 10%"></span>
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 					<p id="ui-demo-meter-label" class="newspack-ui__font--bold">Free articles read</p>
 					<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="ui-demo-meter-label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3" aria-valuetext="3 of 5 read">
-						<span class="newspack-ui__meter__fill" style="inline-size: 60%"></span>
+						<span class="newspack-ui__meter__fill" style="width: 60%"></span>
 					</div>
 				</div>
 			</section>
