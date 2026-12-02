@@ -22,11 +22,12 @@ namespace Newspack;
 $post_title = __( 'Donation updated', 'newspack-plugin' );
 
 $body = sprintf(
-	/* translators: 1: site title. 2: donation amount and frequency, such as "$20.00 / month". 3: sentence with the next donation date. */
-	__( 'Your donation to %1$s is now %2$s. %3$s', 'newspack-plugin' ),
+	/* translators: 1: site title. 2: donation amount and frequency, such as "$20.00 / month". 3: sentence with the next donation date. 4: sentence with the amount charged today for the change. */
+	__( 'Your donation to %1$s is now %2$s. %3$s %4$s', 'newspack-plugin' ),
 	'*SITE_TITLE*',
 	'<strong>*DONATION_AMOUNT*</strong>',
-	'*NEXT_PAYMENT*'
+	'*NEXT_PAYMENT*',
+	'*AMOUNT_CHARGED*'
 );
 
 $contact = sprintf(

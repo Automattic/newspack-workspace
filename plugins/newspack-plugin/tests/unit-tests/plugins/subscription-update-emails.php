@@ -118,13 +118,15 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 	 * Stage a completed switch order for a subscription.
 	 *
 	 * @param WC_Subscription $subscription Switched subscription.
+	 * @param float           $total        Amount charged for the switch.
 	 * @return WC_Order
 	 */
-	private function stage_switch_order( $subscription ) {
+	private function stage_switch_order( $subscription, $total = 0 ) {
 		return new WC_Order(
 			[
 				'status'      => 'completed',
 				'customer_id' => $this->reader_id,
+				'total'       => $total,
 				'meta'        => [ '_subscription_switch_data' => [ $subscription->get_id() => [ 'switches' => [] ] ] ],
 			]
 		);
@@ -372,8 +374,24 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 		self::assertStringContainsString( 'Your donation to', $sent[0]['body'] );
 		self::assertStringContainsString( '$20.00', $sent[0]['body'] );
 		self::assertStringContainsString( 'Your next donation is on March 3, 2027.', $sent[0]['body'] );
+		self::assertStringNotContainsString( 'You paid', $sent[0]['body'], 'A switch with nothing to pay mentions no charge.' );
 		self::assertDoesNotMatchRegularExpression( '/\*[A-Z_]+\*/', $sent[0]['body'] );
 		self::assertFalse( Subscription_Update_Emails::maybe_disable_switch_email( true, $order ) );
+		self::assertSame( [ 'Sent the "Donation updated" email in place of "Subscription switch complete".' ], $order->data['order_notes'] );
+	}
+
+	/**
+	 * A switch that charges a prorated amount says what was paid, since the
+	 * "Donation updated" email replaces the switch receipt.
+	 */
+	public function test_charged_donation_switch_states_the_amount_paid() {
+		$order = $this->stage_switch_order( $this->stage_subscription( true ), 5 );
+
+		Subscription_Update_Emails::handle_switch_completed( $order );
+
+		$body = $this->get_sent()[0]['body'];
+		self::assertMatchesRegularExpression( '/You paid (\$|&#0?36;)5\.00 today for this change\./', $body );
+		self::assertDoesNotMatchRegularExpression( '/\*[A-Z_]+\*/', $body );
 	}
 
 	/**

@@ -164,6 +164,10 @@ class Subscription_Update_Emails {
 						'label'    => __( 'the new donation amount and frequency', 'newspack-plugin' ),
 						'template' => '*DONATION_AMOUNT*',
 					],
+					[
+						'label'    => __( 'the amount charged today for the change, as a sentence (empty when nothing was charged)', 'newspack-plugin' ),
+						'template' => '*AMOUNT_CHARGED*',
+					],
 				]
 			),
 		];
@@ -323,7 +327,8 @@ class Subscription_Update_Emails {
 		if ( empty( $switch_data ) || ! is_array( $switch_data ) ) {
 			return;
 		}
-		$replaced = true;
+		$amount_charged = (float) $order->get_total() > 0 ? \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ) : '';
+		$replaced       = true;
 		foreach ( array_keys( $switch_data ) as $subscription_id ) {
 			self::$switched_subscriptions[ $subscription_id ] = (int) $subscription_id;
 			$subscription = \wcs_get_subscription( $subscription_id );
@@ -332,7 +337,7 @@ class Subscription_Update_Emails {
 				continue;
 			}
 			try {
-				$sent = self::send_donation_updated_email( $subscription );
+				$sent = self::send_donation_updated_email( $subscription, $amount_charged );
 			} catch ( \Throwable $e ) {
 				Logger::log(
 					sprintf(
@@ -349,16 +354,18 @@ class Subscription_Update_Emails {
 		}
 		if ( $replaced ) {
 			self::$replaced_switch_emails[ $order->get_id() ] = $order->get_id();
+			$order->add_order_note( __( 'Sent the "Donation updated" email in place of "Subscription switch complete".', 'newspack-plugin' ) );
 		}
 	}
 
 	/**
 	 * Send the "Donation updated" email.
 	 *
-	 * @param \WC_Subscription $subscription Donation subscription.
+	 * @param \WC_Subscription $subscription   Donation subscription.
+	 * @param string           $amount_charged Formatted amount charged today for the change, if any.
 	 * @return bool Whether the email was sent.
 	 */
-	public static function send_donation_updated_email( $subscription ): bool {
+	public static function send_donation_updated_email( $subscription, string $amount_charged = '' ): bool {
 		if ( ! Emails::can_send_email( self::DONATION_UPDATED ) ) {
 			return false;
 		}
@@ -368,6 +375,16 @@ class Subscription_Update_Emails {
 				[
 					'template' => '*DONATION_AMOUNT*',
 					'value'    => \wp_strip_all_tags( $subscription->get_formatted_order_total() ),
+				],
+				[
+					'template' => '*AMOUNT_CHARGED*',
+					'value'    => '' === $amount_charged ? '' : \esc_html(
+						sprintf(
+							/* translators: %s: amount charged today, such as "$5.00". */
+							__( 'You paid %s today for this change.', 'newspack-plugin' ),
+							$amount_charged
+						)
+					),
 				],
 			]
 		);

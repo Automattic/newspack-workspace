@@ -237,6 +237,11 @@ class Email_Preview {
 
 				'*SUBSCRIPTION_TYPE*'     => __( 'subscription', 'newspack-plugin' ),
 				'*DONATION_AMOUNT*'       => '$25.00 / month',
+				'*AMOUNT_CHARGED*'        => sprintf(
+					/* translators: %s: amount charged today, such as "$5.00". */
+					__( 'You paid %s today for this change.', 'newspack-plugin' ),
+					'$5.00'
+				),
 				'*NEXT_PAYMENT*'          => sprintf(
 					/* translators: %s: date of the next payment. */
 					__( 'Your next payment is on %s.', 'newspack-plugin' ),
