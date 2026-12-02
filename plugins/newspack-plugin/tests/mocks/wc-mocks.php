@@ -1855,6 +1855,9 @@ class WC_Subscription {
 	public function get_view_order_url() {
 		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();
 	}
+	public function get_payment_tokens() {
+		return $this->data['payment_tokens'] ?? [];
+	}
 	/**
 	 * Append a product line item, recording the call like real add_product().
 	 *

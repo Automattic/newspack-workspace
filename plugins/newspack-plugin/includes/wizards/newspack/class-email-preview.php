@@ -234,6 +234,14 @@ class Email_Preview {
 				'*CARD_LAST_4*'           => '4242',
 				'*EXPIRY_DATE*'           => '12/2026',
 				'*RENEWAL_DATE*'          => wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '+30 days' ) ),
+
+				'*SUBSCRIPTION_TYPE*'     => __( 'subscription', 'newspack-plugin' ),
+				'*DONATION_AMOUNT*'       => '$25.00 / month',
+				'*NEXT_PAYMENT*'          => sprintf(
+					/* translators: %s: date of the next payment. */
+					__( 'Your next payment is on %s.', 'newspack-plugin' ),
+					wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '+30 days' ) )
+				),
 			],
 
 			// Tokens used in href/src attributes — escaped with esc_url().
