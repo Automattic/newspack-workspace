@@ -161,6 +161,18 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Before the email has been saved for the first time it counts as on, as it is by
+	 * default, so the invoice is held back for the first failure.
+	 */
+	public function test_renewal_invoice_is_replaced_before_the_email_is_saved() {
+		foreach ( $this->lifecycle_email_posts as $post_id ) {
+			wp_delete_post( $post_id, true );
+		}
+		$order = $this->create_failed_renewal( $this->create_subscription() );
+		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+	}
+
+	/**
 	 * The renewal invoice still goes out where this email doesn't.
 	 */
 	public function test_renewal_invoice_kept_where_this_email_does_not_send() {

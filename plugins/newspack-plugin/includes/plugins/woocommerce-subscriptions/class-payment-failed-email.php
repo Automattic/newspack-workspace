@@ -166,7 +166,7 @@ final class Payment_Failed_Email {
 		if ( ! $enabled || ! $order instanceof \WC_Order || ! $order->has_status( 'failed' ) || ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
 			return $enabled;
 		}
-		if ( ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
+		if ( ! Emails::can_send_email( self::EMAIL_TYPE ) ) {
 			return $enabled;
 		}
 		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
