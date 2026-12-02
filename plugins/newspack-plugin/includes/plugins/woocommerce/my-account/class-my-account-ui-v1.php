@@ -1522,7 +1522,7 @@ class My_Account_UI_V1 {
 	/**
 	 * The status modifier for an order or subscription status: success for settled
 	 * states, warning for failed and pending-payment ones, error for cancelled and
-	 * expired ones, neutral for the rest.
+	 * expired ones, neutral for the rest, including `ended`, a normal end such as an expired gift link.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string The `newspack-ui__status` modifier, or an empty string for neutral.
@@ -1543,7 +1543,7 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
-	 * states, a crossed circle for ended ones, the warning notice's triangle for
+	 * states, a crossed circle for ended ones, a clock for something that ran its course, the warning notice's triangle for
 	 * a failed payment, and a clock or part-filled circle for states still in progress.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
@@ -1556,6 +1556,7 @@ class My_Account_UI_V1 {
 			'completed'      => 'published',
 			'cancelled'      => 'notAllowed',
 			'expired'        => 'notAllowed',
+			'ended'          => 'scheduled',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
 		];

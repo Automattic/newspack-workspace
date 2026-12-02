@@ -52,13 +52,21 @@ class My_Account_Gifted_Articles {
 	}
 
 	/**
-	 * Whether the reader can gift articles, so the page is theirs to see.
+	 * Whether gifting is on for a signed-in reader, so the page is theirs to see. It does
+	 * not say whether the reader can gift a given article.
 	 *
 	 * @param int $user_id User ID.
 	 * @return bool
 	 */
 	public static function is_available( int $user_id ): bool {
-		return $user_id > 0 && Content_Gifting::can_use_gifting();
+		$available = $user_id > 0 && Content_Gifting::can_use_gifting();
+		/**
+		 * Filters whether the Gifted articles page is available to a reader.
+		 *
+		 * @param bool $available Whether gifting is on for a signed-in reader.
+		 * @param int  $user_id   User ID.
+		 */
+		return (bool) \apply_filters( 'newspack_my_account_gifted_articles_available', $available, $user_id );
 	}
 
 	/**
@@ -120,7 +128,8 @@ class My_Account_Gifted_Articles {
 	 * Generate the endpoint's rewrite rule whenever the stored rules lack one.
 	 *
 	 * Checks for the rule rather than recording that a flush ran, because any later
-	 * flush while the endpoint is not registered drops the rule again.
+	 * flush while the endpoint is not registered drops the rule again. Skips when the
+	 * endpoint is not registered, which would otherwise flush on every request.
 	 */
 	public static function maybe_flush_rewrite_rules() {
 		global $wp_rewrite;
@@ -217,7 +226,9 @@ class My_Account_Gifted_Articles {
 		$lifetime = Content_Gifting::get_expiration_time_in_seconds();
 		$now      = time();
 		$gifts    = [];
-		foreach ( self::get_user_data( $user_id )['keys'] as $post_id => $key ) {
+		$keys     = self::get_user_data( $user_id )['keys'];
+		\_prime_post_caches( array_map( 'intval', array_keys( $keys ) ) );
+		foreach ( $keys as $post_id => $key ) {
 			$post = \get_post( (int) $post_id );
 			if ( ! $post || 'publish' !== $post->post_status || ! isset( $key['timestamp'] ) ) {
 				continue;
@@ -238,17 +249,17 @@ class My_Account_Gifted_Articles {
 	}
 
 	/**
-	 * A gift link's expiry, with the time of day when links last hours rather than days.
+	 * A gift date, with the time of day when links last hours rather than days.
 	 *
 	 * @param int $timestamp Timestamp.
 	 * @return string
 	 */
-	public static function format_expiry( int $timestamp ): string {
+	public static function format_time( int $timestamp ): string {
 		if ( 'hours' !== Content_Gifting::get_expiration_time_unit() ) {
 			return My_Account_Donations::format_timestamp( $timestamp );
 		}
 		/* translators: 1: date, 2: time of day */
-		return sprintf( _x( '%1$s, %2$s', 'gift link expiry date and time', 'newspack-plugin' ), \wp_date( \wc_date_format(), $timestamp ), \wp_date( (string) \get_option( 'time_format' ), $timestamp ) );
+		return sprintf( _x( '%1$s, %2$s', 'gift link expiry date and time', 'newspack-plugin' ), \wp_date( \wc_date_format(), $timestamp ), \wp_date( \wc_time_format(), $timestamp ) );
 	}
 
 	/**

@@ -61,23 +61,23 @@ if ( $link_lifetime ) {
 <section class="newspack-my-account__gifted-articles newspack-my-account__gifted-articles--history">
 	<h2><?php esc_html_e( 'Recent gifts', 'newspack-plugin' ); ?></h2>
 	<?php if ( empty( $gifts ) ) : ?>
-		<p><?php esc_html_e( 'No gifted articles yet.', 'newspack-plugin' ); ?></p>
-		<p><?php esc_html_e( 'Use the gift button on any article you can read, then share the link. Whoever opens it gets the full article.', 'newspack-plugin' ); ?></p>
+		<p><?php esc_html_e( 'No gifts yet.', 'newspack-plugin' ); ?></p>
+		<p><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and whoever opens it can read the full article.', 'newspack-plugin' ); ?></p>
 	<?php else : ?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 			<?php
 			foreach ( $gifts as $gift ) :
-				$expiry = My_Account_Gifted_Articles::format_expiry( $gift['expires_at'] );
+				$expiry = My_Account_Gifted_Articles::format_time( $gift['expires_at'] );
 				My_Account_Subscriptions::render_card(
 					[
 						'title'        => esc_html( $gift['title'] ),
 						'url'          => $gift['url'],
 						'action_label' => __( 'Read article', 'newspack-plugin' ),
-						'status'       => $gift['is_expired'] ? 'expired' : 'active',
+						'status'       => $gift['is_expired'] ? 'ended' : 'active',
 						'status_label' => $gift['is_expired'] ? __( 'Expired', 'newspack-plugin' ) : __( 'Active', 'newspack-plugin' ),
 						'meta'         => [
 							/* translators: %s: date the reader gifted the article */
-							esc_html( sprintf( __( 'Gifted: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $gift['gifted_at'] ) ) ),
+							esc_html( sprintf( __( 'Gifted: %s', 'newspack-plugin' ), My_Account_Gifted_Articles::format_time( $gift['gifted_at'] ) ) ),
 							$gift['is_expired']
 								/* translators: %s: date the gift link stopped working */
 								? esc_html( sprintf( __( 'Link expired: %s', 'newspack-plugin' ), $expiry ) )
