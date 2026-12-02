@@ -924,7 +924,8 @@ class Gift_Subscriptions {
 
 	/**
 	 * Create a reader account for a gift recipient. It has no password: the
-	 * gift email signs them in.
+	 * gift email signs them in. The checkout that paid for the gift doesn't
+	 * claim it as the buyer's registration.
 	 *
 	 * @param string $email Email address.
 	 * @param string $name  Name the giver entered.
@@ -940,7 +941,15 @@ class Gift_Subscriptions {
 				'user_email'   => $email,
 			]
 		);
-		$user_id   = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
+		$claim     = [ Data_Events\Woo_User_Registration::class, 'created_customer' ];
+		$unhooked  = \remove_action( 'woocommerce_created_customer', $claim, 1 );
+		try {
+			$user_id = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
+		} finally {
+			if ( $unhooked ) {
+				\add_action( 'woocommerce_created_customer', $claim, 1 );
+			}
+		}
 		if ( \is_wp_error( $user_id ) ) {
 			Logger::error( 'Gift recipient account failed: ' . $user_id->get_error_message() );
 			return 0;

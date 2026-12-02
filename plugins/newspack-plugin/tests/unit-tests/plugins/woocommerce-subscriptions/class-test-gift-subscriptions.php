@@ -848,4 +848,48 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( email_exists( 'new.reader@example.test' ) );
 		$this->assertSame( [], $this->get_last_email_recipients() );
 	}
+
+	/**
+	 * The account made for a gift's recipient isn't announced as the buyer's
+	 * checkout registration.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_recipient_account_is_not_the_checkout_registration() {
+		if ( ! function_exists( 'wc_create_new_customer' ) ) {
+			/**
+			 * Stand-in for WooCommerce's customer creation, isolated to this process.
+			 *
+			 * @param string $email    Email.
+			 * @param string $username Username.
+			 * @param string $password Password.
+			 * @param array  $args     User data.
+			 * @return int|WP_Error
+			 */
+			function wc_create_new_customer( $email, $username = '', $password = '', $args = [] ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock WooCommerce function, isolated to a separate test process.
+				$user_id = wp_insert_user(
+					[
+						'user_login' => $username ? $username : $email,
+						'user_email' => $email,
+						'user_pass'  => $password ? $password : wp_generate_password(),
+					]
+				);
+				if ( ! is_wp_error( $user_id ) ) {
+					do_action( 'woocommerce_created_customer', $user_id, $args, false );
+				}
+				return $user_id;
+			}
+		}
+		$checkout = new ReflectionProperty( \Newspack\Data_Events\Woo_User_Registration::class, 'processing_checkout' );
+		$checkout->setAccessible( true );
+		$checkout->setValue( null, true );
+
+		$user_id = Gift_Subscriptions::create_recipient_account( 'new.reader@example.test', 'Sam Okafor' );
+
+		$this->assertGreaterThan( 0, $user_id );
+		$this->assertSame( 0, did_action( 'newspack_registered_reader_via_woo' ) );
+		$this->assertSame( Gift_Subscriptions::REGISTRATION_METHOD, get_user_meta( $user_id, \Newspack\Reader_Activation::REGISTRATION_METHOD, true ) );
+		$this->assertSame( 1, has_action( 'woocommerce_created_customer', [ \Newspack\Data_Events\Woo_User_Registration::class, 'created_customer' ] ), 'The buyer’s own account is still claimed.' );
+	}
 }
