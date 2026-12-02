@@ -574,7 +574,9 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Forget the gifts looked up this request, after one is bought.
+	 * Forget the gifts looked up this request, after one is bought or changes
+	 * state. WooCommerce Subscriptions loads a new object on each lookup, so
+	 * the cached ones would still show the old state.
 	 */
 	public static function flush_cache(): void {
 		self::$gifts_cache = [];
@@ -866,6 +868,7 @@ class Gift_Subscriptions {
 			Logger::error( 'Gift subscription dates could not be set: ' . $e->getMessage() );
 		}
 		$subscription->save();
+		self::flush_cache();
 		/* translators: %s: date the gift ends. */
 		$subscription->add_order_note( sprintf( __( 'Gift started before the recipient opened it. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
 	}
@@ -930,6 +933,7 @@ class Gift_Subscriptions {
 		} catch ( \Exception $e ) {
 			Logger::error( 'Free gift subscription could not be canceled: ' . $e->getMessage() );
 		}
+		self::flush_cache();
 	}
 
 	/**
@@ -1146,6 +1150,7 @@ class Gift_Subscriptions {
 		$subscription->delete_meta_data( self::META_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
+		self::flush_cache();
 		self::send_opened_email( $subscription );
 
 		/**

@@ -15,6 +15,18 @@ require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
+
 /**
  * Gift subscriptions.
  *
@@ -135,6 +147,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
 		$GLOBALS['wc_mock_notices'] = [];
+		unset( $GLOBALS['newspack_test_is_account_page'] );
+		$_GET = [];
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
@@ -913,5 +927,34 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $subscription ) );
 		$this->assertSame( 'sam.private@example.test', Gift_Subscriptions::get_recipient_email( $subscription ), 'The gift email still reaches the account.' );
+	}
+
+	/**
+	 * Load the Subscriptions page of My Account with a query string.
+	 *
+	 * @param array $query Query arguments.
+	 */
+	private function visit_account_page( array $query = [] ): void {
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$_GET                                     = $query;
+		Gift_Subscriptions::process_account_requests();
+	}
+
+	/**
+	 * A gift its recipient starts by following the link no longer shows as
+	 * waiting on the page that started it. WooCommerce Subscriptions loads a new
+	 * object on each lookup, which swapping the stored gift for a copy stands in for.
+	 */
+	public function test_link_visit_leaves_no_waiting_gift() {
+		global $subscriptions_database;
+		$gift = $this->create_waiting_gift();
+		wp_set_current_user( $this->recipient_id );
+		$this->assertCount( 1, Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) );
+		$subscriptions_database[ $gift->get_id() ] = clone $gift;
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertTrue( wcs_get_subscription( $gift->get_id() )->has_status( 'active' ) );
+		$this->assertSame( [], Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) );
 	}
 }
