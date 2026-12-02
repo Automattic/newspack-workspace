@@ -85,6 +85,15 @@ final class Subscription_Restarted_Email {
 						'label'    => __( 'link to the subscription or donation in My Account', 'newspack-plugin' ),
 						'template' => '*SUBSCRIPTION_URL*',
 					],
+					[
+						'label'    => __( 'the heading, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*RESTARTED_TITLE*',
+					],
+					[
+						'label'    => __( 'what continues and the next payment date, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*RESTARTED_MESSAGE*',
+					],
+					Reader_Lifecycle_Emails::get_footer_note_placeholder(),
 				]
 			),
 		];
@@ -149,6 +158,17 @@ final class Subscription_Restarted_Email {
 			function () use ( $subscription ) {
 				$is_donation  = Reader_Lifecycle_Emails::is_donation( $subscription );
 				$next_payment = (int) $subscription->get_time( 'next_payment' );
+				$next_date    = Reader_Lifecycle_Emails::format_date( $next_payment ? $next_payment : (int) $subscription->get_time( 'end' ) );
+				$site_title   = Reader_Lifecycle_Emails::get_site_title();
+				if ( $is_donation ) {
+					$title = __( 'Your donation will continue', 'newspack-plugin' );
+					/* translators: 1: site title. 2: next payment date. */
+					$message = sprintf( __( 'Your donation to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date );
+				} else {
+					$title = __( 'Your subscription will continue', 'newspack-plugin' );
+					/* translators: 1: site title. 2: next payment date. */
+					$message = sprintf( __( 'Your subscription to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date );
+				}
 				return [
 					[
 						'template' => '*BILLING_FIRST_NAME*',
@@ -160,7 +180,15 @@ final class Subscription_Restarted_Email {
 					],
 					[
 						'template' => '*NEXT_PAYMENT_DATE*',
-						'value'    => Reader_Lifecycle_Emails::format_date( $next_payment ? $next_payment : (int) $subscription->get_time( 'end' ) ),
+						'value'    => $next_date,
+					],
+					[
+						'template' => '*RESTARTED_TITLE*',
+						'value'    => $title,
+					],
+					[
+						'template' => '*RESTARTED_MESSAGE*',
+						'value'    => $message,
 					],
 					[
 						'template' => '*BUTTON_TEXT*',
@@ -169,6 +197,10 @@ final class Subscription_Restarted_Email {
 					[
 						'template' => '*SUBSCRIPTION_URL*',
 						'value'    => esc_url( $subscription->get_view_order_url() ),
+					],
+					[
+						'template' => '*FOOTER_NOTE*',
+						'value'    => Reader_Lifecycle_Emails::get_footer_note( $subscription ),
 					],
 				];
 			}

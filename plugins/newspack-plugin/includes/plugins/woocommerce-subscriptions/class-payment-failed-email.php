@@ -80,6 +80,15 @@ final class Payment_Failed_Email {
 						'label'    => __( 'link to pay with new payment details', 'newspack-plugin' ),
 						'template' => '*PAYMENT_URL*',
 					],
+					[
+						'label'    => __( 'what failed, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*FAILED_MESSAGE*',
+					],
+					[
+						'label'    => __( 'what to do next, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*FAILED_NEXT_STEP*',
+					],
+					Reader_Lifecycle_Emails::get_footer_note_placeholder(),
 				]
 			),
 		];
@@ -134,6 +143,17 @@ final class Payment_Failed_Email {
 			self::EMAIL_TYPE,
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
 			function () use ( $subscription, $order ) {
+				$amount     = wc_price( (float) $order->get_total(), [ 'currency' => $order->get_currency() ] );
+				$site_title = Reader_Lifecycle_Emails::get_site_title();
+				if ( Reader_Lifecycle_Emails::is_donation( $subscription ) ) {
+					/* translators: 1: payment amount. 2: site title. */
+					$message = sprintf( __( "We couldn't take %1\$s for your donation to %2\$s. This often happens when a card has expired.", 'newspack-plugin' ), $amount, $site_title );
+					$next    = __( 'To keep your donation going, update your payment details.', 'newspack-plugin' );
+				} else {
+					/* translators: 1: payment amount. 2: site title. */
+					$message = sprintf( __( "We couldn't take %1\$s for your subscription to %2\$s. This often happens when a card has expired.", 'newspack-plugin' ), $amount, $site_title );
+					$next    = __( 'To keep your subscription going, update your payment details.', 'newspack-plugin' );
+				}
 				return [
 					[
 						'template' => '*BILLING_FIRST_NAME*',
@@ -141,7 +161,7 @@ final class Payment_Failed_Email {
 					],
 					[
 						'template' => '*AMOUNT*',
-						'value'    => wc_price( (float) $order->get_total(), [ 'currency' => $order->get_currency() ] ),
+						'value'    => $amount,
 					],
 					[
 						'template' => '*RECURRING_TYPE*',
@@ -150,6 +170,18 @@ final class Payment_Failed_Email {
 					[
 						'template' => '*PAYMENT_URL*',
 						'value'    => esc_url( self::get_payment_url( $subscription, $order ) ),
+					],
+					[
+						'template' => '*FAILED_MESSAGE*',
+						'value'    => $message,
+					],
+					[
+						'template' => '*FAILED_NEXT_STEP*',
+						'value'    => $next,
+					],
+					[
+						'template' => '*FOOTER_NOTE*',
+						'value'    => Reader_Lifecycle_Emails::get_footer_note( $subscription ),
 					],
 				];
 			}

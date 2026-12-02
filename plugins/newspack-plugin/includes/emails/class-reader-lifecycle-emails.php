@@ -91,6 +91,44 @@ final class Reader_Lifecycle_Emails {
 	}
 
 	/**
+	 * The site title, escaped for placeholder values that hold HTML.
+	 *
+	 * @return string
+	 */
+	public static function get_site_title(): string {
+		return esc_html( get_bloginfo( 'name' ) );
+	}
+
+	/**
+	 * Why the reader got an email about a subscription or recurring donation, with a
+	 * link to the site.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string HTML.
+	 */
+	public static function get_footer_note( $subscription ): string {
+		$link = sprintf( '<a href="%1$s">%1$s</a>', esc_url( get_bloginfo( 'wpurl' ) ) );
+		if ( self::is_donation( $subscription ) ) {
+			/* translators: %s: link to site url. */
+			return sprintf( __( 'You received this email about your donation to %s.', 'newspack-plugin' ), $link );
+		}
+		/* translators: %s: link to site url. */
+		return sprintf( __( 'You received this email about your subscription to %s.', 'newspack-plugin' ), $link );
+	}
+
+	/**
+	 * Placeholder description for the footer note, for the email editor.
+	 *
+	 * @return array
+	 */
+	public static function get_footer_note_placeholder(): array {
+		return [
+			'label'    => __( 'why the reader got the email, with a link to the site', 'newspack-plugin' ),
+			'template' => '*FOOTER_NOTE*',
+		];
+	}
+
+	/**
 	 * A date in the site's date format and timezone.
 	 *
 	 * @param int $timestamp Unix timestamp.
@@ -192,14 +230,22 @@ final class Reader_Lifecycle_Emails {
 		$date_format = get_option( 'date_format', 'F j, Y' );
 		$last_year   = (string) ( (int) wp_date( 'Y' ) - 1 );
 
+		$site_title  = self::get_site_title();
+		$end_date    = wp_date( $date_format, strtotime( '+7 days' ) );
+		$next_date   = wp_date( $date_format, strtotime( '+30 days' ) );
+		$site_link   = sprintf( '<a href="%1$s">%1$s</a>', esc_url( get_bloginfo( 'wpurl' ) ) );
+
 		$substitutions['html'] = array_merge(
 			(array) ( $substitutions['html'] ?? [] ),
 			[
 				'*RECURRING_TYPE*'    => __( 'subscription', 'newspack-plugin' ),
-				'*END_DATE*'          => wp_date( $date_format, strtotime( '+7 days' ) ),
-				'*ENDING_DETAIL*'     => __( "You'll keep your access until then.", 'newspack-plugin' ),
-				'*NEXT_PAYMENT_DATE*' => wp_date( $date_format, strtotime( '+30 days' ) ),
+				'*END_DATE*'          => $end_date,
+				'*NEXT_PAYMENT_DATE*' => $next_date,
 				'*STATEMENT_YEAR*'    => $last_year,
+				/* translators: %s: end date. */
+				'*ENDING_TITLE*'      => sprintf( __( 'Your subscription ends on %s', 'newspack-plugin' ), $end_date ),
+				'*RESTARTED_TITLE*'   => __( 'Your subscription will continue', 'newspack-plugin' ),
+				'*FAILED_NEXT_STEP*'  => __( 'To keep your subscription going, update your payment details.', 'newspack-plugin' ),
 			]
 		);
 		$substitutions['url'] = array_merge(
@@ -212,7 +258,15 @@ final class Reader_Lifecycle_Emails {
 		$substitutions['raw'] = array_merge(
 			(array) ( $substitutions['raw'] ?? [] ),
 			[
-				'*DONATION_TOTAL*' => esc_html( '$300.00' ),
+				'*DONATION_TOTAL*'    => esc_html( '$300.00' ),
+				/* translators: %s: site title. */
+				'*ENDING_MESSAGE*'    => sprintf( __( "You canceled your subscription to %s. You'll keep your access until then.", 'newspack-plugin' ), $site_title ),
+				/* translators: 1: site title. 2: next payment date. */
+				'*RESTARTED_MESSAGE*' => sprintf( __( 'Your subscription to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, esc_html( $next_date ) ),
+				/* translators: 1: payment amount. 2: site title. */
+				'*FAILED_MESSAGE*'    => sprintf( __( "We couldn't take %1\$s for your subscription to %2\$s. This often happens when a card has expired.", 'newspack-plugin' ), esc_html( '$25.00' ), $site_title ),
+				/* translators: %s: link to site url. */
+				'*FOOTER_NOTE*'       => sprintf( __( 'You received this email about your subscription to %s.', 'newspack-plugin' ), $site_link ),
 			]
 		);
 		return $substitutions;

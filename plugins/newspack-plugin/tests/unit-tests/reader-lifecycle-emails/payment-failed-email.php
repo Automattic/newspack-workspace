@@ -29,7 +29,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$products_database      = [];
 		reset_phpmailer_instance();
 		$this->register_email_config( [ Payment_Failed_Email::class, 'add_email_config' ] );
-		$this->create_email_post( Payment_Failed_Email::EMAIL_TYPE, "Your payment didn't go through", '<p>*RECURRING_TYPE*|*AMOUNT*|*PAYMENT_URL*|*BILLING_FIRST_NAME*</p>' );
+		$this->create_email_post( Payment_Failed_Email::EMAIL_TYPE, "Your payment didn't go through", '<p>*RECURRING_TYPE*|*AMOUNT*|*PAYMENT_URL*|*BILLING_FIRST_NAME*</p><p>*FAILED_MESSAGE*</p><p>*FAILED_NEXT_STEP*</p><p>*FOOTER_NOTE*</p>' );
 	}
 
 	/**
@@ -76,6 +76,9 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertStringContainsString( '12.00', $sent->body );
 		$this->assertStringContainsString( esc_url( $order->get_checkout_payment_url() ), $sent->body );
 		$this->assertStringContainsString( '|Sam</p>', $sent->body );
+		$this->assertStringContainsString( 'for your donation to ' . get_bloginfo( 'name' ) . '. This often happens', $sent->body );
+		$this->assertStringContainsString( '<p>To keep your donation going, update your payment details.</p>', $sent->body );
+		$this->assertStringContainsString( 'You received this email about your donation to <a href=', $sent->body );
 		$this->assertNotEmpty( $order->get_meta( Payment_Failed_Email::SENT_META ) );
 
 		$this->assertFalse( Payment_Failed_Email::handle_payment_failed( $subscription, $order ), 'A retry of the same order sends nothing more.' );
@@ -91,6 +94,8 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		Payment_Failed_Email::handle_payment_failed( $subscription, $this->create_failed_renewal( $subscription ) );
 		$this->assertSame( 2, $this->sent_count() );
 		$this->assertStringContainsString( 'subscription|', $this->last_sent()->body );
+		$this->assertStringContainsString( 'for your subscription to ', $this->last_sent()->body );
+		$this->assertStringContainsString( '<p>To keep your subscription going, update your payment details.</p>', $this->last_sent()->body );
 	}
 
 	/**

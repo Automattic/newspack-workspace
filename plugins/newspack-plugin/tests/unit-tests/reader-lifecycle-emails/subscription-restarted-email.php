@@ -31,7 +31,7 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 		reset_phpmailer_instance();
 		Subscription_Restarted_Email::reset();
 		$this->register_email_config( [ Subscription_Restarted_Email::class, 'add_email_config' ] );
-		$this->create_email_post( Subscription_Restarted_Email::EMAIL_TYPE, 'Your *RECURRING_TYPE* will continue', '<p>*NEXT_PAYMENT_DATE*|*BUTTON_TEXT*|*SUBSCRIPTION_URL*</p>' );
+		$this->create_email_post( Subscription_Restarted_Email::EMAIL_TYPE, '*RESTARTED_TITLE*', '<p>*RESTARTED_MESSAGE*|*BUTTON_TEXT*|*SUBSCRIPTION_URL*</p><p>*FOOTER_NOTE*</p>' );
 	}
 
 	/**
@@ -70,7 +70,8 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 
 		$sent = $this->last_sent();
 		$this->assertSame( 'Your subscription will continue', $sent->subject );
-		$this->assertStringContainsString( wp_date( get_option( 'date_format' ), time() + 20 * DAY_IN_SECONDS ) . '|View subscription|', $sent->body );
+		$this->assertStringContainsString( 'Your subscription to ' . get_bloginfo( 'name' ) . ' is no longer set to end. Your next payment is on ' . wp_date( get_option( 'date_format' ), time() + 20 * DAY_IN_SECONDS ) . '.|View subscription|', $sent->body );
+		$this->assertStringContainsString( 'You received this email about your subscription to <a href=', $sent->body );
 		$this->assertEmpty( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) );
 
 		$this->assertFalse( Subscription_Restarted_Email::handle_customer_reactivation( $subscription ), 'One email per restart.' );
@@ -96,6 +97,7 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 		Subscription_Restarted_Email::remember_restart( $subscription );
 		Subscription_Restarted_Email::handle_customer_reactivation( $subscription );
 		$this->assertSame( 'Your donation will continue', $this->last_sent()->subject );
+		$this->assertStringContainsString( 'Your donation to ' . get_bloginfo( 'name' ) . ' is no longer set to end.', $this->last_sent()->body );
 		$this->assertStringContainsString( '|View donation|', $this->last_sent()->body );
 	}
 

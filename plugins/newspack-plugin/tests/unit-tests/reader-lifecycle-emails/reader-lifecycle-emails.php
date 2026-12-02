@@ -175,16 +175,33 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The subscription emails' templates hold whole sentences per type rather than
+	 * splicing in the word for a subscription or a donation.
+	 */
+	public function test_templates_use_whole_sentences() {
+		foreach ( [ 'access-ending', 'payment-failed', 'subscription-restarted' ] as $name ) {
+			$template = include dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/' . $name . '.php';
+			foreach ( [ 'post_title', 'post_content', 'email_html' ] as $part ) {
+				$this->assertStringNotContainsString( '*RECURRING_TYPE*', $template[ $part ], "$name $part" );
+			}
+			$this->assertStringContainsString( '*FOOTER_NOTE*', $template['post_content'], $name );
+			$this->assertStringContainsString( '*FOOTER_NOTE*', $template['email_html'], $name );
+		}
+	}
+
+	/**
 	 * The preview fills the placeholders these emails add.
 	 */
 	public function test_preview_samples() {
 		$substitutions = apply_filters( 'newspack_email_preview_substitutions', Email_Preview::get_sample_substitutions(), 0 );
-		foreach ( [ '*RECURRING_TYPE*', '*END_DATE*', '*ENDING_DETAIL*', '*NEXT_PAYMENT_DATE*', '*STATEMENT_YEAR*' ] as $token ) {
+		foreach ( [ '*RECURRING_TYPE*', '*END_DATE*', '*NEXT_PAYMENT_DATE*', '*STATEMENT_YEAR*', '*ENDING_TITLE*', '*RESTARTED_TITLE*', '*FAILED_NEXT_STEP*' ] as $token ) {
 			$this->assertNotEmpty( $substitutions['html'][ $token ] ?? '', $token );
+		}
+		foreach ( [ '*DONATION_TOTAL*', '*ENDING_MESSAGE*', '*RESTARTED_MESSAGE*', '*FAILED_MESSAGE*', '*FOOTER_NOTE*' ] as $token ) {
+			$this->assertNotEmpty( $substitutions['raw'][ $token ] ?? '', $token );
 		}
 		foreach ( [ '*PAYMENT_URL*', '*STATEMENT_URL*' ] as $token ) {
 			$this->assertArrayHasKey( $token, $substitutions['url'] );
 		}
-		$this->assertArrayHasKey( '*DONATION_TOTAL*', $substitutions['raw'] );
 	}
 }

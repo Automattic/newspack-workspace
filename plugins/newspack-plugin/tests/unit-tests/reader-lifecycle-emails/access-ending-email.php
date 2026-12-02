@@ -32,7 +32,7 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 		as_unschedule_all_actions( Access_Ending_Email::BACKFILL_HOOK );
 		delete_option( Access_Ending_Email::BACKFILL_OPTION );
 		$this->register_email_config( [ Access_Ending_Email::class, 'add_email_config' ] );
-		$this->create_email_post( Access_Ending_Email::EMAIL_TYPE, 'Your *RECURRING_TYPE* ends on *END_DATE*', '<p>*ENDING_DETAIL*|*BUTTON_TEXT*|*SUBSCRIPTION_URL*</p>' );
+		$this->create_email_post( Access_Ending_Email::EMAIL_TYPE, '*ENDING_TITLE*', '<p>*ENDING_MESSAGE*|*BUTTON_TEXT*|*SUBSCRIPTION_URL*</p><p>*FOOTER_NOTE*</p>' );
 	}
 
 	/**
@@ -144,7 +144,8 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 		$this->assertTrue( Access_Ending_Email::send( $subscription->get_id() ) );
 		$sent = $this->last_sent();
 		$this->assertSame( 'Your subscription ends on ' . wp_date( get_option( 'date_format' ), $end ), $sent->subject );
-		$this->assertStringContainsString( "You'll keep your access until then.|Keep subscription|", $sent->body );
+		$this->assertStringContainsString( 'You canceled your subscription to ' . get_bloginfo( 'name' ) . ". You'll keep your access until then.|Keep subscription|", $sent->body );
+		$this->assertStringContainsString( 'You received this email about your subscription to <a href=', $sent->body );
 		$this->assertStringContainsString( esc_url( $subscription->get_view_order_url() ), $sent->body );
 
 		$this->assertFalse( Access_Ending_Email::send( $subscription->get_id() ) );
@@ -158,7 +159,8 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 		$subscription = $this->create_canceled( time() + 7 * DAY_IN_SECONDS, true );
 		Access_Ending_Email::send( $subscription->get_id() );
 		$this->assertStringStartsWith( 'Your donation ends on', $this->last_sent()->subject );
-		$this->assertStringContainsString( "We won't take any more payments.|Keep donation|", $this->last_sent()->body );
+		$this->assertStringContainsString( 'You canceled your donation to ' . get_bloginfo( 'name' ) . ". We won't take any more payments.|Keep donation|", $this->last_sent()->body );
+		$this->assertStringContainsString( 'You received this email about your donation to <a href=', $this->last_sent()->body );
 	}
 
 	/**

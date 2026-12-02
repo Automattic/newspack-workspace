@@ -85,8 +85,12 @@ final class Access_Ending_Email {
 						'template' => '*END_DATE*',
 					],
 					[
-						'label'    => __( 'what ending means for the reader: losing access, or no more payments', 'newspack-plugin' ),
-						'template' => '*ENDING_DETAIL*',
+						'label'    => __( 'the heading, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*ENDING_TITLE*',
+					],
+					[
+						'label'    => __( 'what ending means for the reader, worded for a subscription or a donation', 'newspack-plugin' ),
+						'template' => '*ENDING_MESSAGE*',
 					],
 					[
 						'label'    => __( '"Keep subscription" or "Keep donation"', 'newspack-plugin' ),
@@ -96,6 +100,7 @@ final class Access_Ending_Email {
 						'label'    => __( 'link to the subscription or donation in My Account', 'newspack-plugin' ),
 						'template' => '*SUBSCRIPTION_URL*',
 					],
+					Reader_Lifecycle_Emails::get_footer_note_placeholder(),
 				]
 			),
 		];
@@ -278,6 +283,19 @@ final class Access_Ending_Email {
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
 			function () use ( $subscription, $end ) {
 				$is_donation = Reader_Lifecycle_Emails::is_donation( $subscription );
+				$end_date    = Reader_Lifecycle_Emails::format_date( $end );
+				$site_title  = Reader_Lifecycle_Emails::get_site_title();
+				if ( $is_donation ) {
+					/* translators: %s: end date. */
+					$title = sprintf( __( 'Your donation ends on %s', 'newspack-plugin' ), $end_date );
+					/* translators: %s: site title. */
+					$message = sprintf( __( "You canceled your donation to %s. We won't take any more payments.", 'newspack-plugin' ), $site_title );
+				} else {
+					/* translators: %s: end date. */
+					$title = sprintf( __( 'Your subscription ends on %s', 'newspack-plugin' ), $end_date );
+					/* translators: %s: site title. */
+					$message = sprintf( __( "You canceled your subscription to %s. You'll keep your access until then.", 'newspack-plugin' ), $site_title );
+				}
 				return [
 					[
 						'template' => '*BILLING_FIRST_NAME*',
@@ -289,11 +307,15 @@ final class Access_Ending_Email {
 					],
 					[
 						'template' => '*END_DATE*',
-						'value'    => Reader_Lifecycle_Emails::format_date( $end ),
+						'value'    => $end_date,
 					],
 					[
-						'template' => '*ENDING_DETAIL*',
-						'value'    => $is_donation ? __( "We won't take any more payments.", 'newspack-plugin' ) : __( "You'll keep your access until then.", 'newspack-plugin' ),
+						'template' => '*ENDING_TITLE*',
+						'value'    => $title,
+					],
+					[
+						'template' => '*ENDING_MESSAGE*',
+						'value'    => $message,
 					],
 					[
 						'template' => '*BUTTON_TEXT*',
@@ -302,6 +324,10 @@ final class Access_Ending_Email {
 					[
 						'template' => '*SUBSCRIPTION_URL*',
 						'value'    => esc_url( $subscription->get_view_order_url() ),
+					],
+					[
+						'template' => '*FOOTER_NOTE*',
+						'value'    => Reader_Lifecycle_Emails::get_footer_note( $subscription ),
 					],
 				];
 			}
