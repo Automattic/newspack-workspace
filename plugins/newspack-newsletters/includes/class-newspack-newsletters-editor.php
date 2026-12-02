@@ -35,6 +35,13 @@ final class Newspack_Newsletters_Editor {
 	const FIELDS_MODULE_ID = 'newspack-newsletters-fields';
 
 	/**
+	 * Whether the Visibility setting is a core field, decided once so the PHP hooks and the editor agree.
+	 *
+	 * @var bool|null
+	 */
+	private static $uses_entity_fields = null;
+
+	/**
 	 * Main Newspack Newsletter Editor Instance.
 	 * Ensures only one instance of Newspack Editor Instance is loaded or can be loaded.
 	 *
@@ -76,12 +83,15 @@ final class Newspack_Newsletters_Editor {
 	/**
 	 * Whether the editor's Summary panel can show the Visibility setting as a core field (WP 7.2+).
 	 *
-	 * Older versions use the row in src/newsletter-editor/public/index.js instead.
+	 * Older versions use the PublicSettings row instead, see src/newsletter-editor/index.js.
 	 *
 	 * @return bool
 	 */
 	public static function uses_entity_fields() {
-		return function_exists( 'wp_register_entity_fields' );
+		if ( null === self::$uses_entity_fields ) {
+			self::$uses_entity_fields = function_exists( 'wp_register_entity_fields' );
+		}
+		return self::$uses_entity_fields;
 	}
 
 	/**
@@ -112,6 +122,7 @@ final class Newspack_Newsletters_Editor {
 					'label'         => __( 'Visibility', 'newspack-newsletters' ),
 					'Edit'          => 'radio',
 					'enableSorting' => false,
+					'enableHiding'  => false,
 					'filterBy'      => false,
 					'elements'      => [
 						[
