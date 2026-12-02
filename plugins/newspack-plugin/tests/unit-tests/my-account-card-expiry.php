@@ -177,6 +177,30 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Whether the card lasts until the next payment is decided on the payment date the reader sees, in the site's timezone.
+	 */
+	public function test_card_expiring_before_renewal_uses_the_site_timezone() {
+		$card_month = (int) gmdate( 'n' ) + 1;
+		$card_year  = (int) gmdate( 'Y' );
+		$card       = $this->save_card( gmdate( 'm', gmmktime( 0, 0, 0, $card_month, 1, $card_year ) ), gmdate( 'Y', gmmktime( 0, 0, 0, $card_month, 1, $card_year ) ) );
+
+		update_option( 'timezone_string', 'America/Los_Angeles' );
+		$early_on_the_first_in_utc = gmmktime( 3, 0, 0, $card_month + 1, 1, $card_year );
+		$this->assertNull(
+			Card_Expiry_Warning::get_card_expiring_before_renewal( $this->make_subscription( $early_on_the_first_in_utc ) ),
+			'The payment falls on the last day of the card\'s month for the reader.'
+		);
+
+		update_option( 'timezone_string', 'Asia/Tokyo' );
+		$late_on_the_last_day_in_utc = gmmktime( 0, 0, 0, $card_month + 1, 1, $card_year ) - 4 * HOUR_IN_SECONDS;
+		$this->assertSame(
+			$card,
+			Card_Expiry_Warning::get_card_expiring_before_renewal( $this->make_subscription( $late_on_the_last_day_in_utc ) ),
+			'The payment falls on the first day of the next month for the reader.'
+		);
+	}
+
+	/**
 	 * A card that expired but has been charged since was renewed by the card network, so it isn't flagged.
 	 */
 	public function test_expired_card_charged_since_is_not_flagged() {

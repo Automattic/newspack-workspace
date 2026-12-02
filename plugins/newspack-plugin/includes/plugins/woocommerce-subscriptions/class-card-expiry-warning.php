@@ -568,22 +568,37 @@ class Card_Expiry_Warning {
 	}
 
 	/**
-	 * The last moment a card can be charged: the end of its expiry month, in UTC,
-	 * read the way the scan's query reads it, with a two-digit year as 20YY.
+	 * A card's expiry month as `Y-m`, read the way the scan's query reads it, with
+	 * a two-digit year as 20YY.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return string The month, or an empty string when the expiry date can't be read.
+	 */
+	public static function get_card_expiry_month( $token ): string {
+		$month = (int) $token->get_expiry_month();
+		$year  = (string) $token->get_expiry_year();
+		if ( $month < 1 || $month > 12 || ! preg_match( '/^[0-9]{2}([0-9]{2})?$/', $year ) ) {
+			return '';
+		}
+		if ( 2 === strlen( $year ) ) {
+			$year = '20' . $year;
+		}
+		return sprintf( '%s-%02d', $year, $month );
+	}
+
+	/**
+	 * The last moment a card can be charged: the end of its expiry month, in UTC.
 	 *
 	 * @param \WC_Payment_Token_CC $token The card.
 	 * @return int Timestamp, or 0 when the expiry date can't be read.
 	 */
 	public static function get_card_expiry_timestamp( $token ): int {
-		$month = (int) $token->get_expiry_month();
-		$year  = (string) $token->get_expiry_year();
-		if ( $month < 1 || $month > 12 || ! preg_match( '/^[0-9]{2}([0-9]{2})?$/', $year ) ) {
+		$expiry_month = self::get_card_expiry_month( $token );
+		if ( '' === $expiry_month ) {
 			return 0;
 		}
-		if ( 2 === strlen( $year ) ) {
-			$year = '20' . $year;
-		}
-		return gmmktime( 0, 0, 0, $month + 1, 1, (int) $year ) - 1;
+		[ $year, $month ] = array_map( 'intval', explode( '-', $expiry_month ) );
+		return gmmktime( 0, 0, 0, $month + 1, 1, $year ) - 1;
 	}
 
 	/**
@@ -646,10 +661,11 @@ class Card_Expiry_Warning {
 
 	/**
 	 * The card an active, automatically renewing subscription will charge next,
-	 * when that card expires before the next payment is due. A card that has
-	 * already expired counts too, unless a payment has gone through since it
-	 * expired: Stripe's card account updater can renew a card under the same
-	 * payment method without the saved card's expiry date changing.
+	 * when that card expires before the month of the next payment, in the site's
+	 * timezone, as the reader sees that date. A card that has already expired
+	 * counts too, unless a payment has gone through since it expired: Stripe's
+	 * card account updater can renew a card under the same payment method without
+	 * the saved card's expiry date changing.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return \WC_Payment_Token_CC|null The card, or null when the next payment isn't at risk.
@@ -666,11 +682,11 @@ class Card_Expiry_Warning {
 		if ( ! $token ) {
 			return null;
 		}
-		$expires = self::get_card_expiry_timestamp( $token );
-		if ( ! $expires || $expires >= $next_payment ) {
+		$expiry_month = self::get_card_expiry_month( $token );
+		if ( '' === $expiry_month || $expiry_month >= \wp_date( 'Y-m', $next_payment ) ) {
 			return null;
 		}
-		if ( (int) $subscription->get_time( 'last_order_date_paid' ) > $expires ) {
+		if ( (int) $subscription->get_time( 'last_order_date_paid' ) > self::get_card_expiry_timestamp( $token ) ) {
 			return null;
 		}
 		return $token;
