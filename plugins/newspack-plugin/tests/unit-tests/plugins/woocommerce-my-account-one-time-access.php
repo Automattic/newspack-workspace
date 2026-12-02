@@ -175,16 +175,35 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A month on the calendar holds to the last day of a shorter month, rather than
-	 * rolling Jan 31 forward into March.
+	 * A month counted back from the day after the end of February lands past January 31,
+	 * so the gate stops granting a month bought on January 31 at the start of March 1.
 	 */
-	public function test_a_month_from_the_last_day_of_january_ends_on_the_last_day_of_february() {
+	public function test_a_month_from_the_last_day_of_january_ends_when_march_begins() {
 		$year = (int) gmdate( 'Y' ) + 1;
 		$this->buy( self::CALENDAR_PASS, $year . '-01-31 12:00:00' );
 
 		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
 
-		$this->assertSame( gmmktime( 12, 0, 0, 2, (int) gmdate( 't', gmmktime( 0, 0, 0, 2, 1, $year ) ), $year ), $entries[0]['ends'] );
+		$this->assertSame( gmmktime( 0, 0, 0, 3, 1, $year ), $entries[0]['ends'] );
+	}
+
+	/**
+	 * A month bought on March 1 ends when the gate's cutoff first reaches it: a month
+	 * back from March 29 overflows February to March 1, three days before April 1.
+	 */
+	public function test_a_month_ends_when_the_gate_first_denies_it() {
+		$year      = (int) gmdate( 'Y' ) + 1;
+		$purchased = $this->buy( self::CALENDAR_PASS, $year . '-03-01 12:00:00' )->get_date_created()->getTimestamp();
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+		$rule    = [
+			'duration_value' => 1,
+			'duration_unit'  => 'months',
+		];
+
+		$this->assertSame( gmmktime( 12, 0, 0, 3, 29, $year ), $entries[0]['ends'] );
+		$this->assertGreaterThanOrEqual( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] ) );
+		$this->assertLessThan( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] - 1 ) );
 	}
 
 	/**

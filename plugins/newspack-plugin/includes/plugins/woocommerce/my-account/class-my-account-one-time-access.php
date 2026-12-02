@@ -13,6 +13,13 @@ defined( 'ABSPATH' ) || exit;
  * Lists the access a reader holds through Access Control's one-time purchase
  * rule. Access Control keeps no membership records, so each entry is read from
  * the paid order and the duration the gates give its product.
+ *
+ * Status and end date follow the gate's own cutoff, which counts the duration
+ * back from the current time (Access_Rules::get_one_time_purchase_cutoff()).
+ * Counting months back is not the inverse of counting them forward from the
+ * purchase: around the end of a month the two disagree by up to three days, so
+ * an end date added on the calendar could show access as active while the gate
+ * already denies it.
  */
 class My_Account_One_Time_Access {
 	/**
@@ -160,19 +167,20 @@ class My_Account_One_Time_Access {
 			}
 			$purchased = $date_created->getTimestamp();
 			foreach ( $order->get_items() as $item ) {
-				$item_ids = array_filter( [ (int) $item->get_variation_id(), (int) $item->get_product_id() ] );
-				$ends     = false;
+				$item_ids  = array_filter( [ (int) $item->get_variation_id(), (int) $item->get_product_id() ] );
+				$ends      = false;
+				$is_active = false;
 				foreach ( $rules as $rule ) {
 					if ( ! array_intersect( $item_ids, $rule['product_ids'] ) ) {
 						continue;
 					}
-					$rule_ends = self::get_end_timestamp( $purchased, $rule );
+					$rule_ends = self::get_end_timestamp( $purchased, $rule, $now );
 					$ends      = null === $rule_ends || null === $ends ? null : max( (int) $ends, $rule_ends );
+					$is_active = $is_active || null === $rule_ends || $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now );
 				}
 				if ( false === $ends ) {
 					continue;
 				}
-				$is_active = null === $ends || $ends > $now;
 				if ( ! $is_active && $ends <= $listed_from ) {
 					continue;
 				}
@@ -205,29 +213,40 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
-	 * When a purchase's access ends under a rule.
+	 * When a purchase's access ends under a rule: the first moment the gate's cutoff
+	 * reaches the purchase.
 	 *
-	 * Months are added on the calendar and held to the last day of a shorter month,
-	 * so a purchase on January 31 ends on the last day of February rather than
-	 * rolling into March.
+	 * For months that moment falls within the four days before the purchase date
+	 * plus the months, at midnight or at the purchase's time of day. Counting back
+	 * can also let access back in for a few hours after the first refusal, so for
+	 * access the gate still grants at $now this is the next refusal instead.
 	 *
 	 * @param int   $purchased When the order was created.
 	 * @param array $rule      Sanitized rule value with a readable duration.
+	 * @param int   $now       Current timestamp.
 	 * @return int|null Timestamp, or null for access with no end.
 	 */
-	private static function get_end_timestamp( int $purchased, array $rule ): ?int {
+	private static function get_end_timestamp( int $purchased, array $rule, int $now ): ?int {
 		if ( 'forever' === $rule['duration_unit'] ) {
 			return null;
 		}
-		$date = ( new \DateTimeImmutable( '@' . $purchased ) );
+		$end = strtotime( sprintf( '+%d %s', $rule['duration_value'], $rule['duration_unit'] ), $purchased );
 		if ( 'days' === $rule['duration_unit'] ) {
-			return $date->modify( sprintf( '+%d days', $rule['duration_value'] ) )->getTimestamp();
+			return $end;
 		}
-		$month_index = (int) $date->format( 'Y' ) * 12 + (int) $date->format( 'n' ) - 1 + $rule['duration_value'];
-		$year        = intdiv( $month_index, 12 );
-		$month       = $month_index % 12 + 1;
-		$last_day    = (int) $date->setDate( $year, $month, 1 )->format( 't' );
-		return $date->setDate( $year, $month, min( (int) $date->format( 'j' ), $last_day ) )->getTimestamp();
+		$time_of_day = $purchased - strtotime( 'midnight', $purchased );
+		$from        = $end - 4 * DAY_IN_SECONDS;
+		if ( $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now ) ) {
+			$from = max( $from, $now );
+		}
+		for ( $day = strtotime( 'midnight', $from ); $day < $end; $day = strtotime( '+1 day', $day ) ) {
+			foreach ( [ $day, $day + $time_of_day ] as $moment ) {
+				if ( Access_Rules::get_one_time_purchase_cutoff( $rule, $moment ) >= $purchased ) {
+					return $moment;
+				}
+			}
+		}
+		return $end;
 	}
 
 	/**
