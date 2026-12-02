@@ -44,7 +44,6 @@ class Subscription_Lists {
 		Subscription_List::REMOTE_NAME_META,
 		Subscription_List::SUBSCRIBER_COUNT_META,
 		Subscription_List::FREQUENCY_META,
-		Subscription_List::SECTION_META,
 		'_thumbnail_id',
 	];
 
@@ -456,6 +455,11 @@ class Subscription_Lists {
 				'post_type'      => self::CPT,
 				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Subscription-list CPT; config-scale.
 				'post_status'    => 'any',
+				'orderby'        => [
+					'menu_order' => 'ASC',
+					'date'       => 'DESC',
+					'ID'         => 'ASC',
+				],
 			]
 		);
 		$objects = [];
@@ -658,6 +662,7 @@ class Subscription_Lists {
 				'post_type'   => self::CPT,
 				'post_status' => 'draft',
 				'post_title'  => $name,
+				'menu_order'  => Subscription_List_Sections::get_next_list_order(),
 			]
 		);
 
@@ -714,6 +719,7 @@ class Subscription_Lists {
 				'post_status'  => 'draft',
 				'post_title'   => $title,
 				'post_content' => is_string( $description ) ? wp_kses_post( $description ) : '',
+				'menu_order'   => Subscription_List_Sections::get_next_list_order(),
 			],
 			true
 		);

@@ -82,8 +82,18 @@
 	}
 }
 
-.newspack-newsletters__manage-section > h2.newspack-ui__font--m:has(+ .newspack-newsletters__manage-premium-cta) {
+.newspack-newsletters__manage-section > h2.newspack-ui__font--m:has(+ .newspack-newsletters__manage-premium-cta),
+.newspack-newsletters__manage-section > h2.newspack-ui__font--m:has(+ .newspack-newsletters__manage-section-description) {
 	margin-bottom: 0;
+}
+
+.newspack-newsletters__manage-section > .newspack-newsletters__manage-section-description {
+	color: var(--newspack-ui-color-text-muted);
+	margin: var(--newspack-ui-spacer-half) 0 var(--newspack-ui-spacer-5);
+
+	&:has(+ .newspack-newsletters__manage-premium-cta) {
+		margin-bottom: 0;
+	}
 }
 
 .newspack-newsletters__manage-section > .newspack-newsletters__manage-premium-cta {

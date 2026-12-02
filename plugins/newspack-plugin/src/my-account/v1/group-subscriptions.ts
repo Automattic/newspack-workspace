@@ -83,7 +83,6 @@ domReady( function () {
 		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-bulk' ) ].forEach( open => {
 			open.addEventListener( 'click', event => {
 				event.preventDefault();
-				open.closest( '.newspack-ui__dropdown' )?.classList.remove( 'active' );
 				bulkModal.setAttribute( 'data-state', 'open' );
 			} );
 		} );
@@ -277,7 +276,6 @@ domReady( function () {
 			if ( memberNameSlot ) {
 				memberNameSlot.textContent = trigger.getAttribute( 'data-member-name' ) || '';
 			}
-			trigger.closest( '.newspack-ui__dropdown' )?.classList.remove( 'active' );
 			removeMemberModal.setAttribute( 'data-state', 'open' );
 		} );
 	}

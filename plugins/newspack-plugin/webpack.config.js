@@ -108,9 +108,12 @@ if ( miniCssExtractPlugin && miniCssExtractPlugin.options ) {
 }
 
 // Overwrite default optimisation.
+// Entries left out of `commons` carry their own copy of any shared module, so they run on pages that
+// don't load `commons.js`. The reCAPTCHA client must: until it starts, its forms can't send a token
+// and the server refuses every submission.
 webpackConfig.optimization.splitChunks.cacheGroups.commons = {
 	name: 'commons',
-	chunks: chunk => chunk.canBeInitial() && ! [ 'overlay-menu-block', 'overlay-search-block' ].includes( chunk.name ),
+	chunks: chunk => chunk.canBeInitial() && ! [ 'overlay-menu-block', 'overlay-search-block', 'other-scripts/recaptcha' ].includes( chunk.name ),
 	minChunks: 2,
 };
 

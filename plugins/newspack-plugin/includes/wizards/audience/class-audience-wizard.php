@@ -96,14 +96,17 @@ class Audience_Wizard extends Wizard {
 		parent::enqueue_scripts_and_styles();
 		$salesforce_settings = Salesforce::get_salesforce_settings();
 		$data = [
-			'has_memberships'         => Memberships::is_active(),
-			'reader_activation_url'   => admin_url( 'admin.php?page=newspack-audience#/' ),
-			'esp_metadata_fields'     => Reader_Activation\Sync\Metadata::get_default_fields(),
-			'can_use_salesforce'      => ! empty( $salesforce_settings['client_id'] ),
-			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
-			'available_products'      => Content_Gate::get_purchasable_product_options(),
-			'my_account_links_menus'  => My_Account_Links::get_choices(),
-			'is_block_theme'          => wp_is_block_theme(),
+			'has_memberships'           => Memberships::is_active(),
+			'reader_activation_url'     => admin_url( 'admin.php?page=newspack-audience#/' ),
+			'esp_metadata_fields'       => Reader_Activation\Sync\Metadata::get_default_fields(),
+			'can_use_salesforce'        => ! empty( $salesforce_settings['client_id'] ),
+			'salesforce_redirect_url'   => Salesforce::get_redirect_url(),
+			'available_products'        => Content_Gate::get_purchasable_product_options(),
+			'my_account_links_menus'    => My_Account_Links::get_choices(),
+			'is_block_theme'            => wp_is_block_theme(),
+			'show_avatars'              => (bool) get_option( 'show_avatars' ),
+			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
+			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {

@@ -356,6 +356,15 @@ class My_Account {
 	}
 
 	/**
+	 * Notice shown once the reader saves the Profile form in Account settings.
+	 *
+	 * @return string
+	 */
+	public static function get_save_account_message(): string {
+		return \__( 'Profile updated.', 'newspack-plugin' );
+	}
+
+	/**
 	 * Route native form POSTs to their handlers on the `template_redirect` hook.
 	 *
 	 * The form `action` value is only used for routing; each target handler runs
@@ -371,7 +380,7 @@ class My_Account {
 		if ( 'newspack_my_account_save_account' === $action ) {
 			$saved = self::handle_save_account();
 			self::set_notice(
-				$saved ? \__( 'Account details changed successfully.', 'newspack-plugin' ) : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+				$saved ? self::get_save_account_message() : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
 				$saved ? 'success' : 'error'
 			);
 			\wp_safe_redirect( self::get_endpoint_url( self::ENDPOINT_EDIT_ACCOUNT ) );
@@ -415,9 +424,9 @@ class My_Account {
 	}
 
 	/**
-	 * Redirect the base account page to the Account details endpoint.
+	 * Redirect the base account page to the Account settings endpoint.
 	 *
-	 * The dashboard has no standalone view; Account details is the default.
+	 * The dashboard has no standalone view; Account settings is the default.
 	 */
 	public static function redirect_dashboard_to_account_details(): void {
 		if ( ! \is_user_logged_in() || ! self::is_account_page() ) {
@@ -582,7 +591,7 @@ class My_Account {
 	 */
 	public static function get_endpoints(): array {
 		$endpoints = [
-			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account details', 'newspack-plugin' ),
+			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account settings', 'newspack-plugin' ),
 			self::ENDPOINT_DELETE_ACCOUNT => \__( 'Delete account', 'newspack-plugin' ),
 		];
 		/**
@@ -596,10 +605,10 @@ class My_Account {
 	/**
 	 * Get the ordered set of navigation tabs (slug => label).
 	 *
-	 * Account details first, then integration endpoints, then logout last. The
+	 * Account settings first, then integration endpoints, then logout last. The
 	 * dashboard and the delete-account endpoint are intentionally excluded:
-	 * the base account URL redirects to Account details, and account deletion
-	 * lives within the Account details screen.
+	 * the base account URL redirects to Account settings, and account deletion
+	 * lives within the Account settings screen.
 	 *
 	 * @return array<string,string>
 	 */
@@ -613,7 +622,7 @@ class My_Account {
 			return \apply_filters(
 				'newspack_my_account_tabs',
 				[
-					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account details', 'newspack-plugin' ),
+					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account settings', 'newspack-plugin' ),
 					'customer-logout'           => \__( 'Sign out', 'newspack-plugin' ),
 				]
 			);
@@ -846,6 +855,7 @@ class My_Account {
 		?>
 		<section id="account-profile">
 			<h4 class="newspack-ui__font--m newspack-ui__spacing-top--0"><?php \esc_html_e( 'Profile', 'newspack-plugin' ); ?></h4>
+			<?php My_Account_Avatar::render_settings( $user ); ?>
 			<form class="woocommerce-EditAccountForm edit-profile newspack-my-account__settings-form" action="" method="post">
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_display_name"><?php \esc_html_e( 'Display name', 'newspack-plugin' ); ?></label>

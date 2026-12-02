@@ -178,8 +178,6 @@ final class Newspack_Newsletters_Editor {
 	 * block_editor_settings_all that control block widths in the editor.
 	 * For the newsletter editor, all blocks should use the email max-width.
 	 *
-	 * This function also hides the 'font' family option from the Typography panel.
-	 *
 	 * @param array                   $editor_settings      Default editor settings.
 	 * @param WP_Block_Editor_Context $block_editor_context The current block editor context.
 	 *
@@ -199,12 +197,6 @@ final class Newspack_Newsletters_Editor {
 		if ( isset( $editor_settings['__experimentalFeatures']['layout'] ) ) {
 			$editor_settings['__experimentalFeatures']['layout']['contentSize'] = $email_width;
 			$editor_settings['__experimentalFeatures']['layout']['wideSize']    = $email_width;
-		}
-
-		// Hide the font-family picker — registered fonts (including those added
-		// via Appearance > Fonts) cannot be relied on to render in email clients.
-		if ( isset( $editor_settings['__experimentalFeatures']['typography'] ) ) {
-			$editor_settings['__experimentalFeatures']['typography']['fontFamilies'] = [];
 		}
 
 		return $editor_settings;

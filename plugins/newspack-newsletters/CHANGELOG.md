@@ -1,3 +1,10 @@
+## newspack-newsletters [3.45.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.0...newspack-newsletters@3.45.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **newsletters:** hide text shadow option in the newsletter editor ([#1746](https://github.com/Automattic/newspack-workspace/issues/1746)) ([96ad705](https://github.com/Automattic/newspack-workspace/commit/96ad705fe070fef97f539b1399045f7c3818c655))
+
 # newspack-newsletters [3.45.0](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.44.2...newspack-newsletters@3.45.0) (2026-11-23)
 
 

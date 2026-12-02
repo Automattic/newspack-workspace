@@ -90,16 +90,6 @@ export default withWizardScreen< AudienceSetupSharedProps >( ( { wizardApiFetch 
 					togglePosition="trailing"
 				/>
 			) }
-			<ActionCard
-				title={ __( 'Display memberships on the subscriptions tab', 'newspack-plugin' ) }
-				description={ __(
-					"Display memberships that don't have active subscriptions on the My Account Subscriptions tab, so readers can see information like expiration dates.",
-					'newspack-plugin'
-				) }
-				toggleOnChange={ value => updateConfig( { show_on_subscription_tab: value } ) }
-				toggleChecked={ config.show_on_subscription_tab }
-				togglePosition="trailing"
-			/>
 			{ config?.has_newsletters && (
 				<ActionCard
 					title={ __( 'Bypass restrictions for newsletter links', 'newspack-plugin' ) }

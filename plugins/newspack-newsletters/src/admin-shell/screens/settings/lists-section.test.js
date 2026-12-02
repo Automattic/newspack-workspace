@@ -77,7 +77,8 @@ describe( 'ListsSection', () => {
 				onLocalListChanged={ jest.fn() }
 			/>
 		);
-		fireEvent.click( screen.getByRole( 'button', { name: /^Edit$/ } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Actions for Newsletter A' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Edit' } ) );
 		await waitFor( () => expect( screen.getByText( /Edit subscription list/ ) ).toBeInTheDocument() );
 	} );
 
@@ -98,11 +99,12 @@ describe( 'ListsSection', () => {
 				onLocalListChanged={ jest.fn() }
 			/>
 		);
-		fireEvent.click( screen.getByRole( 'button', { name: /^Edit$/ } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Actions for Local list' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Edit' } ) );
 		await waitFor( () => expect( screen.getByText( /Edit local list/ ) ).toBeInTheDocument() );
 	} );
 
-	it( 'replaces inline title/description fields on ESP rows with an Edit button', () => {
+	it( 'replaces inline title/description fields on ESP rows with an Edit action', () => {
 		render(
 			<ListsSection
 				lists={ [ espList ] }
@@ -117,6 +119,67 @@ describe( 'ListsSection', () => {
 		// at the section level — those now live inside the modal.
 		expect( screen.queryByLabelText( /List title/ ) ).not.toBeInTheDocument();
 		expect( screen.queryByLabelText( /List description/ ) ).not.toBeInTheDocument();
-		expect( screen.getByRole( 'button', { name: /^Edit$/ } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: 'Actions for Newsletter A' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'groups lists by section, lists without a section first', () => {
+		const sections = [
+			{ id: 7, name: 'Sports', description: '', order: 1 },
+			{ id: 8, name: 'Empty', description: '', order: 2 },
+		];
+		render(
+			<ListsSection
+				lists={ [
+					{ ...espList, section_id: 7 },
+					{ ...localList, section_id: 0 },
+				] }
+				sections={ sections }
+				isLoading={ false }
+				error={ null }
+				canAddLocal={ false }
+				onPatchList={ jest.fn() }
+				onLocalListChanged={ jest.fn() }
+			/>
+		);
+		const headings = screen.getAllByRole( 'heading', { level: 3 } ).map( heading => heading.textContent );
+		expect( headings ).toEqual( [ 'Without a section', 'Sports' ] );
+	} );
+
+	it( 'shows the lists without group headings while there are no sections', () => {
+		render(
+			<ListsSection
+				lists={ [ espList, localList ] }
+				sections={ [] }
+				isLoading={ false }
+				error={ null }
+				canAddLocal={ false }
+				onPatchList={ jest.fn() }
+				onLocalListChanged={ jest.fn() }
+			/>
+		);
+		expect( screen.queryByText( 'Without a section' ) ).not.toBeInTheDocument();
+		expect( screen.queryAllByRole( 'heading', { level: 4 } ) ).toHaveLength( 0 );
+		expect( screen.getAllByRole( 'heading', { level: 3 } ).map( heading => heading.textContent ) ).toEqual( [
+			'Newsletter AMailchimp list',
+			'Local listLocal list',
+		] );
+	} );
+
+	it( 'saves the new order of the lists in a section when one is moved', async () => {
+		const onReorderLists = jest.fn().mockResolvedValue();
+		const second = { ...localList, id: 'newspack-2', db_id: 2, title: 'Second list' };
+		render(
+			<ListsSection
+				lists={ [ localList, espList, second ] }
+				isLoading={ false }
+				error={ null }
+				canAddLocal={ false }
+				onPatchList={ jest.fn() }
+				onReorderLists={ onReorderLists }
+				onLocalListChanged={ jest.fn() }
+			/>
+		);
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Local list down' } ) );
+		await waitFor( () => expect( onReorderLists ).toHaveBeenCalledWith( [ 42, 1, 2 ] ) );
 	} );
 } );
