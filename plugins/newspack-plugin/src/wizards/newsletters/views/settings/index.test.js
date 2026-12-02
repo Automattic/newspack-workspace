@@ -26,6 +26,7 @@ const NN_EVENTS = {
 };
 
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
+const NOT_LIVE_REGIONS = 'script, style, .a11y-speak-region';
 const SECTIONS_PATH = '/newspack-newsletters/v1/lists/sections';
 
 const mockListsAndSections = ( sections = [], lists = SUBSCRIPTION_LISTS_FIXTURE ) =>
@@ -367,7 +368,7 @@ describe( 'SubscriptionLists — sections and order', () => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
 		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
 		const outline = screen.getAllByRole( 'heading', { level: 3 } ).map( heading => heading.textContent );
-		expect( outline ).toEqual( [ 'Without a section', 'Sports', 'Food', 'Sports', 'Food' ] );
+		expect( outline ).toEqual( [ 'Sports', 'Food', 'Without a section', 'Sports', 'Food' ] );
 		const listTitles = screen.getAllByRole( 'heading', { level: 4 } ).map( heading => heading.textContent );
 		expect( listTitles ).toEqual( [ 'BreakingLocal', 'ResultsLocal', 'MorningLocal', 'RecipesLocal' ] );
 	} );
@@ -422,7 +423,7 @@ describe( 'SubscriptionLists — sections and order', () => {
 		document.removeEventListener( NN_EVENTS.OPEN_SECTION_CONFIRM_DELETE, confirmDelete );
 	} );
 
-	it( 'leaves sections out when the newsletters plugin has no sections endpoint', async () => {
+	it( 'leaves sections and list dragging out when the newsletters plugin has no sections endpoint', async () => {
 		apiFetch.mockImplementation( config =>
 			config?.path === SECTIONS_PATH ? Promise.reject( { code: 'rest_no_route', message: 'No route.' } ) : Promise.resolve( SECTIONED_LISTS )
 		);
@@ -430,6 +431,101 @@ describe( 'SubscriptionLists — sections and order', () => {
 		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
 		expect( screen.queryByRole( 'button', { name: 'Add Section' } ) ).not.toBeInTheDocument();
 		expect( screen.queryByText( 'No route.' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Move Results up' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'shows neither sections nor list dragging until it knows the sections endpoint exists', async () => {
+		apiFetch.mockImplementation( config => ( config?.path === SECTIONS_PATH ? new Promise( () => {} ) : Promise.resolve( SECTIONED_LISTS ) ) );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'button', { name: 'Add Section' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /No sections yet/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Move Results up' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps the lists when the sections fail to load', async () => {
+		apiFetch.mockImplementation( config =>
+			config?.path === SECTIONS_PATH
+				? Promise.reject( { code: 'internal_error', message: 'Sections are unavailable.' } )
+				: Promise.resolve( SECTIONED_LISTS )
+		);
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByText( 'Sections are unavailable.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument() );
+		expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows an error and keeps the lists when a list fails to move', async () => {
+		apiFetch.mockImplementation( config => {
+			if ( config?.path === '/newspack-newsletters/v1/lists/order' ) {
+				return Promise.reject( { code: 'internal_error', message: 'The order could not be saved.' } );
+			}
+			return Promise.resolve( config?.path === SECTIONS_PATH ? SECTIONS : SECTIONED_LISTS );
+		} );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Move Recipes up' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Recipes up' } ) );
+		await waitFor( () => expect( screen.getByText( 'The order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument() );
+		await waitFor( () => expect( listCallCount() ).toBe( 2 ) );
+		expect( screen.getByText( 'The order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument();
+		[ 'Breaking', 'Results', 'Morning', 'Recipes' ].forEach( name => expect( screen.getByRole( 'checkbox', { name } ) ).toBeInTheDocument() );
+	} );
+
+	it( 'shows an error and keeps the lists when a section fails to move', async () => {
+		apiFetch.mockImplementation( config => {
+			if ( config?.path === '/newspack-newsletters/v1/lists/sections/order' ) {
+				return Promise.reject( { code: 'internal_error', message: 'The section order could not be saved.' } );
+			}
+			return Promise.resolve( config?.path === SECTIONS_PATH ? SECTIONS : SECTIONED_LISTS );
+		} );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Move Food up' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Food up' } ) );
+		await waitFor( () =>
+			expect( screen.getByText( 'The section order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument()
+		);
+		[ 'Breaking', 'Results', 'Morning', 'Recipes' ].forEach( name => expect( screen.getByRole( 'checkbox', { name } ) ).toBeInTheDocument() );
+	} );
+
+	it( 'confirms a section added, saved or deleted through the bridge', async () => {
+		dispatch( WIZARD_STORE_NAMESPACE ).resetNotices();
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_SAVED, { detail: { section: SECTIONS[ 0 ], mode: 'add' } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_SAVED, { detail: { section: SECTIONS[ 0 ], mode: 'edit' } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_DELETED, { detail: { sectionId: 7 } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.LOCAL_LIST_SAVED, { detail: {} } ) );
+
+		expect(
+			select( WIZARD_STORE_NAMESPACE )
+				.getNotices()
+				.map( notice => notice.message )
+		).toEqual( [ 'Section added.', 'Section saved.', 'Section deleted.' ] );
+		dispatch( WIZARD_STORE_NAMESPACE ).resetNotices();
+	} );
+
+	it( 'puts the sections ahead of the subscription lists', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByText( 'Newsletter Sections' ) ).toBeInTheDocument() );
+		const titles = screen.getAllByText( /^(Newsletter Sections|Subscription lists)$/ ).map( title => title.textContent );
+		expect( titles ).toEqual( [ 'Newsletter Sections', 'Subscription lists' ] );
+	} );
+
+	it( 'marks a Mailchimp group or tag with its type', async () => {
+		mockListsAndSections( SECTIONS, [
+			{ id: 'audience-1', name: 'Audience', type: 'list', type_label: 'Mailchimp Audience', active: true, db_id: 5, section_id: 0 },
+			{ id: 'group-1', name: 'Group', type: 'group', type_label: 'Mailchimp Group', active: true, db_id: 6, section_id: 0 },
+			{ id: 'tag-1', name: 'Tag', type: 'tag', type_label: 'Mailchimp Tag', active: true, db_id: 7, section_id: 0 },
+		] );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Tag' } ) ).toBeInTheDocument() );
+		expect( screen.getAllByRole( 'heading', { level: 4 } ).map( heading => heading.textContent ) ).toEqual( [
+			'AudienceMailchimp Audience',
+			'GroupMailchimp Group',
+			'TagMailchimp Tag',
+		] );
 	} );
 } );
 

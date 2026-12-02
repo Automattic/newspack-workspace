@@ -17,6 +17,7 @@ import { useDispatch } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
 import { sprintf, __ } from '@wordpress/i18n';
 import {
+	Disabled,
 	ExternalLink,
 	Notice as WpNotice,
 	TextareaControl,
@@ -24,7 +25,7 @@ import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-import { Text } from '@wordpress/ui';
+import { Stack, Text } from '@wordpress/ui';
 
 // Wizard-bridge event contract. The newsletters bridge bundle exposes its
 // event names on `window.newspackNewslettersEvents`; we fall back to the
@@ -58,6 +59,7 @@ const isBridgeReady = () => typeof window !== 'undefined' && window.newspackNews
 import {
 	Button,
 	Card,
+	CardListRow,
 	CardSettingsGroup,
 	CardSortableList,
 	Divider,
@@ -567,7 +569,11 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 	const [ togglingIds, setTogglingIds ] = useState< Set< number | undefined > >( () => new Set() );
 	const [ lists, setLists ] = useState< SubscriptionList[] >( [] );
 	const [ sections, setSections ] = useState< ListSection[] >( [] );
-	const [ sectionsSupported, setSectionsSupported ] = useState( true );
+	const [ sectionsSupported, setSectionsSupported ] = useState< boolean | null >( null );
+	const [ sectionsLoadError, setSectionsLoadError ] = useState< NewslettersError | false >( false );
+	const [ sectionsActionError, setSectionsActionError ] = useState< NewslettersError | false >( false );
+	const [ listsActionError, setListsActionError ] = useState< NewslettersError | false >( false );
+	const { addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const fallbackTimerRef = useRef< ReturnType< typeof setTimeout > | undefined >( undefined );
 	// When the bridge isn't ready at click time, we queue the dispatch here
 	// instead of firing it into the void. The bridge-mounted handler
@@ -600,20 +606,22 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 			.finally( () => setInFlight( false ) );
 	};
 	const fetchSections = () => {
+		setSectionsLoadError( false );
 		apiFetch< ListSection[] >( { path: '/newspack-newsletters/v1/lists/sections' } )
 			.then( response => {
 				setSectionsSupported( true );
 				setSections( Array.isArray( response ) ? response : [] );
 			} )
 			.catch( ( err: NewslettersError ) => {
-				if ( err?.code === 'rest_no_route' ) {
-					setSectionsSupported( false );
-					return;
+				const supported = err?.code !== 'rest_no_route';
+				setSectionsSupported( supported );
+				if ( supported ) {
+					setSectionsLoadError( err );
 				}
-				setError( err );
 			} );
 	};
 	const reorderSections = async ( from: number, to: number ) => {
+		setSectionsActionError( false );
 		const next = moveItem( sections, from, to );
 		setSections( next );
 		try {
@@ -625,11 +633,12 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 				} )
 			);
 		} catch ( err ) {
-			setError( err as NewslettersError );
+			setSectionsActionError( err as NewslettersError );
 			fetchSections();
 		}
 	};
 	const reorderLists = async ( groupLists: SubscriptionList[], from: number, to: number ) => {
+		setListsActionError( false );
 		const moved = moveItem( groupLists, from, to );
 		const ids = moved.map( list => list.db_id );
 		updateLists( prev => {
@@ -643,7 +652,7 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 		try {
 			await apiFetch( { path: '/newspack-newsletters/v1/lists/order', method: 'PUT', data: { ids } } );
 		} catch ( err ) {
-			setError( err as NewslettersError );
+			setListsActionError( err as NewslettersError );
 			fetchLists();
 		}
 	};
@@ -695,6 +704,8 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 
 	useEffect( () => {
 		setError( false );
+		setListsActionError( false );
+		setSectionsActionError( false );
 		if ( provider && ! lockedLists ) {
 			setLists( [] );
 			fetchLists();
@@ -703,9 +714,25 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 	}, [ provider, lockedLists, reloadToken ] );
 
 	useEffect( () => {
-		const reload = () => {
+		const sectionNoticeFor = ( event: Event ) => {
+			const live = getNNEvents();
+			if ( [ NN_FALLBACK_EVENTS.SECTION_DELETED, live.SECTION_DELETED ].includes( event.type ) ) {
+				return __( 'Section deleted.', 'newspack-plugin' );
+			}
+			if ( [ NN_FALLBACK_EVENTS.SECTION_SAVED, live.SECTION_SAVED ].includes( event.type ) ) {
+				return 'add' === ( event as CustomEvent< { mode?: string } > ).detail?.mode
+					? __( 'Section added.', 'newspack-plugin' )
+					: __( 'Section saved.', 'newspack-plugin' );
+			}
+			return null;
+		};
+		const reload = ( event: Event ) => {
 			fetchLists();
 			fetchSections();
+			const message = sectionNoticeFor( event );
+			if ( message ) {
+				addNotice( { id: 'newsletters-section-changed', type: 'success', message } );
+			}
 		};
 		// Listen on both the fallback names and any names exposed on
 		// `window.newspackNewslettersEvents` so this still fires if the
@@ -840,13 +867,14 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 		}, NN_FALLBACK_TIMEOUT_MS );
 	};
 
-	const bridgeUnavailableError = () =>
-		setError( {
-			message: __(
-				'This action requires a newer version of Newspack Newsletters. Update the newsletters plugin and try again.',
-				'newspack-plugin'
-			),
-		} );
+	const bridgeUnavailableMessage = () => ( {
+		message: __(
+			'This action requires a newer version of Newspack Newsletters. Update the newsletters plugin and try again.',
+			'newspack-plugin'
+		),
+	} );
+	const bridgeUnavailableError = () => setListsActionError( bridgeUnavailableMessage() );
+	const sectionsBridgeUnavailableError = () => setSectionsActionError( bridgeUnavailableMessage() );
 
 	const dispatchOpenAdd = () => {
 		dispatchOrQueue( 'OPEN_MODAL', { mode: 'add' }, { fallbackUrl: newspack_newsletters_wizard.new_subscription_lists_url } );
@@ -859,10 +887,10 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 		dispatchOrQueue( 'OPEN_CONFIRM_DELETE', { list }, { onUnavailable: bridgeUnavailableError } );
 	};
 	const dispatchOpenSection = ( section?: ListSection ) => {
-		dispatchOrQueue( 'OPEN_SECTION_MODAL', section ? { section } : {}, { onUnavailable: bridgeUnavailableError } );
+		dispatchOrQueue( 'OPEN_SECTION_MODAL', section ? { section } : {}, { onUnavailable: sectionsBridgeUnavailableError } );
 	};
 	const dispatchConfirmDeleteSection = ( section: ListSection ) => {
-		dispatchOrQueue( 'OPEN_SECTION_CONFIRM_DELETE', { section }, { onUnavailable: bridgeUnavailableError } );
+		dispatchOrQueue( 'OPEN_SECTION_CONFIRM_DELETE', { section }, { onUnavailable: sectionsBridgeUnavailableError } );
 	};
 
 	if ( ! inFlight && ! lists?.length && ! error && ! lockedLists ) {
@@ -870,9 +898,102 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 	}
 
 	const showAddNew = !! newspack_newsletters_wizard.new_subscription_lists_url;
+	const showSections = sectionsSupported === true;
+	const hasSections = showSections && sections.length > 0;
+	const listsDisabled = inFlight || togglingIds.size > 0;
+
+	const toListItem = ( list: SubscriptionList ) => {
+		const isLocal = 'local' === list?.type;
+		const actions: { label: string; action: () => void; destructive?: boolean }[] = [
+			{
+				label: __( 'Edit', 'newspack-plugin' ),
+				action: () => dispatchOpenEdit( list, isLocal ? 'local' : 'esp' ),
+			},
+		];
+		if ( isLocal ) {
+			actions.push( {
+				label: __( 'Delete', 'newspack-plugin' ),
+				action: () => dispatchConfirmDelete( list ),
+				destructive: true,
+			} );
+		}
+		const badgeLabel = isLocal ? __( 'Local', 'newspack-plugin' ) : list.type_label;
+		return {
+			id: list.db_id || list.id || list.name,
+			title: list.name,
+			description: list.description || undefined,
+			badge: badgeLabel ? { label: badgeLabel } : undefined,
+			toggleChecked: !! list.active,
+			onToggleChange: () => handleToggleActive( list, ! list.active ),
+			actions,
+			actionsLabel: sprintf(
+				// translators: %s is the list name.
+				__( 'Actions for %s', 'newspack-plugin' ),
+				list.name
+			),
+		};
+	};
 
 	return (
 		<>
+			{ ! lockedLists && showSections && lists.length > 0 && (
+				<>
+					<Divider alignment="full-width" variant="tertiary" />
+					<SplitSection.Root>
+						<SplitSection.Header
+							title={ __( 'Newsletter Sections', 'newspack-plugin' ) }
+							description={ __(
+								'Group lists under headings on the Newsletters page in My Account. Readers see the sections in this order.',
+								'newspack-plugin'
+							) }
+						/>
+						<SplitSection.Content className="newspack-newsletters-settings-stack">
+							{ sectionsLoadError && (
+								<WpNotice status="error" isDismissible={ false } politeness="polite">
+									{ sectionsLoadError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+								</WpNotice>
+							) }
+							{ sectionsActionError && (
+								<WpNotice status="error" isDismissible={ false }>
+									{ sectionsActionError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+								</WpNotice>
+							) }
+							{ sections.length > 0 && (
+								<CardSortableList
+									disabled={ inFlight }
+									items={ sections.map( section => ( {
+										id: section.id,
+										title: section.name,
+										description: section.description || undefined,
+										actions: [
+											{ label: __( 'Edit', 'newspack-plugin' ), action: () => dispatchOpenSection( section ) },
+											{
+												label: __( 'Delete', 'newspack-plugin' ),
+												action: () => dispatchConfirmDeleteSection( section ),
+												destructive: true,
+											},
+										],
+										actionsLabel: sprintf(
+											// translators: %s is the section name.
+											__( 'Actions for %s', 'newspack-plugin' ),
+											section.name
+										),
+									} ) ) }
+									onDragCallback={ reorderSections }
+								/>
+							) }
+							{ sections.length === 0 && ! sectionsLoadError && (
+								<Text>{ __( 'No sections yet. Add one to group your lists under a heading.', 'newspack-plugin' ) }</Text>
+							) }
+							<HStack expanded={ false } justify="flex-start">
+								<Button variant="secondary" onClick={ () => dispatchOpenSection() }>
+									{ __( 'Add Section', 'newspack-plugin' ) }
+								</Button>
+							</HStack>
+						</SplitSection.Content>
+					</SplitSection.Root>
+				</>
+			) }
 			<Divider alignment="full-width" variant="tertiary" />
 			<SplitSection.Root>
 				<SplitSection.Header
@@ -890,6 +1011,11 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 							{ error?.message || __( 'Something went wrong.', 'newspack-plugin' ) }
 						</WpNotice>
 					) }
+					{ ! lockedLists && ! error && listsActionError && (
+						<WpNotice status="error" isDismissible={ false }>
+							{ listsActionError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+						</WpNotice>
+					) }
 					{ inFlight && ! lists?.length && ! error && (
 						<HStack justify="center" className="newspack-newsletters-settings__loading">
 							<Waiting />
@@ -897,9 +1023,9 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 					) }
 					{ ! lockedLists &&
 						! error &&
-						groupListsBySection( lists, sectionsSupported ? sections : [] ).map( group => (
+						groupListsBySection( lists, hasSections ? sections : [] ).map( group => (
 							<VStack key={ group.section?.id || 0 } spacing={ 3 }>
-								{ sectionsSupported && sections.length > 0 && (
+								{ hasSections && (
 									<VStack spacing={ 1 }>
 										{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
 										<Text variant="heading-sm" render={ <h3 /> }>
@@ -912,42 +1038,22 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 										) }
 									</VStack>
 								) }
-								<CardSortableList
-									headingLevel={ sectionsSupported && sections.length > 0 ? 4 : 3 }
-									disabled={ inFlight || togglingIds.size > 0 }
-									items={ group.lists.map( list => {
-										const isLocal = 'local' === list?.type;
-										const actions: { label: string; action: () => void; destructive?: boolean }[] = [
-											{
-												label: __( 'Edit', 'newspack-plugin' ),
-												action: () => dispatchOpenEdit( list, isLocal ? 'local' : 'esp' ),
-											},
-										];
-										if ( isLocal ) {
-											actions.push( {
-												label: __( 'Delete', 'newspack-plugin' ),
-												action: () => dispatchConfirmDelete( list ),
-												destructive: true,
-											} );
-										}
-										const badgeLabel = isLocal ? __( 'Local', 'newspack-plugin' ) : list.type_label;
-										return {
-											id: list.db_id || list.id || list.name,
-											title: list.name,
-											description: list.description || undefined,
-											badge: badgeLabel ? { label: badgeLabel } : undefined,
-											toggleChecked: !! list.active,
-											onToggleChange: () => handleToggleActive( list, ! list.active ),
-											actions,
-											actionsLabel: sprintf(
-												// translators: %s is the list name.
-												__( 'Actions for %s', 'newspack-plugin' ),
-												list.name
-											),
-										};
-									} ) }
-									onDragCallback={ ( from, to ) => reorderLists( group.lists, from, to ) }
-								/>
+								{ showSections ? (
+									<CardSortableList
+										headingLevel={ hasSections ? 4 : 3 }
+										disabled={ listsDisabled }
+										items={ group.lists.map( toListItem ) }
+										onDragCallback={ ( from, to ) => reorderLists( group.lists, from, to ) }
+									/>
+								) : (
+									<Stack direction="column" gap="lg">
+										{ group.lists.map( toListItem ).map( item => (
+											<Disabled key={ item.id } isDisabled={ listsDisabled }>
+												<CardListRow item={ item } headingLevel={ 3 } />
+											</Disabled>
+										) ) }
+									</Stack>
+								) }
 							</VStack>
 						) ) }
 					{ ! lockedLists && ! error && showAddNew && (
@@ -973,53 +1079,6 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 					) }
 				</SplitSection.Content>
 			</SplitSection.Root>
-			{ ! lockedLists && sectionsSupported && lists.length > 0 && (
-				<>
-					<Divider alignment="full-width" variant="tertiary" />
-					<SplitSection.Root>
-						<SplitSection.Header
-							title={ __( 'Newsletter Sections', 'newspack-plugin' ) }
-							description={ __(
-								'Group lists under headings on the Newsletters page in My Account. Readers see the sections in this order.',
-								'newspack-plugin'
-							) }
-						/>
-						<SplitSection.Content className="newspack-newsletters-settings-stack">
-							{ sections.length > 0 ? (
-								<CardSortableList
-									disabled={ inFlight }
-									items={ sections.map( section => ( {
-										id: section.id,
-										title: section.name,
-										description: section.description || undefined,
-										actions: [
-											{ label: __( 'Edit', 'newspack-plugin' ), action: () => dispatchOpenSection( section ) },
-											{
-												label: __( 'Delete', 'newspack-plugin' ),
-												action: () => dispatchConfirmDeleteSection( section ),
-												destructive: true,
-											},
-										],
-										actionsLabel: sprintf(
-											// translators: %s is the section name.
-											__( 'Actions for %s', 'newspack-plugin' ),
-											section.name
-										),
-									} ) ) }
-									onDragCallback={ reorderSections }
-								/>
-							) : (
-								<Text>{ __( 'No sections yet. Add one to group your lists under a heading.', 'newspack-plugin' ) }</Text>
-							) }
-							<HStack expanded={ false } justify="flex-start">
-								<Button variant="secondary" onClick={ () => dispatchOpenSection() }>
-									{ __( 'Add Section', 'newspack-plugin' ) }
-								</Button>
-							</HStack>
-						</SplitSection.Content>
-					</SplitSection.Root>
-				</>
-			) }
 		</>
 	);
 };
