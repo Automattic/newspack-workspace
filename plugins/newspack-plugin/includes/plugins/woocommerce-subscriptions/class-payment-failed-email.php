@@ -10,16 +10,18 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Sends the "Payment failed" email once per renewal order, on the first failure.
+ * Sends the "Payment failed" email when an automatic renewal payment fails, once per
+ * attempt: on the first failure, and on every later attempt WooCommerce Subscriptions
+ * would have emailed the reader about.
  *
- * WooCommerce Subscriptions sends the reader nothing for the first failed attempt
- * when its retry system is on, which Newspack turns on, and sends its own "Failed
- * order retry" email on later attempts. This email covers that first failure. When
- * the retry system is off, Subscriptions sends its renewal invoice on the failure
- * instead, which this email replaces for the first failure of an automatic renewal
- * so the reader gets one email, not two. Subscriptions sends the invoice before
- * this email, so a later invoice for the same order, such as the one sent once the
- * retries run out or one an admin resends, still goes out.
+ * With the retry system on, which Newspack turns on, each retry rule decides whether
+ * the reader hears about an attempt, and Subscriptions sends its own "Failed order
+ * retry" email for those. This email goes out for the same attempts instead, saying
+ * when the next attempt is, and holds the "Failed order retry" email back. When no
+ * rule applies, such as with the retry system off, Subscriptions sends its renewal
+ * invoice on the failure instead, which this email replaces in the same way.
+ * Subscriptions sends the invoice before this email, so an invoice for an attempt
+ * this email already covered, such as one an admin resends, still goes out.
  *
  * A Stripe renewal that needs the reader to confirm the payment with their bank is
  * marked failed too, but Stripe emails the reader a link to confirm it, so this
@@ -27,8 +29,23 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Payment_Failed_Email {
 	const EMAIL_TYPE              = 'reader-revenue-payment-failed';
-	const SENT_META               = '_newspack_payment_failed_email_sent';
+	const SENT_META               = '_newspack_payment_failed_email_attempt';
 	const AUTHENTICATION_META     = '_newspack_payment_failed_authentication_required';
+
+	/**
+	 * The retry rule applied to each renewal order that failed in this request, and
+	 * the attempt it applied to, by order ID.
+	 *
+	 * @var array<int, array{attempt: int, rule: object}>
+	 */
+	private static array $applied_retry_rules = [];
+
+	/**
+	 * The attempt whose renewal invoice this email held back, by order ID.
+	 *
+	 * @var array<int, int>
+	 */
+	private static array $held_invoices = [];
 
 	/**
 	 * Hook into WooCommerce Subscriptions.
@@ -39,8 +56,10 @@ final class Payment_Failed_Email {
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
 		add_action( 'wc_gateway_stripe_process_payment_authentication_required', [ __CLASS__, 'mark_authentication_required' ] );
-		add_action( 'woocommerce_subscription_renewal_payment_failed', [ __CLASS__, 'handle_payment_failed' ], 10, 2 );
+		add_action( 'woocommerce_subscriptions_before_apply_retry_rule', [ __CLASS__, 'record_retry_rule' ], 10, 2 );
+		add_action( 'woocommerce_subscription_renewal_payment_failed', [ __CLASS__, 'handle_payment_failed' ], 20, 2 );
 		add_filter( 'woocommerce_email_enabled_customer_renewal_invoice', [ __CLASS__, 'maybe_disable_renewal_invoice' ], 10, 2 );
+		add_filter( 'woocommerce_email_enabled_customer_payment_retry', [ __CLASS__, 'maybe_disable_payment_retry_email' ], 10, 2 );
 	}
 
 	/**
@@ -58,9 +77,9 @@ final class Payment_Failed_Email {
 			'recommended'            => true,
 			'label'                  => __( 'Payment failed', 'newspack-plugin' ),
 			'description'            => __( "Email sent to the reader when a renewal payment doesn't go through.", 'newspack-plugin' ),
-			'trigger_description'    => __( 'Sent the first time a renewal payment fails.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent when an automatic renewal payment fails, and again on later retries (timing depends on WooCommerce Subscriptions settings).', 'newspack-plugin' ),
 			'template'               => dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/payment-failed.php',
-			'editor_notice'          => __( 'This email is sent the first time a renewal payment fails. Later retries use the "Failed order retry" email.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'Sent when an automatic renewal payment fails, and again on later retries, following the WooCommerce Subscriptions retry schedule. While this email is on, readers don\'t get the "Failed order retry" email.', 'newspack-plugin' ),
 			'from_email'             => Reader_Revenue_Emails::get_from_email(),
 			'available_placeholders' => Reader_Lifecycle_Emails::with_common_placeholders(
 				[
@@ -85,7 +104,7 @@ final class Payment_Failed_Email {
 						'template' => '*FAILED_MESSAGE*',
 					],
 					[
-						'label'    => __( 'what to do next, worded for a subscription or a donation', 'newspack-plugin' ),
+						'label'    => __( 'the date of the next payment attempt, when one is scheduled, and what to do next, worded for a subscription or a donation', 'newspack-plugin' ),
 						'template' => '*FAILED_NEXT_STEP*',
 					],
 					Reader_Lifecycle_Emails::get_footer_note_placeholder(),
@@ -96,19 +115,113 @@ final class Payment_Failed_Email {
 	}
 
 	/**
-	 * Whether a failed renewal payment gets this email.
+	 * Whether this email covers a renewal: an automatic one, not awaiting the reader's
+	 * confirmation with their bank, and not changed by an admin.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param \WC_Order        $order        The renewal order.
+	 * @return bool
+	 */
+	public static function covers( $subscription, $order ): bool {
+		return $subscription instanceof \WC_Subscription
+			&& $order instanceof \WC_Order
+			&& ! $subscription->is_manual()
+			&& ! $order->get_meta( self::AUTHENTICATION_META )
+			&& ! Reader_Lifecycle_Emails::is_admin_action();
+	}
+
+	/**
+	 * Whether the current failed attempt of a renewal still needs this email.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param \WC_Order        $order        The renewal order that failed.
 	 * @return bool
 	 */
 	public static function should_send( $subscription, $order ): bool {
-		return $subscription instanceof \WC_Subscription
-			&& $order instanceof \WC_Order
-			&& ! $subscription->is_manual()
-			&& ! $order->get_meta( self::SENT_META )
-			&& ! $order->get_meta( self::AUTHENTICATION_META )
-			&& ! Reader_Lifecycle_Emails::is_admin_action();
+		return self::covers( $subscription, $order ) && ! self::was_sent( $order, self::get_attempt( $order ) );
+	}
+
+	/**
+	 * Which attempt at paying a renewal order this is, counting from 0 for the first.
+	 *
+	 * Each retry rule WooCommerce Subscriptions applies is stored as a retry, so the
+	 * retries already stored count the attempts before this one.
+	 *
+	 * @param \WC_Order $order The renewal order.
+	 * @return int
+	 */
+	public static function get_attempt( $order ): int {
+		if ( isset( self::$applied_retry_rules[ $order->get_id() ] ) ) {
+			return self::$applied_retry_rules[ $order->get_id() ]['attempt'];
+		}
+		if ( ! class_exists( 'WCS_Retry_Manager' ) || ! \WCS_Retry_Manager::is_retry_enabled() ) {
+			return 0;
+		}
+		return (int) \WCS_Retry_Manager::store()->get_retry_count_for_order( $order->get_id() );
+	}
+
+	/**
+	 * Whether this email went out for an attempt.
+	 *
+	 * @param \WC_Order $order   The renewal order.
+	 * @param int       $attempt The attempt.
+	 * @return bool
+	 */
+	private static function was_sent( $order, int $attempt ): bool {
+		$last = $order->get_meta( self::SENT_META );
+		return is_numeric( $last ) && (int) $last >= $attempt;
+	}
+
+	/**
+	 * Whether WooCommerce Subscriptions would have emailed the reader about a failed
+	 * attempt, which is when this email goes out, along with the first failure.
+	 *
+	 * @param \WC_Order $order   The renewal order that failed.
+	 * @param int       $attempt The attempt.
+	 * @return bool
+	 */
+	private static function is_due( $order, int $attempt ): bool {
+		if ( 0 === $attempt ) {
+			return true;
+		}
+		$applied = self::$applied_retry_rules[ $order->get_id() ] ?? null;
+		if ( $applied ) {
+			return (bool) $applied['rule']->has_email_template( 'customer' );
+		}
+		return ( self::$held_invoices[ $order->get_id() ] ?? null ) === $attempt;
+	}
+
+	/**
+	 * When the payment will be tried again, if a retry rule just scheduled another
+	 * attempt.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param \WC_Order        $order        The renewal order that failed.
+	 * @return int Timestamp, or 0 when no attempt is scheduled.
+	 */
+	private static function get_next_retry_time( $subscription, $order ): int {
+		$applied = self::$applied_retry_rules[ $order->get_id() ] ?? null;
+		if ( ! $applied || $applied['rule']->get_retry_interval() <= 0 || ! $subscription instanceof \WC_Subscription ) {
+			return 0;
+		}
+		$time = (int) $subscription->get_time( 'payment_retry' );
+		return $time > time() ? $time : 0;
+	}
+
+	/**
+	 * Note the retry rule WooCommerce Subscriptions applies to a failed attempt, before
+	 * it stores the rule as a retry.
+	 *
+	 * @param object    $retry_rule The rule being applied.
+	 * @param \WC_Order $order      The renewal order that failed.
+	 */
+	public static function record_retry_rule( $retry_rule, $order ): void {
+		if ( is_object( $retry_rule ) && $order instanceof \WC_Order ) {
+			self::$applied_retry_rules[ $order->get_id() ] = [
+				'attempt' => self::get_attempt( $order ),
+				'rule'    => $retry_rule,
+			];
+		}
 	}
 
 	/**
@@ -132,17 +245,26 @@ final class Payment_Failed_Email {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function handle_payment_failed( $subscription, $order ): bool {
-		if ( ! self::should_send( $subscription, $order ) ) {
+		if ( ! $order instanceof \WC_Order ) {
+			return false;
+		}
+		$attempt    = self::get_attempt( $order );
+		$due        = self::is_due( $order, $attempt );
+		$next_retry = self::get_next_retry_time( $subscription, $order );
+		unset( self::$applied_retry_rules[ $order->get_id() ], self::$held_invoices[ $order->get_id() ] );
+
+		if ( ! $due || ! self::covers( $subscription, $order ) || self::was_sent( $order, $attempt ) ) {
 			return false;
 		}
 
-		$order->update_meta_data( self::SENT_META, time() );
+		$previous = $order->get_meta( self::SENT_META );
+		$order->update_meta_data( self::SENT_META, $attempt );
 		$order->save_meta_data();
 
 		$sent = Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			Reader_Lifecycle_Emails::get_recipient( $subscription ),
-			function () use ( $subscription, $order ) {
+			function () use ( $subscription, $order, $next_retry ) {
 				$amount     = wc_price( (float) $order->get_total(), [ 'currency' => $order->get_currency() ] );
 				$site_title = Reader_Lifecycle_Emails::get_site_title();
 				if ( Reader_Lifecycle_Emails::is_donation( $subscription ) ) {
@@ -153,6 +275,10 @@ final class Payment_Failed_Email {
 					/* translators: 1: payment amount. 2: site title. */
 					$message = sprintf( __( "We couldn't take %1\$s for your subscription to %2\$s. This often happens when a card has expired.", 'newspack-plugin' ), $amount, $site_title );
 					$next    = __( 'To keep your subscription going, update your payment details.', 'newspack-plugin' );
+				}
+				if ( $next_retry ) {
+					/* translators: %s: date of the next payment attempt. */
+					$next = sprintf( __( "We'll try again on %s.", 'newspack-plugin' ), esc_html( Reader_Lifecycle_Emails::format_date( $next_retry ) ) ) . ' ' . $next;
 				}
 				return [
 					[
@@ -188,7 +314,11 @@ final class Payment_Failed_Email {
 		);
 
 		if ( ! $sent ) {
-			$order->delete_meta_data( self::SENT_META );
+			if ( is_numeric( $previous ) ) {
+				$order->update_meta_data( self::SENT_META, (int) $previous );
+			} else {
+				$order->delete_meta_data( self::SENT_META );
+			}
 			$order->save_meta_data();
 		}
 		return $sent;
@@ -207,8 +337,8 @@ final class Payment_Failed_Email {
 	}
 
 	/**
-	 * Keep WooCommerce Subscriptions' renewal invoice from going out for the first
-	 * failure of an automatic renewal, which this email covers.
+	 * Keep WooCommerce Subscriptions' renewal invoice from going out for a failed
+	 * attempt at an automatic renewal, which this email covers.
 	 *
 	 * @param bool           $enabled Whether the renewal invoice is enabled.
 	 * @param \WC_Order|null $order   The renewal order.
@@ -223,6 +353,30 @@ final class Payment_Failed_Email {
 		}
 		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
 			if ( self::should_send( $subscription, $order ) ) {
+				self::$held_invoices[ $order->get_id() ] = self::get_attempt( $order );
+				return false;
+			}
+		}
+		return $enabled;
+	}
+
+	/**
+	 * Keep WooCommerce Subscriptions' "Failed order retry" email from going out for an
+	 * automatic renewal this email covers, while this email is on.
+	 *
+	 * @param bool           $enabled Whether the "Failed order retry" email is enabled.
+	 * @param \WC_Order|null $order   The renewal order.
+	 * @return bool
+	 */
+	public static function maybe_disable_payment_retry_email( $enabled, $order = null ) {
+		if ( ! $enabled || ! $order instanceof \WC_Order || ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return $enabled;
+		}
+		if ( ! Emails::can_send_email( self::EMAIL_TYPE ) ) {
+			return $enabled;
+		}
+		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
+			if ( self::covers( $subscription, $order ) ) {
 				return false;
 			}
 		}

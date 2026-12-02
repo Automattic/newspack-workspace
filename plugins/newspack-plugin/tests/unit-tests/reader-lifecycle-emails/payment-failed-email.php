@@ -27,6 +27,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$orders_database        = [];
 		$products_database      = [];
+		WCS_Retry_Manager::$mock_retry_counts = [];
 		reset_phpmailer_instance();
 		$this->register_email_config( [ Payment_Failed_Email::class, 'add_email_config' ] );
 		$this->create_email_post( Payment_Failed_Email::EMAIL_TYPE, "Your payment didn't go through", '<p>*RECURRING_TYPE*|*AMOUNT*|*PAYMENT_URL*|*BILLING_FIRST_NAME*</p><p>*FAILED_MESSAGE*</p><p>*FAILED_NEXT_STEP*</p><p>*FOOTER_NOTE*</p>' );
@@ -37,6 +38,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$this->tear_down_lifecycle_emails();
+		delete_option( 'woocommerce_subscriptions_enable_retry' );
 		set_current_screen( 'front' );
 		parent::tear_down();
 	}
@@ -61,6 +63,44 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Fail an attempt at paying a renewal order the way WooCommerce Subscriptions does
+	 * with its retry system on: apply the next retry rule, if any, then report the failure.
+	 *
+	 * @param WC_Subscription $subscription Subscription.
+	 * @param WC_Order        $order        The renewal order.
+	 * @param array|null      $rule         Raw retry rule to apply, or null when none applies.
+	 * @return bool Whether the email was sent.
+	 */
+	private function fail_attempt( WC_Subscription $subscription, WC_Order $order, ?array $rule ): bool {
+		update_option( 'woocommerce_subscriptions_enable_retry', 'yes' );
+		if ( $rule ) {
+			Payment_Failed_Email::record_retry_rule( new WCS_Retry_Rule( $rule ), $order );
+			WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = ( WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] ?? 0 ) + 1;
+			if ( $rule['retry_after_interval'] > 0 ) {
+				$subscription->data['times']['payment_retry'] = time() + $rule['retry_after_interval'];
+			}
+		}
+		return Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+	}
+
+	/**
+	 * A raw retry rule.
+	 *
+	 * @param int  $interval       Seconds until the next attempt.
+	 * @param bool $emails_reader  Whether WooCommerce Subscriptions emails the reader for it.
+	 * @return array
+	 */
+	private function retry_rule( int $interval, bool $emails_reader ): array {
+		return [
+			'retry_after_interval'            => $interval,
+			'email_template_customer'         => $emails_reader ? 'WCS_Email_Customer_Payment_Retry' : '',
+			'email_template_admin'            => 'WCS_Email_Payment_Retry',
+			'status_to_apply_to_order'        => 'pending',
+			'status_to_apply_to_subscription' => 'on-hold',
+		];
+	}
+
+	/**
 	 * The first failure of a renewal order sends one email, worded for a donation, linking to the payment page.
 	 */
 	public function test_first_failure_sends_once() {
@@ -79,7 +119,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'for your donation to ' . get_bloginfo( 'name' ) . '. This often happens', $sent->body );
 		$this->assertStringContainsString( '<p>To keep your donation going, update your payment details.</p>', $sent->body );
 		$this->assertStringContainsString( 'You received this email about your donation to <a href=', $sent->body );
-		$this->assertNotEmpty( $order->get_meta( Payment_Failed_Email::SENT_META ) );
+		$this->assertSame( 0, $order->get_meta( Payment_Failed_Email::SENT_META ) );
 
 		$this->assertFalse( Payment_Failed_Email::handle_payment_failed( $subscription, $order ), 'A retry of the same order sends nothing more.' );
 		$this->assertSame( 1, $this->sent_count() );
@@ -230,5 +270,108 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		}
 		$failed = $this->create_failed_renewal( $this->create_subscription() );
 		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $failed ), 'With this email off, the invoice is kept.' );
+	}
+
+	/**
+	 * With retries on, the email goes out on the first failure and on each later
+	 * attempt WooCommerce Subscriptions would have emailed the reader about, saying
+	 * when the next attempt is.
+	 */
+	public function test_sends_on_later_retries() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$ladder       = [
+			[ DAY_IN_SECONDS / 2, false, 1 ],
+			[ DAY_IN_SECONDS / 2, true, 2 ],
+			[ DAY_IN_SECONDS, false, 2 ],
+			[ DAY_IN_SECONDS * 2, true, 3 ],
+			[ DAY_IN_SECONDS * 3, true, 4 ],
+		];
+		foreach ( $ladder as $attempt => [ $interval, $emails_reader, $expected_count ] ) {
+			$this->fail_attempt( $subscription, $order, $this->retry_rule( $interval, $emails_reader ) );
+			$this->assertSame( $expected_count, $this->sent_count(), "Attempt $attempt." );
+		}
+		$this->assertSame( 4, $order->get_meta( Payment_Failed_Email::SENT_META ) );
+		$next_try = Newspack\Reader_Lifecycle_Emails::format_date( time() + DAY_IN_SECONDS * 3 );
+		$this->assertStringContainsString( "<p>We'll try again on $next_try. To keep your subscription going, update your payment details.</p>", $this->last_sent()->body );
+	}
+
+	/**
+	 * A failure reported twice for the same attempt sends one email.
+	 */
+	public function test_same_attempt_sends_once() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = 1;
+		$rule = new WCS_Retry_Rule( $this->retry_rule( DAY_IN_SECONDS, true ) );
+
+		update_option( 'woocommerce_subscriptions_enable_retry', 'yes' );
+		Payment_Failed_Email::record_retry_rule( $rule, $order );
+		$this->assertTrue( Payment_Failed_Email::handle_payment_failed( $subscription, $order ) );
+		Payment_Failed_Email::record_retry_rule( $rule, $order );
+		$this->assertFalse( Payment_Failed_Email::handle_payment_failed( $subscription, $order ) );
+		$this->assertSame( 1, $this->sent_count() );
+	}
+
+	/**
+	 * When no retry rule is left, the renewal invoice WooCommerce Subscriptions sends
+	 * for the failure is replaced by this email; with no invoice due, a later failure
+	 * sends nothing.
+	 */
+	public function test_failure_after_the_last_retry_replaces_the_invoice() {
+		update_option( 'woocommerce_subscriptions_enable_retry', 'yes' );
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = 5;
+		$this->assertFalse( $this->fail_attempt( $subscription, $order, null ), 'No invoice due, no email.' );
+
+		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+		$this->assertTrue( $this->fail_attempt( $subscription, $order, null ) );
+		$this->assertSame( 1, $this->sent_count() );
+		$this->assertStringNotContainsString( 'try again', $this->last_sent()->body );
+	}
+
+	/**
+	 * The "We'll try again" line shows only when another attempt is scheduled.
+	 */
+	public function test_next_try_line_only_with_a_scheduled_retry() {
+		$subscription = $this->create_subscription();
+		Payment_Failed_Email::handle_payment_failed( $subscription, $this->create_failed_renewal( $subscription ) );
+		$this->assertStringContainsString( '<p>To keep your subscription going, update your payment details.</p>', $this->last_sent()->body, 'Retries off.' );
+
+		$order = $this->create_failed_renewal( $subscription );
+		WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = 1;
+		$this->fail_attempt( $subscription, $order, $this->retry_rule( 0, true ) );
+		$this->assertSame( 2, $this->sent_count() );
+		$this->assertStringNotContainsString( 'try again', $this->last_sent()->body, 'A rule that schedules no attempt.' );
+
+		$order = $this->create_failed_renewal( $subscription );
+		$this->fail_attempt( $subscription, $order, $this->retry_rule( DAY_IN_SECONDS / 2, false ) );
+		$this->assertSame( 3, $this->sent_count() );
+		$next_try = Newspack\Reader_Lifecycle_Emails::format_date( time() + DAY_IN_SECONDS / 2 );
+		$this->assertStringContainsString( "We'll try again on $next_try.", $this->last_sent()->body );
+	}
+
+	/**
+	 * WooCommerce Subscriptions' "Failed order retry" email is held back for renewals
+	 * this email covers, only while this email is on.
+	 */
+	public function test_payment_retry_email_held_back_only_while_on() {
+		$order = $this->create_failed_renewal( $this->create_subscription() );
+		$this->assertFalse( Payment_Failed_Email::maybe_disable_payment_retry_email( true, $order ) );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_payment_retry_email( true, null ), 'Kept outside an order, such as on the email settings list.' );
+
+		$manual = $this->create_failed_renewal( $this->create_subscription( [ 'requires_manual_renewal' => true ] ) );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_payment_retry_email( true, $manual ), 'Manual renewals keep it.' );
+
+		foreach ( $this->lifecycle_email_posts as $post_id ) {
+			wp_update_post(
+				[
+					'ID'          => $post_id,
+					'post_status' => 'draft',
+				]
+			);
+		}
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_payment_retry_email( true, $order ), 'With this email off, it goes out.' );
 	}
 }

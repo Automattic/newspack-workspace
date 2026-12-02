@@ -3232,6 +3232,44 @@ if ( ! class_exists( 'WCS_Customer_Store' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WCS_Retry_Manager' ) ) {
+	/**
+	 * Mock of WCS_Retry_Manager. Retries are on when the real setting is 'yes'; drive
+	 * the store's retry counts via the static $mock_retry_counts map ( order_id => int ).
+	 */
+	class WCS_Retry_Manager {
+		public static $mock_retry_counts = [];
+		public static function is_retry_enabled() {
+			return 'yes' === get_option( 'woocommerce_subscriptions_enable_retry', 'no' );
+		}
+		public static function store() {
+			return new class() {
+				public function get_retry_count_for_order( $order_id ) {
+					return WCS_Retry_Manager::$mock_retry_counts[ $order_id ] ?? 0;
+				}
+			};
+		}
+	}
+}
+
+if ( ! class_exists( 'WCS_Retry_Rule' ) ) {
+	/**
+	 * Mock of WCS_Retry_Rule, read from the same raw rule data as the real class.
+	 */
+	class WCS_Retry_Rule {
+		protected $data;
+		public function __construct( $rule_data ) {
+			$this->data = $rule_data;
+		}
+		public function get_retry_interval() {
+			return $this->data['retry_after_interval'] ?? 0;
+		}
+		public function has_email_template( $recipient = 'customer' ) {
+			return ! empty( $this->data[ 'email_template_' . $recipient ] );
+		}
+	}
+}
+
 if ( ! class_exists( 'WCS_Admin_Post_Types' ) ) {
 	/**
 	 * Mock of WCS_Admin_Post_Types exposing set_post__in_query_var() with the

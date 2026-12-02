@@ -233,6 +233,7 @@ final class Reader_Lifecycle_Emails {
 		$site_title  = self::get_site_title();
 		$end_date    = wp_date( $date_format, strtotime( '+7 days' ) );
 		$next_date   = wp_date( $date_format, strtotime( '+30 days' ) );
+		$retry_date  = wp_date( $date_format, strtotime( '+2 days' ) );
 		$site_link   = sprintf( '<a href="%1$s">%1$s</a>', esc_url( get_bloginfo( 'wpurl' ) ) );
 
 		$substitutions['html'] = array_merge(
@@ -245,7 +246,8 @@ final class Reader_Lifecycle_Emails {
 				/* translators: %s: end date. */
 				'*ENDING_TITLE*'      => sprintf( __( 'Your subscription ends on %s', 'newspack-plugin' ), $end_date ),
 				'*RESTARTED_TITLE*'   => __( 'Your subscription will continue', 'newspack-plugin' ),
-				'*FAILED_NEXT_STEP*'  => __( 'To keep your subscription going, update your payment details.', 'newspack-plugin' ),
+				/* translators: %s: date of the next payment attempt. */
+				'*FAILED_NEXT_STEP*'  => sprintf( __( "We'll try again on %s.", 'newspack-plugin' ), $retry_date ) . ' ' . __( 'To keep your subscription going, update your payment details.', 'newspack-plugin' ),
 			]
 		);
 		$substitutions['url'] = array_merge(
