@@ -14,6 +14,8 @@ use Newspack\Reader_Data_Trust;
 use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../mocks/wc-mocks.php';
+require_once __DIR__ . '/../mocks/wcs-gifting-mock.php';
+require_once __DIR__ . '/../mocks/wcsg-recipient-addresses-mock.php';
 
 /**
  * Tests for Donations::compute_is_donor() and its use in get_trusted_value().
@@ -313,9 +315,58 @@ class Newspack_Test_Reader_Data_Trust_Donor extends WP_UnitTestCase {
 		My_Account_Donations::start_excluding_donation_subscriptions();
 		try {
 			$this->assertSame( 'true', Reader_Data_Trust::get_trusted_value( $this->user_id, 'is_donor' ) );
+			// The page still leaves the donation out once the donor check is done.
+			$this->assertSame( [], wcs_get_users_subscriptions( $this->user_id ) );
 		} finally {
 			My_Account_Donations::stop_excluding_donation_subscriptions();
 		}
+	}
+
+	/**
+	 * A reader given a recurring donation as a gift is a donor on the billing
+	 * address form too, where Gifting hides the gifts they received.
+	 */
+	public function test_gifted_recurring_donor_recomputed_true_on_billing_address_form() {
+		$this->set_tracking( true );
+		$purchaser_id = $this->factory()->user->create();
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $purchaser_id,
+				'status'      => 'active',
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $this->donation_product_id ] ) ],
+			]
+		);
+		WCS_Gifting::$recipients[ $subscription->get_id() ] = $this->user_id;
+		add_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10, 2 );
+		add_filter( 'wcs_get_users_subscriptions', 'WCSG_Recipient_Addresses::get_users_subscriptions', 100, 2 );
+		set_query_var( 'edit-address', 'billing' );
+		try {
+			$this->assertSame( 'true', Reader_Data_Trust::get_trusted_value( $this->user_id, 'is_donor' ) );
+			// The address form still can't reach the gift once the donor check is done.
+			$this->assertSame( [], wcs_get_users_subscriptions( $this->user_id ) );
+		} finally {
+			set_query_var( 'edit-address', '' );
+			remove_filter( 'wcs_get_users_subscriptions', 'WCSG_Recipient_Addresses::get_users_subscriptions', 100 );
+			remove_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10 );
+			WCS_Gifting::$recipients = [];
+		}
+	}
+
+	/**
+	 * List each gift under its recipient, as Gifting does.
+	 *
+	 * @param array $subscriptions Subscriptions keyed by ID.
+	 * @param int   $user_id       User ID.
+	 *
+	 * @return array
+	 */
+	public function list_gifts_for_recipient( $subscriptions, $user_id ): array {
+		foreach ( WCS_Gifting::$recipients as $subscription_id => $recipient_id ) {
+			if ( (int) $recipient_id === (int) $user_id ) {
+				$subscriptions[ $subscription_id ] = wcs_get_subscription( $subscription_id );
+			}
+		}
+		return $subscriptions;
 	}
 
 	/**
