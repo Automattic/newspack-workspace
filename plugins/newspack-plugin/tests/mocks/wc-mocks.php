@@ -2805,6 +2805,16 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	if ( ! empty( $args['newspack_donation_statement_after'] ) ) {
+		// The custom-post-type store has no `field_query`; the caller narrows the query with a `posts_where` filter on this query var.
+		$after  = (int) $args['newspack_donation_statement_after'];
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $after ) {
+				return (int) $order->get_id() > $after;
+			}
+		);
+	}
 	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
 		// HPOS's `field_query`, here only for the order ID compared with '>'.
 		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {

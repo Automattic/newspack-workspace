@@ -230,7 +230,6 @@ final class Access_Ending_Email {
 			]
 		);
 		if ( count( $subscriptions ) >= self::BACKFILL_BATCH && function_exists( 'as_enqueue_async_action' ) ) {
-			// Not unique: Action Scheduler matches unique actions by hook and group alone, and this batch is still running.
 			as_enqueue_async_action( self::BACKFILL_HOOK, [ $offset + self::BACKFILL_BATCH ], self::ACTION_GROUP );
 		}
 		foreach ( $subscriptions as $subscription ) {

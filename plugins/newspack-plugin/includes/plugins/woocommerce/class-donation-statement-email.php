@@ -7,6 +7,8 @@
 
 namespace Newspack;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -260,7 +262,6 @@ final class Donation_Statement_Email {
 	 */
 	private static function queue_batch( int $year, int $after_id, string $by ): void {
 		if ( function_exists( 'as_schedule_single_action' ) ) {
-			// Not unique: Action Scheduler matches unique actions by hook and group alone, and the batch queuing this one is still running.
 			as_schedule_single_action( time() + self::get_batch_delay(), self::BATCH_HOOK, [ $year, $after_id, $by ], self::ACTION_GROUP );
 		}
 	}
@@ -287,6 +288,16 @@ final class Donation_Statement_Email {
 			}
 			return $where;
 		};
+		$field_query = [];
+		if ( class_exists( OrderUtil::class ) && OrderUtil::custom_orders_table_usage_is_enabled() ) {
+			$field_query['field_query'] = [
+				[
+					'field'   => 'id',
+					'value'   => $after_id,
+					'compare' => '>',
+				],
+			];
+		}
 		add_filter( 'posts_where', $after_filter, 10, 2 );
 		try {
 			$orders = (array) wc_get_orders(
@@ -302,15 +313,8 @@ final class Donation_Statement_Email {
 					'orderby'             => 'ID',
 					'order'               => 'ASC',
 					'limit'               => $size,
-					'field_query'         => [
-						[
-							'field'   => 'id',
-							'value'   => $after_id,
-							'compare' => '>',
-						],
-					],
 					self::AFTER_QUERY_VAR => $after_id,
-				]
+				] + $field_query
 			);
 		} finally {
 			remove_filter( 'posts_where', $after_filter, 10 );
