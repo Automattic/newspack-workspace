@@ -323,6 +323,7 @@ class My_Account_Gift_Subscriptions {
 	 * @param \WC_Subscription $subscription Gift.
 	 */
 	public static function render_open_dialog( \WC_Subscription $subscription ): void {
+		echo '<div class="newspack-ui">';
 		ob_start();
 		?>
 		<p>
@@ -334,7 +335,6 @@ class My_Account_Gift_Subscriptions {
 		<input type="hidden" name="action" value="<?php echo esc_attr( Gift_Subscriptions::OPEN_ACTION ); ?>">
 		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_GIFT_ARG ); ?>" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
 		<?php
-		echo '<div class="newspack-ui">';
 		Newspack_UI::generate_modal(
 			[
 				'id'          => 'open-gift',

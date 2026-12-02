@@ -1164,6 +1164,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'value="' . $gift->get_id() . '"', $footer );
 		$this->assertStringNotContainsString( self::KEY, $footer );
 		$this->assertStringNotContainsString( Gift_Subscriptions::LINK_KEY_ARG, $footer );
+		$this->assertMatchesRegularExpression( '/^\s*<div class="newspack-ui">\s*<dialog /', $footer, 'The dialog sits in a newspack-ui wrapper, which styles it.' );
+		$this->assertSame( 1, substr_count( $footer, 'class="newspack-ui"' ), 'No wrapper inside the dialog.' );
 	}
 
 	/**
