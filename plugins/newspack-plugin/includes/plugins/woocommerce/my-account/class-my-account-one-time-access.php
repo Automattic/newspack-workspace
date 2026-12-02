@@ -128,7 +128,8 @@ class My_Account_One_Time_Access {
 	/**
 	 * The reader's one-time purchases that give access: each one still active, and each
 	 * that ended within ENDED_LISTING_WINDOW unless the reader has bought that product
-	 * again since. Active ones come first, soonest to end first; ended ones follow,
+	 * again since. The product is the one a rule names, so another variation of a
+	 * product the rule names counts as buying it again. Active ones come first, soonest to end first; ended ones follow,
 	 * most recently ended first.
 	 *
 	 * @param int $user_id User ID.
@@ -172,13 +173,18 @@ class My_Account_One_Time_Access {
 			}
 			$purchased = $date_created->getTimestamp();
 			foreach ( $order->get_items() as $item ) {
-				$item_ids  = array_filter( [ (int) $item->get_variation_id(), (int) $item->get_product_id() ] );
-				$ends      = false;
-				$is_active = false;
+				$product_id   = (int) $item->get_product_id();
+				$variation_id = (int) $item->get_variation_id();
+				$item_ids     = array_filter( [ $product_id, $variation_id ] );
+				$named_ids    = [];
+				$ends         = false;
+				$is_active    = false;
 				foreach ( $rules as $rule ) {
-					if ( ! array_intersect( $item_ids, $rule['product_ids'] ) ) {
+					$matched_ids = array_intersect( $item_ids, $rule['product_ids'] );
+					if ( ! $matched_ids ) {
 						continue;
 					}
+					$named_ids = array_merge( $named_ids, $matched_ids );
 					$rule_ends = self::get_end_timestamp( $purchased, $rule, $now );
 					$ends      = null === $rule_ends || null === $ends ? null : max( (int) $ends, $rule_ends );
 					$is_active = $is_active || null === $rule_ends || $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now );
@@ -189,7 +195,7 @@ class My_Account_One_Time_Access {
 				if ( ! $is_active && $ends <= $listed_from ) {
 					continue;
 				}
-				$by_product[ reset( $item_ids ) ][] = [
+				$by_product[ in_array( $product_id, $named_ids, true ) ? $product_id : $variation_id ][] = [
 					'order'     => $order,
 					'name'      => (string) $item->get_name(),
 					'purchased' => $purchased,

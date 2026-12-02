@@ -46,6 +46,11 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	const ADD_ON_PASS = 9305;
 
 	/**
+	 * A pass sold in variations, which its rule names by the parent product.
+	 */
+	const VARIABLE_PASS = 9306;
+
+	/**
 	 * The signed-in reader.
 	 *
 	 * @var int
@@ -138,10 +143,11 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	 *
 	 * @param int    $product_id  Product bought.
 	 * @param string $created     When the order was created, as strtotime() reads it.
-	 * @param int    $customer_id Customer; the signed-in reader by default.
+	 * @param int    $customer_id  Customer; the signed-in reader by default.
+	 * @param int    $variation_id Variation bought, if any.
 	 * @return WC_Order
 	 */
-	private function buy( int $product_id, string $created, int $customer_id = 0 ): WC_Order {
+	private function buy( int $product_id, string $created, int $customer_id = 0, int $variation_id = 0 ): WC_Order {
 		return wc_create_order(
 			[
 				'customer_id'  => $customer_id ? $customer_id : $this->reader_id,
@@ -151,8 +157,9 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 				'items'        => [
 					new WC_Order_Item_Product(
 						[
-							'product_id' => $product_id,
-							'name'       => 'Pass ' . $product_id,
+							'product_id'   => $product_id,
+							'variation_id' => $variation_id,
+							'name'         => 'Pass ' . ( $variation_id ? $variation_id : $product_id ),
 						]
 					),
 				],
@@ -220,6 +227,20 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 		$this->buy( self::CALENDAR_PASS, '-200 days' );
 		$this->buy( self::MONTH_PASS, '-45 days' );
 		$renewal = $this->buy( self::MONTH_PASS, '-5 days' );
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+
+		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+	}
+
+	/**
+	 * Buying another variation of a pass its rule names by the parent product counts as
+	 * buying the pass again.
+	 */
+	public function test_another_variation_of_the_same_pass_replaces_the_ended_one() {
+		$this->create_gate( [ [ self::one_time_rule( self::VARIABLE_PASS, 30, 'days' ) ] ] );
+		$this->buy( self::VARIABLE_PASS, '-45 days', 0, self::VARIABLE_PASS * 10 + 1 );
+		$renewal = $this->buy( self::VARIABLE_PASS, '-5 days', 0, self::VARIABLE_PASS * 10 + 2 );
 
 		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
 
