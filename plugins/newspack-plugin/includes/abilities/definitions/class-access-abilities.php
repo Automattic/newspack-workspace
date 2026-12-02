@@ -101,7 +101,7 @@ final class Access_Abilities {
 					],
 					'required'   => [ 'method', 'user_id' ],
 				],
-				'reader'              => [ __CLASS__, 'access_reader' ],
+				'reader'              => [ __CLASS__, 'grant_reader' ],
 				'changes'             => fn( $input, $output ) => array_merge( [ 'method' => $input['method'] ], $output ),
 				'execute_callback'    => [ __CLASS__, 'execute_grant' ],
 			]
@@ -205,6 +205,20 @@ final class Access_Abilities {
 			'object_type' => empty( $input['subscription_id'] ) ? null : 'subscription',
 			'object_id'   => empty( $input['subscription_id'] ) ? null : (int) $input['subscription_id'],
 		];
+	}
+
+	/**
+	 * The reader a grant acts on. A complimentary or membership grant creates
+	 * its object, so the input names none: a subscription_id sent with one is
+	 * not what the grant acted on.
+	 *
+	 * @param array $input Input.
+	 */
+	public static function grant_reader( array $input ): array {
+		if ( self::METHOD_GROUP !== ( $input['method'] ?? '' ) ) {
+			unset( $input['subscription_id'], $input['membership_id'] );
+		}
+		return self::access_reader( $input );
 	}
 
 	/**
@@ -460,8 +474,9 @@ final class Access_Abilities {
 	private static function held_complimentary_subscription( int $user_id, int $product_id ): int {
 		foreach ( wcs_get_users_subscriptions( $user_id ) as $subscription ) {
 			if (
-				(int) $subscription->get_customer_id() === $user_id
-				&& $subscription->has_status( [ 'active', 'on-hold', 'pending-cancel' ] )
+				WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) === $user_id
+				// Pending: a grant whose activation failed is kept for review, not retried.
+				&& $subscription->has_status( [ 'active', 'on-hold', 'pending-cancel', 'pending' ] )
 				&& Complimentary_Access::is_complimentary_order( $subscription )
 				&& $subscription->has_product( $product_id )
 			) {

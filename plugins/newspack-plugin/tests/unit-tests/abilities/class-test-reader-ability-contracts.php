@@ -106,7 +106,10 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 				'tier'             => Registry::TIER_ACCOUNT,
 				'input_schema'     => [
 					'type'       => 'object',
-					'properties' => [ 'user_id' => [ 'type' => 'integer' ] ],
+					'properties' => [
+						'user_id'         => [ 'type' => 'integer' ],
+						'subscription_id' => [ 'type' => 'integer' ],
+					],
 				],
 				'reader'           => fn( $input ) => [
 					'user_id'     => (int) $input['user_id'],
@@ -552,6 +555,22 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$row = $this->last_log_row();
 		$this->assertSame( 'subscription', $row['object_type'] );
 		$this->assertSame( 321, (int) $row['object_id'] );
+	}
+
+	/**
+	 * A call that names the object it acts on is recorded against that object,
+	 * whatever its result mentions.
+	 */
+	public function test_an_object_named_in_the_input_wins() {
+		$this->execute(
+			self::CREATES,
+			[
+				'user_id'         => $this->reader_id,
+				'subscription_id' => 99,
+			]
+		);
+
+		$this->assertSame( 99, (int) $this->last_log_row()['object_id'] );
 	}
 
 	/**

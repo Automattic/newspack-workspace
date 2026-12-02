@@ -271,14 +271,15 @@ class Ability extends \WP_Ability {
 		if ( ! is_wp_error( $result ) ) {
 			$fields['output']  = $result;
 			$fields['changes'] = is_callable( $this->changes ) ? call_user_func( $this->changes, $clean, $result ) : null;
-			// A call that creates what it acts on, such as a grant, names it only
-			// in its result, so the row is pointed at it now.
-			$created = is_array( $result ) ? array_intersect_key( $result, array_flip( [ 'subscription_id', 'membership_id' ] ) ) : [];
-			if ( $created && null === $this->resolve_reader( $clean )['object_id'] ) {
-				$object                = $this->resolve_reader( array_merge( $clean, $created ) );
-				$fields['object_type'] = $object['object_type'];
-				$fields['object_id']   = $object['object_id'];
-			}
+		}
+		// A call that creates what it acts on, such as a grant, names it only in
+		// its result, or in its error when it kept or found one to review, so the
+		// row is pointed at it now.
+		$named = is_wp_error( $result ) ? $result->get_error_data() : $result;
+		$named = is_array( $named ) ? array_intersect_key( $named, array_flip( [ 'subscription_id', 'membership_id' ] ) ) : [];
+		if ( $named && null === $this->resolve_reader( $clean )['object_id'] ) {
+			$fields['object_type'] = isset( $named['subscription_id'] ) ? 'subscription' : 'membership';
+			$fields['object_id']   = (int) ( $named['subscription_id'] ?? $named['membership_id'] );
 		}
 		Audit_Log::finish( $log_id, $fields );
 		return $result;
