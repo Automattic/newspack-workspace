@@ -25,6 +25,7 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	const LOOKUP  = 'newspack/test-lookup';
 	const PARTIAL = 'newspack/test-partial-money';
 	const CREATES = 'newspack/test-creates-object';
+	const REFUSES = 'newspack/test-refuses-with-object';
 
 	/**
 	 * A reader with a paid order.
@@ -98,6 +99,27 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	 * second step fails after the first one moved money.
 	 */
 	public function register_lookup() {
+		Registry::register(
+			self::REFUSES,
+			[
+				'label'            => 'Refuse, naming the object found',
+				'description'      => 'Refuses because the reader already holds it.',
+				'tier'             => Registry::TIER_ACCOUNT,
+				'input_schema'     => [
+					'type'       => 'object',
+					'properties' => [ 'user_id' => [ 'type' => 'integer' ] ],
+				],
+				'reader'           => fn( $input ) => [ 'user_id' => (int) $input['user_id'] ],
+				'execute_callback' => fn() => new \WP_Error(
+					'newspack_access_already_granted',
+					'Already held.',
+					[
+						'status'          => 409,
+						'subscription_id' => 654,
+					]
+				),
+			]
+		);
 		Registry::register(
 			self::CREATES,
 			[
@@ -555,6 +577,43 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$row = $this->last_log_row();
 		$this->assertSame( 'subscription', $row['object_type'] );
 		$this->assertSame( 321, (int) $row['object_id'] );
+	}
+
+	/**
+	 * A refusal that names the object it found, such as access the reader
+	 * already holds, is recorded against that object.
+	 */
+	public function test_a_refusal_records_the_object_it_names() {
+		$this->execute( self::REFUSES, [ 'user_id' => $this->reader_id ] );
+
+		$row = $this->last_log_row();
+		$this->assertSame( 'error', $row['outcome'] );
+		$this->assertSame( 654, (int) $row['object_id'] );
+	}
+
+	/**
+	 * A grant that creates its object ignores IDs sent with it; a group grant
+	 * keeps the group it names, and no grant takes a membership from its input.
+	 */
+	public function test_a_grant_ignores_ids_it_does_not_act_on() {
+		$complimentary = \Newspack\Abilities\Access_Abilities::grant_reader(
+			[
+				'method'          => 'complimentary',
+				'user_id'         => $this->reader_id,
+				'subscription_id' => 5,
+			]
+		);
+		$group         = \Newspack\Abilities\Access_Abilities::grant_reader(
+			[
+				'method'          => 'group',
+				'user_id'         => $this->reader_id,
+				'subscription_id' => 5,
+				'membership_id'   => 9,
+			]
+		);
+
+		$this->assertNull( $complimentary['object_id'] );
+		$this->assertSame( [ $this->reader_id, 'subscription', 5 ], [ $group['user_id'], $group['object_type'], $group['object_id'] ] );
 	}
 
 	/**

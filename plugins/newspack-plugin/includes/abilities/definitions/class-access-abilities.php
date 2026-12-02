@@ -215,8 +215,10 @@ final class Access_Abilities {
 	 * @param array $input Input.
 	 */
 	public static function grant_reader( array $input ): array {
+		// No grant method takes a membership; a group grant names its group.
+		unset( $input['membership_id'] );
 		if ( self::METHOD_GROUP !== ( $input['method'] ?? '' ) ) {
-			unset( $input['subscription_id'], $input['membership_id'] );
+			unset( $input['subscription_id'] );
 		}
 		return self::access_reader( $input );
 	}
@@ -239,7 +241,7 @@ final class Access_Abilities {
 		];
 		if ( function_exists( 'wcs_get_users_subscriptions' ) ) {
 			foreach ( wcs_get_users_subscriptions( $user->ID ) as $subscription ) {
-				if ( WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) !== $user->ID ) {
+				if ( ! $subscription instanceof \WC_Subscription || WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) !== $user->ID ) {
 					continue;
 				}
 				$access['subscriptions'][] = [
@@ -385,10 +387,13 @@ final class Access_Abilities {
 		if ( $held ) {
 			return new WP_Error(
 				'newspack_access_already_granted',
-				__( 'This reader already has complimentary access to this product.', 'newspack-plugin' ),
+				$held->has_status( 'pending' )
+					? __( 'This reader has a complimentary subscription to this product awaiting review. Activate or delete it before granting again.', 'newspack-plugin' )
+					: __( 'This reader already has complimentary access to this product.', 'newspack-plugin' ),
 				[
 					'status'          => 409,
-					'subscription_id' => $held,
+					'subscription_id' => $held->get_id(),
+					'state'           => $held->get_status(),
 				]
 			);
 		}
@@ -469,21 +474,22 @@ final class Access_Abilities {
 	 *
 	 * @param int $user_id    Reader.
 	 * @param int $product_id Product or variation.
-	 * @return int Subscription ID, or 0.
+	 * @return \WC_Subscription|null
 	 */
-	private static function held_complimentary_subscription( int $user_id, int $product_id ): int {
+	private static function held_complimentary_subscription( int $user_id, int $product_id ): ?\WC_Subscription {
 		foreach ( wcs_get_users_subscriptions( $user_id ) as $subscription ) {
 			if (
-				WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) === $user_id
+				$subscription instanceof \WC_Subscription
+				&& WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) === $user_id
 				// Pending: a grant whose activation failed is kept for review, not retried.
 				&& $subscription->has_status( [ 'active', 'on-hold', 'pending-cancel', 'pending' ] )
 				&& Complimentary_Access::is_complimentary_order( $subscription )
 				&& $subscription->has_product( $product_id )
 			) {
-				return $subscription->get_id();
+				return $subscription;
 			}
 		}
-		return 0;
+		return null;
 	}
 
 	/**

@@ -276,7 +276,7 @@ class Ability extends \WP_Ability {
 		// its result, or in its error when it kept or found one to review, so the
 		// row is pointed at it now.
 		$named = is_wp_error( $result ) ? $result->get_error_data() : $result;
-		$named = is_array( $named ) ? array_intersect_key( $named, array_flip( [ 'subscription_id', 'membership_id' ] ) ) : [];
+		$named = is_array( $named ) ? array_filter( array_intersect_key( $named, array_flip( [ 'subscription_id', 'membership_id' ] ) ) ) : [];
 		if ( $named && null === $this->resolve_reader( $clean )['object_id'] ) {
 			$fields['object_type'] = isset( $named['subscription_id'] ) ? 'subscription' : 'membership';
 			$fields['object_id']   = (int) ( $named['subscription_id'] ?? $named['membership_id'] );
