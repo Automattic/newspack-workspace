@@ -61,9 +61,12 @@ class Gift_Subscriptions {
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 2 );
+		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
+		\add_action( 'woocommerce_checkout_create_order_line_item', [ __CLASS__, 'mark_line_item' ], 10, 3 );
 		\add_action( 'woocommerce_checkout_subscription_created', [ __CLASS__, 'mark_gift' ], 20 );
 		\add_filter( 'wcs_is_subscription_order_completed', [ __CLASS__, 'keep_waiting_gifts_pending' ], 10, 4 );
+		\add_action( 'woocommerce_subscription_status_active', [ __CLASS__, 'start_unopened_gift' ] );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
 		\add_action( 'woocommerce_order_status_completed', [ __CLASS__, 'prepare_paid_gifts' ], 7 );
 		\add_action( 'woocommerce_order_status_processing', [ __CLASS__, 'send_paid_gift_emails' ], 20 );
@@ -654,26 +657,71 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * A gift picked from the gift plan picker is bought on its own, and only
+	 * while its plan can still be given. Runs for the classic and the block
+	 * checkout.
+	 */
+	public static function check_cart_items(): void {
+		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
+			return;
+		}
+		$item = null;
+		foreach ( \WC()->cart->get_cart() as $cart_item ) {
+			if ( ! empty( $cart_item[ self::CART_ITEM_KEY ] ) ) {
+				$item = $cart_item;
+				break;
+			}
+		}
+		if ( ! $item ) {
+			return;
+		}
+		if ( 1 < count( \WC()->cart->get_cart() ) ) {
+			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
+		}
+		if ( ! self::is_enabled() || ! self::is_giftable_product( $item['variation_id'] ? $item['variation_id'] : $item['product_id'] ) ) {
+			\wc_add_notice( __( 'This plan can’t be given as a gift anymore. Choose another plan.', 'newspack-plugin' ), 'error' );
+		}
+	}
+
+	/**
 	 * Check the gift fields at checkout.
 	 *
 	 * @param array     $data   Posted data.
 	 * @param \WP_Error $errors Errors.
 	 */
 	public static function validate_checkout( $data, $errors ) {
-		if ( ! self::is_enabled() ) {
-			return;
-		}
-		$item = self::get_cart_gift_item();
-		if ( ! $item || ! self::is_giftable_product( $item['variation_id'] ? $item['variation_id'] : $item['product_id'] ) ) {
-			return;
-		}
-		if ( 1 < count( \WC()->cart->get_cart() ) ) {
-			$errors->add( 'newspack_gift_cart', __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ) );
-		}
-		$fields = self::get_posted_fields();
-		if ( ! empty( $item[ self::CART_ITEM_KEY ] ) && '' === $fields['name'] ) {
+		if ( self::is_gift_cart() && '' === self::get_posted_fields()['name'] ) {
 			$errors->add( 'newspack_gift_name', __( 'Enter their name.', 'newspack-plugin' ) );
 		}
+	}
+
+	/**
+	 * Carry the gift picker's mark from the cart item to the order and
+	 * subscription line items, so only gifts bought through it become gifts.
+	 *
+	 * @param \WC_Order_Item_Product $item     Line item.
+	 * @param string                 $cart_key Cart item key.
+	 * @param array                  $values   Cart item.
+	 */
+	public static function mark_line_item( $item, $cart_key, $values ) {
+		if ( ! empty( $values[ self::CART_ITEM_KEY ] ) && $item instanceof \WC_Order_Item_Product ) {
+			$item->add_meta_data( self::META_GIFT, '1', true );
+		}
+	}
+
+	/**
+	 * Whether a subscription holds a line item bought through the gift picker.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	private static function has_gift_line_item( \WC_Subscription $subscription ): bool {
+		foreach ( $subscription->get_items() as $item ) {
+			if ( is_object( $item ) && method_exists( $item, 'get_meta' ) && $item->get_meta( self::META_GIFT ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -693,13 +741,14 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Make a subscription bought as a gift a fixed-length gift: it never renews,
-	 * and it has no dates until its recipient opens it.
+	 * Make a subscription bought through the gift picker a fixed-length gift: it
+	 * never renews, and it has no dates until its recipient opens it. A gift
+	 * made with the gifting extension's own checkbox keeps renewing as before.
 	 *
 	 * @param \WC_Subscription $subscription Subscription created at checkout.
 	 */
 	public static function mark_gift( $subscription ) {
-		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() ) {
+		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() || ! self::has_gift_line_item( $subscription ) ) {
 			return;
 		}
 		if ( ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
@@ -744,6 +793,38 @@ class Gift_Subscriptions {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * A gift made active some other way than its recipient opening it, by an
+	 * admin for example, still runs one billing period from now and never
+	 * renews.
+	 *
+	 * @param \WC_Subscription $subscription Subscription made active.
+	 */
+	public static function start_unopened_gift( $subscription ) {
+		if ( ! self::is_gift( $subscription ) || $subscription->get_meta( self::META_OPENED ) ) {
+			return;
+		}
+		$now = time();
+		$end = self::get_end_time( $subscription, $now );
+		$subscription->update_meta_data( self::META_OPENED, $now );
+		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->set_requires_manual_renewal( true );
+		try {
+			$subscription->delete_date( 'next_payment' );
+			$subscription->update_dates(
+				[
+					'start' => gmdate( 'Y-m-d H:i:s', $now ),
+					'end'   => gmdate( 'Y-m-d H:i:s', $end ),
+				]
+			);
+		} catch ( \Exception $e ) {
+			Logger::error( 'Gift subscription dates could not be set: ' . $e->getMessage() );
+		}
+		$subscription->save();
+		/* translators: %s: date the gift ends. */
+		$subscription->add_order_note( sprintf( __( 'Gift started before the recipient opened it. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
 	}
 
 	/**

@@ -9,7 +9,6 @@
 defined( 'ABSPATH' ) || exit;
 
 $is_gift_mode = ! empty( $is_gift_mode );
-$show_extras  = ! empty( $show_extras );
 $note_max     = class_exists( '\Newspack\Gift_Subscriptions' ) ? \Newspack\Gift_Subscriptions::NOTE_MAX_LENGTH : 500;
 $required_tag = '<abbr class="required" title="' . esc_attr__( 'required', 'newspack-blocks' ) . '">*</abbr>';
 $allowed_tags = [
@@ -34,7 +33,7 @@ $allowed_tags = [
 		<?php endif; ?>
 		<?php if ( ! $is_renewal ) : ?>
 		<div class="<?php echo $is_gift_mode ? 'newspack-wcsg--gift-fields' : 'newspack-wcsg--gift-email'; ?>">
-			<?php if ( $show_extras ) : ?>
+			<?php if ( $is_gift_mode ) : ?>
 			<p id="newspack_gift_recipient_name_field" class="form-row form-row-wide<?php echo $is_gift_mode ? ' validate-required' : ''; ?>">
 				<label for="newspack_gift_recipient_name">
 					<?php esc_html_e( 'Their name', 'newspack-blocks' ); ?>
@@ -57,7 +56,7 @@ $allowed_tags = [
 				<span class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them a link to start reading.', 'newspack-blocks' ); ?></span>
 				<?php endif; ?>
 			</p>
-			<?php if ( $show_extras ) : ?>
+			<?php if ( $is_gift_mode ) : ?>
 			<p id="newspack_gift_note_field" class="form-row form-row-wide">
 				<label for="newspack_gift_note"><?php esc_html_e( 'Note to them (optional)', 'newspack-blocks' ); ?></label>
 				<span class="woocommerce-input-wrapper">

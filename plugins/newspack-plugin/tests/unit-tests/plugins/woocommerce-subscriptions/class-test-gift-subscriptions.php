@@ -196,6 +196,28 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a subscription as checkout does for a gift to Sam.
+	 *
+	 * @param bool $from_gift_picker Whether it was bought through the gift plan picker.
+	 * @return WC_Subscription
+	 */
+	private function create_checkout_subscription( bool $from_gift_picker ): WC_Subscription {
+		return $this->create_subscription(
+			[
+				'meta'  => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::MONTHLY,
+							'meta'       => $from_gift_picker ? [ Gift_Subscriptions::META_GIFT => '1' ] : [],
+						]
+					),
+				],
+			]
+		);
+	}
+
+	/**
 	 * Create a paid gift waiting for the recipient.
 	 *
 	 * @param array $data Overrides.
@@ -249,11 +271,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_checkout_marks_gift_as_never_renewing() {
 		Gift_Subscriptions::update_setting( true );
-		$subscription = $this->create_subscription(
-			[
-				'meta' => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
-			]
-		);
+		$subscription = $this->create_checkout_subscription( true );
 		$subscription->update_dates( [ 'next_payment' => gmdate( 'Y-m-d H:i:s', strtotime( '+1 month' ) ) ] );
 
 		Gift_Subscriptions::mark_gift( $subscription );
@@ -445,11 +463,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * With the setting off, checkout makes no new gifts, but gifts already bought still start.
 	 */
 	public function test_setting_off_stops_new_gifts_only() {
-		$subscription = $this->create_subscription(
-			[
-				'meta' => [ '_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com' ],
-			]
-		);
+		$subscription = $this->create_checkout_subscription( true );
 		Gift_Subscriptions::mark_gift( $subscription );
 		$this->assertFalse( Gift_Subscriptions::is_gift( $subscription ), 'No new gifts while the setting is off.' );
 
@@ -637,5 +651,38 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 0, get_current_user_id() );
 		$this->assertNull( Gift_Subscriptions::maybe_start_for_user( $this->recipient_id ) );
 		$this->assertSame( 'ended', Gift_Subscriptions::get_giver_state( $gift ) );
+	}
+
+	/**
+	 * A gift made with the gifting extension's own checkbox keeps renewing:
+	 * only the gift plan picker sells one-period gifts.
+	 */
+	public function test_gifting_checkbox_keeps_its_recurring_gift() {
+		Gift_Subscriptions::update_setting( true );
+		$subscription = $this->create_checkout_subscription( false );
+
+		Gift_Subscriptions::mark_gift( $subscription );
+
+		$this->assertFalse( Gift_Subscriptions::is_gift( $subscription ) );
+		$this->assertFalse( $subscription->get_requires_manual_renewal() );
+	}
+
+	/**
+	 * A gift made active without being opened, by an admin for example, still
+	 * runs one billing period from now with no renewal.
+	 */
+	public function test_gift_activated_elsewhere_runs_one_period() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$gift->update_dates( [ 'next_payment' => gmdate( 'Y-m-d H:i:s', strtotime( '+1 month' ) ) ] );
+		$before = time();
+
+		$gift->update_status( 'active' );
+		Gift_Subscriptions::start_unopened_gift( $gift );
+
+		$this->assertSame( 0, $gift->get_time( 'next_payment' ) );
+		$this->assertEqualsWithDelta( strtotime( '+1 month', $before ), $gift->get_time( 'end' ), 5 );
+		$this->assertTrue( $gift->get_requires_manual_renewal() );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The gift link stops working once the gift runs.' );
 	}
 }

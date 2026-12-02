@@ -2816,7 +2816,6 @@ final class Modal_Checkout {
 					'email'        => $email,
 					'is_renewal'   => false,
 					'is_gift_mode' => false,
-					'show_extras'  => self::gift_subscriptions_enabled(),
 				];
 
 				if ( \WCSG_Cart::contains_gifted_renewal() ) {
@@ -2869,7 +2868,6 @@ final class Modal_Checkout {
 				'email'        => '',
 				'is_renewal'   => false,
 				'is_gift_mode' => true,
-				'show_extras'  => true,
 			]
 		);
 	}
