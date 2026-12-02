@@ -1,7 +1,7 @@
 <?php
 /**
  * A card for a subscription in progress, on the Subscriptions and Donations pages, or for
- * access from a one-time purchase, an institution or a gifted article, which passes its own status, and link
+ * access from a one-time purchase or an institution, which passes its own status, and link
  * if it has one, in place of a subscription.
  *
  * @var array $args {

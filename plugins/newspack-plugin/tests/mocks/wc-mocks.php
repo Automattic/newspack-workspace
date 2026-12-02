@@ -2641,12 +2641,6 @@ if ( ! function_exists( 'wc_date_format' ) ) {
 		return apply_filters( 'woocommerce_date_format', $format ? $format : 'F j, Y' );
 	}
 }
-if ( ! function_exists( 'wc_time_format' ) ) {
-	function wc_time_format() {
-		$format = get_option( 'time_format' );
-		return apply_filters( 'woocommerce_time_format', $format ? $format : 'g:i a' );
-	}
-}
 
 /**
  * Real WC: order statuses considered "paid" (payment received).
