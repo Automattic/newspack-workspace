@@ -1,14 +1,7 @@
-import {
-	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	Button,
-	Modal,
-	Notice,
-	TextControl,
-	TextareaControl,
-} from '@wordpress/components';
+import { Button, Modal, Notice, TextControl, TextareaControl } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { Stack } from '@wordpress/ui';
 
 import { errorMessage } from '../../utils/errors';
 import { saveSection } from './sections-api';
@@ -28,11 +21,11 @@ export default function SectionModal( { section = null, onClose, onSaved }: Sect
 	const [ description, setDescription ] = useState( section?.description || '' );
 	const [ isBusy, setIsBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
-
-	const isDirty = name !== ( section?.name || '' ) || description !== ( section?.description || '' );
+	const [ submitCount, setSubmitCount ] = useState( 0 );
 
 	const submit = async ( event: FormEvent ) => {
 		event.preventDefault();
+		setSubmitCount( count => count + 1 );
 		if ( ! name.trim() ) {
 			setError( __( 'Enter a section name.', 'newspack-newsletters' ) );
 			return;
@@ -52,17 +45,17 @@ export default function SectionModal( { section = null, onClose, onSaved }: Sect
 	return (
 		<Modal
 			title={ isEdit ? __( 'Edit Section', 'newspack-newsletters' ) : __( 'Add Section', 'newspack-newsletters' ) }
-			onRequestClose={ onClose }
+			onRequestClose={ isBusy ? () => {} : onClose }
 			isDismissible={ false }
-			shouldCloseOnEsc={ ! isBusy && ! isDirty }
+			shouldCloseOnEsc={ ! isBusy }
 			shouldCloseOnClickOutside={ false }
 			size="medium"
 			className="newspack-newsletters-section-modal"
 		>
 			<form onSubmit={ submit }>
-				<VStack spacing={ 4 }>
+				<Stack direction="column" gap="lg">
 					{ error && (
-						<Notice status="error" isDismissible={ false }>
+						<Notice key={ submitCount } status="error" isDismissible={ false }>
 							{ error }
 						</Notice>
 					) }
@@ -70,7 +63,6 @@ export default function SectionModal( { section = null, onClose, onSaved }: Sect
 						label={ __( 'Name', 'newspack-newsletters' ) }
 						value={ name }
 						onChange={ setName }
-						required
 						disabled={ isBusy }
 						__nextHasNoMarginBottom
 						__next40pxDefaultSize
@@ -83,15 +75,15 @@ export default function SectionModal( { section = null, onClose, onSaved }: Sect
 						disabled={ isBusy }
 						__nextHasNoMarginBottom
 					/>
-					<HStack justify="flex-end" spacing={ 2 }>
+					<Stack direction="row" gap="sm" justify="flex-end">
 						<Button variant="tertiary" onClick={ onClose } disabled={ isBusy } __next40pxDefaultSize>
 							{ __( 'Cancel', 'newspack-newsletters' ) }
 						</Button>
 						<Button variant="primary" type="submit" isBusy={ isBusy } disabled={ isBusy } __next40pxDefaultSize>
 							{ isEdit ? __( 'Save', 'newspack-newsletters' ) : __( 'Add Section', 'newspack-newsletters' ) }
 						</Button>
-					</HStack>
-				</VStack>
+					</Stack>
+				</Stack>
 			</form>
 		</Modal>
 	);
