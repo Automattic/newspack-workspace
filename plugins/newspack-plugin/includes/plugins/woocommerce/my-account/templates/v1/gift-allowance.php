@@ -41,7 +41,7 @@ if ( $link_lifetime ) {
 	$details[] = sprintf( __( 'Each gift link works for %s.', 'newspack-plugin' ), $link_lifetime );
 }
 ?>
-<section class="newspack-my-account__gift-allowance">
+<section class="newspack-my-account__gift-allowance newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
 		<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
 		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
