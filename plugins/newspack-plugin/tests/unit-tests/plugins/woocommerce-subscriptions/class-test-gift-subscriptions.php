@@ -70,9 +70,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
-		global $subscriptions_database, $products_database;
+		global $subscriptions_database, $products_database, $orders_database;
 		$subscriptions_database  = [];
 		$products_database       = [];
+		$orders_database         = [];
 		WCS_Gifting::$recipients = [];
 		Gift_Subscriptions::flush_cache();
 		reset_phpmailer_instance();
@@ -201,10 +202,19 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * @return WC_Subscription
 	 */
 	private function create_waiting_gift( array $data = [] ): WC_Subscription {
-		$gift = $this->create_subscription(
+		$order = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 8,
+			]
+		);
+		$gift  = $this->create_subscription(
 			array_merge(
 				[
-					'meta' => [
+					'parent_order' => $order,
+					'parent_id'    => $order->get_id(),
+					'meta'         => [
 						Gift_Subscriptions::META_GIFT => '1',
 						Gift_Subscriptions::META_PAID => time() - HOUR_IN_SECONDS,
 						Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
@@ -612,5 +622,20 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( $start, $gift->get_date( 'start' ) );
 		$this->assertSame( 0, $gift->get_date( 'end' ) );
 		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works.' );
+	}
+
+	/**
+	 * A gift whose order was refunded can't be opened, and its giver sees it ended.
+	 */
+	public function test_refunded_gift_can_not_be_opened() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$gift->get_parent()->data['status'] = 'refunded';
+
+		$this->assertFalse( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=link-used', Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY ) );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertNull( Gift_Subscriptions::maybe_start_for_user( $this->recipient_id ) );
+		$this->assertSame( 'ended', Gift_Subscriptions::get_giver_state( $gift ) );
 	}
 }

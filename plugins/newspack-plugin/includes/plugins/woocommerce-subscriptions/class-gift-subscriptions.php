@@ -247,16 +247,21 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether a gift is paid for and waiting for its recipient to open it.
+	 * Whether a gift is paid for and waiting for its recipient to open it. A
+	 * gift whose order was refunded, or is no longer paid, can't be opened.
 	 *
 	 * @param \WC_Subscription|mixed $subscription Subscription.
 	 * @return bool
 	 */
 	public static function is_waiting( $subscription ): bool {
-		return self::is_gift( $subscription )
-			&& $subscription->has_status( 'pending' )
-			&& $subscription->get_meta( self::META_PAID )
-			&& ! $subscription->get_meta( self::META_OPENED );
+		if ( ! self::is_gift( $subscription )
+			|| ! $subscription->has_status( 'pending' )
+			|| ! $subscription->get_meta( self::META_PAID )
+			|| $subscription->get_meta( self::META_OPENED ) ) {
+			return false;
+		}
+		$order = $subscription->get_parent();
+		return $order && $order->has_status( \wc_get_is_paid_statuses() );
 	}
 
 	/**
@@ -268,7 +273,8 @@ class Gift_Subscriptions {
 	 */
 	public static function get_giver_state( \WC_Subscription $subscription ): string {
 		if ( ! $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'pending' ) ) {
-			return 'sent';
+			$order = $subscription->get_parent();
+			return $order && $order->has_status( [ 'refunded', 'cancelled', 'failed' ] ) ? 'ended' : 'sent';
 		}
 		if ( $subscription->has_status( [ 'active', 'pending-cancel', 'on-hold' ] ) ) {
 			return 'active';
