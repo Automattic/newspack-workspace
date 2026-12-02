@@ -6,6 +6,7 @@
  */
 
 use Newspack\Subscription_Restarted_Email;
+use Newspack\WooCommerce_Connection;
 
 require_once __DIR__ . '/../../mocks/newsletters-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
@@ -53,7 +54,7 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 			[
 				'status' => 'active',
 				'times'  => [ 'next_payment' => time() + 20 * DAY_IN_SECONDS ],
-				'meta'   => [ Subscription_Restarted_Email::CANCELLED_EMAIL_META => 'true' ],
+				'meta'   => [ WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META => 'true' ],
 			],
 			$donation
 		);
@@ -70,7 +71,7 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 		$sent = $this->last_sent();
 		$this->assertSame( 'Your subscription will continue', $sent->subject );
 		$this->assertStringContainsString( wp_date( get_option( 'date_format' ), time() + 20 * DAY_IN_SECONDS ) . '|View subscription|', $sent->body );
-		$this->assertEmpty( $subscription->get_meta( Subscription_Restarted_Email::CANCELLED_EMAIL_META ) );
+		$this->assertEmpty( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) );
 
 		$this->assertFalse( Subscription_Restarted_Email::handle_customer_reactivation( $subscription ), 'One email per restart.' );
 		$this->assertSame( 1, $this->sent_count() );

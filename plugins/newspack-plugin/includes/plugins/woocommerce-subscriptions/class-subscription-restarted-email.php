@@ -22,8 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * site admin, not the reader.
  */
 final class Subscription_Restarted_Email {
-	const EMAIL_TYPE           = 'reader-revenue-subscription-restarted';
-	const CANCELLED_EMAIL_META = '_newspack_subscription_cancelled_email_sent';
+	const EMAIL_TYPE = 'reader-revenue-subscription-restarted';
 
 	/**
 	 * Subscriptions moved from pending cancellation to active in this request.
@@ -137,8 +136,8 @@ final class Subscription_Restarted_Email {
 			return false;
 		}
 
-		if ( $subscription->get_meta( self::CANCELLED_EMAIL_META ) ) {
-			$subscription->delete_meta_data( self::CANCELLED_EMAIL_META );
+		if ( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) ) {
+			$subscription->delete_meta_data( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META );
 			$subscription->save_meta_data();
 		}
 
