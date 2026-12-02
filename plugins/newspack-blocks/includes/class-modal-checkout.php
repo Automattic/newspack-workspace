@@ -1660,7 +1660,6 @@ final class Modal_Checkout {
 					'shipping_details' => self::get_modal_checkout_labels( 'shipping_details' ),
 					'gift_recipient'   => self::get_modal_checkout_labels( 'gift_recipient' ),
 					'gift_for'         => self::get_modal_checkout_labels( 'gift_for' ),
-					'gift_they'        => self::get_modal_checkout_labels( 'gift_they' ),
 					'critical_error'   => self::get_modal_checkout_labels( 'checkout_critical_error' ),
 					'complete_button'  => self::order_button_text_with_price(),
 				],
@@ -2875,11 +2874,13 @@ final class Modal_Checkout {
 	/**
 	 * Get the line under the order summary that explains a gift.
 	 *
-	 * The recipient placeholder is `{name}`, filled in client-side.
+	 * The named line holds a `{name}` placeholder for the recipient's first
+	 * name, filled in client-side. The unnamed line is shown until there's one.
 	 *
+	 * @param bool $named Whether to get the line that names the recipient.
 	 * @return string Empty when the cart is not a gift.
 	 */
-	public static function get_gift_summary_note() {
+	public static function get_gift_summary_note( $named = true ) {
 		if ( ! self::is_gift_mode() ) {
 			return '';
 		}
@@ -2889,11 +2890,21 @@ final class Modal_Checkout {
 			return '';
 		}
 		$plan_product = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		$length       = \Newspack\Gift_Subscriptions::get_product_length_label( $product );
+		$plan_name    = $plan_product ? $plan_product->get_name() : $product->get_name();
+		if ( ! $named ) {
+			return sprintf(
+				/* translators: 1: length of the gift, such as "1 month". 2: plan name. */
+				__( 'One payment for %1$s of %2$s. It starts when they open it and doesn’t renew.', 'newspack-blocks' ),
+				$length,
+				$plan_name
+			);
+		}
 		return sprintf(
 			/* translators: 1: length of the gift, such as "1 month". 2: plan name. 3: recipient first name. */
 			__( 'One payment for %1$s of %2$s. It starts when %3$s opens it and doesn’t renew.', 'newspack-blocks' ),
-			\Newspack\Gift_Subscriptions::get_product_length_label( $product ),
-			$plan_product ? $plan_product->get_name() : $product->get_name(),
+			$length,
+			$plan_name,
 			'{name}'
 		);
 	}
@@ -2956,7 +2967,7 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Stop relabelling.
+	 * Stop relabeling.
 	 */
 	public static function gift_stop_total_label() {
 		remove_filter( 'gettext', [ __CLASS__, 'gift_total_label' ], 10 );
@@ -3964,7 +3975,6 @@ final class Modal_Checkout {
 				'gift_recipient'             => __( 'Gift recipient', 'newspack-blocks' ),
 				/* translators: %s: gift recipient name. */
 				'gift_for'                   => __( 'Gift for %s', 'newspack-blocks' ),
-				'gift_they'                  => __( 'they', 'newspack-blocks' ),
 				'checkout_modal_title'       => __( 'Complete your transaction', 'newspack-blocks' ),
 				'variation_modal_title'      => __( 'Complete your transaction', 'newspack-blocks' ),
 				'auth_modal_title'           => __( 'Complete your transaction', 'newspack-blocks' ),

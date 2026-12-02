@@ -40,7 +40,7 @@ $allowed_tags = [
 					<?php echo $is_gift_mode ? wp_kses( $required_tag, $allowed_tags ) : ''; ?>
 				</label>
 				<span class="woocommerce-input-wrapper">
-					<input type="text" class="input-text" id="newspack_gift_recipient_name" name="newspack_gift_recipient_name" autocomplete="off" />
+					<input type="text" class="input-text" id="newspack_gift_recipient_name" name="newspack_gift_recipient_name" autocomplete="off" aria-required="true" />
 				</span>
 			</p>
 			<?php endif; ?>
@@ -50,7 +50,7 @@ $allowed_tags = [
 					<?php echo $is_gift_mode ? wp_kses( $required_tag, $allowed_tags ) : ''; ?>
 				</label>
 				<span class="woocommerce-input-wrapper">
-					<input type="email" class="input-text" id="wcsg_gift_recipients_email" name="wcsg_gift_recipients_email" autocomplete="off" <?php echo $is_gift_mode ? '' : 'placeholder="' . esc_attr__( 'Recipient’s email address', 'newspack-blocks' ) . '"'; ?> value="<?php echo esc_attr( $email ); ?>"/>
+					<input type="email" class="input-text" id="wcsg_gift_recipients_email" name="wcsg_gift_recipients_email" autocomplete="off" <?php echo $is_gift_mode ? 'aria-required="true"' : 'placeholder="' . esc_attr__( 'Recipient’s email address', 'newspack-blocks' ) . '"'; ?> value="<?php echo esc_attr( $email ); ?>"/>
 				</span>
 				<?php if ( $is_gift_mode ) : ?>
 				<span class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them a link to start reading.', 'newspack-blocks' ); ?></span>

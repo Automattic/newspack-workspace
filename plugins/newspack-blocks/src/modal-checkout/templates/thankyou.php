@@ -75,20 +75,24 @@ if (
 ) {
 	$gift = \Newspack\Gift_Subscriptions::get_order_gift( $order );
 }
+$gift_paid = $gift && $order->is_paid();
 ?>
 <div class="woocommerce-order">
 <?php if ( $gift ) : ?>
 	<div class="modal-checkout-thankyou newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-bottom--5">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 			<h2 id="modal-checkout-product-details" class="newspack-ui__font--m" tabindex="-1" <?php Checkout_Data::print_data_checkout_attr( $checkout_data ); ?>>
-				<?php esc_html_e( 'Gift sent', 'newspack-blocks' ); ?>
+				<?php echo $gift_paid ? esc_html__( 'Gift sent', 'newspack-blocks' ) : esc_html__( 'Gift ordered', 'newspack-blocks' ); ?>
 			</h2>
 			<p class="newspack-ui__color-text-gray">
 				<?php
 				echo esc_html(
 					sprintf(
-						/* translators: %s: recipient email address. */
-						__( 'We’ve emailed %s a link to start reading.', 'newspack-blocks' ),
+						$gift_paid
+							/* translators: %s: recipient email address. */
+							? __( 'We’ve emailed %s a link to start reading.', 'newspack-blocks' )
+							/* translators: %s: recipient email address. */
+							: __( 'We’ll email %s a link to start reading once we receive your payment.', 'newspack-blocks' ),
 						\Newspack\Gift_Subscriptions::get_gift_email( $gift )
 					)
 				);
@@ -98,11 +102,10 @@ if (
 				<?php
 				$gift_first_name = \Newspack\Gift_Subscriptions::get_recipient_first_name( $gift );
 				echo esc_html(
-					sprintf(
+					$gift_first_name
 						/* translators: %s: recipient first name. */
-						__( 'The gift starts when %s opens it. We’ll let you know when they do.', 'newspack-blocks' ),
-						$gift_first_name ? $gift_first_name : __( 'they', 'newspack-blocks' )
-					)
+						? sprintf( __( 'The gift starts when %s opens it. We’ll let you know when they do.', 'newspack-blocks' ), $gift_first_name )
+						: __( 'The gift starts when they open it. We’ll let you know when they do.', 'newspack-blocks' )
 				);
 				?>
 			</p>

@@ -173,7 +173,6 @@ declare const newspackBlocksModalCheckout: {
 		shipping_details: string;
 		gift_recipient: string;
 		gift_for: string;
-		gift_they: string;
 	};
 };
 
@@ -658,7 +657,8 @@ declare const wc_checkout_params: {
 							.trim()
 							.split( /\s+/ )[ 0 ];
 						const template = String( $giftSummaryNote.data( 'template' ) || '' );
-						$giftSummaryNote.text( template.replace( '{name}', firstName || newspackBlocksModalCheckout.labels.gift_they ) );
+						const unnamed = String( $giftSummaryNote.data( 'unnamed' ) || '' );
+						$giftSummaryNote.text( firstName ? template.replace( '{name}', firstName ) : unnamed );
 					};
 					$giftNameInput.on( 'input', syncGiftSummaryNote );
 					syncGiftSummaryNote();

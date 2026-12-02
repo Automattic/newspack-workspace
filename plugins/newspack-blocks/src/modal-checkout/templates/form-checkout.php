@@ -55,7 +55,8 @@ if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_requir
 				</div>
 				<?php $gift_summary_note = \Newspack_Blocks\Modal_Checkout::get_gift_summary_note(); ?>
 				<?php if ( $gift_summary_note ) : ?>
-					<p class="newspack-ui__helper-text newspack-wcsg--summary-note" data-template="<?php echo esc_attr( $gift_summary_note ); ?>"><?php echo esc_html( str_replace( '{name}', Modal_Checkout::get_modal_checkout_labels( 'gift_they' ), $gift_summary_note ) ); ?></p>
+					<?php $gift_summary_unnamed = \Newspack_Blocks\Modal_Checkout::get_gift_summary_note( false ); ?>
+					<p class="newspack-ui__helper-text newspack-wcsg--summary-note" data-template="<?php echo esc_attr( $gift_summary_note ); ?>" data-unnamed="<?php echo esc_attr( $gift_summary_unnamed ); ?>"><?php echo esc_html( $gift_summary_unnamed ); ?></p>
 				<?php endif; ?>
 				<?php do_action( 'woocommerce_checkout_after_order_review' ); ?>
 			</div>
