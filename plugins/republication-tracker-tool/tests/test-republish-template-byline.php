@@ -116,22 +116,27 @@ class RepublishTemplateBylineTest extends WP_UnitTestCase {
 
 	/**
 	 * With CAP active, both tabs should credit the republished post's
-	 * authors. CAP's coauthors() takes no post and reads the global post.
+	 * coauthors. CAP's coauthors() takes no post and reads the global post.
 	 */
 	public function test_both_tabs_use_republished_post_cap_authors() {
 		add_filter( 'republication_tracker_tool_byline', 'republication_tracker_tool_byline_filter_cap', 10 );
+		$GLOBALS['_test_cap_coauthors'] = array(
+			$this->republished_post->ID => 'CAP Guest Author',
+			$this->newest_post->ID      => 'Newest Coauthor',
+		);
 
 		$output = $this->render_template();
 
+		unset( $GLOBALS['_test_cap_coauthors'] );
 		remove_filter( 'republication_tracker_tool_byline', 'republication_tracker_tool_byline_filter_cap', 10 );
 
-		$this->assertSame( 2, substr_count( $output, 'by John Doe, Test Blog' ), 'Both tabs should attribute the republished post\'s CAP authors.' );
-		$this->assertStringNotContainsString( 'Newest Author', $output, 'Neither tab should use the global post\'s CAP authors.' );
+		$this->assertSame( 2, substr_count( $output, 'by CAP Guest Author, Test Blog' ), 'Both tabs should attribute the republished post\'s CAP coauthors.' );
+		$this->assertStringNotContainsString( 'Newest Coauthor', $output, 'Neither tab should use the global post\'s CAP coauthors.' );
 	}
 
 	/**
 	 * The republication_tracker_tool_author_byline filter should receive the
-	 * same byline the modal uses, and its result should reach the HTML tab.
+	 * republished post's byline text, and its result should reach the HTML tab.
 	 */
 	public function test_author_byline_filter_receives_byline_text() {
 		$received             = null;
@@ -145,8 +150,8 @@ class RepublishTemplateBylineTest extends WP_UnitTestCase {
 
 		remove_filter( 'republication_tracker_tool_author_byline', $custom_author_byline );
 
-		$this->assertSame( 'by John Doe, Test Blog', $received );
-		$this->assertStringContainsString( 'Filtered Byline', $output );
+		$this->assertSame( 'by John Doe, Test Blog', $received, 'The filter should receive the republished post\'s byline, not the global post\'s.' );
+		$this->assertStringContainsString( 'Filtered Byline', $output, 'The filter\'s result should appear in the HTML tab.' );
 	}
 
 	/**
