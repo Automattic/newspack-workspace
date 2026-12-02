@@ -1,17 +1,18 @@
 <?php
 /**
  * A card for a subscription in progress, on the Subscriptions and Donations pages, or for
- * access from a one-time purchase, which passes its own status and link in place of a subscription.
+ * access from a one-time purchase or an institution, which passes its own status, and link
+ * if it has one, in place of a subscription.
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The subscription, when the card is for one.
  *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_status() takes it.
  *     @type string           $status_label Label for that status.
- *     @type string           $url          Link when there is no subscription.
+ *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
  *     @type string           $badge        Optional badge label, such as the group label.
  *     @type string[]         $meta         Lines under the title, escaped.
- *     @type string           $action_label Label of the link to the subscription's page.
+ *     @type string           $action_label Label of the link, when there is one.
  *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
  * }
  *
@@ -56,11 +57,13 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<span class="newspack-ui__font--xs newspack-my-account__subscription-card__meta"><?php echo wp_kses_post( $line ); ?></span>
 			<?php endforeach; ?>
 		</div>
-		<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
-			<?php echo esc_html( $args['action_label'] ); ?>
-			<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
-			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
-		</a>
+		<?php if ( $card_url ) : ?>
+			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
+				<?php echo esc_html( $args['action_label'] ); ?>
+				<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
+				<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
+			</a>
+		<?php endif; ?>
 		<?php if ( $more_actions ) : ?>
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1 newspack-ui__stack--align-center newspack-my-account__subscription-card__actions">
 				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, which its callbacks escape. ?>

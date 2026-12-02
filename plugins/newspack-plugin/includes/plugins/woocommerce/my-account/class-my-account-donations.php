@@ -192,6 +192,7 @@ class My_Account_Donations {
 		self::$section_cache       = [];
 		My_Account_Subscriptions::reset_cache();
 		My_Account_One_Time_Access::reset_cache();
+		My_Account_Institution_Access::reset_cache();
 	}
 
 	/**
@@ -308,14 +309,15 @@ class My_Account_Donations {
 
 	/**
 	 * Whether the Subscriptions page has anything for the current reader: a subscription
-	 * other than a recurring donation, access from a one-time purchase, or a membership
-	 * that no subscription granted, which the page lists when the site shows those
-	 * memberships there.
+	 * other than a recurring donation, access from a one-time purchase or an institution,
+	 * or a membership that no subscription granted, which the page lists when the site
+	 * shows those memberships there.
 	 *
 	 * @return bool
 	 */
 	public static function current_user_has_subscriptions_page(): bool {
-		if ( self::user_has_subscriptions( \get_current_user_id() ) || My_Account_One_Time_Access::user_has_entries( \get_current_user_id() ) ) {
+		$user_id = \get_current_user_id();
+		if ( self::user_has_subscriptions( $user_id ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
 			return true;
 		}
 		return Memberships::get_show_on_subscription_tab_setting() && ! empty( WooCommerce_My_Account::get_memberships_without_subs() );
