@@ -9,11 +9,13 @@ use Newspack\Content_Gate;
 use Newspack\Institution;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Institution_Access;
+use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\WooCommerce_My_Account;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
 
 /**
  * The Subscriptions page lists the institutions that give the reader access.
@@ -37,10 +39,25 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	private $reader_id;
 
 	/**
+	 * The gate that uses the university.
+	 *
+	 * @var int
+	 */
+	private $university_gate_id;
+
+	/**
+	 * The visitor address before the test, restored afterwards.
+	 *
+	 * @var string|null
+	 */
+	private $remote_addr;
+
+	/**
 	 * Set up an institution, a gate using it, and a reader.
 	 */
 	public function set_up() {
 		parent::set_up();
+		$this->remote_addr = $this->visitor_ip();
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
@@ -49,7 +66,7 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 		$subscriptions_database = [];
 
 		$this->university_id = Institution::create( 'Example University &amp; College', '', [ 'email_domain' => 'university.example.test' ] );
-		$this->create_gate( [ [ self::institution_rule( $this->university_id ) ] ] );
+		$this->university_gate_id = $this->create_gate( [ [ self::institution_rule( $this->university_id ) ] ] );
 
 		$this->reader_id = $this->create_reader( 'lena@university.example.test' );
 		wp_set_current_user( $this->reader_id );
@@ -60,9 +77,35 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	 * Tear down.
 	 */
 	public function tear_down() {
+		$this->set_visitor_ip( $this->remote_addr );
 		wp_set_current_user( 0 );
 		$this->reset_caches();
 		parent::tear_down();
+	}
+
+	/**
+	 * The visitor address.
+	 *
+	 * @return string|null
+	 */
+	private function visitor_ip(): ?string {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPressVIPMinimum.Variables
+		return $_SERVER['REMOTE_ADDR'] ?? null;
+	}
+
+	/**
+	 * Set the visitor address.
+	 *
+	 * @param string|null $ip Address, or null to unset it.
+	 */
+	private function set_visitor_ip( ?string $ip ): void {
+		// phpcs:disable WordPressVIPMinimum.Variables
+		if ( null === $ip ) {
+			unset( $_SERVER['REMOTE_ADDR'] );
+		} else {
+			$_SERVER['REMOTE_ADDR'] = $ip;
+		}
+		// phpcs:enable WordPressVIPMinimum.Variables
 	}
 
 	/**
@@ -107,23 +150,61 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	/**
 	 * Create a published gate with custom access on.
 	 *
-	 * @param array $access_rules Access rule groups.
+	 * @param array  $access_rules Access rule groups.
+	 * @param string $status       Post status.
+	 * @param bool   $active       Whether custom access is on.
+	 * @return int Gate ID.
 	 */
-	private function create_gate( array $access_rules ): void {
+	private function create_gate( array $access_rules, string $status = 'publish', bool $active = true ): int {
 		$gate_id = $this->factory->post->create(
 			[
 				'post_type'   => Content_Gate::GATE_CPT,
-				'post_status' => 'publish',
+				'post_status' => $status,
 			]
 		);
 		update_post_meta(
 			$gate_id,
 			'custom_access',
 			[
-				'active'       => true,
+				'active'       => $active,
 				'access_rules' => $access_rules,
 			]
 		);
+		return $gate_id;
+	}
+
+	/**
+	 * The menu from the real filter chain: the Donations item (999), the base menu
+	 * filter (1000) and the v1 menu filter (1001).
+	 *
+	 * @return string[] Menu item keys.
+	 */
+	private function filtered_menu_keys(): array {
+		$callbacks = [
+			999  => [ My_Account_Donations::class, 'add_menu_item' ],
+			1000 => [ WooCommerce_My_Account::class, 'my_account_menu_items' ],
+			1001 => [ My_Account_UI_V1::class, 'my_account_menu_items' ],
+		];
+		$added     = [];
+		foreach ( $callbacks as $priority => $callback ) {
+			if ( $priority !== has_filter( 'woocommerce_account_menu_items', $callback ) ) {
+				add_filter( 'woocommerce_account_menu_items', $callback, $priority );
+				$added[ $priority ] = $callback;
+			}
+		}
+		$items = apply_filters(
+			'woocommerce_account_menu_items',
+			[
+				'edit-account'    => 'Account settings',
+				'subscriptions'   => 'Subscriptions',
+				'orders'          => 'Orders',
+				'customer-logout' => 'Log out',
+			]
+		);
+		foreach ( $added as $priority => $callback ) {
+			remove_filter( 'woocommerce_account_menu_items', $callback, $priority );
+		}
+		return array_keys( $items );
 	}
 
 	/**
@@ -220,10 +301,10 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader whose only access is through an institution still has a Subscriptions page,
-	 * and a reader with one subscription is not sent past the page that lists the
-	 * institution, even by WooCommerce_My_Account's filter, which answers without reading
-	 * the value.
+	 * A reader whose only access is through an institution still has a Subscriptions page.
+	 * Our redirect filter, at priority 20, overrides WooCommerce_My_Account's, which answers
+	 * true without reading the value it is given, so the tab keeps leading to the page that
+	 * lists the institution.
 	 */
 	public function test_institution_access_keeps_the_subscriptions_page() {
 		add_filter( 'wcs_my_account_redirect_to_single_subscription', [ WooCommerce_My_Account::class, 'redirect_to_single_subscription' ] );
@@ -238,5 +319,112 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 
 		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
 		$this->assertFalse( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+	}
+
+	/**
+	 * A gate that is a draft, or has custom access off, doesn't count.
+	 *
+	 * @dataProvider provide_gates_that_do_not_count
+	 *
+	 * @param string $status Gate status.
+	 * @param bool   $active Whether custom access is on.
+	 */
+	public function test_leaves_out_an_institution_only_an_uncounted_gate_names( string $status, bool $active ) {
+		$library_id = Institution::create( 'Example Library', '', [ 'email_domain' => 'university.example.test' ] );
+		$this->create_gate( [ [ self::institution_rule( $library_id ) ] ], $status, $active );
+		$this->reset_caches();
+
+		$this->assertSame( [ $this->university_id ], array_column( My_Account_Institution_Access::get_entries( $this->reader_id ), 'id' ) );
+	}
+
+	/**
+	 * Gates that name an institution without counting.
+	 *
+	 * @return array[]
+	 */
+	public function provide_gates_that_do_not_count(): array {
+		return [
+			'draft gate'        => [ 'draft', true ],
+			'custom access off' => [ 'publish', false ],
+		];
+	}
+
+	/**
+	 * With no gate naming an institution, nothing is listed even when the reader matches one.
+	 */
+	public function test_lists_nothing_when_no_gate_names_an_institution() {
+		wp_delete_post( $this->university_gate_id, true );
+		$this->reset_caches();
+
+		$this->assertTrue( Institution::user_matches_institution( $this->reader_id, Institution::get_cached_institutions()[ $this->university_id ] ) );
+		$this->assertSame( [], My_Account_Institution_Access::get_entries( $this->reader_id ) );
+	}
+
+	/**
+	 * An institution matched by network is listed for the visitor on it, and for no one else.
+	 */
+	public function test_lists_an_ip_range_institution_only_for_the_current_user() {
+		$network_id = Institution::create( 'Example Network', '', [ 'ip_range' => '203.0.113.0/24' ] );
+		$this->create_gate( [ [ self::institution_rule( $network_id ) ] ] );
+		$this->set_visitor_ip( '203.0.113.7' );
+		$other_reader = $this->create_reader( 'sam@example.test' );
+		$this->reset_caches();
+
+		$this->assertSame(
+			[
+				[
+					'id'    => $network_id,
+					'name'  => 'Example Network',
+					'match' => 'ip_range',
+				],
+			],
+			array_values( array_filter( My_Account_Institution_Access::get_entries( $this->reader_id ), fn( $entry ) => $entry['id'] === $network_id ) )
+		);
+		$this->assertSame( [], My_Account_Institution_Access::get_entries( $other_reader ) );
+
+		$this->set_visitor_ip( '198.51.100.7' );
+		$this->reset_caches();
+
+		$this->assertNotContains( $network_id, array_column( My_Account_Institution_Access::get_entries( $this->reader_id ), 'id' ) );
+	}
+
+	/**
+	 * A reader who hasn't verified their email gets no access through its domain.
+	 */
+	public function test_leaves_out_an_unverified_reader_on_the_domain() {
+		$user_id = $this->create_reader( 'jo@university.example.test' );
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, false );
+		$this->reset_caches();
+
+		$this->assertSame( [], My_Account_Institution_Access::get_entries( $user_id ) );
+	}
+
+	/**
+	 * A reader whose only access is through an institution keeps the Subscriptions item
+	 * in the menu, through the full filter chain.
+	 */
+	public function test_institution_access_keeps_the_subscriptions_menu_item() {
+		$this->assertContains( 'subscriptions', $this->filtered_menu_keys() );
+
+		wp_set_current_user( $this->create_reader( 'sam@example.test' ) );
+		$this->reset_caches();
+
+		$this->assertNotContains( 'subscriptions', $this->filtered_menu_keys() );
+	}
+
+	/**
+	 * Without Audience Management the gates are inert, so nothing is listed and a
+	 * reader's only subscription is still where the tab leads.
+	 */
+	public function test_lists_nothing_while_gating_is_inactive() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_Institution_Access::reset_cache();
+
+		$this->assertFalse( My_Account_Institution_Access::is_enabled() );
+		$this->assertSame( [], My_Account_Institution_Access::get_entries( $this->reader_id ) );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_Institution_Access::reset_cache();
 	}
 }
