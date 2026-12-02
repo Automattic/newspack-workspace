@@ -31,6 +31,7 @@ final class Payment_Failed_Email {
 	const EMAIL_TYPE              = 'reader-revenue-payment-failed';
 	const SENT_META               = '_newspack_payment_failed_email_attempt';
 	const AUTHENTICATION_META     = '_newspack_payment_failed_authentication_required';
+	const RETRY_EMAIL_TEMPLATE    = 'WCS_Email_Customer_Payment_Retry';
 
 	/**
 	 * The retry rule applied to each renewal order that failed in this request, and
@@ -181,12 +182,16 @@ final class Payment_Failed_Email {
 	 * @return bool
 	 */
 	private static function is_due( $order, int $attempt ): bool {
+		$applied  = self::$applied_retry_rules[ $order->get_id() ] ?? null;
+		$template = $applied ? (string) $applied['rule']->get_email_template( 'customer' ) : '';
+		if ( '' !== $template && self::RETRY_EMAIL_TEMPLATE !== $template ) {
+			return false;
+		}
 		if ( 0 === $attempt ) {
 			return true;
 		}
-		$applied = self::$applied_retry_rules[ $order->get_id() ] ?? null;
 		if ( $applied ) {
-			return (bool) $applied['rule']->has_email_template( 'customer' );
+			return self::RETRY_EMAIL_TEMPLATE === $template;
 		}
 		return ( self::$held_invoices[ $order->get_id() ] ?? null ) === $attempt;
 	}
@@ -345,19 +350,40 @@ final class Payment_Failed_Email {
 	 * @return bool
 	 */
 	public static function maybe_disable_renewal_invoice( $enabled, $order = null ) {
-		if ( ! $enabled || ! $order instanceof \WC_Order || ! $order->has_status( 'failed' ) || ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+		if ( ! $order instanceof \WC_Order ) {
 			return $enabled;
 		}
-		if ( ! Emails::can_send_email( self::EMAIL_TYPE ) ) {
+		if ( ! $enabled || ! $order->has_status( 'failed' ) || ! function_exists( 'wcs_get_subscriptions_for_order' ) || ! function_exists( 'wcs_is_order_last_renewal_of_subscription' ) || ! Emails::can_send_email( self::EMAIL_TYPE ) ) {
+			self::forget_order( $order );
 			return $enabled;
 		}
 		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
-			if ( self::should_send( $subscription, $order ) ) {
+			if ( wcs_is_order_last_renewal_of_subscription( $order, $subscription ) && self::should_send( $subscription, $order ) && self::can_reach_reader( $subscription ) ) {
 				self::$held_invoices[ $order->get_id() ] = self::get_attempt( $order );
 				return false;
 			}
 		}
+		self::forget_order( $order );
 		return $enabled;
+	}
+
+	/**
+	 * Drop what was noted about a renewal order during this request.
+	 *
+	 * @param \WC_Order $order The renewal order.
+	 */
+	private static function forget_order( $order ): void {
+		unset( self::$applied_retry_rules[ $order->get_id() ], self::$held_invoices[ $order->get_id() ] );
+	}
+
+	/**
+	 * Whether an email for a subscription has an address to go to.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	private static function can_reach_reader( $subscription ): bool {
+		return '' !== Reader_Lifecycle_Emails::get_recipient( $subscription );
 	}
 
 	/**
@@ -376,7 +402,7 @@ final class Payment_Failed_Email {
 			return $enabled;
 		}
 		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
-			if ( self::covers( $subscription, $order ) ) {
+			if ( self::covers( $subscription, $order ) && self::can_reach_reader( $subscription ) ) {
 				return false;
 			}
 		}

@@ -2339,6 +2339,17 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	return array_values( $matches );
 }
 
+function wcs_is_order_last_renewal_of_subscription( $order, $subscription ) {
+	global $orders_database;
+	$last = 0;
+	foreach ( (array) $orders_database as $candidate ) {
+		if ( (int) $candidate->get_meta( '_subscription_renewal' ) === (int) $subscription->get_id() ) {
+			$last = max( $last, (int) $candidate->get_id() );
+		}
+	}
+	return $last === (int) $order->get_id();
+}
+
 function wcs_order_contains_subscription( $order, $order_type = [ 'parent', 'switch' ] ) {
 	return ! empty( wcs_get_subscriptions_for_order( $order, [ 'order_type' => $order_type ] ) );
 }
@@ -3266,6 +3277,9 @@ if ( ! class_exists( 'WCS_Retry_Rule' ) ) {
 		}
 		public function has_email_template( $recipient = 'customer' ) {
 			return ! empty( $this->data[ 'email_template_' . $recipient ] );
+		}
+		public function get_email_template( $recipient = 'customer' ) {
+			return $this->data[ 'email_template_' . $recipient ] ?? '';
 		}
 	}
 }

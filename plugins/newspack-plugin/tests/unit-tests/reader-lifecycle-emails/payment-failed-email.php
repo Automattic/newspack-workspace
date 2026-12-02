@@ -374,4 +374,64 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		}
 		$this->assertTrue( Payment_Failed_Email::maybe_disable_payment_retry_email( true, $order ), 'With this email off, it goes out.' );
 	}
+
+	/**
+	 * A retry rule that sends a different customer email leaves the reader to
+	 * WooCommerce Subscriptions' email, so this one stays out.
+	 */
+	public function test_rule_with_another_customer_template_is_left_to_woocommerce() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = 1;
+		$rule = $this->retry_rule( DAY_IN_SECONDS, true );
+		$rule['email_template_customer'] = 'Custom_Retry_Email';
+
+		$this->assertFalse( $this->fail_attempt( $subscription, $order, $rule ) );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
+	 * The "Failed order retry" and invoice emails are kept where this email has no
+	 * address to send to.
+	 */
+	public function test_woocommerce_emails_kept_without_a_recipient() {
+		$subscription = $this->create_subscription(
+			[
+				'billing_email' => '',
+				'customer_id'   => 0,
+			]
+		);
+		$order        = $this->create_failed_renewal( $subscription );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_payment_retry_email( true, $order ) );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+	}
+
+	/**
+	 * An older renewal order going to failed keeps the renewal invoice.
+	 */
+	public function test_invoice_kept_for_an_older_renewal_order() {
+		$subscription = $this->create_subscription();
+		$older        = $this->create_failed_renewal( $subscription );
+		$latest       = $this->create_failed_renewal( $subscription );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $older ) );
+		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $latest ) );
+	}
+
+	/**
+	 * A held invoice is forgotten when the invoice filter later runs for an order
+	 * that no longer qualifies, so a later failure doesn't count it.
+	 */
+	public function test_held_invoice_is_forgotten_when_the_filter_returns_early() {
+		update_option( 'woocommerce_subscriptions_enable_retry', 'yes' );
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		WCS_Retry_Manager::$mock_retry_counts[ $order->get_id() ] = 5;
+
+		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+		$order->data['status'] = 'pending';
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ) );
+		$order->data['status'] = 'failed';
+		$this->assertFalse( $this->fail_attempt( $subscription, $order, null ) );
+		$this->assertSame( 0, $this->sent_count() );
+	}
 }
