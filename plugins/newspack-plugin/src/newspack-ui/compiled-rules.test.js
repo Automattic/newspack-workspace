@@ -91,7 +91,7 @@ describe( 'Newspack UI compiled rules', () => {
 		expect( declarationsOf( '.newspack-ui__meter__fill', 'background', baseCss ) ).toEqual( [
 			'var(--newspack-ui-meter-color, var(--newspack-ui-meter-tone, var(--newspack-ui-color-text)))',
 		] );
-		expect( css ).not.toMatch( /--newspack-ui-meter-color\s*:/ );
+		expect( css.match( /--newspack-ui-meter-color\s*:/ ) ).toBeNull();
 		expect( declarationsOf( '.newspack-ui__meter', '--newspack-ui-meter-tone' ) ).toEqual( [] );
 	} );
 
