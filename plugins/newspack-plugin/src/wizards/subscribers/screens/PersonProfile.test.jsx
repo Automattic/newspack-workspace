@@ -16,7 +16,7 @@
 /**
  * External dependencies
  */
-import { render, act, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, act, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -58,6 +58,7 @@ jest.mock( '../../../../packages/components/src', () => ( {
 	// The money flows open in a modal; this one renders inline so its copy is queryable.
 	Modal: ( { title, children } ) => require( 'react' ).createElement( 'div', { role: 'dialog', 'aria-label': title }, children ),
 	Notice: ( { noticeText } ) => require( 'react' ).createElement( 'div', { role: 'alert' }, noticeText ),
+	SectionHeader: ( { title, heading } ) => require( 'react' ).createElement( `h${ heading }`, null, title ),
 	SplitSection: {
 		Root: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 		Header: ( { title } ) => require( 'react' ).createElement( 'h2', null, title ),
@@ -463,6 +464,7 @@ const reader = overrides => ( {
 	name: 'Casey Reader',
 	email: 'casey@example.test',
 	status: 'active',
+	support: 'active',
 	subscriptions: [],
 	groups: [],
 	paymentMethods: [],
@@ -479,14 +481,14 @@ describe( 'the profile of a reader with no subscription', () => {
 		setHeaderData.mockClear();
 	} );
 
-	it( 'sits under Readers and calls them a member since their account was created', async () => {
-		await renderCards( reader( { status: '', memberSince: '2026-01-05T00:00:00Z' } ) );
+	it( 'sits under Readers and says when their account was created', async () => {
+		await renderCards( reader( { status: '', support: 'never', memberSince: '2026-01-05T00:00:00Z' } ) );
 
 		const { sectionName, sectionDescription, badges } = setHeaderData.mock.calls.at( -1 )[ 0 ];
 		expect( sectionName[ 0 ].label ).toBe( 'Readers' );
-		expect( sectionDescription ).toMatch( /Member since/ );
+		expect( sectionDescription ).toMatch( /Registered/ );
 		expect( sectionDescription ).not.toMatch( /Subscriber/ );
-		expect( badges ).toEqual( [] );
+		expect( badges ).toEqual( [ { label: 'Never', intent: 'draft' } ] );
 	} );
 } );
 
@@ -760,5 +762,139 @@ describe( 'the Donations section', () => {
 		await renderCards( profile( { donations: [], donationsMore: false } ) );
 
 		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'support and donations on the profile', () => {
+	const team = { id: 5, plan: 'Team plan', status: 'on-hold', role: 'owner', createdAt: '2025-12-02', joinedAt: '2026-02-02' };
+	const gift = { id: 40, number: '40', status: 'completed', date: '2026-03-01' };
+	const recurring = overrides => subscription( { id: 50, plan: 'Monthly gift', isDonation: true, ...overrides } );
+	const ended = ( date, reason = 'cancelled' ) => ( { status: 'cancelled', ended: { reason, date } } );
+
+	const section = name => within( screen.getByRole( 'heading', { level: 2, name } ).parentElement );
+	/** The group labels and card titles in a section, in order. */
+	const titles = name => {
+		const headings = section( name ).getAllByRole( 'heading', { level: 3 } );
+		return headings.map( heading => heading.textContent );
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'shows one Support badge, whatever the reader holds', async () => {
+		await renderCards( profile( { support: 'lapsed', groups: [ team ] } ) );
+
+		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].badges ).toEqual( [ { label: 'Lapsed', intent: 'medium' } ] );
+	} );
+
+	const cancelledPlan = subscription( { id: 32, ...ended( '2026-02-20' ), lastPayment: '2026-02-20' } );
+	it.each( [
+		[ 'no dates', {}, '' ],
+		[
+			'every date',
+			{ memberSince: '2025-11-01', subscriptions: [ subscription() ], donations: [ gift ] },
+			'Registered November 1, 2025 · Subscribed January 5, 2026 · Last donation March 1, 2026',
+		],
+		[
+			'the earliest live plan, on hold or not',
+			{ subscriptions: [ subscription() ], groups: [ { ...team, id: 6, createdAt: '2026-01-01' }, team ] },
+			'Subscribed December 2, 2025',
+		],
+		[
+			'when a team member joined, if known',
+			{ groups: [ team, { ...team, id: 6, joinedAt: null } ].map( group => ( { ...group, role: 'member' } ) ) },
+			'Subscribed February 2, 2026',
+		],
+		[
+			'a donation but no live plan',
+			{ subscriptions: [ cancelledPlan, subscription( { id: 33, status: 'pending' } ), recurring() ] },
+			'Last donation February 5, 2026',
+		],
+		[
+			'a recurring payment newer than the latest gift',
+			{ donations: [ gift ], subscriptions: [ recurring( { lastPayment: '2026-04-01' } ), recurring( { id: 51, lastPayment: null } ) ] },
+			'Last donation April 1, 2026',
+		],
+		[
+			'a gift, not a newer refunded one',
+			{ donations: [ { ...gift, id: 41, date: '2026-05-01', status: 'refunded' }, gift ], subscriptions: [ recurring() ] },
+			'Last donation March 1, 2026',
+		],
+	] )( 'dates the header with %s', async ( name, overrides, line ) => {
+		await renderCards( profile( { subscriptions: [], signedUpOn: { name: 'Node Daily' }, ...overrides } ) );
+
+		const lines = setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription.split( '\n' );
+		expect( lines ).toEqual( [ 'rae@example.com', line, 'Signed up on Node Daily' ].filter( Boolean ) );
+	} );
+
+	it.each( [
+		[ 'plan', 'Lapsed', 'medium', { subscriptions: [ subscription( ended( '2026-02-05', 'lapsed' ) ) ] } ],
+		[ 'plan', 'Cancelled', 'high', { subscriptions: [ cancelledPlan ] } ],
+		[ 'network plan', 'Lapsed', 'medium', { subscriptions: [ { ...networkSubscription, ...ended( null, 'lapsed' ) } ] } ],
+		[ 'team', 'Lapsed', 'medium', { groups: [ { ...team, ...ended( '2026-02-05', 'lapsed' ) } ], subscriptions: [] } ],
+	] )( 'badges an ended %s %s', async ( name, label, intent, overrides ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( screen.getByText( /^(Cancelled|Lapsed)$/ ) ).toHaveTextContent( label );
+		expect( screen.getByText( label ).className ).toContain( `is-${ intent }-intent` );
+	} );
+
+	it.each( [
+		[ 'recurring', { subscriptions: [ subscription(), recurring() ] }, [ 'Recurring', 'Monthly gift' ] ],
+		[ 'one-time', { donations: [ gift ] }, [ 'One-time' ] ],
+		[ 'both', { subscriptions: [ recurring(), subscription() ], donations: [ gift ] }, [ 'Recurring', 'Monthly gift', 'One-time' ] ],
+	] )( 'groups donations apart from the plans: %s', async ( name, overrides, expected ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( expected );
+	} );
+
+	it( 'keeps a recurring donation its actions, beside no plan', async () => {
+		await renderCards( profile( { subscriptions: [ recurring() ] } ) );
+
+		expect( section( 'Subscriptions' ).getByText( 'No subscriptions on file.' ) ).toBeInTheDocument();
+		const labels = ( await openCardMenu( 'Subscription actions: Monthly gift' ) ).map( item => item.textContent );
+		expect( labels ).toEqual( [ 'View subscription', 'Change payment method', 'Refund or cancel' ] );
+	} );
+
+	it( 'leaves the last donation out on a site that does not track donations', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( profile( { subscriptions: [], donations: [ gift ] } ) );
+		delete window.newspackSubscribers;
+
+		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription ).toBe( 'rae@example.com' );
+	} );
+
+	it( 'orders cards by status, then newest first, by end date once ended', async () => {
+		const plans = [
+			{ plan: 'Ended first', startDate: '2026-03-01', ...ended( '2026-04-01' ) },
+			{ plan: 'Ended last', startDate: '2025-01-01', ...ended( '2026-07-01' ) },
+			{ plan: 'Pending', status: 'pending' },
+			{ plan: 'Older', startDate: '2025-01-01' },
+			{ plan: 'On hold', status: 'on-hold' },
+			{ plan: 'Newer' },
+		].map( ( overrides, id ) => subscription( { id, ...overrides } ) );
+		const network = { ...networkSubscription, startDate: '2025-02-01', ...ended( '2026-06-01' ) };
+		const groups = [ { ...team, createdAt: '2025-03-01', ...ended( '2026-05-01' ) } ];
+		await renderCards( profile( { subscriptions: [ ...plans, network ], groups } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Show 4 more cancelled subscriptions' } ) );
+
+		const ordered = [ 'Newer', 'Older', 'On hold', 'Pending', 'Ended last', 'Fan Membership', 'Team plan\u00a0(Group)', 'Ended first' ];
+		expect( titles( 'Subscriptions' ) ).toEqual( ordered );
+	} );
+
+	it( 'folds plans only, and only beside a live plan', async () => {
+		const pair = [ 1, 2 ].map( id => subscription( { id, plan: `Ended ${ id }`, ...ended( `2026-01-0${ 3 - id }` ) } ) );
+		const gifts = [ recurring(), ...pair.map( entry => ( { ...entry, id: entry.id + 2, isDonation: true } ) ) ];
+		await renderCards( profile( { subscriptions: [ ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Ended 1', 'Ended 2' ] );
+
+		cleanup();
+		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
 	} );
 } );

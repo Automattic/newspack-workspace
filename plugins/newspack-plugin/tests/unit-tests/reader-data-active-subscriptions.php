@@ -459,6 +459,20 @@ class Newspack_Test_Reader_Data_Active_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A product's group toggle names none of the members it affects, so a list
+	 * computed no later than the last toggle is stale.
+	 */
+	public function test_stamp_from_before_a_product_group_toggle_is_stale() {
+		$owner_id = $this->create_reader();
+		$computed = time() - 60;
+		update_user_meta( $owner_id, Active_Subscriptions_Reader_Data::STAMP_META_KEY, $computed );
+		$this->assertFalse( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
+
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, $computed );
+		$this->assertTrue( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
+	}
+
+	/**
 	 * Marking a reader stale drops the stamp, so their next page view recomputes.
 	 */
 	public function test_mark_stale_deletes_the_stamp() {

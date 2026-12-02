@@ -42,7 +42,7 @@ class Export {
 	 * : Search term (same semantics as the admin list search).
 	 *
 	 * [--per-member]
-	 * : Write one row per reader: the owner of each subscription, then each member of a group subscription. Adds reader and group columns ahead of the subscription columns. Rows follow --status: pass --status=active,pending-cancel to list only readers who have access now.
+	 * : Write one row per reader: the owner of each subscription (the recipient, for a gift), then each member of a group subscription. Adds reader and group columns ahead of the subscription columns. Rows follow --status: pass --status=active,pending-cancel to list only readers who have access now.
 	 *
 	 * [--include-complimentary]
 	 * : Include complimentary subscriptions, which grant access an admin gave for free. They are left out by default.

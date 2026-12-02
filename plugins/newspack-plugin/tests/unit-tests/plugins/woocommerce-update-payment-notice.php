@@ -78,6 +78,16 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		global $wc_mock_notices;
 		$wc_mock_notices = [];
 		My_Account_Donations::reset_cache();
+		require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
+		\WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * Clear the gift stub, whose store is shared across test classes.
+	 */
+	public function tear_down() {
+		\WCS_Gifting::$recipients = [];
+		parent::tear_down();
 	}
 
 	/**
@@ -542,6 +552,83 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		$this->make_needs_payment_subscription( $customer_id, 'on-hold', 4242 );
 
 		$this->assertCount( 1, $this->get_notices(), 'No equivalent access — the notice must still fire.' );
+	}
+
+	/**
+	 * Another active subscription of the product, as [ who it belongs to, whether the notice shows ].
+	 *
+	 * @return array[]
+	 */
+	public function data_other_active_subscriptions() {
+		return [
+			'the reader\'s own'           => [ 'own', false ],
+			'a gift the reader received'  => [ 'received', false ],
+			'a gift the reader gave away' => [ 'given', true ],
+		];
+	}
+
+	/**
+	 * Another active subscription of the product hides the notice only when the
+	 * reader holds it: a gift they gave away gives them no access.
+	 *
+	 * @dataProvider data_other_active_subscriptions
+	 *
+	 * @param string $kind  Whose subscription it is.
+	 * @param bool   $shows Whether the notice shows.
+	 */
+	public function test_other_active_subscription_hides_the_notice_only_when_held( $kind, $shows ) {
+		$customer_id = $this->make_current_customer();
+		$other_id    = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$product_id  = wc_create_mock_product( [ 'id' => 4242 ] )->get_id();
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', $product_id );
+		$active = wcs_create_subscription(
+			[
+				'customer_id' => 'received' === $kind ? $other_id : $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( $product_id ) ],
+			]
+		);
+		if ( 'own' !== $kind ) {
+			$recipient_id = 'received' === $kind ? $customer_id : $other_id;
+			\WCS_Gifting::$recipients[ $active->get_id() ] = $recipient_id;
+			add_filter( 'wcs_get_users_subscriptions', fn( $subs, $user_id ) => (int) $user_id === $recipient_id ? $subs + [ $active->get_id() => $active ] : $subs, 10, 2 );
+		}
+
+		$this->assertCount( $shows ? 1 : 0, $this->get_notices() );
+	}
+
+	/**
+	 * An active subscription to another variation of the product hides the notice.
+	 */
+	public function test_active_subscription_to_another_variation_hides_the_notice() {
+		$customer_id = $this->make_current_customer();
+		wc_create_mock_product(
+			[
+				'id'       => 4300,
+				'type'     => 'variable',
+				'children' => [ 4301, 4302 ],
+			]
+		);
+		foreach ( [ 4301, 4302 ] as $variation_id ) {
+			wc_create_mock_product(
+				[
+					'id'        => $variation_id,
+					'parent_id' => 4300,
+				]
+			);
+		}
+		$this->make_needs_payment_subscription( $customer_id, 'on-hold', 4301 );
+		$this->assertCount( 1, $this->get_notices(), 'The notice shows while the reader holds no variation.' );
+
+		wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( 4302 ) ],
+			]
+		);
+
+		$this->assertCount( 0, $this->get_notices() );
 	}
 
 	/**

@@ -27,8 +27,9 @@ defined( 'ABSPATH' ) || exit;
  * cannot list it.
  *
  * Each reader's list carries a stamp: when it was computed. A page view
- * recomputes a list that is missing or more than a day old, which is what
- * catches a change that fires no event.
+ * recomputes a list that is missing, was computed before a product's group
+ * setting changed, or is more than a day old. The age limit is what catches a
+ * change that fires no event.
  */
 final class Active_Subscriptions_Reader_Data {
 	const STORE_KEY = 'active_subscriptions';
@@ -52,11 +53,8 @@ final class Active_Subscriptions_Reader_Data {
 		add_action( 'added_user_meta', [ __CLASS__, 'handle_group_membership_change' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'handle_group_membership_change' ], 10, 3 );
 		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'handle_memberships_changed' ] );
-
-		// No Data Event fires for handing a gift to someone else, or for turning a
-		// group on or off, either.
-		add_action( 'woocommerce_subscriptions_gifting_recipient_changed', [ __CLASS__, 'handle_gift_recipient_changed' ], 10, 3 );
-		add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'handle_group_settings_updated' ], 10, 2 );
+		// Nor does handing a gift to someone else, or turning a group on or off.
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ] );
 
 		// Runs before Reader_Data hands the stored items to the browser (priority 10
 		// on both paths).
@@ -220,54 +218,13 @@ final class Active_Subscriptions_Reader_Data {
 	}
 
 	/**
-	 * Mark stale the readers whose list changes when a gift's recipient does: the
-	 * new recipient gains the product, and whoever held it before loses it. That
-	 * is the earlier recipient. With none, the buyer is marked in case they held
-	 * it (an admin can turn a buyer's own subscription into a gift), which costs
-	 * one meta delete when they didn't.
+	 * Mark stale the readers a change of who holds a subscription affects.
 	 *
-	 * Clearing a recipient (`WCS_Gifting::delete_recipient_user()`) fires no hook.
-	 * The recipient who lost the gift, and whoever holds it afterwards, are put
-	 * right by the daily stale window instead. A gift bought at checkout keeps the
-	 * recipient's email, so nobody holds it then.
-	 *
-	 * @param \WC_Subscription $subscription          The gifted subscription.
-	 * @param int              $recipient_id          The new recipient.
-	 * @param int              $previous_recipient_id The earlier recipient, 0 for none.
+	 * @param int[] $user_ids User IDs.
 	 */
-	public static function handle_gift_recipient_changed( $subscription, $recipient_id, $previous_recipient_id ): void {
-		self::mark_stale( (int) $recipient_id );
-		$previous_holder_id = (int) $previous_recipient_id;
-		if ( $previous_holder_id <= 0 ) {
-			$previous_holder_id = $subscription instanceof \WC_Subscription ? (int) $subscription->get_customer_id() : 0;
-		}
-		self::mark_stale( $previous_holder_id );
-	}
-
-	/**
-	 * Mark a group's members stale when the group is turned on or off. Members
-	 * hold its products only while it is on, and the change names none of them.
-	 * The owner holds their own subscription either way.
-	 *
-	 * This covers a setting changed on the subscription. Turning group
-	 * subscriptions on or off for a product fires no
-	 * `newspack_group_subscription_settings_updated`, so members of groups that
-	 * inherit the product's setting are put right at their next login or within
-	 * a day.
-	 *
-	 * @param \WC_Subscription $subscription The group subscription.
-	 * @param string[]         $changed_keys The settings that changed.
-	 */
-	public static function handle_group_settings_updated( $subscription, $changed_keys ): void {
-		if ( ! in_array( 'enabled', (array) $changed_keys, true ) ) {
-			return;
-		}
-		// get_members() is filterable, so treat its result as untrusted input.
-		foreach ( (array) Group_Subscription::get_members( $subscription ) as $member_id ) {
-			$member_id = (int) $member_id;
-			if ( $member_id > 0 ) {
-				self::mark_stale( $member_id );
-			}
+	public static function handle_readers_changed( $user_ids ): void {
+		foreach ( (array) $user_ids as $user_id ) {
+			self::mark_stale( (int) $user_id );
 		}
 	}
 
@@ -320,8 +277,9 @@ final class Active_Subscriptions_Reader_Data {
 	}
 
 	/**
-	 * Whether a reader's stored list needs recomputing: it was never computed, or
-	 * was computed more than a day ago.
+	 * Whether a reader's stored list needs recomputing: it was never computed, was
+	 * computed more than a day ago, or no later than a product's group toggle last
+	 * changed, which names none of the members it affects.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -329,7 +287,7 @@ final class Active_Subscriptions_Reader_Data {
 	 */
 	public static function is_stale( int $user_id ): bool {
 		$computed = (int) get_user_meta( $user_id, self::STAMP_META_KEY, true );
-		return $computed < time() - DAY_IN_SECONDS;
+		return $computed < time() - DAY_IN_SECONDS || $computed <= Group_Subscription_Settings::get_products_changed_at();
 	}
 }
 Active_Subscriptions_Reader_Data::init();
