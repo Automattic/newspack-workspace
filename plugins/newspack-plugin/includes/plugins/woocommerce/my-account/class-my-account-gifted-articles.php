@@ -259,7 +259,7 @@ class My_Account_Gifted_Articles {
 			return My_Account_Donations::format_timestamp( $timestamp );
 		}
 		/* translators: 1: date, 2: time of day */
-		return sprintf( _x( '%1$s, %2$s', 'gift link expiry date and time', 'newspack-plugin' ), \wp_date( \wc_date_format(), $timestamp ), \wp_date( \wc_time_format(), $timestamp ) );
+		return sprintf( _x( '%1$s, %2$s', 'gift link date and time', 'newspack-plugin' ), \wp_date( \wc_date_format(), $timestamp ), \wp_date( \wc_time_format(), $timestamp ) );
 	}
 
 	/**

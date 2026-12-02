@@ -262,8 +262,8 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 
 		$html = $this->render();
 
-		$this->assertStringContainsString( '7 gift articles left', $html );
-		$this->assertStringContainsString( 'Resets to 10 on ' . My_Account_Donations::format_timestamp( $period ) . '.', $html );
+		$this->assertStringContainsString( '7 articles left to gift', $html );
+		$this->assertStringContainsString( 'Your allowance resets to 10 on ' . My_Account_Donations::format_timestamp( $period ) . '.', $html );
 		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
 		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( get_permalink( $live ) ), '#' ) . '"[^>]*>\s*Read article\s*<span class="screen-reader-text">Live gift</span>#', $html );
 		$this->assertSame( 2, substr_count( $html, 'newspack-my-account__subscription-card"' ) );
@@ -279,7 +279,7 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Link expired: ', $live_card );
 		$this->assertStringContainsString( 'Expired', $expired_card );
 		$this->assertStringNotContainsString( 'Active', $expired_card );
-		$this->assertStringContainsString( 'newspack-ui__svg-icon--scheduled', $expired_card );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--not-allowed', $expired_card );
 		$this->assertStringContainsString( 'Link expired: ', $expired_card );
 		$this->assertStringNotContainsString( 'Link expires: ', $expired_card );
 		$this->assertStringNotContainsString( 'newspack-ui__status--error', $html );
@@ -292,8 +292,8 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 	public function test_render_when_no_gifts_left() {
 		$this->store_gifts( [], [ Content_Gifting::get_current_expiration_timestamp() => 10 ] );
 		$html = $this->render();
-		$this->assertStringContainsString( 'No gift articles left', $html );
-		$this->assertStringContainsString( 'Resets to 10 on ', $html );
+		$this->assertStringContainsString( 'No articles left to gift', $html );
+		$this->assertStringContainsString( 'Your allowance resets to 10 on ', $html );
 	}
 
 	/**
@@ -301,9 +301,9 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 	 */
 	public function test_render_empty_state() {
 		$html = $this->render();
-		$this->assertStringContainsString( '10 gift articles left', $html );
-		$this->assertStringContainsString( 'You get 10 each month.', $html );
-		$this->assertStringNotContainsString( 'Resets to', $html );
+		$this->assertStringContainsString( '10 articles left to gift', $html );
+		$this->assertStringContainsString( 'You can gift 10 articles each month.', $html );
+		$this->assertStringNotContainsString( 'resets to', $html );
 		$this->assertStringContainsString( 'No gifts yet.', $html );
 		$this->assertStringContainsString( 'Articles with limited access show a gift button when you can read them.', $html );
 		$this->assertStringNotContainsString( 'newspack-my-account__subscription-card', $html );
