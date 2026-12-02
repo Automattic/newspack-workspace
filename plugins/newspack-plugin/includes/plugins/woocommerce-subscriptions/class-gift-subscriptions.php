@@ -41,7 +41,7 @@ class Gift_Subscriptions {
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
 	const EMAIL_OPENED          = 'gift-subscription-opened';
 	const OPEN_ACTION           = 'newspack_gift_open';
-	const LINK_GIFT_ARG         = 'newspack_gift';
+	const LINK_GIFT_ARG         = 'newspack_gift_id';
 	const LINK_KEY_ARG          = 'newspack_gift_key';
 	const LINK_COOKIE           = 'newspack_gift_link';
 	const LINK_COOKIE_TTL       = HOUR_IN_SECONDS;
