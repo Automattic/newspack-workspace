@@ -80,7 +80,11 @@ registerPlugin( 'newspack-popups-styles', {
 
 registerPlugin( 'newspack-popups', {
 	render: () => (
-		<PluginDocumentSettingPanel name="popup-settings-panel" title={ __( 'Settings', 'newspack-popups' ) }>
+		<PluginDocumentSettingPanel
+			name="popup-settings-panel"
+			className="newspack-popups__sidebar-panel"
+			title={ __( 'Settings', 'newspack-popups' ) }
+		>
 			<SidebarWithData />
 		</PluginDocumentSettingPanel>
 	),
@@ -90,7 +94,11 @@ registerPlugin( 'newspack-popups', {
 if ( window?.newspack_popups_data?.segmentation_enabled ) {
 	registerPlugin( 'newspack-popups-frequency', {
 		render: () => (
-			<PluginDocumentSettingPanel name="-frequency-panel" title={ __( 'Frequency', 'newspack-popups' ) }>
+			<PluginDocumentSettingPanel
+				name="-frequency-panel"
+				className="newspack-popups__sidebar-panel"
+				title={ __( 'Frequency', 'newspack-popups' ) }
+			>
 				<FrequencySidebarWithData />
 			</PluginDocumentSettingPanel>
 		),
@@ -168,7 +176,7 @@ if ( window?.newspack_popups_data?.ab_testing?.enabled ) {
 
 registerPlugin( 'newspack-popups-colors', {
 	render: () => (
-		<PluginDocumentSettingPanel name="popup-colors-panel" title={ __( 'Color', 'newspack-popups' ) }>
+		<PluginDocumentSettingPanel name="popup-colors-panel" className="newspack-popups__sidebar-panel" title={ __( 'Color', 'newspack-popups' ) }>
 			<ColorsSidebarWithData />
 		</PluginDocumentSettingPanel>
 	),
@@ -186,7 +194,11 @@ registerPlugin( 'newspack-popups-post-types', {
 
 registerPlugin( 'newspack-popups-expiration', {
 	render: () => (
-		<PluginDocumentSettingPanel name="expiration-panel" title={ __( 'Expiration', 'newspack-popups' ) }>
+		<PluginDocumentSettingPanel
+			name="expiration-panel"
+			className="newspack-popups__sidebar-panel"
+			title={ __( 'Expiration', 'newspack-popups' ) }
+		>
 			<ExpirationPanelWithData />
 		</PluginDocumentSettingPanel>
 	),
