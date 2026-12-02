@@ -16,6 +16,19 @@ require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
 require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
 
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
+
 /**
  * The Gifted articles page shows a reader's remaining gifts and the articles they gifted.
  *
@@ -150,15 +163,19 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		$this->assertSame( 3, $allowance['used'] );
 		$this->assertSame( 7, $allowance['remaining'] );
 		$this->assertSame( $period, $allowance['resets_at'] );
-		$this->assertGreaterThan( time(), $allowance['resets_at'] );
 	}
 
 	/**
-	 * A reader with no gifts has the full limit, and a lowered limit never shows a negative count.
+	 * A reader with no gifts has the full limit.
 	 */
-	public function test_allowance_bounds() {
+	public function test_allowance_is_full_without_gifts() {
 		$this->assertSame( 10, My_Account_Gifted_Articles::get_allowance( $this->reader_id )['remaining'] );
+	}
 
+	/**
+	 * A lowered limit never shows a negative count.
+	 */
+	public function test_allowance_never_goes_negative_when_limit_is_lowered() {
 		$this->store_gifts( [], [ Content_Gifting::get_current_expiration_timestamp() => 4 ] );
 		Content_Gifting::set_gifting_limit( 3 );
 		$this->assertSame( 0, My_Account_Gifted_Articles::get_allowance( $this->reader_id )['remaining'] );
@@ -231,7 +248,7 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 	 * The page shows the count, when it resets, the link lifetime, and each gift as a
 	 * card that links to the article.
 	 */
-	public function test_render_lists_gifts() {
+	public function test_render_shows_allowance_and_each_gift_with_its_own_status() {
 		$live    = $this->factory->post->create( [ 'post_title' => 'Live gift' ] );
 		$expired = $this->factory->post->create( [ 'post_title' => 'Expired gift' ] );
 		$period  = Content_Gifting::get_current_expiration_timestamp();
@@ -250,11 +267,23 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
 		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( get_permalink( $live ) ), '#' ) . '"[^>]*>\s*Read article\s*<span class="screen-reader-text">Live gift</span>#', $html );
 		$this->assertSame( 2, substr_count( $html, 'newspack-my-account__subscription-card"' ) );
-		$this->assertLessThan( strpos( $html, 'Expired gift' ), strpos( $html, 'Live gift' ) );
-		$this->assertStringContainsString( 'Link expires: ', $html );
-		$this->assertStringContainsString( 'Link expired: ', $html );
-		$this->assertStringContainsString( 'newspack-ui__status--error', $html );
-		$this->assertStringNotContainsString( 'No gifted articles yet.', $html );
+		$live_at    = strpos( $html, 'Live gift' );
+		$expired_at = strpos( $html, 'Expired gift' );
+		$this->assertLessThan( $expired_at, $live_at );
+		$live_card    = substr( $html, $live_at, $expired_at - $live_at );
+		$expired_card = substr( $html, $expired_at );
+		$this->assertStringContainsString( 'Active', $live_card );
+		$this->assertStringNotContainsString( 'Expired', $live_card );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--published', $live_card );
+		$this->assertStringContainsString( 'Link expires: ', $live_card );
+		$this->assertStringNotContainsString( 'Link expired: ', $live_card );
+		$this->assertStringContainsString( 'Expired', $expired_card );
+		$this->assertStringNotContainsString( 'Active', $expired_card );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--scheduled', $expired_card );
+		$this->assertStringContainsString( 'Link expired: ', $expired_card );
+		$this->assertStringNotContainsString( 'Link expires: ', $expired_card );
+		$this->assertStringNotContainsString( 'newspack-ui__status--error', $html );
+		$this->assertStringNotContainsString( 'No gifts yet.', $html );
 	}
 
 	/**
@@ -275,19 +304,24 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		$this->assertStringContainsString( '10 gift articles left', $html );
 		$this->assertStringContainsString( 'You get 10 each month.', $html );
 		$this->assertStringNotContainsString( 'Resets to', $html );
-		$this->assertStringContainsString( 'No gifted articles yet.', $html );
-		$this->assertStringContainsString( 'Use the gift button on any article you can read', $html );
+		$this->assertStringContainsString( 'No gifts yet.', $html );
+		$this->assertStringContainsString( 'Articles with limited access show a gift button when you can read them.', $html );
 		$this->assertStringNotContainsString( 'newspack-my-account__subscription-card', $html );
 	}
 
 	/**
-	 * Links that last hours show the time they expire as well as the date.
+	 * Links that last hours show the time on both dates, in the site's time zone and format.
 	 */
-	public function test_expiry_shows_time_for_hourly_links() {
-		$timestamp = time();
-		$this->assertSame( My_Account_Donations::format_timestamp( $timestamp ), My_Account_Gifted_Articles::format_expiry( $timestamp ) );
+	public function test_hourly_links_show_time_in_site_timezone() {
+		update_option( 'timezone_string', 'America/New_York' );
+		update_option( 'date_format', 'F j, Y' );
+		update_option( 'time_format', 'g:i a' );
+		$timestamp = 1767225600 + 15 * HOUR_IN_SECONDS + 30 * MINUTE_IN_SECONDS;
+
+		$this->assertSame( 'January 1, 2026', My_Account_Gifted_Articles::format_time( $timestamp ) );
+
 		Content_Gifting::set_expiration_time_unit( 'hours' );
-		$this->assertStringContainsString( wp_date( get_option( 'time_format' ), $timestamp ), My_Account_Gifted_Articles::format_expiry( $timestamp ) );
+		$this->assertSame( 'January 1, 2026, 10:30 am', My_Account_Gifted_Articles::format_time( $timestamp ) );
 	}
 
 	/**
@@ -303,19 +337,30 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		$this->assertSame( '', $this->render() );
 
 		Content_Gifting::set_enabled( true );
-		add_filter( 'newspack_content_gifting_enabled', '__return_false' );
-		$this->assertArrayNotHasKey( My_Account_Gifted_Articles::ENDPOINT, My_Account_Gifted_Articles::add_menu_item( self::MENU ) );
-		remove_filter( 'newspack_content_gifting_enabled', '__return_false' );
-
 		wp_set_current_user( 0 );
 		$this->assertArrayNotHasKey( My_Account_Gifted_Articles::ENDPOINT, My_Account_Gifted_Articles::add_menu_item( self::MENU ) );
 		$this->assertSame( '', $this->render() );
 	}
 
 	/**
-	 * The page sends a reader who can't gift to My Account.
+	 * The availability filter can hide the page for a reader, and the page then redirects.
 	 */
-	public function test_redirects_when_unavailable() {
+	public function test_availability_filter_hides_page_and_redirects() {
+		$this->assertTrue( My_Account_Gifted_Articles::is_available( $this->reader_id ) );
+		add_filter( 'newspack_my_account_gifted_articles_available', '__return_false' );
+		$this->assertFalse( My_Account_Gifted_Articles::is_available( $this->reader_id ) );
+		$this->assertArrayNotHasKey( My_Account_Gifted_Articles::ENDPOINT, My_Account_Gifted_Articles::add_menu_item( self::MENU ) );
+		$this->assertSame( '', $this->render() );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target() );
+		remove_filter( 'newspack_my_account_gifted_articles_available', '__return_false' );
+	}
+
+	/**
+	 * Where the page redirects the current reader, or null when it doesn't.
+	 *
+	 * @return string|null
+	 */
+	private function redirect_target(): ?string {
 		global $wp;
 		$saved_query_vars = $wp->query_vars;
 		$wp->query_vars   = [ My_Account_Gifted_Articles::ENDPOINT => '' ];
@@ -332,27 +377,31 @@ class Newspack_Test_My_Account_Gifted_Articles extends WP_UnitTestCase {
 		add_filter( 'allowed_redirect_hosts', $hosts );
 		try {
 			My_Account_Gifted_Articles::redirect_unavailable_endpoint();
-			$this->assertNull( $target );
-
-			Content_Gifting::set_enabled( false );
-			try {
-				My_Account_Gifted_Articles::redirect_unavailable_endpoint();
-			} catch ( Exception $e ) {
-				$this->assertSame( 'redirect_intercepted', $e->getMessage() );
-			}
-			$this->assertSame( wc_get_page_permalink( 'myaccount' ), $target );
+		} catch ( Exception $e ) {
+			$this->assertSame( 'redirect_intercepted', $e->getMessage() );
 		} finally {
 			remove_filter( 'wp_redirect', $capture, 1 );
 			remove_filter( 'allowed_redirect_hosts', $hosts );
 			unset( $GLOBALS['newspack_test_is_account_page'] );
 			$wp->query_vars = $saved_query_vars;
 		}
+		return $target;
+	}
+
+	/**
+	 * The page sends a reader who can't gift to My Account.
+	 */
+	public function test_redirects_when_unavailable() {
+		$this->assertNull( $this->redirect_target() );
+
+		Content_Gifting::set_enabled( false );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target() );
 	}
 
 	/**
 	 * The endpoint is a WooCommerce account endpoint titled like its menu item.
 	 */
-	public function test_endpoint_registration() {
+	public function test_endpoint_is_titled_like_its_menu_item() {
 		$this->assertSame( My_Account_Gifted_Articles::ENDPOINT, My_Account_Gifted_Articles::add_query_var( [] )[ My_Account_Gifted_Articles::ENDPOINT ] );
 		$this->assertSame( 'Gifted articles', My_Account_Gifted_Articles::endpoint_title() );
 		$this->assertSame( 'Gifted articles', My_Account_Gifted_Articles::add_menu_item( [] )[ My_Account_Gifted_Articles::ENDPOINT ] );
