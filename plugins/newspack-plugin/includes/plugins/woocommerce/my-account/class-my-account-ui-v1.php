@@ -1776,9 +1776,17 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_order_status( $order, string $label, bool $can_pay ): void {
 		self::render_status( $order->get_status(), $label );
-		if ( ! $can_pay ) {
-			return;
+		if ( $can_pay ) {
+			self::render_order_pay_link( $order );
 		}
+	}
+
+	/**
+	 * Render the "Pay now" link that follows an order's status.
+	 *
+	 * @param \WC_Order $order The order.
+	 */
+	public static function render_order_pay_link( $order ): void {
 		$amount = html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' );
 		?>
 		<span class="newspack-my-account__order-pay"><span aria-hidden="true">&middot;</span> <a class="newspack-ui__link pay" href="<?php echo \esc_url( $order->get_checkout_payment_url() ); ?>" aria-label="<?php /* translators: 1: the amount due, 2: the order number. */ echo \esc_attr( sprintf( __( 'Pay now, %1$s for order #%2$s', 'newspack-plugin' ), $amount, $order->get_order_number() ) ); ?>"><?php \esc_html_e( 'Pay now', 'newspack-plugin' ); ?></a></span>

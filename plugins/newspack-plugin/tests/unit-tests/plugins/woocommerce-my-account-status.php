@@ -280,6 +280,25 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The "Pay now" link prints on its own, so a donation's badge can carry it.
+	 */
+	public function test_render_order_pay_link_without_status() {
+		$order = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 15,
+			]
+		);
+
+		ob_start();
+		My_Account_UI_V1::render_order_pay_link( $order );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '>Pay now</a>', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+	}
+
+	/**
 	 * A completed order reads as paid, in the Orders table as on the order's page.
 	 */
 	public function test_completed_order_reads_as_paid() {
