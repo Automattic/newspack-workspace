@@ -87,12 +87,11 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 					</span>
 				<?php
 				endif;
-			$card_to_update  = My_Account_UI_V1::get_card_to_update( $subscription ) ?? false;
-			$status_modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription, $card_to_update );
+			$status_modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription );
 			$classes         = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 			?>
 			<span class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>">
-				<?php echo esc_html( My_Account_UI_V1::get_subscription_status_label( $subscription, null, $card_to_update ) ); ?>
+				<?php echo esc_html( My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?>
 			</span>
 		</div>
 			<?php

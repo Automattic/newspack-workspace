@@ -348,24 +348,22 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The status reads as a warning naming the card, expiring or expired, and as before otherwise.
+	 * The status stays as the subscription's own while its card is expiring or expired.
 	 */
-	public function test_status_warns_of_an_expiring_or_expired_card() {
+	public function test_status_stays_active_with_an_expiring_or_expired_card() {
 		$card         = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
-		$this->assertSame( 'Card expiring', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
-		$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
+		$this->assertSame( 'Active', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
+		$this->assertSame( 'success', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
 
 		ob_start();
 		My_Account_UI_V1::render_subscription_status( $subscription );
 		$html = ob_get_clean();
-		$this->assertStringContainsString( 'newspack-ui__status--warning', $html );
-		$this->assertStringContainsString( 'Card expiring', $html );
+		$this->assertStringContainsString( 'newspack-ui__status--success', $html );
+		$this->assertStringContainsString( 'Active', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status--warning', $html );
 
 		$card->set_expiry_year( (string) ( (int) gmdate( 'Y' ) - 1 ) );
-		$this->assertSame( 'Card expired', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
-
-		$card->set_expiry_year( (string) ( (int) gmdate( 'Y' ) + 3 ) );
 		$this->assertSame( 'Active', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
 		$this->assertSame( 'success', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
 	}
@@ -380,7 +378,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift recipient sees the subscription, but the card belongs to the buyer, so neither its status nor its digits show.
+	 * A gift recipient sees the subscription, but the card belongs to the buyer, so neither the notice nor its digits show.
 	 */
 	public function test_gift_recipient_never_sees_the_buyers_card() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
@@ -391,11 +389,10 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		wp_set_current_user( $recipient_id );
 
 		ob_start();
-		My_Account_UI_V1::render_subscription_status( $subscription );
 		My_Account_Subscriptions::render_card_expiry_notice( $subscription, [] );
 		$html = ob_get_clean();
 
-		$this->assertStringNotContainsString( 'Card expiring', $html );
+		$this->assertSame( '', trim( $html ) );
 		$this->assertStringNotContainsString( '4242', $html );
 	}
 
@@ -471,7 +468,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A card in the list looks up the subscription's renewal card once for its notice and its status.
+	 * A card in the list looks up the subscription's renewal card once for its notice.
 	 */
 	public function test_card_in_the_list_looks_up_the_renewal_card_once() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
@@ -487,12 +484,13 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		);
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'Card expiring', $html );
+		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
+		$this->assertStringContainsString( 'Active', $html );
 		$this->assertSame( 1, $subscription->source_reads );
 	}
 
 	/**
-	 * The card in the list carries the notice and the warning status, and both go once the card is replaced.
+	 * The card in the list carries the notice beside its Active status, and the notice goes once the card is replaced.
 	 */
 	public function test_card_notice_goes_once_the_card_is_updated() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
@@ -517,7 +515,8 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-my-account__subscription-card__notice', $html );
 		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
 		$this->assertStringContainsString( '<a class="change_payment_method" href="https://example.test/change">Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
-		$this->assertStringContainsString( 'Card expiring', $html );
+		$this->assertStringContainsString( 'Active', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status--warning', $html );
 
 		$subscription->update_meta_data( '_stripe_source_id', 'pm_new' );
 
@@ -525,7 +524,6 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		My_Account_Subscriptions::render_card( $card_args );
 		$html = ob_get_clean();
 		$this->assertStringNotContainsString( 'newspack-my-account__subscription-card__notice', $html );
-		$this->assertStringNotContainsString( 'Card expiring', $html );
 		$this->assertStringContainsString( 'Active', $html );
 	}
 }

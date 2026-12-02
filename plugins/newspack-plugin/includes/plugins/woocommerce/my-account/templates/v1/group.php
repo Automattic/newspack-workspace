@@ -36,8 +36,7 @@ $members             = Group_Subscription::get_members( $subscription );
 $all_invites         = \Newspack\Group_Subscription_Invite::get_invites( $subscription );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
 
-$card_to_update  = \Newspack\My_Account_UI_V1::get_card_to_update( $subscription ) ?? false;
-$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription, $card_to_update );
+$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
 $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 ?>
 <div class="newspack-my-account__group">
@@ -52,7 +51,7 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 			<?php endif; ?>
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l" data-group-name><?php echo esc_html( $settings['name'] ); ?></h1>
 			<span class="<?php echo esc_attr( implode( ' ', $status_badge_classes ) ); ?>">
-				<?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription, null, $card_to_update ) ); ?>
+				<?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?>
 			</span>
 		</div>
 		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--align-center newspack-ui__stack--gap-1">

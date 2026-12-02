@@ -52,7 +52,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<span class="newspack-ui__font--xs">
 					<?php
 					if ( $subscription ) {
-						My_Account_UI_V1::render_subscription_status( $subscription, $card_to_update );
+						My_Account_UI_V1::render_subscription_status( $subscription );
 					} else {
 						My_Account_UI_V1::render_status( (string) $args['status'], (string) $args['status_label'] );
 					}
