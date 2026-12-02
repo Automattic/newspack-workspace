@@ -161,7 +161,7 @@ class My_Account_One_Time_Access {
 		foreach ( $rules as $rule ) {
 			$product_ids = array_merge( $product_ids, $rule['product_ids'] );
 			$cutoff      = Access_Rules::get_one_time_purchase_cutoff( $rule, $listed_from );
-			$since       = null === $cutoff || null === $since ? null : min( $since, $cutoff - DAY_IN_SECONDS );
+			$since       = null === $cutoff || null === $since ? null : min( $since, $cutoff - 4 * DAY_IN_SECONDS );
 		}
 		$product_ids = array_values( array_unique( $product_ids ) );
 
