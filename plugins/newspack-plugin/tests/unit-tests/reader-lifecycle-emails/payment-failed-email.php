@@ -145,6 +145,21 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A renewal an admin charges from the Subscribers wizard sends nothing when it fails.
+	 */
+	public function test_admin_charge_outside_wp_admin_is_skipped() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$sent         = Newspack\Reader_Lifecycle_Emails::run_as_admin_action(
+			function () use ( $subscription, $order ) {
+				return Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+			}
+		);
+		$this->assertFalse( $sent );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
 	 * A failure while the email is off sends nothing and leaves no marker.
 	 */
 	public function test_email_off_sends_nothing() {

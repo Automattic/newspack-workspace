@@ -1309,7 +1309,11 @@ class Subscribers_Wizard extends Wizard {
 			// way and reports what the state actually says.
 			if ( class_exists( 'WC_Subscriptions_Payment_Gateways' ) ) {
 				try {
-					\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+					Reader_Lifecycle_Emails::run_as_admin_action(
+						function () use ( $subscription ) {
+							\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+						}
+					);
 				} catch ( \Throwable $e ) {
 					$renewal_order->add_order_note(
 						sprintf(
@@ -1320,7 +1324,11 @@ class Subscribers_Wizard extends Wizard {
 					);
 				}
 			} else {
-				do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+				Reader_Lifecycle_Emails::run_as_admin_action(
+					function () use ( $subscription ) {
+						do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+					}
+				);
 			}
 
 			$subscription  = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $subscription->get_id() ) : $subscription;

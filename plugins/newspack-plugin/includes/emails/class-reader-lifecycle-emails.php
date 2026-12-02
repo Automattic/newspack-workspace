@@ -15,6 +15,13 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Reader_Lifecycle_Emails {
 	/**
+	 * How many admin actions are running, see run_as_admin_action().
+	 *
+	 * @var int
+	 */
+	private static int $admin_actions = 0;
+
+	/**
 	 * Hook the preview samples.
 	 */
 	public static function init(): void {
@@ -123,16 +130,36 @@ final class Reader_Lifecycle_Emails {
 	}
 
 	/**
-	 * Whether a change is being made by hand in wp-admin, rather than by the reader,
-	 * a payment gateway or a scheduled job.
+	 * Whether a change is being made by hand in wp-admin, or by an admin through
+	 * run_as_admin_action(), rather than by the reader, a payment gateway or a
+	 * scheduled job.
 	 *
 	 * @return bool
 	 */
 	public static function is_admin_action(): bool {
+		if ( self::$admin_actions > 0 ) {
+			return true;
+		}
 		return is_admin()
 			&& ! wp_doing_ajax()
 			&& ! wp_doing_cron()
 			&& current_user_can( 'manage_woocommerce' );
+	}
+
+	/**
+	 * Run a change an admin makes outside wp-admin, such as a renewal charge from the
+	 * Subscribers wizard, so the emails it sets off treat it as an admin action.
+	 *
+	 * @param callable $callback The change.
+	 * @return mixed What the callback returns.
+	 */
+	public static function run_as_admin_action( callable $callback ) {
+		++self::$admin_actions;
+		try {
+			return $callback();
+		} finally {
+			--self::$admin_actions;
+		}
 	}
 
 	/**

@@ -109,6 +109,32 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A change run as an admin action counts as one until it returns, even when it throws.
+	 */
+	public function test_run_as_admin_action() {
+		$this->assertFalse( Reader_Lifecycle_Emails::is_admin_action() );
+		$this->assertTrue(
+			Reader_Lifecycle_Emails::run_as_admin_action(
+				function () {
+					return Reader_Lifecycle_Emails::is_admin_action();
+				}
+			)
+		);
+		$this->assertFalse( Reader_Lifecycle_Emails::is_admin_action() );
+
+		try {
+			Reader_Lifecycle_Emails::run_as_admin_action(
+				function () {
+					throw new RuntimeException( 'Declined' );
+				}
+			);
+		} catch ( RuntimeException $e ) {
+			$this->assertSame( 'Declined', $e->getMessage() );
+		}
+		$this->assertFalse( Reader_Lifecycle_Emails::is_admin_action() );
+	}
+
+	/**
 	 * The template builder lays out the heading, body, button, note and footer.
 	 */
 	public function test_template_builder() {
