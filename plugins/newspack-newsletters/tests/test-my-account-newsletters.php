@@ -563,13 +563,14 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	public function test_display_fields_are_saved_and_exposed() {
 		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		$list     = $this->lists['morning'];
+		$section  = Subscription_List_Sections::create_section( 'Top stories' );
 
 		$this->assertTrue(
 			$list->update(
 				[
-					'image_id'  => $image_id,
-					'frequency' => ' Daily ',
-					'section'   => '<b>Top stories</b>',
+					'image_id'   => $image_id,
+					'frequency'  => ' Daily ',
+					'section_id' => $section['id'],
 				]
 			)
 		);
@@ -578,7 +579,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$this->assertSame( $image_id, $config['image_id'] );
 		$this->assertNotEmpty( $config['image_url'] );
 		$this->assertSame( 'Daily', $config['frequency'] );
-		$this->assertSame( 'Top stories', $config['section'] );
+		$this->assertSame( $section['id'], $config['section_id'] );
 	}
 
 	/**
@@ -587,25 +588,26 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	public function test_empty_display_fields_clear_the_values() {
 		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		$list     = $this->lists['morning'];
+		$section  = Subscription_List_Sections::create_section( 'Top stories' );
 		$list->update(
 			[
-				'image_id'  => $image_id,
-				'frequency' => 'Daily',
-				'section'   => 'Top stories',
+				'image_id'   => $image_id,
+				'frequency'  => 'Daily',
+				'section_id' => $section['id'],
 			]
 		);
 
 		$list->update(
 			[
-				'image_id'  => 0,
-				'frequency' => '',
-				'section'   => '',
+				'image_id'   => 0,
+				'frequency'  => '',
+				'section_id' => 0,
 			]
 		);
 
 		$this->assertSame( 0, $list->get_image_id() );
 		$this->assertSame( '', $list->get_frequency() );
-		$this->assertSame( '', $list->get_section() );
+		$this->assertSame( 0, $list->get_section_id() );
 		$this->assertSame( '', get_post_meta( $list->get_id(), Subscription_List::FREQUENCY_META, true ) );
 	}
 
@@ -667,8 +669,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 	/**
 	 * Lists without a section come first, then the sections in the order the
-	 * publisher set, each with its description. A list carrying only a section name
-	 * joins the section of that name, ignoring case, or a group after the sections.
+	 * publisher set, each with its description. A list in a section that no longer
+	 * exists joins the lists without a section.
 	 */
 	public function test_lists_are_grouped_by_section_in_section_order() {
 		$food       = Subscription_List_Sections::create_section( 'Food', 'Recipes and reviews.' );
@@ -680,18 +682,17 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 				'a' => [ 'section_id' => $food['id'] ],
 				'b' => [ 'section_id' => 0 ],
 				'c' => [ 'section_id' => $technology['id'] ],
-				'd' => [ 'section' => 'technology ' ],
+				'd' => [ 'section_id' => $technology['id'] ],
 				'e' => [],
-				'f' => [ 'section' => 'Sports' ],
+				'f' => [ 'section_id' => $food['id'] + 1000 ],
 			]
 		);
 
 		$this->assertSame(
 			[
-				[ '', '', [ 'b', 'e' ] ],
+				[ '', '', [ 'b', 'e', 'f' ] ],
 				[ 'Technology', '', [ 'c', 'd' ] ],
 				[ 'Food', 'Recipes and reviews.', [ 'a' ] ],
-				[ 'Sports', '', [ 'f' ] ],
 			],
 			array_map(
 				function ( $group ) {
@@ -766,7 +767,8 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		Newspack_Newsletters_Test_ESP::set_contact( $this->email, [ $this->id( 'morning' ) ] );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION, 'Get the best of <i>us</i>' );
 		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION, 'Short and useful.' );
-		$this->lists['recap']->update( [ 'section' => 'Monthly reads' ] );
+		$monthly = Subscription_List_Sections::create_section( 'Monthly reads' );
+		$this->lists['recap']->update( [ 'section_id' => $monthly['id'] ] );
 
 		$html = $this->render_page();
 
@@ -914,8 +916,9 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	public function test_locked_premium_list_shows_with_a_disabled_sign_up() {
 		$this->gate( 'recap', true );
 		$this->gate( 'evening', true );
-		$this->lists['recap']->update( [ 'section' => 'Subscriber-only newsletters' ] );
-		$this->lists['evening']->update( [ 'section' => 'Subscriber-only newsletters' ] );
+		$premium = Subscription_List_Sections::create_section( 'Subscriber-only newsletters' );
+		$this->lists['recap']->update( [ 'section_id' => $premium['id'] ] );
+		$this->lists['evening']->update( [ 'section_id' => $premium['id'] ] );
 
 		$page = Newspack_Newsletters_Subscription::get_page_lists();
 		$html = $this->render_page();

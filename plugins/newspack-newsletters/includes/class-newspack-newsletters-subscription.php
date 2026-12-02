@@ -1965,9 +1965,6 @@ class Newspack_Newsletters_Subscription {
 	 * Group lists by their section: the lists without a section first, then the
 	 * sections in the order the publisher set. Lists keep the order they come in.
 	 *
-	 * A list carrying only a section name, as a filter may add, joins the section of
-	 * that name, matched ignoring case, or a group of its own after the sections.
-	 *
 	 * @param array $lists Associative array with list configuration keyed by list ID.
 	 *
 	 * @return array[] Groups in display order, each with a `title` and `description`
@@ -1989,19 +1986,9 @@ class Newspack_Newsletters_Subscription {
 			];
 		}
 		foreach ( $lists as $list_id => $list ) {
-			$key = '';
-			if ( ! empty( $list['section_id'] ) && isset( $groups[ 'id:' . (int) $list['section_id'] ] ) ) {
-				$key = 'id:' . (int) $list['section_id'];
-			} elseif ( isset( $list['section'] ) && is_string( $list['section'] ) && '' !== trim( $list['section'] ) ) {
-				$section_id = Subscription_List_Sections::find_by_name( $list['section'] );
-				$key        = $section_id ? 'id:' . $section_id : 'name:' . mb_strtolower( trim( $list['section'] ) );
-				if ( ! isset( $groups[ $key ] ) ) {
-					$groups[ $key ] = [
-						'title'       => trim( $list['section'] ),
-						'description' => '',
-						'lists'       => [],
-					];
-				}
+			$key = ! empty( $list['section_id'] ) ? 'id:' . (int) $list['section_id'] : '';
+			if ( ! isset( $groups[ $key ] ) ) {
+				$key = '';
 			}
 			$groups[ $key ]['lists'][ $list_id ] = $list;
 		}

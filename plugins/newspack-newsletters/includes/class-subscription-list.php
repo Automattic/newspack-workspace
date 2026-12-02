@@ -70,12 +70,6 @@ class Subscription_List {
 	const FREQUENCY_META = '_frequency';
 
 	/**
-	 * The post meta key that held the list's section as free text, before sections
-	 * became terms. Read only by the migration in Subscription_List_Sections.
-	 */
-	const SECTION_META = '_section';
-
-	/**
 	 * Checks if a string $id is in the format of a local Subscription List Public ID
 	 *
 	 * @see self::get_public_id
@@ -626,8 +620,6 @@ class Subscription_List {
 	 *    @type int     image_id    Attachment ID of the list image. 0 removes the image.
 	 *    @type string  frequency   How often the list is sent, e.g. "Weekly".
 	 *    @type int     section_id  ID of the section the list is grouped under for readers. 0 removes it.
-	 *    @type string  section     Name of that section, matched ignoring case, or created when no
-	 *                              section has it. Ignored when `section_id` is set.
 	 * }
 	 *
 	 * @return boolean|WP_Error Whether the lists were updated or error.
@@ -677,7 +669,7 @@ class Subscription_List {
 	private function update_display_fields( $fields ) {
 		$updated = false;
 
-		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) && absint( $fields['section_id'] ) && ! Subscription_List_Sections::get_section( $fields['section_id'] ) ) {
+		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) && absint( $fields['section_id'] ) && ! Subscription_List_Sections::get_section( absint( $fields['section_id'] ) ) ) {
 			return new \WP_Error(
 				'newspack_newsletters_list_invalid_section',
 				__( 'Choose a section from the list.', 'newspack-newsletters' ),
@@ -716,17 +708,8 @@ class Subscription_List {
 			}
 		}
 
-		$section_id = null;
 		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) ) {
-			$section_id = absint( $fields['section_id'] );
-		} elseif ( isset( $fields['section'] ) && is_string( $fields['section'] ) ) {
-			$section_id = Subscription_List_Sections::get_or_create_by_name( $fields['section'] );
-			if ( is_wp_error( $section_id ) ) {
-				return $section_id;
-			}
-		}
-		if ( null !== $section_id ) {
-			$section_changed = $this->set_section_id( $section_id );
+			$section_changed = $this->set_section_id( absint( $fields['section_id'] ) );
 			if ( is_wp_error( $section_changed ) ) {
 				return $section_changed;
 			}
@@ -769,7 +752,6 @@ class Subscription_List {
 			'image_url'   => $this->get_image_url(),
 			'frequency'   => $this->get_frequency(),
 			'section_id'  => $this->get_section_id(),
-			'section'     => $this->get_section(),
 			'order'       => $this->get_order(),
 		];
 	}

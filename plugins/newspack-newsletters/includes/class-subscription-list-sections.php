@@ -35,18 +35,12 @@ class Subscription_List_Sections {
 	const ORDER_META = 'newspack_nl_section_order';
 
 	/**
-	 * Option set once every free-text section has moved into a section term.
-	 */
-	const MIGRATED_OPTION = '_newspack_newsletters_list_sections_migrated';
-
-	/**
 	 * Register hooks.
 	 *
 	 * @return void
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_taxonomy' ] );
-		add_action( 'init', [ __CLASS__, 'maybe_migrate_free_text_sections' ], 12 );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
 
 		add_action( 'created_' . self::TAXONOMY, [ __CLASS__, 'flush_list_caches' ] );
@@ -419,79 +413,6 @@ class Subscription_List_Sections {
 			$wpdb->prepare( "SELECT MAX(menu_order) FROM $wpdb->posts WHERE post_type = %s", Subscription_Lists::CPT )
 		);
 		return (int) $max + 1;
-	}
-
-	/**
-	 * Find a section by name, or create it at the end of the order.
-	 *
-	 * @param string $name Section name.
-	 * @return int|WP_Error Term ID, 0 for an empty name, or error.
-	 */
-	public static function get_or_create_by_name( $name ) {
-		$name = trim( sanitize_text_field( (string) $name ) );
-		if ( '' === $name ) {
-			return 0;
-		}
-		$existing = self::find_by_name( $name );
-		if ( $existing ) {
-			return $existing;
-		}
-		$section = self::create_section( $name );
-		return is_wp_error( $section ) ? $section : $section['id'];
-	}
-
-	/**
-	 * Run the free-text migration once.
-	 *
-	 * @return void
-	 */
-	public static function maybe_migrate_free_text_sections() {
-		if ( get_option( self::MIGRATED_OPTION ) ) {
-			return;
-		}
-		if ( self::migrate_free_text_sections() ) {
-			update_option( self::MIGRATED_OPTION, true );
-		}
-	}
-
-	/**
-	 * Move every list's free-text section into a section term.
-	 *
-	 * Names that match ignoring case and surrounding spaces share one section, and a
-	 * name that matches an existing section joins it. Sections are created in the
-	 * order their first list appears, so the reader's page keeps its order. A list's
-	 * free-text value is removed only once the list is in its section, so a failed
-	 * run leaves it for the next one, and a repeat run finds nothing left to move.
-	 *
-	 * @return bool Whether every free-text section moved.
-	 */
-	public static function migrate_free_text_sections() {
-		$complete = true;
-		foreach ( Subscription_Lists::get_all() as $list ) {
-			$legacy = get_post_meta( $list->get_id(), Subscription_List::SECTION_META, true );
-			if ( ! is_string( $legacy ) ) {
-				continue;
-			}
-			if ( '' === trim( $legacy ) ) {
-				delete_post_meta( $list->get_id(), Subscription_List::SECTION_META );
-				continue;
-			}
-			if ( ! $list->get_section_id() ) {
-				$term_id = self::get_or_create_by_name( $legacy );
-				if ( is_wp_error( $term_id ) || ! $term_id ) {
-					$complete = false;
-					continue;
-				}
-				$assigned = wp_set_object_terms( $list->get_id(), [ (int) $term_id ], self::TAXONOMY );
-				if ( is_wp_error( $assigned ) ) {
-					$complete = false;
-					continue;
-				}
-			}
-			delete_post_meta( $list->get_id(), Subscription_List::SECTION_META );
-		}
-		self::flush_list_caches();
-		return $complete;
 	}
 
 	/**

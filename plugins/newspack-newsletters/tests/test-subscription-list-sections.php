@@ -11,41 +11,9 @@ use Newspack\Newsletters\Subscription_Lists;
 
 /**
  * Sections that group lists on the reader's Newsletters page: their storage,
- * order, REST endpoints, and the migration of free-text section names.
+ * order and REST endpoints.
  */
 class Subscription_List_Sections_Test extends WP_UnitTestCase {
-
-	/**
-	 * Remove the migration flag.
-	 */
-	public function tear_down() {
-		delete_option( Subscription_List_Sections::MIGRATED_OPTION );
-		parent::tear_down();
-	}
-
-	/**
-	 * Create a list, as a post, with a free-text section stored the way it was
-	 * before sections were terms.
-	 *
-	 * @param string $title   List title.
-	 * @param string $section Free-text section.
-	 * @param string $date    Post date, which drove the list order before.
-	 * @return Subscription_List
-	 */
-	private function create_legacy_list( $title, $section, $date ) {
-		$post_id = self::factory()->post->create(
-			[
-				'post_type'   => Subscription_Lists::CPT,
-				'post_title'  => $title,
-				'post_status' => 'publish',
-				'post_date'   => $date,
-			]
-		);
-		if ( null !== $section ) {
-			update_post_meta( $post_id, Subscription_List::SECTION_META, $section );
-		}
-		return new Subscription_List( $post_id );
-	}
 
 	/**
 	 * Names of every section, in order.
@@ -54,74 +22,6 @@ class Subscription_List_Sections_Test extends WP_UnitTestCase {
 	 */
 	private function section_names() {
 		return wp_list_pluck( Subscription_List_Sections::get_sections(), 'name' );
-	}
-
-	/**
-	 * Free-text names move into sections, matched ignoring case and spaces, in the
-	 * order the reader's page showed them, and no list loses its section.
-	 */
-	public function test_migration_moves_free_text_names_into_sections() {
-		$oldest = $this->create_legacy_list( 'Oldest', 'technology', '2026-01-01 00:00:00' );
-		$middle = $this->create_legacy_list( 'Middle', 'Food', '2026-02-01 00:00:00' );
-		$newest = $this->create_legacy_list( 'Newest', ' Technology ', '2026-03-01 00:00:00' );
-		$none   = $this->create_legacy_list( 'None', '', '2026-04-01 00:00:00' );
-
-		$this->assertTrue( Subscription_List_Sections::migrate_free_text_sections() );
-
-		$this->assertSame( [ 'Technology', 'Food' ], $this->section_names(), 'Sections follow the old page order: newest list first.' );
-		$technology = Subscription_List_Sections::find_by_name( 'TECHNOLOGY' );
-		$this->assertSame( $technology, ( new Subscription_List( $oldest->get_id() ) )->get_section_id() );
-		$this->assertSame( $technology, ( new Subscription_List( $newest->get_id() ) )->get_section_id() );
-		$this->assertSame( 'Food', ( new Subscription_List( $middle->get_id() ) )->get_section() );
-		$this->assertSame( 0, ( new Subscription_List( $none->get_id() ) )->get_section_id() );
-		foreach ( [ $oldest, $middle, $newest, $none ] as $list ) {
-			$this->assertSame( '', get_post_meta( $list->get_id(), Subscription_List::SECTION_META, true ), 'The free-text value is gone once moved.' );
-		}
-	}
-
-	/**
-	 * A second run changes nothing, and a name matching an existing section joins it
-	 * instead of creating a duplicate.
-	 */
-	public function test_migration_is_idempotent_and_reuses_existing_sections() {
-		$existing = Subscription_List_Sections::create_section( 'Food', 'Kept as is.' );
-		$list     = $this->create_legacy_list( 'Recipes', 'FOOD', '2026-01-01 00:00:00' );
-
-		$this->assertTrue( Subscription_List_Sections::migrate_free_text_sections() );
-		$this->assertTrue( Subscription_List_Sections::migrate_free_text_sections() );
-
-		$this->assertSame( [ 'Food' ], $this->section_names() );
-		$this->assertSame( $existing['id'], ( new Subscription_List( $list->get_id() ) )->get_section_id() );
-		$this->assertSame( 'Kept as is.', Subscription_List_Sections::get_section( $existing['id'] )['description'] );
-	}
-
-	/**
-	 * A list already in a section keeps it, and its leftover free-text value is
-	 * cleared rather than moving it.
-	 */
-	public function test_migration_keeps_a_section_already_set() {
-		$news = Subscription_List_Sections::create_section( 'News' );
-		$list = $this->create_legacy_list( 'Morning', 'Sports', '2026-01-01 00:00:00' );
-		wp_set_object_terms( $list->get_id(), [ $news['id'] ], Subscription_List_Sections::TAXONOMY );
-
-		Subscription_List_Sections::migrate_free_text_sections();
-
-		$this->assertSame( $news['id'], ( new Subscription_List( $list->get_id() ) )->get_section_id() );
-		$this->assertSame( [ 'News' ], $this->section_names() );
-	}
-
-	/**
-	 * The migration runs once, then sets its flag.
-	 */
-	public function test_migration_runs_once() {
-		Subscription_List_Sections::maybe_migrate_free_text_sections();
-		$this->assertTrue( (bool) get_option( Subscription_List_Sections::MIGRATED_OPTION ) );
-
-		$list = $this->create_legacy_list( 'Late', 'Late section', '2026-01-01 00:00:00' );
-		Subscription_List_Sections::maybe_migrate_free_text_sections();
-
-		$this->assertSame( 0, ( new Subscription_List( $list->get_id() ) )->get_section_id() );
-		$this->assertSame( 'Late section', get_post_meta( $list->get_id(), Subscription_List::SECTION_META, true ) );
 	}
 
 	/**
