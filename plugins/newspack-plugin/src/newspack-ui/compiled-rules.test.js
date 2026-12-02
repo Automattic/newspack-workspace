@@ -19,13 +19,17 @@ const css = execFileSync(
 	{ cwd: path.resolve( __dirname, '../..' ), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
 ).replace( /\/\*[\s\S]*?\*\//g, '' );
 
-const rulesFor = selector =>
-	[ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
+const FORCED_COLORS = /@media\s*\(forced-colors:\s*active\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
+const forcedColorsCss = [ ...css.matchAll( FORCED_COLORS ) ].map( match => match[ 1 ] ).join( '\n' );
+const baseCss = css.replace( FORCED_COLORS, '' );
+
+const rulesFor = ( selector, source = css ) =>
+	[ ...source.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ]
 		.filter( ( [ , selectors ] ) => selectors.split( ',' ).some( s => s.trim() === selector ) )
 		.map( ( [ , , body ] ) => body );
 
-const declarationsOf = ( selector, property ) =>
-	rulesFor( selector ).flatMap( body =>
+const declarationsOf = ( selector, property, source = css ) =>
+	rulesFor( selector, source ).flatMap( body =>
 		[ ...body.matchAll( new RegExp( `(?:^|;|\\s)${ property }\\s*:\\s*([^;]+)`, 'g' ) ) ].map( match => match[ 1 ].trim() )
 	);
 
@@ -81,5 +85,32 @@ describe( 'Newspack UI compiled rules', () => {
 			expect( selector ).toContain( 'a:where(.newspack-ui__link)' );
 			expect( selector.replace( /:where\([^)]*\)/g, '' ) ).not.toContain( '.newspack-ui__link' );
 		} );
+	} );
+
+	it( 'the meter fill reads the override, then the modifier tone, then the text color', () => {
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'background', baseCss ) ).toEqual( [
+			'var(--newspack-ui-meter-color, var(--newspack-ui-meter-tone, var(--newspack-ui-color-text)))',
+		] );
+		expect( css ).not.toMatch( /--newspack-ui-meter-color\s*:/ );
+		expect( declarationsOf( '.newspack-ui__meter', '--newspack-ui-meter-tone' ) ).toEqual( [] );
+	} );
+
+	it( 'each meter modifier sets its tone', () => {
+		[
+			[ 'primary', 'mark' ],
+			[ 'success', 'success' ],
+			[ 'warning', 'warning-dot' ],
+			[ 'error', 'error' ],
+		].forEach( ( [ modifier, token ] ) => {
+			expect( declarationsOf( `.newspack-ui__meter--${ modifier }`, '--newspack-ui-meter-tone' ) ).toEqual( [
+				`var(--newspack-ui-color-${ token })`,
+			] );
+		} );
+	} );
+
+	it( 'the meter draws in system colors when colors are forced', () => {
+		expect( declarationsOf( '.newspack-ui__meter', 'border', forcedColorsCss ) ).toEqual( [ '1px solid CanvasText' ] );
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'background', forcedColorsCss ) ).toEqual( [ 'CanvasText' ] );
+		expect( declarationsOf( '.newspack-ui__meter__fill', 'forced-color-adjust', forcedColorsCss ) ).toEqual( [ 'none' ] );
 	} );
 } );
