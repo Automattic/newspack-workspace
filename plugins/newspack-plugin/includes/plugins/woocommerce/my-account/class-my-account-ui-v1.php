@@ -1605,8 +1605,9 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The card the current reader's subscription will charge next, when it expires
-	 * before that payment. Readers who don't pay for the subscription, such as group
-	 * members and gift recipients, can't change its card, so they never get one.
+	 * before that payment. Only the customer can change the card, so readers who
+	 * don't pay for the subscription, such as group members and gift recipients,
+	 * never get one.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return \WC_Payment_Token_CC|null
@@ -1615,7 +1616,8 @@ class My_Account_UI_V1 {
 		if ( ! class_exists( __NAMESPACE__ . '\Card_Expiry_Warning' ) || ! $subscription instanceof \WC_Subscription ) {
 			return null;
 		}
-		if ( My_Account_Subscriptions::hides_billing( $subscription, \get_current_user_id() ) ) {
+		$user_id = \get_current_user_id();
+		if ( (int) $subscription->get_customer_id() !== $user_id || My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
 			return null;
 		}
 		return Card_Expiry_Warning::get_card_expiring_before_renewal( $subscription );

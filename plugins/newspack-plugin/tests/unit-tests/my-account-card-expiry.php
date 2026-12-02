@@ -34,6 +34,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		require_once dirname( __DIR__ ) . '/mocks/wc-mocks.php';
 		require_once dirname( __DIR__ ) . '/mocks/payment-tokens-mocks.php';
 		require_once dirname( __DIR__ ) . '/mocks/wc-my-account.php';
+		require_once dirname( __DIR__ ) . '/mocks/wcs-gifting-mock.php';
 	}
 
 	/**
@@ -42,6 +43,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		WC_Payment_Tokens::$tokens = [];
+		WCS_Gifting::$recipients   = [];
 		Group_Subscription::reset_cache();
 		$this->user_id = self::factory()->user->create();
 		wp_set_current_user( $this->user_id );
@@ -52,6 +54,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		WC_Payment_Tokens::$tokens = [];
+		WCS_Gifting::$recipients   = [];
 		global $products_database;
 		$products_database = [];
 		remove_all_filters( 'wcs_view_subscription_actions' );
@@ -294,6 +297,38 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	public function test_not_flagged_when_billing_is_hidden() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$subscription = $this->make_subscription( $this->renewal_in_two_months(), [ 'meta' => [ Complimentary_Access::META_KEY => 'yes' ] ] );
+		$this->assertFalse( My_Account_UI_V1::card_needs_update( $subscription ) );
+	}
+
+	/**
+	 * A gift recipient sees the subscription, but the card belongs to the buyer, so neither its status nor its digits show.
+	 */
+	public function test_gift_recipient_never_sees_the_buyers_card() {
+		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
+		$recipient_id = self::factory()->user->create();
+
+		WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient_id;
+		wp_set_current_user( $recipient_id );
+
+		ob_start();
+		My_Account_UI_V1::render_subscription_status( $subscription );
+		My_Account_Subscriptions::render_card_expiry_notice( $subscription, [] );
+		$html = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Card expiring', $html );
+		$this->assertStringNotContainsString( '4242', $html );
+	}
+
+	/**
+	 * Only the customer who pays for the subscription is asked to update its card.
+	 */
+	public function test_only_the_customer_is_flagged() {
+		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
+		$this->assertTrue( My_Account_UI_V1::card_needs_update( $subscription ) );
+
+		wp_set_current_user( self::factory()->user->create() );
 		$this->assertFalse( My_Account_UI_V1::card_needs_update( $subscription ) );
 	}
 
