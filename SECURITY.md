@@ -18,6 +18,12 @@ Fixes go into the latest stable release, published from this repository. Fixes m
 
 The standalone Newspack plugin and theme repositories are archived, and this is now the canonical home for them. Report issues in that code against this repository.
 
+## Content gating
+
+Newspack's content gate controls access to content behind a login or paywall, not confidential content, so we don't treat it as a security boundary. Reports of gated content being accessed without meeting the gate's requirements, including through third-party plugins, are configuration or product issues rather than security issues.
+
+This covers only content a site has published behind its gate. Reading drafts, private posts or other readers' data, or getting a paid product without paying at checkout, are still security issues.
+
 ## Guidelines
 
 - **Test on your own installation.** Newspack runs on news publishers' sites. Install the plugins and themes on a WordPress site you control and test there, never against a publisher's site.
