@@ -6,7 +6,7 @@
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The subscription, when the card is for one.
- *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_status() takes it.
+ *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_state_badge() takes it.
  *     @type string           $status_label Label for that status.
  *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
@@ -54,7 +54,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 					if ( $subscription ) {
 						My_Account_UI_V1::render_subscription_status( $subscription );
 					} else {
-						My_Account_UI_V1::render_status( (string) $args['status'], (string) $args['status_label'] );
+						My_Account_UI_V1::render_state_badge( (string) $args['status'], (string) $args['status_label'] );
 					}
 					?>
 				</span>

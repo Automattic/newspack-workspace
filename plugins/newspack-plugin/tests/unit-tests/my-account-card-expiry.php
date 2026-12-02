@@ -359,9 +359,9 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		ob_start();
 		My_Account_UI_V1::render_subscription_status( $subscription );
 		$html = ob_get_clean();
-		$this->assertStringContainsString( 'newspack-ui__status--success', $html );
+		$this->assertStringContainsString( 'newspack-ui__badge--success', $html );
 		$this->assertStringContainsString( 'Active', $html );
-		$this->assertStringNotContainsString( 'newspack-ui__status--warning', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__badge--warning', $html );
 
 		$card->set_expiry_year( (string) ( (int) gmdate( 'Y' ) - 1 ) );
 		$this->assertSame( 'Active', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
@@ -516,7 +516,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
 		$this->assertStringContainsString( '<a class="change_payment_method" href="https://example.test/change">Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'Active', $html );
-		$this->assertStringNotContainsString( 'newspack-ui__status--warning', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__badge--warning', $html );
 
 		$subscription->update_meta_data( '_stripe_source_id', 'pm_new' );
 

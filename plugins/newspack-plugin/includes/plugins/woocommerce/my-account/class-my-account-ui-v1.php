@@ -1586,6 +1586,28 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Render the state of a subscription, donation or access as a badge.
+	 *
+	 * @param string $status Status, as `get_status_modifier()` takes it.
+	 * @param string $label  Label to show.
+	 */
+	public static function render_state_badge( string $status, string $label ): void {
+		self::print_badge( self::get_status_modifier( $status ), $label );
+	}
+
+	/**
+	 * Print a badge.
+	 *
+	 * @param string $modifier The `newspack-ui__badge` modifier, or an empty string for neutral.
+	 * @param string $label    Label to show.
+	 */
+	private static function print_badge( string $modifier, string $label ): void {
+		?>
+		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $modifier ? $modifier : 'secondary' ); ?>"><?php echo esc_html( $label ); ?></span>
+		<?php
+	}
+
+	/**
 	 * Whether a subscription is on hold because a renewal payment failed: its latest
 	 * renewal order is failed or pending payment, and the reader can pay it, so the
 	 * label agrees with the Pay action that order's page offers.
@@ -1649,14 +1671,12 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render a subscription's status as an icon and its label.
+	 * Render a subscription's state as a badge.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 */
 	public static function render_subscription_status( $subscription ): void {
-		$payment_failed = self::subscription_payment_failed( $subscription );
-		$icon           = self::get_status_icon( $payment_failed ? 'failed' : $subscription->get_status() );
-		self::print_status( self::get_subscription_status_modifier( $subscription ), $icon, self::get_subscription_status_label( $subscription, $payment_failed ) );
+		self::print_badge( self::get_subscription_status_modifier( $subscription ), self::get_subscription_status_label( $subscription ) );
 	}
 
 	/**
