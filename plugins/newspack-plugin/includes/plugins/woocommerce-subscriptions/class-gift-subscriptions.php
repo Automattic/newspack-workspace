@@ -652,7 +652,7 @@ class Gift_Subscriptions {
 	 *
 	 * @return array|null
 	 */
-	public static function get_cart_gift_item() {
+	public static function get_cart_gift_item(): ?array {
 		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
 			return null;
 		}
@@ -680,7 +680,7 @@ class Gift_Subscriptions {
 	 * @param \WC_Order|int $order Order or order ID.
 	 * @return \WC_Subscription|null
 	 */
-	public static function get_order_gift( $order ) {
+	public static function get_order_gift( $order ): ?\WC_Subscription {
 		if ( ! $order || ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
 			return null;
 		}
@@ -933,8 +933,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Create a reader account for a gift recipient. It has no password: the
-	 * gift email signs them in. The checkout that paid for the gift doesn't
+	 * Create a reader account for a gift recipient. It has no password:
+	 * opening the gift from its email signs them in. The checkout that paid for the gift doesn't
 	 * claim it as the buyer's registration.
 	 *
 	 * @param string $email Email address.
@@ -1446,7 +1446,7 @@ class Gift_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
-	private static function add_started_notice( \WC_Subscription $subscription ) {
+	private static function add_started_notice( \WC_Subscription $subscription ): void {
 		\wc_add_notice(
 			/* translators: %s: date the gift ends. */
 			sprintf( __( 'Your gift has started. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ),
@@ -1460,7 +1460,7 @@ class Gift_Subscriptions {
 	 * @param \WC_Subscription|false $subscription Gift.
 	 * @param int                    $user_id      Reader.
 	 */
-	private static function handle_start( $subscription, int $user_id ) {
+	private static function handle_start( $subscription, int $user_id ): void {
 		if ( ! $subscription || ! self::is_recipient( $subscription, $user_id ) ) {
 			return;
 		}
@@ -1494,7 +1494,7 @@ class Gift_Subscriptions {
 	 * @param \WC_Subscription|false $subscription Gift.
 	 * @param int                    $user_id      Reader.
 	 */
-	private static function handle_resend( $subscription, int $user_id ) {
+	private static function handle_resend( $subscription, int $user_id ): void {
 		if ( ! $subscription || ! self::is_giver( $subscription, $user_id ) ) {
 			return;
 		}
@@ -1655,9 +1655,9 @@ class Gift_Subscriptions {
 			'name'                   => self::EMAIL_RECEIVED,
 			'category'               => 'reader-revenue',
 			'label'                  => __( 'Gift Subscription Received', 'newspack-plugin' ),
-			'description'            => __( 'Sent to the person who receives a gift subscription, with a link that signs them in and starts it.', 'newspack-plugin' ),
+			'description'            => __( 'Sent to the person who receives a gift subscription, with a link to open it.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-received.php',
-			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, and again when they resend it.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent when a reader buys a gift subscription, and again each time the buyer resends it.', 'newspack-plugin' ),
 			'trigger_description'    => __( 'Sent when a gift subscription is paid for.', 'newspack-plugin' ),
 			'available_placeholders' => array_merge(
 				$common,
