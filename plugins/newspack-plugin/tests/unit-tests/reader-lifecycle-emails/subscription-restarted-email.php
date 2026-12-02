@@ -102,6 +102,25 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A subscription with no next payment, such as one that ends on a fixed date,
+	 * leaves the payment sentence out rather than giving another date.
+	 */
+	public function test_no_next_payment_leaves_the_payment_sentence_out() {
+		$subscription = $this->create_subscription(
+			[
+				'status' => 'active',
+				'times'  => [ 'end' => time() + 20 * DAY_IN_SECONDS ],
+			]
+		);
+		Subscription_Restarted_Email::remember_restart( $subscription );
+		$this->assertTrue( Subscription_Restarted_Email::handle_customer_reactivation( $subscription ) );
+		$body = $this->last_sent()->body;
+		$this->assertStringContainsString( 'Your subscription to ' . get_bloginfo( 'name' ) . ' is no longer set to end.|', $body );
+		$this->assertStringNotContainsString( 'next payment', $body );
+		$this->assertStringNotContainsString( wp_date( get_option( 'date_format' ), time() + 20 * DAY_IN_SECONDS ), $body );
+	}
+
+	/**
 	 * A reader reactivating from on hold, not from a cancellation, gets nothing.
 	 */
 	public function test_reactivation_from_on_hold_is_skipped() {

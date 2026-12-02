@@ -74,7 +74,7 @@ final class Subscription_Restarted_Email {
 						'template' => '*RECURRING_TYPE*',
 					],
 					[
-						'label'    => __( 'the next payment date', 'newspack-plugin' ),
+						'label'    => __( 'the next payment date, empty when there is none', 'newspack-plugin' ),
 						'template' => '*NEXT_PAYMENT_DATE*',
 					],
 					[
@@ -158,16 +158,22 @@ final class Subscription_Restarted_Email {
 			function () use ( $subscription ) {
 				$is_donation  = Reader_Lifecycle_Emails::is_donation( $subscription );
 				$next_payment = (int) $subscription->get_time( 'next_payment' );
-				$next_date    = Reader_Lifecycle_Emails::format_date( $next_payment ? $next_payment : (int) $subscription->get_time( 'end' ) );
+				$next_date    = Reader_Lifecycle_Emails::format_date( $next_payment );
 				$site_title   = Reader_Lifecycle_Emails::get_site_title();
 				if ( $is_donation ) {
 					$title = __( 'Your donation will continue', 'newspack-plugin' );
-					/* translators: 1: site title. 2: next payment date. */
-					$message = sprintf( __( 'Your donation to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date );
+					$message = $next_date
+						/* translators: 1: site title. 2: next payment date. */
+						? sprintf( __( 'Your donation to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date )
+						/* translators: %s: site title. */
+						: sprintf( __( 'Your donation to %s is no longer set to end.', 'newspack-plugin' ), $site_title );
 				} else {
 					$title = __( 'Your subscription will continue', 'newspack-plugin' );
-					/* translators: 1: site title. 2: next payment date. */
-					$message = sprintf( __( 'Your subscription to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date );
+					$message = $next_date
+						/* translators: 1: site title. 2: next payment date. */
+						? sprintf( __( 'Your subscription to %1$s is no longer set to end. Your next payment is on %2$s.', 'newspack-plugin' ), $site_title, $next_date )
+						/* translators: %s: site title. */
+						: sprintf( __( 'Your subscription to %s is no longer set to end.', 'newspack-plugin' ), $site_title );
 				}
 				return [
 					[
