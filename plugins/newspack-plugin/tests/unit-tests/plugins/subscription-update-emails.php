@@ -426,4 +426,30 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 
 		self::assertTrue( Subscription_Update_Emails::maybe_disable_switch_email( true, $order ) );
 	}
+
+	/**
+	 * A switch order that also changes a subscription keeps WooCommerce
+	 * Subscriptions' switch email, which covers that subscription.
+	 */
+	public function test_mixed_switch_keeps_switch_email() {
+		$donation     = $this->stage_subscription( true );
+		$subscription = $this->stage_subscription( false );
+		$order        = new WC_Order(
+			[
+				'status'      => 'completed',
+				'customer_id' => $this->reader_id,
+				'meta'        => [
+					'_subscription_switch_data' => [
+						$donation->get_id()     => [ 'switches' => [] ],
+						$subscription->get_id() => [ 'switches' => [] ],
+					],
+				],
+			]
+		);
+
+		Subscription_Update_Emails::handle_switch_completed( $order );
+
+		self::assertCount( 1, $this->get_sent(), 'The donation still gets its email.' );
+		self::assertTrue( Subscription_Update_Emails::maybe_disable_switch_email( true, $order ) );
+	}
 }

@@ -309,7 +309,9 @@ class Subscription_Update_Emails {
 	}
 
 	/**
-	 * Confirm a completed switch of a recurring donation.
+	 * Confirm a completed switch of a recurring donation. WooCommerce
+	 * Subscriptions' own switch email stands down only when every subscription
+	 * in the order is a donation that got the "Donation updated" email.
 	 *
 	 * @param \WC_Order $order Switch order.
 	 */
@@ -321,10 +323,12 @@ class Subscription_Update_Emails {
 		if ( empty( $switch_data ) || ! is_array( $switch_data ) ) {
 			return;
 		}
+		$replaced = true;
 		foreach ( array_keys( $switch_data ) as $subscription_id ) {
 			self::$switched_subscriptions[ $subscription_id ] = (int) $subscription_id;
 			$subscription = \wcs_get_subscription( $subscription_id );
 			if ( ! $subscription instanceof \WC_Subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+				$replaced = false;
 				continue;
 			}
 			try {
@@ -341,9 +345,10 @@ class Subscription_Update_Emails {
 				);
 				$sent = false;
 			}
-			if ( $sent ) {
-				self::$replaced_switch_emails[ $order->get_id() ] = $order->get_id();
-			}
+			$replaced = $replaced && $sent;
+		}
+		if ( $replaced ) {
+			self::$replaced_switch_emails[ $order->get_id() ] = $order->get_id();
 		}
 	}
 
