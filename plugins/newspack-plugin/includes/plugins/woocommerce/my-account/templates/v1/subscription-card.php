@@ -23,12 +23,13 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-$subscription = $args['subscription'] ?? null;
-$card_url     = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
-$card_title   = (string) $args['title'];
-$badge        = (string) ( $args['badge'] ?? '' );
-$meta         = array_filter( (array) ( $args['meta'] ?? [] ) );
-$more_actions = '';
+$subscription   = $args['subscription'] ?? null;
+$card_url       = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
+$card_title     = (string) $args['title'];
+$badge          = (string) ( $args['badge'] ?? '' );
+$meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
+$card_to_update = $subscription ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
+$more_actions   = '';
 if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	ob_start();
 	do_action( 'woocommerce_my_subscriptions_actions', $subscription );
@@ -38,7 +39,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 <div class="newspack-ui__box newspack-ui__box--border newspack-my-account__subscription-card">
 	<?php
 	if ( $subscription ) {
-		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription );
+		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription, $card_to_update );
 	}
 	?>
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
@@ -51,7 +52,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<span class="newspack-ui__font--xs">
 					<?php
 					if ( $subscription ) {
-						My_Account_UI_V1::render_subscription_status( $subscription );
+						My_Account_UI_V1::render_subscription_status( $subscription, $card_to_update );
 					} else {
 						My_Account_UI_V1::render_status( (string) $args['status'], (string) $args['status_label'] );
 					}

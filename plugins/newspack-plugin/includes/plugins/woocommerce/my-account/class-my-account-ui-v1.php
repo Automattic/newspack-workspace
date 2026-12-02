@@ -1624,26 +1624,16 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Whether the current reader needs to update the card on a subscription before its next payment.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @return bool
-	 */
-	public static function card_needs_update( $subscription ): bool {
-		return null !== self::get_card_to_update( $subscription );
-	}
-
-	/**
 	 * The status modifier for a subscription: on hold reads as a warning, since
 	 * the reader has lost access until it is resolved, and so does a card that
 	 * expires before the next payment.
 	 *
-	 * @param \WC_Subscription $subscription       The subscription.
-	 * @param bool|null        $card_needs_update Whether its card needs updating, when the caller already knows.
+	 * @param \WC_Subscription                $subscription The subscription.
+	 * @param \WC_Payment_Token_CC|false|null $card         The card to update, false when the caller knows there is none, or null to look it up.
 	 * @return string The `newspack-ui__status` modifier, or an empty string for neutral.
 	 */
-	public static function get_subscription_status_modifier( $subscription, ?bool $card_needs_update = null ): string {
-		if ( $subscription->has_status( 'on-hold' ) || ( $card_needs_update ?? self::card_needs_update( $subscription ) ) ) {
+	public static function get_subscription_status_modifier( $subscription, $card = null ): string {
+		if ( $subscription->has_status( 'on-hold' ) || ( $card ?? self::get_card_to_update( $subscription ) ) ) {
 			return 'warning';
 		}
 		return self::get_status_modifier( $subscription->get_status() );
@@ -1653,15 +1643,16 @@ class My_Account_UI_V1 {
 	 * The status label for a subscription, naming a failed renewal payment, or a
 	 * card that runs out before the next payment, as such.
 	 *
-	 * @param \WC_Subscription $subscription   The subscription.
-	 * @param bool|null        $payment_failed Whether its renewal payment failed, when the caller already knows.
+	 * @param \WC_Subscription                $subscription   The subscription.
+	 * @param bool|null                       $payment_failed Whether its renewal payment failed, when the caller already knows.
+	 * @param \WC_Payment_Token_CC|false|null $card           The card to update, false when the caller knows there is none, or null to look it up.
 	 * @return string
 	 */
-	public static function get_subscription_status_label( $subscription, ?bool $payment_failed = null ): string {
+	public static function get_subscription_status_label( $subscription, ?bool $payment_failed = null, $card = null ): string {
 		if ( $payment_failed ?? self::subscription_payment_failed( $subscription ) ) {
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
-		$card = self::get_card_to_update( $subscription );
+		$card = $card ?? self::get_card_to_update( $subscription );
 		if ( $card ) {
 			return Card_Expiry_Warning::is_card_expired( $card ) ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expiring', 'newspack-plugin' );
 		}
@@ -1669,15 +1660,23 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render a subscription's status as an icon and its label.
+	 * Render a subscription's status as an icon and its label. A failed payment
+	 * and a card to update both take the warning notice's triangle.
 	 *
-	 * @param \WC_Subscription $subscription The subscription.
+	 * @param \WC_Subscription                $subscription The subscription.
+	 * @param \WC_Payment_Token_CC|false|null $card         The card to update, false when the caller knows there is none, or null to look it up.
 	 */
-	public static function render_subscription_status( $subscription ): void {
-		$payment_failed    = self::subscription_payment_failed( $subscription );
-		$card_needs_update = ! $payment_failed && self::card_needs_update( $subscription );
-		$icon              = self::get_status_icon( $payment_failed || $card_needs_update ? 'failed' : $subscription->get_status() );
-		self::print_status( self::get_subscription_status_modifier( $subscription, $card_needs_update ), $icon, self::get_subscription_status_label( $subscription, $payment_failed ) );
+	public static function render_subscription_status( $subscription, $card = null ): void {
+		$payment_failed = self::subscription_payment_failed( $subscription );
+		$card           = $payment_failed ? false : ( $card ?? self::get_card_to_update( $subscription ) ?? false );
+		if ( $payment_failed ) {
+			$icon = self::get_status_icon( 'failed' );
+		} elseif ( $card ) {
+			$icon = Newspack_UI::get_notice_icons()['warning'];
+		} else {
+			$icon = self::get_status_icon( $subscription->get_status() );
+		}
+		self::print_status( self::get_subscription_status_modifier( $subscription, $card ), $icon, self::get_subscription_status_label( $subscription, $payment_failed, $card ) );
 	}
 
 	/**

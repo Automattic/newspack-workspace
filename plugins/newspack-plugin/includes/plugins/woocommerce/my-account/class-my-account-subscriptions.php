@@ -249,10 +249,11 @@ class My_Account_Subscriptions {
 	/**
 	 * The notice on a subscription card whose card expires before the next payment.
 	 *
-	 * @param \WC_Subscription $subscription Subscription.
+	 * @param \WC_Subscription                $subscription Subscription.
+	 * @param \WC_Payment_Token_CC|false|null $card         The card to update, false when the caller knows there is none, or null to look it up.
 	 */
-	public static function render_card_expiry_card_notice( \WC_Subscription $subscription ): void {
-		$card = My_Account_UI_V1::get_card_to_update( $subscription );
+	public static function render_card_expiry_card_notice( \WC_Subscription $subscription, $card = null ): void {
+		$card = $card ?? My_Account_UI_V1::get_card_to_update( $subscription );
 		if ( ! $card ) {
 			return;
 		}

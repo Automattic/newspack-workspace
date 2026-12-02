@@ -111,6 +111,26 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		);
 		return new class( $data ) extends WC_Subscription {
 			/**
+			 * How many times the Stripe source has been read, which is once per renewal card lookup.
+			 *
+			 * @var int
+			 */
+			public $source_reads = 0;
+
+			/**
+			 * Count reads of the Stripe source.
+			 *
+			 * @param string $field_name Meta key.
+			 * @return mixed
+			 */
+			public function get_meta( $field_name ) {
+				if ( '_stripe_source_id' === $field_name ) {
+					++$this->source_reads;
+				}
+				return parent::get_meta( $field_name );
+			}
+
+			/**
 			 * Meta as WC_Meta_Data-shaped objects, like the real subscription.
 			 *
 			 * @return object[]
@@ -356,7 +376,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	public function test_not_flagged_when_billing_is_hidden() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$subscription = $this->make_subscription( $this->renewal_in_two_months(), [ 'meta' => [ Complimentary_Access::META_KEY => 'yes' ] ] );
-		$this->assertFalse( My_Account_UI_V1::card_needs_update( $subscription ) );
+		$this->assertNull( My_Account_UI_V1::get_card_to_update( $subscription ) );
 	}
 
 	/**
@@ -385,10 +405,10 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	public function test_only_the_customer_is_flagged() {
 		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
 		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
-		$this->assertTrue( My_Account_UI_V1::card_needs_update( $subscription ) );
+		$this->assertNotNull( My_Account_UI_V1::get_card_to_update( $subscription ) );
 
 		wp_set_current_user( self::factory()->user->create() );
-		$this->assertFalse( My_Account_UI_V1::card_needs_update( $subscription ) );
+		$this->assertNull( My_Account_UI_V1::get_card_to_update( $subscription ) );
 	}
 
 	/**
@@ -448,6 +468,27 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringContainsString( 'Your card ending in 4242 has expired. Update it before your next donation on ' . wp_date( wc_date_format(), $next ) . '.', $html );
+	}
+
+	/**
+	 * A card in the list looks up the subscription's renewal card once for its notice and its status.
+	 */
+	public function test_card_in_the_list_looks_up_the_renewal_card_once() {
+		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
+
+		ob_start();
+		My_Account_Subscriptions::render_card(
+			[
+				'subscription' => $subscription,
+				'title'        => 'Digital Subscription',
+				'action_label' => 'Manage subscription',
+			]
+		);
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'Card expiring', $html );
+		$this->assertSame( 1, $subscription->source_reads );
 	}
 
 	/**
