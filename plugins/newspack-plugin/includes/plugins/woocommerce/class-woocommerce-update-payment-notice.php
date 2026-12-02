@@ -182,7 +182,7 @@ class WooCommerce_Update_Payment_Notice {
 			if ( ! $subscription->has_status( self::NOTICE_RECOVERABLE_STATUSES ) ) {
 				continue;
 			}
-			if ( ! $subscription->needs_payment() ) {
+			if ( ! $subscription->needs_payment() || Gift_Subscriptions::is_waiting( $subscription ) ) {
 				continue;
 			}
 
