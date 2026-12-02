@@ -1663,7 +1663,7 @@ class My_Account_UI_V1 {
 		}
 		$card = self::get_card_to_update( $subscription );
 		if ( $card ) {
-			return Card_Expiry_Warning::get_card_expiry_timestamp( $card ) < time() ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expiring', 'newspack-plugin' );
+			return Card_Expiry_Warning::is_card_expired( $card ) ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expiring', 'newspack-plugin' );
 		}
 		return \wcs_get_subscription_status_name( $subscription->get_status() );
 	}

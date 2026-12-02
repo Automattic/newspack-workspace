@@ -587,6 +587,17 @@ class Card_Expiry_Warning {
 	}
 
 	/**
+	 * Whether a card's expiry month has passed, in the site's timezone.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return bool
+	 */
+	public static function is_card_expired( $token ): bool {
+		$expiry_month = self::get_card_expiry_month( $token );
+		return '' !== $expiry_month && $expiry_month < \wp_date( 'Y-m' );
+	}
+
+	/**
 	 * The last moment a card can be charged: the end of its expiry month, in UTC.
 	 *
 	 * @param \WC_Payment_Token_CC $token The card.

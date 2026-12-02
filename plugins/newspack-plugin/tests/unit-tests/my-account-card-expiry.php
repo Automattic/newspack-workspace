@@ -160,6 +160,38 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A card has expired once its expiry month is over, and not during it.
+	 */
+	public function test_card_is_expired_only_after_its_month() {
+		$card = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		$this->assertFalse( Card_Expiry_Warning::is_card_expired( $card ) );
+
+		$last_month = gmmktime( 0, 0, 0, (int) gmdate( 'n' ) - 1, 1, (int) gmdate( 'Y' ) );
+		$card->set_expiry_month( gmdate( 'm', $last_month ) );
+		$card->set_expiry_year( gmdate( 'Y', $last_month ) );
+		$this->assertTrue( Card_Expiry_Warning::is_card_expired( $card ) );
+
+		$card->set_expiry_year( 'abc' );
+		$this->assertFalse( Card_Expiry_Warning::is_card_expired( $card ), 'An unreadable date.' );
+	}
+
+	/**
+	 * Without the card's last four digits, the page notice says the same short message as the list card.
+	 */
+	public function test_page_notice_without_card_digits_uses_the_short_message() {
+		$card = $this->save_card( '01', (string) ( (int) gmdate( 'Y' ) - 1 ) );
+		$card->set_last4( '' );
+		$subscription = $this->make_subscription( $this->renewal_in_two_months() );
+
+		ob_start();
+		My_Account_Subscriptions::render_card_expiry_notice( $subscription, [] );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( My_Account_Subscriptions::get_card_expiry_short_message( $subscription, $card ), $html );
+		$this->assertStringContainsString( 'Your card has expired.', $html );
+	}
+
+	/**
 	 * A card ending before the next payment is returned; one still good on that day is not.
 	 */
 	public function test_card_expiring_before_renewal() {

@@ -229,6 +229,24 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * The short message for a card that expires before the next payment, with no
+	 * card digits or date.
+	 *
+	 * @param \WC_Subscription     $subscription Subscription.
+	 * @param \WC_Payment_Token_CC $card         The card.
+	 * @return string
+	 */
+	public static function get_card_expiry_short_message( \WC_Subscription $subscription, $card ): string {
+		if ( Card_Expiry_Warning::is_card_expired( $card ) ) {
+			return __( 'Your card has expired.', 'newspack-plugin' );
+		}
+		if ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+			return __( 'Your card expires before your next donation.', 'newspack-plugin' );
+		}
+		return __( 'Your card expires before your next payment.', 'newspack-plugin' );
+	}
+
+	/**
 	 * The notice on a subscription card whose card expires before the next payment.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
@@ -238,15 +256,8 @@ class My_Account_Subscriptions {
 		if ( ! $card ) {
 			return;
 		}
-		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
-		if ( Card_Expiry_Warning::get_card_expiry_timestamp( $card ) < time() ) {
-			$message = __( 'Your card has expired.', 'newspack-plugin' );
-		} elseif ( $is_donation ) {
-			$message = __( 'Your card expires before your next donation.', 'newspack-plugin' );
-		} else {
-			$message = __( 'Your card expires before your next payment.', 'newspack-plugin' );
-		}
-		$link = self::get_card_update_link( $subscription );
+		$message = self::get_card_expiry_short_message( $subscription, $card );
+		$link    = self::get_card_update_link( $subscription );
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-card__notice">
 			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
@@ -274,15 +285,11 @@ class My_Account_Subscriptions {
 			return;
 		}
 		$is_donation  = My_Account_Donations::is_donation_subscription( $subscription );
-		$is_expired   = Card_Expiry_Warning::get_card_expiry_timestamp( $card ) < time();
+		$is_expired   = Card_Expiry_Warning::is_card_expired( $card );
 		$last4        = (string) $card->get_last4();
 		$next_payment = My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) );
 		if ( '' === $last4 ) {
-			if ( $is_expired ) {
-				$message = __( 'Your card has expired.', 'newspack-plugin' );
-			} else {
-				$message = $is_donation ? __( 'Your card expires before your next donation.', 'newspack-plugin' ) : __( 'Your card expires before your next payment.', 'newspack-plugin' );
-			}
+			$message = self::get_card_expiry_short_message( $subscription, $card );
 		} elseif ( $is_expired && $is_donation ) {
 			/* translators: 1: last four digits of the card, 2: date of the next donation. */
 			$message = sprintf( __( 'Your card ending in %1$s has expired. Update it before your next donation on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
