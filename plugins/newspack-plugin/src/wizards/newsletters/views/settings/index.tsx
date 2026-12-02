@@ -12,11 +12,12 @@ import once from 'lodash/once';
 /**
  * WordPress dependencies
  */
-import { Fragment, useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
 import apiFetch from '@wordpress/api-fetch';
 import { sprintf, __ } from '@wordpress/i18n';
 import {
+	Disabled,
 	ExternalLink,
 	Notice as WpNotice,
 	TextareaControl,
@@ -24,7 +25,7 @@ import {
 	__experimentalHStack as HStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
-import { Badge } from '@wordpress/ui';
+import { Stack, Text } from '@wordpress/ui';
 
 // Wizard-bridge event contract. The newsletters bridge bundle exposes its
 // event names on `window.newspackNewslettersEvents`; we fall back to the
@@ -38,6 +39,10 @@ const NN_FALLBACK_EVENTS: NewslettersBridgeEvents = {
 	OPEN_CONFIRM_DELETE: `${ NN_EVENT_NAMESPACE }:open-local-list-confirm-delete`,
 	LOCAL_LIST_SAVED: `${ NN_EVENT_NAMESPACE }:local-list-saved`,
 	LOCAL_LIST_DELETED: `${ NN_EVENT_NAMESPACE }:local-list-deleted`,
+	OPEN_SECTION_MODAL: `${ NN_EVENT_NAMESPACE }:open-section-modal`,
+	OPEN_SECTION_CONFIRM_DELETE: `${ NN_EVENT_NAMESPACE }:open-section-confirm-delete`,
+	SECTION_SAVED: `${ NN_EVENT_NAMESPACE }:section-saved`,
+	SECTION_DELETED: `${ NN_EVENT_NAMESPACE }:section-deleted`,
 };
 const getNNEvents = (): NewslettersBridgeEvents => ( typeof window !== 'undefined' && window.newspackNewslettersEvents ) || NN_FALLBACK_EVENTS;
 const NN_FALLBACK_TIMEOUT_MS = 500;
@@ -54,7 +59,9 @@ const isBridgeReady = () => typeof window !== 'undefined' && window.newspackNews
 import {
 	Button,
 	Card,
+	CardListRow,
 	CardSettingsGroup,
+	CardSortableList,
 	Divider,
 	Grid,
 	IntegrationIcon,
@@ -77,6 +84,7 @@ import type {
 	NewslettersSetting,
 	NewslettersSettingValue,
 	NewslettersWizardData,
+	ListSection,
 	SubscriptionList,
 } from '../../types';
 import Tracking from './tracking';
@@ -498,6 +506,41 @@ export const Settings = ( {
 	);
 };
 
+/**
+ * Move one item of an array.
+ *
+ * @param items Items.
+ * @param from  Index of the item to move.
+ * @param to    Index it moves to.
+ * @return A new array.
+ */
+const moveItem = < T, >( items: T[], from: number, to: number ): T[] => {
+	const next = [ ...items ];
+	const [ moved ] = next.splice( from, 1 );
+	next.splice( to, 0, moved );
+	return next;
+};
+
+/**
+ * Group lists the way the reader's Newsletters page does: lists without a
+ * section first, then each section in order, leaving out empty sections.
+ *
+ * @param lists    Lists, in order.
+ * @param sections Sections, in order.
+ * @return Groups holding at least one list.
+ */
+const groupListsBySection = ( lists: SubscriptionList[], sections: ListSection[] ) => {
+	const groups: { section: ListSection | null; lists: SubscriptionList[] }[] = [
+		{ section: null, lists: [] },
+		...sections.map( section => ( { section, lists: [] } ) ),
+	];
+	lists.forEach( list => {
+		const group = groups.find( candidate => candidate.section && candidate.section.id === list.section_id ) || groups[ 0 ];
+		group.lists.push( list );
+	} );
+	return groups.filter( group => group.lists.length > 0 );
+};
+
 type SubscriptionListsProps = {
 	/** Whether the lists are locked pending an ESP settings save. */
 	lockedLists?: boolean;
@@ -525,6 +568,12 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 	const [ inFlight, setInFlight ] = useState( false );
 	const [ togglingIds, setTogglingIds ] = useState< Set< number | undefined > >( () => new Set() );
 	const [ lists, setLists ] = useState< SubscriptionList[] >( [] );
+	const [ sections, setSections ] = useState< ListSection[] >( [] );
+	const [ sectionsSupported, setSectionsSupported ] = useState< boolean | null >( null );
+	const [ sectionsLoadError, setSectionsLoadError ] = useState< NewslettersError | false >( false );
+	const [ sectionsActionError, setSectionsActionError ] = useState< NewslettersError | false >( false );
+	const [ listsActionError, setListsActionError ] = useState< NewslettersError | false >( false );
+	const { addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
 	const fallbackTimerRef = useRef< ReturnType< typeof setTimeout > | undefined >( undefined );
 	// When the bridge isn't ready at click time, we queue the dispatch here
 	// instead of firing it into the void. The bridge-mounted handler
@@ -555,6 +604,57 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 			.then( updateLists )
 			.catch( setError )
 			.finally( () => setInFlight( false ) );
+	};
+	const fetchSections = () => {
+		setSectionsLoadError( false );
+		apiFetch< ListSection[] >( { path: '/newspack-newsletters/v1/lists/sections' } )
+			.then( response => {
+				setSectionsSupported( true );
+				setSections( Array.isArray( response ) ? response : [] );
+			} )
+			.catch( ( err: NewslettersError ) => {
+				const supported = err?.code !== 'rest_no_route';
+				setSectionsSupported( supported );
+				if ( supported ) {
+					setSectionsLoadError( err );
+				}
+			} );
+	};
+	const reorderSections = async ( from: number, to: number ) => {
+		setSectionsActionError( false );
+		const next = moveItem( sections, from, to );
+		setSections( next );
+		try {
+			setSections(
+				await apiFetch< ListSection[] >( {
+					path: '/newspack-newsletters/v1/lists/sections/order',
+					method: 'PUT',
+					data: { ids: next.map( section => section.id ) },
+				} )
+			);
+		} catch ( err ) {
+			setSectionsActionError( err as NewslettersError );
+			fetchSections();
+		}
+	};
+	const reorderLists = async ( groupLists: SubscriptionList[], from: number, to: number ) => {
+		setListsActionError( false );
+		const moved = moveItem( groupLists, from, to );
+		const ids = moved.map( list => list.db_id );
+		updateLists( prev => {
+			const slots = prev.map( ( row, index ) => ( ids.includes( row.db_id ) ? index : -1 ) ).filter( index => index >= 0 );
+			const next = [ ...prev ];
+			slots.forEach( ( slot, position ) => {
+				next[ slot ] = moved[ position ];
+			} );
+			return next;
+		} );
+		try {
+			await apiFetch( { path: '/newspack-newsletters/v1/lists/order', method: 'PUT', data: { ids } } );
+		} catch ( err ) {
+			setListsActionError( err as NewslettersError );
+			fetchLists();
+		}
 	};
 	const handleToggleActive = async ( list: SubscriptionList, next: boolean ) => {
 		if ( ! list?.db_id ) {
@@ -604,23 +704,51 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 
 	useEffect( () => {
 		setError( false );
+		setListsActionError( false );
+		setSectionsActionError( false );
 		if ( provider && ! lockedLists ) {
 			setLists( [] );
 			fetchLists();
+			fetchSections();
 		}
 	}, [ provider, lockedLists, reloadToken ] );
 
 	useEffect( () => {
-		const reload = () => fetchLists();
+		const sectionNoticeFor = ( event: Event ) => {
+			const live = getNNEvents();
+			if ( [ NN_FALLBACK_EVENTS.SECTION_DELETED, live.SECTION_DELETED ].includes( event.type ) ) {
+				return __( 'Section deleted.', 'newspack-plugin' );
+			}
+			if ( [ NN_FALLBACK_EVENTS.SECTION_SAVED, live.SECTION_SAVED ].includes( event.type ) ) {
+				return 'add' === ( event as CustomEvent< { mode?: string } > ).detail?.mode
+					? __( 'Section added.', 'newspack-plugin' )
+					: __( 'Section saved.', 'newspack-plugin' );
+			}
+			return null;
+		};
+		const reload = ( event: Event ) => {
+			fetchLists();
+			fetchSections();
+			const message = sectionNoticeFor( event );
+			if ( message ) {
+				addNotice( { id: 'newsletters-section-changed', type: 'success', message } );
+			}
+		};
 		// Listen on both the fallback names and any names exposed on
 		// `window.newspackNewslettersEvents` so this still fires if the
 		// bridge ships a renamed event in a future version. Set
 		// deduplicates when the two are identical (the case today).
 		const collectNames = () => {
 			const live = getNNEvents();
+			const names = ( ...candidates: ( string | undefined )[] ) => new Set( candidates.filter( Boolean ) as string[] );
 			return {
-				saved: new Set( [ NN_FALLBACK_EVENTS.LOCAL_LIST_SAVED, live.LOCAL_LIST_SAVED ] ),
-				deleted: new Set( [ NN_FALLBACK_EVENTS.LOCAL_LIST_DELETED, live.LOCAL_LIST_DELETED ] ),
+				saved: names( NN_FALLBACK_EVENTS.LOCAL_LIST_SAVED, live.LOCAL_LIST_SAVED, NN_FALLBACK_EVENTS.SECTION_SAVED, live.SECTION_SAVED ),
+				deleted: names(
+					NN_FALLBACK_EVENTS.LOCAL_LIST_DELETED,
+					live.LOCAL_LIST_DELETED,
+					NN_FALLBACK_EVENTS.SECTION_DELETED,
+					live.SECTION_DELETED
+				),
 			};
 		};
 
@@ -739,13 +867,14 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 		}, NN_FALLBACK_TIMEOUT_MS );
 	};
 
-	const bridgeUnavailableError = () =>
-		setError( {
-			message: __(
-				'This action requires a newer version of Newspack Newsletters. Update the newsletters plugin and try again.',
-				'newspack-plugin'
-			),
-		} );
+	const bridgeUnavailableMessage = () => ( {
+		message: __(
+			'This action requires a newer version of Newspack Newsletters. Update the newsletters plugin and try again.',
+			'newspack-plugin'
+		),
+	} );
+	const bridgeUnavailableError = () => setListsActionError( bridgeUnavailableMessage() );
+	const sectionsBridgeUnavailableError = () => setSectionsActionError( bridgeUnavailableMessage() );
 
 	const dispatchOpenAdd = () => {
 		dispatchOrQueue( 'OPEN_MODAL', { mode: 'add' }, { fallbackUrl: newspack_newsletters_wizard.new_subscription_lists_url } );
@@ -757,15 +886,114 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 		// No safe legacy delete URL, so surface a notice instead of navigating.
 		dispatchOrQueue( 'OPEN_CONFIRM_DELETE', { list }, { onUnavailable: bridgeUnavailableError } );
 	};
+	const dispatchOpenSection = ( section?: ListSection ) => {
+		dispatchOrQueue( 'OPEN_SECTION_MODAL', section ? { section } : {}, { onUnavailable: sectionsBridgeUnavailableError } );
+	};
+	const dispatchConfirmDeleteSection = ( section: ListSection ) => {
+		dispatchOrQueue( 'OPEN_SECTION_CONFIRM_DELETE', { section }, { onUnavailable: sectionsBridgeUnavailableError } );
+	};
 
 	if ( ! inFlight && ! lists?.length && ! error && ! lockedLists ) {
 		return null;
 	}
 
 	const showAddNew = !! newspack_newsletters_wizard.new_subscription_lists_url;
+	const showSections = sectionsSupported === true;
+	const hasSections = showSections && sections.length > 0;
+	const listsDisabled = inFlight || togglingIds.size > 0;
+
+	const toListItem = ( list: SubscriptionList ) => {
+		const isLocal = 'local' === list?.type;
+		const actions: { label: string; action: () => void; destructive?: boolean }[] = [
+			{
+				label: __( 'Edit', 'newspack-plugin' ),
+				action: () => dispatchOpenEdit( list, isLocal ? 'local' : 'esp' ),
+			},
+		];
+		if ( isLocal ) {
+			actions.push( {
+				label: __( 'Delete', 'newspack-plugin' ),
+				action: () => dispatchConfirmDelete( list ),
+				destructive: true,
+			} );
+		}
+		const badgeLabel = isLocal ? __( 'Local', 'newspack-plugin' ) : list.type_label;
+		return {
+			id: list.db_id || list.id || list.name,
+			title: list.name,
+			description: list.description || undefined,
+			badge: badgeLabel ? { label: badgeLabel } : undefined,
+			toggleChecked: !! list.active,
+			onToggleChange: () => handleToggleActive( list, ! list.active ),
+			actions,
+			actionsLabel: sprintf(
+				// translators: %s is the list name.
+				__( 'Actions for %s', 'newspack-plugin' ),
+				list.name
+			),
+		};
+	};
 
 	return (
 		<>
+			{ ! lockedLists && showSections && lists.length > 0 && (
+				<>
+					<Divider alignment="full-width" variant="tertiary" />
+					<SplitSection.Root>
+						<SplitSection.Header
+							title={ __( 'Newsletter Sections', 'newspack-plugin' ) }
+							description={ __(
+								'Group lists under headings on the Newsletters page in My Account. Readers see the sections in this order.',
+								'newspack-plugin'
+							) }
+						/>
+						<SplitSection.Content className="newspack-newsletters-settings-stack">
+							{ sectionsLoadError && (
+								<WpNotice status="error" isDismissible={ false } politeness="polite">
+									{ sectionsLoadError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+								</WpNotice>
+							) }
+							{ sectionsActionError && (
+								<WpNotice status="error" isDismissible={ false }>
+									{ sectionsActionError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+								</WpNotice>
+							) }
+							{ sections.length > 0 && (
+								<CardSortableList
+									disabled={ inFlight }
+									items={ sections.map( section => ( {
+										id: section.id,
+										title: section.name,
+										description: section.description || undefined,
+										actions: [
+											{ label: __( 'Edit', 'newspack-plugin' ), action: () => dispatchOpenSection( section ) },
+											{
+												label: __( 'Delete', 'newspack-plugin' ),
+												action: () => dispatchConfirmDeleteSection( section ),
+												destructive: true,
+											},
+										],
+										actionsLabel: sprintf(
+											// translators: %s is the section name.
+											__( 'Actions for %s', 'newspack-plugin' ),
+											section.name
+										),
+									} ) ) }
+									onDragCallback={ reorderSections }
+								/>
+							) }
+							{ sections.length === 0 && ! sectionsLoadError && (
+								<Text>{ __( 'No sections yet. Add one to group your lists under a heading.', 'newspack-plugin' ) }</Text>
+							) }
+							<HStack expanded={ false } justify="flex-start">
+								<Button variant="secondary" onClick={ () => dispatchOpenSection() }>
+									{ __( 'Add Section', 'newspack-plugin' ) }
+								</Button>
+							</HStack>
+						</SplitSection.Content>
+					</SplitSection.Root>
+				</>
+			) }
 			<Divider alignment="full-width" variant="tertiary" />
 			<SplitSection.Root>
 				<SplitSection.Header
@@ -783,6 +1011,11 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 							{ error?.message || __( 'Something went wrong.', 'newspack-plugin' ) }
 						</WpNotice>
 					) }
+					{ ! lockedLists && ! error && listsActionError && (
+						<WpNotice status="error" isDismissible={ false }>
+							{ listsActionError.message || __( 'Something went wrong.', 'newspack-plugin' ) }
+						</WpNotice>
+					) }
 					{ inFlight && ! lists?.length && ! error && (
 						<HStack justify="center" className="newspack-newsletters-settings__loading">
 							<Waiting />
@@ -790,66 +1023,39 @@ export const SubscriptionLists = ( { lockedLists, onUpdate, provider, labels = {
 					) }
 					{ ! lockedLists &&
 						! error &&
-						lists.map( ( list, index ) => {
-							const isLocal = 'local' === list?.type;
-							const rowDisabled = inFlight || togglingIds.has( list?.db_id );
-							const isSubList = list?.id && ( list.id.startsWith( 'group' ) || list.id.startsWith( 'tag' ) );
-							return (
-								<Fragment key={ list.db_id || index }>
-									{ index > 0 && <Divider alignment="none" variant="default" marginTop={ 0 } marginBottom={ 0 } /> }
-									<HStack
-										alignment="top"
-										justify="space-between"
-										className={ isSubList ? 'newspack-newsletters-sub-list-item' : undefined }
-									>
-										<VStack spacing={ 2 } className="newspack-newsletters-list-item__content">
-											<ToggleControl
-												label={ list.name }
-												help={ list.description || undefined }
-												checked={ !! list.active }
-												onChange={ next => handleToggleActive( list, next ) }
-												disabled={ rowDisabled }
-												__nextHasNoMarginBottom
-											/>
-											{ ( isLocal || list?.type_label ) && (
-												<HStack expanded={ false } justify="flex-start" className="newspack-newsletters-list-item__badge">
-													<Badge intent="none">{ isLocal ? __( 'Local', 'newspack-plugin' ) : list.type_label! }</Badge>
-												</HStack>
-											) }
-										</VStack>
-										<HStack expanded={ false } spacing={ 2 } justify="flex-end">
-											<Button
-												variant="link"
-												onClick={ () => dispatchOpenEdit( list, isLocal ? 'local' : 'esp' ) }
-												disabled={ rowDisabled }
-												aria-label={ sprintf(
-													// translators: %s is the list name.
-													__( 'Edit %s', 'newspack-plugin' ),
-													list.name
-												) }
-											>
-												{ __( 'Edit', 'newspack-plugin' ) }
-											</Button>
-											{ isLocal && (
-												<Button
-													variant="link"
-													isDestructive
-													onClick={ () => dispatchConfirmDelete( list ) }
-													disabled={ rowDisabled }
-													aria-label={ sprintf(
-														// translators: %s is the list name.
-														__( 'Delete %s', 'newspack-plugin' ),
-														list.name
-													) }
-												>
-													{ __( 'Delete', 'newspack-plugin' ) }
-												</Button>
-											) }
-										</HStack>
-									</HStack>
-								</Fragment>
-							);
-						} ) }
+						groupListsBySection( lists, hasSections ? sections : [] ).map( group => (
+							<VStack key={ group.section?.id || 0 } spacing={ 3 }>
+								{ hasSections && (
+									<VStack spacing={ 1 }>
+										{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
+										<Text variant="heading-sm" render={ <h3 /> }>
+											{ group.section ? group.section.name : __( 'Without a section', 'newspack-plugin' ) }
+										</Text>
+										{ ! group.section && (
+											<Text variant="body-sm">
+												{ __( 'Lists without a section appear first, above the sections.', 'newspack-plugin' ) }
+											</Text>
+										) }
+									</VStack>
+								) }
+								{ showSections ? (
+									<CardSortableList
+										headingLevel={ hasSections ? 4 : 3 }
+										disabled={ listsDisabled }
+										items={ group.lists.map( toListItem ) }
+										onDragCallback={ ( from, to ) => reorderLists( group.lists, from, to ) }
+									/>
+								) : (
+									<Stack direction="column" gap="lg">
+										{ group.lists.map( toListItem ).map( item => (
+											<Disabled key={ item.id } isDisabled={ listsDisabled }>
+												<CardListRow item={ item } headingLevel={ 3 } />
+											</Disabled>
+										) ) }
+									</Stack>
+								) }
+							</VStack>
+						) ) }
 					{ ! lockedLists && ! error && showAddNew && (
 						<>
 							<Divider alignment="none" variant="default" marginTop={ 0 } marginBottom={ 0 } />
