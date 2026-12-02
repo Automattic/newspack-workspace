@@ -54,6 +54,12 @@ class Block_Normalizer {
 	const GAP_CLASS = 'newspack-columns-gap';
 
 	/**
+	 * Class marking a block whose table collapses into a single column on phones.
+	 * The block's own renderer adds it; the rule lives in add_styles() below.
+	 */
+	const STACK_CLASS = 'newspack-stack-on-mobile';
+
+	/**
 	 * Whether core's block-hooks pass over `the_content` is running.
 	 *
 	 * @var bool
@@ -363,15 +369,33 @@ class Block_Normalizer {
 	}
 
 	/**
-	 * Head styles for the email: columns stack on phones, where the editor puts no gap
-	 * beside them, so the gap padding comes off.
+	 * Head styles for the email, applied below the email width.
+	 *
+	 * Two rules. Columns stack on phones, where the editor puts no gap beside them,
+	 * so the gap padding comes off. And a table marked with STACK_CLASS collapses
+	 * into one column, which is how a media-text block stacks its media above its
+	 * text. The child combinators keep the collapse on the marked table's own rows,
+	 * leaving tables nested inside its cells laid out as tables.
+	 *
+	 * `box-sizing` is load-bearing: the package gives the cells their own padding
+	 * (10px on the media, 0 8% on the text), which under the default content box
+	 * would be added to the full width and push the email wider than the screen.
+	 *
+	 * Rules whose selectors match nothing are dropped from the rendered email, so an
+	 * email using neither feature carries neither rule.
 	 *
 	 * @param mixed $styles Template styles.
 	 * @return string
 	 */
 	public static function add_styles( mixed $styles ): string {
-		$side = self::is_rtl_email() ? 'right' : 'left';
-		return (string) $styles . '@media screen and (max-width: 660px) { .' . self::GAP_CLASS . ' { padding-' . $side . ': 0 !important; } }';
+		$side  = self::is_rtl_email() ? 'right' : 'left';
+		$stack = '.' . self::STACK_CLASS;
+		return (string) $styles
+			. '@media screen and (max-width: 660px) {'
+			. ' .' . self::GAP_CLASS . ' { padding-' . $side . ': 0 !important; }'
+			. ' ' . $stack . ', ' . $stack . ' > tbody, ' . $stack . ' > tbody > tr, ' . $stack . ' > tbody > tr > td'
+			. ' { box-sizing: border-box !important; display: block !important; width: 100% !important; }'
+			. ' }';
 	}
 
 	/**

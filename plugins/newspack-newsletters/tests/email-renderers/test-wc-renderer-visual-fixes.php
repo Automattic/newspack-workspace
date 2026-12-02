@@ -761,4 +761,38 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<a\b[^>]*style="[^"]*text-decoration:\s*underline[^"]*"[^>]*>/', $html );
 		$this->assertDoesNotMatchRegularExpression( '/<a\b[^>]*href="https:\/\/example\.test\/more"[^>]*text-decoration:\s*none/', $html );
 	}
+
+	/**
+	 * The phone styles collapse a marked table into one column, which is how a
+	 * media-text block stacks its media above its text.
+	 */
+	public function test_phone_styles_stack_marked_tables() {
+		$styles = Block_Normalizer::add_styles( '' );
+
+		$this->assertStringContainsString( '@media screen and (max-width: 660px)', $styles, 'The phone styles should be scoped to the email width.' );
+		$this->assertStringContainsString( '.' . Block_Normalizer::STACK_CLASS, $styles, 'The stacking class should be targeted.' );
+		$this->assertStringContainsString( 'display: block !important', $styles, 'Marked cells should become blocks so they stack.' );
+	}
+
+	/**
+	 * The stacking rule sets box-sizing. The package gives the media-text cells their
+	 * own padding, so under the default content box a full-width cell renders wider
+	 * than the screen and the email overflows sideways — 403px of document on a 375px
+	 * phone, measured before this was added.
+	 */
+	public function test_stacked_cells_use_border_box() {
+		$this->assertStringContainsString( 'box-sizing: border-box !important', Block_Normalizer::add_styles( '' ), 'Stacked cells must use the border box or their padding widens the email.' );
+	}
+
+	/**
+	 * The stacking rule stays on the marked table's own rows, so a table nested inside
+	 * one of its cells is still laid out as a table.
+	 */
+	public function test_stacking_rule_does_not_reach_nested_tables() {
+		$styles = Block_Normalizer::add_styles( '' );
+		$stack  = '.' . Block_Normalizer::STACK_CLASS;
+
+		$this->assertStringContainsString( $stack . ' > tbody > tr > td', $styles, 'The cell selector should be a child chain, not a descendant one.' );
+		$this->assertStringNotContainsString( $stack . ' td {', $styles, 'A descendant selector would collapse nested tables too.' );
+	}
 }

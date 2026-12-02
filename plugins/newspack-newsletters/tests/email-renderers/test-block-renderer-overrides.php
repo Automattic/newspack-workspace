@@ -7,6 +7,8 @@
 
 use Newspack\Newsletters\Email_Renderers\Block_Renderer_Registry;
 use Newspack\Newsletters\Email_Renderers\Blocks\Column;
+use Newspack\Newsletters\Email_Renderers\Blocks\Media_Text;
+use Newspack\Newsletters\Email_Renderers\Block_Normalizer;
 use Newspack\Newsletters\Email_Renderers\Blocks\Quote;
 use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
 use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
@@ -401,5 +403,66 @@ class Test_Block_Renderer_Overrides extends WP_UnitTestCase {
 		$this->assertSame( $sentinel, $block_type->render_email_callback, 'Expected the existing callback to be left untouched.' );
 
 		unset( $block_type->render_email_callback );
+	}
+
+	/**
+	 * A media-text block stacks by default — WordPress writes `isStackedOnMobile`
+	 * only when the author turns stacking off, so a missing attribute means stack.
+	 */
+	public function test_media_text_stacks_by_default() {
+		$this->assertTrue( Media_Text::should_stack( [] ), 'A block with no attrs should stack.' );
+		$this->assertTrue( Media_Text::should_stack( [ 'attrs' => [] ] ), 'A block with no stacking attr should stack.' );
+		$this->assertTrue( Media_Text::should_stack( [ 'attrs' => [ 'isStackedOnMobile' => true ] ] ), 'An explicit true should stack.' );
+	}
+
+	/**
+	 * Only an explicit false opts out of stacking.
+	 */
+	public function test_media_text_explicit_false_opts_out() {
+		$this->assertFalse( Media_Text::should_stack( [ 'attrs' => [ 'isStackedOnMobile' => false ] ] ), 'An explicit false should not stack.' );
+	}
+
+	/**
+	 * The marker goes on the block's wrapper table, where the phone styles look for it.
+	 */
+	public function test_media_text_marks_wrapper_table() {
+		$html = '<table class="email-block-media-text wp-block-media-text"><tbody><tr><td>m</td><td>t</td></tr></tbody></table>';
+
+		$marked = Media_Text::mark_stackable( $html );
+
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $marked, 'The wrapper table should carry the stacking class.' );
+		$this->assertStringContainsString( 'email-block-media-text', $marked, 'The package class should be preserved.' );
+	}
+
+	/**
+	 * A nested table inside a cell is left alone — only the wrapper is marked, so the
+	 * phone styles never collapse a table the block merely contains.
+	 */
+	public function test_media_text_leaves_nested_tables_unmarked() {
+		$html = '<table class="email-block-media-text"><tbody><tr><td><table class="inner"><tbody><tr><td>x</td></tr></tbody></table></td></tr></tbody></table>';
+
+		$marked = Media_Text::mark_stackable( $html );
+
+		$this->assertSame( 1, substr_count( $marked, Block_Normalizer::STACK_CLASS ), 'Only the wrapper table should be marked.' );
+	}
+
+	/**
+	 * Markup without the wrapper table passes through untouched, so a package markup
+	 * change degrades to side-by-side rather than to a broken block.
+	 */
+	public function test_media_text_without_wrapper_is_unchanged() {
+		$html = '<div class="something-else"><table><tbody><tr><td>m</td></tr></tbody></table></div>';
+
+		$this->assertStringNotContainsString( Block_Normalizer::STACK_CLASS, Media_Text::mark_stackable( $html ), 'Nothing should be marked when the wrapper is absent.' );
+	}
+
+	/**
+	 * The override is wired to core/media-text, so the package renderer is replaced.
+	 */
+	public function test_registry_overrides_media_text() {
+		$settings = Block_Renderer_Registry::update_block_settings( [ 'name' => 'core/media-text' ] );
+
+		$this->assertArrayHasKey( 'render_email_callback', $settings, 'Expected a render_email_callback for core/media-text.' );
+		$this->assertInstanceOf( Media_Text::class, $settings['render_email_callback'][0], 'The callback should be bound to the Newspack Media_Text renderer.' );
 	}
 }
