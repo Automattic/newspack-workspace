@@ -296,8 +296,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * The state of a gift as its giver sees it: `sent`, `active` or `ended`.
-	 * The giver never learns more than this about the recipient.
+	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` or
+	 * `ended`. The giver never learns more than this about the recipient.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
@@ -305,7 +305,10 @@ class Gift_Subscriptions {
 	public static function get_giver_state( \WC_Subscription $subscription ): string {
 		if ( ! $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'pending' ) ) {
 			$order = $subscription->get_parent();
-			return $order && $order->has_status( [ 'refunded', 'cancelled', 'failed' ] ) ? 'ended' : 'sent';
+			if ( $order && $order->has_status( [ 'refunded', 'cancelled', 'failed' ] ) ) {
+				return 'ended';
+			}
+			return $order && $subscription->get_meta( self::META_PAID ) && $order->has_status( \wc_get_is_paid_statuses() ) ? 'sent' : 'unpaid';
 		}
 		if ( $subscription->has_status( [ 'active', 'pending-cancel', 'on-hold' ] ) ) {
 			return 'active';
@@ -315,7 +318,8 @@ class Gift_Subscriptions {
 
 	/**
 	 * Label of a gift's state. A gift waiting for its recipient was sent, for
-	 * the giver, and hasn't started, for the recipient.
+	 * the giver, and hasn't started, for the recipient. Only the giver sees a
+	 * gift that isn't paid for yet.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.
@@ -323,6 +327,7 @@ class Gift_Subscriptions {
 	 */
 	public static function get_state_label( string $state, bool $for_giver = true ): string {
 		$labels = [
+			'unpaid' => __( 'Ordered', 'newspack-plugin' ),
 			'sent'   => $for_giver ? __( 'Sent', 'newspack-plugin' ) : __( 'Not started', 'newspack-plugin' ),
 			'active' => __( 'Active', 'newspack-plugin' ),
 			'ended'  => __( 'Ended', 'newspack-plugin' ),

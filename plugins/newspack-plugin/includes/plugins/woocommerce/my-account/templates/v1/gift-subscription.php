@@ -3,7 +3,7 @@
  * A gift subscription's page, for the reader who gave it or the reader who
  * received it. Neither can cancel, renew or change a gift, so it has no actions
  * other than starting it or sending its email again. The giver sees only
- * whether the gift was sent, is active or has ended.
+ * whether the gift is waiting for payment, was sent, is active or has ended.
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The gift.
@@ -106,7 +106,14 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 </table>
 
 <?php
-if ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
+if ( $is_giver && 'unpaid' === $state ) :
+	My_Account_Gift_Subscriptions::render_callout(
+		'',
+		/* translators: %s: email address the gift is for. */
+		sprintf( __( 'We’ll email %s a link to start reading once we receive your payment.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
+		''
+	);
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
 	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
 elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
 	ob_start();

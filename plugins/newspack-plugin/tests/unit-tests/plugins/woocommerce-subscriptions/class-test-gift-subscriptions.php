@@ -957,4 +957,23 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( wcs_get_subscription( $gift->get_id() )->has_status( 'active' ) );
 		$this->assertSame( [], Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) );
 	}
+
+	/**
+	 * A gift whose payment hasn't come through reads as ordered to its giver,
+	 * not sent, until the order is paid.
+	 */
+	public function test_unpaid_gift_reads_as_ordered() {
+		$gift = $this->create_waiting_gift();
+		$gift->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$gift->get_parent()->data['status'] = 'on-hold';
+
+		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $gift ) );
+		$this->assertSame( 'Ordered', Gift_Subscriptions::get_state_label( 'unpaid' ) );
+
+		$gift->get_parent()->data['status'] = 'processing';
+		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $gift ), 'Not sent until the gift email can go out.' );
+
+		$gift->update_meta_data( Gift_Subscriptions::META_PAID, time() );
+		$this->assertSame( 'sent', Gift_Subscriptions::get_giver_state( $gift ) );
+	}
 }

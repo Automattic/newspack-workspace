@@ -66,8 +66,8 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * Card for a gift the reader gave. It shows only whether the gift was sent,
-	 * is active or has ended.
+	 * Card for a gift the reader gave. It shows only whether the gift is
+	 * waiting for payment, was sent, is active or has ended.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
@@ -77,6 +77,9 @@ class My_Account_Gift_Subscriptions {
 		$meta = [ esc_html( sprintf( __( 'For %s', 'newspack-plugin' ), Gift_Subscriptions::get_recipient_name( $subscription ) ) ) ];
 		if ( 'sent' === $state ) {
 			$meta[] = esc_html( self::get_waiting_label( $subscription ) );
+		} elseif ( 'unpaid' === $state ) {
+			/* translators: %s: first name of the person the gift is for. */
+			$meta[] = esc_html( sprintf( __( 'We’ll email %s once we receive your payment', 'newspack-plugin' ), Gift_Subscriptions::get_recipient_first_name( $subscription ) ) );
 		}
 		My_Account_Subscriptions::render_card(
 			[
