@@ -164,7 +164,7 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function meter( string $html ): string {
-		$this->assertSame( 1, preg_match_all( '/<div class="newspack-ui__meter"[^>]*>\s*<span class="newspack-ui__meter__fill"[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
+		$this->assertSame( 1, preg_match_all( '/<div class="(?:[^"]* )?newspack-ui__meter(?: [^"]*)?"[^>]*>\s*<span class="(?:[^"]* )?newspack-ui__meter__fill(?: [^"]*)?"[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
 		return $matches[0][0];
 	}
 
