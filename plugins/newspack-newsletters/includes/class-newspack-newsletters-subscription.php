@@ -2444,7 +2444,7 @@ class Newspack_Newsletters_Subscription {
 				<input type="hidden" name="<?php echo esc_attr( self::LIST_ACTION_FIELD ); ?>" value="<?php echo esc_attr( $action ); ?>" />
 				<button
 					type="submit"
-					class="newspack-ui__button newspack-ui__button--wide-on-mobile <?php echo $subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--primary'; ?>"
+					class="newspack-ui__button newspack-ui__button--small newspack-ui__button--wide-on-mobile <?php echo $subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--outline'; ?>"
 					aria-label="<?php echo esc_attr( $names[ $action ] ); ?>"
 					data-subscribe-label="<?php echo esc_attr( $labels['subscribe'] ); ?>"
 					data-subscribe-name="<?php echo esc_attr( $names['subscribe'] ); ?>"
@@ -2471,7 +2471,7 @@ class Newspack_Newsletters_Subscription {
 		<div class="newspack-newsletters__manage-list-locked"<?php echo $hidden ? ' hidden' : ''; ?>>
 			<button
 				type="button"
-				class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"
+				class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--wide-on-mobile"
 				aria-disabled="true"
 				aria-label="<?php echo esc_attr( $name ); ?>"
 				aria-describedby="<?php echo esc_attr( trim( $badge_id . ' ' . self::PREMIUM_CTA_MESSAGE_ID ) ); ?>"
