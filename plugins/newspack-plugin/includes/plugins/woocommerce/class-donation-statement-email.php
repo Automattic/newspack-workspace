@@ -41,6 +41,19 @@ final class Donation_Statement_Email {
 		add_action( 'action_scheduler_init', [ __CLASS__, 'maybe_schedule' ] );
 		add_action( self::RUN_HOOK, [ __CLASS__, 'run' ] );
 		add_action( self::BATCH_HOOK, [ __CLASS__, 'process_batch' ], 10, 3 );
+		add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
+	}
+
+	/**
+	 * Name the scheduled actions in the Action Scheduler list.
+	 *
+	 * @param array $labels Hook slug => label pairs.
+	 * @return array
+	 */
+	public static function register_hook_labels( $labels ) {
+		$labels[ self::RUN_HOOK ]   = __( 'Yearly Donation Statements', 'newspack-plugin' );
+		$labels[ self::BATCH_HOOK ] = __( 'Yearly Donation Statements Batch', 'newspack-plugin' );
+		return $labels;
 	}
 
 	/**

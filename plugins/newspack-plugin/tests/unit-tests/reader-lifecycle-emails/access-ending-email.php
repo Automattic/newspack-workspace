@@ -252,4 +252,13 @@ class Newspack_Test_Access_Ending_Email extends WP_UnitTestCase {
 		$this->assertFalse( $this->scheduled_time( $active ) );
 		$this->assertFalse( as_has_scheduled_action( Access_Ending_Email::BACKFILL_HOOK, [ Access_Ending_Email::BACKFILL_BATCH ], Access_Ending_Email::ACTION_GROUP ), 'A short batch ends the pass.' );
 	}
+
+	/**
+	 * The scheduled actions have names in the Action Scheduler list.
+	 */
+	public function test_hook_labels() {
+		$labels = Access_Ending_Email::register_hook_labels( [] );
+		$this->assertNotEmpty( $labels[ Access_Ending_Email::ACTION_HOOK ] ?? '' );
+		$this->assertNotEmpty( $labels[ Access_Ending_Email::BACKFILL_HOOK ] ?? '' );
+	}
 }

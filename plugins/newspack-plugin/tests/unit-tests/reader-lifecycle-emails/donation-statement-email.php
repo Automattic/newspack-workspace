@@ -374,4 +374,13 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		);
 		$this->assertCount( 1, $pending );
 	}
+
+	/**
+	 * The scheduled actions have names in the Action Scheduler list.
+	 */
+	public function test_hook_labels() {
+		$labels = Donation_Statement_Email::register_hook_labels( [] );
+		$this->assertNotEmpty( $labels[ Donation_Statement_Email::RUN_HOOK ] ?? '' );
+		$this->assertNotEmpty( $labels[ Donation_Statement_Email::BATCH_HOOK ] ?? '' );
+	}
 }

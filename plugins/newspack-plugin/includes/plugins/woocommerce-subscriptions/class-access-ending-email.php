@@ -49,6 +49,19 @@ final class Access_Ending_Email {
 		add_action( 'action_scheduler_init', [ __CLASS__, 'maybe_schedule_backfill' ] );
 		add_action( self::BACKFILL_HOOK, [ __CLASS__, 'backfill' ] );
 		add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'maybe_disable_expiry_notification' ], 10, 2 );
+		add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
+	}
+
+	/**
+	 * Name the scheduled actions in the Action Scheduler list.
+	 *
+	 * @param array $labels Hook slug => label pairs.
+	 * @return array
+	 */
+	public static function register_hook_labels( $labels ) {
+		$labels[ self::ACTION_HOOK ]   = __( 'Ending Soon Reminder', 'newspack-plugin' );
+		$labels[ self::BACKFILL_HOOK ] = __( 'Ending Soon Reminder Backfill', 'newspack-plugin' );
+		return $labels;
 	}
 
 	/**
