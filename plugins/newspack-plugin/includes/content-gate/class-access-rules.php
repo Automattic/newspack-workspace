@@ -1294,13 +1294,15 @@ class Access_Rules {
 	 * The customer's paid orders containing one of the given products, newest
 	 * first, optionally limited to orders created after a cutoff timestamp.
 	 *
-	 * A null $cutoff walks the whole history, so it suits an admin-side caller
-	 * or the front end only as the fallback for an older WooCommerce (see
-	 * customer_bought_product_matches_id_only()). Callers pass user IDs only: a
-	 * string in `customer` would match billing emails, which
-	 * has_one_time_purchase() does not trust. `date ID` is the sort key because
-	 * `date` alone is not unique: same-second orders (imports, batch renewals)
-	 * could straddle a page boundary and be skipped or repeated.
+	 * A null $cutoff walks the whole history. On the front end that happens in
+	 * the fallback for an older WooCommerce (see
+	 * customer_bought_product_matches_id_only()) and in the My Account listing
+	 * of one-time purchases when a gate grants lifetime access, which caps the
+	 * walk with $max_matches. Callers pass user IDs only: a string in `customer`
+	 * would match billing emails, which has_one_time_purchase() does not trust.
+	 * `date ID` is the sort key because `date` alone is not unique: same-second
+	 * orders (imports, batch renewals) could straddle a page boundary and be
+	 * skipped or repeated.
 	 *
 	 * @internal Public so My Account lists a reader's one-time purchases from the
 	 *           orders the rule counts; not an API for other plugins.
