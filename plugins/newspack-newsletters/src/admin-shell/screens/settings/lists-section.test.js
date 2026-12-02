@@ -145,6 +145,26 @@ describe( 'ListsSection', () => {
 		expect( headings ).toEqual( [ 'Without a section', 'Sports' ] );
 	} );
 
+	it( 'shows the lists without group headings while there are no sections', () => {
+		render(
+			<ListsSection
+				lists={ [ espList, localList ] }
+				sections={ [] }
+				isLoading={ false }
+				error={ null }
+				canAddLocal={ false }
+				onPatchList={ jest.fn() }
+				onLocalListChanged={ jest.fn() }
+			/>
+		);
+		expect( screen.queryByText( 'Without a section' ) ).not.toBeInTheDocument();
+		expect( screen.queryAllByRole( 'heading', { level: 4 } ) ).toHaveLength( 0 );
+		expect( screen.getAllByRole( 'heading', { level: 3 } ).map( heading => heading.textContent ) ).toEqual( [
+			'Newsletter AMailchimp list',
+			'Local listLocal list',
+		] );
+	} );
+
 	it( 'saves the new order of the lists in a section when one is moved', async () => {
 		const onReorderLists = jest.fn().mockResolvedValue();
 		const second = { ...localList, id: 'newspack-2', db_id: 2, title: 'Second list' };

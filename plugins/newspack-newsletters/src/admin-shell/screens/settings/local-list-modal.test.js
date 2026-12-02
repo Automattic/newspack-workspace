@@ -119,6 +119,34 @@ describe( 'LocalListModal — ESP mode', () => {
 		);
 	} );
 
+	it( 'keeps the section picker disabled until the sections load, and the list in its section when they fail', async () => {
+		const list = { db_id: 17, title: 'A', description: '', frequency: '', section_id: 3, image_id: 0 };
+		let failSections;
+		apiFetch.mockImplementation( opts =>
+			opts.path === '/newspack-newsletters/v1/lists/sections'
+				? new Promise( ( resolve, reject ) => {
+						failSections = reject;
+				  } )
+				: Promise.resolve( list )
+		);
+		render( <LocalListModal list={ list } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );
+
+		await screen.findByLabelText( /Frequency/ );
+		expect( screen.getByLabelText( /^Section$/ ) ).toBeDisabled();
+		expect( screen.queryByRole( 'option', { name: 'No section' } ) ).not.toBeInTheDocument();
+
+		failSections( { message: 'Sections are unavailable.' } );
+		await screen.findByRole( 'option', { name: 'Couldn’t load the sections' } );
+		expect( screen.getByLabelText( /^Section$/ ) ).toBeDisabled();
+
+		fireEvent.click( screen.getByRole( 'button', { name: /^Save changes$/ } ) );
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith(
+				expect.objectContaining( { method: 'PATCH', data: expect.objectContaining( { section_id: 3 } ) } )
+			)
+		);
+	} );
+
 	it( 'never fetches the audiences endpoint in ESP mode', async () => {
 		apiFetch.mockResolvedValue( { db_id: 17, title: 'X' } );
 		render( <LocalListModal list={ { db_id: 17, title: 'X', description: '' } } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );

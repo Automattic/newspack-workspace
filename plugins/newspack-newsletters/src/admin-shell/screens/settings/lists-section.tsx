@@ -184,19 +184,21 @@ export default function ListsSection( {
 					<span>{ __( 'Manage which lists are available for subscription.', 'newspack-newsletters' ) }</span>
 					{ groupListsBySection( lists, sections ).map( group => (
 						<VStack key={ group.section?.id || 0 } spacing={ 3 }>
-							<VStack spacing={ 1 }>
-								{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
-								<Text variant="heading-sm" render={ <h3 /> }>
-									{ group.section ? group.section.name : __( 'Without a section', 'newspack-newsletters' ) }
-								</Text>
-								{ ! group.section && sections.length > 0 && (
-									<Text variant="body-sm">
-										{ __( 'Lists without a section appear first, above the sections.', 'newspack-newsletters' ) }
+							{ sections.length > 0 && (
+								<VStack spacing={ 1 }>
+									{ /* eslint-disable-next-line jsx-a11y/heading-has-content -- content is supplied via the Text children through @wordpress/ui's render prop. */ }
+									<Text variant="heading-sm" render={ <h3 /> }>
+										{ group.section ? group.section.name : __( 'Without a section', 'newspack-newsletters' ) }
 									</Text>
-								) }
-							</VStack>
+									{ ! group.section && (
+										<Text variant="body-sm">
+											{ __( 'Lists without a section appear first, above the sections.', 'newspack-newsletters' ) }
+										</Text>
+									) }
+								</VStack>
+							) }
 							<CardSortableList
-								headingLevel={ 4 }
+								headingLevel={ sections.length > 0 ? 4 : 3 }
 								disabled={ deletingId !== null }
 								items={ group.lists.map( list => {
 									const isLocal = list.type === 'local';

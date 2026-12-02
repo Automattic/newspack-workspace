@@ -23,7 +23,6 @@ export interface SubscriptionListRow {
 	image_url?: string;
 	frequency?: string;
 	section_id?: number;
-	section?: string;
 	order?: number;
 	[ key: string ]: unknown;
 }

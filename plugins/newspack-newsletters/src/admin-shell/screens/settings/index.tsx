@@ -233,13 +233,15 @@ export default function SettingsScreen(): ReactElement {
 					disabled={ isSaving }
 				/>
 			) }
-			<SectionsSection
-				sections={ sections }
-				isLoading={ isSectionsLoading }
-				error={ sectionsError }
-				onReorder={ reorderSections }
-				onChanged={ handleSectionsChanged }
-			/>
+			{ !! lists?.length && (
+				<SectionsSection
+					sections={ sections }
+					isLoading={ isSectionsLoading }
+					error={ sectionsError }
+					onReorder={ reorderSections }
+					onChanged={ handleSectionsChanged }
+				/>
+			) }
 			<ListsSection
 				lists={ lists }
 				sections={ sections }

@@ -1,13 +1,7 @@
-import {
-	__experimentalVStack as VStack, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	Button,
-	Card,
-	CardBody,
-	CardHeader,
-	Notice,
-} from '@wordpress/components';
+import { Button, Card, CardBody, CardHeader, Notice } from '@wordpress/components';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { Stack } from '@wordpress/ui';
 import CardSortableList from 'newspack-components/dist/esm/card-sortable-list';
 
 import { notifyError, notifySuccess } from '../../notices';
@@ -86,7 +80,7 @@ export default function SectionsSection( { sections, isLoading, error, onReorder
 			return <p>{ __( 'No sections yet. Add one to group your lists under a heading.', 'newspack-newsletters' ) }</p>;
 		}
 		return (
-			<VStack spacing={ 6 }>
+			<Stack direction="column" gap="xl">
 				<span>
 					{ __(
 						'Group lists under headings on the Newsletters page in My Account. Readers see the sections in this order.',
@@ -111,7 +105,7 @@ export default function SectionsSection( { sections, isLoading, error, onReorder
 					} ) ) }
 					onDragCallback={ handleReorder }
 				/>
-			</VStack>
+			</Stack>
 		);
 	};
 
@@ -119,7 +113,7 @@ export default function SectionsSection( { sections, isLoading, error, onReorder
 		<Card>
 			<CardHeader>
 				<h2>{ __( 'Newsletter Sections', 'newspack-newsletters' ) }</h2>
-				<Button variant="secondary" onClick={ () => setModalState( 'add' ) } __next40pxDefaultSize>
+				<Button variant="secondary" onClick={ () => setModalState( 'add' ) }>
 					{ __( 'Add Section', 'newspack-newsletters' ) }
 				</Button>
 			</CardHeader>

@@ -74,6 +74,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
 	const [ sectionId, setSectionId ] = useState( list?.section_id || 0 );
 	const [ sections, setSections ] = useState< ListSection[] >( [] );
+	const [ sectionsStatus, setSectionsStatus ] = useState< 'loading' | 'ready' | 'error' >( 'loading' );
 	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
 	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
@@ -121,23 +122,33 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		let cancelled = false;
 		fetchSections()
 			.then( response => {
-				if ( ! cancelled && Array.isArray( response ) ) {
-					setSections( response );
+				if ( ! cancelled ) {
+					setSections( Array.isArray( response ) ? response : [] );
+					setSectionsStatus( 'ready' );
 				}
 			} )
-			.catch( () => {} );
+			.catch( () => {
+				if ( ! cancelled ) {
+					setSectionsStatus( 'error' );
+				}
+			} );
 		return () => {
 			cancelled = true;
 		};
 	}, [] );
 
-	const sectionOptions = useMemo(
-		() => [
+	const sectionOptions = useMemo( () => {
+		if ( 'loading' === sectionsStatus ) {
+			return [ { label: __( 'Loading sections…', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		if ( 'error' === sectionsStatus ) {
+			return [ { label: __( 'Couldn’t load the sections', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		return [
 			{ label: __( 'No section', 'newspack-newsletters' ), value: '0' },
 			...sections.map( item => ( { label: item.name, value: String( item.id ) } ) ),
-		],
-		[ sections ]
-	);
+		];
+	}, [ sections, sectionsStatus, sectionId ] );
 
 	const audienceOptions = useMemo( () => {
 		const options = audiences.map( a => ( { label: a.name, value: String( a.id ) } ) );
@@ -291,6 +302,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							value={ String( sectionId ) }
 							options={ sectionOptions }
 							onChange={ ( value: string ) => setSectionId( Number( value ) ) }
+							disabled={ 'ready' !== sectionsStatus }
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 						/>
