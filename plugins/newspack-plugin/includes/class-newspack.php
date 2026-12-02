@@ -136,6 +136,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-donations.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-subscriptions.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-subscriptions.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-one-time-access.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-institution-access.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-allowance.php';
@@ -277,6 +278,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-dynamic-pricing-bridges.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-available-deals-bridge.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/class-woocommerce-subscriptions-gifting.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/class-gift-subscriptions.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-api.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-invite.php';

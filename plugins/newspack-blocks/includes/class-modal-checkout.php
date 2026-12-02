@@ -286,6 +286,11 @@ final class Modal_Checkout {
 		add_action( 'woocommerce_checkout_before_customer_details', [ __CLASS__, 'render_before_customer_details' ] );
 		add_filter( 'woocommerce_enable_order_notes_field', [ __CLASS__, 'enable_order_notes_field' ] );
 		add_action( 'woocommerce_checkout_process', [ __CLASS__, 'wcsg_apply_gift_subscription' ] );
+		add_filter( 'woocommerce_subscriptions_display_recurring_totals', [ __CLASS__, 'gift_hide_recurring_totals' ] );
+		add_filter( 'woocommerce_cart_item_subtotal', [ __CLASS__, 'gift_cart_item_subtotal' ], 99, 3 );
+		add_filter( 'wcs_cart_totals_order_total_html', [ __CLASS__, 'gift_order_total_html' ], 99, 2 );
+		add_action( 'woocommerce_review_order_before_order_total', [ __CLASS__, 'gift_start_total_label' ] );
+		add_action( 'woocommerce_review_order_after_order_total', [ __CLASS__, 'gift_stop_total_label' ], 1 );
 		add_filter( 'woocommerce_order_received_verify_known_shoppers', '__return_false' );
 		add_filter( 'woocommerce_order_button_html', [ __CLASS__, 'order_button_html' ], 10, 1 );
 		add_action( 'option_woocommerce_default_customer_address', [ __CLASS__, 'ensure_base_default_customer_address' ] );
@@ -1654,6 +1659,7 @@ final class Modal_Checkout {
 					'billing_details'  => self::get_modal_checkout_labels( 'billing_details' ),
 					'shipping_details' => self::get_modal_checkout_labels( 'shipping_details' ),
 					'gift_recipient'   => self::get_modal_checkout_labels( 'gift_recipient' ),
+					'gift_for'         => self::get_modal_checkout_labels( 'gift_for' ),
 					'critical_error'   => self::get_modal_checkout_labels( 'checkout_critical_error' ),
 					'complete_button'  => self::order_button_text_with_price(),
 				],
@@ -2790,6 +2796,10 @@ final class Modal_Checkout {
 			return;
 		}
 
+		if ( self::is_gift_mode() ) {
+			return;
+		}
+
 		// Add custom Gift Subscriptions fields if needed.
 		$cart_items = array_values( \WC()->cart->get_cart() );
 		if (
@@ -2802,8 +2812,9 @@ final class Modal_Checkout {
 			if ( \WCSG_Cart::is_giftable_item( $cart_item ) ) {
 				$email = ( empty( $cart_item['wcsg_gift_recipients_email'] ) ) ? '' : $cart_item['wcsg_gift_recipients_email'];
 				$args  = [
-					'email'      => $email,
-					'is_renewal' => false,
+					'email'        => $email,
+					'is_renewal'   => false,
+					'is_gift_mode' => false,
 				];
 
 				if ( \WCSG_Cart::contains_gifted_renewal() ) {
@@ -2821,6 +2832,163 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Whether the gift subscriptions feature is on.
+	 *
+	 * @return bool
+	 */
+	private static function gift_subscriptions_enabled() {
+		return class_exists( '\Newspack\Gift_Subscriptions' ) &&
+			method_exists( '\Newspack\Gift_Subscriptions', 'is_enabled' ) &&
+			\Newspack\Gift_Subscriptions::is_enabled();
+	}
+
+	/**
+	 * Whether the cart holds a gift picked from the gift plan picker.
+	 *
+	 * @return bool
+	 */
+	public static function is_gift_mode() {
+		return self::gift_subscriptions_enabled() &&
+			method_exists( '\Newspack\Gift_Subscriptions', 'is_gift_cart' ) &&
+			\WC()->cart &&
+			\Newspack\Gift_Subscriptions::is_gift_cart();
+	}
+
+	/**
+	 * Render the recipient fields ahead of the billing fields in gift mode.
+	 */
+	public static function maybe_show_gift_mode_fields() {
+		if ( ! self::is_modal_checkout() || ! self::is_gift_mode() ) {
+			return;
+		}
+		\wc_get_template(
+			'checkout/form-gift-subscription.php',
+			[
+				'email'        => '',
+				'is_renewal'   => false,
+				'is_gift_mode' => true,
+			]
+		);
+	}
+
+	/**
+	 * Get the line under the order summary that explains a gift.
+	 *
+	 * The named line holds a `{name}` placeholder for the recipient's first
+	 * name, filled in client-side. The unnamed line is shown until there's one.
+	 *
+	 * @param bool $named Whether to get the line that names the recipient.
+	 * @return string Empty when the cart is not a gift.
+	 */
+	public static function get_gift_summary_note( $named = true ) {
+		if ( ! self::is_gift_mode() ) {
+			return '';
+		}
+		$cart_item = \Newspack\Gift_Subscriptions::get_cart_gift_item();
+		$product   = $cart_item['data'] ?? null;
+		if ( ! $product instanceof \WC_Product ) {
+			return '';
+		}
+		$plan_product = $product->get_parent_id() ? \wc_get_product( $product->get_parent_id() ) : $product;
+		$length       = \Newspack\Gift_Subscriptions::get_product_length_label( $product );
+		$plan_name    = $plan_product ? $plan_product->get_name() : $product->get_name();
+		if ( ! $named ) {
+			return sprintf(
+				/* translators: 1: length of the gift, such as "1 month". 2: plan name. */
+				__( 'One payment for %1$s of %2$s. It starts when they open it and doesn’t renew.', 'newspack-blocks' ),
+				$length,
+				$plan_name
+			);
+		}
+		return sprintf(
+			/* translators: 1: length of the gift, such as "1 month". 2: plan name. 3: recipient first name. */
+			__( 'One payment for %1$s of %2$s. It starts when %3$s opens it and doesn’t renew.', 'newspack-blocks' ),
+			$length,
+			$plan_name,
+			'{name}'
+		);
+	}
+
+	/**
+	 * Hide the recurring totals block for gifts, which never renew.
+	 *
+	 * @param bool $display Whether to display.
+	 * @return bool
+	 */
+	public static function gift_hide_recurring_totals( $display ) {
+		return self::is_modal_checkout() && self::is_gift_mode() ? false : $display;
+	}
+
+	/**
+	 * Show the one-off price for a gift line item.
+	 *
+	 * @param string $subtotal      Subtotal HTML.
+	 * @param array  $cart_item     Cart item.
+	 * @param string $cart_item_key Cart item key.
+	 * @return string
+	 */
+	public static function gift_cart_item_subtotal( $subtotal, $cart_item, $cart_item_key = '' ) {
+		if ( ! self::is_modal_checkout() || ! self::is_gift_mode() ) {
+			return $subtotal;
+		}
+		$gift_item = \Newspack\Gift_Subscriptions::get_cart_gift_item();
+		if ( ! $gift_item || ! isset( $cart_item['line_subtotal'] ) || ( $gift_item['key'] ?? $cart_item_key ) !== $cart_item_key ) {
+			return $subtotal;
+		}
+		$amount = (float) $cart_item['line_subtotal'];
+		if ( \WC()->cart->display_prices_including_tax() ) {
+			$amount += (float) ( $cart_item['line_subtotal_tax'] ?? 0 );
+		}
+		return \wc_price( $amount );
+	}
+
+	/**
+	 * Show the plain total for a gift, without recurrence text.
+	 *
+	 * @param string   $html Total HTML.
+	 * @param \WC_Cart $cart Cart.
+	 * @return string
+	 */
+	public static function gift_order_total_html( $html, $cart = null ) {
+		if ( ! self::is_modal_checkout() || ! self::is_gift_mode() ) {
+			return $html;
+		}
+		$cart = $cart ? $cart : \WC()->cart;
+		return '<strong>' . \wc_price( $cart->total ) . '</strong>';
+	}
+
+	/**
+	 * Relabel the order total row for gifts.
+	 */
+	public static function gift_start_total_label() {
+		if ( self::is_modal_checkout() && self::is_gift_mode() ) {
+			add_filter( 'gettext', [ __CLASS__, 'gift_total_label' ], 10, 3 );
+		}
+	}
+
+	/**
+	 * Stop relabeling.
+	 */
+	public static function gift_stop_total_label() {
+		remove_filter( 'gettext', [ __CLASS__, 'gift_total_label' ], 10 );
+	}
+
+	/**
+	 * Filter the "Total" string.
+	 *
+	 * @param string $translation Translated text.
+	 * @param string $text        Original text.
+	 * @param string $domain      Text domain.
+	 * @return string
+	 */
+	public static function gift_total_label( $translation, $text, $domain ) {
+		if ( 'Total' === $text && 'woocommerce' === $domain ) {
+			return __( 'Total today', 'newspack-blocks' );
+		}
+		return $translation;
+	}
+
+	/**
 	 * If the WooCommerce Subscriptions Gifting extension is available, handle custom form inputs.
 	 */
 	public static function wcsg_apply_gift_subscription() {
@@ -2831,10 +2999,11 @@ final class Modal_Checkout {
 			method_exists( 'WCS_Gifting', 'update_cart_item_recipient' ) &&
 			method_exists( 'WCSG_Cart', 'is_giftable_item' )
 		) {
-			$is_gift   = ! empty( filter_input( INPUT_POST, 'newspack_wcsg_is_gift', FILTER_SANITIZE_SPECIAL_CHARS ) );
+			$is_gift_mode  = self::is_gift_mode();
+			$is_gift       = $is_gift_mode || ! empty( filter_input( INPUT_POST, 'newspack_wcsg_is_gift', FILTER_SANITIZE_SPECIAL_CHARS ) );
 			$cart_item_key = array_keys( $cart_items )[0];
 			$cart_item     = array_values( $cart_items )[0];
-			if ( $is_gift && \WCSG_Cart::is_giftable_item( $cart_item ) ) {
+			if ( $is_gift && ( $is_gift_mode || \WCSG_Cart::is_giftable_item( $cart_item ) ) ) {
 				$recipient_email = \sanitize_email( filter_input( INPUT_POST, 'wcsg_gift_recipients_email', FILTER_SANITIZE_EMAIL ) );
 				$self_gifting    = \WCS_Gifting::email_belongs_to_current_user( $recipient_email );
 				$is_valid_email  = ! $self_gifting && \is_email( $recipient_email );
@@ -2843,9 +3012,13 @@ final class Modal_Checkout {
 				if ( $is_valid_email ) {
 					\WCS_Gifting::update_cart_item_recipient( $cart_item, $cart_item_key, $recipient_email );
 				} else {
-					$notice = $self_gifting
-						? __( 'Please enter someone else\' email address to receive this gift.', 'newspack-blocks' )
-						: __( 'Please enter a valid email address to receive this gift.', 'newspack-blocks' );
+					if ( $self_gifting ) {
+						$notice = __( 'Enter someone else’s email address. You can’t send a gift to yourself.', 'newspack-blocks' );
+					} elseif ( $is_gift_mode ) {
+						$notice = __( 'Enter their email address.', 'newspack-blocks' );
+					} else {
+						$notice = __( 'Please enter a valid email address to receive this gift.', 'newspack-blocks' );
+					}
 
 					// Handle email validation errors.
 					\wc_add_notice(
@@ -3257,6 +3430,14 @@ final class Modal_Checkout {
 			return $text;
 		}
 
+		if ( self::is_gift_mode() ) {
+			return sprintf(
+				/* translators: %s: order total. */
+				__( 'Pay %s', 'newspack-blocks' ),
+				html_entity_decode( \wp_strip_all_tags( \wc_price( $cart->total ) ), ENT_COMPAT )
+			);
+		}
+
 		return self::get_modal_checkout_labels( 'checkout_confirm' );
 	}
 
@@ -3278,6 +3459,14 @@ final class Modal_Checkout {
 		}
 
 		$total = \wp_strip_all_tags( \wc_price( $cart->total ) );
+
+		if ( self::is_gift_mode() ) {
+			return sprintf(
+				/* translators: %s: order total. */
+				__( 'Pay %s', 'newspack-blocks' ),
+				'<span class="cart-price">' . html_entity_decode( $total, ENT_COMPAT ) . '</span>'
+			);
+		}
 
 		return sprintf(
 			/* translators: 1: Checkout button confirmation text. 2: Order total. */
@@ -3784,6 +3973,8 @@ final class Modal_Checkout {
 				'billing_details'            => __( 'Billing details', 'newspack-blocks' ),
 				'shipping_details'           => __( 'Shipping details', 'newspack-blocks' ),
 				'gift_recipient'             => __( 'Gift recipient', 'newspack-blocks' ),
+				/* translators: %s: gift recipient name. */
+				'gift_for'                   => __( 'Gift for %s', 'newspack-blocks' ),
 				'checkout_modal_title'       => __( 'Complete your transaction', 'newspack-blocks' ),
 				'variation_modal_title'      => __( 'Complete your transaction', 'newspack-blocks' ),
 				'auth_modal_title'           => __( 'Complete your transaction', 'newspack-blocks' ),

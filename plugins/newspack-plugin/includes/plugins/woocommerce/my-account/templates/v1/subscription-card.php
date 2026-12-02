@@ -6,8 +6,8 @@
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The subscription, when the card is for one.
- *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_status() takes it.
- *     @type string           $status_label Label for that status.
+ *     @type string           $status       Status for the badge, as My_Account_UI_V1::render_status() takes it. Required when there is no subscription; replaces the subscription's own status when given.
+ *     @type string           $status_label Label for that status. Required with $status.
  *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
  *     @type string           $badge        Optional badge label, such as the group label.
@@ -45,7 +45,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<?php endif; ?>
 				<span class="newspack-ui__font--xs">
 					<?php
-					if ( $subscription ) {
+					if ( $subscription && empty( $args['status'] ) ) {
 						My_Account_UI_V1::render_subscription_status( $subscription );
 					} else {
 						My_Account_UI_V1::render_status( (string) $args['status'], (string) $args['status_label'] );

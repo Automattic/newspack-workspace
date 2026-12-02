@@ -546,8 +546,9 @@ class Subscriptions_Tiers {
 	 * @param bool        $current                   Whether the product should have the "current" badge.
 	 * @param bool        $selected                  Whether the product should be checked.
 	 * @param int         $seats_ceiling             Seats the current plan already holds, so its radio advertises the same widened maximum as the seats field. 0 for every card but the current one.
+	 * @param string|null $price_html                Price line to show in place of the recurring price, such as a gift's one-off price. Escaped.
 	 */
-	private static function render_product_card( $product, $show_variation_attributes = false, $current = false, $selected = false, $seats_ceiling = 0 ) {
+	public static function render_product_card( $product, $show_variation_attributes = false, $current = false, $selected = false, $seats_ceiling = 0, $price_html = null ) {
 		// A name-your-price product has no fixed price to print — get_price() is
 		// empty, so wcs_price_string() would render a bare "/ month" — and the
 		// amount is carried by the form's own input instead.
@@ -555,7 +556,9 @@ class Subscriptions_Tiers {
 			? \WC_Name_Your_Price_Helpers::is_nyp( $product->get_id() )
 			: 'yes' === $product->get_meta( '_nyp' );
 		$price  = '';
-		if ( ! $is_nyp ) {
+		if ( null !== $price_html ) {
+			$price = $price_html;
+		} elseif ( ! $is_nyp ) {
 			if ( function_exists( 'wcs_price_string' ) ) {
 				$price = wcs_price_string(
 					[

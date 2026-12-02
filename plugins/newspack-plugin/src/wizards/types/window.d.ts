@@ -28,6 +28,7 @@ declare global {
 			show_avatars?: boolean;
 			// Reader Profile Photos is offered on block themes only.
 			can_use_reader_avatars?: boolean;
+			can_use_gift_subscriptions?: boolean;
 			// Invoices, statements and the cancel-donation message: Newspack platform with My Account v1.
 			can_use_billing_documents?: boolean;
 			preview_query_keys: {

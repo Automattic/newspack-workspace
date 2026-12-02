@@ -1556,6 +1556,7 @@ class My_Account_UI_V1 {
 			'completed'      => 'published',
 			'cancelled'      => 'notAllowed',
 			'expired'        => 'notAllowed',
+			'ended'          => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
 		];
