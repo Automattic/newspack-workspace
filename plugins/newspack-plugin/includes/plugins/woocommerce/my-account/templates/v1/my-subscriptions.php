@@ -97,6 +97,7 @@ My_Account_Gift_Subscriptions::render_given_section( $given_gifts );
 ?>
 
 <?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $has_one_time && ! $has_institutions && empty( $waiting_gifts ) && empty( $given_gifts ) ) : ?>
+<section class="newspack-my-account__subscriptions">
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 		<?php
@@ -118,6 +119,7 @@ My_Account_Gift_Subscriptions::render_given_section( $given_gifts );
 		?>
 	</p>
 </div>
+</section>
 <?php endif; ?>
 
 <?php
