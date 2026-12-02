@@ -39,6 +39,7 @@ class My_Account_UI_V1 {
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
 		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_donation_cancelled_notice' ] );
+		\add_action( 'woocommerce_customer_changed_subscription_to_active', [ __CLASS__, 'use_donation_reactivated_notice' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'add_after_delete_account_notice' ] );
 		\add_action( 'woocommerce_subscription_details_table', [ __CLASS__, 'cancel_subscription_modal' ] );
 		\add_filter( 'query_vars', [ __CLASS__, 'query_vars' ] );
@@ -725,16 +726,41 @@ class My_Account_UI_V1 {
 	 * @param WC_Subscription $subscription The cancelled subscription.
 	 */
 	public static function use_donation_cancelled_notice( $subscription ) {
+		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.NoEmptyStrings
+		$subscription_notice = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
+		self::replace_donation_notice( $subscription, $subscription_notice, __( 'Your donation has been canceled.', 'newspack-plugin' ) );
+	}
+
+	/**
+	 * Replace WooCommerce Subscriptions' reactivated notice with donation wording
+	 * after a reader keeps a donation.
+	 *
+	 * @param WC_Subscription $subscription The reactivated subscription.
+	 */
+	public static function use_donation_reactivated_notice( $subscription ) {
+		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.NoEmptyStrings
+		$subscription_notice = \_x( 'Your subscription has been reactivated.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
+		self::replace_donation_notice( $subscription, $subscription_notice, __( 'Your donation will continue.', 'newspack-plugin' ) );
+	}
+
+	/**
+	 * Swap a queued WooCommerce Subscriptions success notice for donation wording.
+	 *
+	 * @param WC_Subscription $subscription The subscription the notice is about.
+	 * @param string          $original     The notice text as WooCommerce Subscriptions queued it.
+	 * @param string          $replacement  The donation wording.
+	 */
+	private static function replace_donation_notice( $subscription, $original, $replacement ) {
 		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
 			return;
 		}
 		$notices = \wc_get_notices();
 		foreach ( $notices['success'] ?? [] as $index => $notice ) {
 			$text = is_array( $notice ) ? ( $notice['notice'] ?? '' ) : $notice;
-			if ( 'Your subscription has been cancelled.' === $text ) {
+			if ( $original === $text ) {
 				$notices['success'][ $index ] = is_array( $notice )
-					? array_merge( $notice, [ 'notice' => __( 'Your donation has been canceled.', 'newspack-plugin' ) ] )
-					: __( 'Your donation has been canceled.', 'newspack-plugin' );
+					? array_merge( $notice, [ 'notice' => $replacement ] )
+					: $replacement;
 			}
 		}
 		\wc_set_notices( $notices );

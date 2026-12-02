@@ -1214,6 +1214,69 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Queue a WooCommerce Subscriptions success notice and run a notice swap for a subscription on the given product.
+	 *
+	 * @param string   $text       The queued notice text.
+	 * @param int      $product_id The product on the subscription.
+	 * @param callable $swap       The swap callback, given the subscription.
+	 * @return string[] The success notices left afterwards.
+	 */
+	private function swap_notice( $text, $product_id, $swap ) {
+		global $subscriptions_database;
+		$subscriptions_database = [];
+		wc_create_mock_product(
+			[
+				'id'   => $product_id,
+				'type' => 'subscription',
+			]
+		);
+		wc_set_notices(
+			[
+				'success' => [
+					[
+						'notice' => $text,
+						'data'   => [],
+					],
+				],
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+		$swap( $subscription );
+		$result = array_column( wc_get_notices()['success'], 'notice' );
+		unset( $GLOBALS['newspack_test_wc_notices'] );
+		return $result;
+	}
+
+	/**
+	 * The swap still happens when WooCommerce Subscriptions queued its notice in another language.
+	 */
+	public function test_cancelled_notice_swaps_when_translated() {
+		$translate = function( $translation, $text, $context, $domain ) {
+			return 'woocommerce-subscriptions' === $domain && 'Your subscription has been cancelled.' === $text ? 'Votre abonnement a été annulé.' : $translation;
+		};
+		add_filter( 'gettext_with_context', $translate, 10, 4 );
+		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_donation_cancelled_notice' ] );
+		remove_filter( 'gettext_with_context', $translate, 10 );
+		$this->assertSame( [ 'Your donation has been canceled.' ], $result );
+	}
+
+	/**
+	 * Keeping a donation swaps the reactivated notice; other subscriptions keep theirs.
+	 */
+	public function test_reactivated_notice_uses_donation_wording() {
+		$text = 'Your subscription has been reactivated.';
+		$swap = [ My_Account_UI_V1::class, 'use_donation_reactivated_notice' ];
+		$this->assertSame( [ 'Your donation will continue.' ], $this->swap_notice( $text, $this->once_product_id, $swap ) );
+		$this->assertSame( [ $text ], $this->swap_notice( $text, $this->other_product_id, $swap ) );
+	}
+
+	/**
 	 * The statement opens in a new tab, and its button says so to screen readers, as View invoice does.
 	 */
 	public function test_view_statement_says_it_opens_a_new_tab() {
