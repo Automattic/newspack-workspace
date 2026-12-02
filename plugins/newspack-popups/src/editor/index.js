@@ -124,7 +124,11 @@ registerPlugin( 'newspack-popups-post-types', {
 
 registerPlugin( 'newspack-popups-expiration', {
 	render: () => (
-		<PluginDocumentSettingPanel name="expiration-panel" title={ __( 'Expiration', 'newspack-popups' ) }>
+		<PluginDocumentSettingPanel
+			name="expiration-panel"
+			className="newspack-popups__sidebar-panel"
+			title={ __( 'Expiration', 'newspack-popups' ) }
+		>
 			<ExpirationPanelWithData />
 		</PluginDocumentSettingPanel>
 	),

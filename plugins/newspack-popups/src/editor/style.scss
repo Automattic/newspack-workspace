@@ -56,15 +56,15 @@
 		}
 	}
 
-	// Core form controls carry no bottom margin, so stacked controls need their own gap.
-	// :where() keeps this easy to override for specific pairs, like the color toggles below.
+	// From WordPress 7.2, core form controls carry no bottom margin, so stacked controls need their own gap.
+	// Dividers keep their own margin. :where() keeps this easy to override for specific pairs, like the color toggles below.
 	&__sidebar-panel > :where( :not( .components-panel__body-title, hr ) + :not( hr ) ) {
 		margin-top: 16px;
 	}
 
 	&__frequency-number-control .components-input-control__container {
 		flex: 0 0 auto;
-		margin-left: auto;
+		margin-inline-start: auto;
 		width: 80px;
 	}
 
