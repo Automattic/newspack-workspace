@@ -105,6 +105,31 @@
 					width: var(--newspack-ui-spacer-4);
 				}
 			}
+
+			&:has(> .newspack-my-account__subscription-card__notice) > .newspack-ui__stack {
+				align-items: center;
+				flex-flow: row wrap;
+
+				> .newspack-my-account__subscription-card__details {
+					flex: 1;
+				}
+
+				> .newspack-my-account__subscription-card__actions {
+					flex-basis: 100%;
+				}
+
+				> .newspack-ui__button {
+					gap: 0;
+					justify-content: flex-start;
+
+					> svg {
+						flex: none;
+						margin: 0;
+						margin-inline-start: calc(var(--newspack-ui-spacer-6) - var(--newspack-ui-spacer-4));
+						position: static;
+					}
+				}
+			}
 		}
 	}
 }
