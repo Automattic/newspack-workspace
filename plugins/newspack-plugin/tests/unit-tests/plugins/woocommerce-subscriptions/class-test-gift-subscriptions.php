@@ -1018,37 +1018,75 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Following the gift link moves its key off the address, and the page the
-	 * reader lands on asks them to open the gift without the key in its address.
+	 * Following the gift link moves its key into a cookie and lands on an
+	 * address without it. Runs in its own process, where nothing has been
+	 * printed yet, so the redirect can go out.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
 	 */
-	public function test_link_lands_on_an_address_without_its_key() {
+	public function test_link_visit_lands_on_an_address_without_its_key() {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
-		$link        = Gift_Subscriptions::get_open_url( $gift, self::KEY );
-		$request_uri = $_SERVER['REQUEST_URI'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$link = Gift_Subscriptions::get_open_url( $gift, self::KEY );
+		parse_str( (string) wp_parse_url( $link, PHP_URL_QUERY ), $query );
 		$_SERVER['REQUEST_URI'] = (string) wp_parse_url( $link, PHP_URL_PATH ) . '?' . wp_parse_url( $link, PHP_URL_QUERY );
-		$_GET                   = [
+		$this->assertFalse( headers_sent(), 'Sanity: a separate process has sent no headers.' );
+
+		$landing = $this->get_redirect(
+			function () use ( $query ) {
+				$this->visit_account_page( $query );
+			}
+		);
+
+		$this->assertStringNotContainsString( self::KEY, $landing );
+		parse_str( (string) wp_parse_url( $landing, PHP_URL_QUERY ), $landing_query );
+		$this->assertSame( [ Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id() ], $landing_query );
+		$this->assertSame( $gift->get_id() . ':' . self::KEY, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * Once headers are sent, the key can't move into a cookie, so it stays in
+	 * the address rather than being lost to a redirect that can't go out.
+	 */
+	public function test_link_visit_keeps_its_key_once_headers_are_sent() {
+		$gift = $this->create_waiting_gift();
+		$this->assertTrue( headers_sent(), 'Sanity: the test bootstrap has printed.' );
+		$_GET = [
 			Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id(),
 			Gift_Subscriptions::LINK_KEY_ARG  => self::KEY,
 		];
 
-		$landing                = Gift_Subscriptions::take_key_off_link();
-		$_SERVER['REQUEST_URI'] = $request_uri;
+		$this->assertSame( '', Gift_Subscriptions::take_key_off_link() );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+	}
 
-		$this->assertNotSame( '', $landing );
-		$this->assertStringNotContainsString( self::KEY, $landing );
-		parse_str( (string) wp_parse_url( $landing, PHP_URL_QUERY ), $query );
-		$this->assertSame( [ Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id() ], $query );
-
-		remove_all_actions( 'wp_footer' );
-		$this->visit_account_page( $query );
-		ob_start();
-		do_action( 'wp_footer' );
-		$footer = (string) ob_get_clean();
-
-		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, 'The page asks the reader to open the gift.' );
-		$this->assertStringContainsString( 'value="' . self::KEY . '"', $footer, 'The Open gift form still carries the key.' );
-		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	/**
+	 * Where a request redirects to, caught before WordPress exits.
+	 *
+	 * @param callable $request Request that should redirect.
+	 * @return string
+	 * @throws RuntimeException When the request fails for a reason other than redirecting.
+	 */
+	private function get_redirect( callable $request ): string {
+		$location = null;
+		$catch    = function ( $url ) use ( &$location ) {
+			$location = (string) $url;
+			throw new RuntimeException( 'Redirected.' );
+		};
+		add_filter( 'wp_redirect', $catch );
+		try {
+			$request();
+		} catch ( RuntimeException $e ) {
+			if ( null === $location ) {
+				throw $e;
+			}
+		} finally {
+			remove_filter( 'wp_redirect', $catch );
+		}
+		$this->assertNotNull( $location, 'The request did not redirect.' );
+		return (string) $location;
 	}
 
 	/**

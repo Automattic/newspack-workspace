@@ -1465,7 +1465,8 @@ class Gift_Subscriptions {
 	/**
 	 * Take the key off a gift link the reader just followed and keep it in a
 	 * cookie for the visit, so no page address carries it, where analytics
-	 * and browser history would record it.
+	 * and browser history would record it. Once headers are sent, neither the
+	 * cookie nor a redirect can go out, so the key stays where it is.
 	 *
 	 * @return string Address to send the reader to, or empty when the request carries no key.
 	 */
@@ -1474,7 +1475,7 @@ class Gift_Subscriptions {
 		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0;
 		$key             = isset( $_GET[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::LINK_KEY_ARG ] ) ) : '';
 		// phpcs:enable
-		if ( ! $subscription_id || '' === $key ) {
+		if ( ! $subscription_id || '' === $key || headers_sent() ) {
 			return '';
 		}
 		self::set_link_cookie( $subscription_id . ':' . $key, time() + self::LINK_COOKIE_TTL );
