@@ -1029,7 +1029,7 @@ class Newspack_UI {
 
 			<section id="meters" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
 				<h2>Meter</h2>
-				<p>A thin bar for an amount out of a known total. Next to text that gives the value, it is hidden from assistive technology; on its own, it is a meter with a name and a value.</p>
+				<p>A thin bar for an amount out of a known total, always shown with its value as text. When that text reads as the value, the bar is hidden from assistive technology; when the text beside it is only a name, the bar is a meter that carries the value.</p>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
 						<p class="newspack-ui__font--bold">7 of 10 left</p>
@@ -1076,7 +1076,10 @@ class Newspack_UI {
 					</div>
 				</div>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-					<p id="ui-demo-meter-label" class="newspack-ui__font--bold">Free articles read</p>
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p id="ui-demo-meter-label" class="newspack-ui__font--bold">Free articles read</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray" aria-hidden="true">3 of 5</p>
+					</div>
 					<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="ui-demo-meter-label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3" aria-valuetext="3 of 5 read">
 						<span class="newspack-ui__meter__fill" style="width: 60%"></span>
 					</div>

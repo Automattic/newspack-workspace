@@ -110,7 +110,9 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 
 To use another color, set `--newspack-ui-meter-color` on the meter or on any ancestor. It wins over the modifiers, and newspack-ui never sets it itself. Never let the color carry meaning on its own: the text next to the bar states the value, and the state when there is one.
 
-When visible text already gives the value, hide the bar from assistive technology:
+Always show the value as visible text next to the bar: a bar alone cannot be read to an exact amount. Then pick the markup for what assistive technology should hear.
+
+When the visible text reads as the value, hide the bar from assistive technology:
 
 ```html
 <p>7 of 10 left</p>
@@ -119,10 +121,11 @@ When visible text already gives the value, hide the bar from assistive technolog
 </div>
 ```
 
-When the bar stands on its own, make it a `meter` with a name and its value:
+When the text next to the bar is only a name, make the bar a `meter` that carries the value, and hide the visible value so it is not read twice:
 
 ```html
 <p id="gifts-label">Gift articles</p>
+<p aria-hidden="true">7 of 10 left</p>
 <div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="gifts-label" aria-valuemin="0" aria-valuemax="10" aria-valuenow="7" aria-valuetext="7 of 10 left">
 	<span class="newspack-ui__meter__fill" style="width: 70%"></span>
 </div>
