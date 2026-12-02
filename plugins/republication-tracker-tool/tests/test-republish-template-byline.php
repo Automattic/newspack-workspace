@@ -9,8 +9,8 @@
  * Test that the /republish/ page attributes the republished post, not
  * whatever post the page's main query left as the global post.
  *
- * These tests rely on get_the_author() and the Newspack\Bylines mock falling
- * back to the global post, like the real one; that's what makes them fail if
+ * The author and CAP tests rely on get_the_author() and the coauthors() mock
+ * reading the global post, like the real ones; that's what makes them fail if
  * the template stops setting it.
  */
 class RepublishTemplateBylineTest extends WP_UnitTestCase {
@@ -115,24 +115,28 @@ class RepublishTemplateBylineTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The global post's Custom Byline should not be used for another post.
+	 * With CAP active, both tabs should credit the republished post's
+	 * authors. CAP's coauthors() takes no post and reads the global post.
 	 */
-	public function test_global_post_custom_byline_is_not_used() {
-		update_post_meta( $this->newest_post->ID, '_newspack_byline_active', true );
-		update_post_meta( $this->newest_post->ID, '_newspack_byline', 'By Someone Else' );
+	public function test_both_tabs_use_republished_post_cap_authors() {
+		add_filter( 'republication_tracker_tool_byline', 'republication_tracker_tool_byline_filter_cap', 10 );
 
 		$output = $this->render_template();
 
-		$this->assertStringNotContainsString( 'Someone Else', $output, 'Neither tab should use the global post\'s Custom Byline.' );
-		$this->assertSame( 2, substr_count( $output, 'by John Doe, Test Blog' ) );
+		remove_filter( 'republication_tracker_tool_byline', 'republication_tracker_tool_byline_filter_cap', 10 );
+
+		$this->assertSame( 2, substr_count( $output, 'by John Doe, Test Blog' ), 'Both tabs should attribute the republished post\'s CAP authors.' );
+		$this->assertStringNotContainsString( 'Newest Author', $output, 'Neither tab should use the global post\'s CAP authors.' );
 	}
 
 	/**
-	 * The existing republication_tracker_tool_author_byline filter should
-	 * still be able to change the HTML tab's byline.
+	 * The republication_tracker_tool_author_byline filter should receive the
+	 * same byline the modal uses, and its result should reach the HTML tab.
 	 */
-	public function test_author_byline_filter_still_applies() {
-		$custom_author_byline = function () {
+	public function test_author_byline_filter_receives_byline_text() {
+		$received             = null;
+		$custom_author_byline = function ( $byline ) use ( &$received ) {
+			$received = $byline;
 			return 'Filtered Byline';
 		};
 		add_filter( 'republication_tracker_tool_author_byline', $custom_author_byline );
@@ -141,6 +145,7 @@ class RepublishTemplateBylineTest extends WP_UnitTestCase {
 
 		remove_filter( 'republication_tracker_tool_author_byline', $custom_author_byline );
 
+		$this->assertSame( 'by John Doe, Test Blog', $received );
 		$this->assertStringContainsString( 'Filtered Byline', $output );
 	}
 

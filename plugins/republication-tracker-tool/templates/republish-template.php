@@ -21,7 +21,8 @@ if ( ! $post_object instanceof WP_Post ) {
 }
 
 // This page's main query isn't the republished post, so point the global post
-// at it for byline filters that read the current post (e.g. CAP's coauthors()).
+// at it for get_the_author() and byline filters that read the current post
+// (e.g. CAP's coauthors()).
 global $post;
 $post = $post_object; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 setup_postdata( $post );
