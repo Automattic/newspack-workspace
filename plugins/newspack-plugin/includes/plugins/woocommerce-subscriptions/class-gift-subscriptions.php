@@ -29,6 +29,7 @@ class Gift_Subscriptions {
 	const META_OPENED           = '_newspack_gift_opened';
 	const META_KEY              = '_newspack_gift_key';
 	const META_EMAIL_SENT       = '_newspack_gift_email_sent';
+	const META_CREATED_ACCOUNT  = '_newspack_gift_created_account';
 	const CART_ITEM_KEY         = 'newspack_gift';
 	const FIELD_NAME            = 'newspack_gift_recipient_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
@@ -37,6 +38,8 @@ class Gift_Subscriptions {
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
 	const EMAIL_OPENED          = 'gift-subscription-opened';
 	const OPEN_ACTION           = 'newspack_gift_open';
+	const LINK_GIFT_ARG         = 'newspack_gift';
+	const LINK_KEY_ARG          = 'newspack_gift_key';
 	const FORM_ACTION_FIELD     = 'newspack_gift_action';
 	const NOTICE_QUERY_ARG      = 'newspack_gift_notice';
 	const REGISTRATION_METHOD   = 'gift-subscription';
@@ -771,7 +774,11 @@ class Gift_Subscriptions {
 			}
 			$email = (string) $subscription->get_meta( '_recipient_user_email_address' );
 			if ( $email && ! \email_exists( $email ) ) {
-				self::create_recipient_account( $email, (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) );
+				$user_id = self::create_recipient_account( $email, (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) );
+				if ( $user_id ) {
+					$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $user_id );
+					$subscription->save();
+				}
 			}
 		}
 	}
@@ -860,7 +867,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * URL that signs the recipient in and opens their gift.
+	 * URL of the link in the gift email. It lands on My Account, which asks the
+	 * reader to open the gift: following the link changes nothing by itself.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $key          Key emailed to the recipient.
@@ -869,12 +877,26 @@ class Gift_Subscriptions {
 	public static function get_open_url( \WC_Subscription $subscription, string $key ): string {
 		return \add_query_arg(
 			[
-				'action' => self::OPEN_ACTION,
-				'gift'   => $subscription->get_id(),
-				'key'    => $key,
+				self::LINK_GIFT_ARG => $subscription->get_id(),
+				self::LINK_KEY_ARG  => $key,
 			],
-			\admin_url( 'admin-post.php' )
+			\wc_get_account_endpoint_url( 'subscriptions' )
 		);
+	}
+
+	/**
+	 * Whether a key opens a gift that is still waiting for its recipient.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Gift.
+	 * @param string                 $key          Key from the gift email.
+	 * @return bool
+	 */
+	public static function is_valid_key( $subscription, string $key ): bool {
+		if ( '' === $key || ! self::is_waiting( $subscription ) || ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
+			return false;
+		}
+		$stored_key = (string) $subscription->get_meta( self::META_KEY );
+		return '' !== $stored_key && hash_equals( $stored_key, \wp_hash( $key ) );
 	}
 
 	/**
@@ -979,18 +1001,31 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Start the oldest waiting gift of a reader who has no other access.
+	 * Start a waiting gift of a reader who has no other access: the one given,
+	 * if it is theirs and waiting, otherwise the oldest.
 	 *
-	 * @param int $user_id Reader.
+	 * @param int                   $user_id   Reader.
+	 * @param \WC_Subscription|null $preferred Gift to start first.
 	 * @return \WC_Subscription|null The gift that started.
 	 */
-	public static function maybe_start_for_user( int $user_id ) {
+	public static function maybe_start_for_user( int $user_id, ?\WC_Subscription $preferred = null ): ?\WC_Subscription {
 		if ( ! $user_id ) {
 			return null;
 		}
 		$waiting = self::get_waiting_gifts( $user_id );
 		if ( empty( $waiting ) || self::user_has_access( $user_id ) ) {
 			return null;
+		}
+		if ( $preferred && self::is_recipient( $preferred, $user_id ) && self::is_waiting( $preferred ) ) {
+			$waiting = array_merge(
+				[ $preferred ],
+				array_filter(
+					$waiting,
+					function ( $subscription ) use ( $preferred ) {
+						return $subscription->get_id() !== $preferred->get_id();
+					}
+				)
+			);
 		}
 		foreach ( $waiting as $subscription ) {
 			if ( self::activate( $subscription ) ) {
@@ -1013,53 +1048,139 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Handle the link in the gift email: sign the recipient in, start the gift
-	 * if they have no other access, and take them to their subscriptions.
+	 * Handle the "Open gift" form the gift link shows.
 	 */
 	public static function process_open_link() {
-		$subscription_id = absint( filter_input( INPUT_GET, 'gift', FILTER_SANITIZE_NUMBER_INT ) );
-		$key             = (string) filter_input( INPUT_GET, 'key', FILTER_SANITIZE_SPECIAL_CHARS );
-		$subscription    = $subscription_id && function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $subscription_id ) : null;
-		$account_url     = \wc_get_account_endpoint_url( 'subscriptions' );
-		$stored_key      = $subscription ? (string) $subscription->get_meta( self::META_KEY ) : '';
-		$recipient_id    = $subscription ? WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) : 0;
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- The gift key is the check.
+		$subscription_id = isset( $_POST[ self::LINK_GIFT_ARG ] ) ? absint( $_POST[ self::LINK_GIFT_ARG ] ) : 0;
+		$key             = isset( $_POST[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::LINK_KEY_ARG ] ) ) : '';
+		// phpcs:enable
+		\wp_safe_redirect( self::open_gift( $subscription_id, $key ) );
+		exit;
+	}
 
-		if ( ! self::is_gift( $subscription ) || '' === $key || '' === $stored_key || ! hash_equals( $stored_key, \wp_hash( $key ) ) || ! $recipient_id ) {
-			$is_recipient = $recipient_id && \get_current_user_id() === $recipient_id;
-			\wp_safe_redirect( $is_recipient ? $account_url : \add_query_arg( self::NOTICE_QUERY_ARG, 'link-used', $account_url ) );
-			exit;
+	/**
+	 * Open a gift with the key from its email, and say where to send the reader.
+	 *
+	 * The key is spent only when the gift opens. A reader signed in to another
+	 * account is refused, so a link can't switch accounts. The link signs the
+	 * recipient in only to an account this gift created; an account that
+	 * existed before is sent to sign in, and the gift starts when they do.
+	 *
+	 * @param int    $subscription_id Gift ID.
+	 * @param string $key             Key from the gift email.
+	 * @return string URL to send the reader to.
+	 */
+	public static function open_gift( int $subscription_id, string $key ): string {
+		$account_url  = \wc_get_account_endpoint_url( 'subscriptions' );
+		$subscription = $subscription_id ? \wcs_get_subscription( $subscription_id ) : null;
+		$recipient_id = self::is_gift( $subscription ) ? WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) : 0;
+		$current_id   = \get_current_user_id();
+
+		if ( ! self::is_valid_key( $subscription, $key ) ) {
+			return $recipient_id && $current_id === $recipient_id ? $account_url : \add_query_arg( self::NOTICE_QUERY_ARG, 'link-used', $account_url );
 		}
-
 		$recipient = \get_userdata( $recipient_id );
-		if ( ! $recipient || ! Reader_Activation::is_user_reader( $recipient ) ) {
-			\wp_safe_redirect( $account_url );
-			exit;
+		if ( ! $recipient ) {
+			return $account_url;
 		}
-
-		$subscription->delete_meta_data( self::META_KEY );
-		$subscription->save();
-
-		if ( \get_current_user_id() !== $recipient_id ) {
-			if ( \is_user_logged_in() ) {
-				\wp_logout();
-			}
-			Reader_Activation::set_reader_verified( $recipient, false );
-			Reader_Activation::set_current_reader( $recipient );
+		if ( $current_id && $current_id !== $recipient_id ) {
+			return \add_query_arg( self::NOTICE_QUERY_ARG, 'signed-in', $account_url );
 		}
-
-		self::maybe_start_for_user( $recipient_id );
-		$subscription = \wcs_get_subscription( $subscription_id );
-		if ( $subscription && $subscription->get_meta( self::META_OPENED ) && $subscription->has_status( 'active' ) ) {
-			$account_url = \add_query_arg(
+		if ( ! $current_id && ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
+			return \add_query_arg(
 				[
-					self::NOTICE_QUERY_ARG => 'started',
-					'gift'                 => $subscription_id,
+					self::NOTICE_QUERY_ARG => 'sign-in',
+					'redirect'             => rawurlencode( self::get_open_url( $subscription, $key ) ),
 				],
 				$account_url
 			);
 		}
-		\wp_safe_redirect( $account_url );
-		exit;
+
+		Reader_Activation::set_reader_verified( $recipient );
+		$subscription->delete_meta_data( self::META_KEY );
+		$subscription->save();
+		$started = self::maybe_start_for_user( $recipient_id, $subscription );
+		if ( ! $current_id ) {
+			\remove_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20 );
+			Reader_Activation::set_current_reader( $recipient );
+			\add_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20, 2 );
+		}
+		if ( ! $started ) {
+			return $account_url;
+		}
+		return \add_query_arg(
+			[
+				self::NOTICE_QUERY_ARG => 'started',
+				'gift'                 => $started->get_id(),
+			],
+			$account_url
+		);
+	}
+
+	/**
+	 * Whether the gift link may sign its recipient in: only to the account this
+	 * gift created, and only while that account can use magic links.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param \WP_User         $recipient    Recipient.
+	 * @return bool
+	 */
+	private static function can_sign_in_from_link( \WC_Subscription $subscription, \WP_User $recipient ): bool {
+		return (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
+			&& Magic_Link::can_magic_link( $recipient->ID );
+	}
+
+	/**
+	 * Show what the gift link leads to. The recipient sees their gift. Anyone
+	 * signed out gets the "Open gift" dialog, since following a link must not
+	 * open the gift by itself. Anyone signed in to another account is asked to
+	 * sign out.
+	 *
+	 * @param int $user_id Current reader.
+	 * @return \WC_Subscription|null The gift the link is for, when its recipient follows it.
+	 */
+	private static function handle_link_visit( int $user_id ): ?\WC_Subscription {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only; nothing changes on this request.
+		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0;
+		$key             = isset( $_GET[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::LINK_KEY_ARG ] ) ) : '';
+		// phpcs:enable
+		if ( ! $subscription_id ) {
+			return null;
+		}
+		$subscription = \wcs_get_subscription( $subscription_id );
+		$is_recipient = $subscription && self::is_recipient( $subscription, $user_id );
+		if ( $is_recipient ) {
+			return $subscription;
+		}
+		if ( ! self::is_valid_key( $subscription, $key ) ) {
+			\wc_add_notice( self::get_link_notice( 'link-used' ), 'notice' );
+		} elseif ( $user_id ) {
+			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
+		} else {
+			\add_action(
+				'wp_footer',
+				function () use ( $subscription, $key ) {
+					My_Account_Gift_Subscriptions::render_open_dialog( $subscription, $key );
+				}
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Notice for where the gift link led.
+	 *
+	 * @param string $notice Notice name.
+	 * @return string
+	 */
+	private static function get_link_notice( string $notice ): string {
+		$notices = [
+			'link-used' => __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
+			'signed-in' => __( 'You’re signed in to a different account. Sign out, then open the gift link again.', 'newspack-plugin' ),
+			'sign-in'   => __( 'Sign in to open your gift.', 'newspack-plugin' ),
+		];
+		return $notices[ $notice ] ?? '';
 	}
 
 	/**
@@ -1073,14 +1194,15 @@ class Gift_Subscriptions {
 		}
 		$user_id = \get_current_user_id();
 		$notice  = filter_input( INPUT_GET, self::NOTICE_QUERY_ARG, FILTER_SANITIZE_SPECIAL_CHARS );
-		if ( 'link-used' === $notice && ! $user_id ) {
-			\wc_add_notice( __( 'This gift link was already used. Sign in to see your gift.', 'newspack-plugin' ), 'notice' );
+		if ( in_array( $notice, [ 'link-used', 'signed-in', 'sign-in' ], true ) && ( ! $user_id || 'signed-in' === $notice ) ) {
+			\wc_add_notice( self::get_link_notice( $notice ), 'notice' );
 		} elseif ( 'started' === $notice && $user_id ) {
 			$started = \wcs_get_subscription( absint( filter_input( INPUT_GET, 'gift', FILTER_SANITIZE_NUMBER_INT ) ) );
 			if ( $started && self::is_recipient( $started, $user_id ) && $started->has_status( 'active' ) ) {
 				self::add_started_notice( $started );
 			}
 		}
+		$linked = self::handle_link_visit( $user_id );
 		if ( ! $user_id ) {
 			return;
 		}
@@ -1101,7 +1223,7 @@ class Gift_Subscriptions {
 			return;
 		}
 
-		$started = self::maybe_start_for_user( $user_id );
+		$started = self::maybe_start_for_user( $user_id, $linked );
 		if ( $started ) {
 			self::add_started_notice( $started );
 		}

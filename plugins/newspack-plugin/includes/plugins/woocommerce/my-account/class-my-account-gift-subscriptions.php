@@ -315,6 +315,51 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
+	 * The dialog the gift link opens for a signed-out reader. Opening the gift
+	 * takes a click, so a mail scanner that follows the link opens nothing.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $key          Key from the gift email.
+	 */
+	public static function render_open_dialog( \WC_Subscription $subscription, string $key ): void {
+		ob_start();
+		?>
+		<p>
+			<?php
+			/* translators: 1: name of the reader who gave the gift, 2: what the gift is, such as "1 month of Digital access". */
+			echo esc_html( sprintf( __( '%1$s sent you %2$s.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), Gift_Subscriptions::get_description( $subscription ) ) );
+			?>
+		</p>
+		<input type="hidden" name="action" value="<?php echo esc_attr( Gift_Subscriptions::OPEN_ACTION ); ?>">
+		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_GIFT_ARG ); ?>" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
+		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_KEY_ARG ); ?>" value="<?php echo esc_attr( $key ); ?>">
+		<?php
+		echo '<div class="newspack-ui">';
+		Newspack_UI::generate_modal(
+			[
+				'id'          => 'open-gift',
+				'state'       => 'open',
+				'title'       => __( 'Open your gift', 'newspack-plugin' ),
+				'content'     => ob_get_clean(),
+				'form'        => 'post',
+				'form_action' => \admin_url( 'admin-post.php' ),
+				'actions'     => [
+					'confirm' => [
+						'label' => __( 'Open gift', 'newspack-plugin' ),
+						'type'  => 'primary',
+					],
+					'cancel'  => [
+						'label'  => __( 'Not now', 'newspack-plugin' ),
+						'type'   => 'ghost',
+						'action' => 'close',
+					],
+				],
+			]
+		);
+		echo '</div>';
+	}
+
+	/**
 	 * When a gift is the reader's only access, tell them before it ends, and
 	 * after, so they can subscribe.
 	 *

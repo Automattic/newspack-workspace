@@ -29,7 +29,7 @@ $email_paragraphs = [
 $email_button_url   = '*GIFT_URL*';
 $email_button_label = __( 'Open your gift', 'newspack-plugin' );
 /* translators: %s: recipient email address. */
-$email_after_button = sprintf( __( 'This button signs you in as %s. You don’t need a password.', 'newspack-plugin' ), '*RECIPIENT_EMAIL*' );
+$email_after_button = sprintf( __( 'The button opens the gift for %s, so don’t forward this email.', 'newspack-plugin' ), '*RECIPIENT_EMAIL*' );
 /* translators: %s: link to the site. */
 $email_footer = __( 'You received this email because someone sent you a gift subscription to %s', 'newspack-plugin' );
 

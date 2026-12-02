@@ -13,6 +13,7 @@ use Newspack\WooCommerce_Connection;
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-mocks.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/wcs-gifting-mock.php';
 require_once NEWSPACK_ABSPATH . 'tests/mocks/newsletters-mocks.php';
+require_once NEWSPACK_ABSPATH . 'tests/mocks/wc-my-account.php';
 
 /**
  * Gift subscriptions.
@@ -30,6 +31,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * Yearly plan product ID.
 	 */
 	const YEARLY = 9702;
+
+	/**
+	 * Key in the gift email.
+	 */
+	const KEY = 'gift-key-from-the-email';
 
 	/**
 	 * Next mock subscription ID.
@@ -101,7 +107,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 
 		add_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		add_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10, 2 );
+		Reader_Activation::add_default_reader_metadata( $this->recipient_id );
 		Emails::reset_email_configs_cache();
 		foreach ( [ Gift_Subscriptions::EMAIL_RECEIVED, Gift_Subscriptions::EMAIL_OPENED ] as $type ) {
 			$this->email_posts[] = wp_insert_post(
@@ -125,7 +133,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		global $subscriptions_database;
 		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
+		$GLOBALS['wc_mock_notices'] = [];
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( 0 );
 		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
 		remove_filter( 'wcs_get_users_subscriptions', [ $this, 'list_gifts_for_recipient' ], 10 );
 		foreach ( $this->email_posts as $post_id ) {
 			wp_delete_post( $post_id, true );
@@ -433,5 +445,124 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$gift = $this->create_waiting_gift();
 		$this->assertTrue( Gift_Subscriptions::activate( $gift ), 'A gift bought earlier still starts.' );
+	}
+
+	/**
+	 * Give a gift the key its email carries.
+	 *
+	 * @param WC_Subscription $gift          Gift.
+	 * @param bool            $created_by_it Whether the gift created the recipient's account.
+	 */
+	private function email_key( WC_Subscription $gift, bool $created_by_it = false ): void {
+		$gift->update_meta_data( Gift_Subscriptions::META_KEY, wp_hash( self::KEY ) );
+		if ( $created_by_it ) {
+			$gift->update_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT, $this->recipient_id );
+		}
+	}
+
+	/**
+	 * A wrong key, or one already used, opens nothing and signs no one in.
+	 */
+	public function test_open_link_with_a_wrong_or_spent_key_does_nothing() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), 'not-the-key' );
+
+		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=link-used', $url );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+
+		$gift->delete_meta_data( Gift_Subscriptions::META_KEY );
+		Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertSame( 0, get_current_user_id(), 'A spent key signs no one in.' );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * The link never signs in an account that isn't a reader's.
+	 */
+	public function test_open_link_never_signs_in_a_non_reader() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		delete_user_meta( $this->recipient_id, Reader_Activation::READER );
+		( new WP_User( $this->recipient_id ) )->set_role( 'editor' );
+
+		Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
+
+	/**
+	 * Someone signed in to another account is refused, stays signed in to it, and
+	 * the link keeps working for the recipient.
+	 */
+	public function test_open_link_refuses_a_different_signed_in_reader() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		wp_set_current_user( $this->giver_id );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=signed-in', $url );
+		$this->assertSame( $this->giver_id, get_current_user_id() );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * An account that existed before the gift is sent to sign in, and the link
+	 * comes back after: the key isn't spent and nobody is signed in.
+	 */
+	public function test_open_link_sends_an_existing_account_to_sign_in() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame( Gift_Subscriptions::get_open_url( $gift, self::KEY ), rawurldecode( $query['redirect'] ) );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * An account the gift created is signed in and verified, with any password
+	 * set on it before then revoked, and the gift the link belongs to starts.
+	 */
+	public function test_open_link_signs_in_the_account_the_gift_created_and_starts_its_gift() {
+		$older = $this->create_waiting_gift();
+		$gift  = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		wp_set_password( 'set-before-verification', $this->recipient_id );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertSame( $this->recipient_id, get_current_user_id() );
+		$this->assertTrue( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
+		$this->assertFalse( wp_check_password( 'set-before-verification', get_userdata( $this->recipient_id )->user_pass, $this->recipient_id ), 'A password set before verification stops working.' );
+		$this->assertTrue( $gift->has_status( 'active' ), 'The gift the link belongs to starts.' );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $older ) );
+		$this->assertStringContainsString( 'gift=' . $gift->get_id(), $url );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
+
+	/**
+	 * An account the gift created that can't use magic links is sent to sign in.
+	 */
+	public function test_open_link_respects_magic_link_opt_out() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		add_filter( 'newspack_can_magic_link', '__return_false' );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+		remove_filter( 'newspack_can_magic_link', '__return_false' );
+
+		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
+		$this->assertSame( 0, get_current_user_id() );
 	}
 }
