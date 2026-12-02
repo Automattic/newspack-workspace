@@ -78,6 +78,17 @@ class Newspack_Test_Subscription_Restarted_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An admin reactivating a canceled subscription sends the reader nothing, and a
+	 * later cancellation still gets its own cancellation email.
+	 */
+	public function test_admin_reactivation_clears_the_cancellation_marker() {
+		$subscription = $this->create_kept();
+		Subscription_Restarted_Email::remember_restart( $subscription );
+		$this->assertEmpty( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
 	 * A recurring donation gets donation wording.
 	 */
 	public function test_donation_wording() {

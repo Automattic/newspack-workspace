@@ -104,13 +104,20 @@ final class Subscription_Restarted_Email {
 
 	/**
 	 * Note a subscription that left pending cancellation, which the customer hook
-	 * fired right after can't tell apart from a reactivation from on hold.
+	 * fired right after can't tell apart from a reactivation from on hold. Whoever
+	 * reactivated it, the reader or an admin, a later cancellation gets its own
+	 * cancellation email.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 */
 	public static function remember_restart( $subscription ): void {
-		if ( $subscription instanceof \WC_Subscription ) {
-			self::$restarted[ (int) $subscription->get_id() ] = true;
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return;
+		}
+		self::$restarted[ (int) $subscription->get_id() ] = true;
+		if ( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) ) {
+			$subscription->delete_meta_data( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META );
+			$subscription->save_meta_data();
 		}
 	}
 
@@ -134,11 +141,6 @@ final class Subscription_Restarted_Email {
 		unset( self::$restarted[ (int) $subscription->get_id() ] );
 		if ( ! $subscription->has_status( 'active' ) ) {
 			return false;
-		}
-
-		if ( $subscription->get_meta( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META ) ) {
-			$subscription->delete_meta_data( WooCommerce_Connection::CANCELLATION_EMAIL_SENT_META );
-			$subscription->save_meta_data();
 		}
 
 		return Reader_Lifecycle_Emails::send(
