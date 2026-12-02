@@ -43,6 +43,13 @@ class Gift_Subscriptions {
 	const SETTING               = 'gift_subscriptions';
 
 	/**
+	 * Gifts looked up this request, by reader and direction.
+	 *
+	 * @var array<string, \WC_Subscription[]>
+	 */
+	private static $gifts_cache = [];
+
+	/**
 	 * Hooks.
 	 */
 	public static function init() {
@@ -64,6 +71,18 @@ class Gift_Subscriptions {
 		\add_filter( 'wcs_can_user_resubscribe_to_subscription', [ __CLASS__, 'deny_for_gift' ], 20, 2 );
 		\add_filter( 'woocommerce_subscriptions_can_user_renew_early', [ __CLASS__, 'deny_for_gift' ], 20, 2 );
 		\add_filter( 'wcs_my_account_redirect_to_single_subscription', [ __CLASS__, 'keep_subscriptions_list' ] );
+		\add_action( 'plugins_loaded', [ __CLASS__, 'register_front_end_hooks' ], 20 );
+	}
+
+	/**
+	 * Hooks that open and start gifts. They need WooCommerce Subscriptions and
+	 * its gifting, but not the setting: gifts already bought keep opening when
+	 * it is off.
+	 */
+	public static function register_front_end_hooks(): void {
+		if ( ! WooCommerce_Subscriptions_Gifting::is_active() ) {
+			return;
+		}
 		\add_action( 'admin_post_' . self::OPEN_ACTION, [ __CLASS__, 'process_open_link' ] );
 		\add_action( 'admin_post_nopriv_' . self::OPEN_ACTION, [ __CLASS__, 'process_open_link' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20, 2 );
@@ -437,6 +456,10 @@ class Gift_Subscriptions {
 		if ( ! $user_id || ! function_exists( 'wcs_get_subscriptions' ) ) {
 			return [];
 		}
+		$cache_key = 'given_' . $user_id;
+		if ( isset( self::$gifts_cache[ $cache_key ] ) ) {
+			return self::$gifts_cache[ $cache_key ];
+		}
 		$gifts = \wcs_get_subscriptions(
 			[
 				'customer_id'            => $user_id,
@@ -450,7 +473,7 @@ class Gift_Subscriptions {
 				],
 			]
 		);
-		return array_values(
+		self::$gifts_cache[ $cache_key ] = array_values(
 			array_filter(
 				$gifts,
 				function ( $subscription ) use ( $user_id ) {
@@ -458,6 +481,7 @@ class Gift_Subscriptions {
 				}
 			)
 		);
+		return self::$gifts_cache[ $cache_key ];
 	}
 
 	/**
@@ -469,6 +493,10 @@ class Gift_Subscriptions {
 	public static function get_received_gifts( int $user_id ): array {
 		if ( ! $user_id || ! function_exists( 'wcs_get_subscriptions' ) ) {
 			return [];
+		}
+		$cache_key = 'received_' . $user_id;
+		if ( isset( self::$gifts_cache[ $cache_key ] ) ) {
+			return self::$gifts_cache[ $cache_key ];
 		}
 		$gifts = \wcs_get_subscriptions(
 			[
@@ -493,7 +521,15 @@ class Gift_Subscriptions {
 				return $a->get_id() <=> $b->get_id();
 			}
 		);
+		self::$gifts_cache[ $cache_key ] = $gifts;
 		return $gifts;
+	}
+
+	/**
+	 * Forget the gifts looked up this request, after one is bought.
+	 */
+	public static function flush_cache(): void {
+		self::$gifts_cache = [];
 	}
 
 	/**
@@ -675,6 +711,7 @@ class Gift_Subscriptions {
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
 		$subscription->delete_date( 'next_payment' );
+		self::flush_cache();
 		$subscription->add_order_note( __( 'Gift for one billing period. It starts when the recipient opens it and never renews.', 'newspack-plugin' ) );
 	}
 

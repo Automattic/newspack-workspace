@@ -68,6 +68,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database  = [];
 		$products_database       = [];
 		WCS_Gifting::$recipients = [];
+		Gift_Subscriptions::flush_cache();
 		reset_phpmailer_instance();
 
 		wc_create_mock_product(
@@ -162,6 +163,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	private function create_subscription( array $data = [] ): WC_Subscription {
 		$product_id = $data['product_id'] ?? self::MONTHLY;
 		unset( $data['product_id'] );
+		Gift_Subscriptions::flush_cache();
 		return wcs_create_subscription(
 			array_merge(
 				[
