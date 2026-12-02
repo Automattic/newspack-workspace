@@ -568,6 +568,84 @@ class Card_Expiry_Warning {
 	}
 
 	/**
+	 * The last moment a card can be charged: the end of its expiry month, in UTC,
+	 * read the way the scan's query reads it. `gmmktime()` reads a two-digit year
+	 * as 20YY, as the query does.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return int Timestamp, or 0 when the expiry date can't be read.
+	 */
+	public static function get_card_expiry_timestamp( $token ): int {
+		$month = (int) $token->get_expiry_month();
+		$year  = (string) $token->get_expiry_year();
+		if ( $month < 1 || $month > 12 || ! preg_match( '/^[0-9]{2}([0-9]{2})?$/', $year ) ) {
+			return 0;
+		}
+		return gmmktime( 0, 0, 0, $month + 1, 1, (int) $year ) - 1;
+	}
+
+	/**
+	 * The saved card a subscription renews with, matched the way
+	 * `WCS_Payment_Tokens::get_subscriptions_from_token()` matches the scan's cards
+	 * to subscriptions: a card of the subscription's gateway whose token is stored
+	 * in the subscription's meta. Reads the meta already loaded rather than the
+	 * gateway's payment meta filter, which can write to the subscription.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return \WC_Payment_Token_CC|null The card, or null when it renews some other way.
+	 */
+	public static function get_renewal_card( $subscription ) {
+		if ( ! class_exists( 'WCS_Payment_Tokens' ) ) {
+			return null;
+		}
+		$gateway_id  = (string) $subscription->get_payment_method();
+		$customer_id = (int) $subscription->get_customer_id();
+		if ( '' === $gateway_id || $customer_id < 1 ) {
+			return null;
+		}
+		$values = [];
+		foreach ( $subscription->get_meta_data() as $meta ) {
+			$value = $meta->value ?? null;
+			if ( is_scalar( $value ) && '' !== (string) $value ) {
+				$values[] = (string) $value;
+			}
+		}
+		if ( empty( $values ) ) {
+			return null;
+		}
+		foreach ( \WCS_Payment_Tokens::get_customer_tokens( $customer_id, $gateway_id ) as $token ) {
+			if ( $token instanceof \WC_Payment_Token_CC && in_array( (string) $token->get_token(), $values, true ) ) {
+				return $token;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The card an active, automatically renewing subscription will charge next,
+	 * when that card expires before the next payment is due. A card that has
+	 * already expired counts too.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return \WC_Payment_Token_CC|null The card, or null when the next payment isn't at risk.
+	 */
+	public static function get_card_expiring_before_renewal( $subscription ) {
+		if ( ! $subscription->has_status( 'active' ) || $subscription->is_manual() ) {
+			return null;
+		}
+		$next_payment = (int) $subscription->get_time( 'next_payment' );
+		if ( $next_payment <= 0 ) {
+			return null;
+		}
+		$token = self::get_renewal_card( $subscription );
+		if ( ! $token ) {
+			return null;
+		}
+		$expires = self::get_card_expiry_timestamp( $token );
+		return $expires && $expires < $next_payment ? $token : null;
+	}
+
+	/**
 	 * Whether this (subscription, token, expiry) tuple has already been
 	 * processed and should be skipped.
 	 *

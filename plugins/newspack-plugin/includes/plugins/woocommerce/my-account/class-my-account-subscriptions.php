@@ -25,6 +25,7 @@ class My_Account_Subscriptions {
 	 */
 	public static function init(): void {
 		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_cancellation_notice' ], 5, 2 );
+		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_card_expiry_notice' ], 5, 2 );
 	}
 
 	/**
@@ -197,6 +198,112 @@ class My_Account_Subscriptions {
 				<?php if ( $reactivate_url ) : ?>
 					<a class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile reactivate" href="<?php echo \esc_url( $reactivate_url ); ?>"><?php esc_html_e( 'Keep subscription', 'newspack-plugin' ); ?></a>
 				<?php endif; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Where the reader updates a subscription's card: WooCommerce Subscriptions'
+	 * change payment method action, which My Account opens in the checkout modal,
+	 * or the Payment information page when the subscription's gateway can't change it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array|null       $actions      The reader's actions on the subscription, when the caller has them.
+	 * @return array{url: string, opens_modal: bool}
+	 */
+	public static function get_card_update_link( \WC_Subscription $subscription, ?array $actions = null ): array {
+		if ( null === $actions && function_exists( 'wcs_get_all_user_actions_for_subscription' ) ) {
+			$actions = \wcs_get_all_user_actions_for_subscription( $subscription, \get_current_user_id() );
+		}
+		if ( ! empty( $actions['change_payment_method']['url'] ) ) {
+			return [
+				'url'         => (string) $actions['change_payment_method']['url'],
+				'opens_modal' => true,
+			];
+		}
+		return [
+			'url'         => (string) \wc_get_account_endpoint_url( 'payment-methods' ),
+			'opens_modal' => false,
+		];
+	}
+
+	/**
+	 * The notice on a subscription card whose card expires before the next payment.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 */
+	public static function render_card_expiry_card_notice( \WC_Subscription $subscription ): void {
+		$card = My_Account_UI_V1::get_card_to_update( $subscription );
+		if ( ! $card ) {
+			return;
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		if ( Card_Expiry_Warning::get_card_expiry_timestamp( $card ) < time() ) {
+			$message = __( 'Your card has expired.', 'newspack-plugin' );
+		} elseif ( $is_donation ) {
+			$message = __( 'Your card expires before your next donation.', 'newspack-plugin' );
+		} else {
+			$message = __( 'Your card expires before your next payment.', 'newspack-plugin' );
+		}
+		$link = self::get_card_update_link( $subscription );
+		?>
+		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-card__notice">
+			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
+			<p>
+				<?php echo \esc_html( $message ); ?>
+				<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?></a>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render the notice under a subscription's header when the card it renews with
+	 * expires before the next payment, with a button to update the card.
+	 *
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
+	 */
+	public static function render_card_expiry_notice( $subscription, $actions = [] ): void {
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return;
+		}
+		$card = My_Account_UI_V1::get_card_to_update( $subscription );
+		if ( ! $card ) {
+			return;
+		}
+		$is_donation  = My_Account_Donations::is_donation_subscription( $subscription );
+		$is_expired   = Card_Expiry_Warning::get_card_expiry_timestamp( $card ) < time();
+		$last4        = (string) $card->get_last4();
+		$next_payment = My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) );
+		if ( '' === $last4 ) {
+			if ( $is_expired ) {
+				$message = __( 'Your card has expired.', 'newspack-plugin' );
+			} else {
+				$message = $is_donation ? __( 'Your card expires before your next donation.', 'newspack-plugin' ) : __( 'Your card expires before your next payment.', 'newspack-plugin' );
+			}
+		} elseif ( $is_expired && $is_donation ) {
+			/* translators: 1: last four digits of the card, 2: date of the next donation. */
+			$message = sprintf( __( 'Your card ending in %1$s has expired. Update it before your next donation on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
+		} elseif ( $is_expired ) {
+			/* translators: 1: last four digits of the card, 2: date of the next payment. */
+			$message = sprintf( __( 'Your card ending in %1$s has expired. Update it before your next payment on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
+		} elseif ( $is_donation ) {
+			/* translators: 1: last four digits of the card, 2: date of the next donation. */
+			$message = sprintf( __( 'Your card ending in %1$s expires before your next donation on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
+		} else {
+			/* translators: 1: last four digits of the card, 2: date of the next payment. */
+			$message = sprintf( __( 'Your card ending in %1$s expires before your next payment on %2$s.', 'newspack-plugin' ), $last4, $next_payment );
+		}
+		$link    = self::get_card_update_link( $subscription, is_array( $actions ) ? $actions : null );
+		$classes = 'newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile' . ( $link['opens_modal'] ? ' change_payment_method' : '' );
+		?>
+		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-notice" role="status">
+			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
+				<p><?php echo \esc_html( $message ); ?></p>
+				<a class="<?php echo \esc_attr( $classes ); ?>" href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?></a>
 			</div>
 		</div>
 		<?php

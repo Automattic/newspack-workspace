@@ -33,6 +33,19 @@
 		position: relative;
 		z-index: 1;
 	}
+
+	.newspack-ui__notice.newspack-my-account__subscription-card__notice {
+		margin: 0 0 var(--newspack-ui-spacer-3);
+
+		p {
+			margin: 0;
+		}
+
+		a {
+			position: relative;
+			z-index: 1;
+		}
+	}
 }
 
 @include mixins.media-below( mobile ) {
@@ -56,6 +69,10 @@
 
 			> .newspack-ui__stack {
 				gap: 0;
+			}
+
+			> .newspack-my-account__subscription-card__notice {
+				margin-inline-end: calc(var(--newspack-ui-spacer-6) * -1);
 			}
 
 			.newspack-my-account__subscription-card__title {

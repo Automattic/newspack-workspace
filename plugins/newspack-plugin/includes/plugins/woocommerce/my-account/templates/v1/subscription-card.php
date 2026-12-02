@@ -36,6 +36,11 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 }
 ?>
 <div class="newspack-ui__box newspack-ui__box--border newspack-my-account__subscription-card">
+	<?php
+	if ( $subscription ) {
+		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription );
+	}
+	?>
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
