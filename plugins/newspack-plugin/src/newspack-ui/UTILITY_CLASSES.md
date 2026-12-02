@@ -103,7 +103,7 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 | Class | Fill color |
 |-------|------------|
 | `newspack-ui__meter` | Text color, on a border-color track |
-| `newspack-ui__meter--primary` | `--newspack-ui-color-primary`: the classic theme's primary color, or the block theme's button or accent color |
+| `newspack-ui__meter--primary` | `--newspack-ui-color-mark`, the color of a checked checkbox or radio. With the Theme style (the block theme), it is the button background from the global styles, or the accent color when no button color is set; a color too pale to read against the background (APCA Lc under 45) falls back to the text color. Without the Theme style (the classic theme), it is the text color, like a primary button |
 | `newspack-ui__meter--success` | `--newspack-ui-color-success` |
 | `newspack-ui__meter--warning` | `--newspack-ui-color-warning-dot` |
 | `newspack-ui__meter--error` | `--newspack-ui-color-error` |
