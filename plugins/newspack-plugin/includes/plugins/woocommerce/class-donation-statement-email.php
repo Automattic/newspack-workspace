@@ -155,8 +155,10 @@ final class Donation_Statement_Email {
 	}
 
 	/**
-	 * Send statements to the readers behind one page of the year's paid orders, then
-	 * queue the next page.
+	 * Queue the next page of the year's paid orders, then send statements to the
+	 * readers behind this one. The next page is queued first so a reader whose email
+	 * fails, or a batch that dies part way, doesn't stop the run; the marker on each
+	 * reader keeps a rerun from sending twice.
 	 *
 	 * @param int $year Year the statements cover.
 	 * @param int $page Page of orders, from 1.
@@ -190,18 +192,29 @@ final class Donation_Statement_Email {
 			]
 		);
 
+		if ( count( $orders ) >= $size && function_exists( 'as_enqueue_async_action' ) ) {
+			as_enqueue_async_action( self::BATCH_HOOK, [ $year, $page + 1 ], self::ACTION_GROUP );
+		}
+
 		$sent    = 0;
 		$readers = [];
 		foreach ( $orders as $order ) {
 			$user_id = $order instanceof \WC_Order ? (int) $order->get_customer_id() : 0;
-			if ( $user_id && ! isset( $readers[ $user_id ] ) ) {
-				$readers[ $user_id ] = true;
-				$sent               += (int) self::send_to_reader( $user_id, $year );
+			if ( ! $user_id || isset( $readers[ $user_id ] ) ) {
+				continue;
 			}
-		}
-
-		if ( count( $orders ) >= $size && function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::BATCH_HOOK, [ $year, $page + 1 ], self::ACTION_GROUP );
+			$readers[ $user_id ] = true;
+			try {
+				$sent += (int) self::send_to_reader( $user_id, $year );
+			} catch ( \Throwable $e ) {
+				Logger::log(
+					sprintf( 'Could not send the %1$d donation statement email to user %2$d: %3$s', $year, $user_id, $e->getMessage() ),
+					'NEWSPACK-DONATION-STATEMENT',
+					'error'
+				);
+			} finally {
+				My_Account_Invoices::reset_request_cache();
+			}
 		}
 		return $sent;
 	}
@@ -243,9 +256,33 @@ final class Donation_Statement_Email {
 
 		update_user_meta( $user_id, self::SENT_META, $year );
 
-		$sent = Reader_Lifecycle_Emails::send(
+		$sent = false;
+		try {
+			$sent = self::send_statement( $user->user_email, $orders, $year );
+		} finally {
+			if ( ! $sent ) {
+				if ( $previous ) {
+					update_user_meta( $user_id, self::SENT_META, $previous );
+				} else {
+					delete_user_meta( $user_id, self::SENT_META );
+				}
+			}
+		}
+		return $sent;
+	}
+
+	/**
+	 * Send a statement email.
+	 *
+	 * @param string      $email  Recipient.
+	 * @param \WC_Order[] $orders The orders the statement lists.
+	 * @param int         $year   Year the statement covers.
+	 * @return bool Whether the email was sent.
+	 */
+	private static function send_statement( string $email, array $orders, int $year ): bool {
+		return Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
-			$user->user_email,
+			$email,
 			function () use ( $orders, $year ) {
 				return [
 					[
@@ -263,15 +300,6 @@ final class Donation_Statement_Email {
 				];
 			}
 		);
-
-		if ( ! $sent ) {
-			if ( $previous ) {
-				update_user_meta( $user_id, self::SENT_META, $previous );
-			} else {
-				delete_user_meta( $user_id, self::SENT_META );
-			}
-		}
-		return $sent;
 	}
 }
 Donation_Statement_Email::init();

@@ -62,6 +62,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		as_unschedule_all_actions( Donation_Statement_Email::BATCH_HOOK );
 		as_unschedule_all_actions( Donation_Statement_Email::RUN_HOOK );
 		remove_all_filters( 'newspack_donation_statement_email_batch_size' );
+		remove_all_filters( 'wp_mail' );
 		parent::tear_down();
 	}
 
@@ -174,6 +175,42 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		}
 		$this->assertSame( 2, $sent );
 		$this->assertSame( 2, $this->sent_count() );
+		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 2 ], Donation_Statement_Email::ACTION_GROUP ) );
+
+		$memo = new ReflectionProperty( My_Account_Invoices::class, 'statement_orders' );
+		$memo->setAccessible( true );
+		$this->assertSame( [], $memo->getValue(), "Readers' orders aren't kept once their email is done." );
+	}
+
+	/**
+	 * A reader whose email throws doesn't stop the batch or the run: the next batch is
+	 * already queued, the other readers get theirs, and the failed reader can get
+	 * theirs on a rerun.
+	 */
+	public function test_a_failing_send_does_not_stop_the_run() {
+		add_filter(
+			'newspack_donation_statement_email_batch_size',
+			function () {
+				return 2;
+			}
+		);
+		add_filter(
+			'wp_mail',
+			function ( $atts ) {
+				if ( 'broken@example.com' === $atts['to'] ) {
+					throw new RuntimeException( 'Mail server down' );
+				}
+				return $atts;
+			}
+		);
+		$broken = $this->create_reader( 'broken@example.com' );
+		$fine   = $this->create_reader( 'fine@example.com' );
+		$this->create_paid_order( $broken, $this->donation_product, 10, '2025-02-01 12:00:00' );
+		$this->create_paid_order( $fine, $this->donation_product, 10, '2025-03-01 12:00:00' );
+
+		$this->assertSame( 1, Donation_Statement_Email::process_batch( 2025, 1 ) );
+		$this->assertSame( 'fine@example.com', $this->last_sent()->to[0][0] );
+		$this->assertEmpty( get_user_meta( $broken, Donation_Statement_Email::SENT_META, true ), 'The failed reader can get theirs on a rerun.' );
 		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 2 ], Donation_Statement_Email::ACTION_GROUP ) );
 	}
 
