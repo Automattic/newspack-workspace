@@ -1543,7 +1543,7 @@ class Gift_Subscriptions {
 	public static function get_link_notice( string $notice, bool $signed_in = false ): string {
 		$notices = [
 			'link-used'    => $signed_in
-				? __( 'This gift link no longer works. If the gift was sent to another address, sign in with that address to find it.', 'newspack-plugin' )
+				? __( 'This gift link no longer works. To find the gift, sign out, then sign in with the address it was sent to.', 'newspack-plugin' )
 				: __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
 			'link-expired' => __( 'To open your gift, use the link in the gift email again.', 'newspack-plugin' ),
 			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then open the gift link again.', 'newspack-plugin' ),

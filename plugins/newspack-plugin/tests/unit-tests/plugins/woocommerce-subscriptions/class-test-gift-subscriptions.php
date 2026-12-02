@@ -1192,7 +1192,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * A reader signed in to another account who follows a gift link that no
-	 * longer works isn't asked to sign in, since they already are.
+	 * longer works is asked to sign out before signing in with the address
+	 * the gift went to.
 	 */
 	public function test_dead_link_tells_a_signed_in_reader_where_the_gift_is() {
 		$gift = $this->create_waiting_gift();
@@ -1202,7 +1203,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
 
 		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'link-used', true ) => 'notice' ], $this->get_notices() );
-		$this->assertNotSame( Gift_Subscriptions::get_link_notice( 'link-used' ), Gift_Subscriptions::get_link_notice( 'link-used', true ) );
+		$this->assertStringContainsString( 'sign out, then sign in', Gift_Subscriptions::get_link_notice( 'link-used', true ) );
 	}
 
 	/**
