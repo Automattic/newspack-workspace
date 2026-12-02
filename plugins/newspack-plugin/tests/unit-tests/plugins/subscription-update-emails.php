@@ -105,6 +105,16 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Save a second card for the reader.
+	 *
+	 * @return int Token ID.
+	 */
+	private function save_mastercard() {
+		$token = new WC_Payment_Token_CC( 'mastercard', '5555', 'pm_test_5555', $this->reader_id, 'stripe' );
+		return $token->save();
+	}
+
+	/**
 	 * Stage a completed switch order for a subscription.
 	 *
 	 * @param WC_Subscription $subscription Switched subscription.
@@ -157,6 +167,56 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 		self::assertStringContainsString( 'Manage subscription', $body );
 		self::assertStringContainsString( 'https://example.test/my-account/view-order/' . $subscription->get_id(), $body );
 		self::assertDoesNotMatchRegularExpression( '/\*[A-Z_]+\*/', $body, 'Every placeholder is filled.' );
+	}
+
+	/**
+	 * The email reads the subscription again when the request ends, so it
+	 * names the card the gateway saved after the change.
+	 */
+	public function test_email_names_the_card_saved_after_the_change() {
+		global $subscriptions_database;
+		$subscription = $this->stage_subscription( false );
+		$this->save_mastercard();
+
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		$saved                                  = clone $subscription;
+		$saved->meta['_stripe_source_id']       = 'pm_test_5555';
+		$subscriptions_database[ $saved->get_id() ] = $saved;
+		Subscription_Update_Emails::send_queued_payment_method_updates();
+
+		self::assertStringContainsString( 'MasterCard ending in 5555', $this->get_sent()[0]['body'] );
+	}
+
+	/**
+	 * Switching back to an older saved card leaves the replaced card in the
+	 * subscription's attached tokens. The email names the card the gateway
+	 * charges now.
+	 */
+	public function test_email_names_the_current_card_over_a_stale_token() {
+		$subscription                           = $this->stage_subscription( false );
+		$subscription->data['payment_tokens'] = [ $this->save_mastercard() ];
+
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		Subscription_Update_Emails::send_queued_payment_method_updates();
+
+		$body = $this->get_sent()[0]['body'];
+		self::assertStringContainsString( 'Visa ending in 4242', $body );
+		self::assertStringNotContainsString( 'MasterCard', $body );
+	}
+
+	/**
+	 * Without a gateway reference that matches a saved card, the email names
+	 * the newest attached token.
+	 */
+	public function test_email_names_the_newest_attached_token() {
+		$subscription                           = $this->stage_subscription( false );
+		$subscription->meta['_stripe_source_id'] = '';
+		$subscription->data['payment_tokens']   = [ 0, $this->save_mastercard() ];
+
+		Subscription_Update_Emails::queue_payment_method_update( $subscription );
+		Subscription_Update_Emails::send_queued_payment_method_updates();
+
+		self::assertStringContainsString( 'MasterCard ending in 5555', $this->get_sent()[0]['body'] );
 	}
 
 	/**

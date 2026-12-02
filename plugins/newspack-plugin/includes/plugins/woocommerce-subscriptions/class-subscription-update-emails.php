@@ -281,7 +281,7 @@ class Subscription_Update_Emails {
 			[
 				[
 					'template' => '*PAYMENT_METHOD*',
-					'value'    => \esc_html( WooCommerce_Connection::get_payment_method_label( $subscription ) ),
+					'value'    => \esc_html( WooCommerce_Connection::get_payment_method_label( $subscription, true ) ),
 				],
 				[
 					'template' => '*SUBSCRIPTION_TYPE*',
