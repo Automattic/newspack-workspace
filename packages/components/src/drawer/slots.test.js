@@ -182,7 +182,7 @@ describe( 'Drawer.Action', () => {
 		expect( button ).toBeDisabled();
 	} );
 
-	it( 'keeps a disabled action focusable and inert with accessibleWhenDisabled', () => {
+	it( 'does not request close from a disabled action kept focusable', () => {
 		const onClick = jest.fn();
 		const requestClose = jest.fn();
 		withContext(
