@@ -122,7 +122,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'expired'        => 'not-allowed',
 			'failed'         => 'error',
 			'pending-cancel' => 'scheduled',
-			'ended'          => 'scheduled',
+			'ended'          => 'not-allowed',
 			'pending'        => 'pending',
 			'unknown-status' => 'pending',
 		];
