@@ -18,7 +18,7 @@
 #
 # Run: bash bin/tests/test-n-build-concurrency.sh
 
-set -uo pipefail
+set -uo pipefail # not -e: a run of `n` that fails must still reach its check.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
@@ -65,10 +65,15 @@ run_n() {
 	( cd "$WORK" && env -u NEWSPACK_BUILD_CONCURRENCY PATH="$WORK/stub:$PATH" "$SANDBOX/n" "$@" ) >"$WORK/out" 2>&1
 }
 
-# The entry after `-e` for the variable, or "absent" when none was passed.
+# The entry after `-e` for the variable, read only from docker's own options
+# (before the container name, where docker takes them as options rather than as
+# the command): "absent" when none was passed, "docker not called" when `n`
+# never reached docker, so a run that exits early can't pass as "absent".
 passed_value() {
 	local prev="" line
+	[[ -f "$WORK/argv" ]] || { echo "docker not called"; return; }
 	while IFS= read -r line; do
+		[[ "$line" == newspack_dev ]] && break
 		if [[ "$prev" == "-e" && "$line" == NEWSPACK_BUILD_CONCURRENCY=* ]]; then
 			echo "$line"
 			return
@@ -79,15 +84,19 @@ passed_value() {
 }
 
 for cmd in build ci-build; do
-	# 1. A value in .env reaches the container as one argv entry.
+	# 1. A value in .env reaches the container.
 	run_n $'NEWSPACK_BUILD_CONCURRENCY=2\n' "$cmd" all
 	check "n $cmd: a value in .env is passed" "NEWSPACK_BUILD_CONCURRENCY=2" "$(passed_value)"
 
-	# 2. An empty value in .env is passed empty, which clears a cap.
+	# 2. A value with a space stays one argv entry, so the quoting in `n` holds.
+	run_n $'NEWSPACK_BUILD_CONCURRENCY="2 3"\n' "$cmd" all
+	check "n $cmd: a value with a space is passed whole" "NEWSPACK_BUILD_CONCURRENCY=2 3" "$(passed_value)"
+
+	# 3. An empty value in .env is passed empty, which clears a cap.
 	run_n $'NEWSPACK_BUILD_CONCURRENCY=\n' "$cmd" all
 	check "n $cmd: an empty value in .env is passed empty" "NEWSPACK_BUILD_CONCURRENCY=" "$(passed_value)"
 
-	# 3. A .env that does not mention it passes nothing.
+	# 4. A .env that does not mention it passes nothing.
 	run_n $'OTHER_SETTING=1\n' "$cmd" all
 	check "n $cmd: nothing is passed when .env is silent" "absent" "$(passed_value)"
 done
