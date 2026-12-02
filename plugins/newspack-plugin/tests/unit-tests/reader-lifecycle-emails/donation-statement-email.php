@@ -376,6 +376,33 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * While the yearly run is in progress nothing is recorded as scheduled, so a later request tries again.
+	 */
+	public function test_schedule_skipped_while_run_in_progress() {
+		$id = as_schedule_single_action( time() - 60, Donation_Statement_Email::RUN_HOOK, [], Donation_Statement_Email::ACTION_GROUP );
+		ActionScheduler::store()->log_execution( $id );
+		$this->assertTrue( as_next_scheduled_action( Donation_Statement_Email::RUN_HOOK, [], Donation_Statement_Email::ACTION_GROUP ) );
+
+		$this->assertSame( 0, Donation_Statement_Email::maybe_schedule() );
+		$this->assertFalse( get_option( Donation_Statement_Email::SCHEDULED_OPTION ) );
+	}
+
+	/**
+	 * A run Action Scheduler refuses to queue is not recorded as scheduled.
+	 */
+	public function test_schedule_not_recorded_when_queuing_fails() {
+		$refuse = function () {
+			return 0;
+		};
+		add_filter( 'pre_as_schedule_single_action', $refuse );
+		$result = Donation_Statement_Email::maybe_schedule();
+		remove_filter( 'pre_as_schedule_single_action', $refuse );
+
+		$this->assertSame( 0, $result );
+		$this->assertFalse( get_option( Donation_Statement_Email::SCHEDULED_OPTION ) );
+	}
+
+	/**
 	 * The scheduled actions have names in the Action Scheduler list.
 	 */
 	public function test_hook_labels() {

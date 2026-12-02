@@ -139,9 +139,14 @@ final class Donation_Statement_Email {
 			return $scheduled;
 		}
 		$next = as_next_scheduled_action( self::RUN_HOOK, [], self::ACTION_GROUP );
+		if ( true === $next ) {
+			return 0;
+		}
 		if ( ! is_int( $next ) ) {
 			$next = self::get_next_run_time( time() );
-			as_schedule_single_action( $next, self::RUN_HOOK, [], self::ACTION_GROUP, true );
+			if ( ! as_schedule_single_action( $next, self::RUN_HOOK, [], self::ACTION_GROUP, true ) ) {
+				return 0;
+			}
 		}
 		update_option( self::SCHEDULED_OPTION, $next, true );
 		return $next;
