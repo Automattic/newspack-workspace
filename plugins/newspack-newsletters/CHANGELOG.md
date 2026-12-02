@@ -1,3 +1,10 @@
+## newspack-newsletters [3.45.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.1...newspack-newsletters@3.45.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **newsletters:** show Visibility as a WordPress 7.2 sidebar field ([#1775](https://github.com/Automattic/newspack-workspace/issues/1775)) ([17928a8](https://github.com/Automattic/newspack-workspace/commit/17928a8b22909ef74a022fe4f8bc2d9021eb41b3))
+
 ## newspack-newsletters [3.45.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.0...newspack-newsletters@3.45.1) (2026-12-01)
 
 
