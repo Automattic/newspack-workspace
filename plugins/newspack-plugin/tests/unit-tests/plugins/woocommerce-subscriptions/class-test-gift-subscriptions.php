@@ -565,4 +565,52 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
 		$this->assertSame( 0, get_current_user_id() );
 	}
+
+	/**
+	 * A gift whose plan was unpublished after it was bought still starts, and
+	 * only that gift gets the exemption.
+	 */
+	public function test_gift_starts_after_its_plan_is_unpublished() {
+		wc_create_mock_product(
+			[
+				'id'     => self::MONTHLY,
+				'name'   => 'Digital access',
+				'type'   => 'subscription',
+				'status' => 'draft',
+			]
+		);
+		$gift  = $this->create_waiting_gift();
+		$other = $this->create_subscription( [ 'customer_id' => $this->recipient_id ] );
+		$this->email_key( $gift );
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertFalse( $other->can_be_updated_to( 'active' ), 'Other subscriptions of the plan still can not start.' );
+	}
+
+	/**
+	 * A start that fails keeps the gift waiting with its dates and its link.
+	 */
+	public function test_failed_start_leaves_the_gift_as_it_was() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$start = gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS );
+		$gift->update_dates( [ 'start' => $start ] );
+		$checks           = 0;
+		$refuse_on_update = function ( $can ) use ( &$checks ) {
+			return 1 === ++$checks ? $can : false;
+		};
+		add_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse_on_update, 20 );
+
+		$started = Gift_Subscriptions::activate( $gift );
+		remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse_on_update, 20 );
+
+		$this->assertFalse( $started );
+
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( $start, $gift->get_date( 'start' ) );
+		$this->assertSame( 0, $gift->get_date( 'end' ) );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works.' );
+	}
 }

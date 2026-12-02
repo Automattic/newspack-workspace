@@ -933,6 +933,10 @@ class Gift_Subscriptions {
 	/**
 	 * Start a gift: its one billing period runs from now, then it expires.
 	 *
+	 * A gift starts even if its plan was unpublished after it was bought, since
+	 * it was paid for. A start that fails leaves the gift as it was, with its
+	 * link still working.
+	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return bool Whether the gift started.
 	 */
@@ -940,31 +944,50 @@ class Gift_Subscriptions {
 		if ( ! self::is_waiting( $subscription ) ) {
 			return false;
 		}
-		$now = time();
-		$end = \wcs_add_time( max( 1, (int) $subscription->get_billing_interval() ), (string) $subscription->get_billing_period(), $now );
-		$subscription->update_meta_data( self::META_OPENED, $now );
+		$allow_start = function ( $can, $candidate ) use ( $subscription ) {
+			return $candidate instanceof \WC_Subscription && $candidate->get_id() === $subscription->get_id() ? true : $can;
+		};
+		\add_filter( 'woocommerce_can_subscription_be_updated_to_active', $allow_start, 10, 2 );
+		try {
+			if ( ! $subscription->can_be_updated_to( 'active' ) ) {
+				return false;
+			}
+			$now      = time();
+			$end      = self::get_end_time( $subscription, $now );
+			$previous = [
+				'start'        => $subscription->get_date( 'start' ),
+				'end'          => $subscription->get_date( 'end' ),
+				'next_payment' => $subscription->get_date( 'next_payment' ),
+			];
+			$subscription->update_meta_data( self::META_OPENED, $now );
+			try {
+				// WCS works out the next payment from these dates while activating,
+				// so they go in first, and come back out if activation fails.
+				$subscription->delete_date( 'next_payment' );
+				$subscription->update_dates(
+					[
+						'start' => gmdate( 'Y-m-d H:i:s', $now ),
+						'end'   => gmdate( 'Y-m-d H:i:s', $end ),
+					]
+				);
+				$subscription->update_status(
+					'active',
+					/* translators: %s: date the gift ends. */
+					sprintf( __( 'Gift opened by the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) )
+				);
+			} catch ( \Exception $e ) {
+				self::restore_dates( $subscription, $previous );
+				$subscription->delete_meta_data( self::META_OPENED );
+				$subscription->save();
+				Logger::error( 'Gift subscription could not start: ' . $e->getMessage() );
+				return false;
+			}
+		} finally {
+			\remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $allow_start, 10 );
+		}
 		$subscription->delete_meta_data( self::META_KEY );
 		$subscription->set_requires_manual_renewal( true );
 		$subscription->save();
-		try {
-			$subscription->delete_date( 'next_payment' );
-			$subscription->update_dates(
-				[
-					'start' => gmdate( 'Y-m-d H:i:s', $now ),
-					'end'   => gmdate( 'Y-m-d H:i:s', $end ),
-				]
-			);
-			$subscription->update_status(
-				'active',
-				/* translators: %s: date the gift ends. */
-				sprintf( __( 'Gift opened by the recipient. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) )
-			);
-		} catch ( \Exception $e ) {
-			$subscription->delete_meta_data( self::META_OPENED );
-			$subscription->save();
-			Logger::error( 'Gift subscription could not start: ' . $e->getMessage() );
-			return false;
-		}
 		self::send_opened_email( $subscription );
 
 		/**
@@ -974,6 +997,37 @@ class Gift_Subscriptions {
 		 */
 		\do_action( 'newspack_gift_subscription_started', $subscription );
 		return true;
+	}
+
+	/**
+	 * When a gift started at a given time ends: one billing period later.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $from         Start time.
+	 * @return int
+	 */
+	public static function get_end_time( \WC_Subscription $subscription, int $from ): int {
+		return (int) \wcs_add_time( max( 1, (int) $subscription->get_billing_interval() ), (string) $subscription->get_billing_period(), $from );
+	}
+
+	/**
+	 * Put back the dates a gift had before a failed start.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param array            $dates        Dates by type, 0 for none.
+	 */
+	private static function restore_dates( \WC_Subscription $subscription, array $dates ): void {
+		foreach ( $dates as $type => $date ) {
+			try {
+				if ( $date ) {
+					$subscription->update_dates( [ $type => $date ] );
+				} else {
+					$subscription->delete_date( $type );
+				}
+			} catch ( \Exception $e ) {
+				Logger::error( 'Gift subscription date could not be restored: ' . $e->getMessage() );
+			}
+		}
 	}
 
 	/**

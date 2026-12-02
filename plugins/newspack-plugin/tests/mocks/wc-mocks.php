@@ -1587,15 +1587,35 @@ class WC_Subscription {
 	/**
 	 * Stageable stand-in for WC_Subscription::can_be_updated_to(): pass a
 	 * `can_update_to` array of allowed target statuses to restrict transitions;
-	 * without it every transition is allowed (real gating lives in WCS).
+	 * without it every transition is allowed, except that, as in WCS, a
+	 * subscription holding a product that is no longer published can't become
+	 * active. The result runs through WCS's per-status filter.
 	 *
 	 * @param string $status Target status.
 	 */
 	public function can_be_updated_to( $status ) {
 		if ( isset( $this->data['can_update_to'] ) ) {
-			return in_array( $status, (array) $this->data['can_update_to'], true );
+			$can = in_array( $status, (array) $this->data['can_update_to'], true );
+		} else {
+			$can = 'active' !== $status || ! $this->contains_unavailable_product();
 		}
-		return true;
+		return apply_filters( 'woocommerce_can_subscription_be_updated_to_' . $status, $can, $this );
+	}
+	/**
+	 * Mirror of WC_Subscription::contains_unavailable_product(), for products the
+	 * mock store holds: true when one of them, or a variation's parent, isn't published.
+	 */
+	public function contains_unavailable_product() {
+		foreach ( $this->get_items() as $item ) {
+			$product = is_object( $item ) && method_exists( $item, 'get_product_id' ) ? wc_get_product( $item->get_product_id() ) : null;
+			if ( $product && $product->get_parent_id() ) {
+				$product = wc_get_product( $product->get_parent_id() );
+			}
+			if ( $product && 'publish' !== $product->get_status() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 	/**
 	 * Recording stand-in for WC_Subscription::update_status(): applies the
