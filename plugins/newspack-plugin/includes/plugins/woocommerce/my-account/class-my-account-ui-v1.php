@@ -726,9 +726,9 @@ class My_Account_UI_V1 {
 	 * @param WC_Subscription $subscription The cancelled subscription.
 	 */
 	public static function use_donation_cancelled_notice( $subscription ) {
-		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.NoEmptyStrings
+		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce Subscriptions' own string.
 		$subscription_notice = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
-		self::replace_donation_notice( $subscription, $subscription_notice, __( 'Your donation has been canceled.', 'newspack-plugin' ) );
+		self::replace_donation_notice( $subscription, 'Your subscription has been cancelled.', $subscription_notice, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
 	}
 
 	/**
@@ -738,20 +738,28 @@ class My_Account_UI_V1 {
 	 * @param WC_Subscription $subscription The reactivated subscription.
 	 */
 	public static function use_donation_reactivated_notice( $subscription ) {
-		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.NoEmptyStrings
+		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce Subscriptions' own string.
 		$subscription_notice = \_x( 'Your subscription has been reactivated.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
-		self::replace_donation_notice( $subscription, $subscription_notice, __( 'Your donation will continue.', 'newspack-plugin' ) );
+		self::replace_donation_notice( $subscription, 'Your subscription has been reactivated.', $subscription_notice, 'Your donation will continue.', __( 'Your donation will continue.', 'newspack-plugin' ) );
 	}
 
 	/**
 	 * Swap a queued WooCommerce Subscriptions success notice for donation wording.
 	 *
-	 * @param WC_Subscription $subscription The subscription the notice is about.
-	 * @param string          $original     The notice text as WooCommerce Subscriptions queued it.
-	 * @param string          $replacement  The donation wording.
+	 * Does nothing when the reader sees WooCommerce Subscriptions' notice translated but the
+	 * donation wording would stay in English.
+	 *
+	 * @param WC_Subscription $subscription     The subscription the notice is about.
+	 * @param string          $original_msgid   The English source of the notice WooCommerce Subscriptions queued.
+	 * @param string          $original         The notice text as WooCommerce Subscriptions queued it.
+	 * @param string          $replacement_msgid The English source of the donation wording.
+	 * @param string          $replacement      The donation wording, translated if a translation exists.
 	 */
-	private static function replace_donation_notice( $subscription, $original, $replacement ) {
+	private static function replace_donation_notice( $subscription, $original_msgid, $original, $replacement_msgid, $replacement ) {
 		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			return;
+		}
+		if ( $original_msgid !== $original && $replacement_msgid === $replacement ) {
 			return;
 		}
 		$notices = \wc_get_notices();

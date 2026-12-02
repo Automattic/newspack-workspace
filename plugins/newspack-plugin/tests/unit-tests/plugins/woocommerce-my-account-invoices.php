@@ -1254,16 +1254,40 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The swap still happens when WooCommerce Subscriptions queued its notice in another language.
+	 * Translate WooCommerce Subscriptions' cancelled notice, and optionally the donation wording.
+	 *
+	 * @param bool $translate_replacement Whether the donation wording is translated too.
+	 * @return string[] The success notices left after the swap.
 	 */
-	public function test_cancelled_notice_swaps_when_translated() {
-		$translate = function( $translation, $text, $context, $domain ) {
+	private function swap_translated_cancelled_notice( $translate_replacement ) {
+		$wcs = function( $translation, $text, $context, $domain ) {
 			return 'woocommerce-subscriptions' === $domain && 'Your subscription has been cancelled.' === $text ? 'Votre abonnement a été annulé.' : $translation;
 		};
-		add_filter( 'gettext_with_context', $translate, 10, 4 );
+		$own = function( $translation, $text, $domain ) {
+			return 'newspack-plugin' === $domain && 'Your donation has been canceled.' === $text ? 'Votre don a été annulé.' : $translation;
+		};
+		add_filter( 'gettext_with_context', $wcs, 10, 4 );
+		if ( $translate_replacement ) {
+			add_filter( 'gettext', $own, 10, 3 );
+		}
 		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_donation_cancelled_notice' ] );
-		remove_filter( 'gettext_with_context', $translate, 10 );
-		$this->assertSame( [ 'Your donation has been canceled.' ], $result );
+		remove_filter( 'gettext_with_context', $wcs, 10 );
+		remove_filter( 'gettext', $own, 10 );
+		return $result;
+	}
+
+	/**
+	 * The swap still happens when both notices are translated.
+	 */
+	public function test_cancelled_notice_swaps_when_both_translated() {
+		$this->assertSame( [ 'Votre don a été annulé.' ], $this->swap_translated_cancelled_notice( true ) );
+	}
+
+	/**
+	 * The swap is skipped when only WooCommerce Subscriptions' notice is translated.
+	 */
+	public function test_cancelled_notice_kept_when_only_subscriptions_translated() {
+		$this->assertSame( [ 'Votre abonnement a été annulé.' ], $this->swap_translated_cancelled_notice( false ) );
 	}
 
 	/**
