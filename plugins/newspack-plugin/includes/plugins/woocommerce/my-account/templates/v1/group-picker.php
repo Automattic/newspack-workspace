@@ -62,7 +62,8 @@ usort(
 					_n( '%d seat used', '%d seats used', $member_count, 'newspack-plugin' ),
 					$member_count
 				);
-			$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
+			$card_to_update  = \Newspack\My_Account_UI_V1::get_card_to_update( $subscription ) ?? false;
+			$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription, $card_to_update );
 			$status_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 			?>
 			<a href="<?php echo esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ); ?>" class="newspack-ui__box newspack-ui__box--border newspack-my-account__group-picker__card">
@@ -72,7 +73,7 @@ usort(
 				</div>
 				<div class="newspack-ui__box__actions">
 					<div class="newspack-ui__box__badges">
-						<span class="<?php echo esc_attr( implode( ' ', $status_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
+						<span class="<?php echo esc_attr( implode( ' ', $status_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription, null, $card_to_update ) ); ?></span>
 					</div>
 				</div>
 			</a>
