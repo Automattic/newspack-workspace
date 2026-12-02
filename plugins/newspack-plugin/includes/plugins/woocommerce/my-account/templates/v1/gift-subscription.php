@@ -29,7 +29,7 @@ $rows         = [];
 if ( $is_giver ) {
 	$gift_title = Gift_Subscriptions::get_title( $subscription );
 	$recipient = Gift_Subscriptions::get_recipient_name( $subscription );
-	$email     = Gift_Subscriptions::get_recipient_email( $subscription );
+	$email     = Gift_Subscriptions::get_gift_email( $subscription );
 	$paid      = (int) $subscription->get_meta( Gift_Subscriptions::META_PAID );
 	$parent    = $subscription->get_parent();
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];

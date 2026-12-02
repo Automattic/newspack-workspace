@@ -24,6 +24,7 @@ class Gift_Subscriptions {
 	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
 	const META_GIFT             = '_newspack_gift';
 	const META_RECIPIENT_NAME   = '_newspack_gift_recipient_name';
+	const META_RECIPIENT_EMAIL  = '_newspack_gift_recipient_email';
 	const META_NOTE             = '_newspack_gift_note';
 	const META_PAID             = '_newspack_gift_paid';
 	const META_OPENED           = '_newspack_gift_opened';
@@ -424,7 +425,7 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Email address a gift was sent to.
+	 * Email address to send the gift to: its recipient's account address.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
@@ -436,6 +437,22 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Email address the giver sent the gift to, as they entered it. The giver
+	 * only ever sees this one, never the address the recipient's account
+	 * has now.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_gift_email( \WC_Subscription $subscription ): string {
+		$email = (string) $subscription->get_meta( self::META_RECIPIENT_EMAIL );
+		if ( '' === $email ) {
+			$email = (string) $subscription->get_meta( '_recipient_user_email_address' );
+		}
+		return $email;
+	}
+
+	/**
 	 * Name the giver gave the recipient, falling back to their email address.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
@@ -443,7 +460,7 @@ class Gift_Subscriptions {
 	 */
 	public static function get_recipient_name( \WC_Subscription $subscription ): string {
 		$name = trim( (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) );
-		return '' !== $name ? $name : self::get_recipient_email( $subscription );
+		return '' !== $name ? $name : self::get_gift_email( $subscription );
 	}
 
 	/**
@@ -793,6 +810,7 @@ class Gift_Subscriptions {
 		}
 		$fields = self::get_posted_fields();
 		$subscription->update_meta_data( self::META_GIFT, '1' );
+		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, self::get_recipient_email( $subscription ) );
 		if ( '' !== $fields['name'] ) {
 			$subscription->update_meta_data( self::META_RECIPIENT_NAME, $fields['name'] );
 		}
@@ -1546,7 +1564,7 @@ class Gift_Subscriptions {
 			/* translators: 1: first name of the person the gift is for, 2: email address the gift was sent to. */
 			__( 'You can’t send the email again. Ask %1$s to sign in with %2$s to find the gift.', 'newspack-plugin' ),
 			self::get_recipient_first_name( $subscription ),
-			self::get_recipient_email( $subscription )
+			self::get_gift_email( $subscription )
 		);
 	}
 

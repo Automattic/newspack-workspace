@@ -89,7 +89,7 @@ if (
 					sprintf(
 						/* translators: %s: recipient email address. */
 						__( 'We’ve emailed %s a link to start reading.', 'newspack-blocks' ),
-						\Newspack\Gift_Subscriptions::get_recipient_email( $gift )
+						\Newspack\Gift_Subscriptions::get_gift_email( $gift )
 					)
 				);
 				?>

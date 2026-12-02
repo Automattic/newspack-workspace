@@ -892,4 +892,25 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( Gift_Subscriptions::REGISTRATION_METHOD, get_user_meta( $user_id, \Newspack\Reader_Activation::REGISTRATION_METHOD, true ) );
 		$this->assertSame( 1, has_action( 'woocommerce_created_customer', [ \Newspack\Data_Events\Woo_User_Registration::class, 'created_customer' ] ), 'The buyer’s own account is still claimed.' );
 	}
+
+	/**
+	 * The giver sees the address they sent the gift to, even after the
+	 * recipient changes their account's address.
+	 */
+	public function test_giver_sees_the_address_they_entered() {
+		Gift_Subscriptions::update_setting( true );
+		$subscription = $this->create_checkout_subscription( true );
+		Gift_Subscriptions::mark_gift( $subscription );
+
+		WCS_Gifting::$recipients[ $subscription->get_id() ] = $this->recipient_id;
+		wp_update_user(
+			[
+				'ID'         => $this->recipient_id,
+				'user_email' => 'sam.private@example.test',
+			]
+		);
+
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $subscription ) );
+		$this->assertSame( 'sam.private@example.test', Gift_Subscriptions::get_recipient_email( $subscription ), 'The gift email still reaches the account.' );
+	}
 }
