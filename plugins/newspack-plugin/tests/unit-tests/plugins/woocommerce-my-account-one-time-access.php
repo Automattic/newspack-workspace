@@ -302,6 +302,23 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without Audience Management the gates are inert, so nothing is listed and a
+	 * reader's only subscription is still where the tab leads.
+	 */
+	public function test_lists_nothing_while_gating_is_inactive() {
+		$this->buy( self::MONTH_PASS, '-5 days' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_One_Time_Access::reset_cache();
+
+		$this->assertFalse( My_Account_One_Time_Access::is_enabled() );
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_One_Time_Access::reset_cache();
+	}
+
+	/**
 	 * A reader whose only access is a one-time purchase still has a Subscriptions page,
 	 * and a reader with one subscription is not sent past the page that lists the purchase,
 	 * even by WooCommerce_My_Account's filter, which answers without reading the value.
