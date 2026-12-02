@@ -56,6 +56,12 @@ class Group_Subscription_Settings {
 	const NAME_FROM_BILLING_OPTION = 'newspack_group_subscription_name_from_billing';
 
 	/**
+	 * Option holding when a product's group subscription toggle last changed, as a
+	 * Unix timestamp. Groups inherit it, so reader data computed earlier may be stale.
+	 */
+	const PRODUCTS_CHANGED_AT_OPTION = 'newspack_group_subscription_products_changed_at';
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -87,6 +93,11 @@ class Group_Subscription_Settings {
 
 		// Clear group subscription IDs cache when product group settings change.
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'maybe_clear_cache_on_product_save' ] );
+
+		// A product's group toggle turns inheriting groups on or off with no event naming them.
+		\add_action( 'added_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'updated_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'deleted_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
 
 		// Clear group subscription IDs cache when a subscription is trashed or deleted.
 		\add_action( 'wp_trash_post', [ __CLASS__, 'maybe_clear_cache_on_subscription_delete' ] );
@@ -1414,6 +1425,34 @@ class Group_Subscription_Settings {
 		if ( isset( $_POST[ self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' ] ) || \get_post_meta( $product_id, self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true ) ) {
 			self::clear_group_subscription_ids_cache();
 		}
+	}
+
+	/**
+	 * Record when a product's group subscription toggle is added, changed or removed.
+	 * Core fires `updated_post_meta` only for a changed value, so a save that leaves
+	 * the toggle alone records nothing. Subscriptions stored as posts carry the same
+	 * key but announce their changes with `newspack_group_subscription_settings_updated`.
+	 *
+	 * @param int|int[] $meta_ids Meta ID(s).
+	 * @param int       $post_id  Post ID.
+	 * @param string    $meta_key Meta key.
+	 */
+	public static function maybe_record_product_change( $meta_ids, $post_id, $meta_key ) {
+		// The key first: these hooks fire for every post meta write on the site.
+		if ( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' !== $meta_key || ! in_array( \get_post_type( $post_id ), [ 'product', 'product_variation' ], true ) ) {
+			return;
+		}
+		// Autoloaded: reader data reads it on every logged-in page view.
+		\update_option( self::PRODUCTS_CHANGED_AT_OPTION, time(), true );
+	}
+
+	/**
+	 * When a product's group subscription toggle last changed.
+	 *
+	 * @return int Unix timestamp, or 0 if no change was ever recorded.
+	 */
+	public static function get_products_changed_at(): int {
+		return (int) \get_option( self::PRODUCTS_CHANGED_AT_OPTION, 0 );
 	}
 
 	/**

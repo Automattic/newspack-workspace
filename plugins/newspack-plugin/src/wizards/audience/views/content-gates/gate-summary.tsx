@@ -429,6 +429,15 @@ const formatMetering = ( metering: Metering, siteCount?: number, sitePeriod?: Me
 		  );
 };
 
+// Labels for the archive pages a gate stands in for. A stored value the site no longer
+// offers has no label, so it's left out of the summary (the rule itself is kept).
+const getArchiveSummaryLines = ( rules: GateArchiveRule[] = [] ): string[] => {
+	const available = window.newspackAudienceContentGates?.available_archive_rules ?? {};
+	return rules.flatMap( rule =>
+		( available[ rule.slug ]?.options ?? [] ).filter( option => rule.value.includes( option.value ) ).map( option => option.label )
+	);
+};
+
 /**
  * Build the Content rules / Registered access / Paid access sections for a gate,
  * plus Sign-up and visibility for a premium newsletter gate.
@@ -453,22 +462,30 @@ export const getGateSummarySections = (
 ): GateSummarySection[] => {
 	const sections: GateSummarySection[] = [];
 
+	const archiveLines = getArchiveSummaryLines( gate.archive_rules );
 	sections.push( {
 		key: 'content_rules',
 		label: __( 'Content Rules', 'newspack-plugin' ),
 		content:
-			gate.content_rules.length > 0 ? (
-				gate.content_rules.map( rule => (
-					<ContentRuleControl
-						key={ rule.slug }
-						slug={ rule.slug }
-						value={ rule.value }
-						exclusion={ rule.exclusion }
-						onChange={ noOp }
-						onChangeExclusion={ noOp }
-						isStatic
-					/>
-				) )
+			gate.content_rules.length > 0 || archiveLines.length > 0 ? (
+				<>
+					{ gate.content_rules.map( rule => (
+						<ContentRuleControl
+							key={ rule.slug }
+							slug={ rule.slug }
+							value={ rule.value }
+							exclusion={ rule.exclusion }
+							onChange={ noOp }
+							onChangeExclusion={ noOp }
+							isStatic
+						/>
+					) ) }
+					{ archiveLines.length > 0 && (
+						<p>
+							<strong>{ __( 'Archive pages include:', 'newspack-plugin' ) }</strong> { archiveLines.join( ', ' ) }
+						</p>
+					) }
+				</>
 			) : (
 				<p>
 					<span>—</span>
