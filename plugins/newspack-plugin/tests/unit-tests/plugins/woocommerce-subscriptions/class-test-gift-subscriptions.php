@@ -148,6 +148,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		WCS_Gifting::$recipients = [];
 		$GLOBALS['wc_mock_notices'] = [];
 		unset( $GLOBALS['newspack_test_is_account_page'] );
+		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$_GET = [];
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
@@ -552,8 +553,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An account that existed before the gift is sent to sign in, and the link
-	 * comes back after: the key isn't spent and nobody is signed in.
+	 * An account that existed before the gift is sent to sign in, and comes
+	 * back to the gift after, without its key in the address: the key isn't
+	 * spent and nobody is signed in.
 	 */
 	public function test_open_link_sends_an_existing_account_to_sign_in() {
 		$gift = $this->create_waiting_gift();
@@ -563,7 +565,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
-		$this->assertSame( Gift_Subscriptions::get_open_url( $gift, self::KEY ), rawurldecode( $query['redirect'] ) );
+		$this->assertSame( add_query_arg( Gift_Subscriptions::LINK_GIFT_ARG, $gift->get_id(), wc_get_account_endpoint_url( 'subscriptions' ) ), rawurldecode( $query['redirect'] ) );
+		$this->assertStringNotContainsString( self::KEY, $url );
 		$this->assertSame( 0, get_current_user_id() );
 		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
@@ -1011,5 +1014,39 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9708 ) );
+	}
+
+	/**
+	 * Following the gift link moves its key off the address, and the page the
+	 * reader lands on asks them to open the gift without the key in its address.
+	 */
+	public function test_link_lands_on_an_address_without_its_key() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$link        = Gift_Subscriptions::get_open_url( $gift, self::KEY );
+		$request_uri = $_SERVER['REQUEST_URI'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$_SERVER['REQUEST_URI'] = (string) wp_parse_url( $link, PHP_URL_PATH ) . '?' . wp_parse_url( $link, PHP_URL_QUERY );
+		$_GET                   = [
+			Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id(),
+			Gift_Subscriptions::LINK_KEY_ARG  => self::KEY,
+		];
+
+		$landing                = Gift_Subscriptions::take_key_off_link();
+		$_SERVER['REQUEST_URI'] = $request_uri;
+
+		$this->assertNotSame( '', $landing );
+		$this->assertStringNotContainsString( self::KEY, $landing );
+		parse_str( (string) wp_parse_url( $landing, PHP_URL_QUERY ), $query );
+		$this->assertSame( [ Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id() ], $query );
+
+		remove_all_actions( 'wp_footer' );
+		$this->visit_account_page( $query );
+		ob_start();
+		do_action( 'wp_footer' );
+		$footer = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, 'The page asks the reader to open the gift.' );
+		$this->assertStringContainsString( 'value="' . self::KEY . '"', $footer, 'The Open gift form still carries the key.' );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 	}
 }

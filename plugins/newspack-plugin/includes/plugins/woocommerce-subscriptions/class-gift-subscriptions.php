@@ -43,6 +43,8 @@ class Gift_Subscriptions {
 	const OPEN_ACTION           = 'newspack_gift_open';
 	const LINK_GIFT_ARG         = 'newspack_gift';
 	const LINK_KEY_ARG          = 'newspack_gift_key';
+	const LINK_COOKIE           = 'newspack_gift_link';
+	const LINK_COOKIE_TTL       = HOUR_IN_SECONDS;
 	const FORM_ACTION_FIELD     = 'newspack_gift_action';
 	const NOTICE_QUERY_ARG      = 'newspack_gift_notice';
 	const REGISTRATION_METHOD   = 'gift-subscription';
@@ -1053,8 +1055,9 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * URL of the link in the gift email. It lands on My Account, which asks the
-	 * reader to open the gift: following the link changes nothing by itself.
+	 * URL of the link in the gift email. It lands on My Account, which takes
+	 * the key off the address and asks the reader to open the gift: following
+	 * the link changes nothing by itself.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $key          Key emailed to the recipient.
@@ -1332,7 +1335,7 @@ class Gift_Subscriptions {
 			return \add_query_arg(
 				[
 					self::NOTICE_QUERY_ARG => 'sign-in',
-					'redirect'             => rawurlencode( self::get_open_url( $subscription, $key ) ),
+					'redirect'             => rawurlencode( \add_query_arg( self::LINK_GIFT_ARG, $subscription->get_id(), $account_url ) ),
 				],
 				$account_url
 			);
@@ -1342,6 +1345,7 @@ class Gift_Subscriptions {
 		$subscription->delete_meta_data( self::META_KEY );
 		$subscription->save();
 		$started = self::maybe_start_for_user( $recipient_id, $subscription );
+		self::forget_link();
 		if ( ! $current_id ) {
 			\remove_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20 );
 			Reader_Activation::set_current_reader( $recipient );
@@ -1382,13 +1386,12 @@ class Gift_Subscriptions {
 	 * @return \WC_Subscription|null The gift the link is for, when its recipient follows it.
 	 */
 	private static function handle_link_visit( int $user_id ): ?\WC_Subscription {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only; nothing changes on this request.
-		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0;
-		$key             = isset( $_GET[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::LINK_KEY_ARG ] ) ) : '';
-		// phpcs:enable
+		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only; nothing changes on this request.
 		if ( ! $subscription_id ) {
 			return null;
 		}
+		$link = self::get_link();
+		$key  = $link['gift'] === $subscription_id ? $link['key'] : '';
 		$subscription = \wcs_get_subscription( $subscription_id );
 		$is_recipient = $subscription && self::is_recipient( $subscription, $user_id );
 		if ( $is_recipient ) {
@@ -1410,6 +1413,76 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Take the key off a gift link the reader just followed and keep it in a
+	 * cookie for the visit, so no page address carries it, where analytics
+	 * and browser history would record it.
+	 *
+	 * @return string Address to send the reader to, or empty when the request carries no key.
+	 */
+	public static function take_key_off_link(): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The key is checked when the gift opens.
+		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0;
+		$key             = isset( $_GET[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::LINK_KEY_ARG ] ) ) : '';
+		// phpcs:enable
+		if ( ! $subscription_id || '' === $key ) {
+			return '';
+		}
+		self::set_link_cookie( $subscription_id . ':' . $key, time() + self::LINK_COOKIE_TTL );
+		return \remove_query_arg( self::LINK_KEY_ARG );
+	}
+
+	/**
+	 * The gift link the reader followed this visit.
+	 *
+	 * @return array{gift: int, key: string}
+	 */
+	private static function get_link(): array {
+		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- Set on the uncached My Account page.
+		$value = isset( $_COOKIE[ self::LINK_COOKIE ] ) ? \sanitize_text_field( \wp_unslash( $_COOKIE[ self::LINK_COOKIE ] ) ) : '';
+		$parts = explode( ':', $value, 2 );
+		return [
+			'gift' => absint( $parts[0] ),
+			'key'  => $parts[1] ?? '',
+		];
+	}
+
+	/**
+	 * Forget the gift link once it did its job.
+	 */
+	private static function forget_link(): void {
+		self::set_link_cookie( '', time() - YEAR_IN_SECONDS );
+	}
+
+	/**
+	 * Set or clear the gift link cookie, for this request and the next.
+	 *
+	 * @param string $value   Gift ID and key, joined by a colon.
+	 * @param int    $expires When the cookie expires.
+	 */
+	private static function set_link_cookie( string $value, int $expires ): void {
+		if ( ! headers_sent() ) {
+			// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie
+			setcookie(
+				self::LINK_COOKIE,
+				$value,
+				[
+					'expires'  => $expires,
+					'path'     => COOKIEPATH,
+					'domain'   => COOKIE_DOMAIN,
+					'secure'   => is_ssl(),
+					'httponly' => true,
+					'samesite' => 'Lax',
+				]
+			);
+		}
+		if ( '' === $value ) {
+			unset( $_COOKIE[ self::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		} else {
+			$_COOKIE[ self::LINK_COOKIE ] = $value; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		}
+	}
+
+	/**
 	 * Notice for where the gift link led.
 	 *
 	 * @param string $notice Notice name.
@@ -1425,13 +1498,18 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Handle the "Start gift" and "Resend email" forms, start a waiting gift
-	 * for a recipient who visits My Account with no other access, and show
-	 * notices carried over from the gift link.
+	 * Take the key off a gift link, handle the "Start gift" and "Resend email"
+	 * forms, start a waiting gift for a recipient who visits My Account with no
+	 * other access, and show notices carried over from the gift link.
 	 */
 	public static function process_account_requests() {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return;
+		}
+		$clean_url = self::take_key_off_link();
+		if ( $clean_url ) {
+			\wp_safe_redirect( $clean_url );
+			exit;
 		}
 		$user_id = \get_current_user_id();
 		$notice  = filter_input( INPUT_GET, self::NOTICE_QUERY_ARG, FILTER_SANITIZE_SPECIAL_CHARS );
