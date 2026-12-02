@@ -328,31 +328,50 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Changes the reader didn't make themselves send nothing: an admin editing
-	 * the subscription, the owner in wp-admin, a renewal run by cron, and the
-	 * card swap that comes with paying a failed renewal.
+	 * Changes the reader didn't make themselves.
+	 *
+	 * @return array
 	 */
-	public function test_changes_not_made_by_the_reader_send_nothing() {
-		$subscription = $this->stage_subscription( false );
+	public function data_changes_not_made_by_the_reader() {
+		return [
+			'an admin editing the subscription' => [
+				static function ( $subscription ) {
+					wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+					Subscription_Update_Emails::queue_payment_method_update( $subscription );
+				},
+			],
+			'the owner in wp-admin'             => [
+				static function ( $subscription ) {
+					set_current_screen( 'edit-shop_subscription' );
+					Subscription_Update_Emails::queue_payment_method_update( $subscription );
+				},
+			],
+			'a renewal run by cron'             => [
+				static function ( $subscription ) {
+					add_filter( 'wp_doing_cron', '__return_true' );
+					Subscription_Update_Emails::queue_payment_method_update( $subscription );
+				},
+			],
+			'the card swap of a failed renewal' => [
+				static function ( $subscription ) {
+					Subscription_Update_Emails::queue_payment_method_update( $subscription );
+					Subscription_Update_Emails::unqueue_payment_method_update( $subscription );
+				},
+			],
+		];
+	}
 
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		Subscription_Update_Emails::queue_payment_method_update( $subscription );
-		wp_set_current_user( $this->reader_id );
-
-		set_current_screen( 'edit-shop_subscription' );
-		Subscription_Update_Emails::queue_payment_method_update( $subscription );
-		set_current_screen( 'front' );
-
-		add_filter( 'wp_doing_cron', '__return_true' );
-		Subscription_Update_Emails::queue_payment_method_update( $subscription );
-		remove_filter( 'wp_doing_cron', '__return_true' );
+	/**
+	 * Changes the reader didn't make themselves send nothing.
+	 *
+	 * @dataProvider data_changes_not_made_by_the_reader
+	 *
+	 * @param callable $change Makes the change.
+	 */
+	public function test_changes_not_made_by_the_reader_send_nothing( $change ) {
+		$change( $this->stage_subscription( false ) );
 
 		self::assertFalse( Subscription_Update_Emails::send_queued_payment_method_updates() );
-
-		Subscription_Update_Emails::queue_payment_method_update( $subscription );
-		Subscription_Update_Emails::unqueue_payment_method_update( $subscription );
-		self::assertFalse( Subscription_Update_Emails::send_queued_payment_method_updates() );
-
 		self::assertEmpty( $this->get_sent() );
 	}
 
