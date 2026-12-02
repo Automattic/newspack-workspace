@@ -1074,7 +1074,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$location = (string) $url;
 			throw new RuntimeException( 'Redirected.' );
 		};
+		$allow_account_host = function ( $hosts ) {
+			return array_merge( $hosts, [ (string) wp_parse_url( wc_get_account_endpoint_url( 'subscriptions' ), PHP_URL_HOST ) ] );
+		};
 		add_filter( 'wp_redirect', $catch );
+		add_filter( 'allowed_redirect_hosts', $allow_account_host );
 		try {
 			$request();
 		} catch ( RuntimeException $e ) {
@@ -1083,6 +1087,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			}
 		} finally {
 			remove_filter( 'wp_redirect', $catch );
+			remove_filter( 'allowed_redirect_hosts', $allow_account_host );
 		}
 		$this->assertNotNull( $location, 'The request did not redirect.' );
 		return (string) $location;
@@ -1124,8 +1129,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $cookie; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 			}
 
-			$this->get_redirect( [ Gift_Subscriptions::class, 'process_open_link' ] );
+			$url = $this->get_redirect( [ Gift_Subscriptions::class, 'process_open_link' ] );
 
+			$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=link-expired', $url );
 			$this->assertSame( 0, get_current_user_id() );
 			$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
@@ -1161,11 +1167,36 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Once the gift link cookie has expired, the landing page can't tell
+	 * whether the link still works, so it asks the reader to follow it again
+	 * rather than saying it no longer works, and shows no dialog. A reader
+	 * signed in to another account is asked to sign out first.
+	 */
+	public function test_link_landing_without_its_cookie_asks_to_follow_the_link_again() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		remove_all_actions( 'wp_footer' );
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'link-expired' ) => 'notice' ], $this->get_notices() );
+		$this->assertFalse( has_action( 'wp_footer' ), 'No dialog without the cookie.' );
+
+		$GLOBALS['wc_mock_notices'] = [];
+		wp_set_current_user( $this->giver_id );
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+
+		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'signed-in' ) => 'notice' ], $this->get_notices() );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
+
+	/**
 	 * A reader signed in to another account who follows a gift link that no
 	 * longer works isn't asked to sign in, since they already are.
 	 */
 	public function test_dead_link_tells_a_signed_in_reader_where_the_gift_is() {
 		$gift = $this->create_waiting_gift();
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( $this->giver_id );
 
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );

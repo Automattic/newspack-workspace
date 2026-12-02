@@ -1328,8 +1328,11 @@ class Gift_Subscriptions {
 	public static function process_open_link(): void {
 		$subscription_id = isset( $_POST[ self::LINK_GIFT_ARG ] ) ? absint( $_POST[ self::LINK_GIFT_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The gift link cookie is the check.
 		$link            = self::get_link();
-		$key             = $subscription_id && $link['gift'] === $subscription_id ? $link['key'] : '';
-		\wp_safe_redirect( self::open_gift( $subscription_id, $key ) );
+		if ( ! $subscription_id || $link['gift'] !== $subscription_id ) {
+			\wp_safe_redirect( \add_query_arg( self::NOTICE_QUERY_ARG, 'link-expired', \wc_get_account_endpoint_url( 'subscriptions' ) ) );
+			exit;
+		}
+		\wp_safe_redirect( self::open_gift( $subscription_id, $link['key'] ) );
 		exit;
 	}
 
@@ -1414,7 +1417,8 @@ class Gift_Subscriptions {
 	 * Show what the gift link leads to. The recipient sees their gift. Anyone
 	 * signed out gets the "Open gift" dialog, since following a link must not
 	 * open the gift by itself. Anyone signed in to another account is asked to
-	 * sign out.
+	 * sign out. Without the gift link cookie, which lasts an hour, the reader
+	 * is asked to follow the link in the email again.
 	 *
 	 * @param int $user_id Current reader.
 	 * @return \WC_Subscription|null The gift the link is for, when its recipient follows it.
@@ -1425,14 +1429,14 @@ class Gift_Subscriptions {
 			return null;
 		}
 		self::prevent_caching();
-		$link = self::get_link();
-		$key  = $link['gift'] === $subscription_id ? $link['key'] : '';
+		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
-		$is_recipient = $subscription && self::is_recipient( $subscription, $user_id );
-		if ( $is_recipient ) {
+		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
 			return $subscription;
 		}
-		if ( ! self::is_valid_key( $subscription, $key ) ) {
+		if ( $link['gift'] !== $subscription_id ) {
+			\wc_add_notice( self::get_link_notice( $user_id ? 'signed-in' : 'link-expired' ), 'notice' );
+		} elseif ( ! self::is_valid_key( $subscription, $link['key'] ) ) {
 			\wc_add_notice( self::get_link_notice( 'link-used', (bool) $user_id ), 'notice' );
 		} elseif ( $user_id ) {
 			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
@@ -1538,11 +1542,12 @@ class Gift_Subscriptions {
 	 */
 	public static function get_link_notice( string $notice, bool $signed_in = false ): string {
 		$notices = [
-			'link-used' => $signed_in
+			'link-used'    => $signed_in
 				? __( 'This gift link no longer works. If the gift was sent to another address, sign in with that address to find it.', 'newspack-plugin' )
 				: __( 'This gift link no longer works. Sign in to see your gift.', 'newspack-plugin' ),
-			'signed-in' => __( 'You’re signed in to a different account. Sign out, then open the gift link again.', 'newspack-plugin' ),
-			'sign-in'   => __( 'Sign in to open your gift.', 'newspack-plugin' ),
+			'link-expired' => __( 'To open your gift, use the link in the gift email again.', 'newspack-plugin' ),
+			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then open the gift link again.', 'newspack-plugin' ),
+			'sign-in'      => __( 'Sign in to open your gift.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
@@ -1564,7 +1569,7 @@ class Gift_Subscriptions {
 		}
 		$user_id = \get_current_user_id();
 		$notice  = filter_input( INPUT_GET, self::NOTICE_QUERY_ARG, FILTER_SANITIZE_SPECIAL_CHARS );
-		if ( in_array( $notice, [ 'link-used', 'signed-in', 'sign-in' ], true ) && ( ! $user_id || 'signed-in' === $notice ) ) {
+		if ( in_array( $notice, [ 'link-used', 'link-expired', 'signed-in', 'sign-in' ], true ) && ( ! $user_id || 'signed-in' === $notice ) ) {
 			\wc_add_notice( self::get_link_notice( $notice ), 'notice' );
 		} elseif ( 'started' === $notice && $user_id ) {
 			$started = \wcs_get_subscription( absint( filter_input( INPUT_GET, 'gift', FILTER_SANITIZE_NUMBER_INT ) ) );
