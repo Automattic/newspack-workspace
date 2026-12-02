@@ -516,7 +516,7 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'newspack-my-account__subscription-card__notice', $html );
 		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
-		$this->assertStringContainsString( '<a class="change_payment_method" href="https://example.test/change">Update payment method</a>', $html );
+		$this->assertStringContainsString( '<a class="change_payment_method" href="https://example.test/change">Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'Card expiring', $html );
 
 		$subscription->update_meta_data( '_stripe_source_id', 'pm_new' );

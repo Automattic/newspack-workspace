@@ -251,20 +251,22 @@ class My_Account_Subscriptions {
 	 *
 	 * @param \WC_Subscription                $subscription Subscription.
 	 * @param \WC_Payment_Token_CC|false|null $card         The card to update, false when the caller knows there is none, or null to look it up.
+	 * @param string                          $title        The card's title, which tells screen reader users which subscription the link updates. Defaults to the subscription's name.
 	 */
-	public static function render_card_expiry_card_notice( \WC_Subscription $subscription, $card = null ): void {
+	public static function render_card_expiry_card_notice( \WC_Subscription $subscription, $card = null, string $title = '' ): void {
 		$card = $card ?? My_Account_UI_V1::get_card_to_update( $subscription );
 		if ( ! $card ) {
 			return;
 		}
 		$message = self::get_card_expiry_short_message( $subscription, $card );
 		$link    = self::get_card_update_link( $subscription );
+		$title   = '' !== $title ? $title : self::get_name( $subscription );
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-card__notice">
 			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
 			<p>
 				<?php echo \esc_html( $message ); ?>
-				<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?></a>
+				<a<?php echo $link['opens_modal'] ? ' class="change_payment_method"' : ''; ?> href="<?php echo \esc_url( $link['url'] ); ?>"><?php \esc_html_e( 'Update payment method', 'newspack-plugin' ); ?> <span class="screen-reader-text"><?php echo \esc_html( $title ); ?></span></a>
 			</p>
 		</div>
 		<?php
