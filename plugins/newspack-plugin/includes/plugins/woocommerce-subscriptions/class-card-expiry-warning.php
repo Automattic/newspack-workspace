@@ -585,17 +585,20 @@ class Card_Expiry_Warning {
 	}
 
 	/**
-	 * The saved card a subscription renews with, matched the way
-	 * `WCS_Payment_Tokens::get_subscriptions_from_token()` matches the scan's cards
-	 * to subscriptions: a card of the subscription's gateway whose token is stored
-	 * in the subscription's meta. Reads the meta already loaded rather than the
-	 * gateway's payment meta filter, which can write to the subscription.
+	 * The saved card a subscription renews with: a card of the subscription's
+	 * gateway, saved by its customer, whose token is the Stripe source stored on
+	 * the subscription, else any other value in its meta, as
+	 * `WCS_Payment_Tokens::get_subscriptions_from_token()` matches them, else the
+	 * last token stored on the subscription itself, as WooPayments does. Reads the
+	 * meta already loaded rather than the gateway's payment meta filter, which can
+	 * write to the subscription, and the saved cards straight from the store, since
+	 * the customer tokens filter lets Stripe sync and delete them.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return \WC_Payment_Token_CC|null The card, or null when it renews some other way.
 	 */
 	public static function get_renewal_card( $subscription ) {
-		if ( ! class_exists( 'WCS_Payment_Tokens' ) ) {
+		if ( ! class_exists( 'WC_Payment_Tokens' ) ) {
 			return null;
 		}
 		$gateway_id  = (string) $subscription->get_payment_method();
@@ -603,20 +606,38 @@ class Card_Expiry_Warning {
 		if ( '' === $gateway_id || $customer_id < 1 ) {
 			return null;
 		}
-		$values = [];
+		$cards = [];
+		foreach (
+			\WC_Payment_Tokens::get_tokens(
+				[
+					'user_id'    => $customer_id,
+					'gateway_id' => $gateway_id,
+					'type'       => 'CC',
+					'limit'      => 100,
+				]
+			) as $token
+		) {
+			if ( $token instanceof \WC_Payment_Token_CC ) {
+				$cards[ (string) $token->get_token() ] = $token;
+			}
+		}
+		$source_id = (string) $subscription->get_meta( '_stripe_source_id' );
+		if ( '' !== $source_id && isset( $cards[ $source_id ] ) ) {
+			return $cards[ $source_id ];
+		}
 		foreach ( $subscription->get_meta_data() as $meta ) {
 			$value = $meta->value ?? null;
-			if ( is_scalar( $value ) && '' !== (string) $value ) {
-				$values[] = (string) $value;
+			if ( is_scalar( $value ) && '' !== (string) $value && isset( $cards[ (string) $value ] ) ) {
+				return $cards[ (string) $value ];
 			}
 		}
-		if ( empty( $values ) ) {
+		$token_ids = (array) $subscription->get_payment_tokens();
+		if ( empty( $token_ids ) ) {
 			return null;
 		}
-		foreach ( \WCS_Payment_Tokens::get_customer_tokens( $customer_id, $gateway_id ) as $token ) {
-			if ( $token instanceof \WC_Payment_Token_CC && in_array( (string) $token->get_token(), $values, true ) ) {
-				return $token;
-			}
+		$token = \WC_Payment_Tokens::get( (int) end( $token_ids ) );
+		if ( $token instanceof \WC_Payment_Token_CC && (int) $token->get_user_id() === $customer_id && $token->get_gateway_id() === $gateway_id ) {
+			return $token;
 		}
 		return null;
 	}

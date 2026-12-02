@@ -218,6 +218,54 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the subscription's meta holds several saved cards' tokens, the Stripe source is the one it renews with.
+	 */
+	public function test_renewal_card_is_the_stripe_source_first() {
+		$this->save_card( gmdate( 'm' ), gmdate( 'Y' ), 'pm_legacy' );
+		$card               = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		$subscription       = $this->make_subscription( $this->renewal_in_two_months() );
+		$subscription->meta = [
+			'_legacy_source_id' => 'pm_legacy',
+			'_stripe_source_id' => 'pm_card',
+		];
+		$this->assertSame( $card, Card_Expiry_Warning::get_renewal_card( $subscription ) );
+	}
+
+	/**
+	 * Without a token in its meta, the subscription renews with the last saved card stored on it, as WooPayments stores it,
+	 * as long as that card is the customer's own, for the subscription's gateway.
+	 */
+	public function test_renewal_card_falls_back_to_the_last_token_stored_on_the_subscription() {
+		$older        = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ), 'wcpay_old', 'woocommerce_payments' );
+		$card         = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ), 'wcpay_card', 'woocommerce_payments' );
+		$subscription = $this->make_subscription(
+			$this->renewal_in_two_months(),
+			[
+				'payment_method' => 'woocommerce_payments',
+				'payment_tokens' => [ $older->get_id(), $card->get_id() ],
+			]
+		);
+		$subscription->meta = [];
+		$this->assertSame( $card, Card_Expiry_Warning::get_renewal_card( $subscription ) );
+
+		$card->set_user_id( self::factory()->user->create() );
+		$this->assertNull( Card_Expiry_Warning::get_renewal_card( $subscription ), 'Another reader\'s card.' );
+
+		$card->set_user_id( $this->user_id );
+		$card->set_gateway_id( 'stripe' );
+		$this->assertNull( Card_Expiry_Warning::get_renewal_card( $subscription ), 'A card for another gateway.' );
+	}
+
+	/**
+	 * Saved cards are read from the store, not through the customer tokens filter, where Stripe syncs and can remove them.
+	 */
+	public function test_renewal_card_skips_the_customer_tokens_filter() {
+		$card = $this->save_card( gmdate( 'm' ), gmdate( 'Y' ) );
+		add_filter( 'woocommerce_get_customer_payment_tokens', '__return_empty_array' );
+		$this->assertSame( $card, Card_Expiry_Warning::get_renewal_card( $this->make_subscription( $this->renewal_in_two_months() ) ) );
+	}
+
+	/**
 	 * The status reads as a warning naming the card, expiring or expired, and as before otherwise.
 	 */
 	public function test_status_label_and_modifier() {
