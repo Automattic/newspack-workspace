@@ -1102,4 +1102,36 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [ Gift_Subscriptions::get_link_notice( 'link-used', true ) => 'notice' ], $this->get_notices() );
 		$this->assertNotSame( Gift_Subscriptions::get_link_notice( 'link-used' ), Gift_Subscriptions::get_link_notice( 'link-used', true ) );
 	}
+
+	/**
+	 * A gift that fails to start from its link keeps the link working; one
+	 * held back because the reader already has access spends it, since the
+	 * gift now waits for them in My Account.
+	 */
+	public function test_open_link_spends_the_key_only_once_the_gift_is_handled() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		wp_set_current_user( $this->recipient_id );
+		$refuse = function () {
+			return false;
+		};
+		add_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse, 20 );
+
+		Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+		remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse, 20 );
+
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The link still works after a failed start.' );
+
+		$this->create_subscription(
+			[
+				'customer_id' => $this->recipient_id,
+				'status'      => 'active',
+			]
+		);
+		Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
 }

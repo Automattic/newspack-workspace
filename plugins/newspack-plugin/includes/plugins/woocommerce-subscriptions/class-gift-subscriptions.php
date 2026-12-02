@@ -1310,11 +1310,12 @@ class Gift_Subscriptions {
 	/**
 	 * Open a gift with the key from its email, and say where to send the reader.
 	 *
-	 * The key is spent only when the gift opens. A reader signed in to another
-	 * account is refused, so a link can't switch accounts. The link signs the
-	 * recipient in only to an account this gift created, and only from a page
-	 * of this site; otherwise the reader is sent to sign in, and the gift
-	 * starts when they do.
+	 * The key is spent once the gift starts, or once it waits in My Account
+	 * for a reader who already has access; a start that fails leaves the link
+	 * working. A reader signed in to another account is refused, so a link
+	 * can't switch accounts. The link signs the recipient in only to an
+	 * account this gift created, and only from a page of this site; otherwise
+	 * the reader is sent to sign in, and the gift starts when they do.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -1347,9 +1348,11 @@ class Gift_Subscriptions {
 		}
 
 		Reader_Activation::set_reader_verified( $recipient );
-		$subscription->delete_meta_data( self::META_KEY );
-		$subscription->save();
 		$started = self::maybe_start_for_user( $recipient_id, $subscription );
+		if ( ! $started && self::user_has_access( $recipient_id ) ) {
+			$subscription->delete_meta_data( self::META_KEY );
+			$subscription->save();
+		}
 		self::forget_link();
 		if ( ! $current_id ) {
 			\remove_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20 );
