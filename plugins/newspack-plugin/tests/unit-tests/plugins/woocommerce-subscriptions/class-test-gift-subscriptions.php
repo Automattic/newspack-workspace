@@ -963,6 +963,119 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift marked at checkout shows among its giver's gifts on the same
+	 * request, even after they were looked up before it was marked.
+	 */
+	public function test_marked_gift_shows_among_given_gifts_at_once() {
+		Gift_Subscriptions::update_setting( true );
+		$subscription = $this->create_checkout_subscription( true );
+		$this->assertSame( [], Gift_Subscriptions::get_given_gifts( $this->giver_id ) );
+
+		Gift_Subscriptions::mark_gift( $subscription );
+
+		$this->assertCount( 1, Gift_Subscriptions::get_given_gifts( $this->giver_id ) );
+	}
+
+	/**
+	 * A gift an admin makes active no longer shows as waiting on the same
+	 * request. Swapping the stored gift for a copy stands in for WooCommerce
+	 * Subscriptions loading a new object on each lookup.
+	 */
+	public function test_gift_started_by_an_admin_stops_waiting_at_once() {
+		global $subscriptions_database;
+		$gift = $this->create_waiting_gift();
+		$this->assertCount( 1, Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) );
+		$subscriptions_database[ $gift->get_id() ] = clone $gift;
+
+		Gift_Subscriptions::start_unopened_gift( wcs_get_subscription( $gift->get_id() ) );
+
+		$this->assertSame( [], Gift_Subscriptions::get_waiting_gifts( $this->recipient_id ) );
+	}
+
+	/**
+	 * A free gift that is canceled shows as canceled to its giver on the same
+	 * request.
+	 */
+	public function test_refused_free_gift_shows_as_canceled_at_once() {
+		global $subscriptions_database;
+		$order = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 0,
+			]
+		);
+		$gift  = $this->create_subscription(
+			[
+				'parent_order' => $order,
+				'parent_id'    => $order->get_id(),
+				'meta'         => [ Gift_Subscriptions::META_GIFT => '1' ],
+			]
+		);
+		$this->assertCount( 1, Gift_Subscriptions::get_given_gifts( $this->giver_id ) );
+		$subscriptions_database[ $gift->get_id() ] = clone $gift;
+
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+
+		$this->assertTrue( Gift_Subscriptions::get_given_gifts( $this->giver_id )[0]->has_status( 'cancelled' ) );
+	}
+
+	/**
+	 * A plan picked as a gift becomes a gift only when the variation picked
+	 * can be given, whatever its parent allows.
+	 */
+	public function test_gift_cart_item_follows_the_variation_picked() {
+		Gift_Subscriptions::update_setting( true );
+		wc_create_mock_product(
+			[
+				'id'        => 9707,
+				'type'      => 'subscription_variation',
+				'parent_id' => self::MONTHLY,
+				'meta'      => [ '_subscription_gifting' => 'disabled' ],
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'        => 9708,
+				'type'      => 'subscription_variation',
+				'parent_id' => self::MONTHLY,
+			]
+		);
+		$_GET[ Gift_Subscriptions::CART_ITEM_KEY ] = '1';
+
+		$this->assertArrayNotHasKey( Gift_Subscriptions::CART_ITEM_KEY, Gift_Subscriptions::add_cart_item_data( [], self::MONTHLY, 9707 ) );
+		$this->assertArrayHasKey( Gift_Subscriptions::CART_ITEM_KEY, Gift_Subscriptions::add_cart_item_data( [], self::MONTHLY, 9708 ) );
+
+		$_GET = [];
+		$this->assertArrayNotHasKey( Gift_Subscriptions::CART_ITEM_KEY, Gift_Subscriptions::add_cart_item_data( [], self::MONTHLY, 9708 ), 'Only the gift plan picker marks a gift.' );
+	}
+
+	/**
+	 * A plan with no gifting option of its own follows the gifting
+	 * extension's own default, not the stored option the default reads.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_plans_follow_the_gifting_extension_default() {
+		$gifting_admin = new class() {
+			/**
+			 * Whether every product can be given by default: no, in the gifting extension's settings.
+			 *
+			 * @return bool
+			 */
+			public static function is_gifting_enabled_for_all_products() {
+				return false;
+			}
+		};
+		class_alias( get_class( $gifting_admin ), 'WCSG_Admin' );
+		Gift_Subscriptions::update_setting( true );
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
+
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
+	}
+
+	/**
 	 * A gift whose payment hasn't come through reads as ordered to its giver,
 	 * not sent, until the order is paid.
 	 */

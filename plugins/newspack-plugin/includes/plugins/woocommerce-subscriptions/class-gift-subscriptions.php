@@ -669,7 +669,7 @@ class Gift_Subscriptions {
 	 * @return array
 	 */
 	public static function add_cart_item_data( $cart_item_data, $product_id, $variation_id = 0 ) {
-		$requested = filter_input( INPUT_GET, self::CART_ITEM_KEY, FILTER_SANITIZE_NUMBER_INT );
+		$requested = isset( $_GET[ self::CART_ITEM_KEY ] ) && absint( $_GET[ self::CART_ITEM_KEY ] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only flags the cart item; checkout checks the gift.
 		if ( $requested && self::is_enabled() ) {
 			if ( self::is_giftable_product( $variation_id ? (int) $variation_id : (int) $product_id ) ) {
 				$cart_item_data[ self::CART_ITEM_KEY ] = 1;
