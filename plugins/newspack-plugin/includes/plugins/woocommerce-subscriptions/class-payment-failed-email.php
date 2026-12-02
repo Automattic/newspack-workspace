@@ -16,8 +16,10 @@ defined( 'ABSPATH' ) || exit;
  * when its retry system is on, which Newspack turns on, and sends its own "Failed
  * order retry" email on later attempts. This email covers that first failure. When
  * the retry system is off, Subscriptions sends its renewal invoice on the failure
- * instead, which this email replaces for automatic renewals so the reader gets one
- * email, not two.
+ * instead, which this email replaces for the first failure of an automatic renewal
+ * so the reader gets one email, not two. Subscriptions sends the invoice before
+ * this email, so a later invoice for the same order, such as the one sent once the
+ * retries run out or one an admin resends, still goes out.
  */
 final class Payment_Failed_Email {
 	const EMAIL_TYPE = 'reader-revenue-payment-failed';
@@ -153,8 +155,8 @@ final class Payment_Failed_Email {
 	}
 
 	/**
-	 * Keep WooCommerce Subscriptions' renewal invoice from going out for a failed
-	 * automatic renewal that this email covers.
+	 * Keep WooCommerce Subscriptions' renewal invoice from going out for the first
+	 * failure of an automatic renewal, which this email covers.
 	 *
 	 * @param bool           $enabled Whether the renewal invoice is enabled.
 	 * @param \WC_Order|null $order   The renewal order.
@@ -168,7 +170,7 @@ final class Payment_Failed_Email {
 			return $enabled;
 		}
 		foreach ( wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'renewal' ] ) as $subscription ) {
-			if ( $order->get_meta( self::SENT_META ) || self::should_send( $subscription, $order ) ) {
+			if ( self::should_send( $subscription, $order ) ) {
 				return false;
 			}
 		}

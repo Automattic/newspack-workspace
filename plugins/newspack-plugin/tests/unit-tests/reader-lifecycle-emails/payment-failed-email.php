@@ -148,7 +148,8 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The renewal invoice is held back for a failed automatic renewal this email covers.
+	 * The renewal invoice is held back for the first failure of an automatic renewal,
+	 * and goes out for later failures of the same order.
 	 */
 	public function test_renewal_invoice_is_replaced() {
 		$subscription = $this->create_subscription();
@@ -156,7 +157,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ), 'Held back before this email goes out.' );
 
 		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
-		$this->assertFalse( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ), 'Held back after this email went out.' );
+		$this->assertTrue( Payment_Failed_Email::maybe_disable_renewal_invoice( true, $order ), 'A later invoice for the same order goes out.' );
 	}
 
 	/**
