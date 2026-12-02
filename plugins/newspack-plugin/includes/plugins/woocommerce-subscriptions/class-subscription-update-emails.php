@@ -327,7 +327,21 @@ class Subscription_Update_Emails {
 			if ( ! $subscription instanceof \WC_Subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
 				continue;
 			}
-			if ( self::send_donation_updated_email( $subscription ) ) {
+			try {
+				$sent = self::send_donation_updated_email( $subscription );
+			} catch ( \Throwable $e ) {
+				Logger::log(
+					sprintf(
+						'Donation updated email failed for subscription %d: %s',
+						$subscription->get_id(),
+						$e->getMessage()
+					),
+					'NEWSPACK-SUBSCRIPTION-UPDATE-EMAILS',
+					'error'
+				);
+				$sent = false;
+			}
+			if ( $sent ) {
 				self::$replaced_switch_emails[ $order->get_id() ] = $order->get_id();
 			}
 		}

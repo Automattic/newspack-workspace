@@ -409,4 +409,21 @@ class Newspack_Test_Subscription_Update_Emails extends WP_UnitTestCase {
 		self::assertEmpty( $this->get_sent() );
 		self::assertTrue( Subscription_Update_Emails::maybe_disable_switch_email( true, $order ) );
 	}
+
+	/**
+	 * A failing send doesn't stop the rest of the switch, and leaves
+	 * WooCommerce Subscriptions' switch email in place.
+	 */
+	public function test_failed_donation_email_keeps_switch_email() {
+		$order = $this->stage_switch_order( $this->stage_subscription( true ) );
+		$throw = function () {
+			throw new RuntimeException( 'Mail transport unavailable.' );
+		};
+		add_filter( 'wp_mail', $throw );
+
+		Subscription_Update_Emails::handle_switch_completed( $order );
+		remove_filter( 'wp_mail', $throw );
+
+		self::assertTrue( Subscription_Update_Emails::maybe_disable_switch_email( true, $order ) );
+	}
 }
