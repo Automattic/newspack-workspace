@@ -162,6 +162,33 @@
 		margin-top: var(--newspack-ui-spacer-4);
 	}
 
+	.newspack-my-account__gift-allowance {
+		margin-top: var(--newspack-ui-spacer-8);
+	}
+
+	.newspack-my-account__gift-meter {
+		background: var(--newspack-ui-color-border);
+		block-size: calc(var(--newspack-ui-spacer-1) * 0.75);
+		border-radius: var(--newspack-ui-border-radius-xs);
+		overflow: hidden;
+
+		@media ( forced-colors: active ) {
+			border: 1px solid CanvasText;
+		}
+	}
+
+	.newspack-my-account__gift-meter-fill {
+		background: var(--newspack-ui-color-text);
+		block-size: 100%;
+		border-radius: inherit;
+		display: block;
+
+		@media ( forced-colors: active ) {
+			background: CanvasText;
+			forced-color-adjust: none;
+		}
+	}
+
 	.newspack-my-account__order-heading {
 		min-width: 0;
 	}
