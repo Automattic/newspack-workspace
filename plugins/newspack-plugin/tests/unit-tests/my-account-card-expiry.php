@@ -148,6 +148,9 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 		$card->set_expiry_year( '27' );
 		$this->assertSame( gmmktime( 23, 59, 59, 12, 31, 2027 ), Card_Expiry_Warning::get_card_expiry_timestamp( $card ) );
 
+		$card->set_expiry_year( '75' );
+		$this->assertSame( gmmktime( 23, 59, 59, 12, 31, 2075 ), Card_Expiry_Warning::get_card_expiry_timestamp( $card ) );
+
 		$card->set_expiry_month( '13' );
 		$this->assertSame( 0, Card_Expiry_Warning::get_card_expiry_timestamp( $card ) );
 

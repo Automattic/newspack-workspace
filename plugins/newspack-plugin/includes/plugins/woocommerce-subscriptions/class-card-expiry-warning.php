@@ -569,8 +569,7 @@ class Card_Expiry_Warning {
 
 	/**
 	 * The last moment a card can be charged: the end of its expiry month, in UTC,
-	 * read the way the scan's query reads it. `gmmktime()` reads a two-digit year
-	 * as 20YY, as the query does.
+	 * read the way the scan's query reads it, with a two-digit year as 20YY.
 	 *
 	 * @param \WC_Payment_Token_CC $token The card.
 	 * @return int Timestamp, or 0 when the expiry date can't be read.
@@ -580,6 +579,9 @@ class Card_Expiry_Warning {
 		$year  = (string) $token->get_expiry_year();
 		if ( $month < 1 || $month > 12 || ! preg_match( '/^[0-9]{2}([0-9]{2})?$/', $year ) ) {
 			return 0;
+		}
+		if ( 2 === strlen( $year ) ) {
+			$year = '20' . $year;
 		}
 		return gmmktime( 0, 0, 0, $month + 1, 1, (int) $year ) - 1;
 	}
