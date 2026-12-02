@@ -1320,13 +1320,15 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Handle the "Open gift" form the gift link shows.
+	 * Handle the "Open gift" form the gift link shows. The key comes from the
+	 * gift link cookie, never from the form, so no page carries it. The cookie
+	 * is SameSite=Lax, so a form posted from another site arrives without it
+	 * and opens nothing.
 	 */
 	public static function process_open_link(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Missing -- The gift key is the check.
-		$subscription_id = isset( $_POST[ self::LINK_GIFT_ARG ] ) ? absint( $_POST[ self::LINK_GIFT_ARG ] ) : 0;
-		$key             = isset( $_POST[ self::LINK_KEY_ARG ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::LINK_KEY_ARG ] ) ) : '';
-		// phpcs:enable
+		$subscription_id = isset( $_POST[ self::LINK_GIFT_ARG ] ) ? absint( $_POST[ self::LINK_GIFT_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- The gift link cookie is the check.
+		$link            = self::get_link();
+		$key             = $subscription_id && $link['gift'] === $subscription_id ? $link['key'] : '';
 		\wp_safe_redirect( self::open_gift( $subscription_id, $key ) );
 		exit;
 	}
@@ -1338,8 +1340,8 @@ class Gift_Subscriptions {
 	 * for a reader who already has access; a start that fails leaves the link
 	 * working. A reader signed in to another account is refused, so a link
 	 * can't switch accounts. The link signs the recipient in only to an
-	 * account this gift created, and only from a page of this site; otherwise
-	 * the reader is sent to sign in, and the gift starts when they do.
+	 * account this gift created; otherwise the reader is sent to sign in, and
+	 * the gift starts when they do.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -1361,7 +1363,7 @@ class Gift_Subscriptions {
 		if ( $current_id && $current_id !== $recipient_id ) {
 			return \add_query_arg( self::NOTICE_QUERY_ARG, 'signed-in', $account_url );
 		}
-		if ( ! $current_id && ( ! self::can_sign_in_from_link( $subscription, $recipient ) || ! self::is_same_site_request() ) ) {
+		if ( ! $current_id && ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
 			return \add_query_arg(
 				[
 					self::NOTICE_QUERY_ARG => 'sign-in',
@@ -1409,24 +1411,6 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether the request came from a page of this site, so another site can't
-	 * post the "Open gift" form and sign a visitor in to an account that isn't
-	 * theirs. Reads the browser's Origin or Referer header rather than a form
-	 * field, which the other site could fill in.
-	 *
-	 * @return bool
-	 */
-	private static function is_same_site_request(): bool {
-		$source = isset( $_SERVER['HTTP_ORIGIN'] ) ? \sanitize_url( \wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ) : '';
-		if ( '' === $source && isset( $_SERVER['HTTP_REFERER'] ) ) {
-			$source = \sanitize_url( \wp_unslash( $_SERVER['HTTP_REFERER'] ) );
-		}
-		$host = \wp_parse_url( $source, PHP_URL_HOST );
-		$home = \wp_parse_url( \home_url(), PHP_URL_HOST );
-		return is_string( $host ) && is_string( $home ) && 0 === strcasecmp( $host, $home );
-	}
-
-	/**
 	 * Show what the gift link leads to. The recipient sees their gift. Anyone
 	 * signed out gets the "Open gift" dialog, since following a link must not
 	 * open the gift by itself. Anyone signed in to another account is asked to
@@ -1440,6 +1424,7 @@ class Gift_Subscriptions {
 		if ( ! $subscription_id ) {
 			return null;
 		}
+		self::prevent_caching();
 		$link = self::get_link();
 		$key  = $link['gift'] === $subscription_id ? $link['key'] : '';
 		$subscription = \wcs_get_subscription( $subscription_id );
@@ -1454,8 +1439,8 @@ class Gift_Subscriptions {
 		} else {
 			\add_action(
 				'wp_footer',
-				function () use ( $subscription, $key ) {
-					My_Account_Gift_Subscriptions::render_open_dialog( $subscription, $key );
+				function () use ( $subscription ) {
+					My_Account_Gift_Subscriptions::render_open_dialog( $subscription );
 				}
 			);
 		}
@@ -1480,6 +1465,17 @@ class Gift_Subscriptions {
 		}
 		self::set_link_cookie( $subscription_id . ':' . $key, time() + self::LINK_COOKIE_TTL );
 		return \remove_query_arg( self::LINK_KEY_ARG );
+	}
+
+	/**
+	 * Keep a page that depends on the gift link cookie out of page caches, so
+	 * no visitor is served what another one saw.
+	 */
+	private static function prevent_caching(): void {
+		if ( function_exists( 'batcache_cancel' ) ) {
+			\batcache_cancel();
+		}
+		\nocache_headers();
 	}
 
 	/**
@@ -1562,6 +1558,7 @@ class Gift_Subscriptions {
 		}
 		$clean_url = self::take_key_off_link();
 		if ( $clean_url ) {
+			self::prevent_caching();
 			\wp_safe_redirect( $clean_url );
 			exit;
 		}

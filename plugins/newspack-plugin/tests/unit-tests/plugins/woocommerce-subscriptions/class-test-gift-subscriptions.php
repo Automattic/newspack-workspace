@@ -149,8 +149,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$GLOBALS['wc_mock_notices'] = [];
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$_GET = [];
-		unset( $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER'] );
+		$_GET  = [];
+		$_POST = [];
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
@@ -582,7 +582,6 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift  = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		wp_set_password( 'set-before-verification', $this->recipient_id );
-		$_SERVER['HTTP_ORIGIN'] = home_url();
 
 		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
 
@@ -1104,26 +1103,61 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The "Open gift" form posted from another site signs no one in: the
-	 * reader is sent to sign in, and the link keeps working.
+	 * The "Open gift" form opens the gift with the key from the gift link
+	 * cookie. Posted without that cookie, from another site for example, or
+	 * with the cookie of another gift, it opens nothing, even with the key in
+	 * the form and from a page of this site.
 	 */
-	public function test_open_link_from_another_site_signs_no_one_in() {
-		$gift = $this->create_waiting_gift();
+	public function test_open_form_needs_the_gift_link_cookie() {
+		$gift  = $this->create_waiting_gift();
+		$other = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
+		$_POST                  = [
+			'action'                          => Gift_Subscriptions::OPEN_ACTION,
+			Gift_Subscriptions::LINK_GIFT_ARG => (string) $gift->get_id(),
+			Gift_Subscriptions::LINK_KEY_ARG  => self::KEY,
+		];
+		$_SERVER['HTTP_ORIGIN'] = home_url();
 
-		foreach ( [ 'https://elsewhere.example', '' ] as $origin ) {
-			unset( $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER'] );
-			if ( $origin ) {
-				$_SERVER['HTTP_ORIGIN'] = $origin;
+		foreach ( [ '', $other->get_id() . ':' . self::KEY ] as $cookie ) {
+			if ( $cookie ) {
+				$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $cookie; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 			}
 
-			$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+			$this->get_redirect( [ Gift_Subscriptions::class, 'process_open_link' ] );
 
-			$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
 			$this->assertSame( 0, get_current_user_id() );
 			$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		}
+		unset( $_SERVER['HTTP_ORIGIN'] );
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->get_redirect( [ Gift_Subscriptions::class, 'process_open_link' ] );
+
+		$this->assertSame( $this->recipient_id, get_current_user_id(), 'The cookie of this gift opens it.' );
+		$this->assertTrue( $gift->has_status( 'active' ) );
+	}
+
+	/**
+	 * The "Open gift" dialog never carries the gift key: it stays in the gift
+	 * link cookie.
+	 */
+	public function test_open_dialog_carries_no_key() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		remove_all_actions( 'wp_footer' );
+
+		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+		ob_start();
+		do_action( 'wp_footer' );
+		$footer = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, 'The page asks the reader to open the gift.' );
+		$this->assertStringContainsString( 'value="' . $gift->get_id() . '"', $footer );
+		$this->assertStringNotContainsString( self::KEY, $footer );
+		$this->assertStringNotContainsString( Gift_Subscriptions::LINK_KEY_ARG, $footer );
 	}
 
 	/**
@@ -1318,7 +1352,6 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_following_the_link_opens_nothing_by_itself() {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
-		$_SERVER['HTTP_REFERER'] = home_url();
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 
 		$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );

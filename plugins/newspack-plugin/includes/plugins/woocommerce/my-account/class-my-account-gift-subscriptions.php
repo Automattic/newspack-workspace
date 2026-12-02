@@ -318,11 +318,11 @@ class My_Account_Gift_Subscriptions {
 	/**
 	 * The dialog the gift link opens for a signed-out reader. Opening the gift
 	 * takes a click, so a mail scanner that follows the link opens nothing.
+	 * The form carries only the gift ID: its key stays in the gift link cookie.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
-	 * @param string           $key          Key from the gift email.
 	 */
-	public static function render_open_dialog( \WC_Subscription $subscription, string $key ): void {
+	public static function render_open_dialog( \WC_Subscription $subscription ): void {
 		ob_start();
 		?>
 		<p>
@@ -333,7 +333,6 @@ class My_Account_Gift_Subscriptions {
 		</p>
 		<input type="hidden" name="action" value="<?php echo esc_attr( Gift_Subscriptions::OPEN_ACTION ); ?>">
 		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_GIFT_ARG ); ?>" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
-		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_KEY_ARG ); ?>" value="<?php echo esc_attr( $key ); ?>">
 		<?php
 		echo '<div class="newspack-ui">';
 		Newspack_UI::generate_modal(
