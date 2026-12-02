@@ -62,6 +62,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		as_unschedule_all_actions( Donation_Statement_Email::BATCH_HOOK );
 		as_unschedule_all_actions( Donation_Statement_Email::RUN_HOOK );
 		remove_all_filters( 'newspack_donation_statement_email_batch_size' );
+		remove_all_filters( 'newspack_donation_statement_email_batch_delay' );
 		remove_all_filters( 'wp_mail' );
 		parent::tear_down();
 	}
@@ -218,6 +219,31 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$this->assertSame( 2, $sent );
 		$this->assertSame( 2, $this->sent_count() );
 		$this->assertSame( 6, $batches, 'Three batches for each pass: two full ones and an empty one.' );
+	}
+
+	/**
+	 * Each batch is queued a filterable delay after the one before.
+	 */
+	public function test_next_batch_is_delayed() {
+		$reader = $this->create_reader( 'donor@example.com' );
+		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
+
+		$before = time();
+		Donation_Statement_Email::process_batch( 2025 );
+		$next = as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 0, Donation_Statement_Email::BY_DATE_CREATED ], Donation_Statement_Email::ACTION_GROUP );
+		$this->assertGreaterThanOrEqual( $before + MINUTE_IN_SECONDS, $next );
+		$this->assertLessThanOrEqual( time() + MINUTE_IN_SECONDS, $next );
+
+		as_unschedule_all_actions( Donation_Statement_Email::BATCH_HOOK );
+		add_filter(
+			'newspack_donation_statement_email_batch_delay',
+			function () {
+				return 300;
+			}
+		);
+		$before = time();
+		Donation_Statement_Email::process_batch( 2025 );
+		$this->assertGreaterThanOrEqual( $before + 300, as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 0, Donation_Statement_Email::BY_DATE_CREATED ], Donation_Statement_Email::ACTION_GROUP ) );
 	}
 
 	/**

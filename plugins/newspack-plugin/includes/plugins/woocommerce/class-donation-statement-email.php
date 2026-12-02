@@ -164,6 +164,21 @@ final class Donation_Statement_Email {
 	}
 
 	/**
+	 * How long to wait between batches, so a large run sends its emails over time
+	 * rather than all at once.
+	 *
+	 * @return int Seconds.
+	 */
+	public static function get_batch_delay(): int {
+		/**
+		 * Filters how many seconds pass between batches of yearly donation statements.
+		 *
+		 * @param int $delay Seconds between batches. Default 60.
+		 */
+		return max( 0, (int) apply_filters( 'newspack_donation_statement_email_batch_delay', MINUTE_IN_SECONDS ) );
+	}
+
+	/**
 	 * Queue the next batch of the year's paid orders, then send statements to the
 	 * readers behind this one. The next batch is queued first so a reader whose email
 	 * fails, or a batch that dies part way, doesn't stop the run; the marker on each
@@ -218,15 +233,15 @@ final class Donation_Statement_Email {
 	}
 
 	/**
-	 * Queue a batch.
+	 * Queue a batch, a short delay after this one.
 	 *
 	 * @param int    $year     Year the statements cover.
 	 * @param int    $after_id The last order ID the previous batch read, or 0.
 	 * @param string $by       Which pass.
 	 */
 	private static function queue_batch( int $year, int $after_id, string $by ): void {
-		if ( function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::BATCH_HOOK, [ $year, $after_id, $by ], self::ACTION_GROUP );
+		if ( function_exists( 'as_schedule_single_action' ) ) {
+			as_schedule_single_action( time() + self::get_batch_delay(), self::BATCH_HOOK, [ $year, $after_id, $by ], self::ACTION_GROUP );
 		}
 	}
 
