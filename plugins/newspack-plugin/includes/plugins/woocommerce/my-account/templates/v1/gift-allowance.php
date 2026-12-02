@@ -19,19 +19,22 @@ defined( 'ABSPATH' ) || exit;
 $allowance     = $args['allowance'];
 $link_lifetime = (string) $args['link_lifetime'];
 $details       = [];
-$per_period    = [
-	/* translators: %d: number of articles a reader can gift each day */
-	'day'   => _n( 'You can gift %d article each day.', 'You can gift %d articles each day.', $allowance['limit'], 'newspack-plugin' ),
-	/* translators: %d: number of articles a reader can gift each week */
-	'week'  => _n( 'You can gift %d article each week.', 'You can gift %d articles each week.', $allowance['limit'], 'newspack-plugin' ),
-	/* translators: %d: number of articles a reader can gift each month */
-	'month' => _n( 'You can gift %d article each month.', 'You can gift %d articles each month.', $allowance['limit'], 'newspack-plugin' ),
-];
-if ( 0 === $allowance['used'] && isset( $per_period[ $args['interval'] ] ) ) {
-	$details[] = sprintf( $per_period[ $args['interval'] ], $allowance['limit'] );
+$limit         = (int) $allowance['limit'];
+if ( 0 === $allowance['used'] && in_array( $args['interval'], [ 'day', 'week', 'month' ], true ) ) {
+	$details[] = sprintf(
+		match ( $args['interval'] ) {
+			/* translators: %d: number of articles a reader can gift each day */
+			'day'   => _n( 'You can gift %d article each day.', 'You can gift %d articles each day.', $limit, 'newspack-plugin' ),
+			/* translators: %d: number of articles a reader can gift each week */
+			'week'  => _n( 'You can gift %d article each week.', 'You can gift %d articles each week.', $limit, 'newspack-plugin' ),
+			/* translators: %d: number of articles a reader can gift each month */
+			'month' => _n( 'You can gift %d article each month.', 'You can gift %d articles each month.', $limit, 'newspack-plugin' ),
+		},
+		$limit
+	);
 } elseif ( $allowance['resets_at'] ) {
 	/* translators: 1: number of articles a reader can gift each period, 2: date the count resets */
-	$details[] = sprintf( __( 'Your allowance resets to %1$d on %2$s.', 'newspack-plugin' ), $allowance['limit'], My_Account_Donations::format_timestamp( $allowance['resets_at'] ) );
+	$details[] = sprintf( __( 'Your allowance resets to %1$d on %2$s.', 'newspack-plugin' ), $limit, My_Account_Donations::format_timestamp( $allowance['resets_at'] ) );
 }
 if ( $link_lifetime ) {
 	/* translators: %s: how long a gift link works, such as "5 days" */
@@ -39,9 +42,12 @@ if ( $link_lifetime ) {
 }
 ?>
 <section class="newspack-my-account__gift-allowance">
-	<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
-	<div class="newspack-ui__box">
-		<p class="newspack-ui__font--m newspack-ui__font--bold">
+	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+		<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
+		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
+	</div>
+	<div class="newspack-ui__box newspack-ui__box--border">
+		<p class="newspack-ui__font--bold">
 			<?php
 			if ( $allowance['remaining'] > 0 ) {
 				/* translators: %d: number of articles the reader can still gift */
@@ -52,8 +58,7 @@ if ( $link_lifetime ) {
 			?>
 		</p>
 		<?php if ( $details ) : ?>
-			<p class="newspack-ui__font--s"><?php echo esc_html( implode( ' ', $details ) ); ?></p>
+			<p><?php echo esc_html( implode( ' ', $details ) ); ?></p>
 		<?php endif; ?>
 	</div>
-	<p><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
 </section>
