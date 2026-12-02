@@ -1571,9 +1571,11 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Only gift products this feature can sell as gifts. Turning the feature on
-	 * makes products giftable by default, so a donation is giftable only when
-	 * the product itself turns gifting on.
+	 * Keep donations out of the gifting extension's own "This is a gift"
+	 * checkbox. Turning the feature on makes products giftable by default, so a
+	 * donation is giftable only when the product itself turns gifting on. Other
+	 * products keep the checkbox as the extension decides; the gift plan picker
+	 * applies its own rules.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
@@ -1584,11 +1586,11 @@ class Gift_Subscriptions {
 			return $is_giftable;
 		}
 		$parent_id = $product->get_parent_id() ? $product->get_parent_id() : $product->get_id();
-		if ( Donations::is_donation_product( $parent_id ) ) {
-			$parent = \wc_get_product( $parent_id );
-			return 'enabled' === self::get_product_gifting( $product, $parent ? $parent : $product );
+		if ( ! Donations::is_donation_product( $parent_id ) ) {
+			return $is_giftable;
 		}
-		return self::is_giftable_product( $product );
+		$parent = \wc_get_product( $parent_id );
+		return 'enabled' === self::get_product_gifting( $product, $parent ? $parent : $product );
 	}
 
 	/**

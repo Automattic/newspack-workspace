@@ -976,4 +976,22 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift->update_meta_data( Gift_Subscriptions::META_PAID, time() );
 		$this->assertSame( 'sent', Gift_Subscriptions::get_giver_state( $gift ) );
 	}
+
+	/**
+	 * The gifting extension's own checkbox stays on plans the gift picker
+	 * leaves out, such as a plan with a free trial: only donations lose it.
+	 */
+	public function test_gifting_checkbox_keeps_plans_the_picker_leaves_out() {
+		Gift_Subscriptions::update_setting( true );
+		$trial = wc_create_mock_product(
+			[
+				'id'   => 9707,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_trial_length' => 7 ],
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a trial out.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $trial ) );
+	}
 }
