@@ -1931,6 +1931,24 @@ class WC_Subscription {
 class WC_Subscriptions {
 }
 
+if ( ! class_exists( 'WCS_My_Account_Auto_Renew_Toggle' ) ) {
+	class WCS_My_Account_Auto_Renew_Toggle {
+		public static function is_enabled() {
+			return false;
+		}
+
+		public static function can_user_toggle_auto_renewal( $subscription ) {
+			return false;
+		}
+	}
+}
+
+if ( ! function_exists( 'wcs_get_users_change_status_link' ) ) {
+	function wcs_get_users_change_status_link( $subscription_id, $status ) {
+		return 'https://example.test/?change_subscription_to=' . $status . '&subscription_id=' . $subscription_id;
+	}
+}
+
 if ( ! class_exists( 'WC_Subscriptions_Switcher' ) ) {
 	/**
 	 * Mock of WC_Subscriptions_Switcher.
