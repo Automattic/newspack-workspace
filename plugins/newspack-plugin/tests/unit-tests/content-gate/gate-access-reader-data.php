@@ -213,6 +213,49 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The stamp's computed time, or 0 when the reader is marked stale.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return int
+	 */
+	private function stamp_time( $user_id ) {
+		return (int) ( get_user_meta( $user_id, Gate_Access_Reader_Data::STAMP_META_KEY, true )['computed'] ?? 0 );
+	}
+
+	/**
+	 * A change of who holds a subscription marks each reader it names stale.
+	 */
+	public function test_readers_changed_marks_the_readers_stale() {
+		$reader_ids = [ $this->create_reader(), $this->create_reader() ];
+		array_map( [ Gate_Access_Reader_Data::class, 'refresh' ], $reader_ids );
+		$this->assertNotContains( 0, array_map( [ $this, 'stamp_time' ], $reader_ids ) );
+
+		do_action( 'newspack_subscription_readers_changed', $reader_ids, $this->create_subscription( $this->create_reader() ) );
+
+		$this->assertSame( [ 0, 0 ], array_map( [ $this, 'stamp_time' ], $reader_ids ) );
+	}
+
+	/**
+	 * A product's group toggle names none of the members it affects, so a list
+	 * computed no later than the last toggle is recomputed on the next page view.
+	 */
+	public function test_list_computed_before_a_product_group_toggle_is_recomputed() {
+		$reader_id = $this->create_reader();
+		Gate_Access_Reader_Data::refresh( $reader_id );
+		$stamp             = get_user_meta( $reader_id, Gate_Access_Reader_Data::STAMP_META_KEY, true );
+		$stamp['computed'] = time() - 60;
+		update_user_meta( $reader_id, Gate_Access_Reader_Data::STAMP_META_KEY, $stamp );
+
+		$this->view_page_as( $reader_id );
+		$this->assertSame( $stamp['computed'], $this->stamp_time( $reader_id ), 'A list newer than any toggle is kept.' );
+
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, $stamp['computed'] );
+		$this->view_page_as( $reader_id );
+		$this->assertGreaterThan( $stamp['computed'], $this->stamp_time( $reader_id ) );
+	}
+
+	/**
 	 * Joining or leaving a group fires no data event naming the reader, so the
 	 * membership write marks the reader's item stale.
 	 */

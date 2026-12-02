@@ -316,6 +316,8 @@ class Events {
 		$result['billing_period'] = $item->get_billing_period();
 		$result['billing_interval'] = (int) $item->get_billing_interval();
 		$result['products'] = self::get_subscription_products( $item );
+		// A gift names its buyer as customer; flag it so other sites don't grant the buyer access.
+		$result['is_gift'] = class_exists( 'WCS_Gifting' ) && (bool) \WCS_Gifting::is_gifted_subscription( $item );
 
 		return $result;
 	}

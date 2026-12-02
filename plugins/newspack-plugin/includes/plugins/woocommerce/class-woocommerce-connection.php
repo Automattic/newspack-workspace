@@ -103,6 +103,26 @@ class WooCommerce_Connection {
 	}
 
 	/**
+	 * Whether a subscription's move from one status to another can change what its
+	 * readers are entitled to. Only a move between two statuses that both grant
+	 * access, such as Active to Pending cancel, leaves it as it was. A plan switch
+	 * keeps the status but may change the products, so the same status on both
+	 * sides counts as a change. On hold to Active after a retry counts too: the
+	 * status pair can't show payment recovery.
+	 *
+	 * @param string $before Status before the change.
+	 * @param string $after  Status after the change.
+	 *
+	 * @return bool
+	 */
+	public static function status_change_affects_access( string $before, string $after ): bool {
+		if ( $before === $after ) {
+			return true;
+		}
+		return ! ( self::is_subscription_active( $before ) && self::is_subscription_active( $after ) );
+	}
+
+	/**
 	 * Whether a subscription is in payment recovery: on-hold after a failed
 	 * renewal payment, with a retry still outstanding in the Woo Subscriptions
 	 * failed-payment retry system (the dunning window).
