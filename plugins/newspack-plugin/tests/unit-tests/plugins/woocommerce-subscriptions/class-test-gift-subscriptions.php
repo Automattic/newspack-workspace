@@ -150,6 +150,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$_GET = [];
+		unset( $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER'] );
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		remove_filter( 'newspack_gift_subscriptions_available', '__return_true' );
@@ -581,6 +582,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift  = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		wp_set_password( 'set-before-verification', $this->recipient_id );
+		$_SERVER['HTTP_ORIGIN'] = home_url();
 
 		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
 
@@ -1062,5 +1064,28 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( $linked->has_status( 'active' ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $older ) );
+	}
+
+	/**
+	 * The "Open gift" form posted from another site signs no one in: the
+	 * reader is sent to sign in, and the link keeps working.
+	 */
+	public function test_open_link_from_another_site_signs_no_one_in() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+
+		foreach ( [ 'https://elsewhere.example', '' ] as $origin ) {
+			unset( $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER'] );
+			if ( $origin ) {
+				$_SERVER['HTTP_ORIGIN'] = $origin;
+			}
+
+			$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+
+			$this->assertStringContainsString( Gift_Subscriptions::NOTICE_QUERY_ARG . '=sign-in', $url );
+			$this->assertSame( 0, get_current_user_id() );
+			$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		}
 	}
 }

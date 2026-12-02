@@ -1312,8 +1312,9 @@ class Gift_Subscriptions {
 	 *
 	 * The key is spent only when the gift opens. A reader signed in to another
 	 * account is refused, so a link can't switch accounts. The link signs the
-	 * recipient in only to an account this gift created; an account that
-	 * existed before is sent to sign in, and the gift starts when they do.
+	 * recipient in only to an account this gift created, and only from a page
+	 * of this site; otherwise the reader is sent to sign in, and the gift
+	 * starts when they do.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -1335,7 +1336,7 @@ class Gift_Subscriptions {
 		if ( $current_id && $current_id !== $recipient_id ) {
 			return \add_query_arg( self::NOTICE_QUERY_ARG, 'signed-in', $account_url );
 		}
-		if ( ! $current_id && ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
+		if ( ! $current_id && ( ! self::can_sign_in_from_link( $subscription, $recipient ) || ! self::is_same_site_request() ) ) {
 			return \add_query_arg(
 				[
 					self::NOTICE_QUERY_ARG => 'sign-in',
@@ -1378,6 +1379,24 @@ class Gift_Subscriptions {
 	private static function can_sign_in_from_link( \WC_Subscription $subscription, \WP_User $recipient ): bool {
 		return (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
 			&& Magic_Link::can_magic_link( $recipient->ID );
+	}
+
+	/**
+	 * Whether the request came from a page of this site, so another site can't
+	 * post the "Open gift" form and sign a visitor in to an account that isn't
+	 * theirs. Reads the browser's Origin or Referer header rather than a form
+	 * field, which the other site could fill in.
+	 *
+	 * @return bool
+	 */
+	private static function is_same_site_request(): bool {
+		$source = isset( $_SERVER['HTTP_ORIGIN'] ) ? \sanitize_url( \wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ) : '';
+		if ( '' === $source && isset( $_SERVER['HTTP_REFERER'] ) ) {
+			$source = \sanitize_url( \wp_unslash( $_SERVER['HTTP_REFERER'] ) );
+		}
+		$host = \wp_parse_url( $source, PHP_URL_HOST );
+		$home = \wp_parse_url( \home_url(), PHP_URL_HOST );
+		return is_string( $host ) && is_string( $home ) && 0 === strcasecmp( $host, $home );
 	}
 
 	/**
