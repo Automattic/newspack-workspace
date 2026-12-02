@@ -30,11 +30,13 @@ class Gift_Subscriptions {
 	const META_KEY              = '_newspack_gift_key';
 	const META_EMAIL_SENT       = '_newspack_gift_email_sent';
 	const META_CREATED_ACCOUNT  = '_newspack_gift_created_account';
+	const META_RESENDS          = '_newspack_gift_resends';
 	const CART_ITEM_KEY         = 'newspack_gift';
 	const FIELD_NAME            = 'newspack_gift_recipient_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
 	const NOTE_MAX_LENGTH       = 500;
 	const RESEND_INTERVAL       = 5 * MINUTE_IN_SECONDS;
+	const RESEND_LIMIT          = 5;
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
 	const EMAIL_OPENED          = 'gift-subscription-opened';
 	const OPEN_ACTION           = 'newspack_gift_open';
@@ -715,8 +717,14 @@ class Gift_Subscriptions {
 	 * @param \WP_Error $errors Errors.
 	 */
 	public static function validate_checkout( $data, $errors ) {
-		if ( self::is_gift_cart() && '' === self::get_posted_fields()['name'] ) {
+		if ( ! self::is_gift_cart() ) {
+			return;
+		}
+		if ( '' === self::get_posted_fields()['name'] ) {
 			$errors->add( 'newspack_gift_name', __( 'Enter their name.', 'newspack-plugin' ) );
+		}
+		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
+			$errors->add( 'newspack_gift_free', __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ) );
 		}
 	}
 
@@ -879,7 +887,12 @@ class Gift_Subscriptions {
 	 * @param int $order_id Order ID.
 	 */
 	public static function prepare_paid_gifts( $order_id ) {
+		$order = \wc_get_order( $order_id );
 		foreach ( self::get_unopened_order_gifts( $order_id ) as $subscription ) {
+			if ( ! $order || 0 >= (float) $order->get_total() ) {
+				self::refuse_free_gift( $subscription );
+				continue;
+			}
 			if ( ! $subscription->get_meta( self::META_PAID ) ) {
 				$subscription->update_meta_data( self::META_PAID, time() );
 				$subscription->save();
@@ -892,6 +905,20 @@ class Gift_Subscriptions {
 					$subscription->save();
 				}
 			}
+		}
+	}
+
+	/**
+	 * Cancel a gift whose order cost nothing, so a coupon can't send branded
+	 * emails and create accounts for free.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	private static function refuse_free_gift( \WC_Subscription $subscription ): void {
+		try {
+			$subscription->update_status( 'cancelled', __( 'Gift canceled: its order cost nothing.', 'newspack-plugin' ) );
+		} catch ( \Exception $e ) {
+			Logger::error( 'Free gift subscription could not be canceled: ' . $e->getMessage() );
 		}
 	}
 
@@ -937,8 +964,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Email the recipient a link that signs them in and opens the gift. A new
-	 * link replaces any sent before.
+	 * Email the recipient a link to open the gift. Once it is sent, its link
+	 * replaces any sent before; if sending fails, the earlier link keeps working.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return bool Whether the email was sent.
@@ -948,11 +975,7 @@ class Gift_Subscriptions {
 		if ( ! $email ) {
 			return false;
 		}
-		$key = \wp_generate_password( 32, false );
-		$subscription->update_meta_data( self::META_KEY, \wp_hash( $key ) );
-		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
-		$subscription->save();
-
+		$key  = \wp_generate_password( 32, false );
 		$note = (string) $subscription->get_meta( self::META_NOTE );
 		$sent = self::send_email(
 			self::EMAIL_RECEIVED,
@@ -971,11 +994,15 @@ class Gift_Subscriptions {
 				'*RECIPIENT_EMAIL*'  => $email,
 			]
 		);
-		if ( $sent ) {
-			/* translators: %s: email address. */
-			$subscription->add_order_note( sprintf( __( 'Gift email sent to %s.', 'newspack-plugin' ), $email ) );
+		if ( ! $sent ) {
+			return false;
 		}
-		return (bool) $sent;
+		$subscription->update_meta_data( self::META_KEY, \wp_hash( $key ) );
+		$subscription->update_meta_data( self::META_EMAIL_SENT, time() );
+		$subscription->save();
+		/* translators: %s: email address. */
+		$subscription->add_order_note( sprintf( __( 'Gift email sent to %s.', 'newspack-plugin' ), $email ) );
+		return true;
 	}
 
 	/**
@@ -1415,34 +1442,103 @@ class Gift_Subscriptions {
 	 * @param int                    $user_id      Reader.
 	 */
 	private static function handle_start( $subscription, int $user_id ) {
-		if ( ! $subscription || ! self::is_recipient( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! $subscription || ! self::is_recipient( $subscription, $user_id ) ) {
 			return;
 		}
-		if ( self::activate( $subscription ) ) {
-			self::add_started_notice( \wcs_get_subscription( $subscription->get_id() ) );
-		}
+		self::start_gift( $subscription, $user_id );
 		\wp_safe_redirect( \wc_get_account_endpoint_url( 'subscriptions' ) );
 		exit;
 	}
 
 	/**
-	 * Send the gift email again, at most once every few minutes.
+	 * Start a waiting gift for its recipient, and say so.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the gift started.
+	 */
+	public static function start_gift( \WC_Subscription $subscription, int $user_id ): bool {
+		if ( ! self::is_recipient( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		if ( ! self::activate( $subscription ) ) {
+			\wc_add_notice( __( 'We couldn’t start your gift. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		self::add_started_notice( $subscription );
+		return true;
+	}
+
+	/**
+	 * Send the gift email again.
 	 *
 	 * @param \WC_Subscription|false $subscription Gift.
 	 * @param int                    $user_id      Reader.
 	 */
 	private static function handle_resend( $subscription, int $user_id ) {
-		if ( ! $subscription || ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! $subscription || ! self::is_giver( $subscription, $user_id ) ) {
 			return;
+		}
+		self::resend_email( $subscription, $user_id );
+		\wp_safe_redirect( $subscription->get_view_order_url() );
+		exit;
+	}
+
+	/**
+	 * Whether the giver can send the gift email again: they can, up to a few
+	 * times, while the gift waits.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	public static function can_resend( \WC_Subscription $subscription ): bool {
+		return self::is_waiting( $subscription ) && (int) $subscription->get_meta( self::META_RESENDS ) < self::RESEND_LIMIT;
+	}
+
+	/**
+	 * Send the gift email again for its giver, at most once every few minutes
+	 * and a few times in all, and say how it went.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      Reader asking.
+	 * @return bool Whether the email was sent.
+	 */
+	public static function resend_email( \WC_Subscription $subscription, int $user_id ): bool {
+		if ( ! self::is_giver( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+			return false;
+		}
+		if ( ! self::can_resend( $subscription ) ) {
+			\wc_add_notice( self::get_resend_limit_text( $subscription ), 'notice' );
+			return false;
 		}
 		$last_sent = (int) $subscription->get_meta( self::META_EMAIL_SENT );
 		if ( $last_sent && time() - $last_sent < self::RESEND_INTERVAL ) {
-			\wc_add_notice( __( 'You sent this email a few minutes ago. Try again later.', 'newspack-plugin' ), 'error' );
-		} elseif ( self::send_received_email( $subscription ) ) {
-			\wc_add_notice( __( 'We sent the gift email again.', 'newspack-plugin' ), 'success' );
+			\wc_add_notice( __( 'You sent this email a few minutes ago. Try again later.', 'newspack-plugin' ), 'notice' );
+			return false;
 		}
-		\wp_safe_redirect( $subscription->get_view_order_url() );
-		exit;
+		if ( ! self::send_received_email( $subscription ) ) {
+			\wc_add_notice( __( 'We couldn’t send the email. Try again later.', 'newspack-plugin' ), 'error' );
+			return false;
+		}
+		$subscription->update_meta_data( self::META_RESENDS, (int) $subscription->get_meta( self::META_RESENDS ) + 1 );
+		$subscription->save();
+		\wc_add_notice( __( 'We sent the gift email again.', 'newspack-plugin' ), 'success' );
+		return true;
+	}
+
+	/**
+	 * What a giver can do once they can't resend the gift email.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_resend_limit_text( \WC_Subscription $subscription ): string {
+		return sprintf(
+			/* translators: 1: first name of the person the gift is for, 2: email address the gift was sent to. */
+			__( 'You can’t send the email again. Ask %1$s to sign in with %2$s to find the gift.', 'newspack-plugin' ),
+			self::get_recipient_first_name( $subscription ),
+			self::get_recipient_email( $subscription )
+		);
 	}
 
 	/**

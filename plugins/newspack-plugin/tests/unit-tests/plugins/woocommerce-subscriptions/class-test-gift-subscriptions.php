@@ -741,4 +741,111 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		delete_post_meta( 9705, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
 		delete_post_meta( 9706, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
 	}
+
+	/**
+	 * Notices added this request.
+	 *
+	 * @return string[] Notice types keyed by notice.
+	 */
+	private function get_notices(): array {
+		return array_column( $GLOBALS['wc_mock_notices'] ?? [], 'type', 'notice' );
+	}
+
+	/**
+	 * Only the giver can resend the gift email, and not again within minutes.
+	 */
+	public function test_only_the_giver_can_resend_and_not_too_often() {
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_EMAIL_SENT, time() - Gift_Subscriptions::RESEND_INTERVAL - 1 );
+
+		$this->assertFalse( Gift_Subscriptions::resend_email( $gift, $this->recipient_id ) );
+		$this->assertSame( [], $this->get_last_email_recipients() );
+
+		$this->assertTrue( Gift_Subscriptions::resend_email( $gift, $this->giver_id ) );
+		$this->assertSame( [ 'sam.okafor@yourgroovydomain.com' ], $this->get_last_email_recipients() );
+		$this->assertSame( 1, (int) $gift->get_meta( Gift_Subscriptions::META_RESENDS ) );
+
+		$this->assertFalse( Gift_Subscriptions::resend_email( $gift, $this->giver_id ), 'Not within minutes of the last email.' );
+		$this->assertSame( 1, (int) $gift->get_meta( Gift_Subscriptions::META_RESENDS ) );
+	}
+
+	/**
+	 * The giver can resend only a few times; after that they're told how the
+	 * recipient can find the gift.
+	 */
+	public function test_resends_stop_at_the_limit() {
+		$gift = $this->create_waiting_gift();
+		$gift->update_meta_data( Gift_Subscriptions::META_RESENDS, Gift_Subscriptions::RESEND_LIMIT );
+
+		$this->assertFalse( Gift_Subscriptions::can_resend( $gift ) );
+		$this->assertFalse( Gift_Subscriptions::resend_email( $gift, $this->giver_id ) );
+		$this->assertSame( [], $this->get_last_email_recipients() );
+		$this->assertSame( 'notice', $this->get_notices()[ Gift_Subscriptions::get_resend_limit_text( $gift ) ] ?? '' );
+	}
+
+	/**
+	 * When the email fails to send, the link sent before keeps working and the
+	 * giver is told.
+	 */
+	public function test_failed_send_keeps_the_earlier_link() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		wp_update_post(
+			[
+				'ID'          => $this->email_posts[0],
+				'post_status' => 'draft',
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::resend_email( $gift, $this->giver_id ) );
+
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_EMAIL_SENT ) );
+		$this->assertContains( 'error', $this->get_notices() );
+	}
+
+	/**
+	 * Only the recipient can start a waiting gift.
+	 */
+	public function test_only_the_recipient_can_start_a_gift() {
+		$gift     = $this->create_waiting_gift();
+		$stranger = self::factory()->user->create();
+
+		$this->assertFalse( Gift_Subscriptions::start_gift( $gift, $this->giver_id ) );
+		$this->assertFalse( Gift_Subscriptions::start_gift( $gift, $stranger ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+
+		$this->assertTrue( Gift_Subscriptions::start_gift( $gift, $this->recipient_id ) );
+		$this->assertTrue( $gift->has_status( 'active' ) );
+	}
+
+	/**
+	 * A gift whose order cost nothing is canceled, and nobody is emailed.
+	 */
+	public function test_free_gift_is_canceled() {
+		$order = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 0,
+			]
+		);
+		$gift  = $this->create_subscription(
+			[
+				'parent_order' => $order,
+				'parent_id'    => $order->get_id(),
+				'meta'         => [
+					Gift_Subscriptions::META_GIFT   => '1',
+					'_recipient_user_email_address' => 'new.reader@example.test',
+				],
+			]
+		);
+
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+		Gift_Subscriptions::send_paid_gift_emails( $order->get_id() );
+
+		$this->assertTrue( $gift->has_status( 'cancelled' ) );
+		$this->assertFalse( email_exists( 'new.reader@example.test' ) );
+		$this->assertSame( [], $this->get_last_email_recipients() );
+	}
 }

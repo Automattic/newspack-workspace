@@ -107,7 +107,9 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 </table>
 
 <?php
-if ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
+if ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
+	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
 	ob_start();
 	?>
 	<form method="post" action="<?php echo esc_url( $subscription->get_view_order_url() ); ?>">
