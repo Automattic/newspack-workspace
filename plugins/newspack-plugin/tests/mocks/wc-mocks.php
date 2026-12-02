@@ -2794,11 +2794,39 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	if ( isset( $args['date_paid'] ) && is_string( $args['date_paid'] ) && str_contains( $args['date_paid'], '...' ) ) {
+		// Support the '{timestamp}...{timestamp}' range form. Real WC includes both ends.
+		[ $start, $end ] = array_map( 'intval', explode( '...', $args['date_paid'], 2 ) );
+		$orders          = array_filter(
+			$orders,
+			function( $order ) use ( $start, $end ) {
+				$date_paid = $order->get_date_paid();
+				return $date_paid && $date_paid->getTimestamp() >= $start && $date_paid->getTimestamp() <= $end;
+			}
+		);
+	}
+	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
+		// HPOS's `field_query`, here only for the order ID compared with '>'.
+		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {
+			$after  = (int) $clause['value'];
+			$orders = array_filter(
+				$orders,
+				function( $order ) use ( $after ) {
+					return (int) $order->get_id() > $after;
+				}
+			);
+		}
+	}
 	// Real WC sorts by creation date, newest first unless `order` says ASC. The ID
 	// tie-breaker stands in for `'orderby' => 'date ID'`; with `date` alone real WC
-	// leaves orders created in the same second in no fixed order.
+	// leaves orders created in the same second in no fixed order. `'orderby' => 'ID'`
+	// sorts by ID alone.
 	$descending = 'ASC' !== strtoupper( (string) ( $args['order'] ?? '' ) );
-	$sort_key   = function( $order ) {
+	$by_id      = in_array( $args['orderby'] ?? '', [ 'ID', 'id' ], true );
+	$sort_key   = function( $order ) use ( $by_id ) {
+		if ( $by_id ) {
+			return [ $order->get_id() ];
+		}
 		$date_created = $order->get_date_created();
 		return [ $date_created ? $date_created->getTimestamp() : 0, $order->get_id() ];
 	};

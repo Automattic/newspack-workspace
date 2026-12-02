@@ -152,7 +152,45 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Batches walk the year's orders, send each donor once and queue the next page.
+	 * The batch after a given one, as queued.
+	 *
+	 * @param int $year Year.
+	 * @return array|null Arguments of the queued batch.
+	 */
+	private function queued_batch( int $year ): ?array {
+		$actions = as_get_scheduled_actions(
+			[
+				'hook'   => Donation_Statement_Email::BATCH_HOOK,
+				'status' => 'pending',
+			]
+		);
+		foreach ( $actions as $action ) {
+			$args = $action->get_args();
+			if ( (int) ( $args[0] ?? 0 ) === $year ) {
+				return $args;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Run the batch that's queued, as Action Scheduler would.
+	 *
+	 * @param int $year Year.
+	 * @return int|null Emails sent, or null when nothing was queued.
+	 */
+	private function run_queued_batch( int $year ): ?int {
+		$args = $this->queued_batch( $year );
+		if ( null === $args ) {
+			return null;
+		}
+		as_unschedule_all_actions( Donation_Statement_Email::BATCH_HOOK );
+		return Donation_Statement_Email::process_batch( ...$args );
+	}
+
+	/**
+	 * Batches walk the year's orders by ID, send each donor once, then walk the orders
+	 * with no payment date, and stop.
 	 */
 	public function test_batches_send_each_donor_once() {
 		add_filter(
@@ -165,21 +203,47 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$second = $this->create_reader( 'second@example.com' );
 		$buyer  = $this->create_reader( 'buyer@example.com' );
 		$this->create_paid_order( $first, $this->donation_product, 10, '2025-02-01 12:00:00' );
-		$this->create_paid_order( $first, $this->donation_product, 10, '2025-03-01 12:00:00' );
+		$last_of_first_batch = $this->create_paid_order( $first, $this->donation_product, 10, '2025-03-01 12:00:00' );
 		$this->create_paid_order( $second, $this->donation_product, 10, '2025-04-01 12:00:00' );
 		$this->create_paid_order( $buyer, $this->other_product, 10, '2025-05-01 12:00:00' );
 
-		$sent = 0;
-		for ( $page = 1; $page <= 3; $page++ ) {
-			$sent += Donation_Statement_Email::process_batch( 2025, $page );
+		$sent = Donation_Statement_Email::process_batch( 2025 );
+		$this->assertSame( [ 2025, $last_of_first_batch->get_id(), Donation_Statement_Email::BY_DATE_PAID ], $this->queued_batch( 2025 ), 'The next batch picks up after the last order read.' );
+
+		$batches = 1;
+		while ( null !== $this->queued_batch( 2025 ) && $batches < 10 ) {
+			$sent += $this->run_queued_batch( 2025 );
+			++$batches;
 		}
 		$this->assertSame( 2, $sent );
 		$this->assertSame( 2, $this->sent_count() );
-		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 2 ], Donation_Statement_Email::ACTION_GROUP ) );
+		$this->assertSame( 6, $batches, 'Three batches for each pass: two full ones and an empty one.' );
+	}
 
-		$memo = new ReflectionProperty( My_Account_Invoices::class, 'statement_orders' );
-		$memo->setAccessible( true );
-		$this->assertSame( [], $memo->getValue(), "Readers' orders aren't kept once their email is done." );
+	/**
+	 * An order paid in the year counts by its payment date, and an order with no payment
+	 * date by the date it was placed, as on the statement.
+	 */
+	public function test_orders_count_by_payment_date() {
+		$paid_late = $this->create_reader( 'late@example.com' );
+		$order     = $this->create_paid_order( $paid_late, $this->donation_product, 10, '2025-06-01 12:00:00' );
+		$order->data['date_created'] = '2024-11-01 12:00:00';
+		$undated = $this->create_reader( 'undated@example.com' );
+		$order   = $this->create_paid_order( $undated, $this->donation_product, 10, '2025-06-01 12:00:00' );
+		$order->data['date_paid'] = null;
+		$next_year = $this->create_reader( 'next@example.com' );
+		$order     = $this->create_paid_order( $next_year, $this->donation_product, 10, '2026-01-05 12:00:00' );
+		$order->data['date_created'] = '2025-12-30 12:00:00';
+
+		$sent = Donation_Statement_Email::process_batch( 2025 );
+		$this->assertSame( [ 2025, 0, Donation_Statement_Email::BY_DATE_CREATED ], $this->queued_batch( 2025 ) );
+		$sent += $this->run_queued_batch( 2025 );
+		$this->assertNull( $this->queued_batch( 2025 ), 'The run ends after the second pass.' );
+
+		$this->assertSame( 2, $sent );
+		$this->assertSame( 2025, (int) get_user_meta( $paid_late, Donation_Statement_Email::SENT_META, true ) );
+		$this->assertSame( 2025, (int) get_user_meta( $undated, Donation_Statement_Email::SENT_META, true ) );
+		$this->assertEmpty( get_user_meta( $next_year, Donation_Statement_Email::SENT_META, true ) );
 	}
 
 	/**
@@ -206,12 +270,12 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$broken = $this->create_reader( 'broken@example.com' );
 		$fine   = $this->create_reader( 'fine@example.com' );
 		$this->create_paid_order( $broken, $this->donation_product, 10, '2025-02-01 12:00:00' );
-		$this->create_paid_order( $fine, $this->donation_product, 10, '2025-03-01 12:00:00' );
+		$last = $this->create_paid_order( $fine, $this->donation_product, 10, '2025-03-01 12:00:00' );
 
-		$this->assertSame( 1, Donation_Statement_Email::process_batch( 2025, 1 ) );
+		$this->assertSame( 1, Donation_Statement_Email::process_batch( 2025 ) );
 		$this->assertSame( 'fine@example.com', $this->last_sent()->to[0][0] );
 		$this->assertEmpty( get_user_meta( $broken, Donation_Statement_Email::SENT_META, true ), 'The failed reader can get theirs on a rerun.' );
-		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 2 ], Donation_Statement_Email::ACTION_GROUP ) );
+		$this->assertSame( [ 2025, $last->get_id(), Donation_Statement_Email::BY_DATE_PAID ], $this->queued_batch( 2025 ) );
 	}
 
 	/**
@@ -229,7 +293,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$reader = $this->create_reader( 'donor@example.com' );
 		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
 		$this->assertFalse( Donation_Statement_Email::run( 2025 ) );
-		$this->assertSame( 0, Donation_Statement_Email::process_batch( 2025, 1 ) );
+		$this->assertSame( 0, Donation_Statement_Email::process_batch( 2025 ) );
 		$this->assertSame( 0, $this->sent_count() );
 	}
 
@@ -239,7 +303,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	public function test_run_queues_last_year() {
 		$this->assertTrue( Donation_Statement_Email::run() );
 		$last_year = (int) wp_date( 'Y' ) - 1;
-		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ $last_year, 1 ], Donation_Statement_Email::ACTION_GROUP ) );
+		$this->assertNotFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ $last_year, 0, Donation_Statement_Email::BY_DATE_PAID ], Donation_Statement_Email::ACTION_GROUP ) );
 	}
 
 	/**

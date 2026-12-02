@@ -15,6 +15,12 @@ defined( 'ABSPATH' ) || exit;
  * Account. A marker on the reader records the last year they were sent, so a rerun
  * or an overlapping batch never sends a second copy. Readers whose paid orders that
  * year hold no donation are skipped.
+ *
+ * Like the statement, the run goes by when an order was paid, or when it was placed
+ * if it has no payment date: a first pass walks the orders paid that year, a second
+ * the orders placed that year with no payment date. Each batch picks up after the
+ * last order ID of the one before, so orders that change status during the run
+ * don't shift the batches.
  */
 final class Donation_Statement_Email {
 	const EMAIL_TYPE       = 'reader-revenue-donation-statement';
@@ -23,6 +29,9 @@ final class Donation_Statement_Email {
 	const ACTION_GROUP     = 'newspack';
 	const SENT_META        = 'np_donation_statement_email_year';
 	const SCHEDULED_OPTION = 'newspack_donation_statement_email_next_run';
+	const AFTER_QUERY_VAR  = 'newspack_donation_statement_after';
+	const BY_DATE_PAID     = 'date_paid';
+	const BY_DATE_CREATED  = 'date_created';
 
 	/**
 	 * Hook the email and its schedule.
@@ -31,7 +40,7 @@ final class Donation_Statement_Email {
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ], 11 );
 		add_action( 'action_scheduler_init', [ __CLASS__, 'maybe_schedule' ] );
 		add_action( self::RUN_HOOK, [ __CLASS__, 'run' ] );
-		add_action( self::BATCH_HOOK, [ __CLASS__, 'process_batch' ], 10, 2 );
+		add_action( self::BATCH_HOOK, [ __CLASS__, 'process_batch' ], 10, 3 );
 	}
 
 	/**
@@ -136,7 +145,7 @@ final class Donation_Statement_Email {
 		if ( ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
 			return false;
 		}
-		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 1 ], self::ACTION_GROUP );
+		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 0, self::BY_DATE_PAID ], self::ACTION_GROUP );
 		return true;
 	}
 
@@ -155,51 +164,40 @@ final class Donation_Statement_Email {
 	}
 
 	/**
-	 * Queue the next page of the year's paid orders, then send statements to the
-	 * readers behind this one. The next page is queued first so a reader whose email
+	 * Queue the next batch of the year's paid orders, then send statements to the
+	 * readers behind this one. The next batch is queued first so a reader whose email
 	 * fails, or a batch that dies part way, doesn't stop the run; the marker on each
 	 * reader keeps a rerun from sending twice.
 	 *
-	 * @param int $year Year the statements cover.
-	 * @param int $page Page of orders, from 1.
+	 * @param int    $year     Year the statements cover.
+	 * @param int    $after_id The last order ID the previous batch read, or 0.
+	 * @param string $by       Which pass: orders paid that year, or orders placed
+	 *                         that year with no payment date.
 	 * @return int How many emails were sent.
 	 */
-	public static function process_batch( $year, $page = 1 ): int {
-		$year = (int) $year;
-		$page = max( 1, (int) $page );
+	public static function process_batch( $year, $after_id = 0, $by = self::BY_DATE_PAID ): int {
+		$year     = (int) $year;
+		$after_id = max( 0, (int) $after_id );
+		$by       = self::BY_DATE_CREATED === $by ? self::BY_DATE_CREATED : self::BY_DATE_PAID;
 		if ( ! $year || ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
 			return 0;
 		}
 
-		$timezone = wp_timezone();
-		$start    = ( new \DateTimeImmutable( $year . '-01-01 00:00:00', $timezone ) )->getTimestamp() - MONTH_IN_SECONDS;
-		$end      = ( new \DateTimeImmutable( ( $year + 1 ) . '-01-01 00:00:00', $timezone ) )->getTimestamp() - 1;
-		$size     = self::get_batch_size();
-		$orders   = (array) wc_get_orders(
-			[
-				'type'         => 'shop_order',
-				'status'       => array_map(
-					function ( $status ) {
-						return 'wc-' . $status;
-					},
-					My_Account_Invoices::get_paid_statuses()
-				),
-				'date_created' => $start . '...' . $end,
-				'orderby'      => 'ID',
-				'order'        => 'ASC',
-				'limit'        => $size,
-				'page'         => $page,
-			]
-		);
-
-		if ( count( $orders ) >= $size && function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::BATCH_HOOK, [ $year, $page + 1 ], self::ACTION_GROUP );
+		$size   = self::get_batch_size();
+		$orders = self::get_batch_orders( $year, $after_id, $by, $size );
+		if ( count( $orders ) >= $size ) {
+			self::queue_batch( $year, max( array_map( fn( $order ) => (int) $order->get_id(), $orders ) ), $by );
+		} elseif ( self::BY_DATE_PAID === $by ) {
+			self::queue_batch( $year, 0, self::BY_DATE_CREATED );
 		}
 
 		$sent    = 0;
 		$readers = [];
 		foreach ( $orders as $order ) {
-			$user_id = $order instanceof \WC_Order ? (int) $order->get_customer_id() : 0;
+			if ( self::BY_DATE_CREATED === $by && $order->get_date_paid() ) {
+				continue;
+			}
+			$user_id = (int) $order->get_customer_id();
 			if ( ! $user_id || isset( $readers[ $user_id ] ) ) {
 				continue;
 			}
@@ -217,6 +215,79 @@ final class Donation_Statement_Email {
 			}
 		}
 		return $sent;
+	}
+
+	/**
+	 * Queue a batch.
+	 *
+	 * @param int    $year     Year the statements cover.
+	 * @param int    $after_id The last order ID the previous batch read, or 0.
+	 * @param string $by       Which pass.
+	 */
+	private static function queue_batch( int $year, int $after_id, string $by ): void {
+		if ( function_exists( 'as_enqueue_async_action' ) ) {
+			as_enqueue_async_action( self::BATCH_HOOK, [ $year, $after_id, $by ], self::ACTION_GROUP );
+		}
+	}
+
+	/**
+	 * One batch of the year's paid orders, by ID, after a given order.
+	 *
+	 * @param int    $year     Year the statements cover.
+	 * @param int    $after_id Only orders with a higher ID.
+	 * @param string $by       Date the year is matched against: date_paid or date_created.
+	 * @param int    $size     Most orders to return.
+	 * @return \WC_Order[]
+	 */
+	private static function get_batch_orders( int $year, int $after_id, string $by, int $size ): array {
+		$timezone = wp_timezone();
+		$start    = ( new \DateTimeImmutable( $year . '-01-01 00:00:00', $timezone ) )->getTimestamp();
+		$end      = ( new \DateTimeImmutable( ( $year + 1 ) . '-01-01 00:00:00', $timezone ) )->getTimestamp() - 1;
+
+		$after_filter = function ( $where, $query ) {
+			global $wpdb;
+			$after = $query instanceof \WP_Query ? (int) $query->get( self::AFTER_QUERY_VAR ) : 0;
+			if ( $after ) {
+				$where .= $wpdb->prepare( " AND {$wpdb->posts}.ID > %d", $after );
+			}
+			return $where;
+		};
+		add_filter( 'posts_where', $after_filter, 10, 2 );
+		try {
+			$orders = (array) wc_get_orders(
+				[
+					'type'                => 'shop_order',
+					'status'              => array_map(
+						function ( $status ) {
+							return 'wc-' . $status;
+						},
+						My_Account_Invoices::get_paid_statuses()
+					),
+					$by                   => $start . '...' . $end,
+					'orderby'             => 'ID',
+					'order'               => 'ASC',
+					'limit'               => $size,
+					'field_query'         => [
+						[
+							'field'   => 'id',
+							'value'   => $after_id,
+							'compare' => '>',
+						],
+					],
+					self::AFTER_QUERY_VAR => $after_id,
+				]
+			);
+		} finally {
+			remove_filter( 'posts_where', $after_filter, 10 );
+		}
+		return array_values(
+			array_filter(
+				$orders,
+				function ( $order ) {
+					return $order instanceof \WC_Order;
+				}
+			)
+		);
 	}
 
 	/**
