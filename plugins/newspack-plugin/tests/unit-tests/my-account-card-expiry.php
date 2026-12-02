@@ -171,6 +171,21 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A card that expired but has been charged since was renewed by the card network, so it isn't flagged.
+	 */
+	public function test_expired_card_charged_since_is_not_flagged() {
+		$card    = $this->save_card( '01', (string) ( (int) gmdate( 'Y' ) - 1 ) );
+		$expires = Card_Expiry_Warning::get_card_expiry_timestamp( $card );
+		$next    = $this->renewal_in_two_months();
+
+		$paid_since = $this->make_subscription( $next, [ 'times' => [ 'last_order_date_paid' => $expires + DAY_IN_SECONDS ] ] );
+		$this->assertNull( Card_Expiry_Warning::get_card_expiring_before_renewal( $paid_since ) );
+
+		$paid_before = $this->make_subscription( $next, [ 'times' => [ 'last_order_date_paid' => $expires - DAY_IN_SECONDS ] ] );
+		$this->assertSame( $card, Card_Expiry_Warning::get_card_expiring_before_renewal( $paid_before ), 'No payment since the card expired.' );
+	}
+
+	/**
 	 * Only an active, automatically renewing subscription with a payment due is flagged.
 	 */
 	public function test_only_active_auto_renewing_subscriptions_are_flagged() {

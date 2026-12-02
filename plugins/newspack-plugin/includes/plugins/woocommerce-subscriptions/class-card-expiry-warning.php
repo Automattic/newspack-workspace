@@ -624,7 +624,9 @@ class Card_Expiry_Warning {
 	/**
 	 * The card an active, automatically renewing subscription will charge next,
 	 * when that card expires before the next payment is due. A card that has
-	 * already expired counts too.
+	 * already expired counts too, unless a payment has gone through since it
+	 * expired: Stripe's card account updater can renew a card under the same
+	 * payment method without the saved card's expiry date changing.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return \WC_Payment_Token_CC|null The card, or null when the next payment isn't at risk.
@@ -642,7 +644,13 @@ class Card_Expiry_Warning {
 			return null;
 		}
 		$expires = self::get_card_expiry_timestamp( $token );
-		return $expires && $expires < $next_payment ? $token : null;
+		if ( ! $expires || $expires >= $next_payment ) {
+			return null;
+		}
+		if ( (int) $subscription->get_time( 'last_order_date_paid' ) > $expires ) {
+			return null;
+		}
+		return $token;
 	}
 
 	/**
@@ -667,9 +675,9 @@ class Card_Expiry_Warning {
 	 * Value-match against `$expiry_key` (not mere key-existence) is intentional
 	 * and lives in `Idempotent_Send::is_claimed()` for SENT/PENDING and here
 	 * for SEEDED: a token's `expiry_month`/`expiry_year` meta can change in
-	 * place — e.g. a Stripe Card Account Updater webhook reissues the same
-	 * `token_id` with a new expiry — and the value-match invalidates the stale
-	 * mark so the next expiry cycle gets warned. Do NOT simplify to
+	 * place — e.g. when the reader saves the same card again and the gateway
+	 * rewrites the `token_id`'s expiry — and the value-match invalidates the
+	 * stale mark so the next expiry cycle gets warned. Do NOT simplify to
 	 * existence-only.
 	 *
 	 * @internal Public so the WP-CLI backfill's --dry-run path can
