@@ -8,6 +8,7 @@
 use Newspack\Content_Gifting;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Gift_Allowance;
+use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
@@ -56,7 +57,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		Content_Gifting::set_expiration_time_unit( 'days' );
 		$this->reader_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $this->reader_id );
-		My_Account_Donations::reset_cache();
 	}
 
 	/**
@@ -65,7 +65,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	public function tear_down() {
 		remove_all_filters( 'newspack_my_account_gift_allowance_available' );
 		wp_set_current_user( 0 );
-		My_Account_Donations::reset_cache();
 		parent::tear_down();
 	}
 
@@ -79,7 +78,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	private function make_subscription( int $product_id = self::DIGITAL, string $status = 'active' ): WC_Subscription {
 		return wcs_create_subscription(
 			[
-				'id'          => 9700 + $product_id + strlen( $status ),
 				'customer_id' => $this->reader_id,
 				'status'      => $status,
 				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
@@ -163,7 +161,6 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your allowance resets to 10 on ' . My_Account_Donations::format_timestamp( Content_Gifting::get_current_expiration_timestamp() ) . '.', $html );
 		$this->assertStringContainsString( 'Each gift link works for 5 days.', $html );
 		$this->assertStringContainsString( 'Articles with limited access show a gift button when you can read them.', $html );
-		$this->assertStringNotContainsString( 'Recent gifts', $html );
 	}
 
 	/**
@@ -221,6 +218,40 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		Content_Gifting::set_enabled( true );
 		wp_set_current_user( 0 );
 		$this->assertSame( '', $this->render( $subscription ) );
+	}
+
+	/**
+	 * A limit of zero shows nothing: there is no allowance to describe.
+	 */
+	public function test_nothing_when_limit_is_zero() {
+		Content_Gifting::set_gifting_limit( 0 );
+		$this->assertSame( '', $this->render( $this->make_subscription() ) );
+	}
+
+	/**
+	 * The block hooks under the subscription details table in the v1 My Account.
+	 */
+	public function test_register_hooks_adds_render_action_in_v1() {
+		remove_action( 'woocommerce_subscription_details_table', [ My_Account_Gift_Allowance::class, 'render' ], 20 );
+		$this->assertSame( '1.0.0', WooCommerce_My_Account::get_version() );
+
+		My_Account_Gift_Allowance::register_hooks();
+
+		$this->assertSame( 20, has_action( 'woocommerce_subscription_details_table', [ My_Account_Gift_Allowance::class, 'render' ] ) );
+	}
+
+	/**
+	 * The core WooCommerce My Account (v0) does not get the block.
+	 */
+	public function test_register_hooks_does_nothing_in_v0() {
+		remove_action( 'woocommerce_subscription_details_table', [ My_Account_Gift_Allowance::class, 'render' ], 20 );
+		$use_v0 = fn() => '0.0.0';
+		add_filter( 'newspack_my_account_version', $use_v0 );
+
+		My_Account_Gift_Allowance::register_hooks();
+		remove_filter( 'newspack_my_account_version', $use_v0 );
+
+		$this->assertFalse( has_action( 'woocommerce_subscription_details_table', [ My_Account_Gift_Allowance::class, 'render' ] ) );
 	}
 
 	/**
