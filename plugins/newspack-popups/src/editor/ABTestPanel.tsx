@@ -284,7 +284,7 @@ const ABTestPanel = ( {
 					{ warning }
 				</Notice>
 			) ) }
-			{ isControl && ! isRunning && (
+			{ isControl && ! lookupPending && ! isRunning && (
 				<>
 					<SelectControl
 						label={ __( 'Goal', 'newspack-popups' ) }
@@ -313,7 +313,7 @@ const ABTestPanel = ( {
 				</div>
 			) }
 			{ modal }
-			{ isControl && isRunning && (
+			{ isControl && ! lookupPending && isRunning && (
 				<>
 					<p className="newspack-popups-ab-test__intro">
 						{ sprintf(

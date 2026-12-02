@@ -316,6 +316,18 @@ describe( 'version A', () => {
 		expect( screen.queryByText( 'End the test to change the goal or split.' ) ).toBeNull();
 	} );
 
+	it( 'shows no goal or split controls until the lookup has said whether the test is running', async () => {
+		let answer;
+		mockEditor.status = 'publish';
+		apiFetch.mockReturnValue( new Promise( resolve => ( answer = resolve ) ) );
+		inTest( 'a', { postId: 1, newspack_popups_ab_test_goal: 'subscription', newspack_popups_ab_control_share: 60 } );
+		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
+		expect( screen.queryByText( 'End the test to change the goal or split.' ) ).toBeNull();
+		answer( [ versionA(), versionB( { status: 'publish' } ) ] );
+		expect( await screen.findByText( 'End the test to change the goal or split.' ) ).toBeTruthy();
+		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
+	} );
+
 	it( 'offers Create Version B when the test has no B, starting from its goal and split', async () => {
 		apiFetch.mockResolvedValue( [ versionA() ] );
 		inTest( 'a', { postId: 1, newspack_popups_ab_test_goal: 'donation', newspack_popups_ab_control_share: 70 } );
