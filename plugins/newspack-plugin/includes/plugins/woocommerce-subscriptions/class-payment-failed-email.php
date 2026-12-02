@@ -56,6 +56,7 @@ final class Payment_Failed_Email {
 			return;
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
+		add_filter( 'newspack_email_configs', [ __CLASS__, 'describe_replaced_retry_email' ], 20 );
 		add_action( 'wc_gateway_stripe_process_payment_authentication_required', [ __CLASS__, 'mark_authentication_required' ] );
 		add_action( 'woocommerce_subscriptions_before_apply_retry_rule', [ __CLASS__, 'record_retry_rule' ], 10, 2 );
 		add_action( 'woocommerce_subscription_renewal_payment_failed', [ __CLASS__, 'handle_payment_failed' ], 20, 2 );
@@ -112,6 +113,38 @@ final class Payment_Failed_Email {
 				]
 			),
 		];
+		return $configs;
+	}
+
+	/**
+	 * Say on the "Failed order retry" row of the emails list that this email replaces
+	 * it, while this email is on.
+	 *
+	 * @param array $configs Email configs.
+	 * @return array
+	 */
+	public static function describe_replaced_retry_email( $configs ) {
+		if ( ! isset( $configs['customer_payment_retry'], $configs[ self::EMAIL_TYPE ] ) ) {
+			return $configs;
+		}
+		$posts = get_posts(
+			[
+				'post_type'      => Emails::POST_TYPE,
+				'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'meta_key'       => Emails::EMAIL_CONFIG_NAME_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => self::EMAIL_TYPE, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			]
+		);
+		if ( $posts && 'publish' !== $posts[0]->post_status ) {
+			return $configs;
+		}
+		$description = $configs['customer_payment_retry']['trigger_description'] . ' ' . __( 'Replaced by the "Payment failed" email while that email is on.', 'newspack-plugin' );
+
+		$configs['customer_payment_retry']['trigger_description'] = $description;
+		$configs['customer_payment_retry']['description']         = $description;
 		return $configs;
 	}
 

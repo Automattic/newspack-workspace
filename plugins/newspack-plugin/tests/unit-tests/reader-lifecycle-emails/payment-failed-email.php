@@ -434,4 +434,30 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertFalse( $this->fail_attempt( $subscription, $order, null ) );
 		$this->assertSame( 0, $this->sent_count() );
 	}
+
+	/**
+	 * The "Failed order retry" row says this email replaces it, only while this email is on.
+	 */
+	public function test_retry_email_row_says_it_is_replaced_while_on() {
+		$configs = [
+			'customer_payment_retry'         => [
+				'trigger_description' => 'Sent when a renewal payment fails, before the retry attempt.',
+				'description'         => 'Sent when a renewal payment fails, before the retry attempt.',
+			],
+			Payment_Failed_Email::EMAIL_TYPE => [],
+		];
+		$on      = Payment_Failed_Email::describe_replaced_retry_email( $configs );
+		$this->assertSame( 'Sent when a renewal payment fails, before the retry attempt. Replaced by the "Payment failed" email while that email is on.', $on['customer_payment_retry']['trigger_description'] );
+		$this->assertSame( $on['customer_payment_retry']['trigger_description'], $on['customer_payment_retry']['description'] );
+
+		foreach ( $this->lifecycle_email_posts as $post_id ) {
+			wp_update_post(
+				[
+					'ID'          => $post_id,
+					'post_status' => 'draft',
+				]
+			);
+		}
+		$this->assertSame( $configs, Payment_Failed_Email::describe_replaced_retry_email( $configs ) );
+	}
 }
