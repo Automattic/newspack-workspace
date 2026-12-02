@@ -61,8 +61,8 @@ $fill = $limit > 0 ? (int) round( 100 * $remaining / $limit ) : 0;
 				<p class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $aside ); ?></p>
 			<?php endif; ?>
 		</div>
-		<div class="newspack-my-account__gift-meter" aria-hidden="true">
-			<span class="newspack-my-account__gift-meter-fill" style="inline-size: <?php echo esc_attr( $fill ); ?>%"></span>
+		<div class="newspack-ui__meter" aria-hidden="true">
+			<span class="newspack-ui__meter__fill" style="inline-size: <?php echo esc_attr( $fill ); ?>%"></span>
 		</div>
 		<?php if ( $link_lifetime ) : ?>
 			<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
