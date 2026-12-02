@@ -1134,4 +1134,25 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 	}
+
+	/**
+	 * The gift email says the link signs the recipient in only when it will:
+	 * for an account the gift created. A recipient who already had an account
+	 * is told to sign in with it.
+	 */
+	public function test_gift_email_says_how_the_recipient_signs_in() {
+		$existing = $this->create_waiting_gift();
+		$created  = $this->create_waiting_gift();
+		$this->email_key( $created, true );
+		$email = 'sam.okafor@yourgroovydomain.com';
+
+		Gift_Subscriptions::send_received_email( $existing );
+		$this->assertStringContainsString( esc_html( Gift_Subscriptions::get_sign_in_text( $existing, $email ) ), quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body ) );
+		$this->assertSame( 'To open the gift, sign in with ' . $email . '.', Gift_Subscriptions::get_sign_in_text( $existing, $email ) );
+
+		reset_phpmailer_instance();
+		Gift_Subscriptions::send_received_email( $created );
+		$this->assertStringContainsString( esc_html( Gift_Subscriptions::get_sign_in_text( $created, $email ) ), quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body ) );
+		$this->assertSame( 'Opening the gift signs you in as ' . $email . ', so don’t forward this email.', Gift_Subscriptions::get_sign_in_text( $created, $email ) );
+	}
 }

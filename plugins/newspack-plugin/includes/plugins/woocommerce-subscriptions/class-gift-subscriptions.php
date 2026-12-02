@@ -1040,6 +1040,7 @@ class Gift_Subscriptions {
 					$note
 				),
 				'*GIFT_URL*'         => self::get_open_url( $subscription, $key ),
+				'*GIFT_SIGN_IN*'     => self::get_sign_in_text( $subscription, $email ),
 				'*RECIPIENT_EMAIL*'  => $email,
 			]
 		);
@@ -1052,6 +1053,24 @@ class Gift_Subscriptions {
 		/* translators: %s: email address. */
 		$subscription->add_order_note( sprintf( __( 'Gift email sent to %s.', 'newspack-plugin' ), $email ) );
 		return true;
+	}
+
+	/**
+	 * How the gift email's link signs its recipient in: by itself, to an
+	 * account the gift created, or by asking them to sign in to the account
+	 * they already had.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $email        Address the email goes to.
+	 * @return string
+	 */
+	public static function get_sign_in_text( \WC_Subscription $subscription, string $email ): string {
+		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		return $recipient && self::can_sign_in_from_link( $subscription, $recipient )
+			/* translators: %s: recipient email address. */
+			? sprintf( __( 'Opening the gift signs you in as %s, so don’t forward this email.', 'newspack-plugin' ), $email )
+			/* translators: %s: recipient email address. */
+			: sprintf( __( 'To open the gift, sign in with %s.', 'newspack-plugin' ), $email );
 	}
 
 	/**
@@ -1815,6 +1834,10 @@ class Gift_Subscriptions {
 					[
 						'label'    => __( 'the link that opens the gift', 'newspack-plugin' ),
 						'template' => '*GIFT_URL*',
+					],
+					[
+						'label'    => __( 'how the recipient signs in to open the gift', 'newspack-plugin' ),
+						'template' => '*GIFT_SIGN_IN*',
 					],
 					[
 						'label'    => __( 'the recipient email address', 'newspack-plugin' ),
