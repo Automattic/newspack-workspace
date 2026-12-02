@@ -200,13 +200,12 @@ function openDialog( modal: NewspackDialogElement ) {
 	const fromModal = active?.closest?.< NewspackModalElement >( '.newspack-ui__modal-container' );
 	modal._opener = fromModal && fromModal !== modal && 'open' !== fromModal.dataset.state && fromModal._opener ? fromModal._opener : active;
 
-	// A menu that opened the dialog would stay open behind it, and its item would be hidden when focus returns.
-	document.querySelectorAll< HTMLElement >( '.newspack-ui__dropdown.active' ).forEach( dropdown => {
-		if ( dropdown.contains( modal._opener ?? null ) ) {
-			modal._opener = dropdown.querySelector< HTMLElement >( '.newspack-ui__dropdown__toggle' );
-		}
-		setOpen( dropdown, false );
-	} );
+	// Open menus would stay open behind the dialog, and focus returning into one would land on hidden content.
+	const openerDropdown = modal._opener?.closest?.( '.newspack-ui__dropdown' );
+	if ( openerDropdown ) {
+		modal._opener = openerDropdown.querySelector< HTMLElement >( '.newspack-ui__dropdown__toggle' );
+	}
+	document.querySelectorAll< HTMLElement >( '.newspack-ui__dropdown.active' ).forEach( dropdown => setOpen( dropdown, false ) );
 
 	modal.showModal();
 	openDialogs.push( modal );
