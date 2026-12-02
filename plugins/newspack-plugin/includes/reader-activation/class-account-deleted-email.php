@@ -26,7 +26,7 @@ final class Account_Deleted_Email {
 	 *
 	 * @var array<int, string>
 	 */
-	private static $pending = [];
+	private static array $pending = [];
 
 	/**
 	 * Hook the email.

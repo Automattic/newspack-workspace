@@ -25,11 +25,12 @@ final class Subscription_Restarted_Email {
 	const EMAIL_TYPE = 'reader-revenue-subscription-restarted';
 
 	/**
-	 * Subscriptions moved from pending cancellation to active in this request.
+	 * Subscriptions moved from pending cancellation to active in this request, keyed
+	 * by subscription ID.
 	 *
-	 * @var int[]
+	 * @var array<int, true>
 	 */
-	private static $restarted = [];
+	private static array $restarted = [];
 
 	/**
 	 * Hook into WooCommerce Subscriptions.
