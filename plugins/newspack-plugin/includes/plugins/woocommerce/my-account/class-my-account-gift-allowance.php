@@ -12,14 +12,12 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Shows a reader how many articles they can still gift in the current period, under
  * the details of an active subscription.
- *
- * Reads the per-reader counts Content_Gifting keeps in user meta.
  */
 class My_Account_Gift_Allowance {
 	/**
 	 * Initialize hooks.
 	 */
-	public static function init() {
+	public static function init(): void {
 		if ( ! Reader_Activation::is_enabled() ) {
 			return;
 		}
@@ -29,7 +27,7 @@ class My_Account_Gift_Allowance {
 	/**
 	 * Register hooks once plugins have had the chance to choose the My Account version.
 	 */
-	public static function register_hooks() {
+	public static function register_hooks(): void {
 		if ( version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '<' ) ) {
 			return;
 		}
@@ -47,9 +45,10 @@ class My_Account_Gift_Allowance {
 	 */
 	public static function is_available( int $user_id, $subscription ): bool {
 		$available = $user_id > 0
-			&& is_object( $subscription )
+			&& $subscription instanceof \WC_Subscription
 			&& Content_Gifting::can_use_gifting()
-			&& $subscription->has_status( [ 'active', 'pending-cancel' ] )
+			&& Content_Gifting::get_gifting_limit() >= 1
+			&& $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES )
 			&& ! My_Account_Donations::is_donation_subscription( $subscription );
 		/**
 		 * Filters whether the gift allowance shows under a subscription.
@@ -59,17 +58,6 @@ class My_Account_Gift_Allowance {
 		 * @param \WC_Subscription $subscription The subscription being viewed.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_gift_allowance_available', $available, $user_id, $subscription );
-	}
-
-	/**
-	 * The reader's gifting data, as Content_Gifting stores it.
-	 *
-	 * @param int $user_id User ID.
-	 * @return array
-	 */
-	private static function get_limits( int $user_id ): array {
-		$data = \get_user_meta( $user_id, Content_Gifting::META, true );
-		return is_array( $data ) && is_array( $data['limits'] ?? null ) ? $data['limits'] : [];
 	}
 
 	/**
@@ -83,7 +71,7 @@ class My_Account_Gift_Allowance {
 	public static function get_allowance( int $user_id ): array {
 		$period = Content_Gifting::get_current_expiration_timestamp();
 		$limit  = Content_Gifting::get_gifting_limit();
-		$used   = (int) ( self::get_limits( $user_id )[ $period ] ?? 0 );
+		$used   = Content_Gifting::get_gifts_used( $user_id );
 		return [
 			'limit'     => $limit,
 			'used'      => $used,
@@ -97,7 +85,7 @@ class My_Account_Gift_Allowance {
 	 *
 	 * @param \WC_Subscription $subscription The subscription being viewed.
 	 */
-	public static function render( $subscription ) {
+	public static function render( $subscription ): void {
 		$user_id = \get_current_user_id();
 		if ( ! self::is_available( $user_id, $subscription ) ) {
 			return;
