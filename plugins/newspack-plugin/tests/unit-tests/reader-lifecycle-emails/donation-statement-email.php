@@ -362,6 +362,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$scheduled = Donation_Statement_Email::maybe_schedule();
 		$this->assertSame( Donation_Statement_Email::get_next_run_time( time() ), $scheduled );
 		$this->assertSame( $scheduled, as_next_scheduled_action( Donation_Statement_Email::RUN_HOOK, [], Donation_Statement_Email::ACTION_GROUP ) );
+		$this->assertArrayHasKey( Donation_Statement_Email::SCHEDULED_OPTION, wp_load_alloptions(), 'Read on every request, so autoloaded.' );
 		delete_option( Donation_Statement_Email::SCHEDULED_OPTION );
 		$this->assertSame( $scheduled, Donation_Statement_Email::maybe_schedule(), 'An existing run is kept, not doubled.' );
 		$pending = as_get_scheduled_actions(

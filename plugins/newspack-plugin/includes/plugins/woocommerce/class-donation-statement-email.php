@@ -111,8 +111,9 @@ final class Donation_Statement_Email {
 	}
 
 	/**
-	 * Schedule the next yearly run, unless one is already scheduled. The option saves
-	 * an Action Scheduler lookup on every request.
+	 * Schedule the next yearly run, unless one is already scheduled. The option, loaded
+	 * with the other autoloaded options, saves an Action Scheduler lookup on every
+	 * request.
 	 *
 	 * @return int The scheduled run time, or 0 when nothing is scheduled.
 	 */
@@ -129,7 +130,7 @@ final class Donation_Statement_Email {
 			$next = self::get_next_run_time( time() );
 			as_schedule_single_action( $next, self::RUN_HOOK, [], self::ACTION_GROUP, true );
 		}
-		update_option( self::SCHEDULED_OPTION, $next, false );
+		update_option( self::SCHEDULED_OPTION, $next, true );
 		return $next;
 	}
 
