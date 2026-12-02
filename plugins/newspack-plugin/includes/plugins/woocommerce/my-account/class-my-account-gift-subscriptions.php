@@ -160,12 +160,17 @@ class My_Account_Gift_Subscriptions {
 			self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
 		);
 		echo '</section>';
-		self::render_plan_picker(
-			self::PICKER_ID,
-			__( 'Give a subscription', 'newspack-plugin' ),
-			__( 'The gift covers one billing period of the plan you pick. It starts when they open it, and it doesn’t renew.', 'newspack-plugin' ),
-			$plans,
-			true
+		\add_action(
+			'wp_footer',
+			function () use ( $plans ) {
+				self::render_plan_picker(
+					self::PICKER_ID,
+					__( 'Give a subscription', 'newspack-plugin' ),
+					__( 'The gift covers one billing period of the plan you pick. It starts when they open it, and it doesn’t renew.', 'newspack-plugin' ),
+					$plans,
+					true
+				);
+			}
 		);
 	}
 
@@ -428,6 +433,11 @@ class My_Account_Gift_Subscriptions {
 		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 		$label = __( 'See subscription options', 'newspack-plugin' );
 		self::render_callout( $title, $text, self::get_button( $label, 'primary', [ 'data-newspack-gift-modal' => self::PLANS_PICKER_ID ] ) );
-		self::render_plan_picker( self::PLANS_PICKER_ID, $label, '', $plans, false );
+		\add_action(
+			'wp_footer',
+			function () use ( $label, $plans ) {
+				self::render_plan_picker( self::PLANS_PICKER_ID, $label, '', $plans, false );
+			}
+		);
 	}
 }
