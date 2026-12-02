@@ -30,10 +30,18 @@ defined( 'ABSPATH' ) || exit;
  * stack it, the same split the columns gap uses: the override marks the markup,
  * the normalizer emits the rule.
  *
- * Known deviation from vanilla WordPress: when the media sits on the right, WP
- * still stacks the media above the text, while this keeps document order and puts
- * the text first. Reordering table cells needs either duplicated markup or
- * direction tricks that cost more than the ordering is worth here.
+ * Two known deviations from vanilla WordPress, both deliberate:
+ *
+ * - When the media sits on the right, WP still stacks the media above the text,
+ *   while this keeps document order and puts the text first. Reordering table
+ *   cells needs either duplicated markup or direction tricks that cost more than
+ *   the ordering is worth here.
+ * - Stacked, both halves sit flush to the email gutter. WP keeps an 8% inset on
+ *   the text half and only the media goes flush. The block already sits inside
+ *   the email's own gutter, so a further 8% each side takes about 50px off a
+ *   327px column on a phone, and columns in this renderer already stack flush.
+ *   Matching how the rest of the email stacks was judged to matter more here
+ *   than matching core's proportions.
  */
 class Media_Text extends Package_Media_Text {
 	/**
