@@ -35,8 +35,17 @@ export const STATUS_BADGE_INTENT: Record< string, BadgeIntent > = Object.fromEnt
 	Object.entries( STATUS_INDICATORS ).map( ( [ status, name ] ) => [ status, statusBadgeIntent( name ) ] )
 );
 
-// Active first, then pending, then on-hold, then cancelled.
-export const STATUS_RANK: Record< string, number > = { active: 0, pending: 1, 'on-hold': 2, cancelled: 3 };
+export const SUPPORT_LABELS: Record< string, string > = {
+	active: __( 'Active', 'newspack-plugin' ),
+	cancelled: __( 'Cancelled', 'newspack-plugin' ),
+	lapsed: __( 'Lapsed', 'newspack-plugin' ),
+	never: __( 'Never', 'newspack-plugin' ),
+};
+
+export const SUPPORT_INDICATORS: Record< string, StatusName > = { active: 'active', cancelled: 'cancelled', lapsed: 'attention', never: 'draft' };
+
+// Active first, then on-hold, then pending, then cancelled.
+export const STATUS_RANK: Record< string, number > = { active: 0, 'on-hold': 1, pending: 2, cancelled: 3 };
 
 // Rank of a status, with anything outside the four sorting last instead of
 // yielding NaN (which leaves the comparator's order implementation-defined).
@@ -58,8 +67,8 @@ export const statusRank = ( status?: string ): number => STATUS_RANK[ status as 
  * that must stay in lockstep with it, each carrying a pointer back:
  * Subscribers_Wizard::customer_ids_for_statuses() (the endpoint's status
  * filter), this function (the row's status badges), and `visiblePlanEntries`
- * in SubscriberList.jsx (the Subscription column). Change one, change all four,
- * or the filter will contradict the badge it filters on.
+ * in SubscriberList.jsx (the Subscription column, which leaves donations aside).
+ * Change one, change all four, or the filter will contradict the badge it filters on.
  *
  * @param {string[]} statuses Per-subscription statuses (group and individual).
  * @param {string}   fallback Stored status to use when there are none.

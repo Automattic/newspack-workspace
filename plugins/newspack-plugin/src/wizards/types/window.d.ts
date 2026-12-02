@@ -162,6 +162,9 @@ declare global {
 			showAvatars?: boolean;
 			// The /avatars endpoint's batch cap, so the client batches to it.
 			avatarBatchCap?: number;
+			// Whether the site has plans, and donations through WooCommerce, to show.
+			hasPlans?: boolean;
+			tracksDonations?: boolean;
 		};
 		newspack_aux_data?: {
 			has_completed_setup?: boolean | string;
