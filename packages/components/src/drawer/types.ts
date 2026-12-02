@@ -70,6 +70,7 @@ type DrawerActionBaseProps = {
 	ariaLabel?: string;
 	variant?: 'primary' | 'secondary' | 'tertiary' | 'link';
 	disabled?: boolean;
+	accessibleWhenDisabled?: boolean;
 	isBusy?: boolean;
 	isDestructive?: boolean;
 	className?: string;
