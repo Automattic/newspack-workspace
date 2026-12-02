@@ -202,13 +202,11 @@ class My_Account_Gift_Subscriptions {
 							<div class="newspack-ui__segmented-control__content">
 								<?php foreach ( $plans as $frequency => $products ) : ?>
 									<div class="newspack-ui__segmented-control__panel">
-										<?php foreach ( $products as $index => $product ) : ?>
-											<label class="newspack-ui__input-card">
-												<input type="radio" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>" <?php checked( $frequency === $frequencies[0] && 0 === $index ); ?>>
-												<strong><?php echo esc_html( $product->get_name() ); ?></strong>
-												<span class="newspack-ui__helper-text"><?php echo wp_kses_post( self::get_plan_price_label( $product, $gift ) ); ?></span>
-											</label>
-										<?php endforeach; ?>
+										<?php
+										foreach ( $products as $index => $product ) {
+											Subscriptions_Tiers::render_product_card( $product, false, false, $frequency === $frequencies[0] && 0 === $index, 0, $gift ? self::get_gift_price_label( $product ) : null );
+										}
+										?>
 									</div>
 								<?php endforeach; ?>
 							</div>
@@ -227,19 +225,14 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * Price line of a plan: "1 month for $8.00" for a gift, the recurring price otherwise.
+	 * Price line of a plan bought as a gift, such as "1 month for $8.00".
 	 *
 	 * @param \WC_Product $product Product.
-	 * @param bool        $gift    Whether the plan is bought as a gift.
-	 * @return string
+	 * @return string Escaped.
 	 */
-	private static function get_plan_price_label( $product, bool $gift ): string {
-		$price = \wc_price( \wc_get_price_to_display( $product ) );
-		if ( $gift ) {
-			/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
-			return sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( Gift_Subscriptions::get_product_length_label( $product ) ), $price );
-		}
-		return \WC_Subscriptions_Product::get_price_string( $product );
+	private static function get_gift_price_label( $product ): string {
+		/* translators: 1: how long the gift lasts, such as "1 month", 2: price. */
+		return wp_kses_post( sprintf( __( '%1$s for %2$s', 'newspack-plugin' ), esc_html( Gift_Subscriptions::get_product_length_label( $product ) ), \wc_price( \wc_get_price_to_display( $product ) ) ) );
 	}
 
 	/**
