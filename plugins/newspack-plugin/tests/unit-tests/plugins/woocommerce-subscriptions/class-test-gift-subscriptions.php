@@ -1239,6 +1239,34 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift that fails to start from its link says so on the page the reader
+	 * lands on, unless it starts there after all.
+	 */
+	public function test_failed_start_from_the_link_says_so() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$refuse = function () {
+			return false;
+		};
+		add_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse, 20 );
+
+		$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->visit_account_page( $query );
+		remove_filter( 'woocommerce_can_subscription_be_updated_to_active', $refuse, 20 );
+
+		$this->assertSame( $this->recipient_id, get_current_user_id() );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( [ 'We couldn’t start your gift. Try again later.' => 'error' ], $this->get_notices() );
+
+		$GLOBALS['wc_mock_notices'] = [];
+		$this->visit_account_page( $query );
+
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertSame( [ 'success' ], array_values( $this->get_notices() ), 'A gift that starts on the page says so instead.' );
+	}
+
+	/**
 	 * The gift email says the link signs the recipient in only when it will:
 	 * for an account the gift created. A recipient who already had an account
 	 * is told to sign in with it.

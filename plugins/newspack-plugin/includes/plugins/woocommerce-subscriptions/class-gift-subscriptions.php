@@ -1388,13 +1388,13 @@ class Gift_Subscriptions {
 			Reader_Activation::set_current_reader( $recipient );
 			\add_action( 'wp_login', [ __CLASS__, 'start_on_login' ], 20, 2 );
 		}
-		if ( ! $started ) {
+		if ( ! $started && self::user_has_access( $recipient_id ) ) {
 			return $account_url;
 		}
 		return \add_query_arg(
 			[
-				self::NOTICE_QUERY_ARG => 'started',
-				'gift'                 => $started->get_id(),
+				self::NOTICE_QUERY_ARG => $started ? 'started' : 'start-failed',
+				'gift'                 => $started ? $started->get_id() : $subscription->get_id(),
 			],
 			$account_url
 		);
@@ -1568,14 +1568,17 @@ class Gift_Subscriptions {
 			exit;
 		}
 		$user_id = \get_current_user_id();
-		$notice  = filter_input( INPUT_GET, self::NOTICE_QUERY_ARG, FILTER_SANITIZE_SPECIAL_CHARS );
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read only: these pick which notice to show.
+		$notice      = isset( $_GET[ self::NOTICE_QUERY_ARG ] ) ? \sanitize_key( \wp_unslash( $_GET[ self::NOTICE_QUERY_ARG ] ) ) : '';
+		$notice_gift = isset( $_GET['gift'] ) && $user_id ? \wcs_get_subscription( absint( $_GET['gift'] ) ) : null;
+		// phpcs:enable
+		if ( $notice_gift && ! self::is_recipient( $notice_gift, $user_id ) ) {
+			$notice_gift = null;
+		}
 		if ( in_array( $notice, [ 'link-used', 'link-expired', 'signed-in', 'sign-in' ], true ) && ( ! $user_id || 'signed-in' === $notice ) ) {
 			\wc_add_notice( self::get_link_notice( $notice ), 'notice' );
-		} elseif ( 'started' === $notice && $user_id ) {
-			$started = \wcs_get_subscription( absint( filter_input( INPUT_GET, 'gift', FILTER_SANITIZE_NUMBER_INT ) ) );
-			if ( $started && self::is_recipient( $started, $user_id ) && $started->has_status( 'active' ) ) {
-				self::add_started_notice( $started );
-			}
+		} elseif ( 'started' === $notice && $notice_gift && $notice_gift->has_status( 'active' ) ) {
+			self::add_started_notice( $notice_gift );
 		}
 		$linked = self::handle_link_visit( $user_id );
 		if ( ! $user_id ) {
@@ -1598,9 +1601,11 @@ class Gift_Subscriptions {
 			return;
 		}
 
-		$started = self::maybe_start_for_user( $user_id, $linked );
+		$started = self::maybe_start_for_user( $user_id, $linked ? $linked : $notice_gift );
 		if ( $started ) {
 			self::add_started_notice( $started );
+		} elseif ( 'start-failed' === $notice && $notice_gift && self::is_waiting( $notice_gift ) ) {
+			self::add_start_failed_notice();
 		}
 	}
 
@@ -1615,6 +1620,13 @@ class Gift_Subscriptions {
 			sprintf( __( 'Your gift has started. It runs until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ),
 			'success'
 		);
+	}
+
+	/**
+	 * Add the notice that a gift couldn't start.
+	 */
+	private static function add_start_failed_notice(): void {
+		\wc_add_notice( __( 'We couldn’t start your gift. Try again later.', 'newspack-plugin' ), 'error' );
 	}
 
 	/**
@@ -1644,7 +1656,7 @@ class Gift_Subscriptions {
 			return false;
 		}
 		if ( ! self::activate( $subscription ) ) {
-			\wc_add_notice( __( 'We couldn’t start your gift. Try again later.', 'newspack-plugin' ), 'error' );
+			self::add_start_failed_notice();
 			return false;
 		}
 		self::add_started_notice( $subscription );
