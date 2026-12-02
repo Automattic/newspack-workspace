@@ -685,4 +685,60 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( $gift->get_requires_manual_renewal() );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ), 'The gift link stops working once the gift runs.' );
 	}
+
+	/**
+	 * A plan can be given only when nothing about it changes what one payment
+	 * buys, and the gifting extension lets readers give it.
+	 */
+	public function test_limited_plans_and_plans_with_gifting_off_are_not_giftable() {
+		Gift_Subscriptions::update_setting( true );
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( self::MONTHLY ) );
+
+		wc_create_mock_product(
+			[
+				'id'   => 9703,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_limit' => 'active' ],
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'   => 9704,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_gifting' => 'disabled' ],
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9703 ), 'A limit would block the recipient, or the giver, from subscribing.' );
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9704 ) );
+	}
+
+	/**
+	 * Turning the feature on doesn't make donations giftable; a donation product
+	 * that turns gifting on for itself stays giftable.
+	 */
+	public function test_turning_gifting_on_leaves_donations_alone() {
+		Gift_Subscriptions::update_setting( true );
+		$donation = wc_create_mock_product(
+			[
+				'id'   => 9705,
+				'type' => 'subscription',
+			]
+		);
+		$opted_in = wc_create_mock_product(
+			[
+				'id'   => 9706,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_gifting' => 'enabled' ],
+			]
+		);
+		update_post_meta( 9705, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		update_post_meta( 9706, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $donation ) );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $opted_in ) );
+
+		delete_post_meta( 9705, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
+		delete_post_meta( 9706, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
+	}
 }

@@ -190,8 +190,9 @@ class Gift_Subscriptions {
 
 	/**
 	 * Whether a product can be bought as a gift: a published subscription that
-	 * is not a donation, with no free trial, synced renewal date or seats, so
-	 * one payment buys exactly one billing period.
+	 * is not a donation, with no free trial, synced renewal date, seats or
+	 * subscription limit, so one payment buys exactly one billing period, and
+	 * that the gifting extension lets readers give.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -220,7 +221,31 @@ class Gift_Subscriptions {
 		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] ) {
 			return false;
 		}
-		return true;
+		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {
+			return false;
+		}
+		$gifting = self::get_product_gifting( $product, $parent );
+		return '' === $gifting ? 'enabled' === \get_option( self::DEFAULT_OPTION, 'disabled' ) : 'enabled' === $gifting;
+	}
+
+	/**
+	 * The gifting option a product sets for itself, or its parent does:
+	 * `enabled`, `disabled`, or empty when it follows the store default.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @param \WC_Product $parent  Its parent, or itself.
+	 * @return string
+	 */
+	private static function get_product_gifting( \WC_Product $product, \WC_Product $parent ): string {
+		foreach ( $product === $parent ? [ $product ] : [ $product, $parent ] as $candidate ) {
+			$gifting = method_exists( 'WC_Subscriptions_Product', 'get_gifting' )
+				? (string) \WC_Subscriptions_Product::get_gifting( $candidate )
+				: (string) $candidate->get_meta( '_subscription_gifting' );
+			if ( '' !== $gifting ) {
+				return $gifting;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -1421,8 +1446,9 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Only gift products this feature can sell as gifts. Donations keep the
-	 * gifting they had.
+	 * Only gift products this feature can sell as gifts. Turning the feature on
+	 * makes products giftable by default, so a donation is giftable only when
+	 * the product itself turns gifting on.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
@@ -1434,7 +1460,8 @@ class Gift_Subscriptions {
 		}
 		$parent_id = $product->get_parent_id() ? $product->get_parent_id() : $product->get_id();
 		if ( Donations::is_donation_product( $parent_id ) ) {
-			return $is_giftable;
+			$parent = \wc_get_product( $parent_id );
+			return 'enabled' === self::get_product_gifting( $product, $parent ? $parent : $product );
 		}
 		return self::is_giftable_product( $product );
 	}
