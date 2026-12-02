@@ -23,7 +23,10 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 
-WORK=$(cd "$(mktemp -d -t n-build-concurrency-XXXXXX)" && pwd -P)
+# Stop if mktemp fails, before the trap is set, so the cleanup only ever removes
+# the directory mktemp made. Wrapping it in `cd "$(mktemp ...)"` would turn a
+# failure into the current directory, because `cd ""` succeeds.
+WORK=$(mktemp -d -t n-build-concurrency-XXXXXX) || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 # Stub docker, recording argv one entry per line so a word-split shows up as two.
