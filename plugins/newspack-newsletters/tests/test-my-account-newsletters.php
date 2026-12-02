@@ -7,6 +7,7 @@
 
 use Newspack\Newsletters\Admin\Settings_REST;
 use Newspack\Newsletters\Subscription_List;
+use Newspack\Newsletters\Subscription_List_Sections;
 use Newspack\Newsletters\Subscription_Lists;
 
 require_once __DIR__ . '/mocks/class-newspack-newsletters-test-esp.php';
@@ -630,20 +631,27 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	 */
 	public function test_list_endpoint_saves_display_fields_and_rejects_non_images() {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$list = $this->lists['evening'];
+		$list    = $this->lists['evening'];
+		$section = Subscription_List_Sections::create_section( 'Technology' );
 
 		$request = new WP_REST_Request( 'PATCH', '/newspack-newsletters/v1/lists/' . $list->get_id() );
 		$request->set_body_params(
 			[
-				'frequency' => 'Weekly',
-				'section'   => 'Technology',
+				'frequency'  => 'Weekly',
+				'section_id' => $section['id'],
 			]
 		);
 		$response = rest_do_request( $request );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'Weekly', $response->get_data()['frequency'] );
+		$this->assertSame( $section['id'], $response->get_data()['section_id'] );
 		$this->assertSame( 'Technology', ( new Subscription_List( $list->get_id() ) )->get_section() );
+
+		$request = new WP_REST_Request( 'PATCH', '/newspack-newsletters/v1/lists/' . $list->get_id() );
+		$request->set_body_params( [ 'section_id' => $section['id'] + 1000 ] );
+		$this->assertSame( 400, rest_do_request( $request )->get_status(), 'A section that does not exist is refused.' );
+		$this->assertSame( $section['id'], ( new Subscription_List( $list->get_id() ) )->get_section_id() );
 
 		$file_id = self::factory()->attachment->create(
 			[
@@ -658,33 +666,69 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Lists without a section come first, sections keep the order their first list
-	 * appears in, and section names match regardless of case.
+	 * Lists without a section come first, then the sections in the order the
+	 * publisher set, each with its description. A list carrying only a section name
+	 * joins the section of that name, ignoring case, or a group after the sections.
 	 */
-	public function test_lists_are_grouped_by_section_in_list_order() {
+	public function test_lists_are_grouped_by_section_in_section_order() {
+		$food       = Subscription_List_Sections::create_section( 'Food', 'Recipes and reviews.' );
+		$technology = Subscription_List_Sections::create_section( 'Technology' );
+		Subscription_List_Sections::reorder_sections( [ $technology['id'], $food['id'] ] );
+
 		$groups = Newspack_Newsletters_Subscription::group_lists_by_section(
 			[
-				'a' => [ 'section' => 'Technology' ],
-				'b' => [ 'section' => '' ],
-				'c' => [ 'section' => 'Food' ],
+				'a' => [ 'section_id' => $food['id'] ],
+				'b' => [ 'section_id' => 0 ],
+				'c' => [ 'section_id' => $technology['id'] ],
 				'd' => [ 'section' => 'technology ' ],
 				'e' => [],
+				'f' => [ 'section' => 'Sports' ],
 			]
 		);
 
 		$this->assertSame(
 			[
-				[ '', [ 'b', 'e' ] ],
-				[ 'Technology', [ 'a', 'd' ] ],
-				[ 'Food', [ 'c' ] ],
+				[ '', '', [ 'b', 'e' ] ],
+				[ 'Technology', '', [ 'c', 'd' ] ],
+				[ 'Food', 'Recipes and reviews.', [ 'a' ] ],
+				[ 'Sports', '', [ 'f' ] ],
 			],
 			array_map(
 				function ( $group ) {
-					return [ $group['title'], array_keys( $group['lists'] ) ];
+					return [ $group['title'], $group['description'], array_keys( $group['lists'] ) ];
 				},
 				$groups
 			)
 		);
+	}
+
+	/**
+	 * The page follows the section order and the list order, and shows each
+	 * section's description under its heading.
+	 */
+	public function test_page_follows_section_and_list_order_with_descriptions() {
+		$weekly = Subscription_List_Sections::create_section( 'Weekly reads', 'Long reads for the weekend.' );
+		$daily  = Subscription_List_Sections::create_section( 'Daily briefings' );
+		$this->lists['recap']->update( [ 'section_id' => $weekly['id'] ] );
+		$this->lists['morning']->update( [ 'section_id' => $daily['id'] ] );
+		$this->lists['evening']->update( [ 'section_id' => $daily['id'] ] );
+		Subscription_List_Sections::reorder_sections( [ $daily['id'], $weekly['id'] ] );
+		Subscription_List_Sections::reorder_lists( [ $this->lists['evening']->get_id(), $this->lists['morning']->get_id() ] );
+
+		$html = $this->render_page();
+
+		$positions = array_map(
+			function ( $needle ) use ( $html ) {
+				return strpos( $html, $needle );
+			},
+			[ '>Daily briefings</h2>', 'Sign up for Evening', 'Sign up for Morning', '>Weekly reads</h2>', 'Long reads for the weekend.', 'Sign up for Recap' ]
+		);
+		$this->assertNotContains( false, $positions );
+		$sorted = $positions;
+		sort( $sorted );
+		$this->assertSame( $sorted, $positions, 'Sections and lists render in the order the publisher set.' );
+		$this->assertMatchesRegularExpression( '/<section class="newspack-newsletters__manage-section" aria-labelledby="(newspack-newsletters-section-\d+)" aria-describedby="\1-description">/', $html );
+		$this->assertSame( 1, substr_count( $html, 'newspack-newsletters__manage-section-description' ), 'Only a section with a description gets one.' );
 	}
 
 	/**

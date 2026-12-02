@@ -70,7 +70,8 @@ class Subscription_List {
 	const FREQUENCY_META = '_frequency';
 
 	/**
-	 * The post meta key used to store the section the list is grouped under on the reader's Newsletters page.
+	 * The post meta key that held the list's section as free text, before sections
+	 * became terms. Read only by the migration in Subscription_List_Sections.
 	 */
 	const SECTION_META = '_section';
 
@@ -220,13 +221,72 @@ class Subscription_List {
 	}
 
 	/**
-	 * Gets the section the list is grouped under on the reader's Newsletters page.
+	 * Gets the ID of the section the list is grouped under on the reader's Newsletters page.
+	 *
+	 * @return int Term ID, or 0 when the list has no section.
+	 */
+	public function get_section_id() {
+		$terms = get_the_terms( $this->post, Subscription_List_Sections::TAXONOMY );
+		if ( empty( $terms ) || is_wp_error( $terms ) ) {
+			return 0;
+		}
+		return (int) min( wp_list_pluck( $terms, 'term_id' ) );
+	}
+
+	/**
+	 * Gets the name of the section the list is grouped under on the reader's Newsletters page.
 	 *
 	 * @return string
 	 */
 	public function get_section() {
-		$section = get_post_meta( $this->get_id(), self::SECTION_META, true );
-		return is_string( $section ) ? $section : '';
+		$section = Subscription_List_Sections::get_section( $this->get_section_id() );
+		return $section ? $section['name'] : '';
+	}
+
+	/**
+	 * Gets the list's position among all lists.
+	 *
+	 * @return int
+	 */
+	public function get_order() {
+		return (int) $this->post->menu_order;
+	}
+
+	/**
+	 * Moves the list into a section, at the end of it.
+	 *
+	 * @param int $section_id Term ID, or 0 for no section.
+	 * @return boolean|WP_Error Whether the section changed, or error for a section that doesn't exist.
+	 */
+	public function set_section_id( $section_id ) {
+		$section_id = absint( $section_id );
+		if ( $section_id && ! Subscription_List_Sections::get_section( $section_id ) ) {
+			return new \WP_Error(
+				'newspack_newsletters_list_invalid_section',
+				__( 'Choose a section from the list.', 'newspack-newsletters' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( $section_id === $this->get_section_id() ) {
+			return false;
+		}
+		$result = wp_set_object_terms( $this->get_id(), $section_id ? [ $section_id ] : [], Subscription_List_Sections::TAXONOMY );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$this->move_to_end();
+		return true;
+	}
+
+	/**
+	 * Moves the list after every other list.
+	 *
+	 * @return void
+	 */
+	private function move_to_end() {
+		Subscription_List_Sections::set_list_order( $this->get_id(), Subscription_List_Sections::get_next_list_order() );
+		Subscription_List_Sections::flush_list_caches();
+		$this->post = get_post( $this->get_id() );
 	}
 
 	/**
@@ -565,7 +625,9 @@ class Subscription_List {
 	 *    @type string  description The list description.
 	 *    @type int     image_id    Attachment ID of the list image. 0 removes the image.
 	 *    @type string  frequency   How often the list is sent, e.g. "Weekly".
-	 *    @type string  section     The section the list is grouped under for readers.
+	 *    @type int     section_id  ID of the section the list is grouped under for readers. 0 removes it.
+	 *    @type string  section     Name of that section, matched ignoring case, or created when no
+	 *                              section has it. Ignored when `section_id` is set.
 	 * }
 	 *
 	 * @return boolean|WP_Error Whether the lists were updated or error.
@@ -615,6 +677,14 @@ class Subscription_List {
 	private function update_display_fields( $fields ) {
 		$updated = false;
 
+		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) && absint( $fields['section_id'] ) && ! Subscription_List_Sections::get_section( $fields['section_id'] ) ) {
+			return new \WP_Error(
+				'newspack_newsletters_list_invalid_section',
+				__( 'Choose a section from the list.', 'newspack-newsletters' ),
+				[ 'status' => 400 ]
+			);
+		}
+
 		if ( array_key_exists( 'image_id', $fields ) && null !== $fields['image_id'] ) {
 			$image_id = absint( $fields['image_id'] );
 			if ( $image_id && ! wp_attachment_is_image( $image_id ) ) {
@@ -634,25 +704,33 @@ class Subscription_List {
 			}
 		}
 
-		$text_fields = [
-			'frequency' => self::FREQUENCY_META,
-			'section'   => self::SECTION_META,
-		];
-		foreach ( $text_fields as $field => $meta_key ) {
-			if ( ! isset( $fields[ $field ] ) || ! is_string( $fields[ $field ] ) ) {
-				continue;
+		if ( isset( $fields['frequency'] ) && is_string( $fields['frequency'] ) ) {
+			$value = sanitize_text_field( $fields['frequency'] );
+			if ( $value !== get_post_meta( $this->get_id(), self::FREQUENCY_META, true ) ) {
+				if ( '' === $value ) {
+					delete_post_meta( $this->get_id(), self::FREQUENCY_META );
+				} else {
+					update_post_meta( $this->get_id(), self::FREQUENCY_META, $value );
+				}
+				$updated = true;
 			}
-			$value   = sanitize_text_field( $fields[ $field ] );
-			$current = get_post_meta( $this->get_id(), $meta_key, true );
-			if ( $value === $current ) {
-				continue;
+		}
+
+		$section_id = null;
+		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) ) {
+			$section_id = absint( $fields['section_id'] );
+		} elseif ( isset( $fields['section'] ) && is_string( $fields['section'] ) ) {
+			$section_id = Subscription_List_Sections::get_or_create_by_name( $fields['section'] );
+			if ( is_wp_error( $section_id ) ) {
+				return $section_id;
 			}
-			if ( '' === $value ) {
-				delete_post_meta( $this->get_id(), $meta_key );
-			} else {
-				update_post_meta( $this->get_id(), $meta_key, $value );
+		}
+		if ( null !== $section_id ) {
+			$section_changed = $this->set_section_id( $section_id );
+			if ( is_wp_error( $section_changed ) ) {
+				return $section_changed;
 			}
-			$updated = true;
+			$updated = $updated || $section_changed;
 		}
 
 		if ( $updated && class_exists( 'Newspack_Newsletters_Subscription' ) ) {
@@ -690,7 +768,9 @@ class Subscription_List {
 			'image_id'    => $this->get_image_id(),
 			'image_url'   => $this->get_image_url(),
 			'frequency'   => $this->get_frequency(),
+			'section_id'  => $this->get_section_id(),
 			'section'     => $this->get_section(),
+			'order'       => $this->get_order(),
 		];
 	}
 }
