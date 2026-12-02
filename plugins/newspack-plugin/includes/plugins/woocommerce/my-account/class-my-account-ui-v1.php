@@ -798,7 +798,7 @@ class My_Account_UI_V1 {
 				$next_payment > 0
 			)
 		) {
-			$next_payment_date = $next_payment ? $subscription->get_date_to_display( 'next_payment' ) : null;
+			$next_payment_date = $next_payment ? My_Account_Donations::format_timestamp( (int) $next_payment ) : null;
 			$is_donation       = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
 			ob_start();
 			if ( $is_donation ) :

@@ -46,7 +46,7 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 				<?php if ( ! empty( $date ) || $date_type === 'next_payment' ) : ?>
 				<tr>
 					<td><?php echo esc_html( $date_title ); ?></td>
-					<td><?php echo esc_html( empty( $date ) ? '—' : $subscription->get_date_to_display( $date_type ) ); ?></td>
+					<td><?php echo esc_html( empty( $date ) ? '—' : My_Account_Donations::format_timestamp( (int) $subscription->get_time( $date_type ) ) ); ?></td>
 				</tr>
 			<?php endif; ?>
 			<?php endforeach; ?>
