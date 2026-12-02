@@ -164,7 +164,7 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function meter( string $html ): string {
-		$this->assertSame( 1, preg_match_all( '/<div class="newspack-my-account__gift-meter"[^>]*>\s*<span[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
+		$this->assertSame( 1, preg_match_all( '/<div class="(?:[^"]* )?newspack-ui__meter(?: [^"]*)?"[^>]*>\s*<span class="(?:[^"]* )?newspack-ui__meter__fill(?: [^"]*)?"[^>]*><\/span>/', $html, $matches ), 'The block has one meter.' );
 		return $matches[0][0];
 	}
 
@@ -185,7 +185,7 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'aria-hidden="true"', $meter );
 		$this->assertStringNotContainsString( 'role=', $meter );
-		$this->assertStringContainsString( 'style="inline-size: 70%"', $meter );
+		$this->assertStringContainsString( 'style="width: 70%"', $meter );
 	}
 
 	/**
@@ -200,7 +200,7 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>10 each month</p>', $html );
 		$this->assertStringNotContainsString( 'Back to', $html );
 		$this->assertStringNotContainsString( $this->reset_date(), $html );
-		$this->assertStringContainsString( 'style="inline-size: 100%"', $meter );
+		$this->assertStringContainsString( 'style="width: 100%"', $meter );
 	}
 
 	/**
@@ -225,14 +225,14 @@ class Newspack_Test_My_Account_Gift_Allowance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>0 of 10 left</p>', $html );
 		$this->assertStringContainsString( '>You can gift again on ' . $this->reset_date() . '</p>', $html );
 		$this->assertStringNotContainsString( 'Back to', $html );
-		$this->assertStringContainsString( 'style="inline-size: 0%"', $meter );
+		$this->assertStringContainsString( 'style="width: 0%"', $meter );
 	}
 
 	/**
 	 * A subscription that is about to end still shows the block.
 	 */
 	public function test_render_for_pending_cancel_subscription() {
-		$this->assertStringContainsString( 'newspack-my-account__gift-meter', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
+		$this->assertStringContainsString( 'newspack-ui__meter', $this->render( $this->make_subscription( self::DIGITAL, 'pending-cancel' ) ) );
 	}
 
 	/**
