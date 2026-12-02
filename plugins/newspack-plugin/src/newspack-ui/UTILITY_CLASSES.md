@@ -96,6 +96,40 @@ Default direction is `row`, default gap is `spacer-2` (12px).
 
 ---
 
+## Meter
+
+`newspack-ui__meter` is a thin bar that shows an amount out of a known total, such as gifts left in a period. Set the fill's width with an inline `inline-size` percentage. The bar fills from the start edge, so it mirrors in right-to-left languages.
+
+| Class | Fill color |
+|-------|------------|
+| `newspack-ui__meter` | Text color, on a border-color track |
+| `newspack-ui__meter--primary` | `--newspack-ui-color-primary`: the classic theme's primary color, or the block theme's button or accent color |
+| `newspack-ui__meter--success` | `--newspack-ui-color-success` |
+| `newspack-ui__meter--warning` | `--newspack-ui-color-warning-dot` |
+| `newspack-ui__meter--error` | `--newspack-ui-color-error` |
+
+To use another color, set `--newspack-ui-meter-color` on the meter. Never let the color carry meaning on its own: the text next to the bar states the value, and the state when there is one.
+
+When visible text already gives the value, hide the bar from assistive technology:
+
+```html
+<p>7 of 10 left</p>
+<div class="newspack-ui__meter" aria-hidden="true">
+	<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+</div>
+```
+
+When the bar stands on its own, make it a `meter` with a name and its value:
+
+```html
+<p id="gifts-label">Gift articles</p>
+<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="gifts-label" aria-valuemin="0" aria-valuemax="10" aria-valuenow="7" aria-valuetext="7 of 10 left">
+	<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+</div>
+```
+
+---
+
 ## Spacing (Margin)
 
 `newspack-ui__spacing-{side}--{n}` — sets margin on one side. `n` is `0–12` (same scale as stack gaps above).

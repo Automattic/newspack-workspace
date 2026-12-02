@@ -719,6 +719,7 @@ class Newspack_UI {
 					<a class="newspack-ui__link" href="#form-elements">Inputs and select</a>
 					<a class="newspack-ui__link" href="#choices">Checkboxes, radios and choice cards</a>
 					<a class="newspack-ui__link" href="#badges">Badge and status</a>
+					<a class="newspack-ui__link" href="#meters">Meter</a>
 					<a class="newspack-ui__link" href="#notices">Notices and snackbar</a>
 					<a class="newspack-ui__link" href="#boxes">Boxes</a>
 					<a class="newspack-ui__link" href="#tabs">Tabs and segmented control</a>
@@ -1023,6 +1024,62 @@ class Newspack_UI {
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Failed</span>
 					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Expired</span>
 					<span class="newspack-ui__status newspack-ui__status--live">Live</span>
+				</div>
+			</section>
+
+			<section id="meters" class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5">
+				<h2>Meter</h2>
+				<p>A thin bar for an amount out of a known total. Next to text that gives the value, it is hidden from assistive technology; on its own, it is a meter with a name and a value.</p>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">7 of 10 left</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Default</p>
+					</div>
+					<div class="newspack-ui__meter" aria-hidden="true">
+						<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">7 of 10 left</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Primary</p>
+					</div>
+					<div class="newspack-ui__meter newspack-ui__meter--primary" aria-hidden="true">
+						<span class="newspack-ui__meter__fill" style="inline-size: 70%"></span>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">10 of 10 left</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Success</p>
+					</div>
+					<div class="newspack-ui__meter newspack-ui__meter--success" aria-hidden="true">
+						<span class="newspack-ui__meter__fill" style="inline-size: 100%"></span>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">2 of 10 left</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Warning</p>
+					</div>
+					<div class="newspack-ui__meter newspack-ui__meter--warning" aria-hidden="true">
+						<span class="newspack-ui__meter__fill" style="inline-size: 20%"></span>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+						<p class="newspack-ui__font--bold">1 of 10 left</p>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">Error</p>
+					</div>
+					<div class="newspack-ui__meter newspack-ui__meter--error" aria-hidden="true">
+						<span class="newspack-ui__meter__fill" style="inline-size: 10%"></span>
+					</div>
+				</div>
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+					<p id="ui-demo-meter-label" class="newspack-ui__font--bold">Free articles read</p>
+					<div class="newspack-ui__meter newspack-ui__meter--primary" role="meter" aria-labelledby="ui-demo-meter-label" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3" aria-valuetext="3 of 5 read">
+						<span class="newspack-ui__meter__fill" style="inline-size: 60%"></span>
+					</div>
 				</div>
 			</section>
 
