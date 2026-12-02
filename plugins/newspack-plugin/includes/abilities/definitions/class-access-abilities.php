@@ -360,6 +360,13 @@ final class Access_Abilities {
 		if ( ! $product || ! Complimentary_Access::is_complimentary_product( $product ) ) {
 			return new WP_Error( 'newspack_access_not_complimentary', __( 'Choose a subscription product flagged as complimentary.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
+		// Checked before anything is created: WooCommerce Subscriptions will not
+		// activate an unpublished product, and deleting the subscription it would
+		// leave behind cancels it first, which runs cancellation hooks and emails.
+		$published = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
+		if ( ! $published || 'publish' !== $published->get_status() ) {
+			return new WP_Error( 'newspack_access_product_unavailable', __( 'This complimentary product cannot be granted until it is published.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		}
 		$period       = class_exists( '\WC_Subscriptions_Product' ) ? \WC_Subscriptions_Product::get_period( $product ) : '';
 		$interval     = class_exists( '\WC_Subscriptions_Product' ) ? (int) \WC_Subscriptions_Product::get_interval( $product ) : 0;
 		$subscription = wcs_create_subscription(
@@ -389,12 +396,11 @@ final class Access_Abilities {
 			if ( $length_days > 0 ) {
 				$subscription->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + $length_days * DAY_IN_SECONDS ) ] );
 			}
-			// WooCommerce Subscriptions refuses to activate a subscription whose
-			// product is not published, before any activation step runs. That is
-			// a setup problem a retry repeats, so it is reported, not kept.
+			// Another plugin can still veto activation. The refusal comes before
+			// any activation step, and a retry repeats it, so it is reported.
 			if ( ! $subscription->can_be_updated_to( 'active' ) ) {
 				$subscription->delete( true );
-				return new \WP_Error( 'newspack_access_product_unavailable', __( 'This complimentary product cannot be granted until it is published.', 'newspack-plugin' ), [ 'status' => 400 ] );
+				return new WP_Error( 'newspack_access_activation_refused', __( 'WooCommerce Subscriptions would not activate this complimentary subscription.', 'newspack-plugin' ), [ 'status' => 400 ] );
 			}
 			$activation_started = true;
 			$subscription->update_status(
@@ -413,6 +419,7 @@ final class Access_Abilities {
 				$subscription->delete( true );
 				return new WP_Error( 'newspack_access_grant_failed', __( 'The complimentary access could not be granted.', 'newspack-plugin' ), [ 'status' => 500 ] );
 			}
+			$stored = wcs_get_subscription( $subscription->get_id() );
 			return new WP_Error(
 				'newspack_access_grant_failed',
 				__( 'The complimentary subscription was created but did not finish setting up. Review it before granting again.', 'newspack-plugin' ),
@@ -421,7 +428,7 @@ final class Access_Abilities {
 					'subscription_id' => $subscription->get_id(),
 					// The stored status: after a PHP error mid-activation, the object in
 					// memory can say active while the database still says pending.
-					'state'           => wcs_get_subscription( $subscription->get_id() )?->get_status(),
+					'state'           => $stored ? $stored->get_status() : null,
 				]
 			);
 		}
