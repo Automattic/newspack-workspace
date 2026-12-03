@@ -227,17 +227,6 @@ class Test_Theme_Json_Builder extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'color', $button, 'button color must not be emitted by the builder' );
 	}
 
-	/**
-	 * Flag on, classic/default theme: spacing key is absent when the theme defines no button padding.
-	 */
-	public function test_flag_on_omits_spacing_when_theme_defines_no_button_padding() {
-		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
-		$theme = Theme_Json_Builder::build( get_post( self::factory()->post->create() ) );
-		remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
-
-		$button = $theme['styles']['elements']['button'] ?? [];
-		$this->assertArrayNotHasKey( 'spacing', $button, 'spacing/padding must not be emitted when the theme defines none' );
-	}
 
 	/**
 	 * The builder is a pure meta→theme.json translator: it emits button styles regardless
@@ -670,5 +659,41 @@ class Test_Theme_Json_Builder extends WP_UnitTestCase {
 		$this->assertSame( '12px', $padding['bottom'], 'bottom padding must be 12px' );
 		$this->assertSame( '24px', $padding['left'], 'left padding must be 24px' );
 		$this->assertSame( '24px', $padding['right'], 'right padding must be 24px' );
+	}
+
+	/**
+	 * Core's own button padding resolves to px.
+	 *
+	 * WordPress core's theme.json writes button padding as `calc(.667em + 2px)` and
+	 * `calc(1.333em + 2px)`. The resolver used to return null for a calc() value, so
+	 * the side was omitted and the email fell back to the package stylesheet, which
+	 * put the calc() straight onto the button cell. Outlook's Word engine and Yahoo's
+	 * sanitizer drop a calc() declaration whole, which left the cell's background
+	 * painted behind an unpadded label (NPPD-2740). Resolving it here keeps the value
+	 * on the theme-styles path, so a theme that defines its own padding still wins:
+	 * test_build_emits_button_padding_for_block_theme_scenario pins that side.
+	 *
+	 * This replaces an earlier expectation that the builder emit no spacing at all
+	 * when the theme defines no button padding. That omission encoded the resolver's
+	 * calc() gap: with nothing in the email theme.json, the package stylesheet put
+	 * core's calc() straight onto the cell. Emitting a resolved default matches how
+	 * the sibling border-radius value is handled.
+	 */
+	public function test_build_resolves_core_calc_button_padding() {
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			$theme = Theme_Json_Builder::build( get_post( self::factory()->post->create() ) );
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+
+		$padding = $theme['styles']['elements']['button']['spacing']['padding'] ?? null;
+
+		$this->assertNotNull( $padding, "core's calc() button padding must resolve, not be omitted" );
+		// .667em + 2px and 1.333em + 2px at the 16px base the resolver uses.
+		$this->assertSame( '12.672px', $padding['top'] );
+		$this->assertSame( '12.672px', $padding['bottom'] );
+		$this->assertSame( '23.328px', $padding['left'] );
+		$this->assertSame( '23.328px', $padding['right'] );
 	}
 }

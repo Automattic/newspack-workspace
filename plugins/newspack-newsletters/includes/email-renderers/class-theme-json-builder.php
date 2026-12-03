@@ -231,6 +231,7 @@ class Theme_Json_Builder {
 	 *   SPACING_SIZES when the theme size is fluid (clamp) or non-convertible.
 	 * - var(--wp--custom--*): traverses settings.custom by -- delimiters.
 	 * - rem/em: converts to px (× 16).
+	 * - calc(<n>em + <m>px): flattened to px (core's button padding shape).
 	 * - px: passes through unchanged.
 	 * - Anything else (%, vw, unresolvable var): returns null.
 	 *
@@ -294,6 +295,15 @@ class Theme_Json_Builder {
 				// Unknown var type — cannot resolve.
 				return null;
 			}
+		}
+
+		// Flatten `calc( <n>em + <m>px )`. Core's theme.json writes button padding in
+		// this shape, and clients without calc() support drop the whole declaration,
+		// leaving a padded element rendered flush. Resolving it here keeps the value on
+		// the theme-styles path, so a theme that defines its own padding still wins.
+		if ( preg_match( '/^calc\(\s*([\d.]+)r?em\s*\+\s*([\d.]+)px\s*\)$/i', $value, $calc ) ) {
+			$px = round( (float) $calc[1] * 16 + (float) $calc[2], 4 );
+			return rtrim( rtrim( sprintf( '%.4f', $px ), '0' ), '.' ) . 'px';
 		}
 
 		// Convert rem/em to px (assume 1rem = 16px, standard for email clients).

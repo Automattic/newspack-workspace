@@ -9,14 +9,6 @@
  * `style` attribute before deferring to the package — the package emits them as
  * inline styles, which beat the inliner's theme stylesheet.
  *
- * It uses the same route to force the padding into absolute units. The package
- * already puts the button's padding on the wrapping cell, where Outlook honors
- * it, but core's button styles express it as `calc(.667em + 2px)`. Outlook's Word
- * engine and Yahoo's sanitizer drop a calc() declaration whole, which leaves the
- * cell's background fill painted behind an unpadded label — the most frequent
- * failure in the NPPD-1975 client review. Writing resolved px onto the block
- * wins over the inlined rule.
- *
  * @package Newspack
  */
 
@@ -24,7 +16,6 @@ namespace Newspack\Newsletters\Email_Renderers\Blocks;
 
 use Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context;
 use Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Button as Package_Button;
-use Automattic\WooCommerce\EmailEditor\Integrations\Utils\Styles_Helper;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,19 +28,6 @@ class Button extends Package_Button {
 	 * Outline border weight, matching the editor canvas / vanilla WP.
 	 */
 	const OUTLINE_BORDER_WIDTH = '2px';
-
-	/**
-	 * Email base font size, for resolving em padding. Matches the package's own
-	 * default in Styles_Helper::convert_to_px().
-	 */
-	const BASE_FONT_SIZE = 16;
-
-	/**
-	 * Core's default button padding, resolved against BASE_FONT_SIZE.
-	 * `calc(.667em + 2px)` and `calc(1.333em + 2px)` give 12.67px and 23.33px.
-	 */
-	const DEFAULT_PADDING_BLOCK  = '13px';
-	const DEFAULT_PADDING_INLINE = '23px';
 
 	/**
 	 * Render the button, pre-applying outline styles when the style is present.
@@ -66,7 +44,6 @@ class Button extends Package_Button {
 				$parsed_block = self::apply_outline_attrs( $parsed_block, $accent );
 			}
 		}
-		$parsed_block = self::resolve_padding( $parsed_block );
 		return parent::render_content( $block_content, $parsed_block, $rendering_context );
 	}
 
@@ -134,56 +111,6 @@ class Button extends Package_Button {
 			]
 		);
 		return $parsed_block;
-	}
-
-	/**
-	 * Write the button's padding onto the block in absolute units.
-	 *
-	 * Sides the editor left unset take core's default, already resolved to px.
-	 * A side the user set is converted when its unit is one we can resolve; any
-	 * other form (a spacing preset, for instance) is left alone, because guessing
-	 * at it would override a choice the editor made on purpose.
-	 *
-	 * @param array $parsed_block Parsed block.
-	 * @return array Parsed block with px padding.
-	 */
-	private static function resolve_padding( array $parsed_block ): array {
-		$padding = $parsed_block['attrs']['style']['spacing']['padding'] ?? [];
-		$padding = is_array( $padding ) ? $padding : [];
-
-		$defaults = [
-			'top'    => self::DEFAULT_PADDING_BLOCK,
-			'right'  => self::DEFAULT_PADDING_INLINE,
-			'bottom' => self::DEFAULT_PADDING_BLOCK,
-			'left'   => self::DEFAULT_PADDING_INLINE,
-		];
-
-		foreach ( $defaults as $side => $default ) {
-			$padding[ $side ] = self::to_px( (string) ( $padding[ $side ] ?? '' ), $default );
-		}
-
-		$parsed_block['attrs']['style']['spacing']['padding'] = $padding;
-		return $parsed_block;
-	}
-
-	/**
-	 * Resolve one padding value to px.
-	 *
-	 * @param string $value   Authored value; '' when the editor set none.
-	 * @param string $default Resolved core default for this side.
-	 * @return string A px value, or the original when it cannot be resolved.
-	 */
-	private static function to_px( string $value, string $default ): string {
-		$value = trim( $value );
-		if ( '' === $value ) {
-			return $default;
-		}
-		// `calc( <n>em + <m>px )`, the shape core uses, which convert_to_px does not parse.
-		if ( preg_match( '/^calc\(\s*([\d.]+)r?em\s*\+\s*([\d.]+)px\s*\)$/i', $value, $matches ) ) {
-			return round( ( (float) $matches[1] ) * self::BASE_FONT_SIZE + (float) $matches[2] ) . 'px';
-		}
-		$converted = Styles_Helper::convert_to_px( $value, false, self::BASE_FONT_SIZE );
-		return is_string( $converted ) && '' !== $converted ? $converted : $value;
 	}
 }
 
