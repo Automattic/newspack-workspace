@@ -8,10 +8,10 @@ import { getToken, needsToken, withToken } from './token';
  * token per attempt lets a reader retry after a declined card.
  */
 window.wp.apiFetch.use( async ( options, next ) => {
-	if ( ! needsToken( options ) ) {
+	const { site_key: siteKey, version } = newspack_recaptcha_checkout_data;
+	if ( ! needsToken( options, version ) ) {
 		return next( options );
 	}
-	const { site_key: siteKey, version } = newspack_recaptcha_checkout_data;
 	const token = await getToken( siteKey, version );
 	return next( token ? withToken( options, token ) : options );
 } );

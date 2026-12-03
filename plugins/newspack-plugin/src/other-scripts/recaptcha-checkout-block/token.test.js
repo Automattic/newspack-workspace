@@ -14,10 +14,21 @@ describe( 'needsToken', () => {
 		expect( needsToken( { method: 'POST', path: '/wc/store/v1/cart/add-item' } ) ).toBe( false );
 	} );
 
-	it( 'leaves wallet requests alone', () => {
+	it( 'leaves wallet requests alone under v2', () => {
 		const path = '/wc/store/v1/checkout';
-		expect( needsToken( { method: 'POST', path, headers: { 'X-WCSTRIPE-EXPRESS-CHECKOUT': true } } ) ).toBe( false );
-		expect( needsToken( { method: 'POST', path, headers: { 'X-WooPayments-Tokenized-Cart': true } } ) ).toBe( false );
+		expect( needsToken( { method: 'POST', path, headers: { 'X-WCSTRIPE-EXPRESS-CHECKOUT': true } }, 'v2_invisible' ) ).toBe( false );
+		expect( needsToken( { method: 'POST', path, headers: { 'X-WooPayments-Tokenized-Cart': true } }, 'v2_invisible' ) ).toBe( false );
+		expect( needsToken( { method: 'POST', path }, 'v2_invisible' ) ).toBe( true );
+	} );
+
+	it( 'gives wallet requests a token under v3, for the server to fall back on', () => {
+		const path = '/wc/store/v1/checkout';
+		expect( needsToken( { method: 'POST', path, headers: { 'X-WCSTRIPE-EXPRESS-CHECKOUT': true } }, 'v3' ) ).toBe( true );
+		expect( needsToken( { method: 'POST', path, headers: { 'X-WooPayments-Tokenized-Cart': true } }, 'v3' ) ).toBe( true );
+	} );
+
+	it( 'leaves a prebuilt body alone', () => {
+		expect( needsToken( { method: 'POST', path: '/wc/store/v1/checkout', body: '{}' }, 'v3' ) ).toBe( false );
 	} );
 } );
 

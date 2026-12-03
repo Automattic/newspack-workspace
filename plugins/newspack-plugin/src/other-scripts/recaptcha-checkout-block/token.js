@@ -8,25 +8,31 @@ const V2_TIMEOUT = 120000;
 const V3_TIMEOUT = 15000;
 
 /**
- * Whether an apiFetch request places an order that needs a token. Wallet requests
- * are exempt on the server, and their buttons can't wait for a challenge.
+ * Whether an apiFetch request places an order that needs a token.
+ *
+ * A wallet request gets one too under v3, which never shows a challenge: the server
+ * exempts only wallets it can verify, and falls back to the token for the rest. A v2
+ * challenge can't interrupt a wallet's payment sheet, so v2 leaves wallets alone. A
+ * request with a prebuilt body has nowhere to put a token.
  *
  * @param {Object} options         apiFetch options.
  * @param {string} options.method  Request method.
  * @param {string} options.path    Request path.
  * @param {string} options.url     Request URL, when there is no path.
  * @param {Object} options.headers Request headers.
+ * @param {*}      options.body    Prebuilt request body.
+ * @param {string} version         reCAPTCHA version setting.
  * @return {boolean} Whether the request needs a token.
  */
-export function needsToken( { method, path, url, headers = {} } ) {
-	if ( 'POST' !== method?.toUpperCase() ) {
+export function needsToken( { method, path, url, headers = {}, body }, version ) {
+	if ( 'POST' !== method?.toUpperCase() || undefined !== body ) {
 		return false;
 	}
 	const pathname = ( path || url || '' ).split( /[?#]/ )[ 0 ];
 	if ( ! CHECKOUT_PATH.test( pathname ) ) {
 		return false;
 	}
-	return ! Object.keys( headers ).some( header => WALLET_HEADERS.includes( header.toLowerCase() ) );
+	return 'v3' === version || ! Object.keys( headers ).some( header => WALLET_HEADERS.includes( header.toLowerCase() ) );
 }
 
 /**
