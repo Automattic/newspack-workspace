@@ -469,6 +469,33 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * The next URL carries a text attribute holding "&" as one value. Unencoded, the
+	 * value splits into a stray key, and the load-more script stops at that page.
+	 */
+	public function test_articles_endpoint_next_url_keeps_ampersand_in_text_attribute() {
+		for ( $i = 0; $i < 3; $i++ ) {
+			self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		}
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'postsToShow'   => 1,
+				'moreButton'    => 1,
+				'sectionHeader' => 'News & Events',
+				'page'          => 2,
+			]
+		);
+		$next = rest_do_request( $request )->get_data()['next'];
+
+		self::assertNotEmpty( $next, 'Posts remain, so the response offers a next URL.' );
+		wp_parse_str( (string) wp_parse_url( $next, PHP_URL_QUERY ), $next_params );
+		self::assertSame( 'News & Events', $next_params['sectionHeader'] );
+		self::assertArrayNotHasKey( '_Events', $next_params );
+	}
+
+	/**
 	 * Values of the block's deduplicate attribute.
 	 *
 	 * @return array[]
