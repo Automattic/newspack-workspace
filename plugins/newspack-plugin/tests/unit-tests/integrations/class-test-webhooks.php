@@ -299,6 +299,67 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The REST server refuses a body that claims to be JSON and is not, before
+	 * any callback runs. For a webhook that would be a request nobody logged,
+	 * so it goes through the lifecycle like any other: the integration is
+	 * checked, the request authenticated, and the handler decides.
+	 */
+	public function test_a_malformed_json_body_is_handled_and_logged() {
+		\Webhook_Sample_Integration::$next_result = function ( $request ) {
+			return null === $request->get_json_params()
+				? Webhook_Result::error( 'bad_payload', 'The body is not JSON.', 400 )
+				: Webhook_Result::ignored( 'parsed' );
+		};
+		$request = new \WP_REST_Request( 'POST', self::ROUTE );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( 'not json at all' );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assert_response(
+			$response,
+			400,
+			[
+				'status' => 'failed',
+				'code'   => 'bad_payload',
+			]
+		);
+		$this->assertSame( Webhook_Log::STATUS_FAILED, $this->last_row()['status'] );
+		$this->assertSame( 1, \Webhook_Sample_Integration::$handler_calls );
+	}
+
+	/**
+	 * A malformed body from a sender that fails authentication is a rejection
+	 * like any other, and never reaches the handler.
+	 */
+	public function test_a_malformed_json_body_is_still_authenticated() {
+		\Webhook_Sample_Integration::$auth_result = new \WP_Error( 'bad_signature', 'Signature mismatch.' );
+		$request                                  = new \WP_REST_Request( 'POST', self::ROUTE );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( '{"truncated":' );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'bad_signature', $this->last_row()['error_code'] );
+		$this->assertSame( 0, \Webhook_Sample_Integration::$handler_calls );
+	}
+
+	/**
+	 * Other routes keep the REST server's own answer to a malformed body.
+	 */
+	public function test_a_malformed_json_body_on_another_route_is_still_refused() {
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/posts' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( 'not json at all' );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_json', $response->get_data()['code'] );
+	}
+
+	/**
 	 * A handler must say what it wants done.
 	 *
 	 * @dataProvider handler_returns_that_are_not_a_result

@@ -57,6 +57,32 @@ final class Webhooks {
 	 */
 	public static function init(): void {
 		add_action( 'rest_api_init', [ __CLASS__, 'register_routes' ] );
+		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'let_malformed_json_through' ], 10, 3 );
+	}
+
+	/**
+	 * Let a webhook request with a malformed JSON body reach its callback.
+	 *
+	 * The REST server refuses such a body before any callback runs, which for
+	 * a webhook means a request that was answered and never logged. Clearing
+	 * that one error puts the request through the lifecycle instead: it is
+	 * authenticated, and the handler, which finds no parsed body, decides what
+	 * to answer. Requests to any other route are left alone.
+	 *
+	 * @param mixed            $response The response so far: a WP_Error when the request was refused.
+	 * @param array            $handler  The route handler matched to the request.
+	 * @param \WP_REST_Request $request  The request.
+	 * @return mixed
+	 */
+	public static function let_malformed_json_through( $response, $handler, $request ) {
+		if (
+			\is_wp_error( $response )
+			&& 'rest_invalid_json' === $response->get_error_code()
+			&& [ __CLASS__, 'handle_request' ] === ( $handler['callback'] ?? null )
+		) {
+			return null;
+		}
+		return $response;
 	}
 
 	/**
