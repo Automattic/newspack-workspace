@@ -21,10 +21,18 @@ import './style.scss';
 import ContentDistributionPanel from '../content-distribution-panel';
 
 /**
- * The global `wp.data.dispatch` singleton, used here (instead of the
- * `useDispatch` hook) to dispatch actions outside of the component's render.
+ * The global `wp.data` singleton, used here (instead of the `useDispatch` and
+ * `useSelect` hooks) to reach stores outside of the component's render.
  */
-declare const wp: { data: { dispatch: typeof import('@wordpress/data').dispatch } };
+declare const wp: {
+	data: {
+		dispatch: typeof import('@wordpress/data').dispatch;
+		// Typed by hand: `select()` has no usable type for a plain store name, so declare the one selector used.
+		select: ( store: 'core' ) => {
+			getEntityRecord: ( kind: string, name: string, id: number ) => Record< string, unknown > | undefined;
+		};
+	};
+};
 
 const originalSiteUrl = newspack_network_incoming_post.originalSiteUrl;
 const originalPostEditUrl = newspack_network_incoming_post.originalPostEditUrl;
@@ -34,20 +42,25 @@ function IncomingPost() {
 	const { createNotice } = useDispatch( 'core/notices' );
 	const { lockPostAutosaving, unlockPostAutosaving } = useDispatch( 'core/editor' );
 	const { openGeneralSidebar } = useDispatch( 'core/edit-post' );
+	const { receiveEntityRecords } = useDispatch( 'core' );
 	const [ isUnLinkedToggling, setIsUnLinkedToggling ] = useState( false );
 	const [ isUnLinked, setIsUnLinked ] = useState( false );
 	const [ hasInitializedSidebar, setHasInitializedSidebar ] = useState( false );
 	const [ showConfirmDialog, setShowConfirmDialog ] = useState( false );
 
-	const { postId, areMetaBoxesInitialized } = useSelect( select => {
+	const { postId, postType, areMetaBoxesInitialized } = useSelect( select => {
 		// `select( storeName )` resolves to `never` for plain string store names (it's only
 		// typed for `StoreDescriptor` arguments); cast to the subset of selectors used here.
-		const { getCurrentPostId } = select( 'core/editor' ) as { getCurrentPostId: () => number };
+		const { getCurrentPostId, getCurrentPostType } = select( 'core/editor' ) as {
+			getCurrentPostId: () => number;
+			getCurrentPostType: () => string;
+		};
 		const { areMetaBoxesInitialized: _areMetaBoxesInitialized } = select( 'core/edit-post' ) as {
 			areMetaBoxesInitialized: () => boolean;
 		};
 		return {
 			postId: getCurrentPostId(),
+			postType: getCurrentPostType(),
 			areMetaBoxesInitialized: _areMetaBoxesInitialized(),
 		};
 	} );
@@ -103,6 +116,13 @@ function IncomingPost() {
 		} )
 			.then( data => {
 				setIsUnLinked( data.unlinked );
+				// On WordPress 7.2+ the sidebar fields lock on the post's unlinked state (see
+				// linked-fields.js), so the editor's copy has to carry the new value. Receiving it
+				// as saved, not as an edit, keeps it out of the next save.
+				const record = wp.data.select( 'core' ).getEntityRecord( 'postType', postType, postId );
+				if ( record ) {
+					receiveEntityRecords( 'postType', postType, [ { ...record, newspack_network_unlinked: data.unlinked } ], undefined, false );
+				}
 			} )
 			.catch( error => createNotice( 'error', error.message ) );
 	};
