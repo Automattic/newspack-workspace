@@ -82,7 +82,7 @@ function FillEmptySuccessView( { clientId }: { clientId: string } ) {
 		if ( ! isEmpty ) {
 			return;
 		}
-		__unstableMarkNextChangeAsNotPersistent();
+		__unstableMarkNextChangeAsNotPersistent( { history: 'ignore' } );
 		replaceInnerBlocks(
 			clientId,
 			synchronizeBlocksWithTemplate(
