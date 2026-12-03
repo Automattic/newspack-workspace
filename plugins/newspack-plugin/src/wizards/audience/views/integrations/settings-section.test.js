@@ -181,6 +181,18 @@ describe( 'Audience Integrations settings section card action', () => {
 		expect( cardProps.onConfigure ).toBeUndefined();
 	} );
 
+	// Its settings page lists the endpoint URLs, so there is something to open.
+	it( 'offers the configure action for an integration whose only content is webhook endpoints', () => {
+		const { cardProps } = renderSection( {
+			is_connected: true,
+			is_set_up: true,
+			enabled: true,
+			settings: [ { key: 'token', type: 'hidden' } ],
+			webhooks: [ { endpoint: 'ping', url: 'https://example.test/ping', methods: [ 'POST' ], description: '', example: '' } ],
+		} );
+		expect( cardProps.onConfigure ).toBeInstanceOf( Function );
+	} );
+
 	it( 'opens the how-to from the menu of an enabled integration that has one', () => {
 		const guide = [ { title: 'Add the form with the Gravity Forms block', description: 'Place the form on a page.' } ];
 		const { cardProps } = renderSection( { is_connected: true, is_set_up: true, enabled: true, guide } );

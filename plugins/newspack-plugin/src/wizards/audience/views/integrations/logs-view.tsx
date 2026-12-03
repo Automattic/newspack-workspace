@@ -13,7 +13,7 @@ import Router from '../../../../../packages/components/src/proxied-imports/route
 import { SyncActivity } from './sync-activity';
 import { ScheduledActions } from './scheduled-actions';
 import { Webhooks } from './webhooks';
-import { hasSettingsToShow } from './settings-field';
+import { hasSettingsPage } from './settings-field';
 import type { IntegrationsSettings } from './constants';
 import './style.scss';
 
@@ -29,8 +29,8 @@ type LogsRouteMatch = { params?: { integrationId?: string; tab?: string } };
  * Activity comes first, on the bare Logs route, because it answers what a
  * publisher comes here for: what was sent for a reader, and whether it arrived.
  * Webhooks is the other direction, what the platform sent here, and shows only
- * for an integration that has endpoints. The scheduled actions are the
- * machinery behind both.
+ * for an integration that has endpoints; their URLs are on its settings page.
+ * The scheduled actions are the machinery behind both.
  *
  * @param params               Route params.
  * @param params.integrationId The integration ID.
@@ -75,7 +75,7 @@ export const LogsView = ( { integrations, match }: { integrations: IntegrationsS
 	useEffect( () => {
 		if ( integration ) {
 			// The name links to the integration's settings page, unless it has none.
-			const integrationCrumb = hasSettingsToShow( integration.settings )
+			const integrationCrumb = hasSettingsPage( integration )
 				? { label: integration.name, url: `#/settings/${ integrationId }` }
 				: { label: integration.name };
 			setHeaderData( {

@@ -566,11 +566,21 @@ class Integrations {
 	}
 
 	/**
-	 * Get the webhook endpoints an integration declared, with the URL a
-	 * publisher gives the platform for each.
+	 * Get the webhook endpoints an integration declared, as the settings
+	 * screen shows them: the URL a publisher gives the platform, and what the
+	 * integration says about the endpoint.
 	 *
 	 * @param string $integration_id The integration ID.
-	 * @return array[] A list of [ 'endpoint' => string, 'url' => string ]; empty when it has none.
+	 * @return array[] {
+	 *     One entry per endpoint; empty when the integration has none.
+	 *
+	 *     @type string   $endpoint    The endpoint slug.
+	 *     @type string   $url         The endpoint's URL.
+	 *     @type string[] $methods     The HTTP methods it accepts.
+	 *     @type string   $description What it is for.
+	 *     @type string   $example     An example request body, as text. A declared array is
+	 *                                 encoded as indented JSON.
+	 * }
 	 */
 	public static function get_integration_webhooks( $integration_id ) {
 		$integration = self::get_integration( $integration_id );
@@ -578,10 +588,14 @@ class Integrations {
 			return [];
 		}
 		$webhooks = [];
-		foreach ( array_keys( $integration->get_webhooks() ) as $endpoint ) {
+		foreach ( $integration->get_webhooks() as $endpoint => $webhook ) {
+			$example    = $webhook['example'];
 			$webhooks[] = [
-				'endpoint' => (string) $endpoint,
-				'url'      => $integration->get_webhook_url( (string) $endpoint ),
+				'endpoint'    => (string) $endpoint,
+				'url'         => $integration->get_webhook_url( (string) $endpoint ),
+				'methods'     => array_values( array_filter( array_map( 'trim', explode( ',', strtoupper( $webhook['methods'] ) ) ) ) ),
+				'description' => $webhook['description'],
+				'example'     => is_array( $example ) ? (string) wp_json_encode( $example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) : $example,
 			];
 		}
 		return $webhooks;

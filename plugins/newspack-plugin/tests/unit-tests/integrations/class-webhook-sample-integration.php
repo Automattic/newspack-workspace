@@ -62,7 +62,17 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 	 * Declare the endpoints.
 	 */
 	public function register_webhooks() {
-		$this->register_webhook( 'contact-updated', 'handle_contact_updated' );
+		$this->register_webhook(
+			'contact-updated',
+			'handle_contact_updated',
+			[
+				'description' => 'Sent when a contact changes.',
+				'example'     => [
+					'event' => 'updated',
+					'email' => 'reader@example.com',
+				],
+			]
+		);
 		$this->register_webhook( 'ping', 'handle_ping', [ 'methods' => 'GET, POST' ] );
 	}
 

@@ -8,7 +8,6 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 const mockApiFetch = jest.fn();
 const mockAddNotice = jest.fn();
 const mockDataViewsProps = { current: null };
-const mockCopied = [];
 
 jest.mock( '@wordpress/api-fetch', () => ( { __esModule: true, default: ( ...args ) => mockApiFetch( ...args ) } ) );
 
@@ -19,31 +18,7 @@ jest.mock( '@wordpress/data', () => {
 	return { useDispatch: () => dispatch };
 } );
 
-jest.mock( '@wordpress/components', () => {
-	const React = require( 'react' );
-	return {
-		Spinner: () => 'Loading',
-		Button: React.forwardRef( ( { children, onClick, 'aria-label': ariaLabel }, ref ) =>
-			React.createElement( 'button', { type: 'button', onClick, ref, 'aria-label': ariaLabel }, children )
-		),
-		TextControl: ( { label, value, readOnly } ) =>
-			React.createElement( 'label', null, label, React.createElement( 'input', { type: 'text', value, readOnly, onChange: () => {} } ) ),
-	};
-} );
-
-jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
-
-// The real hook needs a clipboard; this records what a click would copy.
-jest.mock( '@wordpress/compose', () => ( {
-	useCopyToClipboard: ( text, onSuccess ) => node => {
-		if ( node ) {
-			node.onclick = () => {
-				mockCopied.push( text );
-				onSuccess();
-			};
-		}
-	},
-} ) );
+jest.mock( '@wordpress/components', () => ( { Spinner: () => 'Loading' } ) );
 
 // A passthrough: the real package does not load in this jsdom env.
 jest.mock( '@wordpress/ui', () => {
@@ -126,22 +101,14 @@ describe( 'Webhooks', () => {
 		mockApiFetch.mockReset();
 		mockAddNotice.mockClear();
 		mockDataViewsProps.current = null;
-		mockCopied.length = 0;
 	} );
 
-	it( 'lists each endpoint URL with a copy button', async () => {
+	// The URLs belong to the integration's settings; this page is the log.
+	it( 'shows the log only, without the endpoint URLs', async () => {
 		await renderLoaded();
 
-		endpoints.forEach( ( { url } ) => expect( screen.getByDisplayValue( url ) ).toBeTruthy() );
-		expect( screen.getByDisplayValue( endpoints[ 0 ].url ).readOnly ).toBe( true );
-		// Each button is named for the endpoint it copies, so two of them can be told apart.
-		expect( screen.getByRole( 'button', { name: 'Copy the URL of contact-updated' } ).textContent ).toBe( 'Copy' );
-		const pingButton = screen.getByRole( 'button', { name: 'Copy the URL of ping' } );
-
-		fireEvent.click( pingButton );
-
-		expect( mockCopied ).toEqual( [ endpoints[ 1 ].url ] );
-		expect( pingButton.textContent ).toBe( 'Copied' );
+		endpoints.forEach( ( { url } ) => expect( screen.queryByDisplayValue( url ) ).toBeNull() );
+		expect( screen.queryByRole( 'button', { name: /Copy/ } ) ).toBeNull();
 	} );
 
 	it( 'requests the log with the view filters and renders rows', async () => {

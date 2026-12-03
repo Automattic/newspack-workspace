@@ -104,12 +104,19 @@ export type IntegrationGuideStep = {
 };
 
 /**
- * A webhook endpoint an integration declared, with the URL a publisher gives
- * the platform (see Integrations::get_integration_webhooks()).
+ * A webhook endpoint an integration declared: the URL a publisher gives the
+ * platform, and how the integration documents it
+ * (see Integrations::get_integration_webhooks()).
  */
 export type IntegrationWebhook = {
 	endpoint: string;
 	url: string;
+	/** The HTTP methods the endpoint accepts. */
+	methods?: string[];
+	/** What the endpoint is for, as the integration describes it. */
+	description?: string;
+	/** An example request body, as text; empty when the integration gave none. */
+	example?: string;
 };
 
 /**

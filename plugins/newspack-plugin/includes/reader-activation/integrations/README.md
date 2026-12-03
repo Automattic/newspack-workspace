@@ -431,7 +431,20 @@ Override `register_webhooks()` and call `register_webhook()` once per endpoint:
 
 ```php
 public function register_webhooks() {
-    $this->register_webhook( 'contact-updated', 'handle_contact_updated' );
+    $this->register_webhook(
+        'contact-updated',
+        'handle_contact_updated',
+        [
+            'description' => __( 'Call this when a contact is created or changed.', 'my-plugin' ),
+            'example'     => [
+                'type'    => 'contact.updated',
+                'contact' => [
+                    'email' => 'reader@example.com',
+                    'level' => 'gold',
+                ],
+            ],
+        ]
+    );
     // A platform that verifies the URL with a GET before sending POSTs.
     $this->register_webhook( 'ping', 'handle_ping', [ 'methods' => 'GET, POST' ] );
 }
@@ -439,7 +452,8 @@ public function register_webhooks() {
 
 - The slug is lowercase letters, digits and hyphens, unique within the integration. The second argument is an instance method with the signature `public function handle( \WP_REST_Request $request ): Webhook_Result`.
 - `methods` defaults to `POST`. An endpoint answers only the methods it declared.
-- Each endpoint gets the route `/wp-json/newspack/v1/integrations/{integration_id}/webhooks/{endpoint}`. `$this->get_webhook_url( 'contact-updated' )` returns the full URL. A publisher finds it, with a copy button, under Audience → Integrations → the integration's menu → Logs → Webhooks. That tab only shows for an integration with endpoints.
+- `description` and `example` document the endpoint for the publisher. `description` is plain text: what the endpoint is for and when the platform should call it. `example` is a request body the endpoint expects: an array is shown as indented JSON, and a string is shown as given, for a body that is not JSON or for a schema. Use made-up values, never a real reader's. Both are optional.
+- Each endpoint gets the route `/wp-json/newspack/v1/integrations/{integration_id}/webhooks/{endpoint}`. `$this->get_webhook_url( 'contact-updated' )` returns the full URL. A publisher finds it on the integration's settings page (Audience → Integrations → the integration's menu → Settings), in a Webhooks section that lists each endpoint with its description, accepted methods, URL with a copy button, and example payload. An integration whose only content is its endpoints still gets a settings page. The requests the endpoints receive are on a separate page: Logs → Webhooks, a tab that only shows for an integration with endpoints.
 - Routes exist for every registered integration, enabled or not, so a request to a disabled integration is answered and logged by the framework rather than falling through to a generic 404.
 
 ### Authenticating requests
@@ -821,13 +835,13 @@ One request.
 
 ### Reading the log
 
-The "Webhooks" tab of an integration's Logs page lists the rows under the endpoint URLs, with filters for status and endpoint, a search by reader email, and a details drawer.
+The "Webhooks" tab of an integration's Logs page lists the rows, with filters for status and endpoint, a search by reader email, and a details drawer. It shows the log only; the endpoint URLs are on the integration's settings page.
 
 - **`Webhook_Log::query( $args )`** lists one integration's rows by last update. `status` and `endpoint` filter; `search` takes a full email, which also matches rows of the account that address belongs to, or the start of an address.
 - **`Webhook_Log::get( $id, $integration_id )`** returns one row. A row of another integration reads as missing (`null`).
 - **Both return a `WP_Error`** when the table cannot be read, so a broken table is a failed load and not an empty log.
 
-The wizard exposes them as `GET /newspack/v1/wizard/newspack-audience-integrations/settings/{integration_id}/webhook-log` and `…/webhook-log/{id}`, behind the same permission check as the push log routes. The list carries `retention_days`. Each integration in the settings payload has a `webhooks` list of `{ endpoint, url }`, from `Integrations::get_integration_webhooks()`.
+The wizard exposes them as `GET /newspack/v1/wizard/newspack-audience-integrations/settings/{integration_id}/webhook-log` and `…/webhook-log/{id}`, behind the same permission check as the push log routes. The list carries `retention_days`. Each integration in the settings payload has a `webhooks` list of `{ endpoint, url, methods, description, example }`, from `Integrations::get_integration_webhooks()`, which the settings page renders.
 
 ### Retention and privacy
 

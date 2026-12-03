@@ -6,6 +6,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 /**
  * Internal dependencies
  */
+jest.mock( './webhook-endpoints', () => ( {
+	WebhookEndpoints: ( { integrationId, endpoints } ) =>
+		endpoints.length ? `Webhook endpoints of ${ integrationId }: ${ endpoints.map( ( { endpoint } ) => endpoint ).join( ', ' ) }` : null,
+} ) );
+
 import { ConfigureView, fallbackOperator, operatorOptionsForField, reconcileOperators, toggleField } from './configure-view';
 import { useUnsavedChangesDialog } from '../../../../../packages/components/src';
 
@@ -208,6 +213,29 @@ describe( 'ConfigureView unsaved-changes guard', () => {
 		} );
 		renderConfigureView( { inFlightChanges: { esp: { mailchimp_audience_id: 'abc123' } } } );
 		expect( screen.getByTestId( 'guard-dialog' ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'ConfigureView webhooks section', () => {
+	const webhooks = [ { endpoint: 'contact-updated', url: 'https://example.test/hook', methods: [ 'POST' ], description: '', example: '' } ];
+
+	it( 'lists the webhook endpoints of an integration that has some', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, webhooks } } } );
+
+		expect( screen.getByRole( 'heading', { name: 'Webhooks' } ) ).toBeTruthy();
+		expect( screen.getByText( 'Webhook endpoints of esp: contact-updated' ) ).toBeTruthy();
+	} );
+
+	it( 'has no Webhooks section for an integration without endpoints', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, webhooks: [] } } } );
+
+		expect( screen.queryByRole( 'heading', { name: 'Webhooks' } ) ).toBeNull();
+	} );
+
+	it( 'shows the endpoints of an integration with no setting to show', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, settings: [ { key: 'token', type: 'hidden' } ], webhooks } } } );
+
+		expect( screen.getByText( 'Webhook endpoints of esp: contact-updated' ) ).toBeTruthy();
 	} );
 } );
 

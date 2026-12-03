@@ -4,11 +4,9 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useState, useEffect, useCallback, useMemo, useRef } from '@wordpress/element';
 import { useDispatch } from '@wordpress/data';
-import { useCopyToClipboard } from '@wordpress/compose';
-import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
-import { Button, Spinner, TextControl } from '@wordpress/components';
+import { Spinner } from '@wordpress/components';
 import { Stack } from '@wordpress/ui';
 
 /**
@@ -40,66 +38,13 @@ const PER_PAGE_CONFIG = { perPageSizes: [ 10, 25, 50, 100 ] };
 
 const STATUS_FILTER_ELEMENTS = Object.entries( WEBHOOK_LOG_STATUS_MAP ).map( ( [ value, { label } ] ) => ( { value, label } ) );
 
-// How long the button says "Copied" before it offers to copy again.
-const COPIED_FOR_MS = 2000;
-
-/**
- * An endpoint's URL in a read-only field, with a button that copies it: a
- * publisher pastes it into the platform's webhook settings.
- *
- * @param props          Props.
- * @param props.endpoint The endpoint and its URL.
- */
-const EndpointUrl = ( { endpoint }: { endpoint: IntegrationWebhook } ) => {
-	const [ hasCopied, setHasCopied ] = useState( false );
-	const resetTimer = useRef< ReturnType< typeof setTimeout > >();
-
-	useEffect( () => () => clearTimeout( resetTimer.current ), [] );
-
-	const copyRef = useCopyToClipboard< HTMLButtonElement >( endpoint.url, () => {
-		setHasCopied( true );
-		// The button's new text is not announced on its own.
-		speak( __( 'Copied the URL to the clipboard.', 'newspack-plugin' ) );
-		clearTimeout( resetTimer.current );
-		resetTimer.current = setTimeout( () => setHasCopied( false ), COPIED_FOR_MS );
-	} );
-
-	return (
-		<Stack direction="row" align="flex-end" gap="sm" className="newspack-integration-webhooks__endpoint">
-			<TextControl
-				className="newspack-integration-webhooks__url"
-				label={ endpoint.endpoint }
-				value={ endpoint.url }
-				onChange={ () => {} }
-				readOnly
-				onFocus={ ( event: React.FocusEvent< HTMLInputElement > ) => event.target.select() }
-				__nextHasNoMarginBottom
-				__next40pxDefaultSize
-			/>
-			<Button
-				ref={ copyRef }
-				variant="secondary"
-				// Several endpoints mean several buttons; each is named for its own URL.
-				aria-label={ sprintf(
-					/* translators: %s: the endpoint whose URL the button copies, e.g. "contact-updated". */
-					__( 'Copy the URL of %s', 'newspack-plugin' ),
-					endpoint.endpoint
-				) }
-				__next40pxDefaultSize
-			>
-				{ hasCopied ? __( 'Copied', 'newspack-plugin' ) : __( 'Copy', 'newspack-plugin' ) }
-			</Button>
-		</Stack>
-	);
-};
-
 /**
  * The integration's webhook log: every request its endpoints received and what
- * each led to, under the URLs a publisher gives the platform.
+ * each led to. The endpoints' URLs are on the integration's settings page.
  *
  * @param props               Props.
  * @param props.integrationId The integration to list.
- * @param props.endpoints     The endpoints the integration declared.
+ * @param props.endpoints     The endpoints the integration declared, offered as a filter.
  */
 export const Webhooks = ( { integrationId, endpoints }: { integrationId: string; endpoints: IntegrationWebhook[] } ) => {
 	const { addNotice } = useDispatch( WIZARD_STORE_NAMESPACE );
@@ -266,58 +211,45 @@ export const Webhooks = ( { integrationId, endpoints }: { integrationId: string;
 		[ total, view.perPage ]
 	);
 
-	return (
-		<Stack direction="column" gap="xl">
-			<Stack direction="column" gap="md" className="newspack-integration-webhooks">
-				<p className="newspack-integration-webhooks__help">
-					{ _n(
-						'Add this URL to the platform’s webhook settings so it can tell this site when a contact changes. Every request it sends is listed below.',
-						'Add these URLs to the platform’s webhook settings so it can tell this site when a contact changes. Every request it sends is listed below.',
-						endpoints.length,
-						'newspack-plugin'
-					) }
-				</p>
-				{ endpoints.map( endpoint => (
-					<EndpointUrl key={ endpoint.endpoint } endpoint={ endpoint } />
-				) ) }
+	if ( ! hasLoadedOnce ) {
+		return (
+			<Stack justify="center" align="center">
+				<Spinner />
 			</Stack>
-			{ ! hasLoadedOnce ? (
-				<Stack justify="center" align="center">
-					<Spinner />
-				</Stack>
-			) : (
-				<DataViews
-					fitColumns={ FIT_COLUMNS }
-					countLabel={ ( count, formatted ) =>
-						sprintf(
-							/* translators: %s: number of webhook requests. */
-							_n( '%s request', '%s requests', count, 'newspack-plugin' ),
-							formatted
-						)
-					}
-					className="newspack-integration-logs"
-					data={ data }
-					fields={ fields }
-					actions={ actions }
-					view={ view }
-					onChangeView={ setView }
-					paginationInfo={ paginationInfo }
-					defaultLayouts={ { table: {} } }
-					isLoading={ isLoading }
-					getItemId={ item => String( item.id ) }
-					empty={
-						<p>
-							{ hasFailed
-								? __( 'The webhook requests did not load.', 'newspack-plugin' )
-								: getWebhookEmptyMessage( view, retentionDays ) }
-						</p>
-					}
-					search
-					searchLabel={ __( 'Search by reader email', 'newspack-plugin' ) }
-					config={ PER_PAGE_CONFIG }
-					inlineFilters
-				/>
-			) }
+		);
+	}
+
+	return (
+		<>
+			<DataViews
+				fitColumns={ FIT_COLUMNS }
+				countLabel={ ( count, formatted ) =>
+					sprintf(
+						/* translators: %s: number of webhook requests. */
+						_n( '%s request', '%s requests', count, 'newspack-plugin' ),
+						formatted
+					)
+				}
+				className="newspack-integration-logs"
+				data={ data }
+				fields={ fields }
+				actions={ actions }
+				view={ view }
+				onChangeView={ setView }
+				paginationInfo={ paginationInfo }
+				defaultLayouts={ { table: {} } }
+				isLoading={ isLoading }
+				getItemId={ item => String( item.id ) }
+				empty={
+					<p>
+						{ hasFailed ? __( 'The webhook requests did not load.', 'newspack-plugin' ) : getWebhookEmptyMessage( view, retentionDays ) }
+					</p>
+				}
+				search
+				searchLabel={ __( 'Search by reader email', 'newspack-plugin' ) }
+				config={ PER_PAGE_CONFIG }
+				inlineFilters
+			/>
 			<Drawer.Root isOpen={ isDetailsOpen } size="large" onRequestClose={ () => setIsDetailsOpen( false ) }>
 				<Drawer.Header>
 					<Drawer.Title>{ __( 'Request Details', 'newspack-plugin' ) }</Drawer.Title>
@@ -325,6 +257,6 @@ export const Webhooks = ( { integrationId, endpoints }: { integrationId: string;
 				</Drawer.Header>
 				<Drawer.Content>{ null !== detailsEntry ? <WebhookDetails entry={ detailsEntry } /> : null }</Drawer.Content>
 			</Drawer.Root>
-		</Stack>
+		</>
 	);
 };

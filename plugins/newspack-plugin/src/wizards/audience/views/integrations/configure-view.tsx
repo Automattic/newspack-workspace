@@ -14,6 +14,7 @@ import { CollapsibleGroup, Divider, SplitSection, useUnsavedChangesDialog } from
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import WizardsTab from '../../../wizards-tab';
 import { SettingsField, settingsFieldRenders, toBool } from './settings-field';
+import { WebhookEndpoints } from './webhook-endpoints';
 import type {
 	IntegrationsSettings,
 	IntegrationPendingChanges,
@@ -479,6 +480,11 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 	const visibleOutboundSettingsFields = outboundSettingsFields.filter( fieldIsRendered );
 	const inboundOptions = ( inboundField?.options || [] ) as IntegrationIncomingFieldOption[];
 	const outboundGroups: IntegrationGroupedOptions[] = outboundField?.grouped_options || [];
+	const webhooks = integration.webhooks || [];
+	const showsInbound = !! inboundField && ( inboundOptions.length > 0 || !! inboundToggleField );
+	const showsOutbound = outboundGroups.length > 0 || visibleOutboundSettingsFields.length > 0 || !! outboundToggleField;
+	// Webhooks can be the only section, and then nothing is there to divide it from.
+	const hasSectionAbove = visibleSettingsFields.length > 0 || showsInbound || showsOutbound;
 
 	// The divider separates the toggle from the section content below it, so it
 	// only renders when there is content to divide: the caller passes false for a
@@ -519,7 +525,7 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 				) }
 
 				{ /* Section 2: Inbound */ }
-				{ inboundField && ( inboundOptions.length > 0 || !! inboundToggleField ) && (
+				{ inboundField && showsInbound && (
 					<>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
@@ -590,7 +596,7 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 				) }
 
 				{ /* Section 3: Outbound */ }
-				{ ( outboundGroups.length > 0 || visibleOutboundSettingsFields.length > 0 || !! outboundToggleField ) && (
+				{ showsOutbound && (
 					<>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
@@ -658,6 +664,25 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 										} ) }
 									</CollapsibleGroup>
 								) }
+							</SplitSection.Content>
+						</SplitSection.Root>
+					</>
+				) }
+
+				{ /* Section 4: Webhooks */ }
+				{ webhooks.length > 0 && (
+					<>
+						{ hasSectionAbove && <Divider alignment="full-width" variant="tertiary" /> }
+						<SplitSection.Root>
+							<SplitSection.Header
+								title={ __( 'Webhooks', 'newspack-plugin' ) }
+								description={ __(
+									'Add these URLs to the platform’s webhook settings so it can tell this site when a contact changes.',
+									'newspack-plugin'
+								) }
+							/>
+							<SplitSection.Content>
+								<WebhookEndpoints integrationId={ integrationId } endpoints={ webhooks } />
 							</SplitSection.Content>
 						</SplitSection.Root>
 					</>

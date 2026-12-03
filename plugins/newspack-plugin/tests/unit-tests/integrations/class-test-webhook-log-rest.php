@@ -257,12 +257,19 @@ class Test_Webhook_Log_Rest extends \WP_UnitTestCase {
 		$this->assertSame(
 			[
 				[
-					'endpoint' => 'contact-updated',
-					'url'      => rest_url( 'newspack/v1/integrations/hooks/webhooks/contact-updated' ),
+					'endpoint'    => 'contact-updated',
+					'url'         => rest_url( 'newspack/v1/integrations/hooks/webhooks/contact-updated' ),
+					'methods'     => [ 'POST' ],
+					'description' => 'Sent when a contact changes.',
+					// An array example reaches the screen as readable JSON.
+					'example'     => "{\n    \"event\": \"updated\",\n    \"email\": \"reader@example.com\"\n}",
 				],
 				[
-					'endpoint' => 'ping',
-					'url'      => rest_url( 'newspack/v1/integrations/hooks/webhooks/ping' ),
+					'endpoint'    => 'ping',
+					'url'         => rest_url( 'newspack/v1/integrations/hooks/webhooks/ping' ),
+					'methods'     => [ 'GET', 'POST' ],
+					'description' => '',
+					'example'     => '',
 				],
 			],
 			Integrations::get_integration_webhooks( 'hooks' )

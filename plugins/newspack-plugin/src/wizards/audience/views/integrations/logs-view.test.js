@@ -97,6 +97,16 @@ describe( 'LogsView', () => {
 		expect( mockSetHeaderData ).toHaveBeenCalledWith( expect.objectContaining( { sectionName: [ { label: 'Sample' }, { label: 'Logs' } ] } ) );
 	} );
 
+	// Webhook endpoints are listed on the settings page, so it is not empty.
+	it( 'links the integration when its settings page only lists webhook endpoints', () => {
+		const onlyWebhooks = { sample: { ...withWebhooks.sample, settings: [ { key: 'token', type: 'hidden' } ] } };
+		render( <LogsView integrations={ onlyWebhooks } match={ matchFor() } /> );
+
+		expect( mockSetHeaderData ).toHaveBeenCalledWith(
+			expect.objectContaining( { sectionName: [ { label: 'Sample', url: '#/settings/sample' }, { label: 'Logs' } ] } )
+		);
+	} );
+
 	it( 'renders nothing for an integration it does not know', () => {
 		const { container } = render( <LogsView integrations={ {} } match={ matchFor() } /> );
 

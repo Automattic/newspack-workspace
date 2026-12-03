@@ -836,8 +836,15 @@ abstract class Integration {
 	 * @param array  $args     {
 	 *     Optional.
 	 *
-	 *     @type string $methods HTTP methods the endpoint accepts, as WP_REST_Server takes
-	 *                           them. Default 'POST'.
+	 *     @type string       $methods     HTTP methods the endpoint accepts, as WP_REST_Server takes
+	 *                                     them. Default 'POST'.
+	 *     @type string       $description What the endpoint is for and when the platform should call
+	 *                                     it, in plain text. Shown to the publisher with the URL on
+	 *                                     the integration's settings page.
+	 *     @type array|string $example     An example of the request body the endpoint expects, shown
+	 *                                     with the description. An array is displayed as JSON; a
+	 *                                     string is displayed as given, for a body that is not JSON
+	 *                                     or for a schema. Use made-up values.
 	 * }
 	 */
 	final protected function register_webhook( string $endpoint, string $method, array $args = [] ): void {
@@ -849,16 +856,20 @@ abstract class Integration {
 			\_doing_it_wrong( __METHOD__, \esc_html( sprintf( 'Webhook handler "%s" does not exist on %s.', $method, static::class ) ), '6.60.0' );
 			return;
 		}
+		$example                     = $args['example'] ?? '';
 		$this->webhooks[ $endpoint ] = [
-			'method'  => $method,
-			'methods' => isset( $args['methods'] ) && is_string( $args['methods'] ) && '' !== $args['methods'] ? $args['methods'] : 'POST',
+			'method'      => $method,
+			'methods'     => isset( $args['methods'] ) && is_string( $args['methods'] ) && '' !== $args['methods'] ? $args['methods'] : 'POST',
+			'description' => isset( $args['description'] ) && is_string( $args['description'] ) ? $args['description'] : '',
+			'example'     => is_array( $example ) || is_string( $example ) ? $example : '',
 		];
 	}
 
 	/**
 	 * Get the declared webhook endpoints.
 	 *
-	 * @return array[] Endpoint slug => [ 'method' => string, 'methods' => string ].
+	 * @return array[] Endpoint slug => [ 'method' => string, 'methods' => string,
+	 *                 'description' => string, 'example' => array|string ].
 	 */
 	final public function get_webhooks(): array {
 		return $this->webhooks;

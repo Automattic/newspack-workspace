@@ -148,17 +148,55 @@ class Test_Webhook_Result extends \WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'contact-updated' => [
-					'method'  => 'handle_contact_updated',
-					'methods' => 'POST',
+					'method'      => 'handle_contact_updated',
+					'methods'     => 'POST',
+					'description' => 'Sent when a contact changes.',
+					'example'     => [
+						'event' => 'updated',
+						'email' => 'reader@example.com',
+					],
 				],
 				'ping'            => [
-					'method'  => 'handle_ping',
-					'methods' => 'GET, POST',
+					'method'      => 'handle_ping',
+					'methods'     => 'GET, POST',
+					'description' => '',
+					'example'     => '',
 				],
 			],
 			$integration->get_webhooks()
 		);
 		$this->assertSame( [], ( new \Sample_Integration( 'plain', 'Plain' ) )->get_webhooks() );
+	}
+
+	/**
+	 * An endpoint documents itself for the publisher: what it is for, and what
+	 * a request to it looks like. Anything that is not text or a payload is
+	 * dropped rather than shown.
+	 */
+	public function test_an_endpoint_carries_its_description_and_example() {
+		$integration = new \Webhook_Sample_Integration( 'hooks', 'Hooks' );
+		$integration->test_register_webhook(
+			'as-text',
+			'handle_ping',
+			[
+				'description' => 'Plain <b>text</b>.',
+				'example'     => 'event=updated&email=reader%40example.com',
+			]
+		);
+		$integration->test_register_webhook(
+			'wrong-types',
+			'handle_ping',
+			[
+				'description' => [ 'not text' ],
+				'example'     => 42,
+			]
+		);
+
+		$webhooks = $integration->get_webhooks();
+		$this->assertSame( 'Plain <b>text</b>.', $webhooks['as-text']['description'] );
+		$this->assertSame( 'event=updated&email=reader%40example.com', $webhooks['as-text']['example'] );
+		$this->assertSame( '', $webhooks['wrong-types']['description'] );
+		$this->assertSame( '', $webhooks['wrong-types']['example'] );
 	}
 
 	/**
