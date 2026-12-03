@@ -71,6 +71,7 @@ class My_Account_UI_V1_Passwords {
 
 		// Email verification belongs to the emailed reset flow, not to this form.
 		\remove_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		\remove_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
 
 		// Generate a password reset key.
 		$key = \get_password_reset_key( $user );
@@ -98,7 +99,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @return string The key, or an empty string if the cookie holds no valid key for the signed-in user.
 	 */
-	private static function get_password_reset_cookie_key() {
+	private static function get_password_reset_cookie_key(): string {
 		if ( isset( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ) && 0 < strpos( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ], ':' ) ) {  // @codingStandardsIgnoreLine
 			list( $rp_id, $rp_key ) = array_map( 'wc_clean', explode( ':', \wp_unslash( $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ), 2 ) ); // @codingStandardsIgnoreLine
 			$user_id                = \get_current_user_id();
@@ -147,8 +148,9 @@ class My_Account_UI_V1_Passwords {
 		// The modal posts the new password to Account Settings, so the emailed key must reach that page too.
 		// WooCommerce clears this cookie there once the password is reset.
 		$cookie_path = \wp_parse_url( $redirect_url, PHP_URL_PATH );
+		$cookie_path = $cookie_path ? $cookie_path : COOKIEPATH;
 		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.cookies_setcookie
-		setcookie( 'wp-resetpass-' . COOKIEHASH, \get_current_user_id() . ':' . $reset_key, 0, $cookie_path ? $cookie_path : COOKIEPATH, COOKIE_DOMAIN, \is_ssl(), true );
+		setcookie( 'wp-resetpass-' . COOKIEHASH, \get_current_user_id() . ':' . $reset_key, 0, $cookie_path, COOKIE_DOMAIN, \is_ssl(), true );
 
 		\wp_safe_redirect(
 			\add_query_arg(

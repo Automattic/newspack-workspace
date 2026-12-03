@@ -25,7 +25,7 @@ require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/c
  */
 class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	/**
-	 * Tear down the test: clear the simulated form submission and current user.
+	 * Tear down the test: clear the simulated request, reset cookie and current user.
 	 */
 	public function tear_down() {
 		$_POST = [];
@@ -242,12 +242,17 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$reader = $this->create_reader( 'Example&Password1' );
 		$this->submit_new_password( false );
 		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		add_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
 
 		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
 
 		$posted = $this->get_posted_reset();
 		$this->assertSame( $reader->user_login, $posted['login'] );
 		$this->assertInstanceOf( WP_User::class, check_password_reset_key( $posted['key'], $reader->user_login ) );
-		$this->assertFalse( has_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] ) );
+
+		// WooCommerce fires this when it saves the new password.
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertFalse( Reader_Activation::is_reader_verified( $reader ) );
+		$this->assertFalse( has_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] ) );
 	}
 }
