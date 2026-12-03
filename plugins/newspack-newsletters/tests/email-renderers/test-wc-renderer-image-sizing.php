@@ -1,0 +1,214 @@
+<?php
+/**
+ * Tests for sizing email images to the cell that holds them (NPPD-2742).
+ *
+ * @package Newspack_Newsletters
+ */
+
+use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Image_Sizing;
+use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
+
+/**
+ * Gallery and media-text images carry a pixel width the Word engine will use.
+ */
+class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
+
+	/**
+	 * The content column the package lays a newsletter out in.
+	 */
+	const LAYOUT_WIDTH = 612;
+
+	/**
+	 * Boot the WC editor package so render_wc() can render newsletters.
+	 */
+	public function set_up() {
+		parent::set_up();
+		Editor_Bootstrap::init();
+	}
+
+	/**
+	 * Remove uploaded images; the database rollback leaves files.
+	 */
+	public function tear_down() {
+		$this->remove_added_uploads();
+		parent::tear_down();
+	}
+
+	/**
+	 * A cell's declared percentage and padding resolve to a pixel width.
+	 *
+	 * @param string $style    Cell style.
+	 * @param int    $expected Expected image width.
+	 * @dataProvider cell_widths
+	 */
+	public function test_cell_width_resolves_to_pixels( string $style, int $expected ) {
+		$html   = '<table><tr><td style="' . $style . '"><img src="https://example.test/a.jpg"></td></tr></table>';
+		$sized  = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$widths = [];
+		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
+		$this->assertSame( [ (string) $expected ], $widths[1] );
+	}
+
+	/**
+	 * Cell styles and the width each leaves for its image in a 612px layout.
+	 *
+	 * @return array<string,array{0:string,1:int}>
+	 */
+	public function cell_widths(): array {
+		return [
+			'three columns, 8px padding' => [ 'width: 33.33%; padding: 8px; vertical-align: top;', 187 ],
+			'half, 10px padding'         => [ 'width: 50%; padding: 10px; vertical-align: middle;', 286 ],
+			'full width, 8px padding'    => [ 'width: 100%; padding: 8px;', 596 ],
+			'no padding declared'        => [ 'width: 25%;', 153 ],
+		];
+	}
+
+	/**
+	 * An image's own dimensions set the proportions of its new height.
+	 */
+	public function test_height_follows_the_source_proportions() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="1200" height="800" src="https://example.test/a.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertSame( 1, preg_match( '/<img\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"|<img\b[^>]*\bheight="(\d+)"[^>]*\bwidth="(\d+)"/', $sized ), 'The image carries both dimensions: ' . $sized );
+		preg_match( '/\bwidth="(\d+)"/', $sized, $width );
+		preg_match( '/\bheight="(\d+)"/', $sized, $height );
+		$this->assertSame( '286', $width[1], 'Width is the cell content width.' );
+		$this->assertSame( '191', $height[1], 'Height keeps the 3:2 proportions.' );
+	}
+
+	/**
+	 * A resized file's name supplies proportions when the image carries no dimensions.
+	 */
+	public function test_height_falls_back_to_the_resized_file_name() {
+		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/photo-1024x683.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="187"', $sized );
+		$this->assertStringContainsString( 'height="125"', $sized, 'Height keeps the 1024x683 proportions: ' . $sized );
+	}
+
+	/**
+	 * An image's own dimensions win over its file name.
+	 */
+	public function test_own_dimensions_win_over_the_file_name() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="1200" height="800" src="https://example.test/photo-1024x683.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'height="191"', $sized, 'Height follows the 3:2 attributes, not the 1024x683 name: ' . $sized );
+	}
+
+	/**
+	 * An image with no dimensions of its own gets a width and no height.
+	 */
+	public function test_image_without_dimensions_gets_width_only() {
+		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="187"', $sized );
+		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'No height is invented without proportions to use.' );
+	}
+
+	/**
+	 * Markup the pass has no business touching is returned as it came.
+	 *
+	 * @param string $html         HTML.
+	 * @param int    $layout_width Layout width.
+	 * @dataProvider untouched
+	 */
+	public function test_unqualified_markup_is_untouched( string $html, int $layout_width ) {
+		$this->assertSame( $html, Image_Sizing::size_cells( $html, $layout_width ) );
+	}
+
+	/**
+	 * Cases the pass leaves alone.
+	 *
+	 * @return array<string,array{0:string,1:int}>
+	 */
+	public function untouched(): array {
+		return [
+			'cell width in px, not a percentage' => [ '<td style="width: 200px;"><img src="https://example.test/a.jpg"></td>', self::LAYOUT_WIDTH ],
+			'no cell at all'                     => [ '<div><img src="https://example.test/a.jpg"></div>', self::LAYOUT_WIDTH ],
+			'no images'                          => [ '<td style="width: 50%;"><p>Text.</p></td>', self::LAYOUT_WIDTH ],
+			'unknown layout width'               => [ '<td style="width: 50%;"><img src="https://example.test/a.jpg"></td>', 0 ],
+		];
+	}
+
+	/**
+	 * A gallery's images are sized to their cells, not to the source files.
+	 */
+	public function test_gallery_images_are_sized_to_their_cells() {
+		$images = [];
+		foreach ( range( 1, 3 ) as $ignored ) {
+			$id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+			$src      = esc_url( wp_get_attachment_url( $id ) );
+			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+		}
+
+		$html = $this->render(
+			'<!-- wp:gallery {"columns":3,"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-3">'
+			. implode( '', $images )
+			. '</figure><!-- /wp:gallery -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$widths = $this->content_image_widths( $html );
+		$this->assertNotEmpty( $widths, 'The gallery images carry width attributes: ' . $html );
+		foreach ( $widths as $width ) {
+			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 3, $width, 'No gallery image is wider than its third of the content column.' );
+		}
+	}
+
+	/**
+	 * A media-text image is sized to its half of the row.
+	 */
+	public function test_media_text_image_is_sized_to_its_cell() {
+		$id  = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$src = esc_url( wp_get_attachment_url( $id ) );
+
+		$html = $this->render(
+			'<!-- wp:media-text {"mediaId":' . $id . ',"mediaType":"image","mediaWidth":50} -->'
+			. '<div class="wp-block-media-text is-stacked-on-mobile">'
+			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the image.</p><!-- /wp:paragraph --></div>'
+			. '</div><!-- /wp:media-text -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$widths = $this->content_image_widths( $html );
+		$this->assertNotEmpty( $widths, 'The media image carries a width attribute: ' . $html );
+		foreach ( $widths as $width ) {
+			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 2, $width, 'The media image is no wider than its half of the content column.' );
+		}
+	}
+
+	/**
+	 * Render newsletter content through the WC engine.
+	 *
+	 * @param string $content Block markup.
+	 * @return string Rendered email HTML.
+	 */
+	private function render( string $content ): string {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status'  => 'draft',
+				'post_title'   => 'Image sizing newsletter',
+				'post_content' => wp_slash( $content ),
+			]
+		);
+		return Renderer_Controller::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * Widths of every `<img>` in the HTML, less the open-tracking pixel and the site logo.
+	 *
+	 * @param string $html HTML.
+	 * @return int[]
+	 */
+	private function content_image_widths( string $html ): array {
+		preg_match_all( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*\bwidth="(\d+)"/', $html, $matches );
+		return array_values( array_filter( array_map( 'intval', $matches[1] ), fn( $width ) => $width > 1 ) );
+	}
+}
