@@ -105,6 +105,7 @@ class Integrations {
 		require_once __DIR__ . '/integrations/class-form-capture.php';
 		require_once __DIR__ . '/integrations/class-gravity-forms.php';
 		require_once __DIR__ . '/integrations/class-push-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-log.php';
 
 		add_action( 'init', [ __CLASS__, 'register_integrations' ], 5 );
 		add_action( 'init', [ __CLASS__, 'register_my_account_endpoints' ], 6 );
@@ -125,6 +126,7 @@ class Integrations {
 
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
+		Integrations\Webhook_Log::init();
 	}
 
 	/**
