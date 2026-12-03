@@ -773,9 +773,9 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		list( , $image ) = $this->image_block();
 		$html            = $this->render(
 			'<!-- wp:columns --><div class="wp-block-columns">'
-			. '<!-- wp:column --><div class="wp-block-column">' . $image . '<!-- /wp:column --></div>'
-			. '<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Second column.</p><!-- /wp:paragraph --><!-- /wp:column --></div>'
-			. '<!-- /wp:columns --></div>'
+			. '<!-- wp:column --><div class="wp-block-column">' . $image . '</div><!-- /wp:column -->'
+			. '<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Second column.</p><!-- /wp:paragraph --></div><!-- /wp:column -->'
+			. '</div><!-- /wp:columns -->'
 		);
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
@@ -789,60 +789,94 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	 * The lane lives in an `[if mso]` conditional, which the tag processor reads as one
 	 * comment token, so it needs its own normalization pass. The CSS length in `style`
 	 * is valid and stays.
+	 *
+	 * Every conditional table that sets a CSS width is checked, rather than whichever
+	 * conditional comes first: a template that grows an `<!--[if mso]><style>` block in
+	 * the head would otherwise fail this test against markup it does not name. Attributes
+	 * are read one at a time so that an upstream reorder is not a failure either.
 	 */
 	public function test_outlook_lane_width_is_a_bare_integer() {
 		$html = $this->render( '<!-- wp:paragraph --><p>Lane.</p><!-- /wp:paragraph -->' );
 
-		$this->assertSame(
-			1,
-			preg_match( '/<!--\[if\b[^\]]*\]>.*?<!\[endif\]-->/is', $html, $conditional ),
+		$this->assertGreaterThan(
+			0,
+			preg_match_all( '/<!--\[if\b[^\]]*\]>(.*?)<!\[endif\]-->/is', $html, $conditionals ),
 			'The email carries an Outlook conditional wrapper.'
 		);
-		$this->assertSame(
-			1,
-			preg_match( '/<table\b[^>]*\bwidth="(\d+)"[^>]*\bstyle="width:\s*(\d+)px"/', $conditional[0], $lane ),
-			'The lane table carries a bare integer width: ' . $conditional[0]
-		);
-		$this->assertSame( $lane[2], $lane[1], 'The attribute and the CSS length agree.' );
+
+		$lanes = [];
+		foreach ( $conditionals[1] as $payload ) {
+			if ( ! preg_match_all( '/<table\b[^>]*>/i', $payload, $tags ) ) {
+				continue;
+			}
+			foreach ( $tags[0] as $tag ) {
+				if ( preg_match( '/\bstyle="[^"]*\bwidth:\s*(\d+(?:\.\d+)?)px/i', $tag, $css ) ) {
+					$lanes[] = [ $tag, $css[1] ];
+				}
+			}
+		}
+
+		$this->assertNotSame( [], $lanes, 'A table inside an Outlook conditional sets a CSS width: ' . $html );
+
+		foreach ( $lanes as $lane ) {
+			list( $tag, $css_width ) = $lane;
+			$this->assertSame(
+				1,
+				preg_match( '/\bwidth="(\d+)"/', $tag, $attribute ),
+				'The lane table carries a bare integer width attribute: ' . $tag
+			);
+			$this->assertSame(
+				(string) (int) $css_width,
+				$attribute[1],
+				'The width attribute matches the CSS length: ' . $tag
+			);
+		}
 	}
 
 	/**
-	 * Inside a conditional, only real dimension attributes are rewritten.
+	 * Only real dimension attributes are rewritten, in the document and in a conditional.
 	 *
-	 * The payload of an `[if mso]` conditional is markup, and it is read with the tag
-	 * processor for that reason: a pattern over the conditional's text would also rewrite a
-	 * dimension written in visible text or inside another attribute's value, neither of which
-	 * is an attribute. Reaches the private pass directly, because the markup it has to be
-	 * shown is markup the package does not emit.
+	 * The pass is a pure helper over a string so that its documented contract is reachable
+	 * without booting the package, which is this directory's convention for a transform.
+	 * Each payload is run twice, bare and wrapped in an `[if mso]` conditional, because the
+	 * two go through different code: the tag processor reads a conditional as a single
+	 * comment token, so its payload gets a pass of its own, and the two have to agree. The
+	 * payloads are markup the package does not emit, which is the point of reaching the
+	 * helper directly.
 	 *
-	 * @param string $payload  Conditional payload.
-	 * @param string $expected Expected payload after the pass.
-	 * @dataProvider conditional_payloads
+	 * @param string $payload  Markup handed to the pass.
+	 * @param string $expected Expected markup after the pass.
+	 * @dataProvider dimension_payloads
 	 */
-	public function test_conditional_pass_rewrites_attributes_only( string $payload, string $expected ) {
-		$method = new ReflectionMethod( \Newspack\Newsletters\Email_Renderers\Renderer_Controller::class, 'integer_dimension_attributes' );
-		$method->setAccessible( true );
-
-		$html = '<!--[if mso | IE]>' . $payload . '<![endif]-->';
-
+	public function test_dimension_pass_rewrites_attributes_only( string $payload, string $expected ) {
+		$this->assertSame(
+			$expected,
+			Renderer_Controller::integer_dimension_attributes( $payload ),
+			'The document pass rewrites attributes only.'
+		);
 		$this->assertSame(
 			'<!--[if mso | IE]>' . $expected . '<![endif]-->',
-			$method->invoke( null, $html )
+			Renderer_Controller::integer_dimension_attributes( '<!--[if mso | IE]>' . $payload . '<![endif]-->' ),
+			'The conditional pass agrees with the document pass.'
 		);
 	}
 
 	/**
-	 * Conditional payloads and what the pass should leave behind.
+	 * Markup handed to the dimension pass and what it should leave behind.
 	 *
 	 * @return array<string,array{0:string,1:string}>
 	 */
-	public function conditional_payloads(): array {
+	public function dimension_payloads(): array {
 		return [
 			'dimension attribute'  => [ '<table width="660px">', '<table width="660">' ],
 			'both dimensions'      => [ '<td width="24px" height="24px">', '<td width="24" height="24">' ],
+			'decimal floors'       => [ '<img height="12.6px">', '<img height="12">' ],
+			'sub-pixel floors to1' => [ '<img width="0.4px">', '<img width="1">' ],
 			'css length stays'     => [ '<table style="width: 660px;" width="660px">', '<table style="width: 660px;" width="660">' ],
-			'percentage stays'     => [ '<table width="100%">', '<table width="100%">' ],
-			'bare integer stays'   => [ '<table width="660">', '<table width="660">' ],
+			'percentage stays'     => [ '<table width="50%">', '<table width="50%">' ],
+			'bare integer stays'   => [ '<table width="24">', '<table width="24">' ],
+			'svg geometry stays'   => [ '<svg width="1.5px" height="1.5px"></svg>', '<svg width="1.5px" height="1.5px"></svg>' ],
+			'uppercase attribute'  => [ '<IMG WIDTH="10PX">', '<IMG width="10">' ],
 			'dimension in text'    => [ '<td>width="12px"</td>', '<td>width="12px"</td>' ],
 			'dimension in a value' => [ '<td alt="the width=\'24px\' lane">', '<td alt="the width=\'24px\' lane">' ],
 			'dimension in a title' => [ '<td title=\'width="24px"\'>', '<td title=\'width="24px"\'>' ],
