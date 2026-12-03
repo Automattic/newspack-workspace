@@ -111,8 +111,8 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 */
 	public static function init(): void {
 		// Fires after the cart is validated and before this request creates or updates the
-		// draft order. Priority 1
-		// so a refused request reaches no listener at the default priority.
+		// draft order. Priority 1 so a refused request reaches no listener at the default
+		// priority.
 		add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'protect_checkout' ], 1, 2 );
 
 		if ( did_action( 'woocommerce_blocks_loaded' ) ) {

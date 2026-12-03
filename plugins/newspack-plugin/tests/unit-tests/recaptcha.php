@@ -203,21 +203,35 @@ class Test_Recaptcha extends WP_UnitTestCase {
 	 */
 	public function test_express_checkout_script_follows_stripe() {
 		$this->enable_recaptcha();
+		$credentials                 = get_option( 'newspack_recaptcha_credentials' );
+		$credentials['v2_invisible'] = [
+			'site_key'    => 'test_v2_key',
+			'site_secret' => 'test_v2_secret',
+		];
+		update_option( 'newspack_recaptcha_credentials', $credentials );
 		do_action( 'wp_enqueue_scripts' );
 		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'No express buttons, no script.' );
 
-		wp_enqueue_script( 'wc_stripe_express_checkout', 'https://example.org/express-checkout.js', [], '1', true );
+		// Stripe enqueues its express script at the default priority.
+		$enqueue_stripe = function () {
+			wp_enqueue_script( 'wc_stripe_express_checkout', 'https://example.test/express-checkout.js', [], '1', true );
+		};
+		add_action( 'wp_enqueue_scripts', $enqueue_stripe );
+
 		update_option( 'newspack_recaptcha_version', 'v2_invisible' );
-		Recaptcha::enqueue_express_checkout_script();
+		do_action( 'wp_enqueue_scripts' );
 		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'v2 leaves wallets alone.' );
 
 		update_option( 'newspack_recaptcha_version', 'v3' );
 		add_filter( 'newspack_recaptcha_verify_captcha', '__return_false' );
-		Recaptcha::enqueue_express_checkout_script();
+		do_action( 'wp_enqueue_scripts' );
 		remove_filter( 'newspack_recaptcha_verify_captcha', '__return_false' );
 		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'Follows the server decision.' );
 
-		Recaptcha::enqueue_express_checkout_script();
+		// Start with Stripe's script dequeued, so the check has to run after Stripe's enqueue.
+		wp_dequeue_script( 'wc_stripe_express_checkout' );
+		do_action( 'wp_enqueue_scripts' );
+		remove_action( 'wp_enqueue_scripts', $enqueue_stripe );
 		$this->assertTrue( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
 	}
 }

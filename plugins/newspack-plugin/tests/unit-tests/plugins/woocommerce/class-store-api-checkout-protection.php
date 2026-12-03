@@ -556,9 +556,9 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	 * An IPv4 address written as IPv6 is still counted on its own.
 	 */
 	public function test_address_limit_ipv4_mapped() {
+		$_SERVER['REMOTE_ADDR'] = '::ffff:192.0.2.10';
 		for ( $i = 1; $i <= Protection::RATE_LIMIT_ADDRESS; $i++ ) {
 			$GLOBALS['newspack_test_wc']->session = $this->session( "t_$i" );
-			$_SERVER['REMOTE_ADDR']               = '::ffff:192.0.2.10';
 			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), "attempt $i" );
 		}
 		$GLOBALS['newspack_test_wc']->session = $this->session( 't_new' );

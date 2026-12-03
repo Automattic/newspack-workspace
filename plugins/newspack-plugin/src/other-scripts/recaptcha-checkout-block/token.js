@@ -113,8 +113,9 @@ function getV2Token( siteKey ) {
 }
 
 /**
- * Get a fresh token. Always settles, because the Checkout block waits on this: with
- * no token, the request goes ahead and the server's refusal is the reader's notice.
+ * Get a fresh token. Always settles, because the checkout request waits on this,
+ * whether it comes from the Checkout block or an express button: with no token, the
+ * request goes ahead and the server's refusal is the reader's notice.
  *
  * @param {string} siteKey reCAPTCHA site key.
  * @param {string} version reCAPTCHA version setting.
