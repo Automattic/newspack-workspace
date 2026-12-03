@@ -817,6 +817,14 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		$cell   = $this->button_cell( $this->render( '<!-- wp:buttons --><div class="wp-block-buttons">' . $button . '</div><!-- /wp:buttons -->' ) );
 
 		$this->assertMatchesRegularExpression( '/padding:\s*8px|padding-top:\s*8px/', $cell, 'Shorthand padding was discarded: ' . $cell );
+		// The theme's resolved padding reaches the same style attribute through the CSS
+		// inliner, so both sources land on this cell. Emogrifier re-appends a node's own
+		// inline declarations last, and that ordering is what makes the authored value
+		// the one a client applies. Pin it: the shorthand has to follow the longhands.
+		$shorthand = strpos( $cell, 'padding: 8px' );
+		$longhand  = strpos( $cell, 'padding-left:' );
+		$this->assertNotFalse( $longhand, 'Expected the theme longhands on the cell too: ' . $cell );
+		$this->assertGreaterThan( $longhand, $shorthand, 'Theme padding now outranks the authored shorthand: ' . $cell );
 	}
 
 	/**

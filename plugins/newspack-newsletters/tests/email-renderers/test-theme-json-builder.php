@@ -497,6 +497,32 @@ class Test_Theme_Json_Builder extends WP_UnitTestCase {
 		$this->assertSame( '12px', $this->resolve_length( 'var( --wp--custom--spacing--25 )', $raw ) );
 	}
 
+	/**
+	 * Core's button padding shape flattens to px.
+	 *
+	 * `calc( <n>em + <m>px )` is how core's theme.json writes button padding, and
+	 * clients without calc() support drop the whole declaration. The resolver
+	 * flattens it against the package's 16px base font size. Pinned at the resolver
+	 * so the branch keeps coverage if core's own numbers change.
+	 */
+	public function test_length_resolver_flattens_calc_em_plus_px() {
+		$this->assertSame( '12.672px', $this->resolve_length( 'calc(0.667em + 2px)' ) );
+		$this->assertSame( '23.328px', $this->resolve_length( 'calc(1.333em + 2px)' ) );
+		$this->assertSame( '9px', $this->resolve_length( 'calc(0.5rem + 1px)' ) );
+	}
+
+	/**
+	 * A calc() shape the resolver does not understand returns null, leaving the
+	 * caller its own fallback: the 4px default for border radius, an omitted side
+	 * for padding.
+	 */
+	public function test_length_resolver_rejects_unsupported_calc() {
+		$this->assertNull( $this->resolve_length( 'calc(2px + 1em)' ) );
+		$this->assertNull( $this->resolve_length( 'calc(1em - 2px)' ) );
+		$this->assertNull( $this->resolve_length( 'calc(100% - 2px)' ) );
+		$this->assertNull( $this->resolve_length( 'calc(1.2.3em + 2px)' ) );
+	}
+
 	// -----------------------------------------------------------------------
 	// resolve_button_padding_from_raw tests
 	// -----------------------------------------------------------------------
