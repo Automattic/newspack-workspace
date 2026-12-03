@@ -1,0 +1,138 @@
+<?php
+/**
+ * Mock Integration that declares webhook endpoints.
+ *
+ * @package Newspack\Tests\Unit\Integrations
+ */
+
+use Newspack\Reader_Activation\Integrations\Webhook_Result;
+
+require_once __DIR__ . '/class-failing-sample-integration.php';
+
+/**
+ * Test integration with two webhook endpoints whose behaviour tests drive
+ * through static properties.
+ */
+class Webhook_Sample_Integration extends Failing_Sample_Integration {
+	/**
+	 * What the `contact-updated` handler returns. A callable is called with
+	 * the request and its return value is returned.
+	 *
+	 * @var mixed
+	 */
+	public static $next_result = null;
+
+	/**
+	 * What the `contact-updated` handler throws, when set.
+	 *
+	 * @var \Throwable|null
+	 */
+	public static $next_exception = null;
+
+	/**
+	 * What authenticate_webhook() returns.
+	 *
+	 * @var mixed
+	 */
+	public static $auth_result = true;
+
+	/**
+	 * The endpoints authenticate_webhook() was asked about, in order.
+	 *
+	 * @var string[]
+	 */
+	public static $authenticated_endpoints = [];
+
+	/**
+	 * How many times a handler ran.
+	 *
+	 * @var int
+	 */
+	public static $handler_calls = 0;
+
+	/**
+	 * Value returned by is_set_up().
+	 *
+	 * @var bool
+	 */
+	public static $webhook_is_set_up = true;
+
+	/**
+	 * Declare the endpoints.
+	 */
+	public function register_webhooks() {
+		$this->register_webhook( 'contact-updated', 'handle_contact_updated' );
+		$this->register_webhook( 'ping', 'handle_ping', [ 'methods' => 'GET, POST' ] );
+	}
+
+	/**
+	 * Authenticate a request.
+	 *
+	 * @param \WP_REST_Request $request  The request.
+	 * @param string           $endpoint The endpoint slug.
+	 * @return mixed
+	 */
+	public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
+		self::$authenticated_endpoints[] = $endpoint;
+		return self::$auth_result;
+	}
+
+	/**
+	 * Whether the integration is set up.
+	 *
+	 * @return bool
+	 */
+	public function is_set_up() {
+		return self::$webhook_is_set_up;
+	}
+
+	/**
+	 * Handle the `contact-updated` endpoint.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return mixed
+	 * @throws \Throwable When a test asked for it.
+	 */
+	public function handle_contact_updated( \WP_REST_Request $request ) {
+		++self::$handler_calls;
+		if ( self::$next_exception ) {
+			throw self::$next_exception;
+		}
+		return is_callable( self::$next_result ) ? call_user_func( self::$next_result, $request ) : self::$next_result;
+	}
+
+	/**
+	 * Handle the `ping` endpoint.
+	 *
+	 * @param \WP_REST_Request $request The request.
+	 * @return Webhook_Result
+	 */
+	public function handle_ping( \WP_REST_Request $request ) {
+		++self::$handler_calls;
+		return Webhook_Result::ignored( 'ping' );
+	}
+
+	/**
+	 * Declare an endpoint (public wrapper for testing).
+	 *
+	 * @param string $endpoint The endpoint slug.
+	 * @param string $method   The instance method.
+	 * @param array  $args     Endpoint arguments.
+	 */
+	public function test_register_webhook( $endpoint, $method, $args = [] ) {
+		$this->register_webhook( $endpoint, $method, $args );
+	}
+
+	/**
+	 * Reset captured state between tests.
+	 */
+	public static function reset() {
+		parent::reset();
+		self::$next_result             = null;
+		self::$next_exception          = null;
+		self::$auth_result             = true;
+		self::$authenticated_endpoints = [];
+		self::$handler_calls           = 0;
+		self::$webhook_is_set_up       = true;
+	}
+}

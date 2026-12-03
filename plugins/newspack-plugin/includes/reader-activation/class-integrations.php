@@ -106,6 +106,7 @@ class Integrations {
 		require_once __DIR__ . '/integrations/class-gravity-forms.php';
 		require_once __DIR__ . '/integrations/class-push-log.php';
 		require_once __DIR__ . '/integrations/class-webhook-log.php';
+		require_once __DIR__ . '/integrations/class-webhook-result.php';
 
 		add_action( 'init', [ __CLASS__, 'register_integrations' ], 5 );
 		add_action( 'init', [ __CLASS__, 'register_my_account_endpoints' ], 6 );

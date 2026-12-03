@@ -124,6 +124,13 @@ abstract class Integration {
 	private $settings_fields_cache = null;
 
 	/**
+	 * The webhook endpoints this integration declared, by slug.
+	 *
+	 * @var array[]
+	 */
+	private $webhooks = [];
+
+	/**
 	 * Constructor.
 	 *
 	 * @param string $id          The unique identifier for this integration.
@@ -804,6 +811,83 @@ abstract class Integration {
 	 */
 	final protected function register_handler( $action_name, $method ) {
 		Integrations::register_data_event_handler( $this, static::class, $action_name, $method );
+	}
+
+	/**
+	 * Declare this integration's webhook endpoints.
+	 *
+	 * Called by Integrations for every registered integration, enabled or not.
+	 * Concrete classes override this and call $this->register_webhook() for
+	 * each endpoint, and must override authenticate_webhook() too.
+	 */
+	public function register_webhooks() {}
+
+	/**
+	 * Declare a webhook endpoint the platform can call.
+	 *
+	 * The framework registers the route, checks that the integration is
+	 * active, authenticates the request, runs the handler, carries out what it
+	 * returns and logs the request. The handler only reads the request:
+	 *   public function $method( \WP_REST_Request $request ): Integrations\Webhook_Result
+	 *
+	 * @param string $endpoint Slug of the endpoint, unique within the integration: lowercase
+	 *                         letters, digits and hyphens.
+	 * @param string $method   The instance method to call on this integration.
+	 * @param array  $args     {
+	 *     Optional.
+	 *
+	 *     @type string $methods HTTP methods the endpoint accepts, as WP_REST_Server takes
+	 *                           them. Default 'POST'.
+	 * }
+	 */
+	final protected function register_webhook( string $endpoint, string $method, array $args = [] ): void {
+		if ( ! preg_match( '/^[a-z0-9-]+$/', $endpoint ) ) {
+			\_doing_it_wrong( __METHOD__, \esc_html( sprintf( 'Webhook endpoint "%s" must contain only lowercase letters, digits and hyphens.', $endpoint ) ), '6.60.0' );
+			return;
+		}
+		if ( ! method_exists( $this, $method ) ) {
+			\_doing_it_wrong( __METHOD__, \esc_html( sprintf( 'Webhook handler "%s" does not exist on %s.', $method, static::class ) ), '6.60.0' );
+			return;
+		}
+		$this->webhooks[ $endpoint ] = [
+			'method'  => $method,
+			'methods' => isset( $args['methods'] ) && is_string( $args['methods'] ) && '' !== $args['methods'] ? $args['methods'] : 'POST',
+		];
+	}
+
+	/**
+	 * Get the declared webhook endpoints.
+	 *
+	 * @return array[] Endpoint slug => [ 'method' => string, 'methods' => string ].
+	 */
+	final public function get_webhooks(): array {
+		return $this->webhooks;
+	}
+
+	/**
+	 * Decide whether a webhook request really comes from the platform.
+	 *
+	 * The endpoints are public, so this is the only thing between the internet
+	 * and the handler. The default refuses every request: an integration that
+	 * declares endpoints must override it, with a signature check or a shared
+	 * secret compared in constant time (hash_equals()).
+	 *
+	 * @param \WP_REST_Request $request  The request.
+	 * @param string           $endpoint The endpoint slug.
+	 * @return true|\WP_Error True to let the request through. Anything else refuses it.
+	 */
+	public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
+		return new \WP_Error( 'webhook_authentication_not_implemented', 'This integration does not authenticate webhook requests.' );
+	}
+
+	/**
+	 * Get the URL of a webhook endpoint, to give to the platform.
+	 *
+	 * @param string $endpoint The endpoint slug.
+	 * @return string
+	 */
+	final public function get_webhook_url( string $endpoint ): string {
+		return \rest_url( sprintf( '%s/integrations/%s/webhooks/%s', NEWSPACK_API_NAMESPACE, $this->get_id(), $endpoint ) );
 	}
 
 	/**
