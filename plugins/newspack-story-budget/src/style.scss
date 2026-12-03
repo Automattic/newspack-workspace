@@ -198,6 +198,11 @@ body.toplevel_page_newspack-story-budget {
 				width: 100%;
 			}
 
+			// Read-only values line up with the editable ones.
+			.newspack-story-budget__field__value {
+				padding-inline: 0;
+			}
+
 			.components-button.is-tertiary {
 				position: static;
 				display: flex;
@@ -223,14 +228,15 @@ body.toplevel_page_newspack-story-budget {
 				display: block;
 				flex-shrink: 0;
 				margin-inline-start: auto;
-				color: var(--wp-admin-theme-color);
+				color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
 				opacity: 0;
 			}
 
-			&:hover {
+			// Only rows that can be edited right now react to hover, as core's disabled rows don't.
+			&:has(.components-button.is-tertiary:not(:disabled)):hover {
 				> *:first-child,
 				.components-button.is-tertiary {
-					color: var(--wp-admin-theme-color);
+					color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
 				}
 
 				.newspack-story-budget__field__edit-icon {
