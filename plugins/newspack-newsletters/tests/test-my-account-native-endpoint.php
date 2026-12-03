@@ -57,30 +57,34 @@ class My_Account_Native_Endpoint_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A provider with subscription management adds the endpoint before it is loaded.
+	 * Providers a site can have selected, and whether each gets the endpoint.
+	 *
+	 * @return array[]
 	 */
-	public function test_endpoint_is_added_before_the_provider_is_loaded() {
-		$this->select_provider_without_loading_it( 'test_esp' );
-
-		$this->assertArrayHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+	public function selected_providers() {
+		return [
+			'provider with subscription management' => [ 'test_esp', true ],
+			'manual provider'                       => [ 'manual', false ],
+			'no provider'                           => [ '', false ],
+		];
 	}
 
 	/**
-	 * The manual provider has no subscription management, so no endpoint.
+	 * The endpoint is decided before the provider is loaded, and only a
+	 * provider with subscription management gets it.
+	 *
+	 * @param string $provider_slug   Selected provider slug.
+	 * @param bool   $expect_endpoint Whether the endpoint should be added.
+	 *
+	 * @dataProvider selected_providers
 	 */
-	public function test_endpoint_is_not_added_for_the_manual_provider() {
-		$this->select_provider_without_loading_it( 'manual' );
+	public function test_endpoint_is_decided_before_the_provider_is_loaded( $provider_slug, $expect_endpoint ) {
+		$this->select_provider_without_loading_it( $provider_slug );
 
-		$this->assertArrayNotHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
-	}
-
-	/**
-	 * No provider selected, no endpoint.
-	 */
-	public function test_endpoint_is_not_added_without_a_provider() {
-		$this->select_provider_without_loading_it( '' );
-
-		$this->assertArrayNotHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+		$this->assertSame(
+			$expect_endpoint,
+			array_key_exists( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() )
+		);
 	}
 
 	/**
