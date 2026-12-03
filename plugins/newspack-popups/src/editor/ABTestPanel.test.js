@@ -275,7 +275,7 @@ describe( 'version A', () => {
 		expect( screen.getByText( 'Version B · Draft' ) ).toBeTruthy();
 	} );
 
-	it( 'shows the goal and split read-only once every version is published', async () => {
+	it( 'shows the goal and split read-only once A and B are published', async () => {
 		mockEditor.status = 'publish';
 		apiFetch.mockResolvedValue( [ versionA(), versionB( { status: 'publish', status_label: 'Published' } ) ] );
 		inTest( 'a', { newspack_popups_ab_test_goal: 'subscription', newspack_popups_ab_control_share: 60 } );
@@ -284,6 +284,48 @@ describe( 'version A', () => {
 		expect( screen.getByText( 'End the test to change the goal or split.' ) ).toBeTruthy();
 		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
 		expect( screen.queryByRole( 'slider' ) ).toBeNull();
+	} );
+
+	it.each( [
+		[
+			'a drafted challenger beside a published one',
+			'publish',
+			[ versionA(), versionB( { status: 'publish' } ), versionB( { id: 5, title: 'Extra', variant: 'c' } ) ],
+		],
+		[
+			'a published replacement A while this old A is a draft',
+			'draft',
+			[ versionA( { status: 'draft' } ), versionA( { id: 7, title: 'Replacement' } ), versionB( { status: 'publish' } ) ],
+		],
+	] )( 'shows the goal and split read-only with %s, since readers are being split', async ( _, status, prompts ) => {
+		mockEditor.status = status;
+		apiFetch.mockResolvedValue( prompts );
+		inTest( 'a', { postId: 1, newspack_popups_ab_test_goal: 'subscription', newspack_popups_ab_control_share: 60 } );
+
+		expect( await screen.findByText( 'End the test to change the goal or split.' ) ).toBeTruthy();
+		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
+	} );
+
+	it( 'keeps the goal and split editable on a published A while B is a draft', async () => {
+		mockEditor.status = 'publish';
+		apiFetch.mockResolvedValue( [ versionA(), versionB() ] );
+		inTest( 'a', { postId: 1 } );
+		await screen.findByText( 'Spring drive (B)' );
+
+		expect( screen.getByLabelText( 'Goal' ) ).toBeTruthy();
+		expect( screen.queryByText( 'End the test to change the goal or split.' ) ).toBeNull();
+	} );
+
+	it( 'shows no goal or split controls until the lookup has said whether the test is running', async () => {
+		let answer;
+		mockEditor.status = 'publish';
+		apiFetch.mockReturnValue( new Promise( resolve => ( answer = resolve ) ) );
+		inTest( 'a', { postId: 1, newspack_popups_ab_test_goal: 'subscription', newspack_popups_ab_control_share: 60 } );
+		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
+		expect( screen.queryByText( 'End the test to change the goal or split.' ) ).toBeNull();
+		answer( [ versionA(), versionB( { status: 'publish' } ) ] );
+		expect( await screen.findByText( 'End the test to change the goal or split.' ) ).toBeTruthy();
+		expect( screen.queryByRole( 'combobox' ) ).toBeNull();
 	} );
 
 	it( 'offers Create Version B when the test has no B, starting from its goal and split', async () => {
