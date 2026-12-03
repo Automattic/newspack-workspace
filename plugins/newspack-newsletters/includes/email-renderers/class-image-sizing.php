@@ -141,7 +141,7 @@ final class Image_Sizing {
 		// Round the share down, so a cell resolving to a fraction of a pixel stays inside it.
 		$cell = (int) floor( $layout_width * $percent / 100 );
 
-		return (int) max( 1, $cell - self::horizontal_padding( $style, $cell ) );
+		return (int) max( 1, $cell - self::horizontal_padding( $style, $layout_width ) );
 	}
 
 	/**
@@ -152,11 +152,15 @@ final class Image_Sizing {
 	 * anything else, a preset reference for instance, counts as nothing, which leaves the
 	 * image at the full cell width.
 	 *
-	 * @param string $style      Cell `style` attribute.
-	 * @param int    $cell_width Width in px the cell itself takes, for percentage padding.
+	 * A percentage resolves against the containing block's width, which for these cells is
+	 * the width the block is laid out in, so media-text's `padding: 0 8%` on a half-width
+	 * text cell reserves 8% of the whole row on each side.
+	 *
+	 * @param string $style Cell `style` attribute.
+	 * @param int    $base  Width in px a percentage resolves against.
 	 * @return int
 	 */
-	private static function horizontal_padding( string $style, int $cell_width ): int {
+	private static function horizontal_padding( string $style, int $base ): int {
 		$sides = [
 			'left'  => 0,
 			'right' => 0,
@@ -167,14 +171,14 @@ final class Image_Sizing {
 			if ( is_array( $values ) && count( $values ) > 0 ) {
 				// One value covers all four sides, two or three put the horizontal pair
 				// second, and four spell every side out in clockwise order.
-				$sides['right'] = self::length( $values[ min( 1, count( $values ) - 1 ) ], $cell_width );
-				$sides['left']  = 4 === count( $values ) ? self::length( $values[3], $cell_width ) : $sides['right'];
+				$sides['right'] = self::length( $values[ min( 1, count( $values ) - 1 ) ], $base );
+				$sides['left']  = 4 === count( $values ) ? self::length( $values[3], $base ) : $sides['right'];
 			}
 		}
 
 		foreach ( array_keys( $sides ) as $side ) {
 			if ( preg_match( '/(?<![\w-])padding-' . $side . ':\s*([^;]+)/i', $style, $longhand ) ) {
-				$sides[ $side ] = self::length( trim( $longhand[1] ), $cell_width );
+				$sides[ $side ] = self::length( trim( $longhand[1] ), $base );
 			}
 		}
 

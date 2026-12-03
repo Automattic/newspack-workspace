@@ -64,7 +64,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			'shorthand, two values'      => [ 'width: 33.33%; padding: 8px 24px;', 155 ],
 			'shorthand, four values'     => [ 'width: 50%; padding: 1px 2px 3px 4px;', 300 ],
 			'longhand wins'              => [ 'width: 50%; padding: 10px; padding-left: 40px;', 256 ],
-			'percentage padding'         => [ 'width: 50%; padding: 0 8%;', 258 ],
+			'percentage padding'         => [ 'width: 50%; padding: 0 8%;', 208 ],
 			'unresolvable padding'       => [ 'width: 50%; padding: var(--wp--preset--spacing--20);', 306 ],
 		];
 	}
