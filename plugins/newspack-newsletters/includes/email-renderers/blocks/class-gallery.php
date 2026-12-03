@@ -17,6 +17,7 @@ use Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering
 use Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Gallery as Package_Gallery;
 use Automattic\WooCommerce\EmailEditor\Integrations\Utils\Styles_Helper;
 use Newspack\Newsletters\Email_Renderers\Image_Sizing;
+use Newspack\Newsletters\Email_Renderers\Nested_Blocks;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,10 +38,12 @@ class Gallery extends Package_Gallery {
 		$html = parent::render_content( $block_content, $parsed_block, $rendering_context );
 
 		// The engine's own width for this block instance, falling back to the email's layout
-		// width, which `parse_value()` returns as an integer once it drops the unit.
+		// width, which `parse_value()` returns as an integer once it drops the unit. The
+		// theme's variable values go with it, so preset padding comes off in px.
 		$block_width = Image_Sizing::block_width(
 			$parsed_block,
-			(int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() )
+			(int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() ),
+			Nested_Blocks::variables_map()
 		);
 
 		return Image_Sizing::size_cells( $html, $block_width );

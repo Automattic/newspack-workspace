@@ -162,6 +162,194 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A cell wider than the image leaves the image at its own size.
+	 *
+	 * @param string $img      Image tag.
+	 * @param string $expected Expected width attribute.
+	 * @dataProvider small_sources
+	 */
+	public function test_image_is_never_widened_past_its_source( string $img, string $expected ) {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;">' . $img . '</td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		preg_match( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $width );
+		$this->assertSame( $expected, $width[1] ?? '', 'The image keeps its own width inside a 286px cell: ' . $sized );
+	}
+
+	/**
+	 * Images whose source is narrower than the 286px cell they sit in.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public function small_sources(): array {
+		return [
+			'own dimensions'         => [ '<img width="150" height="150" src="https://example.test/a.jpg">', '150' ],
+			'resized file name'      => [ '<img src="https://example.test/icon-120x80.jpg">', '120' ],
+			'source wider than cell' => [ '<img width="1200" height="800" src="https://example.test/a.jpg">', '286' ],
+			'percentage width'       => [ '<img width="100%" src="https://example.test/a.jpg">', '286' ],
+		];
+	}
+
+	/**
+	 * A small image keeps its own height along with its own width.
+	 */
+	public function test_height_follows_a_width_left_at_the_source_size() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="150" height="100" src="https://example.test/a.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="150"', $sized );
+		$this->assertStringContainsString( 'height="100"', $sized, 'The height is scaled to the width written on, not to the cell: ' . $sized );
+	}
+
+	/**
+	 * A cell inside a cell takes its share of the cell above it.
+	 */
+	public function test_nested_cell_resolves_against_its_parent_cell() {
+		$html  = '<table><tr><td style="width: 50%; padding: 0 8%;">'
+			. '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '</td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		// The outer cell leaves 208px (half of 612, less 8% of 612 on each side); a third of
+		// that, less 8px of padding on each side, leaves 53.
+		$this->assertStringContainsString( 'width="53"', $sized, 'The inner cell takes a third of the outer cell, not of the row: ' . $sized );
+	}
+
+	/**
+	 * A cell's width comes back once a nested cell closes.
+	 */
+	public function test_parent_cell_width_returns_after_a_nested_cell() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;">'
+			. '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '<img src="https://example.test/b.jpg">'
+			. '</td></tr></table>';
+		$sized  = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$widths = [];
+		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
+
+		$this->assertSame( [ '143', '286' ], $widths[1], 'The second image is back on the outer cell width: ' . $sized );
+	}
+
+	/**
+	 * A cell declaring no width of its own is as wide as the cell holding it allows.
+	 */
+	public function test_cell_without_a_width_passes_its_parent_s_width_down() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;">'
+			. '<table><tr><td style="vertical-align: top;">'
+			. '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '</td></tr></table></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="143"', $sized, 'The middle cell hands the outer 286px down, so the inner half is 143: ' . $sized );
+	}
+
+	/**
+	 * A cell is never read as wider than the cell holding it.
+	 *
+	 * The engine resolves each block's width against the email, so the cell the package wraps
+	 * a nested block in can claim the whole row. Capping it at the containing cell is what
+	 * keeps a gallery inside a column off the row's width.
+	 */
+	public function test_cell_width_is_capped_at_its_parent() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;">'
+			. '<table><tr><td width="612px">'
+			. '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '</td></tr></table></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		// The 612px cell is capped at the 286px cell holding it; a padded third of that is 79.
+		$this->assertStringContainsString( 'width="79"', $sized, 'The nested width claim is capped at the parent cell: ' . $sized );
+	}
+
+	/**
+	 * An image in a cell that declares no percentage width is left alone.
+	 *
+	 * The package wraps every block in a cell carrying the engine's own width. Those are not
+	 * cells it measured a row with, so images sitting straight in one keep the responsive
+	 * behavior the package gave them.
+	 *
+	 * @param string $html HTML.
+	 * @dataProvider unmeasured_cells
+	 */
+	public function test_image_in_an_unmeasured_cell_is_left_alone( string $html ) {
+		$this->assertSame( $html, Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH ) );
+	}
+
+	/**
+	 * Cells carrying the engine's own figure for a block's width.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public function unmeasured_cells(): array {
+		return [
+			'px width in the style'    => [ '<table><tr><td style="width: 200px;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'px width attribute'       => [ '<table><tr><td width="612px"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'no width declared at all' => [ '<table><tr><td style="vertical-align: top;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+		];
+	}
+
+	/**
+	 * A block's padding and border come off the width its images are sized to.
+	 *
+	 * @param array $parsed_block Parsed block.
+	 * @param array $variables    Theme variable values.
+	 * @param int   $expected     Expected width.
+	 * @dataProvider block_widths
+	 */
+	public function test_block_width_takes_off_the_block_s_own_spacing( array $parsed_block, array $variables, int $expected ) {
+		$this->assertSame( $expected, Image_Sizing::block_width( $parsed_block, self::LAYOUT_WIDTH, $variables ) );
+	}
+
+	/**
+	 * Parsed blocks and the width each leaves its contents.
+	 *
+	 * @return array<string,array{0:array,1:array,2:int}>
+	 */
+	public function block_widths(): array {
+		$preset = [
+			'attrs' => [
+				'style' => [
+					'spacing' => [
+						'padding' => [
+							'left'  => 'var:preset|spacing|50',
+							'right' => 'var:preset|spacing|50',
+						],
+					],
+				],
+			],
+		];
+
+		return [
+			'no width resolved, no spacing' => [ [], [], self::LAYOUT_WIDTH ],
+			'engine width wins'             => [ [ 'email_attrs' => [ 'width' => '290px' ] ], [], 290 ],
+			'px padding'                    => [
+				[
+					'attrs' => [
+						'style' => [
+							'spacing' => [
+								'padding' => [
+									'left'  => '20px',
+									'right' => '20px',
+								],
+							],
+						],
+					],
+				],
+				[],
+				572,
+			],
+			'border width'                  => [
+				[ 'attrs' => [ 'style' => [ 'border' => [ 'width' => '2px' ] ] ] ],
+				[],
+				608,
+			],
+			'preset padding resolves'       => [ $preset, [ '--wp--preset--spacing--50' => '32px' ], 548 ],
+			'preset padding, no map'        => [ $preset, [], self::LAYOUT_WIDTH ],
+			'preset the map does not carry' => [ $preset, [ '--wp--preset--spacing--20' => '8px' ], self::LAYOUT_WIDTH ],
+		];
+	}
+
+	/**
 	 * Markup the pass has no business touching is returned as it came.
 	 *
 	 * @param string $html         HTML.
@@ -240,20 +428,108 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gallery image serving a file narrower than its cell keeps the file's width.
+	 *
+	 * A gallery at a smaller size slug serves `*-150x150.jpg`, so the file's own width is
+	 * there to be read and caps the cell's.
+	 */
+	public function test_gallery_image_narrower_than_its_cell_is_not_widened() {
+		$html = $this->render( $this->gallery_markup( 3, '', 'thumbnail' ) );
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$this->assertSame( [ 150, 150, 150 ], $this->content_image_widths( $html ), 'Each image keeps its 150px file width, not the 187px cell: ' . $html );
+	}
+
+	/**
+	 * A media-text image smaller than its cell keeps its own size.
+	 *
+	 * Writing the cell's width onto it would stretch a small image across half the row,
+	 * which is the one thing the Word engine will do faithfully.
+	 */
+	public function test_media_text_image_smaller_than_its_cell_is_not_widened() {
+		$id  = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$src = esc_url( wp_get_attachment_url( $id ) );
+
+		$html = $this->render(
+			'<!-- wp:media-text {"mediaId":' . $id . ',"mediaType":"image","mediaWidth":50} -->'
+			. '<div class="wp-block-media-text is-stacked-on-mobile">'
+			. '<figure class="wp-block-media-text__media"><img width="150" height="100" src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure>'
+			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the image.</p><!-- /wp:paragraph --></div>'
+			. '</div><!-- /wp:media-text -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$this->assertSame( [ 150 ], $this->content_image_widths( $html ), 'The image keeps its 150px, not the 286px cell: ' . $html );
+		$this->assertStringContainsString( 'height="100"', $html, 'And keeps its own height: ' . $html );
+	}
+
+	/**
+	 * A gallery inside a media-text column is sized to that column, not to the row.
+	 */
+	public function test_gallery_in_a_media_text_column_is_sized_to_the_column() {
+		$id  = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$src = esc_url( wp_get_attachment_url( $id ) );
+
+		$html = $this->render(
+			'<!-- wp:media-text {"mediaId":' . $id . ',"mediaType":"image","mediaWidth":50} -->'
+			. '<div class="wp-block-media-text is-stacked-on-mobile">'
+			. '<figure class="wp-block-media-text__media"><img width="1200" height="800" src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<div class="wp-block-media-text__content">' . $this->gallery_markup( 3 ) . '</div>'
+			. '</div><!-- /wp:media-text -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$widths = $this->content_image_widths( $html );
+		$this->assertSame( [ 286, 53, 53, 53 ], $widths, 'The gallery cells take a third of the text column, not of the row: ' . $html );
+	}
+
+	/**
+	 * A gallery's preset padding comes off the width its images are sized to.
+	 *
+	 * The editor writes a theme's own spacing as `var:preset|spacing|*`. Counting that as
+	 * nothing leaves every image as wide as the unpadded column, so they overflow by the
+	 * padding the email is rendered with. The theme's value for the preset is read back from
+	 * the rendered document, which is where the email's own figure for it ends up.
+	 */
+	public function test_gallery_preset_padding_narrows_its_images() {
+		$html = $this->render(
+			$this->gallery_markup( 3, ',"style":{"spacing":{"padding":{"left":"var:preset|spacing|50","right":"var:preset|spacing|50"}}}' )
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$this->assertSame(
+			1,
+			preg_match( '/email-block-gallery[^"]*"[^>]*padding-left: (\d+)px/', $html, $padding ),
+			'The gallery carries the theme\'s pixel value for the preset: ' . $html
+		);
+
+		$padded   = self::LAYOUT_WIDTH - ( 2 * (int) $padding[1] );
+		$expected = (int) floor( $padded * 33.33 / 100 ) - 16;
+		$this->assertLessThan( 187, $expected, 'The preset leaves less room than an unpadded column.' );
+		$this->assertSame(
+			[ $expected, $expected, $expected ],
+			$this->content_image_widths( $html ),
+			'Each image fills a padded third of the ' . $padded . 'px the preset leaves: ' . $html
+		);
+	}
+
+	/**
 	 * Gallery markup over freshly uploaded attachments.
 	 *
-	 * @param int $columns Columns, one image each.
+	 * @param int    $columns Columns, one image each.
+	 * @param string $attrs   Extra block attributes, as JSON to append inside the comment.
+	 * @param string $size    Image size slug the images are served at.
 	 * @return string Block markup.
 	 */
-	private function gallery_markup( int $columns ): string {
+	private function gallery_markup( int $columns, string $attrs = '', string $size = 'full' ): string {
 		$images = [];
 		foreach ( range( 1, $columns ) as $ignored ) {
 			$id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
-			$src      = esc_url( wp_get_attachment_url( $id ) );
-			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+			$src      = esc_url( (string) wp_get_attachment_image_url( $id, $size ) );
+			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"' . $size . '"} --><figure class="wp-block-image size-' . $size . '"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
 		}
 
-		return '<!-- wp:gallery {"columns":' . $columns . ',"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-' . $columns . '">'
+		return '<!-- wp:gallery {"columns":' . $columns . ',"linkTo":"none"' . $attrs . '} --><figure class="wp-block-gallery has-nested-images columns-' . $columns . '">'
 			. implode( '', $images )
 			. '</figure><!-- /wp:gallery -->';
 	}
