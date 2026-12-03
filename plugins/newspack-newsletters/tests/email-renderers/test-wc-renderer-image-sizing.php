@@ -266,6 +266,32 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A cell carrying its percentage on the `width` attribute sizes its images.
+	 *
+	 * The package's column renderer puts a column's width on the attribute, and the
+	 * `core/column` override restores the percentage on the versions that strip the unit. A
+	 * percentage there is the same share of the containing cell as one in the style.
+	 */
+	public function test_percentage_on_the_width_attribute_sizes_its_images() {
+		$html  = '<table><tr><td width="50%" style="padding: 10px;"><img src="https://example.test/a.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="286"', $sized, 'The image fills the padded half of the layout: ' . $sized );
+	}
+
+	/**
+	 * A percentage on the attribute narrows the cells nested inside it.
+	 */
+	public function test_percentage_attribute_narrows_a_nested_cell() {
+		$html  = '<table><tr><td width="50%">'
+			. '<table><tr><td style="width: 100%;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '</td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="306"', $sized, 'The nested cell is a share of the column and not of the email: ' . $sized );
+	}
+
+	/**
 	 * An image in a cell that declares no percentage width is left alone.
 	 *
 	 * The package wraps every block in a cell carrying the engine's own width. Those are not
@@ -286,9 +312,10 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function unmeasured_cells(): array {
 		return [
-			'px width in the style'    => [ '<table><tr><td style="width: 200px;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
-			'px width attribute'       => [ '<table><tr><td width="612px"><img src="https://example.test/a.jpg"></td></tr></table>' ],
-			'no width declared at all' => [ '<table><tr><td style="vertical-align: top;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'px width in the style'     => [ '<table><tr><td style="width: 200px;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'px width attribute'        => [ '<table><tr><td width="612px"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'no width declared at all'  => [ '<table><tr><td style="vertical-align: top;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
+			'style px over attribute %' => [ '<table><tr><td width="50%" style="width: 200px;"><img src="https://example.test/a.jpg"></td></tr></table>' ],
 		];
 	}
 
@@ -438,6 +465,15 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 				],
 				[],
 				0,
+			],
+			'negative engine width'         => [ [ 'email_attrs' => [ 'width' => '-20px' ] ], [], 0 ],
+			'negative padding counts as 0'  => [
+				[
+					'email_attrs' => [ 'width' => '300px' ],
+					'attrs'       => [ 'style' => [ 'spacing' => [ 'padding' => '-20px' ] ] ],
+				],
+				[],
+				300,
 			],
 			'preset padding resolves'       => [ $preset, [ '--wp--preset--spacing--50' => '32px' ], 548 ],
 			'preset padding, no map'        => [ $preset, [], self::LAYOUT_WIDTH ],

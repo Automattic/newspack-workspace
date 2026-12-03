@@ -34,12 +34,17 @@ final class Image_Sizing {
 	/**
 	 * Size every image to the cell that holds it.
 	 *
-	 * A cell qualifies when its `style` declares a percentage width, and every image up to
-	 * that cell's closing tag takes the width the cell leaves. An image sitting straight in a
-	 * cell that declares no percentage width is left alone, so an image only ever takes a
-	 * width from a cell that sizes it. The image's height is scaled to keep the proportions
-	 * its own attributes or its file name give it, and comes off where neither gives any, so
-	 * the two attributes always describe the same image.
+	 * A cell qualifies when it declares a percentage width, in its `style` or in the `width`
+	 * attribute, and an image whose nearest open cell is a qualifying one takes the width that
+	 * cell leaves. Qualifying does not reach down through another cell: a cell nested inside a
+	 * qualifying one takes its width, as a share or in full, and sizes images itself only
+	 * where it declares a percentage of its own. The package wraps each block in a cell
+	 * carrying the pixel width the engine resolved for that block, so an image inside a block
+	 * keeps to the width of the block. An image sitting straight in a cell that declares no
+	 * percentage is left alone, so an image only ever takes a width from a cell that sizes it.
+	 * The image's height is scaled to keep the proportions its own attributes or its file name
+	 * give it, and comes off where neither gives any, so the two attributes always describe
+	 * the same image.
 	 *
 	 * Cells nest: a gallery dropped into a media-text column is a table of cells inside that
 	 * column's cell, and the package wraps each block in a cell of its own besides. A cell is
@@ -140,7 +145,10 @@ final class Image_Sizing {
 	 * Spacing can take the whole width: `email_attrs['width']` is net of the parent's padding
 	 * and not of the block's own, so a narrow nested column with heavy padding can resolve to
 	 * nothing left. That returns 0, which stands `size_cells()` down at its own guard, leaving
-	 * the images as the package rendered them.
+	 * the images as the package rendered them. The package takes a parent's padding off
+	 * without a floor, so the width it resolves can be negative; that is read as the nothing
+	 * it describes and returns 0 too. Reading it as no width at all would fall back to the
+	 * whole layout width and hand the images more room than the block has.
 	 *
 	 * @param array $parsed_block Parsed block, as the engine hands it to a renderer.
 	 * @param int   $fallback     Width in px to fall back on when the engine resolved none.
@@ -148,7 +156,7 @@ final class Image_Sizing {
 	 * @return int Width in px, or 0 when the block's own spacing leaves nothing.
 	 */
 	public static function block_width( array $parsed_block, int $fallback, array $variables = [] ): int {
-		$width = self::pixels( $parsed_block['email_attrs']['width'] ?? null );
+		$width = self::signed_pixels( $parsed_block['email_attrs']['width'] ?? null );
 		if ( null === $width ) {
 			$width = $fallback;
 		}
@@ -194,13 +202,30 @@ final class Image_Sizing {
 	}
 
 	/**
-	 * Read a pixel length.
+	 * Read a pixel length, of the width or padding an author can declare.
+	 *
+	 * A negative length is not one of those, so it comes back as no length at all.
 	 *
 	 * @param mixed $value Style value.
 	 * @return int|null Length in px, or null when the value does not carry one.
 	 */
 	private static function pixels( $value ): ?int {
-		if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
+		$pixels = self::signed_pixels( $value );
+
+		return null === $pixels || $pixels < 0 ? null : $pixels;
+	}
+
+	/**
+	 * Read a pixel length that may be negative.
+	 *
+	 * The engine's own resolved width is the one length here that arrives signed, because the
+	 * package takes a parent's padding off it without a floor.
+	 *
+	 * @param mixed $value Style value.
+	 * @return int|null Length in px, or null when the value does not carry one.
+	 */
+	private static function signed_pixels( $value ): ?int {
+		if ( ! is_string( $value ) || ! preg_match( '/^\s*(-?\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
 			return null;
 		}
 
@@ -210,11 +235,14 @@ final class Image_Sizing {
 	/**
 	 * Measure a cell: the width it leaves its contents, and whether it sizes its own images.
 	 *
-	 * A percentage in the cell's style is a share of the cell holding it. A pixel width, in
-	 * the style or in the `width` attribute the package writes there, is read as a width the
-	 * renderer chose, capped at the containing cell: the engine resolves a block's width
-	 * against the email, so a block nested in a column arrives claiming more room than the
-	 * column has. A cell declaring neither is as wide as the cell holding it allows.
+	 * A percentage is a share of the cell holding it, in the cell's style or in the `width`
+	 * attribute: the package's column renderer puts a column's percentage on the attribute,
+	 * and the `core/column` override restores it on the package versions that strip it. A
+	 * pixel width, in the style or in the attribute, is read as a width the renderer chose,
+	 * capped at the containing cell: the engine resolves a block's width against the email, so
+	 * a block nested in a column arrives claiming more room than the column has. A cell
+	 * declaring neither is as wide as the cell holding it allows. Where the style and the
+	 * attribute both carry a width the style wins, as it does in a browser.
 	 *
 	 * Only a percentage marks a cell as one that sizes its own images. That is what the
 	 * package uses for the cells it lays a row out with, gallery and media-text included,
@@ -227,15 +255,21 @@ final class Image_Sizing {
 	 * @return array{width:int,sizes:bool}
 	 */
 	private static function cell( string $style, string|bool|null $attribute, int $parent ): array {
-		$sizes   = false;
-		$width   = $parent;
-		$percent = preg_match( '/(?<![\w-])width:\s*(\d+(?:\.\d+)?)\s*%/i', $style, $matches ) ? (float) $matches[1] : 0.0;
+		$sizes    = false;
+		$width    = $parent;
+		$declared = preg_match( '/(?<![\w-])width:\s*([^;]+)/i', $style, $matches ) ? trim( $matches[1] ) : null;
+		$pixels   = self::pixels( $declared );
+		$percent  = preg_match( '/(?<![\w-])width:\s*(\d+(?:\.\d+)?)\s*%/i', $style, $matches ) ? (float) $matches[1] : 0.0;
+		if ( 0.0 === $percent && null === $pixels && is_string( $attribute ) && preg_match( '/^\s*(\d+(?:\.\d+)?)\s*%\s*$/', $attribute, $matches ) ) {
+			// A percentage the style does not carry: the package writes a column's width onto
+			// the attribute, where it means the same share of the cell holding it.
+			$percent = (float) $matches[1];
+		}
 		if ( $percent > 0 ) {
 			$sizes = true;
 			// Round the share down, so a cell resolving to a fraction of a pixel stays inside it.
 			$width = (int) floor( $parent * $percent / 100 );
 		} else {
-			$pixels = self::pixels( preg_match( '/(?<![\w-])width:\s*([^;]+)/i', $style, $matches ) ? trim( $matches[1] ) : null );
 			if ( null === $pixels && is_string( $attribute ) ) {
 				// The attribute arrives bare, `612`, or with the unit the package writes, `612px`.
 				$pixels = self::pixels( $attribute ) ?? self::pixels( $attribute . 'px' );
