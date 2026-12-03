@@ -48,6 +48,7 @@ class Newspack_Newsletters_Subscription {
 
 		/** User email verification for subscription management. */
 		add_action( 'resetpass_form', [ __CLASS__, 'set_current_user_email_verified' ] );
+		// Newspack Plugin removes this callback by name for its My Account "Update password" form.
 		add_action( 'password_reset', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_magic_link_authenticated', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_reader_verified', [ __CLASS__, 'set_user_email_verified' ] );
@@ -1215,7 +1216,7 @@ class Newspack_Newsletters_Subscription {
 	 * Set current user's email as verified.
 	 *
 	 * @param WP_User|null $user Optional. The user the triggering action is for. When given,
-	 *                           the email is verified only if it is the current user.
+	 *                           the email is verified only if that user is the current user.
 	 */
 	public static function set_current_user_email_verified( $user = null ) {
 		if ( ! is_user_logged_in() ) {

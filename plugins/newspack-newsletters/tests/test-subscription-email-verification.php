@@ -22,9 +22,9 @@ class Subscription_Email_Verification_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A password reset for another user doesn't verify the signed-in user's email.
+	 * A password reset verifies an email only for the signed-in user it was for.
 	 */
-	public function test_reset_of_another_users_password_does_not_verify_current_user() {
+	public function test_reset_verifies_only_the_signed_in_user() {
 		$reset_user   = get_userdata( self::factory()->user->create() );
 		$current_user = self::factory()->user->create();
 		wp_set_current_user( $current_user );
