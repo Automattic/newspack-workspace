@@ -81,6 +81,7 @@ const FrequencySidebar = ( {
 				<>
 					<NumberControl
 						className="newspack-popups__frequency-number-control"
+						labelPosition="side"
 						label={ __( 'Start at pageview', 'newspack-popups' ) }
 						value={ frequency_start + 1 }
 						min={ 1 }
@@ -88,13 +89,13 @@ const FrequencySidebar = ( {
 					/>
 					<NumberControl
 						className="newspack-popups__frequency-number-control"
+						labelPosition="side"
 						label={ __( 'Display every n pageviews', 'newspack-popups' ) }
 						value={ frequency_between + 1 }
 						min={ 1 }
 						onChange={ value => onMetaFieldChange( { frequency_between: value - 1 } ) }
 					/>
 					<ToggleControl
-						className="newspack-popups__frequency-toggle-control"
 						label={ __( 'Limit number of displays', 'newspack-popups' ) }
 						checked={ 0 < frequency_max }
 						onChange={ value => onMetaFieldChange( { frequency_max: value ? 1 : 0 } ) }
@@ -102,6 +103,7 @@ const FrequencySidebar = ( {
 					{ 0 < frequency_max && (
 						<NumberControl
 							className="newspack-popups__frequency-number-control"
+							labelPosition="side"
 							disabled={ 0 === frequency_max }
 							label={ __( 'Max number of displays', 'newspack-popups' ) }
 							value={ frequency_max }

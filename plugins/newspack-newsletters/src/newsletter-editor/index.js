@@ -122,7 +122,10 @@ function NewsletterEdit( { apiFetchWithErrorHandling, setInFlightForAsync, inFli
 				{ stylingTitle }
 			</PluginSidebarMoreMenuItem>
 
-			{ ! isLayout && <PluginPostStatusInfo>{ isConnected && <PublicSettings /> }</PluginPostStatusInfo> }
+			{ /* On WP 7.2+ Visibility is a core Summary panel field instead, see Newspack_Newsletters_Editor::register_entity_fields(). */ }
+			{ ! isLayout && ! window.newspack_newsletters_data?.uses_entity_fields && (
+				<PluginPostStatusInfo>{ isConnected && <PublicSettings /> }</PluginPostStatusInfo>
+			) }
 
 			{ ! isLayout && isSupportedESP() && ! isManualProvider() && <ApplyCampaignDefaults /> }
 
