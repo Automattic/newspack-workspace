@@ -203,7 +203,7 @@ class Test_Contact_Pull_Store extends WP_UnitTestCase {
 		$this->assertSame( 'no_selected_incoming_fields', $result->get_error_code() );
 	}
 
-	public function test_pull_single_integration_still_returns_true_and_announces() {
+	public function test_pull_single_integration_returns_true_and_announces() {
 		Failing_Sample_Integration::$pull_data = [ 'field_a' => 'gold' ];
 		$this->assertTrue( Contact_Pull::pull_single_integration( $this->user_id, $this->integration ) );
 		$this->assertSame( '"gold"', Reader_Data::get_data( $this->user_id, 'field_a' ) );
