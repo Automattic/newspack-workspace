@@ -77,6 +77,9 @@ type Config = {
 	newsletter_lists?: import( '../../../../packages/components/src/sortable-newsletter-list-control' ).SelectedNewsletterList[];
 	newsletter_list_initial_size?: number | string;
 	oauth_redirect_to_ras?: boolean;
+	my_account_links_menu?: string;
+	my_account_drawer?: boolean;
+	my_account_avatar_upload?: boolean;
 	metadata_fields?: string[];
 	// WooCommerce checkout / registration copy managed on the Setup screen.
 	woocommerce_registration_required?: boolean;
@@ -256,6 +259,7 @@ type AudienceSetupSharedProps = {
 	fetchConfig: () => Promise< void >;
 	updateConfig: ( key: string, value: unknown ) => void;
 	saveConfig: ( data: Partial< Config > ) => Promise< void >;
+	mergeConfig: ( values: Partial< Config > ) => void;
 	setInFlight: ( inFlight: boolean ) => void;
 	setError: ( error: false | WpFetchError ) => void;
 	getSharedProps: PrequisiteProps[ 'getSharedProps' ];

@@ -137,6 +137,7 @@ export const sharesTheSiteMeter = ( gate: Gate ) => {
 // editor's visibility panel, which renders the same rules from the same registry.
 export {
 	getAccessRuleValueNotice,
+	getUntrustedAccessRuleNotice,
 	isAccessRulePickerInert,
 	isMalformedAccessRuleValue,
 	isUnconfiguredAccessRuleValue,
@@ -437,3 +438,39 @@ export const getGatesSubTitle = ( isNewsletter = false ) =>
 				'newspack-plugin'
 		  )
 		: __( 'Choose which content to restrict and how readers get access to it.', 'newspack-plugin' );
+
+/**
+ * Resolve a content rule's config. Offered rules win; rules that are only stored on a
+ * gate (not offered by the editor) come from `extra_content_rules`.
+ *
+ * @param slug The rule slug.
+ */
+export const getContentRuleConfig = ( slug: string ): ( ContentRule & { unavailable?: boolean } ) | undefined => {
+	const globals = window.newspackAudienceContentGates;
+	return globals?.available_content_rules?.[ slug ] ?? globals?.extra_content_rules?.[ slug ];
+};
+
+export const POST_TYPE_ARCHIVES_RULE = 'post_type_archives';
+
+/**
+ * The archive pages a gate stores, whether or not the site offers them right now.
+ *
+ * @param rules The gate's archive rules.
+ */
+export const getStoredArchivePages = ( rules: GateArchiveRule[] = [] ): string[] =>
+	rules.find( rule => rule.slug === POST_TYPE_ARCHIVES_RULE )?.value ?? [];
+
+/**
+ * The archive pages a gate can choose between: those of the post types it includes, and any it
+ * already stores, so a stored choice stays visible and removable. Only pages the site offers
+ * right now; a value it stops offering, such as the Collections archive while that module is
+ * off, stays stored so the choice returns with the module.
+ *
+ * @param includedPostTypes The post types the gate's Post types rule includes.
+ * @param rules             The gate's archive rules.
+ */
+export const getArchivePageOptions = ( includedPostTypes: string[], rules: GateArchiveRule[] = [] ) => {
+	const stored = getStoredArchivePages( rules );
+	const options = window.newspackAudienceContentGates?.available_archive_rules?.[ POST_TYPE_ARCHIVES_RULE ]?.options ?? [];
+	return options.filter( option => includedPostTypes.includes( option.value ) || stored.includes( option.value ) );
+};

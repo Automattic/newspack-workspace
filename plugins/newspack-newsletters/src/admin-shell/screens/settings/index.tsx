@@ -10,16 +10,25 @@ import LoadingState from '../../components/loading-state';
 import ListsSection from './lists-section';
 import OptionsSection from './options-section';
 import ProviderSection from './provider-section';
+import SectionsSection from './sections-section';
 import useListsData from './use-lists-data';
+import useSectionsData from './use-sections-data';
 import useSettingsData from './use-settings-data';
 
 import type { ReactElement } from 'react';
 
 const LETTERHEAD_KEY = 'newspack_newsletters_letterhead_api_key';
+const MY_ACCOUNT_GROUP = 'my_account';
 
 export default function SettingsScreen(): ReactElement {
 	const { data, isLoading, error, save: saveSettings, reload: reloadSettings } = useSettingsData();
-	const { lists, isLoading: isListsLoading, error: listsError, patchList, reload: reloadLists } = useListsData();
+	const { lists, isLoading: isListsLoading, error: listsError, patchList, reorderLists, reload: reloadLists } = useListsData();
+	const { sections, isLoading: isSectionsLoading, error: sectionsError, reload: reloadSections, reorderSections } = useSectionsData();
+
+	const handleSectionsChanged = useCallback( () => {
+		reloadSections();
+		reloadLists();
+	}, [ reloadSections, reloadLists ] );
 
 	const savedSlug = data?.provider?.selected || '';
 
@@ -51,7 +60,11 @@ export default function SettingsScreen(): ReactElement {
 		setPendingCredentials( {} );
 	}, [] );
 
-	const newsletterOptionsSchema = useMemo( () => ( data?.schema || [] ).filter( field => field.key !== LETTERHEAD_KEY ), [ data?.schema ] );
+	const newsletterOptionsSchema = useMemo(
+		() => ( data?.schema || [] ).filter( field => field.key !== LETTERHEAD_KEY && field.group !== MY_ACCOUNT_GROUP ),
+		[ data?.schema ]
+	);
+	const myAccountSchema = useMemo( () => ( data?.schema || [] ).filter( field => field.group === MY_ACCOUNT_GROUP ), [ data?.schema ] );
 	const letterheadSchema = useMemo( () => ( data?.schema || [] ).filter( field => field.key === LETTERHEAD_KEY ), [ data?.schema ] );
 	// Restrict to fields visible under the saved provider so stale other-provider keys don't get POSTed.
 	const newsletterOptionKeys = useMemo(
@@ -63,12 +76,15 @@ export default function SettingsScreen(): ReactElement {
 		[ letterheadSchema, savedSlug ]
 	);
 
+	const myAccountOptionKeys = useMemo( () => myAccountSchema.map( f => f.key ), [ myAccountSchema ] );
+
 	const slugDirty = pendingSlug !== savedSlug;
 	const credentialsDirty = Object.keys( pendingCredentials ).length > 0;
 	const providerDirty = slugDirty || credentialsDirty;
 	const pendingOptionKeys = Object.keys( pendingOptions );
 	const newsletterOptionsDirty = pendingOptionKeys.some( k => newsletterOptionKeys.includes( k ) );
 	const letterheadOptionsDirty = pendingOptionKeys.some( k => letterheadOptionKeys.includes( k ) );
+	const myAccountOptionsDirty = pendingOptionKeys.some( k => myAccountOptionKeys.includes( k ) );
 
 	const clearOptionKeys = useCallback( ( keys: string[] ) => {
 		setPendingOptions( prev => {
@@ -143,6 +159,11 @@ export default function SettingsScreen(): ReactElement {
 		[ saveOptionsSubset, letterheadOptionKeys ]
 	);
 
+	const handleSaveMyAccount = useCallback(
+		() => saveOptionsSubset( myAccountOptionKeys, __( 'My Account settings saved.', 'newspack-newsletters' ) ),
+		[ saveOptionsSubset, myAccountOptionKeys ]
+	);
+
 	if ( isLoading && ! data ) {
 		return <LoadingState label={ __( 'Fetching settings…', 'newspack-newsletters' ) } />;
 	}
@@ -197,12 +218,38 @@ export default function SettingsScreen(): ReactElement {
 				isSaving={ isSaving }
 				disabled={ isSaving }
 			/>
+			{ myAccountSchema.length > 0 && (
+				<OptionsSection
+					title={ __( 'My Account', 'newspack-newsletters' ) }
+					description={ __( 'Optional. What readers see on the Newsletters page in My Account.', 'newspack-newsletters' ) }
+					options={ data?.options }
+					schema={ myAccountSchema }
+					activeProvider={ savedSlug }
+					pendingValues={ pendingOptions }
+					onChange={ updateOption }
+					onSave={ handleSaveMyAccount }
+					isDirty={ myAccountOptionsDirty }
+					isSaving={ isSaving }
+					disabled={ isSaving }
+				/>
+			) }
+			{ !! lists?.length && (
+				<SectionsSection
+					sections={ sections }
+					isLoading={ isSectionsLoading }
+					error={ sectionsError }
+					onReorder={ reorderSections }
+					onChanged={ handleSectionsChanged }
+				/>
+			) }
 			<ListsSection
 				lists={ lists }
+				sections={ sections }
 				isLoading={ isListsLoading }
 				error={ listsError }
 				canAddLocal={ !! data?.lists_can_add_local }
 				onPatchList={ patchList }
+				onReorderLists={ reorderLists }
 				onLocalListChanged={ reloadLists }
 			/>
 		</VStack>

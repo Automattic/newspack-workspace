@@ -4,6 +4,7 @@
  */
 import { SIGN_IN_MODAL_HASHES, getModalContainer, openAuthModal } from './auth-modal';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
+import { getAccountDrawer, initAccountDrawer } from './account-drawer';
 
 import { domReady } from '../utils';
 
@@ -59,6 +60,10 @@ window.newspackRAS.push( readerActivation => {
 		 * @param {Event} ev Click event.
 		 */
 		function handleAccountLinkClick( ev: Event ) {
+			// A signed-in reader's account links open the My Account drawer, or follow the link.
+			if ( getAccountDrawer() ) {
+				return;
+			}
 			ev.preventDefault();
 			const modalTrigger = ev.target as HTMLElement;
 			let callback: ( () => void ) | undefined;
@@ -103,6 +108,7 @@ window.newspackRAS.push( readerActivation => {
 			triggerLinks.forEach( link => {
 				link.addEventListener( 'click', handleAccountLinkClick );
 			} );
+			initAccountDrawer( newspack_ras_config.account_url as string );
 		}
 		initializeTriggerLinks();
 		/** Re-initialize links in case the navigation DOM was modified by a third-party. */

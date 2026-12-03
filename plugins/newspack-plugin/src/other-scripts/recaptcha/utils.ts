@@ -90,7 +90,8 @@ export function addHiddenV3Field( form: HTMLFormElement ) {
 		setInterval( () => refreshV3Token( newField, action ), 30000 ); // Refresh token every 30 seconds.
 
 		// Refresh reCAPTCHAs on Woo checkout update and error.
-		if ( jQuery ) {
+		// Woo's classic checkout fires these events through jQuery, so a page without jQuery has none to listen for.
+		if ( typeof jQuery !== 'undefined' ) {
 			jQuery( document ).on( 'updated_checkout', () => refreshV3Token( newField, action ) );
 			jQuery( document.body ).on( 'checkout_error', () => refreshV3Token( newField, action ) );
 		}

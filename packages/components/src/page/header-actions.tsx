@@ -44,6 +44,11 @@ export interface PageAction {
 	mobileIcon?: ReactElement;
 	/** Disables the button or menu item. */
 	disabled?: boolean;
+	/**
+	 * Keeps a disabled button focusable, with `aria-disabled` and its click
+	 * suppressed. Menu items already behave this way.
+	 */
+	accessibleWhenDisabled?: boolean;
 	/** Shows the action as destructive. */
 	destructive?: boolean;
 	/** Shows the button as busy, and disables its menu item. */
@@ -84,6 +89,7 @@ const ActionButton = ( { action, iconOnly = false }: { action: ButtonAction; ico
 		href: action.href,
 		onClick: action.onClick,
 		disabled: action.disabled || false,
+		accessibleWhenDisabled: action.accessibleWhenDisabled || undefined,
 		isDestructive: action.destructive || false,
 		isBusy: action.isBusy || undefined,
 	};

@@ -32,7 +32,7 @@ domReady( function () {
 	} ) );
 
 	// Track when the user reactivates a subscription.
-	registerElementActivity( '.subscription_details .button.reactivate', 'subscription_reactivated', element => ( {
+	registerElementActivity( '.subscription_details .button.reactivate, .newspack-ui__button.reactivate', 'subscription_reactivated', element => ( {
 		subscription_id: getSubscriptionIdFromHref( element ),
 	} ) );
 

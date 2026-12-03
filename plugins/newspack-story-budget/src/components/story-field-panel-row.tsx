@@ -31,24 +31,17 @@ export interface StoryFieldPanelRowProps {
 export default ( { field, story, anchor = 'field', onChange }: StoryFieldPanelRowProps ) => {
 	const [ popoverAnchor, setPopoverAnchor ] = useState< HTMLElement | null >( null );
 
-	let popoverProps: DropdownPopoverProps = {};
-
-	if ( anchor === 'field' ) {
-		popoverProps = {
-			placement: 'left-start',
-		};
-	} else if ( anchor === 'panel' ) {
-		// eslint-disable-next-line react-hooks/rules-of-hooks -- pre-existing conditional hook call, not introduced here.
-		popoverProps = useMemo(
-			() => ( {
+	const popoverProps = useMemo< DropdownPopoverProps >( () => {
+		if ( anchor === 'panel' ) {
+			return {
 				anchor: popoverAnchor,
 				placement: 'left-start',
 				shift: true,
 				offset: 36,
-			} ),
-			[ popoverAnchor ]
-		);
-	}
+			};
+		}
+		return { placement: 'left-start' };
+	}, [ anchor, popoverAnchor ] );
 
 	return (
 		<HStack expanded key={ field.slug } className="newspack-story-budget__field-row" ref={ anchor === 'panel' ? setPopoverAnchor : null }>

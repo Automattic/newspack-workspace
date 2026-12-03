@@ -25,6 +25,7 @@ import Payment from './payment';
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import PlatformSelection from '../../components/platform-selection';
 import AdvancedSettings from './advanced-settings';
+import MyAccount from './my-account';
 // NPPD-1538: Emails relocated under Audience > Configuration; grafted into
 // the existing chooser/platform-toggle setup flow as a tab + route.
 import Emails from './emails';
@@ -101,6 +102,8 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 			.catch( setError )
 			.finally( () => setInFlight( false ) );
 	};
+	// Applies saved values for the given keys only, so unsaved edits to the rest of the config survive.
+	const mergeConfig = ( values: Partial< Config > ) => setConfig( current => ( { ...current, ...values } ) );
 
 	useEffect( () => {
 		window.scrollTo( 0, 0 );
@@ -157,6 +160,11 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 					path: '/emails',
 					breadcrumbs: [ ...ROOT, { label: __( 'Emails', 'newspack-plugin' ) } ],
 				},
+				config.enabled && {
+					label: __( 'My Account', 'newspack-plugin' ),
+					path: '/my-account',
+					breadcrumbs: [ ...ROOT, { label: __( 'My Account', 'newspack-plugin' ) } ],
+				},
 				// "Advanced settings" hosts the Group labels override, which only makes
 				// sense when the Newspack Content Gate / Group subscriptions feature is on.
 				newspackAudience.is_newspack_feature_enabled && {
@@ -195,6 +203,7 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 		fetchConfig,
 		updateConfig,
 		saveConfig,
+		mergeConfig,
 		setInFlight,
 		setError,
 		getSharedProps,
@@ -240,6 +249,10 @@ function AudienceWizard( { pluginRequirements, wizardApiFetch }: WithWizardInjec
 						<Route path="/advanced-settings" render={ () => <AdvancedSettings { ...props } /> } />
 					) }
 					<Redirect from="/groups" to="/advanced-settings" />
+					<Route
+						path="/my-account"
+						render={ () => ( configLoaded && ! config.enabled ? <Redirect to="/" /> : <MyAccount { ...props } /> ) }
+					/>
 					<Route
 						path="/emails"
 						render={ () =>

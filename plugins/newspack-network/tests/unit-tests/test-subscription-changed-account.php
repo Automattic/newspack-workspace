@@ -18,9 +18,10 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 	 *
 	 * @param string $email  Subscriber email.
 	 * @param string $status Status after the change.
+	 * @param array  $extra  Fields added to the event.
 	 * @return Subscription_Changed
 	 */
-	private function subscription( $email, $status = 'active' ) {
+	private function subscription( $email, $status = 'active', $extra = [] ) {
 		return new Subscription_Changed(
 			'https://a.example.test',
 			[
@@ -36,7 +37,7 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 						'slug' => 'premium',
 					],
 				],
-			],
+			] + $extra,
 			time()
 		);
 	}
@@ -81,6 +82,37 @@ class TestSubscriptionChangedAccount extends WP_UnitTestCase {
 		$this->subscription( 'gone@example.test', 'cancelled' )->process_in_node();
 
 		$this->assertFalse( get_user_by( 'email', 'gone@example.test' ) );
+	}
+
+	/**
+	 * Whether the subscription is a gift is recorded with it. A first event from an
+	 * older node doesn't say, and records no gift.
+	 */
+	public function test_event_records_whether_the_subscription_is_a_gift() {
+		$buyer_id = self::factory()->user->create( [ 'user_email' => 'buyer@example.test' ] );
+		$owner_id = self::factory()->user->create( [ 'user_email' => 'owner@example.test' ] );
+
+		$this->subscription( 'buyer@example.test', 'active', [ 'is_gift' => true ] )->process_in_node();
+		$this->subscription( 'owner@example.test' )->process_in_node();
+
+		$this->assertTrue( get_user_meta( $buyer_id, Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY, true )['https://a.example.test'][42]['is_gift'] ?? null );
+		$this->assertFalse( get_user_meta( $owner_id, Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY, true )['https://a.example.test'][42]['is_gift'] ?? null );
+	}
+
+	/**
+	 * An event that leaves the gift flag out says nothing about it, so the recorded
+	 * flag stays. An event that sends it replaces it.
+	 */
+	public function test_event_without_the_gift_flag_keeps_the_recorded_one() {
+		$buyer_id = self::factory()->user->create( [ 'user_email' => 'buyer@example.test' ] );
+		$is_gift  = fn() => get_user_meta( $buyer_id, Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY, true )['https://a.example.test'][42]['is_gift'];
+
+		$this->subscription( 'buyer@example.test', 'active', [ 'is_gift' => true ] )->process_in_node();
+		$this->subscription( 'buyer@example.test' )->process_in_node();
+		$this->assertTrue( $is_gift() );
+
+		$this->subscription( 'buyer@example.test', 'active', [ 'is_gift' => false ] )->process_in_node();
+		$this->assertFalse( $is_gift() );
 	}
 
 	/**

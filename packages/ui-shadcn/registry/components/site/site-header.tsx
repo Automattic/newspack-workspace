@@ -58,7 +58,7 @@ function SiteMenu( { pathname, drawerSearch }: { pathname: string; drawerSearch?
 			>
 				<SheetTitle className="sr-only">Menu</SheetTitle>
 				<SheetDescription className="sr-only">Site navigation</SheetDescription>
-				<div className="flex flex-col gap-3 p-4 pb-2 has-data-querying:min-h-0 has-data-querying:flex-1">
+				<div className={ cn( 'flex flex-col gap-3 p-4 pb-2 has-data-querying:min-h-0 has-data-querying:flex-1', ! drawerSearch && 'pb-0' ) }>
 					<SheetClose className={ DRAWER_CLOSE }>
 						<CloseIcon />
 						<span className="sr-only">Close</span>

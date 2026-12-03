@@ -19,6 +19,7 @@ import registerEmbedBlockEdit from './blocks/embed';
 import registerMergeTagsFilters from './blocks/merge-tags';
 import registerVisibilityFilters from './blocks/visibility-attribute';
 import registerConditionalContent from './blocks/conditional-content';
+import registerTypographySettings from './typography-settings';
 import { addBlocksValidationFilter } from './blocks-validation/blocks-filters';
 import { NestedColumnsDetection } from './blocks-validation/nesting-detection';
 import MJML from './mjml';
@@ -31,6 +32,7 @@ registerShareBlock();
 registerEmbedBlockEdit();
 registerMergeTagsFilters();
 registerVisibilityFilters();
+registerTypographySettings();
 
 if ( newspack_email_editor_data.conditional_tag_support && newspack_email_editor_data.conditional_tag_support.support_url ) {
 	registerConditionalContent();
