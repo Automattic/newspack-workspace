@@ -39,7 +39,6 @@ final class Recaptcha {
 
 		// Supply a token to the Store API checkout, which WooCommerce_Store_API_Checkout_Protection verifies.
 		\add_action( 'woocommerce_blocks_enqueue_checkout_block_scripts_after', [ __CLASS__, 'enqueue_checkout_block_script' ] );
-		\add_action( 'woocommerce_blocks_enqueue_cart_block_scripts_after', [ __CLASS__, 'enqueue_checkout_block_script' ] );
 
 		// Verify reCAPTCHA when adding new payment method.
 		\add_filter( 'woocommerce_add_payment_method_form_is_valid', [ __CLASS__, 'verify_recaptcha_on_add_payment_method' ] );
@@ -181,7 +180,7 @@ final class Recaptcha {
 			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_checkout_block_script' ], 20 );
 			return;
 		}
-		if ( ! self::should_verify_checkout() || ! \wp_script_is( self::SCRIPT_HANDLE_API, 'registered' ) ) {
+		if ( ! self::should_verify_checkout( self::get_checkout_url() ) || ! \wp_script_is( self::SCRIPT_HANDLE_API, 'registered' ) ) {
 			return;
 		}
 		\wp_enqueue_script(
@@ -614,11 +613,27 @@ final class Recaptcha {
 	/**
 	 * Whether reCAPTCHA should be verified on checkout.
 	 *
+	 * @param string|null $url URL the filter is given. Defaults to the current request's.
+	 *
 	 * @return bool
 	 */
-	public static function should_verify_checkout() {
-		$url = \home_url( \add_query_arg( null, null ) );
+	public static function should_verify_checkout( $url = null ) {
+		if ( null === $url ) {
+			$url = \home_url( \add_query_arg( null, null ) );
+		}
 		return apply_filters( 'newspack_recaptcha_verify_captcha', self::can_use_captcha(), $url, 'checkout' );
+	}
+
+	/**
+	 * The checkout page's URL, for a checkout whose request URL is not that page: the
+	 * Checkout block posts to the Store API, so a filter that exempts a checkout by its
+	 * URL would otherwise see a different one when the script loads and when the order
+	 * is placed.
+	 *
+	 * @return string|null Null when WooCommerce can't say.
+	 */
+	public static function get_checkout_url() {
+		return function_exists( 'wc_get_checkout_url' ) ? \wc_get_checkout_url() : null;
 	}
 
 	/**

@@ -46,7 +46,10 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 				return $GLOBALS['newspack_test_wc'];
 			}
 		}
-		$GLOBALS['newspack_test_wc'] = (object) [ 'cart' => $this->cart( true ) ];
+		$GLOBALS['newspack_test_wc'] = (object) [
+			'cart'    => $this->cart( true ),
+			'session' => $this->session( 't_reader' ),
+		];
 		RateLimits::$remaining       = [];
 		$_SERVER['REMOTE_ADDR']      = '192.0.2.10';
 		unset( $_SERVER['HTTP_X_FORWARDED_FOR'], $_POST['g-recaptcha-response'] );
@@ -122,6 +125,39 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 				if ( null !== $this->needs_after_calc ) {
 					$this->needs_payment = $this->needs_after_calc;
 				}
+			}
+		};
+	}
+
+	/**
+	 * A cart session double.
+	 *
+	 * @param string $customer_id The session's customer ID.
+	 * @return object
+	 */
+	private function session( $customer_id ) {
+		return new class( $customer_id ) {
+			/**
+			 * Customer ID.
+			 *
+			 * @var string
+			 */
+			private $customer_id;
+			/**
+			 * Constructor.
+			 *
+			 * @param string $customer_id Customer ID.
+			 */
+			public function __construct( $customer_id ) {
+				$this->customer_id = $customer_id;
+			}
+			/**
+			 * The session's customer ID.
+			 *
+			 * @return string
+			 */
+			public function get_customer_id() {
+				return $this->customer_id;
 			}
 		};
 	}
@@ -208,6 +244,22 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 			'ctoken_amazon' => (object) [ 'payment_method_preview' => (object) [ 'type' => 'amazon_pay' ] ],
 			'ctoken_plain'  => (object) [ 'payment_method_preview' => $this->card( null ) ],
 			'ctoken_empty'  => (object) [ 'object' => 'confirmation_token' ],
+			'ctoken_used'   => (object) [
+				'payment_intent'         => 'pi_1',
+				'payment_method_preview' => $this->card( 'apple_pay' ),
+			],
+			'ctoken_setup'  => (object) [
+				'setup_intent'           => 'seti_1',
+				'payment_method_preview' => $this->card( 'apple_pay' ),
+			],
+			'ctoken_old'    => (object) [
+				'expires_at'             => time() - 10,
+				'payment_method_preview' => $this->card( 'apple_pay' ),
+			],
+			'ctoken_fresh'  => (object) [
+				'expires_at'             => time() + 600,
+				'payment_method_preview' => $this->card( 'apple_pay' ),
+			],
 		];
 		WC_Stripe_API::$calls    = [];
 		WC_Stripe_API::$timeouts = [];
@@ -306,10 +358,14 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
-	 * Paying for an existing order is left alone.
+	 * Paying for an existing order needs no token, but counts towards the limit.
 	 */
-	public function test_pay_for_order_untouched() {
-		$this->assertSame( '', $this->code( $this->request( 'cheque', [], [], '/wc/store/v1/checkout/123' ) ) );
+	public function test_pay_for_order_needs_no_token_but_counts() {
+		$request = $this->request( 'cheque', [], [], '/wc/store/v1/checkout/123' );
+		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
+			$this->assertSame( '', $this->code( $request ), "attempt $i" );
+		}
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $request ) );
 	}
 
 	/**
@@ -351,21 +407,34 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
 		$details = $this->stripe_details( [ 'wc-stripe-payment-method' => 'pm_apple' ] );
 		$cases   = [
-			'bad nonce'        => [ 'stripe', array_merge( $this->stripe_headers(), [ 'X-WCSTRIPE-EXPRESS-CHECKOUT-NONCE' => 'nope' ] ), $details ],
-			'nonce of another' => [ 'stripe', array_merge( $this->stripe_headers(), [ 'X-WCSTRIPE-EXPRESS-CHECKOUT-NONCE' => wp_create_nonce( 'woopayments_tokenized_cart_nonce' ) ] ), $details ],
-			'header absent'    => [ 'stripe', [ 'X-WCSTRIPE-EXPRESS-CHECKOUT-NONCE' => wp_create_nonce( 'wc_store_api_express_checkout' ) ], $details ],
-			'header false'     => [ 'stripe', array_merge( $this->stripe_headers(), [ 'X-WCSTRIPE-EXPRESS-CHECKOUT' => 'false' ] ), $details ],
-			'no details'       => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [] ) ],
-			'empty details'    => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => '' ] ) ],
-			'boolean detail'   => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => true ] ) ],
-			'array detail'     => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => [ 'pm_apple' ] ] ) ],
-			'other gateway'    => [ 'woocommerce_payments', $this->stripe_headers(), [ 'wcpay-payment-method' => 'pm_1' ] ],
-			'offline gateway'  => [ 'cheque', $this->stripe_headers(), $details ],
+			'woopayments bad nonce'        => [ 'woocommerce_payments', array_merge( $this->woopayments_headers(), [ 'X-WooPayments-Tokenized-Cart-Nonce' => 'nope' ] ), [ 'wcpay-payment-method' => 'pm_1' ] ],
+			'woopayments nonce of another' => [ 'woocommerce_payments', array_merge( $this->woopayments_headers(), [ 'X-WooPayments-Tokenized-Cart-Nonce' => wp_create_nonce( 'wc_store_api_express_checkout' ) ] ), [ 'wcpay-payment-method' => 'pm_1' ] ],
+			'header absent'                => [ 'stripe', [ 'X-WCSTRIPE-EXPRESS-CHECKOUT-NONCE' => wp_create_nonce( 'wc_store_api_express_checkout' ) ], $details ],
+			'header false'                 => [ 'stripe', array_merge( $this->stripe_headers(), [ 'X-WCSTRIPE-EXPRESS-CHECKOUT' => 'false' ] ), $details ],
+			'no details'                   => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [] ) ],
+			'empty details'                => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => '' ] ) ],
+			'boolean detail'               => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => true ] ) ],
+			'array detail'                 => [ 'stripe', $this->stripe_headers(), $this->stripe_details( [ 'wc-stripe-payment-method' => [ 'pm_apple' ] ] ) ],
+			'other gateway'                => [ 'woocommerce_payments', $this->stripe_headers(), [ 'wcpay-payment-method' => 'pm_1' ] ],
+			'offline gateway'              => [ 'cheque', $this->stripe_headers(), $details ],
 		];
 		foreach ( $cases as $name => $case ) {
 			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request( ...$case ) ), $name );
 		}
 		$this->assertSame( [], WC_Stripe_API::$calls, 'no lookup before the cheap checks pass' );
+	}
+
+	/**
+	 * A Stripe wallet request with a stale or missing nonce is judged by Stripe's answer,
+	 * since a cached page can serve a nonce past its life.
+	 */
+	public function test_stripe_nonce_does_not_decide() {
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		$headers = [ 'X-WCSTRIPE-EXPRESS-CHECKOUT' => 'true' ];
+		$this->assertSame( '', $this->code( $this->request( 'stripe', $headers, $this->stripe_details( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) ) );
+		$headers['X-WCSTRIPE-EXPRESS-CHECKOUT-NONCE'] = 'nope';
+		$this->assertSame( '', $this->code( $this->request( 'stripe', $headers, $this->stripe_details( [ 'wc-stripe-payment-method' => 'pm_gpay' ] ) ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request( 'stripe', $headers, $this->stripe_details( [ 'wc-stripe-payment-method' => 'pm_plain' ] ) ) ) );
 	}
 
 	/**
@@ -411,11 +480,13 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	 * Wallet requests count towards the limit.
 	 */
 	public function test_rate_limit_counts_wallets() {
-		$request = $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] );
-		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
-			$this->assertSame( '', $this->code( $request ) );
+		for ( $i = 1; $i <= Protection::RATE_LIMIT + 1; $i++ ) {
+			WC_Stripe_API::$objects[ "pm_apple$i" ] = $this->card( 'apple_pay' );
 		}
-		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $request ) );
+		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
+			$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => "pm_apple$i" ] ) ), "attempt $i" );
+		}
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple6' ] ) ) );
 	}
 
 	/**
@@ -429,14 +500,71 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
-	 * A client can't escape the limit by changing a forwarded header.
+	 * A guest can't escape the address limit by starting a new cart session, or by
+	 * changing a forwarded header.
 	 */
-	public function test_rate_limit_ignores_forwarded_headers() {
+	public function test_address_limit() {
+		for ( $i = 1; $i <= Protection::RATE_LIMIT_ADDRESS; $i++ ) {
+			$GLOBALS['newspack_test_wc']->session = $this->session( "t_$i" );
+			$_SERVER['HTTP_X_FORWARDED_FOR']      = "203.0.113.$i";
+			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), "attempt $i" );
+		}
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_new' );
+		$_SERVER['HTTP_X_FORWARDED_FOR']      = '203.0.113.200';
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
+
+		$_SERVER['REMOTE_ADDR'] = '192.0.2.11';
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another address' );
+	}
+
+	/**
+	 * Readers sharing an address are limited one by one, below the address limit.
+	 */
+	public function test_reader_limit_is_per_session() {
 		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
-			$_SERVER['HTTP_X_FORWARDED_FOR'] = "203.0.113.$i";
 			$this->code( $this->request() );
 		}
-		$_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.200';
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_other' );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another reader at the address' );
+	}
+
+	/**
+	 * A signed-in reader is limited by account, wherever they are.
+	 */
+	public function test_reader_limit_by_account() {
+		wp_set_current_user( self::factory()->user->create() );
+		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
+			$_SERVER['REMOTE_ADDR'] = "192.0.2.$i";
+			$this->code( $this->request() );
+		}
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_other' );
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
+	}
+
+	/**
+	 * The filter is told which limit it sets, and can set each one.
+	 */
+	public function test_rate_limit_filter_scopes() {
+		$seen = [];
+		add_filter(
+			'newspack_store_api_checkout_rate_limit',
+			function ( $limit, $client, $scope ) use ( &$seen ) {
+				$seen[ $scope ] = [ $limit, $client ];
+				return 'address' === $scope ? 1 : 0;
+			},
+			10,
+			3
+		);
+		$this->code( $this->request() );
+		$this->assertSame(
+			[
+				'address' => [ Protection::RATE_LIMIT_ADDRESS, '192.0.2.10' ],
+				'reader'  => [ Protection::RATE_LIMIT, 'session_t_reader' ],
+			],
+			$seen
+		);
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_other' );
 		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
 	}
 
@@ -457,10 +585,9 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 			[ 'wc-stripe-payment-method' => 'pm_apple' ],
 			[ 'wc-stripe-payment-method' => 'pm_gpay' ],
 			[ 'wc-stripe-payment-method' => 'pm_link' ],
-			[ 'wc-stripe-payment-method' => 'pm_amazon' ],
 			[ 'wc-stripe-confirmation-token' => 'ctoken_apple' ],
 			[ 'wc-stripe-confirmation-token' => 'ctoken_gpay' ],
-			[ 'wc-stripe-confirmation-token' => 'ctoken_amazon' ],
+			[ 'wc-stripe-confirmation-token' => 'ctoken_fresh' ],
 		];
 		foreach ( $cases as $details ) {
 			WC_Stripe_API::$calls = [];
@@ -470,37 +597,111 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
-	 * Link and Amazon Pay are exempt only where the gateway offers them, so the
-	 * exemption matches what the express buttons can send. Card wallets don't depend
-	 * on the setting.
+	 * Link is exempt only where the gateway offers it, so the exemption matches what
+	 * the express buttons can send. Card wallets don't depend on the setting.
 	 */
-	public function test_stripe_link_and_amazon_pay_follow_the_gateway() {
+	public function test_stripe_link_follows_the_gateway() {
 		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
-		$link   = [ 'wc-stripe-payment-method' => 'pm_link' ];
-		$amazon = [ 'wc-stripe-payment-method' => 'pm_amazon' ];
-		$token  = [ 'wc-stripe-confirmation-token' => 'ctoken_amazon' ];
-		$apple  = [ 'wc-stripe-payment-method' => 'pm_apple' ];
+		WC_Stripe_API::$objects['pm_link2'] = (object) [ 'type' => 'link' ];
+		WC_Stripe_API::$objects['pm_apple2'] = $this->card( 'apple_pay' );
 
 		WC_Stripe::$enabled = [ 'card' ];
-		foreach ( [ $link, $amazon, $token ] as $details ) {
-			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $details ) ), wp_json_encode( $details ) );
-		}
-		$this->assertSame( '', $this->code( $this->stripe_request( $apple ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_link' ] ) ) );
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) );
 
 		WC_Stripe::$enabled = [ 'card', 'link' ];
-		$this->assertSame( '', $this->code( $this->stripe_request( $link ) ) );
-		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $amazon ) ) );
-
-		WC_Stripe::$enabled = [ 'card', 'amazon_pay' ];
-		$this->assertSame( '', $this->code( $this->stripe_request( $token ) ) );
-		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $link ) ) );
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_link' ] ) ), 'refused earlier, so not spent' );
 
 		// No usable answer from the gateway refuses the exemption, and leaves card wallets alone.
 		WC_Stripe::$enabled = null;
-		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $link ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_link2' ] ) ) );
 		WC_Stripe::$gateway_missing = true;
-		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $amazon ) ) );
-		$this->assertSame( '', $this->code( $this->stripe_request( $apple ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_link2' ] ) ) );
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple2' ] ) ) );
+	}
+
+	/**
+	 * Amazon Pay needs a token even where the gateway offers it, because a script can
+	 * create one with the publishable key.
+	 */
+	public function test_stripe_amazon_pay_needs_a_token() {
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		WC_Stripe::$enabled = [ 'card', 'link', 'amazon_pay' ];
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_amazon' ] ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-confirmation-token' => 'ctoken_amazon' ] ) ) );
+		$this->assertSame( '', $this->code( $this->with_token( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_amazon' ] ), 'good' ) ) );
+	}
+
+	/**
+	 * Each exempted payment method or token exempts one checkout. A refused request
+	 * spends none of its ids.
+	 */
+	public function test_stripe_wallet_exempts_once() {
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		$both = [
+			'wc-stripe-payment-method'     => 'pm_apple',
+			'wc-stripe-confirmation-token' => 'ctoken_plain',
+		];
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( $both ) ) );
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) );
+		$this->assertSame( '', $this->code( $this->with_token( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ), 'good' ) ), 'a token still passes' );
+
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-confirmation-token' => 'ctoken_gpay' ] ) ) );
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-confirmation-token' => 'ctoken_gpay' ] ) ) );
+	}
+
+	/**
+	 * A confirmation token a payment already used, or one past its expiry, needs a token.
+	 */
+	public function test_stripe_spent_confirmation_tokens() {
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		foreach ( [ 'ctoken_used', 'ctoken_setup', 'ctoken_old' ] as $id ) {
+			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-confirmation-token' => $id ] ) ), $id );
+		}
+	}
+
+	/**
+	 * From Stripe 10.5.0 every payment takes the deferred-intent path, so the flag is
+	 * not needed, but a checkout session still refuses the exemption.
+	 */
+	public function test_stripe_deferred_only_versions() {
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		define( 'WC_STRIPE_VERSION', '10.5.3' );
+		$request = $this->request( 'stripe', $this->stripe_headers(), [ 'wc-stripe-payment-method' => 'pm_apple' ] );
+		$this->assertSame( '', $this->code( $request ) );
+		$details = [
+			'wc-stripe-payment-method'      => 'pm_gpay',
+			'wc_stripe_checkout_session_id' => 'cs_1',
+		];
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request( 'stripe', $this->stripe_headers(), $details ) ) );
+	}
+
+	/**
+	 * The shared filter judges a Store API checkout by the checkout page's URL, the
+	 * same one it saw when the token script loaded, not the REST route's.
+	 */
+	public function test_filter_sees_the_checkout_url() {
+		if ( ! function_exists( 'wc_get_checkout_url' ) ) {
+			/**
+			 * Mock of WooCommerce's checkout URL.
+			 */
+			function wc_get_checkout_url() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Mock of a WooCommerce function, isolated to a separate test process.
+				return 'https://example.org/checkout/';
+			}
+		}
+		$urls = [];
+		add_filter(
+			'newspack_recaptcha_verify_captcha',
+			function ( $verify, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return false;
+			},
+			10,
+			2
+		);
+		$this->assertSame( '', $this->code( $this->request() ) );
+		$this->assertSame( [ 'https://example.org/checkout/' ], $urls );
 	}
 
 	/**

@@ -22,19 +22,25 @@ defined( 'ABSPATH' ) || exit;
  * Express wallets post to this route too, and their buttons offer no moment to fetch
  * a token, so a verified wallet request is exempt. Its header and nonce are not proof,
  * since a script can read the nonce from a page that shows the buttons. For Stripe the
- * exemption also needs Stripe to confirm the payment method is an accepted wallet, and
- * for Link and Amazon Pay that the gateway offers that wallet, so the exemption matches
- * what its express buttons can send.
+ * exemption rests on Stripe confirming that the payment method is an accepted wallet
+ * that a script can't create with the site's publishable key alone: Apple Pay, Google
+ * Pay, and Link where the gateway offers it. Each one exempts a single checkout.
  * WooPayments has no such lookup for its confirmation tokens, so there the signal
  * alone decides. Either way the request must go to a gateway that takes a payment, and
- * the rate limit still applies.
+ * the rate limits still apply.
  */
 class WooCommerce_Store_API_Checkout_Protection {
 	/**
-	 * Checkout attempts one client may make in a window. Leaves room for a reader
+	 * Checkout attempts one reader may make in a window. Leaves room for a reader
 	 * retrying a declined card.
 	 */
 	const RATE_LIMIT = 5;
+
+	/**
+	 * Checkout attempts guests at one address may make in a window. Higher than a
+	 * reader's, because readers behind one network share an address.
+	 */
+	const RATE_LIMIT_ADDRESS = 20;
 
 	/**
 	 * Length of a rate limit window, in seconds.
@@ -58,8 +64,21 @@ class WooCommerce_Store_API_Checkout_Protection {
 
 	/**
 	 * Stripe payment method types exempt on their own, where the gateway offers them.
+	 * Amazon Pay is left out: a script can create one with the publishable key, so
+	 * Stripe's answer proves nothing about who is buying.
 	 */
-	const STRIPE_WALLET_TYPES = [ 'link', 'amazon_pay' ];
+	const STRIPE_WALLET_TYPES = [ 'link' ];
+
+	/**
+	 * Seconds an exempted Stripe payment method or confirmation token stays spent.
+	 */
+	const STRIPE_SPENT_WINDOW = DAY_IN_SECONDS;
+
+	/**
+	 * Stripe gateway version that removed the non-deferred payment path, and with it
+	 * the flag that chose between the two.
+	 */
+	const STRIPE_DEFERRED_ONLY_VERSION = '10.5.0';
 
 	/**
 	 * Stripe card wallets that are exempt.
@@ -136,13 +155,17 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * @throws RouteException When the request is refused.
 	 */
 	public static function protect_checkout( $customer, $request ): void {
-		if ( self::is_pay_for_order( $request ) || self::is_signed_woopay_request( $request ) ) {
+		if ( self::is_signed_woopay_request( $request ) ) {
 			return;
 		}
 
-		self::check_rate_limit();
+		self::check_rate_limits();
 
-		if ( ! Recaptcha::should_verify_checkout() || self::is_wallet_request( $request ) ) {
+		if ( self::is_pay_for_order( $request ) ) {
+			return;
+		}
+
+		if ( ! Recaptcha::should_verify_checkout( Recaptcha::get_checkout_url() ) || self::is_wallet_request( $request ) ) {
 			return;
 		}
 
@@ -155,8 +178,9 @@ class WooCommerce_Store_API_Checkout_Protection {
 
 	/**
 	 * Whether this is `POST /checkout/{id}`, which fires the same action and pays for
-	 * an order that already exists. The path decides, because a client can add an
-	 * `id` parameter to the plain route, and routes match case-insensitively.
+	 * an order that already exists. Its attempts still count towards the rate limits.
+	 * The path decides, because a client can add an `id` parameter to the plain
+	 * route, and routes match case-insensitively.
 	 *
 	 * @param \WP_REST_Request $request Checkout request.
 	 *
@@ -188,6 +212,9 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * request's address is applied, and that address can change them. Stripe is asked
 	 * last, so a request that fails the cheap checks costs no API call.
 	 *
+	 * For Stripe the nonce is not checked: a cached page can serve one past its life,
+	 * which would refuse a real wallet buyer, and Stripe's answer decides instead.
+	 *
 	 * @param \WP_REST_Request $request Checkout request.
 	 *
 	 * @return bool
@@ -197,7 +224,8 @@ class WooCommerce_Store_API_Checkout_Protection {
 		if ( ! $wallet || 'true' !== $request->get_header( $wallet['header'] ) ) {
 			return false;
 		}
-		if ( ! \wp_verify_nonce( (string) $request->get_header( $wallet['nonce_header'] ), $wallet['nonce_action'] ) ) {
+		$is_stripe = 'stripe' === $request['payment_method'];
+		if ( ! $is_stripe && ! \wp_verify_nonce( (string) $request->get_header( $wallet['nonce_header'] ), $wallet['nonce_action'] ) ) {
 			return false;
 		}
 		$data = self::get_payment_data( $request );
@@ -208,7 +236,7 @@ class WooCommerce_Store_API_Checkout_Protection {
 		if ( ! \WC()->cart->needs_payment() ) {
 			return false;
 		}
-		return 'stripe' !== $request['payment_method'] || self::is_verified_stripe_wallet( $data );
+		return ! $is_stripe || self::is_verified_stripe_wallet( $data );
 	}
 
 	/**
@@ -250,23 +278,30 @@ class WooCommerce_Store_API_Checkout_Protection {
 
 	/**
 	 * Whether Stripe confirms that what the request will be charged with is an accepted
-	 * wallet: Apple Pay or Google Pay, or Link or Amazon Pay where the gateway enables
-	 * them. Every payment method and confirmation token in the request must qualify.
+	 * wallet: Apple Pay or Google Pay, or Link where the gateway enables it. Every
+	 * payment method and confirmation token in the request must qualify, and each
+	 * exempts one checkout only, so one wallet payment can't carry a stream of orders.
 	 *
-	 * Stripe charges exactly these only on its deferred-intent path, which its express
-	 * clients always ask for, and only when no saved card is named. The first two
-	 * checks below are Stripe's own tests for those. Any failure to get an answer refuses the exemption, and the
-	 * request then needs a reCAPTCHA token like any other.
+	 * Stripe charges exactly these only on its deferred-intent path, and only when no
+	 * saved card or checkout session is named. Before 10.5.0 the gateway also had a
+	 * non-deferred path, chosen by a flag its express clients always set. The first
+	 * checks below are Stripe's own tests for those. Any failure to get an answer
+	 * refuses the exemption, and the request then needs a reCAPTCHA token like any
+	 * other.
 	 *
 	 * @param array $data Payment data, from get_payment_data().
 	 *
 	 * @return bool
 	 */
 	private static function is_verified_stripe_wallet( $data ): bool {
-		if ( empty( $data['wc-stripe-is-deferred-intent'] ) ) {
+		$has_other_path = ! defined( 'WC_STRIPE_VERSION' ) || version_compare( (string) WC_STRIPE_VERSION, self::STRIPE_DEFERRED_ONLY_VERSION, '<' );
+		if ( $has_other_path && empty( $data['wc-stripe-is-deferred-intent'] ) ) {
 			return false;
 		}
 		if ( isset( $data['wc-stripe-payment-token'] ) && 'new' !== $data['wc-stripe-payment-token'] ) {
+			return false;
+		}
+		if ( ! empty( $data['wc_stripe_checkout_session_id'] ) ) {
 			return false;
 		}
 		if ( ! class_exists( 'WC_Stripe_API' ) ) {
@@ -306,9 +341,15 @@ class WooCommerce_Store_API_Checkout_Protection {
 					$object = \WC_Stripe_API::get_payment_method( $id );
 				} else {
 					$token  = \WC_Stripe_API::retrieve( 'confirmation_tokens/' . $id );
-					$object = is_object( $token ) && empty( $token->error ) ? ( $token->payment_method_preview ?? null ) : null;
+					$object = self::is_unused_confirmation_token( $token ) ? ( $token->payment_method_preview ?? null ) : null;
 				}
 				if ( ! self::is_accepted_stripe_wallet( $object ) ) {
+					return false;
+				}
+			}
+			// Spend every id only once all have qualified, so a refusal spends none.
+			foreach ( $lookups as $id ) {
+				if ( ! self::spend( 'newspack_stripe_wallet_' . md5( $id ), self::STRIPE_SPENT_WINDOW ) ) {
 					return false;
 				}
 			}
@@ -318,6 +359,38 @@ class WooCommerce_Store_API_Checkout_Protection {
 		} finally {
 			\remove_filter( 'http_request_args', $cap_timeout, PHP_INT_MAX );
 		}
+	}
+
+	/**
+	 * Whether a confirmation token is one Stripe still accepts and no payment has used.
+	 *
+	 * @param mixed $token What Stripe returned.
+	 *
+	 * @return bool
+	 */
+	private static function is_unused_confirmation_token( $token ): bool {
+		if ( ! is_object( $token ) || ! empty( $token->error ) ) {
+			return false;
+		}
+		if ( ! empty( $token->payment_intent ) || ! empty( $token->setup_intent ) ) {
+			return false;
+		}
+		return empty( $token->expires_at ) || (int) $token->expires_at > time();
+	}
+
+	/**
+	 * Mark a key used, once per window. True for the first call in a window, and
+	 * false for every later one, however many requests race for it. Without
+	 * WooCommerce's rate limit storage nothing can be recorded, so it refuses.
+	 *
+	 * @param string $key     Key, unique to what is spent.
+	 * @param int    $seconds Window, in seconds.
+	 *
+	 * @return bool
+	 */
+	private static function spend( string $key, int $seconds ): bool {
+		$state = self::count_attempt( $key, 1, $seconds );
+		return null !== $state && 0 < (int) $state->remaining;
 	}
 
 	/**
@@ -341,9 +414,9 @@ class WooCommerce_Store_API_Checkout_Protection {
 
 	/**
 	 * Whether the Stripe gateway has a payment method type turned on. Its express
-	 * buttons check this list before they render, so a buyer who sees a Link or
-	 * Amazon Pay button is on a site where it answers true, and a site where it
-	 * answers false offers neither button. No answer refuses the exemption.
+	 * buttons check this list before they render, so a buyer who sees a Link button
+	 * is on a site where it answers true, and a site where it answers false offers
+	 * no such button. No answer refuses the exemption.
 	 *
 	 * @param string $type Stripe payment method type.
 	 *
@@ -380,48 +453,57 @@ class WooCommerce_Store_API_Checkout_Protection {
 	}
 
 	/**
-	 * Count a checkout attempt and refuse a client over the limit.
+	 * Count a checkout attempt and refuse a client over either limit: one for each
+	 * reader, and a looser one for all the guests at an address. A signed-in reader
+	 * is counted by account, a guest by cart session. A script can start a new
+	 * session for each order, which is what the address limit is for.
 	 *
-	 * The attempt is counted here rather than through WooCommerce's own limiter so
-	 * that checkouts inside a batch request count too, and its `rate_limit_checkout`
-	 * feature is a store setting. Its storage is reused for the atomic counter:
-	 * update_rate_limit() clamps at zero, so the limit is raised by one to tell the
-	 * last allowed attempt from the first refused one.
+	 * @throws RouteException When the client is over a limit.
+	 */
+	private static function check_rate_limits(): void {
+		$user_id = \get_current_user_id();
+		if ( $user_id ) {
+			self::check_rate_limit( 'reader', 'user_' . $user_id, self::RATE_LIMIT );
+			return;
+		}
+		// REMOTE_ADDR is the client on Atomic, and unlike the forwarded headers a client can't set it.
+		$address = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		self::check_rate_limit( 'address', $address, self::RATE_LIMIT_ADDRESS );
+
+		$session = isset( \WC()->session ) && is_object( \WC()->session ) && method_exists( \WC()->session, 'get_customer_id' ) ? (string) \WC()->session->get_customer_id() : '';
+		if ( '' !== $session ) {
+			self::check_rate_limit( 'reader', 'session_' . $session, self::RATE_LIMIT );
+		}
+	}
+
+	/**
+	 * Count an attempt against one limit, and refuse it when over.
+	 *
+	 * @param string $scope   `reader` or `address`.
+	 * @param string $client  Who is counted within the scope.
+	 * @param int    $default Attempts allowed by default.
 	 *
 	 * @throws RouteException When the client is over the limit.
 	 */
-	private static function check_rate_limit(): void {
-		// REMOTE_ADDR is the client on Atomic, and unlike the forwarded headers a client can't set it.
-		$client = \get_current_user_id() ? \get_current_user_id() : ( $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
-
+	private static function check_rate_limit( string $scope, string $client, int $default ): void {
 		/**
 		 * Filters how many checkout attempts a client may make in a minute.
 		 *
-		 * Behind a proxy that hides client addresses, every guest counts as one client,
-		 * so raise this there. Return 0 to turn the limit off.
+		 * Each reader is limited, and so is each address, which all its guests share.
+		 * Behind a proxy that hides client addresses, every guest shares one address,
+		 * so raise the `address` limit there. Return 0 to turn a limit off.
 		 *
-		 * @param int        $limit  Attempts allowed. Default 5.
-		 * @param int|string $client User ID, or the IP address of a guest.
+		 * @param int    $limit  Attempts allowed. Default 5 for a reader, 20 for an address.
+		 * @param string $client For a reader, `user_` and the user ID, or `session_` and the
+		 *                       cart session's customer ID. For an address, the IP address.
+		 * @param string $scope  `reader` or `address`.
 		 */
-		$limit = (int) \apply_filters( 'newspack_store_api_checkout_rate_limit', self::RATE_LIMIT, $client );
-		if ( 0 >= $limit || ! class_exists( RateLimits::class ) ) {
+		$limit = (int) \apply_filters( 'newspack_store_api_checkout_rate_limit', $default, $client, $scope );
+		if ( 0 >= $limit ) {
 			return;
 		}
-
-		$set_options = function ( $options ) use ( $limit ) {
-			return array_merge(
-				$options,
-				[
-					'limit'   => $limit + 1,
-					'seconds' => self::RATE_LIMIT_WINDOW,
-				]
-			);
-		};
-		\add_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
-		$state = RateLimits::update_rate_limit( 'newspack_checkout_' . md5( (string) $client ) );
-		\remove_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
-
-		if ( 0 >= (int) $state->remaining ) {
+		$state = self::count_attempt( 'newspack_checkout_' . $scope . '_' . md5( $client ), $limit, self::RATE_LIMIT_WINDOW );
+		if ( null !== $state && 0 >= (int) $state->remaining ) {
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 			throw new RouteException(
 				self::ERROR_RATE_LIMIT,
@@ -429,6 +511,42 @@ class WooCommerce_Store_API_Checkout_Protection {
 				429
 			);
 			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+	}
+
+	/**
+	 * Count one use of a key, atomically, in WooCommerce's rate limit storage.
+	 *
+	 * Counted here rather than through WooCommerce's own limiter so that checkouts
+	 * inside a batch request count too, and its `rate_limit_checkout` feature is a
+	 * store setting. update_rate_limit() clamps at zero, so the limit is raised by
+	 * one to tell the last allowed use from the first refused one.
+	 *
+	 * @param string $key     Key.
+	 * @param int    $limit   Uses allowed in the window.
+	 * @param int    $seconds Window, in seconds.
+	 *
+	 * @return object|null The state, whose `remaining` is 0 once over the limit, or
+	 *                     null without the storage.
+	 */
+	private static function count_attempt( string $key, int $limit, int $seconds ) {
+		if ( ! class_exists( RateLimits::class ) ) {
+			return null;
+		}
+		$set_options = function ( $options ) use ( $limit, $seconds ) {
+			return array_merge(
+				(array) $options,
+				[
+					'limit'   => $limit + 1,
+					'seconds' => $seconds,
+				]
+			);
+		};
+		\add_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
+		try {
+			return RateLimits::update_rate_limit( $key );
+		} finally {
+			\remove_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
 		}
 	}
 }
