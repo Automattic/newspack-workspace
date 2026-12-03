@@ -39,6 +39,8 @@ final class Recaptcha {
 
 		// Supply a token to the Store API checkout, which WooCommerce_Store_API_Checkout_Protection verifies.
 		\add_action( 'woocommerce_blocks_enqueue_checkout_block_scripts_after', [ __CLASS__, 'enqueue_checkout_block_script' ] );
+		// Stripe's express buttons place orders through the same route from other pages.
+		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_express_checkout_script' ], 20 );
 
 		// Verify reCAPTCHA when adding new payment method.
 		\add_filter( 'woocommerce_add_payment_method_form_is_valid', [ __CLASS__, 'verify_recaptcha_on_add_payment_method' ] );
@@ -178,6 +180,30 @@ final class Recaptcha {
 	public static function enqueue_checkout_block_script() {
 		if ( ! \did_action( 'wp_enqueue_scripts' ) ) {
 			\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_checkout_block_script' ], 20 );
+			return;
+		}
+		self::enqueue_token_script();
+	}
+
+	/**
+	 * Enqueue the token script beside Stripe's express checkout, wherever it loads.
+	 *
+	 * The server falls back to a token for an express order it cannot exempt, and
+	 * Stripe's buttons on product, cart and modal checkout pages never load the Checkout
+	 * block. Only under v3: a v2 challenge can't interrupt a wallet's payment sheet.
+	 */
+	public static function enqueue_express_checkout_script() {
+		if ( 'v3' !== self::get_setting( 'version' ) || ! \wp_script_is( 'wc_stripe_express_checkout', 'enqueued' ) ) {
+			return;
+		}
+		self::enqueue_token_script();
+	}
+
+	/**
+	 * Enqueue the script that adds a token to Store API checkout requests, once.
+	 */
+	private static function enqueue_token_script() {
+		if ( \wp_script_is( self::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) ) {
 			return;
 		}
 		if ( ! self::should_verify_checkout( self::get_checkout_url() ) || ! \wp_script_is( self::SCRIPT_HANDLE_API, 'registered' ) ) {

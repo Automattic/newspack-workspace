@@ -27,6 +27,10 @@ class Test_Recaptcha extends WP_UnitTestCase {
 		wp_deregister_script( 'newspack-recaptcha-api' );
 		wp_dequeue_style( 'newspack-recaptcha' );
 		wp_deregister_style( 'newspack-recaptcha' );
+		wp_dequeue_script( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE );
+		wp_deregister_script( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE );
+		wp_dequeue_script( 'wc_stripe_express_checkout' );
+		wp_deregister_script( 'wc_stripe_express_checkout' );
 		$GLOBALS['newspack_test_is_tec_community_page'] = false;
 	}
 
@@ -191,6 +195,29 @@ class Test_Recaptcha extends WP_UnitTestCase {
 		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
 
 		Recaptcha::enqueue_checkout_block_script();
+		$this->assertTrue( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
+	}
+
+	/**
+	 * Stripe's express buttons get the token script under v3 on any page they load on.
+	 */
+	public function test_express_checkout_script_follows_stripe() {
+		$this->enable_recaptcha();
+		do_action( 'wp_enqueue_scripts' );
+		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'No express buttons, no script.' );
+
+		wp_enqueue_script( 'wc_stripe_express_checkout', 'https://example.org/express-checkout.js', [], '1', true );
+		update_option( 'newspack_recaptcha_version', 'v2_invisible' );
+		Recaptcha::enqueue_express_checkout_script();
+		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'v2 leaves wallets alone.' );
+
+		update_option( 'newspack_recaptcha_version', 'v3' );
+		add_filter( 'newspack_recaptcha_verify_captcha', '__return_false' );
+		Recaptcha::enqueue_express_checkout_script();
+		remove_filter( 'newspack_recaptcha_verify_captcha', '__return_false' );
+		$this->assertFalse( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ), 'Follows the server decision.' );
+
+		Recaptcha::enqueue_express_checkout_script();
 		$this->assertTrue( wp_script_is( Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
 	}
 }
