@@ -55,13 +55,14 @@ final class GA4_Client {
 	 * rather than failing with a 403. Reads are covered by the base `analytics`
 	 * scope the token always carries, so read callers pass `false`.
 	 *
-	 * Site Kit keeps one token per user, so an administrator who never
-	 * connected Site Kit has none. Read callers pass `prefer_owner => true` to
+	 * Site Kit keeps one token per user, and usually only the user who
+	 * connected Site Kit holds one. Read callers pass `prefer_owner => true` to
 	 * authenticate the Site Kit route as the Analytics module owner instead,
 	 * on the rule in `choose_site_kit_user()`. Writes leave it off and keep
 	 * acting as the current user. This router does not decide who may read:
-	 * with no user it acts as the owner, so a read caller checks the
-	 * capability its own entry point requires before calling it.
+	 * it lends the owner's token to any caller that asks, so a read caller
+	 * checks the capability its own entry point requires before calling it,
+	 * and that check is the only one between a user and the owner's data.
 	 *
 	 * The callback is invoked as `$callback( $client, $source )` where
 	 * `$source` is either 'newspack' or 'sitekit'.
@@ -153,9 +154,10 @@ final class GA4_Client {
 	 * @return int The owner's ID, or zero for the current user.
 	 */
 	public static function choose_site_kit_user( int $owner_id, callable $has_token ): int {
-		// A logged-in user borrows the owner's token only if they could connect
-		// Site Kit themselves, so a lower role never reads through it.
-		if ( $owner_id > 0 && $has_token( $owner_id ) && ( get_current_user_id() === $owner_id || current_user_can( 'manage_options' ) ) ) {
+		// No capability check here: the caller's entry point decides who may
+		// read, so a role it lets in reads the same numbers as the owner rather
+		// than failing on a token it was never going to have.
+		if ( $owner_id > 0 && $has_token( $owner_id ) ) {
 			return $owner_id;
 		}
 		return 0;

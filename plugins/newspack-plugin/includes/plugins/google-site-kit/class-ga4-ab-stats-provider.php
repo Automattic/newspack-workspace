@@ -414,11 +414,11 @@ final class GA4_AB_Stats_Provider implements \Newspack_Popups_AB_Stats_Provider 
 	 * partway through, the router retries the whole set through Site Kit
 	 * rather than mixing counts from two accounts.
 	 *
-	 * Reads go to the router with `prefer_owner`, so an administrator who
-	 * never connected Site Kit reads with the Analytics owner's token. The
-	 * router lends it to anyone who could connect Site Kit themselves, and
-	 * with no logged-in user it acts as the owner; the dashboard's stats route
-	 * checks its own capability before it reaches this provider.
+	 * Reads go to the router with `prefer_owner`, so a user who never
+	 * connected Site Kit reads with the Analytics owner's token. The router
+	 * lends it to every caller, so whoever the dashboard lets view results
+	 * reads the same numbers; the dashboard's stats route checks its own
+	 * capability before it reaches this provider.
 	 *
 	 * The router's error names each route it tried, in English and with
 	 * Google's raw response, which belongs in the log. The page gets the

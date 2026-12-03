@@ -228,13 +228,15 @@ class Newspack_Test_GA4_Client extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user who cannot manage options never borrows the owner's token.
+	 * A user without manage_options borrows the owner's token too: the
+	 * caller's entry point decides who may read, not the router.
 	 */
-	public function test_owner_token_is_not_lent_below_manage_options() {
+	public function test_owner_token_is_lent_below_manage_options() {
 		$editor = $this->factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( $editor );
 
-		$this->assertSame( 0, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id, $editor ] ) ) );
+		$this->assertSame( $this->owner_id, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id ] ) ) );
+		$this->assertSame( $this->owner_id, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id, $editor ] ) ) );
 	}
 
 	/**
