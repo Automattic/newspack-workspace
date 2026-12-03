@@ -67,6 +67,25 @@ type ABTestStatVariant = {
 type ABTestComparison = {
 	confidence?: number | null;
 	label?: string;
+	estimate?: ABTestEstimate | null;
+};
+
+/**
+ * Readers, and days at the current pace, a test still needs to reach one
+ * confidence label. Days are null when the test has no pace yet.
+ */
+type ABTestEstimateStep = {
+	readers: number;
+	days: number | null;
+};
+
+/**
+ * How much longer a comparison needs, per label; null for a label it can't
+ * estimate or has already reached.
+ */
+type ABTestEstimate = {
+	directional?: ABTestEstimateStep | null;
+	reliable?: ABTestEstimateStep | null;
 };
 
 /**
@@ -129,6 +148,26 @@ type ABTestsData = {
 	goals?: Record< string, string >;
 	provider?: ABTestProvider;
 	labels?: Record< string, string >;
+	thresholds?: Record< string, number >;
+};
+
+/**
+ * The list route's `labels` and `thresholds`, which the card and the End Test
+ * modal word their confidence sentences from.
+ */
+type ABTestCopy = {
+	labels?: Record< string, string >;
+	thresholds?: Record< string, number >;
+};
+
+/**
+ * The version ahead of a running test with no reliable winner, the version
+ * set against it, and their comparison.
+ */
+type ABTestLeadingPair = {
+	leader: string;
+	other: string;
+	comparison: ABTestComparison | null;
 };
 
 /**
