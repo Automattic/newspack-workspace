@@ -139,24 +139,36 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * A gallery's images are sized to their cells, not to the source files.
 	 */
 	public function test_gallery_images_are_sized_to_their_cells() {
-		$images = [];
-		foreach ( range( 1, 3 ) as $ignored ) {
-			$id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
-			$src      = esc_url( wp_get_attachment_url( $id ) );
-			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
-		}
-
-		$html = $this->render(
-			'<!-- wp:gallery {"columns":3,"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-3">'
-			. implode( '', $images )
-			. '</figure><!-- /wp:gallery -->'
-		);
+		$html = $this->render( $this->gallery_markup( 3 ) );
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$widths = $this->content_image_widths( $html );
 		$this->assertNotEmpty( $widths, 'The gallery images carry width attributes: ' . $html );
 		foreach ( $widths as $width ) {
 			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 3, $width, 'No gallery image is wider than its third of the content column.' );
+		}
+	}
+
+	/**
+	 * A gallery inside a column is sized to that column.
+	 *
+	 * The engine resolves a width per block instance, so a nested gallery's cells are a
+	 * share of the column. Resolving them against the whole email instead leaves the images
+	 * about twice the width of the column they sit in.
+	 */
+	public function test_nested_gallery_images_are_sized_to_their_column() {
+		$html = $this->render(
+			'<!-- wp:columns --><div class="wp-block-columns">'
+			. '<!-- wp:column --><div class="wp-block-column">' . $this->gallery_markup( 3 ) . '</div><!-- /wp:column -->'
+			. '<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Beside the gallery.</p><!-- /wp:paragraph --></div><!-- /wp:column -->'
+			. '</div><!-- /wp:columns -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$widths = $this->content_image_widths( $html );
+		$this->assertNotEmpty( $widths, 'The nested gallery images carry width attributes: ' . $html );
+		foreach ( $widths as $width ) {
+			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 2 / 3, $width, 'No nested gallery image is wider than its third of the column.' );
 		}
 	}
 
@@ -181,6 +193,25 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		foreach ( $widths as $width ) {
 			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 2, $width, 'The media image is no wider than its half of the content column.' );
 		}
+	}
+
+	/**
+	 * Gallery markup over freshly uploaded attachments.
+	 *
+	 * @param int $columns Columns, one image each.
+	 * @return string Block markup.
+	 */
+	private function gallery_markup( int $columns ): string {
+		$images = [];
+		foreach ( range( 1, $columns ) as $ignored ) {
+			$id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+			$src      = esc_url( wp_get_attachment_url( $id ) );
+			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
+		}
+
+		return '<!-- wp:gallery {"columns":' . $columns . ',"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-' . $columns . '">'
+			. implode( '', $images )
+			. '</figure><!-- /wp:gallery -->';
 	}
 
 	/**

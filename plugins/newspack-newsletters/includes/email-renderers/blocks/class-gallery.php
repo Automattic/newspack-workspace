@@ -36,11 +36,14 @@ class Gallery extends Package_Gallery {
 	protected function render_content( string $block_content, array $parsed_block, Rendering_Context $rendering_context ): string {
 		$html = parent::render_content( $block_content, $parsed_block, $rendering_context );
 
-		// `parse_value()` casts the leading number and drops the unit, so a px layout width
-		// comes back as an integer.
-		$layout_width = (int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() );
+		// The engine's own width for this block instance, falling back to the email's layout
+		// width, which `parse_value()` returns as an integer once it drops the unit.
+		$block_width = Image_Sizing::block_width(
+			$parsed_block,
+			(int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() )
+		);
 
-		return Image_Sizing::size_cells( $html, $layout_width );
+		return Image_Sizing::size_cells( $html, $block_width );
 	}
 }
 

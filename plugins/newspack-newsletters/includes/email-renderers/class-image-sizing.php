@@ -70,6 +70,54 @@ final class Image_Sizing {
 	}
 
 	/**
+	 * The px width a block's own contents are laid out in.
+	 *
+	 * The engine resolves a width for every block instance and stores it on the parsed block,
+	 * so a block nested in a column carries that column's width. The package's own image
+	 * renderer reads the same key. The block's own horizontal padding and border sit inside
+	 * that width, so they come off here; a value written as a preset reference carries no
+	 * pixel number and is skipped.
+	 *
+	 * @param array $parsed_block Parsed block, as the engine hands it to a renderer.
+	 * @param int   $fallback     Width in px to fall back on when the engine resolved none.
+	 * @return int
+	 */
+	public static function block_width( array $parsed_block, int $fallback ): int {
+		$width = self::pixels( $parsed_block['email_attrs']['width'] ?? null );
+		if ( null === $width ) {
+			$width = $fallback;
+		}
+
+		$padding = $parsed_block['attrs']['style']['spacing']['padding'] ?? null;
+		$border  = $parsed_block['attrs']['style']['border'] ?? null;
+		foreach ( [ 'left', 'right' ] as $side ) {
+			if ( is_array( $padding ) ) {
+				$width -= (int) self::pixels( $padding[ $side ] ?? null );
+			}
+			if ( is_array( $border ) ) {
+				$side_border = is_array( $border[ $side ] ?? null ) ? ( $border[ $side ]['width'] ?? null ) : null;
+				$width      -= (int) self::pixels( $side_border ?? $border['width'] ?? null );
+			}
+		}
+
+		return (int) max( 1, $width );
+	}
+
+	/**
+	 * Read a pixel length.
+	 *
+	 * @param mixed $value Style value.
+	 * @return int|null Length in px, or null when the value does not carry one.
+	 */
+	private static function pixels( $value ): ?int {
+		if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/', $value, $matches ) ) {
+			return null;
+		}
+
+		return (int) round( (float) $matches[1] );
+	}
+
+	/**
 	 * The width available to a cell's contents, from the cell's own declared style.
 	 *
 	 * @param string $style        Cell `style` attribute.
