@@ -57,6 +57,7 @@ Engine resolution, the WC render entry, and the producing-engine stamp.
 
 - **`active_engine(): string`** — `'wc'` or `'mjml'` from the flag.
 - **`render_wc( ?WP_Post ): string`** — renders via the package; returns `''` (never fatals) on bad input / missing package / thrown error.
+- **`render_wc()` post-processing.** After the package returns, the finished document is normalized: link tracking and UTMs, the underline removed from links that wrap an image, the custom CSS and the open pixel, and every `width`/`height` attribute carrying a px length rewritten to a bare integer. HTML presentational dimensions are a number of pixels, so `width="660px"` is invalid and Outlook's Word engine discards it; the NPPD-1975 client review caught that on social icons, which rendered at their intrinsic size there. That last pass runs twice, because the tag processor reads an `[if mso]` conditional as one comment token and the Outlook-only wrappers live inside those comments.
 - **`get_rendering_post(): ?WP_Post`** — the post currently rendering. The theme filter needs it because the package applies theme.json with no post argument and doesn't set the global `$post`.
 - **`stamp_renderer()` / `get_post_renderer()`** — write/read the `newspack_newsletter_renderer` meta. Lossy toward MJML: only an exact `'wc'` stamp resolves to `'wc'`; absent/anything else → `'mjml'` (so pre-feature newsletters resolve correctly).
 

@@ -189,9 +189,65 @@ class Renderer_Controller {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
 		$html = self::undecorate_image_links( $html );
+		$html = self::integer_dimension_attributes( $html );
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;
+	}
+
+	/**
+	 * Rewrite every `width`/`height` attribute carrying a px length to a bare integer.
+	 *
+	 * HTML presentational dimensions are a number of pixels, so the `width="660px"` the
+	 * engine writes is invalid. Browsers read the leading number and move on; Outlook's
+	 * Word engine discards the value. The NPPD-1975 client review caught this on social
+	 * icons in Outlook Windows (classic), where the discarded width left them at their
+	 * intrinsic size.
+	 *
+	 * The engine emits these from several places (the template canvas for the lane, the
+	 * width preprocessor for columns and nested blocks, the image renderer), all of them
+	 * in the upstream package, so this pass normalizes the finished document.
+	 *
+	 * Two passes are needed. The tag processor covers the document, but it reads an
+	 * `[if mso]` conditional as a single comment token, so the Outlook-only wrappers
+	 * inside those comments are rewritten by a second pass scoped to them.
+	 *
+	 * Only a px length is rewritten. A bare number, a percentage and any other form are
+	 * left alone, and a `width` inside a `style` attribute stays CSS.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	private static function integer_dimension_attributes( string $html ): string {
+		if ( ! preg_match( '/(?<![\\w-])(?:width|height)=["\']\\s*\\d/i', $html ) ) {
+			return $html;
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			foreach ( [ 'width', 'height' ] as $attribute ) {
+				$value = $processor->get_attribute( $attribute );
+				if ( ! is_string( $value ) || ! preg_match( '/^\\s*(\\d+(?:\\.\\d+)?)\\s*px\\s*$/i', $value, $matches ) ) {
+					continue;
+				}
+				$processor->set_attribute( $attribute, (string) (int) round( (float) $matches[1] ) );
+			}
+		}
+		$html = $processor->get_updated_html();
+
+		return (string) preg_replace_callback(
+			'/<!--\\[if\\b[^\\]]*\\]>.*?<!\\[endif\\]-->/is',
+			static function ( array $conditional ): string {
+				return (string) preg_replace_callback(
+					'/(?<![\\w-])(width|height)=(["\'])\\s*(\\d+(?:\\.\\d+)?)\\s*px\\s*\\2/i',
+					static function ( array $dimension ): string {
+						return $dimension[1] . '=' . $dimension[2] . (int) round( (float) $dimension[3] ) . $dimension[2];
+					},
+					$conditional[0]
+				);
+			},
+			$html
+		);
 	}
 
 	/**

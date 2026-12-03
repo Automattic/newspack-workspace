@@ -761,4 +761,48 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<a\b[^>]*style="[^"]*text-decoration:\s*underline[^"]*"[^>]*>/', $html );
 		$this->assertDoesNotMatchRegularExpression( '/<a\b[^>]*href="https:\/\/example\.test\/more"[^>]*text-decoration:\s*none/', $html );
 	}
+
+	/**
+	 * Every `width`/`height` attribute the engine emits is a bare integer.
+	 *
+	 * HTML presentational dimensions are a number of pixels, so a `px` length in one is
+	 * invalid and Outlook's Word engine discards it. The engine writes them for the
+	 * content lane, for columns and for images. NPPD-1975.
+	 */
+	public function test_dimension_attributes_are_bare_integers() {
+		list( , $image ) = $this->image_block();
+		$html            = $this->render(
+			'<!-- wp:columns --><div class="wp-block-columns">'
+			. '<!-- wp:column --><div class="wp-block-column">' . $image . '<!-- /wp:column --></div>'
+			. '<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Second column.</p><!-- /wp:paragraph --><!-- /wp:column --></div>'
+			. '<!-- /wp:columns --></div>'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		preg_match_all( '/(?<![\w-])(?:width|height)=(["\'])\s*\d+(?:\.\d+)?\s*px\s*\1/i', $html, $offenders );
+		$this->assertSame( [], $offenders[0], 'No width or height attribute carries a px length.' );
+	}
+
+	/**
+	 * The Outlook-only content lane keeps its width where the Word engine reads it.
+	 *
+	 * The lane lives in an `[if mso]` conditional, which the tag processor reads as one
+	 * comment token, so it needs its own normalization pass. The CSS length in `style`
+	 * is valid and stays.
+	 */
+	public function test_outlook_lane_width_is_a_bare_integer() {
+		$html = $this->render( '<!-- wp:paragraph --><p>Lane.</p><!-- /wp:paragraph -->' );
+
+		$this->assertSame(
+			1,
+			preg_match( '/<!--\[if\b[^\]]*\]>.*?<!\[endif\]-->/is', $html, $conditional ),
+			'The email carries an Outlook conditional wrapper.'
+		);
+		$this->assertSame(
+			1,
+			preg_match( '/<table\b[^>]*\bwidth="(\d+)"[^>]*\bstyle="width:\s*(\d+)px"/', $conditional[0], $lane ),
+			'The lane table carries a bare integer width: ' . $conditional[0]
+		);
+		$this->assertSame( $lane[2], $lane[1], 'The attribute and the CSS length agree.' );
+	}
 }
