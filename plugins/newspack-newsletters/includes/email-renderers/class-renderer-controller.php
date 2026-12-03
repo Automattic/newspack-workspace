@@ -213,13 +213,15 @@ class Renderer_Controller {
 	 * inside those comments are rewritten by a second pass scoped to them.
 	 *
 	 * Only a px length is rewritten. A bare number, a percentage and any other form are
-	 * left alone, and a `width` inside a `style` attribute stays CSS.
+	 * left alone, and a `width` inside a `style` attribute stays CSS. A PCRE failure in
+	 * the conditional pass leaves the document as it stands, because an empty return from
+	 * the render path is its failure sentinel.
 	 *
 	 * @param string $html Email HTML.
 	 * @return string
 	 */
 	private static function integer_dimension_attributes( string $html ): string {
-		if ( ! preg_match( '/(?<![\\w-])(?:width|height)=["\']\\s*\\d/i', $html ) ) {
+		if ( ! preg_match( '/(?<![\w-])(?:width|height)=["\']?\s*\d+(?:\.\d+)?\s*px/i', $html ) ) {
 			return $html;
 		}
 
@@ -227,27 +229,52 @@ class Renderer_Controller {
 		while ( $processor->next_tag() ) {
 			foreach ( [ 'width', 'height' ] as $attribute ) {
 				$value = $processor->get_attribute( $attribute );
-				if ( ! is_string( $value ) || ! preg_match( '/^\\s*(\\d+(?:\\.\\d+)?)\\s*px\\s*$/i', $value, $matches ) ) {
+				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
 					continue;
 				}
-				$processor->set_attribute( $attribute, (string) (int) round( (float) $matches[1] ) );
+				$processor->set_attribute( $attribute, self::dimension_pixels( $matches[1] ) );
 			}
 		}
 		$html = $processor->get_updated_html();
 
-		return (string) preg_replace_callback(
-			'/<!--\\[if\\b[^\\]]*\\]>.*?<!\\[endif\\]-->/is',
+		$normalized = preg_replace_callback(
+			'/<!--\[if\b[^\]]*\]>.*?<!\[endif\]-->/is',
 			static function ( array $conditional ): string {
-				return (string) preg_replace_callback(
-					'/(?<![\\w-])(width|height)=(["\'])\\s*(\\d+(?:\\.\\d+)?)\\s*px\\s*\\2/i',
+				$rewritten = preg_replace_callback(
+					'/(?<![\w-])(width|height)=(["\'])\s*(\d+(?:\.\d+)?)\s*px\s*\2/i',
 					static function ( array $dimension ): string {
-						return $dimension[1] . '=' . $dimension[2] . (int) round( (float) $dimension[3] ) . $dimension[2];
+						return $dimension[1] . '=' . $dimension[2] . self::dimension_pixels( $dimension[3] ) . $dimension[2];
 					},
 					$conditional[0]
 				);
+				return is_string( $rewritten ) ? $rewritten : $conditional[0];
 			},
 			$html
 		);
+
+		return is_string( $normalized ) ? $normalized : $html;
+	}
+
+	/**
+	 * Floor a px length to the bare integer that fits inside its container.
+	 *
+	 * Outlook honors these values once they are valid, which makes the conversion rule
+	 * load-bearing. The width preprocessor resolves auto columns to two decimals, so
+	 * cells rounded up can sum past the lane they sit in, and the Word engine answers an
+	 * over-specified row by widening the table or wrapping a cell. Flooring can only ever
+	 * land inside the container. A sub-pixel length floors to 1, so the pass never turns
+	 * a dimension into an instruction to collapse the element.
+	 *
+	 * @param string $length Px length: digits with an optional fraction.
+	 * @return string
+	 */
+	private static function dimension_pixels( string $length ): string {
+		$pixels = (float) $length;
+		$floor  = (int) floor( $pixels );
+		if ( $pixels > 0 && $floor < 1 ) {
+			$floor = 1;
+		}
+		return (string) $floor;
 	}
 
 	/**
