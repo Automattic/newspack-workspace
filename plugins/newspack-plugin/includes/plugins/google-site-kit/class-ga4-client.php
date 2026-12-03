@@ -83,7 +83,9 @@ final class GA4_Client {
 		$switched_user      = false;
 
 		// The owner's module can write as well as read, and nothing here checks
-		// who the caller is, so a write never gets to borrow the owner's token.
+		// who the caller is, so a caller that requires the edit scope cannot also
+		// ask for the owner's token. This catches a write that keeps the default;
+		// the router cannot see what a callback that declares a read goes on to do.
 		if ( $prefer_owner && $require_edit_scope ) {
 			return new \WP_Error( 'newspack_ga4_client', 'prefer_owner is for reads; pass require_edit_scope => false with it.' );
 		}

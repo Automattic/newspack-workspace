@@ -251,8 +251,8 @@ class Newspack_Test_GA4_Client extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A write never borrows the owner's token: asking for the owner with the
-	 * edit scope required is refused before any client is built.
+	 * A caller that requires the edit scope cannot also ask for the owner's
+	 * token: the call is refused before any route is tried.
 	 */
 	public function test_prefer_owner_is_refused_for_writes() {
 		// A token that could write, so only the refusal keeps the callback from running.
@@ -277,5 +277,7 @@ class Newspack_Test_GA4_Client extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertFalse( $called );
+		// Trying the Newspack route checks the token's scope over HTTP.
+		$this->assertSame( [], $this->http_log );
 	}
 }
