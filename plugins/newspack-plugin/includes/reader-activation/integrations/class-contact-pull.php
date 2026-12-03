@@ -55,6 +55,14 @@ class Contact_Pull {
 	const REGISTRATION_METHOD = 'integration-webhook';
 
 	/**
+	 * What Sync Activity shows as the trigger of the push that announces such
+	 * a reader to the other integrations.
+	 *
+	 * @var string
+	 */
+	const NEW_READER_SYNC_CONTEXT = 'Reader created by an integration webhook';
+
+	/**
 	 * ActionScheduler hook for retrying a failed integration pull.
 	 */
 	const RETRY_HOOK = 'newspack_contact_pull_retry';
@@ -606,8 +614,10 @@ class Contact_Pull {
 		if ( ! is_string( $reader ) ) {
 			return '';
 		}
-		$email = \sanitize_email( trim( $reader ) );
-		return \is_email( $email ) ? $email : '';
+		$email = trim( $reader );
+		// An address that only becomes valid once characters are stripped from
+		// it is refused: cleaned up, it could be someone else's.
+		return \is_email( $email ) && \sanitize_email( $email ) === $email ? $email : '';
 	}
 
 	/**
@@ -648,13 +658,15 @@ class Contact_Pull {
 
 		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && ! empty( $options['create_if_missing'] ) && is_string( $reader ) ) {
 			$registered = self::register_reader_for_integration( self::normalize_reader_email( $reader ), $integration, (string) ( $options['display_name'] ?? '' ) );
-			if ( \is_wp_error( $registered ) ) {
+			// False, or an insert refused because the address now has an
+			// account, means the account appeared after the lookup above, as
+			// when two requests report the same new contact: carry on as an
+			// update.
+			$created = ! \is_wp_error( $registered ) && false !== $registered;
+			$user_id = $created ? (int) $registered : self::resolve_reader( $reader );
+			if ( \is_wp_error( $registered ) && \is_wp_error( $user_id ) ) {
 				return $registered;
 			}
-			// False means the account appeared after the lookup above, as when
-			// two requests report the same new contact: carry on as an update.
-			$created = false !== $registered;
-			$user_id = $created ? (int) $registered : self::resolve_reader( $reader );
 		}
 		if ( \is_wp_error( $user_id ) ) {
 			return $user_id;

@@ -361,7 +361,7 @@ Two actions announce a change, so code that depends on a reader's integration da
 
 Neither fires on a dry run or when no stored value differs from the new one. Passing `'announce' => false` in `$args` (or `false` as the last argument of `pull_single_integration()`) turns them off; the backfill CLI does, see below.
 
-**Storing for a reader you only know by email.** `Contact_Pull::store_contact_data_for_reader( $reader, $integration, $data, $options )` takes an email address or a user ID instead of a user ID, finds the reader with `Contact_Pull::resolve_reader()`, and stores. It returns `[ 'user_id', 'created', 'changed_keys' ]`, or a `WP_Error`: `reader_not_found`, `invalid_email`, `not_a_reader` (the address belongs to a staff account, where integration data is never stored), or the store step's own. An address is matched ignoring case and surrounding whitespace; only a PHP integer is treated as a user ID. With `'create_if_missing' => true` an address no account uses gets a reader account first (see [Creating a reader](#creating-a-reader)). A pull never comes through here, so a pull is always an update.
+**Storing for a reader you only know by email.** `Contact_Pull::store_contact_data_for_reader( $reader, $integration, $data, $options )` takes an email address or a user ID instead of a user ID, finds the reader with `Contact_Pull::resolve_reader()`, and stores. It returns `[ 'user_id', 'created', 'changed_keys' ]`, or a `WP_Error`: `reader_not_found`, `invalid_email`, `not_a_reader` (the address belongs to a staff account, where integration data is never stored), or the store step's own. An address is matched ignoring case and surrounding whitespace, and one that is only valid once characters are stripped from it is refused rather than cleaned up into what could be someone else's; only a PHP integer is treated as a user ID. With `'create_if_missing' => true` an address no account uses gets a reader account first (see [Creating a reader](#creating-a-reader)). A pull never comes through here, so a pull is always an update.
 
 **Premium newsletter lists follow these actions.** When a changed field is one the integration exposes as an access rule, `Premium_Newsletters` compares which gated lists the reader passes before and after. A reader who gained lists is queued for a check that can add those lists and no others, so auto-signup reaches the new list without re-adding one the reader already had access to and had left. A reader who only lost lists is queued for a remove-only check. A reader whose lists are as they were is not queued, so a value that changes often never signs a reader back up to a list they left. A pull does not push the reader to other integrations: Newspack pushes the data it owns and does not forward one integration's fields to another.
 
@@ -448,15 +448,24 @@ The routes are public. `authenticate_webhook( \WP_REST_Request $request, string 
 
 ```php
 public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
+    $secret = (string) $this->get_settings_field_value( 'webhook_secret' );
+    if ( '' === $secret ) {
+        // With no secret, anyone can compute the signature.
+        return new \WP_Error( 'secret_not_set', 'No webhook secret is saved.' );
+    }
     $signature = (string) $request->get_header( 'x-crm-signature' );
-    $expected  = hash_hmac( 'sha256', $request->get_body(), $this->get_settings_field_value( 'webhook_secret' ) );
+    $expected  = hash_hmac( 'sha256', $request->get_body(), $secret );
     return hash_equals( $expected, $signature )
         ? true
         : new \WP_Error( 'bad_signature', 'The signature does not match.' );
 }
 ```
 
-Only `true` lets a request through. A `WP_Error` is answered with a 401 and logged as `rejected` under its error code; anything else is logged as `authentication_failed`. Compare secrets with `hash_equals()`, and sign the raw body (`get_body()`), not the parsed one.
+Only `true` lets a request through. A `WP_Error` is answered with a 401 and logged as `rejected` under its error code; anything else is logged as `authentication_failed`. Three things to get right:
+
+- **Refuse when the secret is not set.** An HMAC keyed with an empty string is one anyone can compute.
+- Compare with `hash_equals()`, and cast what you pass it: a missing header is `null`, and `hash_equals()` throws on it. An authenticator that throws refuses the request (401, `authentication_error`), but the row then names an exception instead of your reason.
+- Sign the raw body (`get_body()`), not the parsed one.
 
 ### What a handler returns
 
@@ -535,7 +544,8 @@ return Webhook_Result::store(
 - Only `store()` creates, and only for a reader given by email. `pull()`, `queue_pull()` and a user ID that matches nobody never create an account. A platform whose webhook only names a new contact can fetch the values itself in the handler and return `store()`.
 - The account is a reader account, created signed out and unverified. No email is sent and no cookie is set on the response: the request comes from the platform, not from the reader.
 - Its registration method is `integration-webhook` (`Contact_Pull::REGISTRATION_METHOD`) and its registration metadata carries your `integration_id`.
-- Registering a reader pushes the new contact to the active integrations, as for any registration. **That first push skips your integration**, since your platform is where the contact came from. Later pushes for the reader reach every integration as usual.
+- Registering a reader pushes the new contact to the active integrations, as for any registration. **That first push skips your integration**, since your platform is where the contact came from. Later pushes for the reader reach every integration as usual. Sync Activity shows it with the trigger "Reader created by an integration webhook" (`Contact_Pull::NEW_READER_SYNC_CONTEXT`), which the `newspack_reader_registered_sync_context` filter can rename.
+- Two requests reporting the same new contact at once create one account: the one that loses the race carries on as an update.
 - An address that is invalid, or that belongs to a staff account, creates nothing and is logged as `ignored`.
 - If the stored values include an access-rule field the new reader passes, they are signed up to the auto-signup lists it gates, like any reader who gains access.
 
@@ -547,22 +557,24 @@ The body is `{ "status": "…" }`, plus `"code"` when there is one. It never car
 | --- | --- | --- | --- |
 | Integration disabled or not set up | 404 | `rejected` | `integration_inactive` |
 | Authentication refused | 401 | `rejected` | the `WP_Error` code, or `authentication_failed` |
+| `is_set_up()` or `authenticate_webhook()` threw | 401 | `rejected` | `authentication_error` |
+| The URL differs from the declared one in letter case | 404 | `rejected` | `endpoint_not_found` |
 | Handler threw, or returned something that is not a `Webhook_Result` | 500 | `failed` | `handler_exception`, `invalid_handler_result` |
 | `error()` | 400 to 599 | `failed` | yours |
 | `ignored()` | 200 | `ignored` | yours |
 | `store()` or `pull()` done | 200 | `success` | – |
 | `store()` or `pull()` for a reader Newspack does not have | 200 | `ignored` | `reader_not_found`, `invalid_email`, `not_a_reader` |
 | `store()` or `pull()` with incoming sync off, or no incoming field enabled | 200 | `ignored` | `pull_disabled` |
-| `store()` whose write was refused, or `pull()` with a permanent error | 500 | `failed` | the error code |
+| `store()` whose write was refused or whose reader could not be created, or `pull()` with a permanent error | 500 | `failed` | the error code |
 | `pull()` when the platform has no such contact | 200 | `ignored` | `contact_not_found` |
 | `pull()` when the platform could not be read | 200 | `queued` | the error code; the reader is staged for the pull queue |
-| `queue_pull()` | 200 | `queued` | – |
-| `queue_pull()` naming nobody | 200 | `ignored` | `no_readers` |
+| `queue_pull()`, including one whose entries all match no reader | 200 | `queued` | – |
+| `queue_pull()` with an empty list | 200 | `ignored` | `no_readers` |
 | `queue_pull()` over the limit | 413 | `rejected` | `too_many_readers` |
 
 A contact Newspack does not know is answered with a 200 on purpose: it is not an error a retry can fix, and a 4xx would make most platforms retry or disable the webhook.
 
-**A malformed JSON body still reaches your handler.** WordPress would normally refuse it before any callback runs, which would leave the request unlogged. For webhook routes that refusal is lifted: the request is authenticated and handed to the handler, where `get_json_params()` returns `null`. Return `error()` for it, as the store example does. A handler that reads a missing key and throws is caught, answered with a 500 and logged as `failed`.
+**A malformed JSON body still reaches your handler.** WordPress would normally refuse it before any callback runs, which would leave the request unlogged. For webhook routes that refusal is lifted: the request is authenticated and handed to the handler, where `get_json_params()` returns `null`. Return `error()` for it, as the store example does. A handler that throws on a body it did not expect is caught, answered with a 500 and logged as `failed`.
 
 ### What a webhook does not do
 
@@ -571,7 +583,7 @@ A contact Newspack does not know is answered with a 200 on purpose: it is not an
 
 ### The soft guard
 
-Nothing stops a handler from calling `Contact_Pull::store_contact_data()` itself, in a loop over a batch. That is the pattern `queue_pull()` exists to avoid, so the framework counts those calls while a handler runs. More than one in a request puts `direct_store_in_handler` on the request's log row, with the code it replaced kept in the message, and calls `_doing_it_wrong()`. The request is not blocked, because the data is already written.
+Nothing stops a handler from calling `Contact_Pull::store_contact_data()` itself, in a loop over a batch. That is the pattern `queue_pull()` exists to avoid, so the framework counts those calls while a handler runs. More than one in a request puts `direct_store_in_handler` on the request's log row and in the response's `code`, with the code it replaced kept in the row's message, and calls `_doing_it_wrong()`. The request is not blocked, because the data is already written.
 
 ### Known limits
 
@@ -803,7 +815,7 @@ One request.
 - **`action`** is `store`, `pull` or `queue_pull`, or empty when the request never reached that point.
 - **`email` and `user_id`** name the reader of a `store` or `pull`. The address is the account's own, never the one the platform sent, so an address that matched nobody is not kept. A batch has `readers_count` (readers staged) and `readers_unknown` (entries that matched no reader) instead. `reader_created` is 1 when the request created the reader.
 - **`fields` holds the keys of the fields whose stored value changed, never their values.** The request body is not stored either. A row says that `membership_level` changed for a reader, not what it changed to.
-- **`error_code` and `error_message`** hold a rejection, a failure, the reason a request was ignored, the error behind a queued pull, or the soft guard's warning. A handler exception is recorded as its class and the file and line that threw, without its message, and email addresses in any message are replaced with `[email]`: both can quote the payload.
+- **`error_code` and `error_message`** hold a rejection, a failure, the reason a request was ignored, the error behind a queued pull, or the soft guard's warning. A handler exception is recorded as its class and the file and line that threw, without its message, and email addresses in any message are replaced with `[email]`: both can quote the payload. Other messages, from your `error()` results and from the platform's errors on a pull, are stored as given, so keep reader values out of them.
 - **Rejected requests collapse.** The routes are public, so anyone can send requests that fail authentication. A `rejected` request bumps `repeat_count` and `updated_at` on the latest `rejected` row with the same integration, endpoint, error code and response code, when that row was updated within the last hour, instead of adding a row. It is matched against the latest row of that combination, not the integration's latest row, so legitimate traffic in between does not start a new one. No other status collapses.
 - **`duration_ms`** is how long the request took.
 

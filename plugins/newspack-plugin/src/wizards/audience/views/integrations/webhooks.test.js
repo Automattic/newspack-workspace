@@ -23,7 +23,9 @@ jest.mock( '@wordpress/components', () => {
 	const React = require( 'react' );
 	return {
 		Spinner: () => 'Loading',
-		Button: React.forwardRef( ( { children, onClick }, ref ) => React.createElement( 'button', { type: 'button', onClick, ref }, children ) ),
+		Button: React.forwardRef( ( { children, onClick, 'aria-label': ariaLabel }, ref ) =>
+			React.createElement( 'button', { type: 'button', onClick, ref, 'aria-label': ariaLabel }, children )
+		),
 		TextControl: ( { label, value, readOnly } ) =>
 			React.createElement( 'label', null, label, React.createElement( 'input', { type: 'text', value, readOnly, onChange: () => {} } ) ),
 	};
@@ -132,13 +134,14 @@ describe( 'Webhooks', () => {
 
 		endpoints.forEach( ( { url } ) => expect( screen.getByDisplayValue( url ) ).toBeTruthy() );
 		expect( screen.getByDisplayValue( endpoints[ 0 ].url ).readOnly ).toBe( true );
-		const copyButtons = screen.getAllByRole( 'button', { name: 'Copy' } );
-		expect( copyButtons ).toHaveLength( 2 );
+		// Each button is named for the endpoint it copies, so two of them can be told apart.
+		expect( screen.getByRole( 'button', { name: 'Copy the URL of contact-updated' } ).textContent ).toBe( 'Copy' );
+		const pingButton = screen.getByRole( 'button', { name: 'Copy the URL of ping' } );
 
-		fireEvent.click( copyButtons[ 1 ] );
+		fireEvent.click( pingButton );
 
 		expect( mockCopied ).toEqual( [ endpoints[ 1 ].url ] );
-		expect( screen.getByRole( 'button', { name: 'Copied' } ) ).toBeTruthy();
+		expect( pingButton.textContent ).toBe( 'Copied' );
 	} );
 
 	it( 'requests the log with the view filters and renders rows', async () => {

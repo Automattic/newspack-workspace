@@ -75,7 +75,12 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 	 */
 	public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
 		self::$authenticated_endpoints[] = $endpoint;
-		return self::$auth_result;
+		/**
+		 * Lets a test make authentication misbehave, such as by throwing.
+		 *
+		 * @param mixed $auth_result What authentication returns.
+		 */
+		return apply_filters( 'newspack_test_webhook_authentication', self::$auth_result );
 	}
 
 	/**

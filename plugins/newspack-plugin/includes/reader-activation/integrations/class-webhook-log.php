@@ -105,6 +105,8 @@ final class Webhook_Log {
 
 		// The dbDelta parser needs two spaces after PRIMARY KEY and no spaces
 		// inside index column lists, or it re-adds the indexes on every run.
+		// rejected_latest leaves status out to stay under the 1,000-byte key
+		// limit of MyISAM, where the table would otherwise not be created.
 		$sql = "CREATE TABLE {$table_name} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			integration_id varchar(64) NOT NULL,
@@ -128,7 +130,7 @@ final class Webhook_Log {
 			PRIMARY KEY  (id),
 			KEY integration_updated (integration_id,updated_at),
 			KEY integration_status (integration_id,status,updated_at),
-			KEY rejected_lookup (integration_id,endpoint,status,error_code,updated_at),
+			KEY rejected_latest (integration_id,endpoint,error_code,updated_at),
 			KEY email (email,integration_id),
 			KEY user_id (user_id)
 		) {$charset_collate};";

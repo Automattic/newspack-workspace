@@ -98,13 +98,18 @@ class Contact_Sync_Connector {
 		 * @param string $context The context of the sync.
 		 * @param array  $data    The event data: `user_id`, `email` and `metadata`.
 		 */
-		$context = \apply_filters( 'newspack_reader_registered_sync_context', 'RAS Reader registration', $data );
+		$metadata     = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
+		$from_webhook = Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' );
+		$context      = \apply_filters(
+			'newspack_reader_registered_sync_context',
+			$from_webhook ? Contact_Pull::NEW_READER_SYNC_CONTEXT : 'RAS Reader registration',
+			$data
+		);
 
 		// A reader an integration's webhook created is announced to the other
 		// integrations, not back to the platform that reported them.
-		$options  = [];
-		$metadata = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
-		if ( Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' ) && ! empty( $metadata['integration_id'] ) ) {
+		$options = [];
+		if ( $from_webhook && ! empty( $metadata['integration_id'] ) ) {
 			$options['exclude_integrations'] = [ (string) $metadata['integration_id'] ];
 		}
 		Contact_Sync::sync_contact( $data['user_id'], $context, false, $options );

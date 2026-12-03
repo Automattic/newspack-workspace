@@ -273,6 +273,59 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * An authenticator that throws has not authenticated anything. A request
+	 * that makes it throw, such as one sent without the signature header it
+	 * expects, is refused like any other, and repeats collapse into one row:
+	 * otherwise anyone could fill the log before authentication.
+	 */
+	public function test_an_authenticator_that_throws_is_a_rejection_that_collapses() {
+		$throw = function () {
+			throw new \TypeError( 'hash_equals(): Argument #2 must be of type string, null given' );
+		};
+		add_filter( 'newspack_test_webhook_authentication', $throw );
+
+		$first  = $this->send();
+		$second = $this->send();
+		remove_filter( 'newspack_test_webhook_authentication', $throw );
+
+		$this->assert_response(
+			$first,
+			401,
+			[
+				'status' => 'rejected',
+				'code'   => 'authentication_error',
+			]
+		);
+		$this->assertSame( 401, $second->get_status() );
+		$row = $this->last_row();
+		$this->assertSame( Webhook_Log::STATUS_REJECTED, $row['status'] );
+		$this->assertSame( 1, $row['repeat_count'] );
+		$this->assertStringContainsString( 'TypeError', $row['error_message'] );
+		$this->assertSame( 0, \Webhook_Sample_Integration::$handler_calls );
+	}
+
+	/**
+	 * Messages from integrations and platforms like to name the contact.
+	 */
+	public function test_addresses_in_a_logged_message_are_masked() {
+		\Webhook_Sample_Integration::$auth_result = new \WP_Error( 'unknown_sender', 'No contact for reader@example.com, or for /contacts?email=reader%40example.com.' );
+
+		$this->send();
+
+		$this->assertSame( 'No contact for [email], or for /contacts?email=[email].', $this->last_row()['error_message'] );
+	}
+
+	/**
+	 * The routes are not advertised in the public index of the REST API.
+	 */
+	public function test_routes_are_left_out_of_the_rest_index() {
+		$index  = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/newspack/v1' ) )->get_data();
+		$listed = array_filter( array_keys( $index['routes'] ), fn( $route ) => false !== strpos( $route, '/integrations/' ) && false !== strpos( $route, '/webhooks/' ) );
+
+		$this->assertSame( [], $listed );
+	}
+
+	/**
 	 * A handler that throws, as one reading a missing key of a malformed body
 	 * does, is the site's failure: answered, logged, and no fatal.
 	 */

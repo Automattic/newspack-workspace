@@ -46,6 +46,13 @@ final class Webhooks {
 	private static $in_handler = false;
 
 	/**
+	 * Whether the request being handled passed authentication.
+	 *
+	 * @var bool
+	 */
+	private static $authenticated = false;
+
+	/**
 	 * How many times the handler called the store step itself.
 	 *
 	 * @var int
@@ -100,13 +107,16 @@ final class Webhooks {
 					NEWSPACK_API_NAMESPACE,
 					sprintf(
 						'/integrations/(?P<integration_id>%s)/webhooks/(?P<endpoint>%s)',
-						preg_quote( $integration->get_id(), '#' ),
-						preg_quote( $endpoint, '#' )
+						// WP_REST_Server matches routes between `@` delimiters.
+						preg_quote( $integration->get_id(), '@' ),
+						preg_quote( $endpoint, '@' )
 					),
 					[
 						'methods'             => $webhook['methods'],
 						'callback'            => [ __CLASS__, 'handle_request' ],
 						'permission_callback' => '__return_true',
+						// Which integrations take webhooks is the publisher's to share.
+						'show_in_index'       => false,
 					]
 				);
 			}
@@ -154,6 +164,7 @@ final class Webhooks {
 
 		self::$handling_request = true;
 		self::$in_handler       = false;
+		self::$authenticated    = false;
 		self::$direct_stores    = 0;
 
 		try {
@@ -161,19 +172,22 @@ final class Webhooks {
 		} catch ( \Throwable $e ) {
 			// The message can quote the payload, so only the kind of error
 			// and where it was thrown are kept.
+			$thrown = sprintf( '%s thrown at %s:%d.', get_class( $e ), basename( $e->getFile() ), $e->getLine() );
+			// Before authentication passed, nothing vouches for the sender: an
+			// authenticator that throws on a request it did not expect, such as
+			// one missing its signature header, has refused it. Logged as a
+			// rejection so that repeats collapse, like any other refusal.
 			$row = array_merge(
 				$row,
-				self::outcome(
-					Webhook_Log::STATUS_FAILED,
-					500,
-					'handler_exception',
-					sprintf( '%s thrown at %s:%d.', get_class( $e ), basename( $e->getFile() ), $e->getLine() )
-				)
+				self::$authenticated
+					? self::outcome( Webhook_Log::STATUS_FAILED, 500, 'handler_exception', $thrown )
+					: self::outcome( Webhook_Log::STATUS_REJECTED, 401, 'authentication_error', $thrown )
 			);
 		} finally {
 			$direct_stores          = self::$direct_stores;
 			self::$handling_request = false;
 			self::$in_handler       = false;
+			self::$authenticated    = false;
 			self::$direct_stores    = 0;
 		}
 
@@ -216,7 +230,8 @@ final class Webhooks {
 				: self::outcome( Webhook_Log::STATUS_REJECTED, 401, 'authentication_failed' );
 		}
 
-		self::$in_handler = true;
+		self::$authenticated = true;
+		self::$in_handler    = true;
 		try {
 			$result = $integration->{$webhook['method']}( $request );
 		} finally {
@@ -443,7 +458,8 @@ final class Webhooks {
 	 * @return string
 	 */
 	private static function without_addresses( string $message ): string {
-		return (string) preg_replace( '/[^\s@<>"\'(),:;]+@[^\s@<>"\'(),:;]+\.[a-z0-9-]+/i', '[email]', $message );
+		// Also as they appear in a URL, where the @ is percent-encoded.
+		return (string) preg_replace( '/[^\s@<>"\'(),:;=&?%]+(?:@|%40)[^\s@<>"\'(),:;=&?%]+\.[a-z0-9-]+/i', '[email]', $message );
 	}
 
 	/**

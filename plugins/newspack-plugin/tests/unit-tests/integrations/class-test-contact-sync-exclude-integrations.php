@@ -217,6 +217,26 @@ class Test_Contact_Sync_Exclude_Integrations extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Sync Activity names the push for where the reader came from.
+	 */
+	public function test_registration_from_a_webhook_is_labelled_in_sync_activity() {
+		Contact_Sync_Connector::reader_registered(
+			time(),
+			$this->registration_event(
+				[
+					'registration_method' => 'integration-webhook',
+					'integration_id'      => 'a',
+				]
+			),
+			''
+		);
+		Contact_Sync_Connector::reader_registered( time(), $this->registration_event( [ 'registration_method' => 'registration-block' ] ), '' );
+
+		$this->assertSame( 'Reader created by an integration webhook', $this->spies['b']->push_calls[0]['context'] );
+		$this->assertSame( 'RAS Reader registration', $this->spies['b']->push_calls[1]['context'] );
+	}
+
+	/**
 	 * Another registration method naming an integration excludes nothing.
 	 */
 	public function test_integration_id_alone_does_not_exclude() {

@@ -126,6 +126,9 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 	public function references_that_name_nobody() {
 		return [
 			'not an address' => [ 'not-an-email' ],
+			// Cleaning these up would turn them into reader@example.com: someone else.
+			'a stray comma'  => [ 'rea,der@example.com' ],
+			'an inner space' => [ 'rea der@example.com' ],
 			'empty string'   => [ '' ],
 			'only spaces'    => [ '   ' ],
 			'null'           => [ null ],
@@ -261,6 +264,34 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertFalse( $result['created'] );
 		$this->assertSame( '"gold"', Reader_Data::get_data( $racing_id, 'level' ) );
 		$this->assertSame( 0, $this->mails, 'Losing the race sends the reader no sign-in link.' );
+	}
+
+	/**
+	 * The tightest race: the account appears after register_reader() looked
+	 * and before it inserted, so the insert itself is refused.
+	 */
+	public function test_an_account_that_appears_during_the_insert_is_updated() {
+		$racing_id = 0;
+		$race      = function ( $user_data ) use ( &$racing_id ) {
+			if ( ! $racing_id ) {
+				$racing_id = wp_insert_user(
+					[
+						'user_login' => 'late-racer',
+						'user_email' => 'late-racer@example.com',
+						'user_pass'  => wp_generate_password(),
+						'role'       => 'subscriber',
+					]
+				);
+			}
+			return $user_data;
+		};
+		add_filter( 'newspack_register_reader_user_data', $race );
+		$result = Contact_Pull::store_contact_data_for_reader( 'late-racer@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
+		remove_filter( 'newspack_register_reader_user_data', $race );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( $racing_id, $result['user_id'] );
+		$this->assertFalse( $result['created'] );
 	}
 
 	public function test_a_store_error_is_returned() {

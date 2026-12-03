@@ -76,7 +76,17 @@ const EndpointUrl = ( { endpoint }: { endpoint: IntegrationWebhook } ) => {
 				__nextHasNoMarginBottom
 				__next40pxDefaultSize
 			/>
-			<Button ref={ copyRef } variant="secondary" __next40pxDefaultSize>
+			<Button
+				ref={ copyRef }
+				variant="secondary"
+				// Several endpoints mean several buttons; each is named for its own URL.
+				aria-label={ sprintf(
+					/* translators: %s: the endpoint whose URL the button copies, e.g. "contact-updated". */
+					__( 'Copy the URL of %s', 'newspack-plugin' ),
+					endpoint.endpoint
+				) }
+				__next40pxDefaultSize
+			>
 				{ hasCopied ? __( 'Copied', 'newspack-plugin' ) : __( 'Copy', 'newspack-plugin' ) }
 			</Button>
 		</Stack>
