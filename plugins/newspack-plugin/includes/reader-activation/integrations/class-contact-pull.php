@@ -11,6 +11,7 @@
 namespace Newspack\Reader_Activation\Integrations;
 
 use Newspack\Reader_Activation\Integration;
+use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Logger;
 
@@ -562,6 +563,150 @@ class Contact_Pull {
 		}
 
 		return $changed_keys;
+	}
+
+	/**
+	 * Find the reader account an integration refers to.
+	 *
+	 * An integer is a user ID and a string is an email address, matched
+	 * ignoring case and surrounding whitespace. Only reader accounts are
+	 * returned: integration data is never stored on a staff account.
+	 *
+	 * @param int|string $reader User ID or email address.
+	 * @return int|\WP_Error The reader's user ID, or WP_Error `invalid_email`,
+	 *                       `reader_not_found` or `not_a_reader`.
+	 */
+	public static function resolve_reader( $reader ) {
+		if ( is_int( $reader ) ) {
+			$user = $reader > 0 ? \get_user_by( 'id', $reader ) : false;
+		} else {
+			$email = self::normalize_reader_email( $reader );
+			if ( '' === $email ) {
+				return new \WP_Error( 'invalid_email', 'The reader reference is not a valid email address.' );
+			}
+			$user = \get_user_by( 'email', $email );
+		}
+		if ( ! $user ) {
+			return new \WP_Error( 'reader_not_found', 'No account matches the reader reference.' );
+		}
+		if ( ! Reader_Activation::is_user_reader( $user ) ) {
+			return new \WP_Error( 'not_a_reader', 'The account is not a reader account.' );
+		}
+		return (int) $user->ID;
+	}
+
+	/**
+	 * Normalize an email address used as a reader reference.
+	 *
+	 * @param mixed $reader The reference.
+	 * @return string The address, or an empty string when it is not one.
+	 */
+	private static function normalize_reader_email( $reader ): string {
+		if ( ! is_string( $reader ) ) {
+			return '';
+		}
+		$email = \sanitize_email( trim( $reader ) );
+		return \is_email( $email ) ? $email : '';
+	}
+
+	/**
+	 * Store integration data for a reader named by email or user ID.
+	 *
+	 * This is the store step for a caller that has the values but not the
+	 * account, such as a webhook. A pull never comes through here, so a pull
+	 * is always an update.
+	 *
+	 * With `create_if_missing`, an email address no account uses gets a reader
+	 * account first. The account is created signed out and unverified, with no
+	 * email sent, and its registration names the integration so the push that
+	 * announces the new reader leaves that integration out. A user ID that
+	 * matches nobody never creates an account.
+	 *
+	 * @param int|string  $reader      User ID or email address.
+	 * @param Integration $integration The integration the data came from.
+	 * @param array       $data        Field key => value pairs, as pull_contact_data() returns them.
+	 * @param array       $options     {
+	 *     Optional.
+	 *
+	 *     @type bool   $create_if_missing Create the reader when the email has no account. Default false.
+	 *     @type string $display_name      Display name for a created reader. Default empty.
+	 * }
+	 * @return array|\WP_Error {
+	 *     The outcome, or the WP_Error from resolve_reader(), from the
+	 *     registration, or from store_contact_data(). A store error carries
+	 *     `user_id` and `created` as error data.
+	 *
+	 *     @type int      $user_id      The reader's user ID.
+	 *     @type bool     $created      Whether this call created the reader.
+	 *     @type string[] $changed_keys The keys whose stored value changed.
+	 * }
+	 */
+	public static function store_contact_data_for_reader( $reader, $integration, array $data, array $options = [] ) {
+		$created = false;
+		$user_id = self::resolve_reader( $reader );
+
+		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && ! empty( $options['create_if_missing'] ) && is_string( $reader ) ) {
+			$registered = self::register_reader_for_integration( self::normalize_reader_email( $reader ), $integration, (string) ( $options['display_name'] ?? '' ) );
+			if ( \is_wp_error( $registered ) ) {
+				return $registered;
+			}
+			// False means the account appeared after the lookup above, as when
+			// two requests report the same new contact: carry on as an update.
+			$created = false !== $registered;
+			$user_id = $created ? (int) $registered : self::resolve_reader( $reader );
+		}
+		if ( \is_wp_error( $user_id ) ) {
+			return $user_id;
+		}
+
+		$changed_keys = self::store_contact_data( $user_id, $integration, $data );
+		if ( \is_wp_error( $changed_keys ) ) {
+			$changed_keys->add_data(
+				[
+					'user_id' => $user_id,
+					'created' => $created,
+				]
+			);
+			return $changed_keys;
+		}
+
+		return [
+			'user_id'      => $user_id,
+			'created'      => $created,
+			'changed_keys' => $changed_keys,
+		];
+	}
+
+	/**
+	 * Create a reader account for a contact an integration reported.
+	 *
+	 * Nobody is at the keyboard: the request comes from the platform, not from
+	 * the reader. So the account is not signed in, no cookie is set on the
+	 * response, and an address that turns out to have an account gets no
+	 * sign-in link.
+	 *
+	 * @param string      $email        The contact's email address.
+	 * @param Integration $integration  The integration that reported the contact.
+	 * @param string      $display_name Display name for the account.
+	 * @return int|false|\WP_Error The new user ID, false when the account already exists, or WP_Error.
+	 */
+	private static function register_reader_for_integration( string $email, $integration, string $display_name ) {
+		\add_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+		\add_filter( 'newspack_reader_activation_send_magic_link_on_reregistration', '__return_false', PHP_INT_MAX );
+		try {
+			return Reader_Activation::register_reader(
+				$email,
+				\sanitize_text_field( $display_name ),
+				false,
+				[
+					'registration_method' => self::REGISTRATION_METHOD,
+					'integration_id'      => $integration->get_id(),
+				]
+			);
+		} finally {
+			\remove_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+			\remove_filter( 'newspack_reader_activation_send_magic_link_on_reregistration', '__return_false', PHP_INT_MAX );
+		}
 	}
 
 	/**
