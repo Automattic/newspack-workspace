@@ -78,8 +78,17 @@ class Test_Contact_Cron extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_default_batch_size_is_100() {
-		$this->assertSame( 100, Contact_Cron::PULL_BATCH_SIZE );
+	public function test_a_reader_staged_twice_is_pulled_once_and_takes_one_slot() {
+		// Two concurrent requests can each stage the same reader.
+		$twice = $this->stage( 100 );
+		add_user_meta( $twice, Contact_Cron::PULL_PENDING_META, 101 );
+		$other = $this->stage( 200 );
+		$this->set_batch_size( 2 );
+
+		Contact_Cron::handle_batch();
+
+		$this->assertSame( 2, Failing_Sample_Integration::$pull_count );
+		$this->assertTrue( $this->was_pulled( $other ) );
 	}
 
 	public function test_pull_batch_is_capped_and_takes_the_oldest_first() {

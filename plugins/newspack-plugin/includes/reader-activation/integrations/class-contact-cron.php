@@ -194,10 +194,11 @@ class Contact_Cron {
 	private static function get_pending_users( $meta_key, $limit = 0 ) {
 		global $wpdb;
 		if ( $limit > 0 ) {
+			// Grouped because concurrent requests can stage one reader twice.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$user_ids = $wpdb->get_col(
 				$wpdb->prepare(
-					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s ORDER BY CAST(meta_value AS UNSIGNED) ASC, user_id ASC LIMIT %d",
+					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s GROUP BY user_id ORDER BY MIN(CAST(meta_value AS UNSIGNED)) ASC, user_id ASC LIMIT %d",
 					$meta_key,
 					$limit
 				)
