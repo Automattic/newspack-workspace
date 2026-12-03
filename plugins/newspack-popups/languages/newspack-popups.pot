@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Newspack Campaigns plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Campaigns 3.21.0\n"
+"Project-Id-Version: Newspack Campaigns 3.21.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-popups\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-23T14:35:10+00:00\n"
+"POT-Creation-Date: 2026-12-02T15:40:00+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-popups\n"
@@ -101,12 +101,12 @@ msgstr ""
 msgid "resetting every %s"
 msgstr ""
 
-#: includes/class-newspack-popups-inserter.php:1103
-#: includes/class-newspack-popups-inserter.php:1439
+#: includes/class-newspack-popups-inserter.php:1112
+#: includes/class-newspack-popups-inserter.php:1448
 msgid "Prompts Visible"
 msgstr ""
 
-#: includes/class-newspack-popups-inserter.php:1104
+#: includes/class-newspack-popups-inserter.php:1113
 msgid "Prompts Hidden"
 msgstr ""
 
@@ -333,7 +333,7 @@ msgstr ""
 #: includes/class-newspack-popups-settings.php:519
 #: dist/editor.js:62
 #: dist/settings.js:16
-#: src/editor/index.js:81
+#: src/editor/index.js:84
 #: src/settings/index.js:103
 msgid "Settings"
 msgstr ""
@@ -1695,42 +1695,42 @@ msgid "No Padding"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:84
+#: src/editor/FrequencySidebar.js:85
 msgid "Start at pageview"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:91
+#: src/editor/FrequencySidebar.js:93
 msgid "Display every n pageviews"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:98
+#: src/editor/FrequencySidebar.js:99
 msgid "Limit number of displays"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:106
+#: src/editor/FrequencySidebar.js:108
 msgid "Max number of displays"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:113
+#: src/editor/FrequencySidebar.js:115
 msgid "Reset counter per:"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:116
+#: src/editor/FrequencySidebar.js:118
 msgid "Month"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:117
+#: src/editor/FrequencySidebar.js:119
 msgid "Week"
 msgstr ""
 
 #: dist/editor.js:61
-#: src/editor/FrequencySidebar.js:118
+#: src/editor/FrequencySidebar.js:120
 msgid "Day"
 msgstr ""
 
@@ -1806,52 +1806,52 @@ msgid "Styles"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:91
+#: src/editor/index.js:98
 msgid "Frequency"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:101
+#: src/editor/index.js:109
 msgid "Color"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:110
+#: src/editor/index.js:118
 msgid "Post Types"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:119
+#: src/editor/index.js:130
 msgid "Expiration"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:143
+#: src/editor/index.js:155
 msgid "Advanced Settings"
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:165
+#: src/editor/index.js:177
 msgid "Above-header prompts appear at the very top of the page and push the rest of the content down as they load, which can lower your Cumulative Layout Shift (CLS) score. To reduce the impact, keep the prompt short, or use an overlay placement instead."
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:242
+#: src/editor/index.js:254
 msgid "The prompt will be shown to all readers."
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:244
+#: src/editor/index.js:256
 msgid "The prompt will be shown only to readers who match the selected segment."
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:247
+#: src/editor/index.js:259
 msgid "The prompt will be shown only to readers who match the selected segments."
 msgstr ""
 
 #: dist/editor.js:62
-#: src/editor/index.js:252
+#: src/editor/index.js:264
 msgid "Manage segments"
 msgstr ""
 

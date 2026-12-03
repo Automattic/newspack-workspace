@@ -28,6 +28,20 @@ final class Newspack_Newsletters_Editor {
 	public static $newspack_newsletters_excerpt_length_filter = null;
 
 	/**
+	 * Script module with the JavaScript parts of the editor fields.
+	 *
+	 * @var string
+	 */
+	const FIELDS_MODULE_ID = 'newspack-newsletters-fields';
+
+	/**
+	 * Whether the Visibility setting is a core field, decided once so the PHP hooks and the editor agree.
+	 *
+	 * @var bool|null
+	 */
+	private static $uses_entity_fields = null;
+
+	/**
 	 * Main Newspack Newsletter Editor Instance.
 	 * Ensures only one instance of Newspack Editor Instance is loaded or can be loaded.
 	 *
@@ -58,6 +72,93 @@ final class Newspack_Newsletters_Editor {
 		add_action( 'rest_api_init', [ __CLASS__, 'add_newspack_extra_info' ] );
 		add_filter( 'the_posts', [ __CLASS__, 'maybe_reset_excerpt_length' ] );
 		add_filter( 'should_load_remote_block_patterns', [ __CLASS__, 'strip_block_patterns' ] );
+
+		if ( self::uses_entity_fields() ) {
+			add_action( 'init', [ __CLASS__, 'register_fields_module' ] );
+			add_action( 'wp_entity_fields_api_init', [ __CLASS__, 'register_entity_fields' ] );
+			add_filter( 'get_entity_view_config_posttype_' . Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, [ __CLASS__, 'add_fields_to_form' ] );
+		}
+	}
+
+	/**
+	 * Whether the editor's Summary panel can show the Visibility setting as a core field (WP 7.2+).
+	 *
+	 * Older versions use the PublicSettings row instead, see src/newsletter-editor/index.js.
+	 *
+	 * @return bool
+	 */
+	public static function uses_entity_fields() {
+		if ( null === self::$uses_entity_fields ) {
+			self::$uses_entity_fields = function_exists( 'wp_register_entity_fields' );
+		}
+		return self::$uses_entity_fields;
+	}
+
+	/**
+	 * Register the script module that reads and writes the fields' post meta.
+	 */
+	public static function register_fields_module() {
+		wp_register_script_module(
+			self::FIELDS_MODULE_ID,
+			plugins_url( 'assets/newsletter-fields.js', NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'newspack-newsletters.php' ),
+			[],
+			filemtime( NEWSPACK_NEWSLETTERS_PLUGIN_FILE . 'assets/newsletter-fields.js' )
+		);
+	}
+
+	/**
+	 * Register the Visibility setting as a field of newsletters.
+	 */
+	public static function register_entity_fields() {
+		$is_manual = 'manual' === Newspack_Newsletters::service_provider();
+		wp_register_entity_fields(
+			'newspack-newsletters',
+			'postType',
+			Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			[
+				[
+					'id'            => 'is_public',
+					'type'          => 'text',
+					'label'         => __( 'Visibility', 'newspack-newsletters' ),
+					'Edit'          => 'radio',
+					'enableSorting' => false,
+					'enableHiding'  => false,
+					'filterBy'      => false,
+					'elements'      => [
+						[
+							'value'       => 'public',
+							'label'       => __( 'Email and web', 'newspack-newsletters' ),
+							'description' => $is_manual
+								? __( 'Published as an article on your site.', 'newspack-newsletters' )
+								: __( 'Sent by email and published as an article on your site.', 'newspack-newsletters' ),
+						],
+						[
+							'value'       => 'private',
+							'label'       => __( 'Email only', 'newspack-newsletters' ),
+							'description' => $is_manual
+								? __( 'Not visible on your site.', 'newspack-newsletters' )
+								: __( 'Sent by email only; not visible on your site.', 'newspack-newsletters' ),
+						],
+					],
+				],
+			],
+			self::FIELDS_MODULE_ID
+		);
+	}
+
+	/**
+	 * Show the fields in the newsletter editor's Summary panel, after core's rows.
+	 *
+	 * @param \WP_View_Config_Data $data The newsletter view configuration.
+	 * @return \WP_View_Config_Data
+	 */
+	public static function add_fields_to_form( $data ) {
+		return $data->merge(
+			[
+				'form' => [ 'fields' => [ 'is_public' ] ],
+			],
+			1
+		);
 	}
 
 	/**
@@ -178,8 +279,6 @@ final class Newspack_Newsletters_Editor {
 	 * block_editor_settings_all that control block widths in the editor.
 	 * For the newsletter editor, all blocks should use the email max-width.
 	 *
-	 * This function also hides the 'font' family option from the Typography panel.
-	 *
 	 * @param array                   $editor_settings      Default editor settings.
 	 * @param WP_Block_Editor_Context $block_editor_context The current block editor context.
 	 *
@@ -199,12 +298,6 @@ final class Newspack_Newsletters_Editor {
 		if ( isset( $editor_settings['__experimentalFeatures']['layout'] ) ) {
 			$editor_settings['__experimentalFeatures']['layout']['contentSize'] = $email_width;
 			$editor_settings['__experimentalFeatures']['layout']['wideSize']    = $email_width;
-		}
-
-		// Hide the font-family picker — registered fonts (including those added
-		// via Appearance > Fonts) cannot be relied on to render in email clients.
-		if ( isset( $editor_settings['__experimentalFeatures']['typography'] ) ) {
-			$editor_settings['__experimentalFeatures']['typography']['fontFamilies'] = [];
 		}
 
 		return $editor_settings;
@@ -676,6 +769,7 @@ final class Newspack_Newsletters_Editor {
 					'service_provider'               => Newspack_Newsletters::service_provider(),
 					'user_test_emails'               => self::get_current_user_test_emails(),
 					'labels'                         => $provider ? $provider::get_labels() : [],
+					'uses_entity_fields'             => self::uses_entity_fields(),
 				]
 			);
 			wp_register_style(
