@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 /**
  * Internal dependencies
  */
@@ -276,7 +274,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			},
 		];
 
-		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
+		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: unknown ) => setAttributes( { [ key ]: value } );
 
 		return (
 			<Fragment>
@@ -763,16 +761,21 @@ class Edit extends Component< HomepageArticlesProps > {
 	}
 }
 
-const EditWithBlockProps = ( props: any ) => {
+const EditWithBlockProps = ( props: Omit< HomepageArticlesProps, 'blockProps' > ) => {
 	const blockProps = useBlockProps();
 	return <Edit { ...props } blockProps={ blockProps } />;
 };
 
-// withSelect/withDispatch type their map functions against the registry's own
-// loose signatures; the casts stay at this call site so the exported selector
-// and dispatcher keep their precise parameter types.
-export default compose( [
+type SelectorArgs = Parameters< typeof postsBlockSelector >;
+type DispatcherArgs = Parameters< typeof postsBlockDispatch >;
+
+// withSelect/withDispatch hand the map functions untyped own props and a loosely
+// typed `dispatch`; the casts stay at this call site so the exported selector and
+// dispatcher keep their precise parameter types.
+export default compose(
 	withColors( { textColor: 'color' } ),
-	withSelect( postsBlockSelector as any ),
-	withDispatch( postsBlockDispatch as any ),
-] as any )( EditWithBlockProps );
+	withSelect( ( select, ownProps ) => postsBlockSelector( namespace => select( namespace ), ownProps as SelectorArgs[ 1 ] ) ),
+	withDispatch( ( dispatch, ownProps ) =>
+		postsBlockDispatch( namespace => dispatch( namespace ) as ReturnType< DispatcherArgs[ 0 ] >, ownProps as DispatcherArgs[ 1 ] )
+	)
+)( EditWithBlockProps );

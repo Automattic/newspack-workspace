@@ -100,7 +100,7 @@ export default function ContentGateSettings( {
 						actions: [ { label: __( 'Undo', 'newspack-plugin' ), onClick: () => handleStatusChange( prevStatus ) } ],
 					} );
 				},
-				onError( fetchError: WpFetchError ) {
+				onError( fetchError: WizardApiErrorType ) {
 					addNotice( {
 						message: decodeEntities( fetchError.message ),
 						type: 'error',
@@ -137,7 +137,7 @@ export default function ContentGateSettings( {
 						id: 'content-gate-deleted',
 					} );
 				},
-				onError( fetchError: WpFetchError ) {
+				onError( fetchError: WizardApiErrorType ) {
 					addNotice( {
 						message: decodeEntities( fetchError.message ),
 						type: 'error',

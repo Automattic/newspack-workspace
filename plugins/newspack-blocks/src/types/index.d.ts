@@ -21,7 +21,7 @@ declare global {
 			custom_taxonomies: { slug: string; label: string }[];
 		};
 		newspackIsBlockTheme?: boolean;
-		grecaptcha: any;
+		grecaptcha: unknown;
 		newspackReaderActivation: ReaderActivation;
 		wp?: {
 			hooks?: {
@@ -106,8 +106,7 @@ declare global {
 		name: string;
 		clientId: string;
 		attributes: {
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			[key: string]: any;
+			[key: string]: unknown;
 		};
 		innerBlocks: Block[];
 	};

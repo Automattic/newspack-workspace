@@ -338,17 +338,23 @@ case $1 in
     sites-drop)
         docker exec $DOCKER_IT $TARGET_CONTAINER /var/scripts/sites-drop.sh "${@:2}"
         ;;
+    # Both builds pass NEWSPACK_BUILD_CONCURRENCY from the .env sourced above.
+    # The container reads .env only when it is created, so without this an edit
+    # would not reach the build until the container was recreated. It is passed
+    # only when set (an empty value included, which clears a cap), so a value the
+    # container got from default.env or a compose override survives when .env
+    # is silent. bin/tests/test-n-build-concurrency.sh pins both cases.
     build)
         if [[ -n "$2" ]]; then
             target_folder=$2
         fi
-        docker exec $DOCKER_IT $USER_COMMAND $TARGET_CONTAINER sh -c "/var/scripts/build-repos.sh $target_folder"
+        docker exec $DOCKER_IT $USER_COMMAND ${NEWSPACK_BUILD_CONCURRENCY+-e "NEWSPACK_BUILD_CONCURRENCY=$NEWSPACK_BUILD_CONCURRENCY"} $TARGET_CONTAINER sh -c "/var/scripts/build-repos.sh $target_folder"
         ;;
     ci-build)
         if [[ -n "$2" ]]; then
             target_folder=$2
         fi
-        docker exec $DOCKER_IT $USER_COMMAND $TARGET_CONTAINER sh -c "/var/scripts/build-repos.sh $target_folder ci"
+        docker exec $DOCKER_IT $USER_COMMAND ${NEWSPACK_BUILD_CONCURRENCY+-e "NEWSPACK_BUILD_CONCURRENCY=$NEWSPACK_BUILD_CONCURRENCY"} $TARGET_CONTAINER sh -c "/var/scripts/build-repos.sh $target_folder ci"
         ;;
     watch)
         if [[ -n "$2" ]]; then

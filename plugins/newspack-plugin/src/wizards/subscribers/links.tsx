@@ -13,7 +13,7 @@
 import type { ReactNode } from 'react';
 
 /**
- * Link a plan/subscription name to that subscription's admin edit screen.
+ * Link a plan, subscription or donation to its admin edit screen, named by `label` if given.
  *
  * Renders the name unlinked when the endpoint couldn't resolve an edit URL —
  * which in practice means WooCommerce is absent, since WC_Order's
@@ -32,12 +32,12 @@ import type { ReactNode } from 'react';
  * navigate to the row's target as well as its own. Keep it out of title cells —
  * see the name field in GroupList.
  */
-export const SubscriptionLink = ( { href, children }: { href?: string; children?: ReactNode } ) => {
+export const SubscriptionLink = ( { href, label, children }: { href?: string; label?: string; children?: ReactNode } ) => {
 	if ( ! href || ! children ) {
 		return children;
 	}
 	return (
-		<a href={ href } onClick={ event => event.stopPropagation() }>
+		<a href={ href } aria-label={ label } onClick={ event => event.stopPropagation() }>
 			{ children }
 		</a>
 	);

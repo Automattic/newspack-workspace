@@ -159,11 +159,6 @@ export default ( { items, closeModal, onActionPerformed }: StoriesEditProps ) =>
 
 	const { saveStories, clearSaveStoriesErrors } = useDispatch( storeNamespace );
 
-	if ( ! items || ! items.length ) {
-		return null;
-	}
-
-	// eslint-disable-next-line react-hooks/rules-of-hooks -- pre-existing: these hooks run after the early return above.
 	useEffect( () => {
 		if ( ! isSavingStories && ! saveError && previousSavingStories ) {
 			closeModal();
@@ -172,7 +167,6 @@ export default ( { items, closeModal, onActionPerformed }: StoriesEditProps ) =>
 		setPreviousSavingStories( isSavingStories );
 	}, [ isSavingStories ] );
 
-	// eslint-disable-next-line react-hooks/rules-of-hooks -- pre-existing: these hooks run after the early return above.
 	useEffect( () => {
 		if ( saveError ) {
 			errorNoticeRef.current?.scrollIntoView( {
@@ -181,6 +175,10 @@ export default ( { items, closeModal, onActionPerformed }: StoriesEditProps ) =>
 			} );
 		}
 	}, [ saveError ] );
+
+	if ( ! items.length ) {
+		return null;
+	}
 
 	const nonBulkTypes = [ 'date', 'datetime', 'longtext', 'number' ];
 	const bulkFields = fields.filter( field => ! nonBulkTypes.includes( field.type as string ) && field.is_editable && field.slug !== 'status' );

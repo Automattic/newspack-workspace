@@ -14,6 +14,7 @@ use Newspack\WooCommerce_My_Account;
 use Newspack\Reader_Activation;
 use Newspack\Emails;
 use Newspack\My_Account_UI_V1;
+use Newspack\My_Account_Avatar;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -32,6 +33,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 
 <section id="account-profile">
 	<h2><?php \esc_html_e( 'Profile', 'newspack-plugin' ); ?></h2>
+	<?php My_Account_Avatar::render_settings( $user ); ?>
 	<form class="woocommerce-EditAccountForm edit-profile" action="" name="edit_account" method="post" <?php \do_action( 'newspack_woocommerce_edit_account_form_tag' ); ?> >
 
 		<?php \do_action( 'newspack_woocommerce_edit_account_form_start' ); ?>
@@ -46,7 +48,6 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				autocomplete="given-name"
 				placeholder="<?php esc_attr_e( 'Your first name', 'newspack-plugin' ); ?>"
 				value="<?php echo esc_attr( $user->first_name ); ?>"
-				aria-required="true"
 			/>
 		</p>
 		<p class="woocommerce-form-row woocommerce-form-row--last form-row form-row-last">
@@ -59,7 +60,6 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				autocomplete="family-name"
 				placeholder="<?php esc_attr_e( 'Your last name', 'newspack-plugin' ); ?>"
 				value="<?php echo esc_attr( $user->last_name ); ?>"
-				aria-required="true"
 			/>
 		</p>
 		<div class="clear"></div>
@@ -87,10 +87,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 		</p>
 
 		<p class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
-			<label for="account_email_display"><?php \esc_html_e( 'Email address', 'newspack-plugin' ); ?>
-				<?php if ( $is_email_change_enabled ) : ?>
-					&nbsp;<span class="required">*</span>
-				<?php endif; ?>
+			<label for="<?php echo \esc_attr( $is_email_change_enabled ? 'newspack_account_email' : 'account_email_display' ); ?>">
+				<?php
+				\esc_html_e( 'Email address', 'newspack-plugin' );
+				if ( $is_email_change_enabled && ! $is_pending_email_change ) {
+					echo '&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">' . \esc_html__( 'Required', 'newspack-plugin' ) . '</span>';
+				}
+				?>
 			</label>
 			<?php
 			if ( $is_email_change_enabled ) :
@@ -101,10 +104,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 					name="newspack_account_email"
 					id="newspack_account_email"
 					autocomplete="email"
-					<?php echo \esc_attr( $is_pending_email_change ? 'disabled' : '' ); ?>
 					value="<?php echo \esc_attr( $display_email ); ?>"
+					<?php if ( $is_pending_email_change ) : ?>
+					disabled
+					<?php else : ?>
 					required
 					aria-required="true"
+					<?php endif; ?>
 				/>
 				<input
 					type="hidden"

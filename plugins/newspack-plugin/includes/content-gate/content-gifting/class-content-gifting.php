@@ -605,10 +605,8 @@ class Content_Gifting {
 	 * @return string The gift modal info.
 	 */
 	public static function get_gift_modal_info( $key ) {
-		$user_data          = get_user_meta( get_current_user_id(), self::META, true );
-		$current_expiration = self::get_current_expiration_timestamp();
-		$limit              = isset( $user_data['limits'][ $current_expiration ] ) ? self::get_gifting_limit() - $user_data['limits'][ $current_expiration ] : self::get_gifting_limit();
-		$interval           = self::get_gifting_reset_interval();
+		$limit    = self::get_gifting_limit() - self::get_gifts_used( get_current_user_id() );
+		$interval = self::get_gifting_reset_interval();
 
 		$interval_label_map = [
 			'day'   => [ __( 'today', 'newspack-plugin' ), __( 'tomorrow', 'newspack-plugin' ) ],
@@ -862,6 +860,18 @@ class Content_Gifting {
 		$interval = self::get_gifting_reset_interval();
 		// Metering reads an empty period as "the gate's own period", which gifting has none of.
 		return $interval ? Metering::get_expiration_time( $interval ) : 0;
+	}
+
+	/**
+	 * How many articles a reader has gifted in the current period.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return int
+	 */
+	public static function get_gifts_used( int $user_id ): int {
+		$user_data = get_user_meta( $user_id, self::META, true );
+		return (int) ( $user_data['limits'][ self::get_current_expiration_timestamp() ] ?? 0 );
 	}
 
 	/**

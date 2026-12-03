@@ -1,3 +1,17 @@
+## newspack-popups [3.21.2](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.1...newspack-popups@3.21.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **popups:** restore spacing in Campaigns sidebar panels ([#1754](https://github.com/Automattic/newspack-workspace/issues/1754)) ([9306641](https://github.com/Automattic/newspack-workspace/commit/930664152cde094cd62e05890b9cff23d9c5aece))
+
+## newspack-popups [3.21.1](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.0...newspack-popups@3.21.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* suppress all prompts in feeds ([#1635](https://github.com/Automattic/newspack-workspace/issues/1635)) ([5ef42d6](https://github.com/Automattic/newspack-workspace/commit/5ef42d6fc7bb682451bcf8d21e953154616778f2))
+
 # newspack-popups [3.21.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.7...newspack-popups@3.21.0) (2026-11-23)
 
 

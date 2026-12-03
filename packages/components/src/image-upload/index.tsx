@@ -12,7 +12,7 @@ import { BaseControl } from '@wordpress/components';
 /**
  * Internal dependencies.
  */
-import { Button } from '../';
+import Button from '../button';
 import './style.scss';
 
 /**

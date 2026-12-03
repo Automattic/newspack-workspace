@@ -16,9 +16,11 @@ import { __ } from '@wordpress/i18n';
 import { notifyError } from '../../notices';
 import { errorMessage } from '../../utils/errors';
 import { getLocalListModalExtensions } from '../../../wizard-bridge/extensions';
+import { fetchSections } from './sections-api';
+import ImageUpload from 'newspack-components/dist/esm/image-upload';
 
 import type { ReactNode } from 'react';
-import type { ListKind, SubscriptionListRow } from './types';
+import type { ListKind, ListSection, SubscriptionListRow } from './types';
 
 const LOCAL_PATH = '/newspack-newsletters/v1/lists/local';
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
@@ -69,6 +71,12 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 	const [ title, setTitle ] = useState( list?.title || '' );
 	const [ description, setDescription ] = useState( list?.description || '' );
 	const [ audience, setAudience ] = useState( list?.audience || '' );
+	const [ frequency, setFrequency ] = useState( list?.frequency || '' );
+	const [ sectionId, setSectionId ] = useState( list?.section_id || 0 );
+	const [ sections, setSections ] = useState< ListSection[] >( [] );
+	const [ sectionsStatus, setSectionsStatus ] = useState< 'loading' | 'ready' | 'error' >( 'loading' );
+	const [ imageId, setImageId ] = useState( list?.image_id || 0 );
+	const [ imageUrl, setImageUrl ] = useState( list?.image_url || '' );
 	const [ audiences, setAudiences ] = useState< AudienceOption[] >( [] );
 	const [ audienceLabel, setAudienceLabel ] = useState< string >( __( 'List', 'newspack-newsletters' ) );
 	const [ audienceHelp, setAudienceHelp ] = useState( '' );
@@ -110,6 +118,38 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		};
 	}, [ isEsp ] );
 
+	useEffect( () => {
+		let cancelled = false;
+		fetchSections()
+			.then( response => {
+				if ( ! cancelled ) {
+					setSections( Array.isArray( response ) ? response : [] );
+					setSectionsStatus( 'ready' );
+				}
+			} )
+			.catch( () => {
+				if ( ! cancelled ) {
+					setSectionsStatus( 'error' );
+				}
+			} );
+		return () => {
+			cancelled = true;
+		};
+	}, [] );
+
+	const sectionOptions = useMemo( () => {
+		if ( 'loading' === sectionsStatus ) {
+			return [ { label: __( 'Loading sections…', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		if ( 'error' === sectionsStatus ) {
+			return [ { label: __( 'Couldn’t load the sections', 'newspack-newsletters' ), value: String( sectionId ) } ];
+		}
+		return [
+			{ label: __( 'No section', 'newspack-newsletters' ), value: '0' },
+			...sections.map( item => ( { label: item.name, value: String( item.id ) } ) ),
+		];
+	}, [ sections, sectionsStatus, sectionId ] );
+
 	const audienceOptions = useMemo( () => {
 		const options = audiences.map( a => ( { label: a.name, value: String( a.id ) } ) );
 		// Empty audience means "leave wiring untouched" server-side, so only offer it when there's no wiring to leave.
@@ -136,6 +176,8 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 		setIsBusy( true );
 		setError( '' );
 
+		const display = { frequency: frequency.trim(), section_id: sectionId, image_id: imageId };
+
 		let path;
 		let method;
 		let data;
@@ -143,16 +185,16 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 			// Reachable only once the `! list?.db_id` guard above has passed.
 			path = `${ LISTS_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description };
+			data = { title: trimmedTitle, description, ...display };
 		} else if ( isEdit ) {
 			// `isEdit` is `isEsp || Boolean(list?.db_id)`; the `isEsp` branch is handled above, so here it's the `db_id` disjunct.
 			path = `${ LOCAL_PATH }/${ list!.db_id }`;
 			method = 'PATCH';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		} else {
 			path = LOCAL_PATH;
 			method = 'POST';
-			data = { title: trimmedTitle, description, audience };
+			data = { title: trimmedTitle, description, audience, ...display };
 		}
 
 		try {
@@ -243,6 +285,46 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 								__next40pxDefaultSize
 							/>
 						) }
+						<TextControl
+							label={ __( 'Frequency', 'newspack-newsletters' ) }
+							help={ __( 'Tells readers how often to expect it, for example "Weekly".', 'newspack-newsletters' ) }
+							value={ frequency }
+							onChange={ setFrequency }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<SelectControl
+							label={ __( 'Section', 'newspack-newsletters' ) }
+							help={ __(
+								'Puts this list under a section heading on the Newsletters page in My Account. Lists without a section appear first.',
+								'newspack-newsletters'
+							) }
+							value={ String( sectionId ) }
+							options={ sectionOptions }
+							onChange={ ( value: string ) => setSectionId( Number( value ) ) }
+							disabled={ 'ready' !== sectionsStatus }
+							__nextHasNoMarginBottom
+							__next40pxDefaultSize
+						/>
+						<ImageUpload
+							className="newspack-newsletters-local-list-modal__image-upload"
+							withMargin={ false }
+							label={ __( 'Image', 'newspack-newsletters' ) }
+							help={ __( 'Shown as a square next to the list on larger screens.', 'newspack-newsletters' ) }
+							image={ imageId > 0 && imageUrl ? { id: imageId, url: imageUrl } : null }
+							buttonLabel={ __( 'Upload Image', 'newspack-newsletters' ) }
+							actionLabels={ {
+								upload: __( 'Upload Image', 'newspack-newsletters' ),
+								replace: __( 'Replace Image', 'newspack-newsletters' ),
+								remove: __( 'Remove Image', 'newspack-newsletters' ),
+							} }
+							disabled={ isBusy }
+							onChange={ image => {
+								const sizes = image?.sizes as Record< string, { url?: string } > | undefined;
+								setImageId( image?.id || 0 );
+								setImageUrl( image ? sizes?.thumbnail?.url || image.url : '' );
+							} }
+						/>
 						{ extensions.map( ( ext, index ) => {
 							const render = ext.render as ExtensionRender | undefined;
 							return (

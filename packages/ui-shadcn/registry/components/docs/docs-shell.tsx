@@ -7,7 +7,7 @@ import { DocsPage, type DocsPageProps } from 'fumadocs-ui/layouts/notebook/page'
 import { useSidebar } from 'fumadocs-ui/layouts/notebook/slots/sidebar';
 import { SkipLink } from '@/components/site/skip-link';
 import type { ThemeToggleHandler } from '@/components/site/theme-toggle';
-import { DOCS_SIDEBAR } from '@/lib/site';
+import { DOCS_SIDEBAR, SEARCH } from '@/lib/site';
 import { cn } from '@/lib/utils';
 import { DocsSiteHeader } from './docs-header';
 import { DrawerA11y } from './drawer-a11y';
@@ -23,11 +23,11 @@ const PAGE_FLUSH_NO_TOC = 'xl:pe-0';
 function SidebarBanner( { className, children, ...props }: ComponentProps< 'div' > ) {
 	const { mode, open, setOpen } = useSidebar();
 	return (
-		<div { ...props } className={ cn( 'flex flex-col gap-3 p-4 pb-2 empty:hidden', className ) }>
+		<div { ...props } className={ cn( 'flex flex-col gap-3 p-4 pb-2 empty:hidden', mode === 'drawer' && ! SEARCH && 'pb-0', className ) }>
 			{ mode === 'drawer' ? (
 				<>
 					<DrawerClose />
-					<DrawerSearch open={ open } onNavigate={ () => setOpen( false ) } />
+					{ SEARCH && <DrawerSearch open={ open } onNavigate={ () => setOpen( false ) } /> }
 				</>
 			) : (
 				children
@@ -39,8 +39,8 @@ function SidebarBanner( { className, children, ...props }: ComponentProps< 'div'
 /**
  * The Fumadocs notebook layout with the site header, the right-hand docs drawer (site links,
  * docs tree, inline search) and the page chrome. Render it inside a Fumadocs `RootProvider`
- * whose `search` option is `{ SearchDialog }` from `./search-dialog`. `wordmarkLink` and
- * `onThemeToggle` work as on `SiteHeader`.
+ * whose `search` option is `{ SearchDialog }` from `./search-dialog`, or `{ enabled: false }`
+ * with `SEARCH` off in `site.ts`. `wordmarkLink` and `onThemeToggle` work as on `SiteHeader`.
  */
 export function DocsShell( {
 	tree,
