@@ -1332,13 +1332,15 @@ class Newspack_Newsletters_Subscription {
 	 * Get current user email verification transient key.
 	 *
 	 * @param string $email Email address being verified. Default is the current user's email.
+	 * @param string $algo  HMAC algorithm for the email hash. Links sent before the switch to
+	 *                      SHA-256 are stored under the MD5 name.
 	 */
-	private static function get_email_verification_transient_key( $email = '' ) {
+	private static function get_email_verification_transient_key( $email = '', $algo = 'sha256' ) {
 		$user_id = get_current_user_id();
 		if ( empty( $email ) ) {
 			$email = get_user_by( 'id', $user_id )->user_email;
 		}
-		return sprintf( 'newspack_newsletters_email_verification_%s_%s', $user_id, wp_hash( $email ) );
+		return sprintf( 'newspack_newsletters_email_verification_%s_%s', $user_id, wp_hash( $email, 'auth', $algo ) );
 	}
 
 	/**
@@ -1461,6 +1463,10 @@ class Newspack_Newsletters_Subscription {
 		}
 		$transient_key = self::get_email_verification_transient_key();
 		$token         = get_transient( $transient_key );
+		if ( ! $token ) {
+			$transient_key = self::get_email_verification_transient_key( '', 'md5' );
+			$token         = get_transient( $transient_key );
+		}
 		if ( ! $token ) {
 			wp_die( esc_html( __( 'Invalid request.', 'newspack-newsletters' ) ), '', 400 );
 		}
