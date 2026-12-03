@@ -110,7 +110,8 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
-		// Fires after the cart is validated and before the draft order exists. Priority 1
+		// Fires after the cart is validated and before this request creates or updates the
+		// draft order. Priority 1
 		// so a refused request reaches no listener at the default priority.
 		add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'protect_checkout' ], 1, 2 );
 
@@ -545,9 +546,11 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * one to tell the last allowed use from the first refused one.
 	 *
 	 * In the second a window expires, update_rate_limit() still counts against the
-	 * old row but reads nothing back, and reports a whole new window. That state is
-	 * reported as over the limit, so the second fails closed instead of letting
-	 * every request through.
+	 * old row but reads nothing back, and reports a whole new window. Any read-back
+	 * above the limit is reported as over it, so that second fails closed instead of
+	 * letting every request through. So does a failed write or read of the storage,
+	 * which reports the same blank window, and a limit filtered lower mid-window,
+	 * until the window ends.
 	 *
 	 * @param string $key     Key.
 	 * @param int    $limit   Uses allowed in the window.

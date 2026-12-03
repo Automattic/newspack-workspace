@@ -472,9 +472,6 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	 * spent wallet.
 	 */
 	public function test_expiring_window_fails_closed() {
-		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
-			$this->code( $this->request() );
-		}
 		RateLimits::$expiring = true;
 		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
 
@@ -553,6 +550,22 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 
 		$_SERVER['REMOTE_ADDR'] = '2001:db8:0:2::1';
 		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another /64' );
+	}
+
+	/**
+	 * An IPv4 address written as IPv6 is still counted on its own.
+	 */
+	public function test_address_limit_ipv4_mapped() {
+		for ( $i = 1; $i <= Protection::RATE_LIMIT_ADDRESS; $i++ ) {
+			$GLOBALS['newspack_test_wc']->session = $this->session( "t_$i" );
+			$_SERVER['REMOTE_ADDR']               = '::ffff:192.0.2.10';
+			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), "attempt $i" );
+		}
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_new' );
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ), 'same address' );
+
+		$_SERVER['REMOTE_ADDR'] = '::ffff:192.0.2.11';
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another address' );
 	}
 
 	/**
@@ -744,8 +757,7 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 		$urls = [];
 		do_action( 'wp_enqueue_scripts' );
 		\Newspack\Recaptcha::enqueue_checkout_block_script();
-		$this->assertContains( 'https://example.org/checkout/', $urls, 'the token script asks about the same URL' );
-		$this->assertSame( [ 'https://example.org/checkout/' ], array_values( array_unique( $urls ) ) );
+		$this->assertSame( [ 'https://example.org/checkout/' ], array_values( array_unique( $urls ) ), 'the token script asks about the same URL' );
 		$this->assertFalse( wp_script_is( \Newspack\Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
 	}
 

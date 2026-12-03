@@ -11,7 +11,7 @@ const V3_TIMEOUT = 15000;
  * Whether an apiFetch request places an order that needs a token.
  *
  * A wallet request gets one too under v3, which never shows a challenge: the server
- * exempts only wallets it can verify, and falls back to the token for the rest. A v2
+ * exempts only wallets it accepts, and falls back to the token for the rest. A v2
  * challenge can't interrupt a wallet's payment sheet, so v2 leaves wallets alone. A
  * request with a prebuilt body has nowhere to put a token.
  *
