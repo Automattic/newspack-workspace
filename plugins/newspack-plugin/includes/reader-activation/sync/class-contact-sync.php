@@ -221,8 +221,10 @@ class Contact_Sync extends Sync {
 	 * @param array  $options          Optional. Sync options threaded to the integration push:
 	 *                                 `skip_lists` (bool), `fields` (string[]|null) and `existing_only`
 	 *                                 (bool); `integration_id` (string|null) restricts the push fan-out
-	 *                                 to a single active integration. A call that sets any of them
-	 *                                 always takes the direct push path, even inside a data event.
+	 *                                 to a single active integration and `exclude_integrations`
+	 *                                 (string[]) leaves the listed ones out. A call that sets any
+	 *                                 of them always takes the direct push path, even inside a
+	 *                                 data event.
 	 *
 	 * @return true|\WP_Error True if succeeded or WP_Error.
 	 */
@@ -240,8 +242,9 @@ class Contact_Sync extends Sync {
 		// The queue keeps only the contact, so a call with any sync option
 		// pushes now instead: a queued update-only push would create the
 		// contact, and a queued scoped one would resend the master list and the
-		// name, or reach every integration instead of the one it named.
-		if ( Data_Events::current_event() && self::options_are_default( $options ) && empty( $options['integration_id'] ) ) {
+		// name, or reach every integration instead of the one it named, or
+		// reach the ones it left out.
+		if ( Data_Events::current_event() && self::options_are_default( $options ) && empty( $options['integration_id'] ) && empty( $options['exclude_integrations'] ) ) {
 			if ( ! isset( self::$queued_syncs[ $contact['email'] ] ) ) {
 				self::$queued_syncs[ $contact['email'] ] = [
 					'contexts'     => [],
@@ -267,8 +270,10 @@ class Contact_Sync extends Sync {
 	 * list-less, field-scoped or update-only push. Only such a push may be
 	 * queued inside a data event (the queue drops options), retried (the retry
 	 * rebuilds the full contact and upserts it without the existence check) or
-	 * previewed without the scoped dry-run log. `integration_id` stays out: the
-	 * queue gate checks it separately, and a retry targets the same integration.
+	 * previewed without the scoped dry-run log. `integration_id` and
+	 * `exclude_integrations` stay out: they choose which integrations are
+	 * pushed, not what is pushed, so the queue gate checks them separately and
+	 * a retry, which targets one integration, needs neither.
 	 *
 	 * @param array $options Sync options.
 	 *
@@ -410,7 +415,9 @@ class Contact_Sync extends Sync {
 	 *                                 that integration, a `WP_Error` is handled as a failed
 	 *                                 push. `integration_id` (string|null) restricts the
 	 *                                 fan-out to that integration; retries for it are
-	 *                                 scheduled normally.
+	 *                                 scheduled normally. `exclude_integrations` (string[])
+	 *                                 leaves the listed integrations out: no push, no log
+	 *                                 row, and normal retries for the rest.
 	 *
 	 * @return true|\WP_Error True if at least one integration was pushed (or none needed to
 	 *                        be), WP_Error with combined messages on failure, or WP_Error
@@ -429,6 +436,9 @@ class Contact_Sync extends Sync {
 		$integrations = Integrations::get_active_configured_integrations();
 		if ( ! empty( $options['integration_id'] ) ) {
 			$integrations = array_intersect_key( $integrations, [ $options['integration_id'] => true ] );
+		}
+		if ( ! empty( $options['exclude_integrations'] ) ) {
+			$integrations = array_diff_key( $integrations, array_flip( (array) $options['exclude_integrations'] ) );
 		}
 		$errors  = [];
 		$skipped = [];
@@ -1872,7 +1882,8 @@ class Contact_Sync extends Sync {
 	 *                                        `existing_only` restricts the push to contacts the
 	 *                                        integration already has. `integration_id`
 	 *                                        (string|null) restricts the push fan-out to a
-	 *                                        single active integration.
+	 *                                        single active integration; `exclude_integrations`
+	 *                                        (string[]) leaves the listed integrations out.
 	 *
 	 * @return true|\WP_Error True if the contact was synced successfully, WP_Error otherwise. Under
 	 *                        `existing_only`, a reader every integration declined comes back
@@ -1948,6 +1959,9 @@ class Contact_Sync extends Sync {
 		$integrations  = Integrations::get_active_configured_integrations();
 		if ( ! empty( $options['integration_id'] ) ) {
 			$integrations = array_intersect_key( $integrations, [ $options['integration_id'] => true ] );
+		}
+		if ( ! empty( $options['exclude_integrations'] ) ) {
+			$integrations = array_diff_key( $integrations, array_flip( (array) $options['exclude_integrations'] ) );
 		}
 		$errors  = [];
 		$skipped = [];

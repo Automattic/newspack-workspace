@@ -9,6 +9,7 @@ namespace Newspack\Data_Events\Connectors;
 
 use Newspack\Data_Events;
 use Newspack\Reader_Activation\Contact_Sync;
+use Newspack\Reader_Activation\Integrations\Contact_Pull;
 use Newspack\WooCommerce_Connection;
 use Newspack\Reader_Activation\Sync\WooCommerce as Sync_WooCommerce;
 use Newspack\Reader_Activation\Sync\Metadata as Sync_Metadata;
@@ -98,7 +99,15 @@ class Contact_Sync_Connector {
 		 * @param array  $data    The event data: `user_id`, `email` and `metadata`.
 		 */
 		$context = \apply_filters( 'newspack_reader_registered_sync_context', 'RAS Reader registration', $data );
-		Contact_Sync::sync_contact( $data['user_id'], $context );
+
+		// A reader an integration's webhook created is announced to the other
+		// integrations, not back to the platform that reported them.
+		$options  = [];
+		$metadata = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
+		if ( Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' ) && ! empty( $metadata['integration_id'] ) ) {
+			$options['exclude_integrations'] = [ (string) $metadata['integration_id'] ];
+		}
+		Contact_Sync::sync_contact( $data['user_id'], $context, false, $options );
 	}
 
 	/**

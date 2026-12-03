@@ -46,6 +46,14 @@ class Contact_Pull {
 	const NONCE_ACTION = 'newspack_pull_integration_nonce';
 
 	/**
+	 * Registration method of a reader created from integration data, such as
+	 * a webhook that reports a contact Newspack has no account for.
+	 *
+	 * @var string
+	 */
+	const REGISTRATION_METHOD = 'integration-webhook';
+
+	/**
 	 * ActionScheduler hook for retrying a failed integration pull.
 	 */
 	const RETRY_HOOK = 'newspack_contact_pull_retry';
