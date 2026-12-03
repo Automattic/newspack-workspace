@@ -804,6 +804,33 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A row whose halves were emitted text-first is laid out bottom to top, so the media
+	 * sits on top as it does in WordPress.
+	 *
+	 * The cells are already blocks by the time this applies, and block layout has no way
+	 * to reorder two siblings, so the row becomes a flex container. The rule carries both
+	 * classes, which outranks the rule that made the row a block; the order check is the
+	 * second guard on that, since equal specificity would make the later rule win anyway.
+	 */
+	public function test_phone_styles_reverse_a_text_first_row() {
+		$styles   = Block_Normalizer::add_styles( '' );
+		$base     = '.' . Block_Normalizer::STACK_CLASS . ' > tbody > tr';
+		$selector = '.' . Block_Normalizer::STACK_CLASS . '.' . Block_Normalizer::STACK_REVERSE_CLASS . ' > tbody > tr';
+
+		$this->assertStringContainsString( $selector, $styles, 'The reversal rule should target a stacked, reversed table.' );
+		$this->assertMatchesRegularExpression(
+			'/' . preg_quote( $selector, '/' ) . '\s*\{[^}]*flex-direction:\s*column-reverse\s*!important/',
+			$styles,
+			'The reversed row should lay its cells out bottom to top.'
+		);
+		$this->assertGreaterThan(
+			strpos( $styles, $base ),
+			strpos( $styles, $selector ),
+			'The reversal rule has to follow the rule that makes the row a block.'
+		);
+	}
+
+	/**
 	 * End to end: a rendered media-text block carries the marker, and the rule that acts
 	 * on it survives into the final HTML.
 	 *
@@ -837,26 +864,68 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * End to end: a block with its media on the right is marked for reversal, so a phone
+	 * puts the media on top the way WordPress does.
+	 *
+	 * This is the left-to-right half of the case. A right-to-left email reaches the same
+	 * marker through the package's fallback, on every block that leaves `mediaPosition`
+	 * alone; test_media_text_resolves_the_emitted_order covers that resolution.
+	 */
+	public function test_rendered_media_right_block_is_marked_for_reversal() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true, 'right' ) );
+
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The block should still be marked for stacking.' );
+		$this->assertStringContainsString( Block_Normalizer::STACK_REVERSE_CLASS, $html, 'A media-right block should be marked for reversal.' );
+		// Walk from the phone media query's opening brace to the rule, crossing the braces
+		// of the rules that precede it but stopping at another media query or the end of
+		// the style block, so this still fails if the rule is hoisted out of the query and
+		// starts reversing the row on desktop. Then pin the selector to its declaration.
+		$this->assertMatchesRegularExpression(
+			'/@media[^{]*max-width:\s*660px[^{]*\{(?:(?!@media|<\/style>).)*?'
+			. preg_quote( '.' . Block_Normalizer::STACK_REVERSE_CLASS, '/' )
+			. '[^{}]*\{[^}]*flex-direction:\s*column-reverse/s',
+			$html,
+			'The reversal rule should survive into the final HTML, inside the phone media query.'
+		);
+	}
+
+	/**
+	 * A default block in a left-to-right email keeps document order, which already puts
+	 * its media first. The unused rule is dropped from the email along with its selector.
+	 */
+	public function test_rendered_default_media_text_is_not_reversed() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true ) );
+
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The block should still be marked for stacking.' );
+		$this->assertStringNotContainsString( Block_Normalizer::STACK_REVERSE_CLASS, $html, 'A default block in an LTR email should keep document order.' );
+	}
+
+	/**
 	 * Serialized core/media-text markup with a real attachment.
 	 *
-	 * @param int     $id      Attachment ID for the media half.
-	 * @param boolean $stacked Whether the block stacks on mobile.
+	 * @param int     $id       Attachment ID for the media half.
+	 * @param boolean $stacked  Whether the block stacks on mobile.
+	 * @param string  $position Media position, or '' to leave it at the default, which
+	 *                          is what WordPress serializes for a left-hand media.
 	 * @return string
 	 */
-	private function media_text_block( int $id, bool $stacked ): string {
+	private function media_text_block( int $id, bool $stacked, string $position = '' ): string {
 		$src   = esc_url( wp_get_attachment_url( $id ) );
-		$attrs = wp_json_encode(
-			$stacked ? [
-				'mediaId'   => $id,
-				'mediaType' => 'image',
-			] : [
-				'mediaId'           => $id,
-				'mediaType'         => 'image',
-				'isStackedOnMobile' => false,
-			] 
-		);
-		$class = $stacked ? 'wp-block-media-text is-stacked-on-mobile' : 'wp-block-media-text';
-		return '<!-- wp:media-text ' . $attrs . ' --><div class="' . $class . '">'
+		$attrs = [
+			'mediaId'   => $id,
+			'mediaType' => 'image',
+		];
+		if ( ! $stacked ) {
+			$attrs['isStackedOnMobile'] = false;
+		}
+		if ( '' !== $position ) {
+			$attrs['mediaPosition'] = $position;
+		}
+		$class  = $stacked ? 'wp-block-media-text is-stacked-on-mobile' : 'wp-block-media-text';
+		$class .= 'right' === $position ? ' has-media-on-the-right' : '';
+		return '<!-- wp:media-text ' . wp_json_encode( $attrs ) . ' --><div class="' . $class . '">'
 			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
 			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Stacking copy.</p><!-- /wp:paragraph --></div>'
 			. '</div><!-- /wp:media-text -->';
