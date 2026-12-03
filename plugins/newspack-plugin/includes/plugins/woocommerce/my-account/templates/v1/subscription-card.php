@@ -64,7 +64,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $card_url ) : ?>
-			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
+			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">
 				<?php echo esc_html( $args['action_label'] ); ?>
 				<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
 				<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>

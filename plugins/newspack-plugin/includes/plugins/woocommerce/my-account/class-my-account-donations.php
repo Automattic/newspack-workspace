@@ -222,22 +222,51 @@ class My_Account_Donations {
 			'donations'     => [],
 			'subscriptions' => [],
 		];
-		if ( $user_id && function_exists( 'wcs_get_users_subscriptions' ) ) {
-			// The split must still see recurring donations while the Subscriptions page's exclusion filter is active.
-			$scoped_priority = \has_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ] );
-			if ( false !== $scoped_priority ) {
-				\remove_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
-			}
-			$subscriptions = \wcs_get_users_subscriptions( $user_id );
-			if ( false !== $scoped_priority ) {
-				\add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'exclude_donation_subscriptions' ], $scoped_priority );
-			}
-			foreach ( (array) $subscriptions as $subscription_id => $subscription ) {
-				$split[ self::is_donation_subscription( $subscription ) ? 'donations' : 'subscriptions' ][ $subscription_id ] = $subscription;
-			}
+		foreach ( self::get_users_subscriptions_with_donations( $user_id ) as $subscription_id => $subscription ) {
+			$split[ self::is_donation_subscription( $subscription ) ? 'donations' : 'subscriptions' ][ $subscription_id ] = $subscription;
 		}
 		self::$subscriptions_cache[ $user_id ] = $split;
 		return $split;
+	}
+
+	/**
+	 * Every subscription WooCommerce Subscriptions lists for the reader, whichever
+	 * page is rendering.
+	 *
+	 * Two filters change that list by page: the Subscriptions page leaves recurring
+	 * donations out, and WooCommerce Subscriptions Gifting leaves a recipient's gifts
+	 * off the billing address form. Both are lifted for this lookup and put back for
+	 * the page. Use it when an answer about the reader, such as whether they are a
+	 * donor, must not change with the page it is asked on.
+	 *
+	 * @param int $user_id User ID.
+	 * @return \WC_Subscription[] Keyed by subscription ID.
+	 */
+	public static function get_users_subscriptions_with_donations( int $user_id ): array {
+		if ( $user_id <= 0 || ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+			return [];
+		}
+		// Callback and accepted-args count, in the order the filters are registered.
+		$page_filters = [
+			[ 'WCSG_Recipient_Addresses::get_users_subscriptions', 2 ],
+			[ [ __CLASS__, 'exclude_donation_subscriptions' ], 1 ],
+		];
+		$lifted       = [];
+		foreach ( $page_filters as [ $callback, $accepted_args ] ) {
+			$priority = \has_filter( 'wcs_get_users_subscriptions', $callback );
+			if ( false !== $priority ) {
+				\remove_filter( 'wcs_get_users_subscriptions', $callback, $priority );
+				$lifted[] = [ $callback, $priority, $accepted_args ];
+			}
+		}
+		try {
+			$subscriptions = \wcs_get_users_subscriptions( $user_id );
+		} finally {
+			foreach ( $lifted as [ $callback, $priority, $accepted_args ] ) {
+				\add_filter( 'wcs_get_users_subscriptions', $callback, $priority, $accepted_args );
+			}
+		}
+		return (array) $subscriptions;
 	}
 
 	/**

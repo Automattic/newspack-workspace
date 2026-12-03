@@ -89,7 +89,8 @@ class CategoryAutocomplete extends Component< CategoryAutocompleteProps, Categor
 	constructor( props: CategoryAutocompleteProps ) {
 		super( props );
 		this.debouncedUpdateSuggestions = debounce( this.updateSuggestions, 100 );
-		// IDs already requested, so a deleted term or a failed request is not fetched again on every update.
+		// IDs already requested. Without this, the update that `setState( { isLoading: true } )` triggers
+		// requests the same IDs again in a loop, and a deleted or failed ID is re-requested on every update.
 		this.requestedIds = new Set();
 	}
 
@@ -103,7 +104,7 @@ class CategoryAutocomplete extends Component< CategoryAutocompleteProps, Categor
 
 	/**
 	 * Fetch the names of numeric IDs in the value that are not known yet.
-	 * Only those IDs are requested, never the whole taxonomy.
+	 * A taxonomy can hold tens of thousands of terms, so only these IDs are requested.
 	 */
 	fetchUnknownCategories() {
 		const { taxonomy, value } = this.props;
@@ -123,11 +124,10 @@ class CategoryAutocomplete extends Component< CategoryAutocompleteProps, Categor
 					per_page: MAX_TERMS_PER_REQUEST,
 					_fields: 'id,name',
 				} ),
-			} )
+			} ).then( categories => this.addKnownCategories( categories ) )
 		);
-		Promise.all( requests )
-			.then( responses => this.addKnownCategories( responses.flat() ) )
-			.finally( () => this.setState( { isLoading: false } ) );
+		// A failed request hides only its own terms, and the spinner still clears.
+		Promise.allSettled( requests ).then( () => this.setState( { isLoading: false } ) );
 	}
 
 	/**

@@ -11,6 +11,7 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
+use Newspack\Reader_Data_Trust;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/newspack-segments-model-mock.php';
 require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
@@ -288,6 +289,22 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 		$this->view_page_as( $owner_id );
 
 		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+	}
+
+	/**
+	 * A right list stored without the server's mark, as every list written before
+	 * the mark existed is, is rewritten once so reader-data rules can read it.
+	 */
+	public function test_refresh_marks_a_right_but_unmarked_list() {
+		$owner_id = $this->create_reader();
+		$this->create_subscription( $owner_id );
+		Reader_Data::update_item( $owner_id, Gate_Access_Reader_Data::STORE_KEY, wp_json_encode( [ $this->gate_id ] ), false );
+		$this->assertFalse( Reader_Data_Trust::has_valid_mark( $owner_id, Gate_Access_Reader_Data::STORE_KEY ) );
+
+		Gate_Access_Reader_Data::refresh( $owner_id );
+
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+		$this->assertTrue( Reader_Data_Trust::has_valid_mark( $owner_id, Gate_Access_Reader_Data::STORE_KEY ) );
 	}
 
 	/**

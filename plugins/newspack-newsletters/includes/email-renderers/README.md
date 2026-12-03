@@ -8,7 +8,7 @@ Everything here is in the `Newspack\Newsletters\Email_Renderers` namespace, auto
 
 ### Package version
 
-This code targets `woocommerce/email-editor` **`2.14.0`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release — `Full_Bleed_Sections` and the `blocks/` overrides in particular parse the package's canvas output. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the actually-loaded classes may be **newer** than the pin. The render path degrades gracefully (structure mismatch → no-op band, bad override → fail closed), so a drift produces plain-but-correct email rather than a fatal — but a future Woo bump that reshapes the canvas markup can silently disable full-bleed banding or an override. When bumping the pin (or when Woo core moves ahead of it), smoke-test full-bleed sections and the overridden blocks against the loaded version.
+This code targets `woocommerce/email-editor` **`2.20.1`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release — `Full_Bleed_Sections` and the `blocks/` overrides in particular parse the package's canvas output. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the actually-loaded classes may be **newer** than the pin. The render path degrades gracefully (structure mismatch → no-op band, bad override → fail closed), so a drift produces plain-but-correct email rather than a fatal — but a future Woo bump that reshapes the canvas markup can silently disable full-bleed banding or an override. When bumping the pin (or when Woo core moves ahead of it), smoke-test full-bleed sections and the overridden blocks against the loaded version.
 
 ## Reference model: vanilla WordPress, not MJML
 
@@ -90,6 +90,7 @@ Translates a newsletter's configured theme into a theme.json array. **Read-only.
 | `spacingSizes` presets | Newspack spacing scale (`var:preset|spacing|*` resolves) |
 | `color.palette` | `NEWSPACK_NEWSLETTERS_PALETTE_META` option — **omitted when empty** (an empty palette would wipe the editor's default presets on merge) |
 | `spacing.blockGap` | Fixed `12px` (`Theme_Json_Builder::BLOCK_GAP`): the newsletter editor pads each block 6px top and bottom, so siblings sit 12px apart. The package default is 16px. `Block_Normalizer` adjusts it per pair of blocks. |
+| `elements.button.spacing.padding` | The merged theme.json's button padding, resolved to px. `resolve_length_to_px()` flattens `calc( <n>em + <m>px )`, the shape core writes, because clients without `calc()` support drop the whole declaration and render the button flush (NPPD-2740). A theme that sets its own padding wins over core's; a padding the author set on the block wins over both. |
 | `elements.link` | Fixed: underlined, `color: inherit` — links follow the surrounding text, as in the editor canvas. A block's own link color still wins. `render_wc()` then removes the underline from links that wrap an image. |
 
 ### `Block_Normalizer` — `class-block-normalizer.php`

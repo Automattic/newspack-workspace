@@ -265,7 +265,8 @@ final class Gate_Access_Reader_Data {
 	 * Recompute and store the reader's item. A reader with no access gets an
 	 * empty list rather than no item, so a "cannot access" segment matches them
 	 * on a known answer. An unchanged list is not rewritten, which keeps
-	 * `newspack_reader_data_updated` listeners quiet.
+	 * `newspack_reader_data_updated` listeners quiet, unless it lacks the
+	 * server's mark.
 	 *
 	 * The stamp records the gate version read before the gates were evaluated, so
 	 * a gate edited mid-computation leaves the list stale rather than current. It
@@ -284,7 +285,12 @@ final class Gate_Access_Reader_Data {
 		// same run would otherwise read that event's answer.
 		Access_Rules::flush_one_time_purchase_memo();
 		$value = wp_json_encode( self::get_accessible_gate_ids( $user_id ) );
-		if ( Reader_Data::get_data( $user_id, self::STORE_KEY ) !== $value && \is_wp_error( Reader_Data::update_item( $user_id, self::STORE_KEY, $value ) ) ) {
+		// A list stored without the server's mark, such as one written before the
+		// mark existed, is rewritten even when it is right: reader-data rules ignore
+		// an unmarked value, so leaving it would keep a reader out of them.
+		$is_current = Reader_Data::get_data( $user_id, self::STORE_KEY ) === $value
+			&& Reader_Data_Trust::has_valid_mark( $user_id, self::STORE_KEY );
+		if ( ! $is_current && \is_wp_error( Reader_Data::update_item( $user_id, self::STORE_KEY, $value ) ) ) {
 			return;
 		}
 		update_user_meta(

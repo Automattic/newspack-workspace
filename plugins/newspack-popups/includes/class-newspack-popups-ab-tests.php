@@ -352,8 +352,9 @@ final class Newspack_Popups_AB_Tests {
 	 * on, the test hasn't ended, and its control and at least one challenger
 	 * are published. Results count from then on.
 	 *
-	 * This is the dashboard's rule, not the editor panel's, which also waits
-	 * for every other prompt in the test to be published.
+	 * The editor panel applies the same check to the versions, so it shows the
+	 * goal and split as locked when a save here would drop them. It needs no
+	 * ended check: ending a test removes its keys from every prompt.
 	 *
 	 * @param string $test_id Test ID as stored.
 	 * @return bool
