@@ -761,4 +761,50 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<a\b[^>]*style="[^"]*text-decoration:\s*underline[^"]*"[^>]*>/', $html );
 		$this->assertDoesNotMatchRegularExpression( '/<a\b[^>]*href="https:\/\/example\.test\/more"[^>]*text-decoration:\s*none/', $html );
 	}
+
+	/**
+	 * Button padding has to survive clients that do not implement calc().
+	 *
+	 * Outlook's Word engine and Yahoo's sanitizer both drop a calc() declaration
+	 * outright. The package puts the button's padding on the wrapping cell, which
+	 * those clients do honor, but WordPress core's button element styles express it
+	 * as `calc(.667em + 2px) calc(1.333em + 2px)`. Dropping those four declarations
+	 * leaves the cell's background fill painted behind an unpadded label.
+	 *
+	 * Seen on all four button styles and the full-bleed band CTA in the NPPD-1975
+	 * review, in Outlook Windows (classic), Outlook on the web and Yahoo web. The
+	 * legacy MJML renderer emits `12px 24px` here and holds up in all three.
+	 */
+	public function test_button_cell_padding_avoids_calc() {
+		$html = $this->render( '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.test/join">Join</a></div><!-- /wp:button --></div><!-- /wp:buttons -->' );
+
+		preg_match( '/<td\b([^>]*)>\s*<a\b[^>]*class="button-link/', $html, $matches );
+		$cell = $matches[1] ?? '';
+
+		$this->assertNotSame( '', $cell, 'No button cell in the rendered email.' );
+		$this->assertStringNotContainsString( 'calc(', $cell, 'Button cell carries a calc() value: ' . $cell );
+
+		// Core's defaults, resolved at the 16px base: .667em + 2px and 1.333em + 2px.
+		$this->assertMatchesRegularExpression( '/padding-top:\s*13px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-right:\s*23px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-bottom:\s*13px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-left:\s*23px/', $cell );
+	}
+
+	/**
+	 * Padding the editor set is kept, converted to px when its unit allows.
+	 */
+	public function test_button_cell_padding_converts_authored_units() {
+		$button = '<!-- wp:button {"style":{"spacing":{"padding":{"top":"1em","right":"2rem","bottom":"10px","left":"1.5em"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.test/join">Join</a></div><!-- /wp:button -->';
+		$html   = $this->render( '<!-- wp:buttons --><div class="wp-block-buttons">' . $button . '</div><!-- /wp:buttons -->' );
+
+		preg_match( '/<td\b([^>]*)>\s*<a\b[^>]*class="button-link/', $html, $matches );
+		$cell = $matches[1] ?? '';
+
+		$this->assertNotSame( '', $cell, 'No button cell in the rendered email.' );
+		$this->assertMatchesRegularExpression( '/padding-top:\s*16px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-right:\s*32px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-bottom:\s*10px/', $cell );
+		$this->assertMatchesRegularExpression( '/padding-left:\s*24px/', $cell );
+	}
 }
