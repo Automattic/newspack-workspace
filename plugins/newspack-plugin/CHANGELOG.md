@@ -1,3 +1,10 @@
+## newspack [6.59.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.1...newspack@6.59.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **newspack-plugin:** clear the Comments Panel's InnerBlocks deprecation ([#1710](https://github.com/Automattic/newspack-workspace/issues/1710)) ([494a4e1](https://github.com/Automattic/newspack-workspace/commit/494a4e1421481a85897e465d8fe41ef2df4a3dc6))
+
 ## newspack [6.59.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.0...newspack@6.59.1) (2026-12-01)
 
 

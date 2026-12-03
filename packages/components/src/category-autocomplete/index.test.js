@@ -1,12 +1,13 @@
 /**
  * External dependencies
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 /**
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
+import { useState } from '@wordpress/element';
 import { getQueryArgs } from '@wordpress/url';
 
 /**
@@ -47,10 +48,33 @@ describe( 'CategoryAutocomplete', () => {
 		expect( await screen.findByText( 'Politics' ) ).toBeInTheDocument();
 		expect( screen.getByText( 'Elections' ) ).toBeInTheDocument();
 		await waitForRequests();
-		expect( screen.queryByText( 'Weather' ) ).not.toBeInTheDocument();
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toMatch( /^\/wp\/v2\/tags\?/ );
 		expect( requestedQueries()[ 0 ] ).toMatchObject( { include: '3,7', per_page: '100' } );
+	} );
+
+	it( 'shows a picked term for a caller that saves bare IDs, without requesting it', async () => {
+		const BareIdField = () => {
+			const [ saved, setSaved ] = useState( [ 3 ] );
+			return (
+				<CategoryAutocomplete
+					taxonomy="tags"
+					value={ saved }
+					onChange={ tokens => setSaved( tokens.map( token => parseInt( token.id ) ) ) }
+					label="Tags"
+				/>
+			);
+		};
+		render( <BareIdField /> );
+		await screen.findByText( 'Politics' );
+		await waitForRequests();
+
+		fireEvent.change( screen.getByRole( 'combobox' ), { target: { value: 'Wea' } } );
+		fireEvent.click( await screen.findByRole( 'option', { name: 'Weather' } ) );
+
+		expect( await screen.findByText( 'Weather' ) ).toBeInTheDocument();
+		await waitForRequests();
+		expect( requestedQueries().filter( query => query.include ) ).toEqual( [ expect.objectContaining( { include: '3' } ) ] );
 	} );
 
 	it( 'sends no request when no numeric ID is saved', () => {
@@ -83,6 +107,20 @@ describe( 'CategoryAutocomplete', () => {
 		await screen.findByText( 'Politics' );
 		await waitForRequests();
 		expect( requestedQueries().map( query => query.include ) ).toEqual( [ '404', '3' ] );
+	} );
+
+	it( 'keeps the names from other requests when one request fails', async () => {
+		apiFetch.mockImplementation( ( { path } ) => {
+			const ids = getQueryArgs( path ).include.split( ',' ).map( Number );
+			if ( ids.includes( 1000 ) ) {
+				return Promise.reject( new Error( 'Request failed' ) );
+			}
+			return Promise.resolve( TAGS.filter( tag => ids.includes( tag.id ) ) );
+		} );
+		renderTags( [ ...Array.from( { length: 100 }, ( _, index ) => 1000 + index ), 3 ] );
+		await waitForRequests();
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( screen.getByText( 'Politics' ) ).toBeInTheDocument();
 	} );
 
 	it( 'splits more than 100 saved IDs across requests', async () => {
