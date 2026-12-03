@@ -12,6 +12,9 @@ use Newspack\Reader_Activation;
 // otherwise validate_password_reset() bails on the `action` check and every test passes vacuously.
 require_once dirname( __DIR__, 3 ) . '/mocks/filter-input-mock.php';
 
+// wc_clean() parses the reset cookie, and wc_add_notice() records notices.
+require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
+
 // Only loaded on `init` when WooCommerce is active, which it isn't in the test env.
 require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php';
 
@@ -22,10 +25,11 @@ require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/c
  */
 class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	/**
-	 * Tear down the test: clear the simulated form submission and current user.
+	 * Tear down the test: clear the simulated request, reset cookie and current user.
 	 */
 	public function tear_down() {
 		$_POST = [];
+		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ], $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -121,5 +125,137 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_current_password( [ 'Example&Password1' ] );
 		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
 		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * Store a password reset key for a user in the reset cookie, as WooCommerce
+	 * does when the link from the password reset email is opened.
+	 *
+	 * @param WP_User $user User the key is for.
+	 * @return string The key.
+	 */
+	private function set_reset_cookie( $user ) {
+		$key = get_password_reset_key( $user );
+
+		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $user->ID . ':' . $key;
+		return $key;
+	}
+
+	/**
+	 * Simulate submitting a new password from Account Settings.
+	 *
+	 * @param bool $from_email Whether it is the modal opened by the password reset email,
+	 *                         rather than the Update password form.
+	 */
+	private function submit_new_password( $from_email ) {
+		$_POST = wp_slash(
+			[
+				'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+				'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+			]
+		);
+		if ( $from_email ) {
+			$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = wp_create_nonce( 'newspack_my_account_reset_password' );
+		}
+	}
+
+	/**
+	 * Get the reset key and login handed to WooCommerce.
+	 *
+	 * @return array
+	 */
+	private function get_posted_reset() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput
+		$posted = [
+			'key'   => $_POST['reset_key'] ?? null,
+			'login' => $_POST['reset_login'] ?? null,
+		];
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput
+		return $posted;
+	}
+
+	/**
+	 * A reset cookie counts only for the account it was issued to.
+	 */
+	public function test_reset_cookie_counts_only_for_its_own_account() {
+		$owner = $this->create_reader( 'Example&Password1' );
+		$this->set_reset_cookie( $owner );
+		$this->assertTrue( My_Account_UI_V1_Passwords::check_password_reset_key() );
+
+		// Another reader signs in while the cookie is still set.
+		$this->create_reader( 'Other&Password1' );
+		$this->assertFalse( My_Account_UI_V1_Passwords::check_password_reset_key() );
+	}
+
+	/**
+	 * The modal opened by the password reset email submits the emailed key.
+	 */
+	public function test_modal_submits_the_emailed_key() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$key    = $this->set_reset_cookie( $reader );
+		$this->submit_new_password( true );
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		add_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		$this->assertSame(
+			[
+				'key'   => $key,
+				'login' => $reader->user_login,
+			],
+			$this->get_posted_reset()
+		);
+		$this->assertNotFalse( has_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] ) );
+		$this->assertNotFalse( has_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] ) );
+	}
+
+	/**
+	 * The modal can't reset the password of a reader with no emailed key of their own.
+	 */
+	public function test_modal_needs_the_readers_own_emailed_key() {
+		global $wc_mock_notices;
+		$wc_mock_notices = [];
+
+		$owner = $this->create_reader( 'Example&Password1' );
+		$this->set_reset_cookie( $owner );
+		$this->create_reader( 'Other&Password1' );
+		$this->submit_new_password( true );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		$this->assertSame(
+			[
+				'key'   => null,
+				'login' => null,
+			],
+			$this->get_posted_reset()
+		);
+		$this->assertCount( 1, $wc_mock_notices );
+		$this->assertSame( 'error', $wc_mock_notices[0]['type'] );
+	}
+
+	/**
+	 * The Update password form still gets a key, but changing the password
+	 * while signed in doesn't verify the email address.
+	 */
+	public function test_signed_in_change_does_not_verify_email() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$this->submit_new_password( false );
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		add_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		$posted = $this->get_posted_reset();
+		$this->assertSame( $reader->user_login, $posted['login'] );
+		$this->assertInstanceOf( WP_User::class, check_password_reset_key( $posted['key'], $reader->user_login ) );
+
+		$this->assertFalse( has_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] ) );
+
+		// WooCommerce fires this when it saves the new password.
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertFalse( Reader_Activation::is_reader_verified( $reader ) );
 	}
 }
