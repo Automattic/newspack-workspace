@@ -27,6 +27,14 @@ final class Modal_Checkout {
 	private static $is_validation_only_request = false;
 
 	/**
+	 * WooCommerce session values as a validation-only request loaded them, in their
+	 * stored (serialized) form, keyed by session key. Null outside such a request.
+	 *
+	 * @var array<string, mixed>|null
+	 */
+	private static ?array $session_before_validation = null;
+
+	/**
 	 * Checkout registration flag.
 	 *
 	 * @var string
@@ -441,9 +449,102 @@ final class Modal_Checkout {
 		if ( isset( $_POST['is_validation_only'] ) ) {
 			self::$is_validation_only_request              = true;
 			$_POST['woocommerce_checkout_update_totals'] = '1';
+			self::snapshot_session_before_validation();
 		}
 
 		\WC()->checkout()->process_checkout();
+	}
+
+	/**
+	 * Remember the session as this validation-only request found it, so its
+	 * shutdown save can keep what other requests stored meanwhile.
+	 *
+	 * The modal sends this request while WooCommerce's own checkout refresh
+	 * (update_order_review) may still be running. Before 11.4, WooCommerce saves
+	 * the whole session at shutdown, last writer wins, so a validation request finishing
+	 * last would erase what the refresh stored. One such value is the Stripe
+	 * Checkout Session that Adaptive Pricing mounts the payment form on; losing
+	 * it makes the payment form show "We couldn't update your order total".
+	 *
+	 * This narrows the race rather than closing it: a save that lands between
+	 * the merge's read (shutdown 19) and WooCommerce's save (shutdown 20) is
+	 * still lost.
+	 */
+	private static function snapshot_session_before_validation(): void {
+		$session = \WC()->session;
+		if ( ! $session || ! method_exists( $session, 'get_session_data' ) ) {
+			return;
+		}
+		// WooCommerce 11.4+ saves only the keys a request changed, which is this merge.
+		if ( class_exists( 'Automattic\WooCommerce\Internal\Session\SessionDataWriter' ) ) {
+			return;
+		}
+		// This read is normally served from the copy the session handler cached when
+		// it loaded the session for this request (WordPress's runtime cache and the
+		// memcached drop-in keep one), so it is the session as loaded. If nothing was
+		// cached, it can return a newer stored state; keys that differ then count as
+		// this request's own, and its value wins, as it did before this merge existed.
+		self::$session_before_validation = (array) $session->get_session_data();
+		add_action( 'shutdown', [ __CLASS__, 'merge_concurrent_session_writes' ], 19 );
+	}
+
+	/**
+	 * Before WooCommerce saves the session (shutdown, priority 20): for every value
+	 * this validation-only request left unchanged since loading the session, take
+	 * the stored one. The save then writes back only what this request changed,
+	 * such as the reader's billing details and cleared notices.
+	 */
+	public static function merge_concurrent_session_writes(): void {
+		$session                         = \WC()->session;
+		$session_before_validation       = self::$session_before_validation;
+		self::$session_before_validation = null;
+		if ( null === $session_before_validation || ! $session ) {
+			return;
+		}
+		if ( method_exists( $session, 'get_session_data_from_storage' ) ) {
+			// WooCommerce 11.3.1+: a fresh read that skips this request's cached copy.
+			$stored = (array) $session->get_session_data_from_storage();
+		} else {
+			// Older versions read the cached copy first, which would hide what
+			// another request stored. Drop it so the read reaches the database.
+			self::delete_cached_session( $session );
+			$stored = (array) $session->get_session_data();
+		}
+		// An empty read is either another request destroying the session (logout),
+		// after which the save keeps only this request's own changes, or a failed
+		// query, which would make the merge unset the reader's cart. Both reads above
+		// always query, and $wpdb clears last_error before each query, so a recorded
+		// error means the latter.
+		global $wpdb;
+		if ( empty( $stored ) && ! empty( $session_before_validation ) && ! empty( $wpdb->last_error ) ) {
+			// The failed read cached an empty session; drop it so the next request
+			// reads the stored one.
+			self::delete_cached_session( $session );
+			return;
+		}
+		$keys = array_unique( array_merge( array_keys( $session_before_validation ), array_keys( $stored ) ) );
+		foreach ( $keys as $key ) {
+			$changed_by_this_request = maybe_serialize( $session->get( $key ) ) !== ( $session_before_validation[ $key ] ?? null );
+			if ( $changed_by_this_request ) {
+				continue;
+			}
+			if ( array_key_exists( $key, $stored ) ) {
+				$session->set( $key, maybe_unserialize( $stored[ $key ] ) );
+			} else {
+				$session->__unset( $key );
+			}
+		}
+	}
+
+	/**
+	 * Drop WooCommerce's cached copy of a session, so its next read reaches the database.
+	 *
+	 * @param object $session The WooCommerce session.
+	 */
+	private static function delete_cached_session( $session ): void {
+		if ( $session instanceof \WC_Session_Handler && class_exists( 'WC_Cache_Helper' ) ) {
+			wp_cache_delete( \WC_Cache_Helper::get_cache_prefix( WC_SESSION_CACHE_GROUP ) . $session->get_customer_id(), WC_SESSION_CACHE_GROUP );
+		}
 	}
 
 	/**
