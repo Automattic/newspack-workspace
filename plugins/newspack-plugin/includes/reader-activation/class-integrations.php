@@ -549,6 +549,7 @@ class Integrations {
 				'settings'                 => $integration->get_settings_config(),
 				'required_plugins'         => $integration->get_required_plugins(),
 				'guide'                    => $guide,
+				'webhooks'                 => self::get_integration_webhooks( $id ),
 			];
 		}
 
@@ -562,6 +563,28 @@ class Integrations {
 		 * @param array $result Keyed array of integration settings.
 		 */
 		return apply_filters( 'newspack_reader_activation_integration_settings', $result );
+	}
+
+	/**
+	 * Get the webhook endpoints an integration declared, with the URL a
+	 * publisher gives the platform for each.
+	 *
+	 * @param string $integration_id The integration ID.
+	 * @return array[] A list of [ 'endpoint' => string, 'url' => string ]; empty when it has none.
+	 */
+	public static function get_integration_webhooks( $integration_id ) {
+		$integration = self::get_integration( $integration_id );
+		if ( ! $integration ) {
+			return [];
+		}
+		$webhooks = [];
+		foreach ( array_keys( $integration->get_webhooks() ) as $endpoint ) {
+			$webhooks[] = [
+				'endpoint' => (string) $endpoint,
+				'url'      => $integration->get_webhook_url( (string) $endpoint ),
+			];
+		}
+		return $webhooks;
 	}
 
 	/**
