@@ -14,25 +14,54 @@ describe( 'homepage-articles load more', () => {
 	const SERVER_RENDERED_NEXT_URL = '/wp-json/newspack-blocks/v1/articles?postType%5B0%5D=post&includedPostStatuses%5B0%5D=publish&page=2';
 
 	let requestedUrls;
+	let responses;
 
+	// Answers each request with the next queued payload, or never answers
+	// when none is queued.
 	class FakeXMLHttpRequest {
 		open( method, url ) {
 			requestedUrls.push( url );
 		}
-		send() {}
+		send() {
+			if ( ! responses.length ) {
+				return;
+			}
+			this.readyState = 4;
+			this.status = 200;
+			this.responseText = JSON.stringify( responses.shift() );
+			this.onreadystatechange();
+		}
 	}
+
+	// The endpoint as the server localizes it onto the script.
+	const setArticlesUrl = url => {
+		window.newspackBlocksHomepageArticles = { articlesUrl: url };
+	};
+
+	const clickLoadMore = nextUrl => {
+		document.body.innerHTML = `
+			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
+				<div data-posts data-current-post-id="1"></div>
+				<button type="button" class="wp-block-button__link" data-next="${ nextUrl }">
+					<span class="label">Load more posts</span>
+				</button>
+			</div>
+		`;
+
+		require( './view.js' );
+
+		document.querySelector( 'button[data-next]' ).click();
+	};
 
 	beforeEach( () => {
 		jest.resetModules();
 		requestedUrls = [];
+		responses = [];
 		window.newspackBlocksIsFetching = false;
 		window.newspackBlocksFetchQueue = [];
 		global.XMLHttpRequest = FakeXMLHttpRequest;
-
-		// WordPress core renders this link in <head> on every front-end page;
-		// it's the non-spoofable anchor the handler checks candidate URLs
-		// against.
-		document.head.innerHTML = `<link rel="https://api.w.org/" href="${ window.location.origin }/wp-json/" />`;
+		document.head.innerHTML = '';
+		setArticlesUrl( `${ window.location.origin }/wp-json/newspack-blocks/v1/articles` );
 	} );
 
 	it( "binds the click handler to the block's own button, not an element rendered earlier in the content area", () => {
@@ -84,60 +113,19 @@ describe( 'homepage-articles load more', () => {
 	} );
 
 	it( 'refuses a same-origin URL whose path is not the REST root, even with a route-naming query parameter', () => {
-		const SAME_ORIGIN_OTHER_PATH_URL = `${ window.location.origin }/wp-content/uploads/payload.txt?rest_route=/newspack-blocks/v1/articles`;
-
-		document.body.innerHTML = `
-			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-				<div data-posts data-current-post-id="1"></div>
-				<button type="button" class="wp-block-button__link" data-next="${ SAME_ORIGIN_OTHER_PATH_URL }">
-					<span class="label">Load more posts</span>
-				</button>
-			</div>
-		`;
-
-		require( './view.js' );
-
-		document.querySelector( 'button[data-next]' ).click();
+		clickLoadMore( `${ window.location.origin }/wp-content/uploads/payload.txt?rest_route=/newspack-blocks/v1/articles` );
 
 		expect( requestedUrls ).toHaveLength( 0 );
 	} );
 
 	it( 'refuses a URL whose path names the articles endpoint but whose query string names a different route', () => {
-		const OVERRIDDEN_ROUTE_URL = `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?rest_route=/wp/v2/types/post`;
-
-		document.body.innerHTML = `
-			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-				<div data-posts data-current-post-id="1"></div>
-				<button type="button" class="wp-block-button__link" data-next="${ OVERRIDDEN_ROUTE_URL }">
-					<span class="label">Load more posts</span>
-				</button>
-			</div>
-		`;
-
-		require( './view.js' );
-
-		document.querySelector( 'button[data-next]' ).click();
+		clickLoadMore( `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?rest_route=/wp/v2/types/post` );
 
 		expect( requestedUrls ).toHaveLength( 0 );
 	} );
 
 	it( 'refuses a route override under an unusual query-key spelling', () => {
-		const UNUSUAL_SPELLING_URL = `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?${ encodeURIComponent(
-			' rest_route'
-		) }=/wp/v2/types/post`;
-
-		document.body.innerHTML = `
-			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-				<div data-posts data-current-post-id="1"></div>
-				<button type="button" class="wp-block-button__link" data-next="${ UNUSUAL_SPELLING_URL }">
-					<span class="label">Load more posts</span>
-				</button>
-			</div>
-		`;
-
-		require( './view.js' );
-
-		document.querySelector( 'button[data-next]' ).click();
+		clickLoadMore( `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?${ encodeURIComponent( ' rest_route' ) }=/wp/v2/types/post` );
 
 		expect( requestedUrls ).toHaveLength( 0 );
 	} );
@@ -164,18 +152,7 @@ describe( 'homepage-articles load more', () => {
 	} );
 
 	it( 'accepts a real server-rendered next URL carrying the array-valued block attributes WordPress always encodes', () => {
-		document.body.innerHTML = `
-			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-				<div data-posts data-current-post-id="1"></div>
-				<button type="button" class="wp-block-button__link" data-next="${ SERVER_RENDERED_NEXT_URL }">
-					<span class="label">Load more posts</span>
-				</button>
-			</div>
-		`;
-
-		require( './view.js' );
-
-		document.querySelector( 'button[data-next]' ).click();
+		clickLoadMore( SERVER_RENDERED_NEXT_URL );
 
 		expect( requestedUrls ).toHaveLength( 1 );
 		expect( requestedUrls[ 0 ] ).toContain( 'postType' );
@@ -185,43 +162,47 @@ describe( 'homepage-articles load more', () => {
 		// add_query_arg() nests an array-of-objects attribute (this block's
 		// customTaxonomies filter) two levels deep: name[0][slug] and
 		// name[0][terms][0].
-		const CUSTOM_TAXONOMY_NEXT_URL =
-			'/wp-json/newspack-blocks/v1/articles?customTaxonomies%5B0%5D%5Bslug%5D=format&customTaxonomies%5B0%5D%5Bterms%5D%5B0%5D=5&page=2';
-
-		document.body.innerHTML = `
-			<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-				<div data-posts data-current-post-id="1"></div>
-				<button type="button" class="wp-block-button__link" data-next="${ CUSTOM_TAXONOMY_NEXT_URL }">
-					<span class="label">Load more posts</span>
-				</button>
-			</div>
-		`;
-
-		require( './view.js' );
-
-		document.querySelector( 'button[data-next]' ).click();
+		clickLoadMore(
+			'/wp-json/newspack-blocks/v1/articles?customTaxonomies%5B0%5D%5Bslug%5D=format&customTaxonomies%5B0%5D%5Bterms%5D%5B0%5D=5&page=2'
+		);
 
 		expect( requestedUrls ).toHaveLength( 1 );
 		expect( requestedUrls[ 0 ] ).toContain( 'customTaxonomies' );
 	} );
-	describe( 'URL shapes', () => {
-		const clickLoadMore = nextUrl => {
-			document.body.innerHTML = `
-				<div class="wp-block-newspack-blocks-homepage-articles has-more-button">
-					<div data-posts data-current-post-id="1"></div>
-					<button type="button" class="wp-block-button__link" data-next="${ nextUrl }">
-						<span class="label">Load more posts</span>
-					</button>
-				</div>
-			`;
 
-			require( './view.js' );
+	describe( "the response's next URL", () => {
+		const ITEMS = [ { html: '<article data-post-id="5"></article>' } ];
 
+		it( 'does not store or fetch a next URL on another origin', () => {
+			responses.push( { items: ITEMS, next: `${ OTHER_ORIGIN_NEXT_URL }/wp-json/newspack-blocks/v1/articles?page=3` } );
+
+			clickLoadMore( BUTTON_NEXT_URL );
 			document.querySelector( 'button[data-next]' ).click();
-		};
 
+			expect( requestedUrls ).toHaveLength( 1 );
+			expect( document.querySelector( 'button' ).getAttribute( 'data-next' ) ).toBe( BUTTON_NEXT_URL );
+			expect( document.querySelector( '.wp-block-newspack-blocks-homepage-articles' ).classList.contains( 'has-more-button' ) ).toBe( false );
+		} );
+
+		it( 'follows a next URL shaped like the endpoint returns it, with an encoded "&" in a text attribute', () => {
+			// The endpoint encodes each attribute value, so a section header
+			// of "News & Events" travels as one value, not as a stray key.
+			const ENDPOINT_NEXT_URL = `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?sectionHeader=News%20%26%20Events&postType%5B0%5D=post&page=3`;
+			responses.push( { items: ITEMS, next: ENDPOINT_NEXT_URL } );
+
+			clickLoadMore( BUTTON_NEXT_URL );
+			document.querySelector( 'button[data-next]' ).click();
+
+			expect( requestedUrls ).toHaveLength( 2 );
+			const followedParams = new URL( requestedUrls[ 1 ] ).searchParams;
+			expect( followedParams.get( 'sectionHeader' ) ).toBe( 'News & Events' );
+			expect( followedParams.get( 'page' ) ).toBe( '3' );
+		} );
+	} );
+
+	describe( 'URL shapes', () => {
 		const usePlainPermalinks = () => {
-			document.head.innerHTML = `<link rel="https://api.w.org/" href="${ window.location.origin }/index.php?rest_route=/" />`;
+			setArticlesUrl( `${ window.location.origin }/index.php?rest_route=/newspack-blocks/v1/articles` );
 		};
 
 		it( 'accepts a plain-permalink next URL that names the articles route', () => {
@@ -255,36 +236,52 @@ describe( 'homepage-articles load more', () => {
 			expect( requestedUrls ).toHaveLength( 0 );
 		} );
 
-		it( 'accepts the articles route under a non-default REST prefix advertised in <head>', () => {
-			document.head.innerHTML = `<link rel="https://api.w.org/" href="${ window.location.origin }/api/" />`;
+		it( 'accepts the articles route under a non-default REST prefix', () => {
+			setArticlesUrl( `${ window.location.origin }/api/newspack-blocks/v1/articles` );
 
 			clickLoadMore( '/api/newspack-blocks/v1/articles?page=2' );
 
 			expect( requestedUrls ).toHaveLength( 1 );
 		} );
 
-		it( 'refuses the default REST path when <head> advertises a different REST root', () => {
-			document.head.innerHTML = `<link rel="https://api.w.org/" href="${ window.location.origin }/api/" />`;
+		it( 'refuses the default REST path when the endpoint lives under a different prefix', () => {
+			setArticlesUrl( `${ window.location.origin }/api/newspack-blocks/v1/articles` );
 
 			clickLoadMore( '/wp-json/newspack-blocks/v1/articles?page=2' );
 
 			expect( requestedUrls ).toHaveLength( 0 );
 		} );
 
-		it( 'accepts the articles route when the advertised pretty-permalink REST root carries an unrelated query parameter', () => {
-			document.head.innerHTML = `<link rel="https://api.w.org/" href="${ window.location.origin }/wp-json/?lang=fr" />`;
+		it( 'accepts the articles route when the endpoint carries an unrelated query parameter', () => {
+			setArticlesUrl( `${ window.location.origin }/wp-json/newspack-blocks/v1/articles?lang=fr` );
 
 			clickLoadMore( '/wp-json/newspack-blocks/v1/articles?lang=fr&amp;page=2' );
 
 			expect( requestedUrls ).toHaveLength( 1 );
 		} );
 
-		it( 'accepts the default REST path on a page whose <head> has no REST link', () => {
-			document.head.innerHTML = '';
+		it( "accepts the endpoint's own origin when it differs from the page's", () => {
+			setArticlesUrl( 'https://news.example.test/wp-json/newspack-blocks/v1/articles' );
 
-			clickLoadMore( '/wp-json/newspack-blocks/v1/articles?page=2' );
+			clickLoadMore( 'https://news.example.test/wp-json/newspack-blocks/v1/articles?page=2' );
 
 			expect( requestedUrls ).toHaveLength( 1 );
+		} );
+
+		it( 'ignores a REST link in the page, which no longer anchors the check', () => {
+			document.head.innerHTML = '<link rel="https://api.w.org/" href="https://example.test/wp-json/" />';
+
+			clickLoadMore( 'https://example.test/wp-json/newspack-blocks/v1/articles?page=2' );
+
+			expect( requestedUrls ).toHaveLength( 0 );
+		} );
+
+		it( 'refuses every URL when the endpoint was not printed with the script', () => {
+			delete window.newspackBlocksHomepageArticles;
+
+			clickLoadMore( BUTTON_NEXT_URL );
+
+			expect( requestedUrls ).toHaveLength( 0 );
 		} );
 	} );
 } );

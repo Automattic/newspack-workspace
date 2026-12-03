@@ -290,15 +290,14 @@ function resolveUrl( url ) {
 }
 
 /**
- * This site's REST API root, read from the link WordPress core renders in
- * `<head>` on every front-end page. `<head>` is never built from post
- * content, so - unlike a `data-next` attribute - this value can't be
- * spoofed by anything kses lets through.
+ * The articles endpoint, as the server printed it with the script. Script data
+ * is never built from post content, so unlike a `data-next` attribute it can't
+ * be spoofed by anything kses lets through.
  */
-function getTrustedRestRoot() {
-	const link = document.querySelector( 'link[rel="https://api.w.org/"]' );
+function getTrustedArticlesUrl() {
+	const data = window.newspackBlocksHomepageArticles;
 
-	return link ? resolveUrl( link.getAttribute( 'href' ) ) : null;
+	return data && typeof data.articlesUrl === 'string' ? resolveUrl( data.articlesUrl ) : null;
 }
 
 /**
@@ -326,7 +325,11 @@ const SAFE_QUERY_KEY = /^[A-Za-z0-9_-]+(\[[A-Za-z0-9_-]*\])*$/;
  * @param {URL|null} parsed a URL already resolved with resolveUrl()
  */
 function isNextUrlTrusted( parsed ) {
-	if ( ! parsed || parsed.origin !== window.location.origin ) {
+	const articlesUrl = getTrustedArticlesUrl();
+
+	// Paths are matched exactly, not by suffix, since an ordinary page's
+	// permalink can also end in the route.
+	if ( ! parsed || ! articlesUrl || parsed.origin !== articlesUrl.origin || parsed.pathname !== articlesUrl.pathname ) {
 		return false;
 	}
 
@@ -336,36 +339,18 @@ function isNextUrlTrusted( parsed ) {
 		return false;
 	}
 
-	const route = 'newspack-blocks/v1/articles';
-
-	// Anchor to the REST root this site's own <head> advertises: neither a
-	// custom REST prefix, a subdirectory install nor plain permalinks is
-	// derivable from the route string alone. Paths are matched exactly, not
-	// by suffix, since an ordinary page's permalink can also end in it.
-	const restRoot = getTrustedRestRoot();
-
-	if ( ! restRoot ) {
-		// A site that strips the link keeps load-more on WordPress's
-		// default REST root.
-		return ! keys.includes( 'rest_route' ) && parsed.pathname === '/wp-json/' + route;
-	}
-
-	if ( ! restRoot.searchParams.has( 'rest_route' ) ) {
-		// Pretty permalinks.
-		return ! keys.includes( 'rest_route' ) && parsed.pathname === restRoot.pathname + route;
-	}
-
-	// Plain permalinks: everything goes through the REST root's own path,
-	// naming the route via rest_route. Exactly one is accepted. PHP reads a
-	// repeated key's last value, but stops reading the query string at
-	// `max_input_vars`, which a host can set low enough that an earlier
-	// value wins instead. With a single occurrence, and PHP's default `&`
-	// separator, there is nothing else for PHP to fall back to.
-	if ( parsed.pathname !== restRoot.pathname ) {
-		return false;
-	}
-
+	const expectedRoutes = articlesUrl.searchParams.getAll( 'rest_route' );
 	const routeValues = parsed.searchParams.getAll( 'rest_route' );
 
-	return routeValues.length === 1 && routeValues[ 0 ] === '/' + route;
+	if ( ! expectedRoutes.length ) {
+		// Pretty permalinks: the path names the route, so nothing may override it.
+		return ! routeValues.length;
+	}
+
+	// Plain permalinks: the route travels in rest_route, and exactly one is
+	// accepted. PHP reads a repeated key's last value, but stops reading the
+	// query string at `max_input_vars`, which a host can set low enough that
+	// an earlier value wins instead. With a single occurrence, and PHP's
+	// default `&` separator, there is nothing else for PHP to fall back to.
+	return routeValues.length === 1 && routeValues[ 0 ] === expectedRoutes[ 0 ];
 }
