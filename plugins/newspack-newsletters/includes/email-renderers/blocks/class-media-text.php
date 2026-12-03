@@ -8,6 +8,12 @@
  * hands the package's finished markup to `Image_Sizing`, which reads that back and writes
  * it onto the image as a pixel width the Word engine will use.
  *
+ * This leans on the package declaring the image cell's width as a percentage in a `style`
+ * attribute. A bump that moved those cells to a `width` attribute or to px would make the
+ * sizing pass a no-op and bring the Outlook defect back with nothing to show for it, so the
+ * end-to-end tests in `tests/email-renderers/test-wc-renderer-image-sizing.php` assert the
+ * rendered widths and are what catches it.
+ *
  * @package Newspack
  */
 
