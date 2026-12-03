@@ -646,6 +646,26 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A parent padded wider than the email leaves its images as the package sized them.
+	 *
+	 * The engine takes a parent's padding off its children's layout width with no floor, so a
+	 * gallery in a group padded wider than the content column resolves to a negative width.
+	 * Reading that as no width at all falls back to the email's content width and stamps the
+	 * images at a padded third of the whole row, inside a group with no room for them.
+	 */
+	public function test_group_padded_past_the_email_leaves_its_images_alone() {
+		$html = $this->render(
+			'<!-- wp:group {"style":{"spacing":{"padding":{"left":"400px","right":"400px"}}}} -->'
+			. '<div class="wp-block-group" style="padding-left:400px;padding-right:400px">' . $this->gallery_markup( 3 ) . '</div>'
+			. '<!-- /wp:group -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		$this->assertCount( 3, $this->content_images( $html ), 'The three gallery images rendered: ' . $html );
+		$this->assertSame( [], $this->content_image_widths( $html ), 'None of them carries a width, so the pass stood down: ' . $html );
+	}
+
+	/**
 	 * A gallery's preset padding comes off the width its images are sized to.
 	 *
 	 * The editor writes a theme's own spacing as `var:preset|spacing|*`. Counting that as
@@ -728,15 +748,25 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @return int[]
 	 */
 	private function content_image_widths( string $html ): array {
-		preg_match_all( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: 100%[^>]*>/i', $html, $tags );
-
 		$widths = [];
-		foreach ( $tags[0] as $tag ) {
+		foreach ( $this->content_images( $html ) as $tag ) {
 			if ( preg_match( '/\bwidth="(\d+)"/', $tag, $width ) ) {
 				$widths[] = (int) $width[1];
 			}
 		}
 
 		return $widths;
+	}
+
+	/**
+	 * The block image tags in the HTML, in document order.
+	 *
+	 * @param string $html HTML.
+	 * @return string[]
+	 */
+	private function content_images( string $html ): array {
+		preg_match_all( '/<img\b(?![^>]*\bclass="[^"]*custom-logo)[^>]*max-width: 100%[^>]*>/i', $html, $tags );
+
+		return $tags[0];
 	}
 }
