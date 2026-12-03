@@ -51,6 +51,7 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 			'session' => $this->session( 't_reader' ),
 		];
 		RateLimits::$remaining       = [];
+		RateLimits::$expiring        = false;
 		$_SERVER['REMOTE_ADDR']      = '192.0.2.10';
 		unset( $_SERVER['HTTP_X_FORWARDED_FOR'], $_POST['g-recaptcha-response'] );
 		if ( 'test_stripe_client_missing' !== $this->getName( false ) ) {
@@ -466,6 +467,26 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
+	 * In the second a window expires, WooCommerce reports a whole new window while
+	 * still counting against the old one. That fails closed for the limit and for a
+	 * spent wallet.
+	 */
+	public function test_expiring_window_fails_closed() {
+		for ( $i = 1; $i <= Protection::RATE_LIMIT; $i++ ) {
+			$this->code( $this->request() );
+		}
+		RateLimits::$expiring = true;
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ) );
+
+		RateLimits::$expiring = false;
+		RateLimits::$remaining = [];
+		add_filter( 'newspack_store_api_checkout_rate_limit', '__return_zero' );
+		$this->assertSame( '', $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) );
+		RateLimits::$expiring = true;
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->stripe_request( [ 'wc-stripe-payment-method' => 'pm_apple' ] ) ) );
+	}
+
+	/**
 	 * The limit doesn't depend on reCAPTCHA.
 	 */
 	public function test_rate_limit_without_recaptcha() {
@@ -515,6 +536,23 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 
 		$_SERVER['REMOTE_ADDR'] = '192.0.2.11';
 		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another address' );
+	}
+
+	/**
+	 * A guest on IPv6 is counted by the /64 their address is in.
+	 */
+	public function test_address_limit_ipv6_prefix() {
+		for ( $i = 1; $i <= Protection::RATE_LIMIT_ADDRESS; $i++ ) {
+			$GLOBALS['newspack_test_wc']->session = $this->session( "t_$i" );
+			$_SERVER['REMOTE_ADDR']               = sprintf( '2001:db8:0:1::%x', $i );
+			$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), "attempt $i" );
+		}
+		$GLOBALS['newspack_test_wc']->session = $this->session( 't_new' );
+		$_SERVER['REMOTE_ADDR']               = '2001:db8:0:1:ffff::1';
+		$this->assertSame( Protection::ERROR_RATE_LIMIT, $this->code( $this->request() ), 'same /64' );
+
+		$_SERVER['REMOTE_ADDR'] = '2001:db8:0:2::1';
+		$this->assertSame( Protection::ERROR_CAPTCHA, $this->code( $this->request() ), 'another /64' );
 	}
 
 	/**
@@ -678,8 +716,8 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 	}
 
 	/**
-	 * The shared filter judges a Store API checkout by the checkout page's URL, the
-	 * same one it saw when the token script loaded, not the REST route's.
+	 * The shared filter judges a Store API checkout by the checkout page's URL, not
+	 * the REST route's, and sees the same URL when the token script loads.
 	 */
 	public function test_filter_sees_the_checkout_url() {
 		if ( ! function_exists( 'wc_get_checkout_url' ) ) {
@@ -702,6 +740,13 @@ class Newspack_Test_WooCommerce_Store_API_Checkout_Protection extends WP_UnitTes
 		);
 		$this->assertSame( '', $this->code( $this->request() ) );
 		$this->assertSame( [ 'https://example.org/checkout/' ], $urls );
+
+		$urls = [];
+		do_action( 'wp_enqueue_scripts' );
+		\Newspack\Recaptcha::enqueue_checkout_block_script();
+		$this->assertContains( 'https://example.org/checkout/', $urls, 'the token script asks about the same URL' );
+		$this->assertSame( [ 'https://example.org/checkout/' ], array_values( array_unique( $urls ) ) );
+		$this->assertFalse( wp_script_is( \Newspack\Recaptcha::CHECKOUT_BLOCK_SCRIPT_HANDLE, 'enqueued' ) );
 	}
 
 	/**

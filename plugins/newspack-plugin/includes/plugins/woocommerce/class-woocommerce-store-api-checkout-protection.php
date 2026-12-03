@@ -24,7 +24,8 @@ defined( 'ABSPATH' ) || exit;
  * since a script can read the nonce from a page that shows the buttons. For Stripe the
  * exemption rests on Stripe confirming that the payment method is an accepted wallet
  * that a script can't create with the site's publishable key alone: Apple Pay, Google
- * Pay, and Link where the gateway offers it. Each one exempts a single checkout.
+ * Pay, and Link where the gateway offers it. A payment method exempts one checkout a
+ * day, and a confirmation token one checkout while Stripe shows it unused.
  * WooPayments has no such lookup for its confirmation tokens, so there the signal
  * alone decides. Either way the request must go to a gateway that takes a payment, and
  * the rate limits still apply.
@@ -110,7 +111,7 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 */
 	public static function init(): void {
 		// Fires after the cart is validated and before the draft order exists. Priority 1
-		// so a refused request reaches no other listener.
+		// so a refused request reaches no listener at the default priority.
 		add_action( 'woocommerce_store_api_checkout_update_customer_from_request', [ __CLASS__, 'protect_checkout' ], 1, 2 );
 
 		if ( did_action( 'woocommerce_blocks_loaded' ) ) {
@@ -379,9 +380,9 @@ class WooCommerce_Store_API_Checkout_Protection {
 	}
 
 	/**
-	 * Mark a key used, once per window. True for the first call in a window, and
-	 * false for every later one, however many requests race for it. Without
-	 * WooCommerce's rate limit storage nothing can be recorded, so it refuses.
+	 * Mark a key used, once per window. At most one call in a window is true, however
+	 * many requests race for it; racing calls may all be false. Without WooCommerce's
+	 * rate limit storage nothing can be recorded, so it refuses.
 	 *
 	 * @param string $key     Key, unique to what is spent.
 	 * @param int    $seconds Window, in seconds.
@@ -467,13 +468,33 @@ class WooCommerce_Store_API_Checkout_Protection {
 			return;
 		}
 		// REMOTE_ADDR is the client on Atomic, and unlike the forwarded headers a client can't set it.
-		$address = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		$address = self::get_address_key( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) ); // phpcs:ignore WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
 		self::check_rate_limit( 'address', $address, self::RATE_LIMIT_ADDRESS );
 
 		$session = isset( \WC()->session ) && is_object( \WC()->session ) && method_exists( \WC()->session, 'get_customer_id' ) ? (string) \WC()->session->get_customer_id() : '';
 		if ( '' !== $session ) {
 			self::check_rate_limit( 'reader', 'session_' . $session, self::RATE_LIMIT );
 		}
+	}
+
+	/**
+	 * The address a guest is counted by. An IPv6 client is usually given a whole /64,
+	 * so it is counted by that prefix; anything else is counted as it is.
+	 *
+	 * @param string $address Client IP address.
+	 *
+	 * @return string
+	 */
+	private static function get_address_key( string $address ): string {
+		if ( false === filter_var( $address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+			return $address;
+		}
+		$packed = inet_pton( $address );
+		// An IPv4 address written as IPv6 stays one address.
+		if ( false === $packed || str_starts_with( $packed, str_repeat( "\0", 10 ) . "\xff\xff" ) ) {
+			return $address;
+		}
+		return inet_ntop( substr( $packed, 0, 8 ) . str_repeat( "\0", 8 ) ) . '/64';
 	}
 
 	/**
@@ -495,7 +516,8 @@ class WooCommerce_Store_API_Checkout_Protection {
 		 *
 		 * @param int    $limit  Attempts allowed. Default 5 for a reader, 20 for an address.
 		 * @param string $client For a reader, `user_` and the user ID, or `session_` and the
-		 *                       cart session's customer ID. For an address, the IP address.
+		 *                       cart session's customer ID. For an address, the IP address,
+		 *                       or an IPv6 address's /64 prefix.
 		 * @param string $scope  `reader` or `address`.
 		 */
 		$limit = (int) \apply_filters( 'newspack_store_api_checkout_rate_limit', $default, $client, $scope );
@@ -522,6 +544,11 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * store setting. update_rate_limit() clamps at zero, so the limit is raised by
 	 * one to tell the last allowed use from the first refused one.
 	 *
+	 * In the second a window expires, update_rate_limit() still counts against the
+	 * old row but reads nothing back, and reports a whole new window. That state is
+	 * reported as over the limit, so the second fails closed instead of letting
+	 * every request through.
+	 *
 	 * @param string $key     Key.
 	 * @param int    $limit   Uses allowed in the window.
 	 * @param int    $seconds Window, in seconds.
@@ -529,7 +556,7 @@ class WooCommerce_Store_API_Checkout_Protection {
 	 * @return object|null The state, whose `remaining` is 0 once over the limit, or
 	 *                     null without the storage.
 	 */
-	private static function count_attempt( string $key, int $limit, int $seconds ) {
+	private static function count_attempt( string $key, int $limit, int $seconds ): ?object {
 		if ( ! class_exists( RateLimits::class ) ) {
 			return null;
 		}
@@ -544,10 +571,15 @@ class WooCommerce_Store_API_Checkout_Protection {
 		};
 		\add_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
 		try {
-			return RateLimits::update_rate_limit( $key );
+			$state = RateLimits::update_rate_limit( $key );
 		} finally {
 			\remove_filter( 'woocommerce_store_api_rate_limit_options', $set_options, PHP_INT_MAX );
 		}
+		if ( (int) $state->remaining > $limit ) {
+			$state            = clone $state;
+			$state->remaining = 0;
+		}
+		return $state;
 	}
 }
 WooCommerce_Store_API_Checkout_Protection::init();

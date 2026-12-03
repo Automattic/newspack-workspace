@@ -21,6 +21,14 @@ if ( ! class_exists( __NAMESPACE__ . '\RateLimits' ) ) {
 		public static $remaining = [];
 
 		/**
+		 * Whether every window is in its last second, where the real class still
+		 * counts the hit but reads nothing back, and reports a whole new window.
+		 *
+		 * @var bool
+		 */
+		public static $expiring = false;
+
+		/**
 		 * Record a hit.
 		 *
 		 * @param string $action_id Action id.
@@ -32,6 +40,13 @@ if ( ! class_exists( __NAMESPACE__ . '\RateLimits' ) ) {
 			} else {
 				$options                       = apply_filters( 'woocommerce_store_api_rate_limit_options', [ 'limit' => 25 ] );
 				self::$remaining[ $action_id ] = (int) $options['limit'] - 1;
+			}
+			if ( self::$expiring ) {
+				$options = apply_filters( 'woocommerce_store_api_rate_limit_options', [ 'limit' => 25 ] );
+				return (object) [
+					'reset'     => time() + 60,
+					'remaining' => (int) $options['limit'],
+				];
 			}
 			return (object) [
 				'reset'     => time() + 60,
