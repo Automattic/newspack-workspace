@@ -16,6 +16,7 @@ import { Spinner, Notice, TextControl, ToggleControl, PanelBody, Button } from '
  * Internal dependencies
  */
 import './editor.scss';
+import { getLegacyTemplateProps } from '../legacy-template-props';
 
 type ListConfig = Record< string, { title: string; description: string } >;
 
@@ -57,6 +58,7 @@ const editedStateOptions = [
 ];
 export default function ReaderRegistrationEdit( {
 	isSelected,
+	name,
 	setAttributes,
 	attributes: {
 		title,
@@ -74,6 +76,7 @@ export default function ReaderRegistrationEdit( {
 	},
 }: {
 	isSelected: boolean;
+	name: string;
 	setAttributes: ( attributes: Partial< ReaderRegistrationAttributes > ) => void;
 	attributes: ReaderRegistrationAttributes;
 } ) {
@@ -93,17 +96,7 @@ export default function ReaderRegistrationEdit( {
 		{},
 		{
 			renderAppender: InnerBlocks.ButtonBlockAppender,
-			template: [
-				// Quirk: this will only get applied to the block (as inner blocks) if it's *rendered* in the editor.
-				// If the user never switches the state view, it will not be applied, so PHP code contains a fallback.
-				[
-					'core/paragraph',
-					{
-						align: 'center',
-						content: __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					},
-				],
-			],
+			...getLegacyTemplateProps( name ),
 		}
 	);
 	const [ inFlight, setInFlight ] = useState( false );
