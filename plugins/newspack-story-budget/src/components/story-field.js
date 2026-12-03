@@ -8,6 +8,7 @@ import { __experimentalVStack as VStack, __experimentalHStack as HStack, Dropdow
 import { __experimentalInspectorPopoverHeader as InspectorPopoverHeader } from '@wordpress/block-editor';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { useState, useMemo } from '@wordpress/element';
+import { Icon, pencil } from '@wordpress/icons';
 import classnames from 'classnames';
 import { StatusIndicator } from 'newspack-components';
 
@@ -137,6 +138,7 @@ export default ( {
 						) : (
 							collapsedValue || renderValue( displayValue )
 						) }
+						<Icon icon={ pencil } className="newspack-story-budget__field__edit-icon" />
 					</Button>
 				) }
 				renderContent={ ( { onClose } ) => (
