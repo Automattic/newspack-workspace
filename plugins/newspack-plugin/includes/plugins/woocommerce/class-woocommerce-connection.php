@@ -669,11 +669,28 @@ class WooCommerce_Connection {
 	 * customer-facing title (e.g. "Credit / Debit Card"), since the card details
 	 * of a plain one-time payment are not stored locally at all.
 	 *
-	 * @param \WC_Order $order The order.
+	 * @param \WC_Order $order          The order.
+	 * @param bool      $prefer_current Whether to name the card the order charges now
+	 *                                  first: the saved card matching the gateway
+	 *                                  reference, then the newest attached token.
+	 *                                  Stripe only rewrites attached tokens when a new
+	 *                                  card is saved, so after switching back to an
+	 *                                  older card the first token can be a replaced one.
 	 *
 	 * @return string Payment method label.
 	 */
-	public static function get_payment_method_label( $order ) {
+	public static function get_payment_method_label( $order, $prefer_current = false ) {
+		if ( class_exists( 'WC_Payment_Tokens' ) && $prefer_current ) {
+			$label = self::get_gateway_reference_label( $order );
+			if ( $label ) {
+				return $label;
+			}
+			$token_ids = $order->get_payment_tokens();
+			$label     = empty( $token_ids ) ? false : self::get_card_token_label( \WC_Payment_Tokens::get( end( $token_ids ) ) );
+			if ( $label ) {
+				return $label;
+			}
+		}
 		if ( class_exists( 'WC_Payment_Tokens' ) ) {
 			// First attempt: tokens attached to the order itself, as WooPayments does.
 			foreach ( $order->get_payment_tokens() as $token_id ) {
@@ -688,18 +705,9 @@ class WooCommerce_Connection {
 			 * reference in meta. Match that reference to the customer's saved
 			 * tokens to recover the card.
 			 */
-			$source_id   = $order->get_meta( '_stripe_source_id' );
-			$customer_id = $order->get_customer_id();
-			if ( $source_id && $customer_id ) {
-				foreach ( \WC_Payment_Tokens::get_customer_tokens( $customer_id, $order->get_payment_method() ) as $customer_token ) {
-					if ( $customer_token->get_token() !== $source_id ) {
-						continue;
-					}
-					$label = self::get_card_token_label( $customer_token );
-					if ( $label ) {
-						return $label;
-					}
-				}
+			$label = self::get_gateway_reference_label( $order );
+			if ( $label ) {
+				return $label;
 			}
 		}
 		$title = $order->get_payment_method_title();
@@ -707,6 +715,32 @@ class WooCommerce_Connection {
 			return \wp_strip_all_tags( $title );
 		}
 		return __( 'Card', 'newspack-plugin' );
+	}
+
+	/**
+	 * Label the customer's saved card that matches the gateway payment method
+	 * reference in the order's meta.
+	 *
+	 * @param \WC_Order $order The order.
+	 *
+	 * @return string|false The label, or false when no saved card matches.
+	 */
+	private static function get_gateway_reference_label( $order ) {
+		$source_id   = $order->get_meta( '_stripe_source_id' );
+		$customer_id = $order->get_customer_id();
+		if ( ! $source_id || ! $customer_id ) {
+			return false;
+		}
+		foreach ( \WC_Payment_Tokens::get_customer_tokens( $customer_id, $order->get_payment_method() ) as $customer_token ) {
+			if ( $customer_token->get_token() !== $source_id ) {
+				continue;
+			}
+			$label = self::get_card_token_label( $customer_token );
+			if ( $label ) {
+				return $label;
+			}
+		}
+		return false;
 	}
 
 	/**
