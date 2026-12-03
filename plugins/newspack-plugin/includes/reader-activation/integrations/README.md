@@ -8,6 +8,7 @@ Each integration:
 
 - Pushes contact data (Newspack → external) on reader activity events.
 - Pulls contact data (external → Newspack) on a recurring schedule.
+- Can receive webhooks, so a change made at the external system reaches Newspack when it happens.
 - Declares its own settings, metadata prefix, and outgoing fields.
 - Exposes external fields back to Newspack for use as segmentation criteria and content gate access rules.
 
@@ -29,6 +30,9 @@ The framework is built on top of [Data Events](../../data-events/README.md) and 
 | `class-contact-pull.php` | Pull pipeline. Per-integration synchronous loopback requests plus ActionScheduler-backed retries with exponential backoff. |
 | `class-contact-cron.php` | Recurring cron orchestration. Stages users for pull/push and processes both queues every 5 minutes, the pull queue in capped batches. |
 | `class-push-log.php` | Push log. The record of what was sent to each integration: one row per reader, integration and triggering push, written by `Contact_Sync`. |
+| `class-webhooks.php` | Webhook routes and request lifecycle. One REST route per endpoint an integration declares; checks, authenticates, runs the handler, carries out its result and logs the request. |
+| `class-webhook-result.php` | Value object a webhook handler returns to say what it wants done: store, pull, queue a pull, ignore, or report an error. |
+| `class-webhook-log.php` | Webhook log. The record of every request an endpoint received: one row per request, written by `Webhooks`. |
 
 The registry class `Newspack\Reader_Activation\Integrations` and the abstract base `Newspack\Reader_Activation\Integration` live in the parent namespace. The other classes in this folder live in `Newspack\Reader_Activation\Integrations\*`.
 
@@ -155,6 +159,8 @@ class My_Integration extends Integration {
 | `get_guide()` | How-to steps the card's How it works menu item opens as a guide, one step per page. Each step has a `title` and a `description`, and may have a `link` with a `label` and a `url`. Use it when the way in is a workflow elsewhere in the admin, such as a block setting. The menu item shows only once the integration is enabled. Defaults to `[]`. |
 | `test_connection()` | Lightweight live API call to verify credentials and reachability. Called as part of `health_check()`. Defaults to `true`. |
 | `pull_contact_data( $user_id )` | Fetch contact data from the external system. Return `array` of `field_key => value` or `WP_Error`. Defaults to `[]`. |
+| `register_webhooks()` | Declare webhook endpoints the platform can call, with `$this->register_webhook()`. Defaults to none. See [Webhooks](#webhooks). |
+| `authenticate_webhook( $request, $endpoint )` | Decide whether a webhook request really comes from the platform. Return `true` to let it through. The default refuses every request, so an integration with endpoints must override it. |
 | `get_available_incoming_fields()` | Return an array of `Incoming_Field` objects representing the schema available to pull. Required for any integration that supports pulling. |
 | `configure_incoming_field( $field )` | `protected`. Enrich an `Incoming_Field` with display metadata and promotion flags (access rule / segment criteria). The framework calls it on each stored field when it rebuilds the enabled selection. Call it yourself on each field `get_available_incoming_fields()` returns, as `ESP` does, or the live list is never configured. |
 | `register_handlers()` | Register data event handlers (see [Data Event Handlers](#data-event-handlers)) and any WordPress hooks the integration needs. Called once per *accepted* instance after all integrations have been registered — hook here, not in the constructor, so a rejected duplicate registration never leaves live callbacks behind. |
@@ -320,6 +326,7 @@ An integration that has **never saved** an Outbound selection inherits the ESP i
 - `fields` (string[]|null) — the canonical field labels the sync is scoped to (already applied to the metadata before your method is called). The sync-control keys are not fields and stay in the metadata. The contact's `name` is dropped too, so a field-scoped run cannot rewrite names.
 - `existing_only` (bool) — update-only: the framework asks `contact_exists()` before calling `push_contact_data()` and skips integrations that answer `false`, so an implementation never sees a contact it reported missing. An integration whose `supports_contact_lookup()` is false gets no push (withheld and reported as an error), and the CLI refuses such a run before any batch. The backfill CLI sets it unless `--create-missing` is passed; real-time syncs never do. Integrations do not need to read this key.
 - `integration_id` (string|null) — restricts the push fan-out to a single active integration. The framework acts on this key in `Contact_Sync::push_to_integrations()` before any integration is called; like the rest of `$options`, it is still visible to `push_contact_data()` overrides that declare the fourth parameter, but integrations don't need to (and shouldn't) act on it.
+- `exclude_integrations` (string[]) — leaves the listed integrations out of the fan-out: no push and no push log row for them, and normal retries for the rest. `Contact_Sync_Connector` sets it for the registration push of a reader an integration's webhook created, so the new reader is announced to every integration except the one that reported them. Like `integration_id`, it chooses which integrations are pushed rather than what is pushed, so a sync that sets it is still retried, and it always pushes directly, even inside a data event.
 
 The abstract signature intentionally stays three-parameter (`push_contact_data( $contact, $context, $existing_contact )`). `Contact_Sync::push_to_integrations()` calls every integration with the fourth `$options` argument; PHP discards surplus positional arguments to a method that declares fewer parameters (they remain available via `func_get_args()`) — there is no warning or error, so a three-parameter implementation keeps working unchanged. Adding the fourth parameter to the *abstract* instead would be a fatal "declaration must be compatible" error for every existing three-parameter override, which is why the parameter lives only on the concrete overrides that use it. Add `$options = []` to your override only if the integration needs to react to these flags (the built-in `esp` integration reads `skip_lists`). An integration that implements `flag_deletion_cleanup()` and can add a contact to a list on push needs it (see [Built-in account-deletion fields](#built-in-account-deletion-fields)). Integrations that ignore `$options` behave exactly as before.
 
@@ -353,6 +360,8 @@ Two actions announce a change, so code that depends on a reader's integration da
 - `newspack_integration_contact_data_changed( $user_id, $integration, $changed_keys )` fires after the last write. It always follows the first, including when a write failed: the list then leaves out the keys that could not be stored, and can be empty.
 
 Neither fires on a dry run or when no stored value differs from the new one. Passing `'announce' => false` in `$args` (or `false` as the last argument of `pull_single_integration()`) turns them off; the backfill CLI does, see below.
+
+**Storing for a reader you only know by email.** `Contact_Pull::store_contact_data_for_reader( $reader, $integration, $data, $options )` takes an email address or a user ID instead of a user ID, finds the reader with `Contact_Pull::resolve_reader()`, and stores. It returns `[ 'user_id', 'created', 'changed_keys' ]`, or a `WP_Error`: `reader_not_found`, `invalid_email`, `not_a_reader` (the address belongs to a staff account, where integration data is never stored), or the store step's own. An address is matched ignoring case and surrounding whitespace; only a PHP integer is treated as a user ID. With `'create_if_missing' => true` an address no account uses gets a reader account first (see [Creating a reader](#creating-a-reader)). A pull never comes through here, so a pull is always an update.
 
 **Premium newsletter lists follow these actions.** When a changed field is one the integration exposes as an access rule, `Premium_Newsletters` compares which gated lists the reader passes before and after. A reader who gained lists is queued for a check that can add those lists and no others, so auto-signup reaches the new list without re-adding one the reader already had access to and had left. A reader who only lost lists is queued for a remove-only check. A reader whose lists are as they were is not queued, so a value that changes often never signs a reader back up to a list they left. A pull does not push the reader to other integrations: Newspack pushes the data it owns and does not forward one integration's fields to another.
 
@@ -407,6 +416,169 @@ A date value the framework cannot confidently parse is stored **untouched** rath
 Use `configure_incoming_field()` to enrich a field after construction. The framework calls it whenever stored fields are re-hydrated; call it yourself on each field `get_available_incoming_fields()` returns, as `ESP::get_available_incoming_fields()` does. This is where you set `is_access_rule`, `is_segment_criteria`, and any custom callback. Reading those values from `$raw`, as `ESP::configure_incoming_field()` does, keeps the live and stored fields in agreement.
 
 The base class also offers `get_filtered_incoming_fields()`, so publishers don't re-select fields Newspack already pushes. It hides a field whose name starts with any prefixed name in the site-wide outgoing catalog (`Sync\Metadata::get_all_prefixed_keys()`). Those names carry the site-wide prefix, not this integration's own.
+
+---
+
+## Webhooks
+
+A pull only runs when the reader visits. A webhook lets the platform tell Newspack about a change when it happens, so a reader's data, their access and their premium newsletter lists stay current while they are away.
+
+An integration declares endpoints; the framework does the rest. For every request it checks that the integration is active, asks the integration to authenticate it, runs the handler, carries out what the handler returned, answers the platform and writes one row to the [webhook log](#webhook-log). A handler reads the request and says what it wants done. It does not write.
+
+### Declaring endpoints
+
+Override `register_webhooks()` and call `register_webhook()` once per endpoint:
+
+```php
+public function register_webhooks() {
+    $this->register_webhook( 'contact-updated', 'handle_contact_updated' );
+    // A platform that verifies the URL with a GET before sending POSTs.
+    $this->register_webhook( 'ping', 'handle_ping', [ 'methods' => 'GET, POST' ] );
+}
+```
+
+- The slug is lowercase letters, digits and hyphens, unique within the integration. The second argument is an instance method with the signature `public function handle( \WP_REST_Request $request ): Webhook_Result`.
+- `methods` defaults to `POST`. An endpoint answers only the methods it declared.
+- Each endpoint gets the route `/wp-json/newspack/v1/integrations/{integration_id}/webhooks/{endpoint}`. `$this->get_webhook_url( 'contact-updated' )` returns the full URL. A publisher finds it, with a copy button, under Audience → Integrations → the integration's menu → Logs → Webhooks. That tab only shows for an integration with endpoints.
+- Routes exist for every registered integration, enabled or not, so a request to a disabled integration is answered and logged by the framework rather than falling through to a generic 404.
+
+### Authenticating requests
+
+The routes are public. `authenticate_webhook( \WP_REST_Request $request, string $endpoint )` is the only thing between the internet and your handler, and **the default refuses every request**: an integration that declares endpoints must override it.
+
+```php
+public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
+    $signature = (string) $request->get_header( 'x-crm-signature' );
+    $expected  = hash_hmac( 'sha256', $request->get_body(), $this->get_settings_field_value( 'webhook_secret' ) );
+    return hash_equals( $expected, $signature )
+        ? true
+        : new \WP_Error( 'bad_signature', 'The signature does not match.' );
+}
+```
+
+Only `true` lets a request through. A `WP_Error` is answered with a 401 and logged as `rejected` under its error code; anything else is logged as `authentication_failed`. Compare secrets with `hash_equals()`, and sign the raw body (`get_body()`), not the parsed one.
+
+### What a handler returns
+
+`Webhook_Result` has five factories. Pick by what the payload carries.
+
+| Factory | Use it when | What the framework does |
+| --- | --- | --- |
+| `store( $reader, $data, $options )` | The payload carries the contact's values. | Stores them through [the store step](#the-store-step). No call back to the platform. |
+| `pull( $reader )` | The payload only names the contact. | Calls `pull_contact_data()` on the sending integration, and no other, then stores. |
+| `queue_pull( $readers )` | The payload names several contacts. | Stages the known readers in [the pull queue](#the-pull-queue). Nothing is fetched or written in the request. |
+| `ignored( $code )` | There is nothing to do: a test ping, an event you do not handle. | Answers 200 so the platform does not retry. |
+| `error( $code, $message, $http_status )` | You cannot make sense of the request. | Answers with the status (400 to 599, default 500). |
+
+`$reader` is an email address or a WordPress user ID (a PHP integer). You do not check whether the reader exists: say what you want and the framework decides.
+
+**Store: the payload has the values.**
+
+```php
+public function handle_contact_updated( \WP_REST_Request $request ) {
+    $body = $request->get_json_params();
+    if ( empty( $body['contact']['email'] ) ) {
+        return Webhook_Result::error( 'bad_payload', 'The payload has no contact.', 400 );
+    }
+    return Webhook_Result::store(
+        $body['contact']['email'],
+        [
+            'membership_level' => $body['contact']['level'] ?? '',
+            'renewal_date'     => $body['contact']['renews_on'] ?? '',
+        ]
+    );
+}
+```
+
+`$data` has the same shape `pull_contact_data()` returns: keys of your incoming fields. Keys the publisher has not enabled are dropped, exactly as on a pull.
+
+**Pull: the payload is a notification.**
+
+```php
+public function handle_contact_changed( \WP_REST_Request $request ) {
+    $body = $request->get_json_params();
+    return 'contact.changed' === ( $body['type'] ?? '' )
+        ? Webhook_Result::pull( (string) ( $body['email'] ?? '' ) )
+        : Webhook_Result::ignored( 'event_not_handled' );
+}
+```
+
+Prefer `store()` when the values are in the payload: it saves a request to the platform for every webhook.
+
+**Queue a pull: several contacts.** Return `queue_pull()` whenever a platform groups contacts, such as "these 200 contacts were added to a segment":
+
+```php
+return Webhook_Result::queue_pull( array_column( $body['contacts'], 'email' ) );
+```
+
+A request never does per-reader work for a batch. A platform expects an answer in a few seconds and retries when it does not get one, and a loop of 200 reads and writes would hold a PHP worker for all of them. The readers are staged instead and the cron pulls them, 100 per run. Three things follow:
+
+- The cron pulls a staged reader from **every** active integration, not only the sender, and fetches the values again even when the batch payload carried them.
+- A request may name at most 500 readers (`Webhooks::MAX_QUEUED_READERS`, filter `newspack_integrations_webhook_max_queued_readers`). A larger one stages nobody and is answered with a 413, so the platform can split it.
+- Entries that match no reader are counted and skipped. A list of exactly one reader is treated as `pull()`.
+
+### Creating a reader
+
+A webhook that carries a contact's values can create the reader when Newspack has no account for them:
+
+```php
+return Webhook_Result::store(
+    $email,
+    $data,
+    [
+        'create_if_missing' => true,
+        'display_name'      => $name,
+    ]
+);
+```
+
+- Only `store()` creates, and only for a reader given by email. `pull()`, `queue_pull()` and a user ID that matches nobody never create an account. A platform whose webhook only names a new contact can fetch the values itself in the handler and return `store()`.
+- The account is a reader account, created signed out and unverified. No email is sent and no cookie is set on the response: the request comes from the platform, not from the reader.
+- Its registration method is `integration-webhook` (`Contact_Pull::REGISTRATION_METHOD`) and its registration metadata carries your `integration_id`.
+- Registering a reader pushes the new contact to the active integrations, as for any registration. **That first push skips your integration**, since your platform is where the contact came from. Later pushes for the reader reach every integration as usual.
+- An address that is invalid, or that belongs to a staff account, creates nothing and is logged as `ignored`.
+- If the stored values include an access-rule field the new reader passes, they are signed up to the auto-signup lists it gates, like any reader who gains access.
+
+### Responses
+
+The body is `{ "status": "…" }`, plus `"code"` when there is one. It never carries reader data. `status` is the log status of the request.
+
+| Outcome | HTTP | `status` | `code` |
+| --- | --- | --- | --- |
+| Integration disabled or not set up | 404 | `rejected` | `integration_inactive` |
+| Authentication refused | 401 | `rejected` | the `WP_Error` code, or `authentication_failed` |
+| Handler threw, or returned something that is not a `Webhook_Result` | 500 | `failed` | `handler_exception`, `invalid_handler_result` |
+| `error()` | 400 to 599 | `failed` | yours |
+| `ignored()` | 200 | `ignored` | yours |
+| `store()` or `pull()` done | 200 | `success` | – |
+| `store()` or `pull()` for a reader Newspack does not have | 200 | `ignored` | `reader_not_found`, `invalid_email`, `not_a_reader` |
+| `store()` or `pull()` with incoming sync off, or no incoming field enabled | 200 | `ignored` | `pull_disabled` |
+| `store()` whose write was refused, or `pull()` with a permanent error | 500 | `failed` | the error code |
+| `pull()` when the platform has no such contact | 200 | `ignored` | `contact_not_found` |
+| `pull()` when the platform could not be read | 200 | `queued` | the error code; the reader is staged for the pull queue |
+| `queue_pull()` | 200 | `queued` | – |
+| `queue_pull()` naming nobody | 200 | `ignored` | `no_readers` |
+| `queue_pull()` over the limit | 413 | `rejected` | `too_many_readers` |
+
+A contact Newspack does not know is answered with a 200 on purpose: it is not an error a retry can fix, and a 4xx would make most platforms retry or disable the webhook.
+
+**A malformed JSON body still reaches your handler.** WordPress would normally refuse it before any callback runs, which would leave the request unlogged. For webhook routes that refusal is lifted: the request is authenticated and handed to the handler, where `get_json_params()` returns `null`. Return `error()` for it, as the store example does. A handler that reads a missing key and throws is caught, answered with a 500 and logged as `failed`.
+
+### What a webhook does not do
+
+- **It does not push the reader to other integrations.** Newspack pushes the data it is the source of truth for and does not forward data between platforms. The one push a webhook can cause is the registration push of a reader it created.
+- **It does re-check premium newsletter lists**, through the same change actions as a pull: only when an access-rule field changed which gated lists the reader passes.
+
+### The soft guard
+
+Nothing stops a handler from calling `Contact_Pull::store_contact_data()` itself, in a loop over a batch. That is the pattern `queue_pull()` exists to avoid, so the framework counts those calls while a handler runs. More than one in a request puts `direct_store_in_handler` on the request's log row, with the code it replaced kept in the message, and calls `_doing_it_wrong()`. The request is not blocked, because the data is already written.
+
+### Known limits
+
+- A handshake that must echo a challenge token in the response body is not supported: the response body is fixed. A handshake that only needs a 200 works with `ignored()`.
+- A platform that only sends batches and has no per-contact lookup does not fit: a batch is always pulled again from the platform.
+- `queue_pull()` adds each staged reader to the pull queue, which empties at 100 readers per 5 minutes. A reader in a 500-reader batch can wait up to 25 minutes.
+- An account created by a webhook belongs to someone who may never have visited the site.
 
 ---
 
@@ -616,6 +788,42 @@ Writing the log never breaks a sync: a database failure returns 0 to the caller 
 ### Changing the schema
 
 Edit the `CREATE TABLE` in `Push_Log::maybe_create_table()` and bump `TABLE_VERSION`. The stored version no longer matches, so `dbDelta` runs on the next request and applies the change. The version is recorded only once the table exists and, when `dbDelta` changed something, a dry run of the same definition finds nothing left to apply, so a failed creation or `ALTER` is retried rather than leaving every write to fail. The retry is hourly, not per request, for a host that keeps refusing the change. Write each column the way MariaDB reports it back: integer types with their display width (`bigint(20)`, not `bigint`) and no aliases (`int(10)`, not `integer`). A definition `dbDelta` misreads looks like a pending change on every run, so the version would never be recorded and the change would run every hour. `test_the_table_definition_reads_back_as_applied` checks the read-back on the database it runs on, and the display widths on the definition itself, since `dbDelta` ignores a missing width on MySQL 8.0, which CI runs, but not on MariaDB. `dbDelta` adds columns and indexes and alters column definitions, but never drops or renames anything: a removed or renamed column needs its own `ALTER TABLE` alongside the version bump. A table that disappears after its version was recorded (a restore, a manual drop) is created again: the first failed write finds it gone and forgets the version.
+
+---
+
+## Webhook Log
+
+`Webhook_Log` records every request a webhook endpoint received, whatever its outcome, in the `{prefix}newspack_integrations_webhook_log` table. It answers "is the platform calling us, and what did each call do?". Integrations do not write to it: `Webhooks` writes one row at the end of each request, on every exit.
+
+### What a row is
+
+One request.
+
+- **`status`** is `success`, `queued`, `ignored`, `rejected` or `failed`, as in the [response table](#responses). `http_status` is what was answered.
+- **`action`** is `store`, `pull` or `queue_pull`, or empty when the request never reached that point.
+- **`email` and `user_id`** name the reader of a `store` or `pull`. The address is the account's own, never the one the platform sent, so an address that matched nobody is not kept. A batch has `readers_count` (readers staged) and `readers_unknown` (entries that matched no reader) instead. `reader_created` is 1 when the request created the reader.
+- **`fields` holds the keys of the fields whose stored value changed, never their values.** The request body is not stored either. A row says that `membership_level` changed for a reader, not what it changed to.
+- **`error_code` and `error_message`** hold a rejection, a failure, the reason a request was ignored, the error behind a queued pull, or the soft guard's warning. A handler exception is recorded as its class and the file and line that threw, without its message, and email addresses in any message are replaced with `[email]`: both can quote the payload.
+- **Rejected requests collapse.** The routes are public, so anyone can send requests that fail authentication. A `rejected` request bumps `repeat_count` and `updated_at` on the latest `rejected` row with the same integration, endpoint, error code and response code, when that row was updated within the last hour, instead of adding a row. It is matched against the latest row of that combination, not the integration's latest row, so legitimate traffic in between does not start a new one. No other status collapses.
+- **`duration_ms`** is how long the request took.
+
+### Reading the log
+
+The "Webhooks" tab of an integration's Logs page lists the rows under the endpoint URLs, with filters for status and endpoint, a search by reader email, and a details drawer.
+
+- **`Webhook_Log::query( $args )`** lists one integration's rows by last update. `status` and `endpoint` filter; `search` takes a full email, which also matches rows of the account that address belongs to, or the start of an address.
+- **`Webhook_Log::get( $id, $integration_id )`** returns one row. A row of another integration reads as missing (`null`).
+- **Both return a `WP_Error`** when the table cannot be read, so a broken table is a failed load and not an empty log.
+
+The wizard exposes them as `GET /newspack/v1/wizard/newspack-audience-integrations/settings/{integration_id}/webhook-log` and `…/webhook-log/{id}`, behind the same permission check as the push log routes. The list carries `retention_days`. Each integration in the settings payload has a `webhooks` list of `{ endpoint, url }`, from `Integrations::get_integration_webhooks()`.
+
+### Retention and privacy
+
+The hourly `newspack_integrations_webhook_log_cleanup` cron deletes `success`, `queued` and `ignored` rows 30 days after their last update and `rejected` and `failed` rows after 90, in batches of 1,000 and at most 5 deleting batches a run. Tune the windows with the `newspack_integrations_webhook_log_retention_days` filter, which takes days by status; list the hook in `NEWSPACK_CRON_DISABLE` to turn the cleanup off.
+
+Rows hold reader emails. A personal-data eraser (`newspack-integrations-webhook-log`) deletes a reader's rows by email and by account. Batch and rejected rows name no reader and are never matched.
+
+Writing the log never breaks a request: a database failure returns 0, the platform still gets its answer, the reader's data is still stored, and the failure is reported once per request as `newspack_integrations_webhook_log_write_failed`. The table is created and changed the way the push log's is; see [Changing the schema](#changing-the-schema).
 
 ---
 
