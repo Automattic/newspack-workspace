@@ -110,4 +110,37 @@ class Test_Social_Links extends WP_UnitTestCase {
 		$html    = $this->render_newsletter( $content );
 		$this->assertMatchesRegularExpression( '/text-align:\s*right/', $html, 'Expected the explicit textAlign=right to win over justifyContent=center.' );
 	}
+
+	/**
+	 * Icon dimensions are bare integers, so Outlook sizes the icons.
+	 *
+	 * HTML `width`/`height` take a number of pixels, and the package emits a CSS
+	 * length (`width="24px"`). Browsers read the leading number, but Outlook's Word
+	 * engine discards the value and draws the icon at its intrinsic size — the
+	 * package's own PNGs are 96px, which is what Outlook Windows (classic) showed in
+	 * the NPPD-1975 review. The legacy MJML renderer emits `width="24"` and sizes
+	 * correctly there.
+	 */
+	public function test_social_icon_dimensions_are_bare_integers() {
+		$content = '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--></ul><!-- /wp:social-links -->';
+		$html    = $this->render_newsletter( $content );
+
+		$this->assertMatchesRegularExpression( '/<img[^>]*\bwidth="\d+"/', $html, 'Expected a bare integer width on the icon.' );
+		$this->assertMatchesRegularExpression( '/<img[^>]*\bheight="\d+"/', $html, 'Expected a bare integer height on the icon.' );
+		$this->assertStringNotContainsString( 'width="24px"', $html, 'A px length in an HTML width attribute is invalid and Outlook drops it.' );
+		$this->assertStringNotContainsString( 'height="24px"', $html, 'A px length in an HTML height attribute is invalid and Outlook drops it.' );
+	}
+
+	/**
+	 * Logos-only rows get the same treatment. style_icons() returns early for them,
+	 * so the dimension rewrite has to sit outside it.
+	 */
+	public function test_social_icon_dimensions_are_bare_integers_for_logos_only() {
+		$content = '<!-- wp:social-links {"className":"is-style-logos-only"} --><ul class="wp-block-social-links is-style-logos-only"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--></ul><!-- /wp:social-links -->';
+		$html    = $this->render_newsletter( $content );
+
+		$this->assertMatchesRegularExpression( '/<img[^>]*\bwidth="\d+"/', $html, 'Expected a bare integer width on a logos-only icon.' );
+		$this->assertStringNotContainsString( 'width="24px"', $html, 'Logos-only icons keep the invalid px width.' );
+		$this->assertStringNotContainsString( 'height="24px"', $html, 'Logos-only icons keep the invalid px height.' );
+	}
 }
