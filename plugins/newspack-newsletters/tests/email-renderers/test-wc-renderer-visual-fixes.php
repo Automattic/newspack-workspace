@@ -805,4 +805,47 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		);
 		$this->assertSame( $lane[2], $lane[1], 'The attribute and the CSS length agree.' );
 	}
+
+	/**
+	 * Inside a conditional, only real dimension attributes are rewritten.
+	 *
+	 * The payload of an `[if mso]` conditional is markup, and it is read with the tag
+	 * processor for that reason: a pattern over the conditional's text would also rewrite a
+	 * dimension written in visible text or inside another attribute's value, neither of which
+	 * is an attribute. Reaches the private pass directly, because the markup it has to be
+	 * shown is markup the package does not emit.
+	 *
+	 * @param string $payload  Conditional payload.
+	 * @param string $expected Expected payload after the pass.
+	 * @dataProvider conditional_payloads
+	 */
+	public function test_conditional_pass_rewrites_attributes_only( string $payload, string $expected ) {
+		$method = new ReflectionMethod( \Newspack\Newsletters\Email_Renderers\Renderer_Controller::class, 'integer_dimension_attributes' );
+		$method->setAccessible( true );
+
+		$html = '<!--[if mso | IE]>' . $payload . '<![endif]-->';
+
+		$this->assertSame(
+			'<!--[if mso | IE]>' . $expected . '<![endif]-->',
+			$method->invoke( null, $html )
+		);
+	}
+
+	/**
+	 * Conditional payloads and what the pass should leave behind.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public function conditional_payloads(): array {
+		return [
+			'dimension attribute'  => [ '<table width="660px">', '<table width="660">' ],
+			'both dimensions'      => [ '<td width="24px" height="24px">', '<td width="24" height="24">' ],
+			'css length stays'     => [ '<table style="width: 660px;" width="660px">', '<table style="width: 660px;" width="660">' ],
+			'percentage stays'     => [ '<table width="100%">', '<table width="100%">' ],
+			'bare integer stays'   => [ '<table width="660">', '<table width="660">' ],
+			'dimension in text'    => [ '<td>width="12px"</td>', '<td>width="12px"</td>' ],
+			'dimension in a value' => [ '<td alt="the width=\'24px\' lane">', '<td alt="the width=\'24px\' lane">' ],
+			'dimension in a title' => [ '<td title=\'width="24px"\'>', '<td title=\'width="24px"\'>' ],
+		];
+	}
 }

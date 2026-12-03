@@ -209,8 +209,13 @@ class Renderer_Controller {
 	 * in the upstream package, so this pass normalizes the finished document.
 	 *
 	 * Two passes are needed. The tag processor covers the document, but it reads an
-	 * `[if mso]` conditional as a single comment token, so the Outlook-only wrappers
-	 * inside those comments are rewritten by a second pass scoped to them.
+	 * `[if mso]` conditional as a single comment token, so the Outlook-only wrappers inside
+	 * those comments need a pass of their own. What a conditional holds between its opening
+	 * and closing markers is markup, so that pass hands the payload to the same tag processor
+	 * and splices the result back between the markers it came from. Reaching into the
+	 * conditional's text with a pattern would reach too far: it would also rewrite a dimension
+	 * written in visible text or inside another attribute's value, `alt="the width='24px'
+	 * lane"` for instance, where nothing is an attribute to begin with.
 	 *
 	 * Only a px length is rewritten. A bare number, a percentage and any other form are
 	 * left alone, and a `width` inside a `style` attribute stays CSS. A PCRE failure in
@@ -225,6 +230,31 @@ class Renderer_Controller {
 			return $html;
 		}
 
+		$html = self::integer_dimension_tags( $html );
+
+		$normalized = preg_replace_callback(
+			'/(<!--\[if\b[^\]]*\]>)(.*?)(<!\[endif\]-->)/is',
+			static function ( array $conditional ): string {
+				return $conditional[1] . self::integer_dimension_tags( $conditional[2] ) . $conditional[3];
+			},
+			$html
+		);
+
+		return is_string( $normalized ) ? $normalized : $html;
+	}
+
+	/**
+	 * Rewrite the px dimension attributes on every tag in a piece of markup.
+	 *
+	 * The tag processor reads attributes off tags, so a dimension in text or in another
+	 * attribute's value is left where it is. It takes a fragment as readily as a document,
+	 * which is what a conditional's payload is: a run of opening tags with their closers in
+	 * the conditional at the other end of the block.
+	 *
+	 * @param string $html Markup, whole or a fragment.
+	 * @return string
+	 */
+	private static function integer_dimension_tags( string $html ): string {
 		$processor = new \WP_HTML_Tag_Processor( $html );
 		while ( $processor->next_tag() ) {
 			foreach ( [ 'width', 'height' ] as $attribute ) {
@@ -235,24 +265,8 @@ class Renderer_Controller {
 				$processor->set_attribute( $attribute, self::dimension_pixels( $matches[1] ) );
 			}
 		}
-		$html = $processor->get_updated_html();
 
-		$normalized = preg_replace_callback(
-			'/<!--\[if\b[^\]]*\]>.*?<!\[endif\]-->/is',
-			static function ( array $conditional ): string {
-				$rewritten = preg_replace_callback(
-					'/(?<![\w-])(width|height)=(["\'])\s*(\d+(?:\.\d+)?)\s*px\s*\2/i',
-					static function ( array $dimension ): string {
-						return $dimension[1] . '=' . $dimension[2] . self::dimension_pixels( $dimension[3] ) . $dimension[2];
-					},
-					$conditional[0]
-				);
-				return is_string( $rewritten ) ? $rewritten : $conditional[0];
-			},
-			$html
-		);
-
-		return is_string( $normalized ) ? $normalized : $html;
+		return $processor->get_updated_html();
 	}
 
 	/**
