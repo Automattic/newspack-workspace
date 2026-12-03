@@ -68,8 +68,8 @@ class Premium_Newsletters {
 	const SCHEDULED_HOOK = 'newspack_premium_newsletters_access_check';
 
 	/**
-	 * WP option key for the pending user ID queue.
-	 * Stores: int[]
+	 * WP option key for the queue of pending access checks.
+	 * Stores one entry per reader; see normalize_queue_entry() for the shapes.
 	 */
 	const QUEUE_OPTION = 'newspack_premium_newsletters_access_check_queue';
 
@@ -1293,8 +1293,10 @@ class Premium_Newsletters {
 	 * @param string $source  The originating event source for this queue entry.
 	 *                        One of the SOURCE_* constants, or empty string for
 	 *                        legacy/untagged entries.
-	 * @param int[]  $lists   For SOURCE_INTEGRATION_ACCESS_GAINED, the lists the
-	 *                        reader gained: the only ones the check may add.
+	 * @param int[]  $lists   The lists the reader gained from integration data. For
+	 *                        SOURCE_INTEGRATION_ACCESS_GAINED they are the only ones
+	 *                        the check may add; for SOURCE_RENEWAL they are added
+	 *                        even though the renewal snapshot cannot name them.
 	 *
 	 * @return void
 	 */
@@ -1347,7 +1349,7 @@ class Premium_Newsletters {
 				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source && ! in_array( (int) $list_id, $lists, true ) ) {
 					continue;
 				}
-				if ( ! is_array( $subscribed_lists ) ) {
+				if ( ! is_array( $subscribed_lists ) || in_array( (int) $list_id, $lists, true ) ) {
 					$lists_to_add[] = $list_id;
 				} elseif (
 					isset( $restricted_public_ids[ $list_id ] )
@@ -1371,7 +1373,7 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Normalize a queue entry into a [ user_id, source ] pair.
+	 * Normalize a queue entry into [ user_id, source, lists ].
 	 *
 	 * Entries persisted by older versions of this class were bare integers; current
 	 * entries are arrays carrying the originating event source. This helper hides
@@ -1380,8 +1382,8 @@ class Premium_Newsletters {
 	 * @param mixed $entry Queue entry.
 	 *
 	 * @return array{0:int,1:string,2:int[]} [ user_id, source, lists ]. user_id is 0 for
-	 *                                       invalid entries; lists is only set on an
-	 *                                       access-gained entry.
+	 *                                       invalid entries; lists holds the lists
+	 *                                       the reader gained from integration data.
 	 */
 	private static function normalize_queue_entry( $entry ) {
 		if ( is_array( $entry ) ) {
@@ -1417,7 +1419,9 @@ class Premium_Newsletters {
 	 *
 	 * An access-gained entry may add only the lists it names, so it yields to
 	 * any entry already queued that can add every list, and two of them for the
-	 * same user merge their lists.
+	 * same user merge their lists. A renewal entry adds only the lists in its
+	 * snapshot, which never holds a list gained since, so when the two meet the
+	 * renewal entry carries the gained lists.
 	 *
 	 * @param int[]  $user_ids The IDs of the users to schedule the access check for.
 	 * @param string $source   Source event tag (one of the SOURCE_* constants, or
@@ -1473,11 +1477,16 @@ class Premium_Newsletters {
 					$queue[ $existing_index ] = $new_entry;
 				} elseif ( self::is_remove_only_source( $existing_source ) ) {
 					$queue[ $existing_index ] = $new_entry;
+				} elseif ( self::SOURCE_RENEWAL === $existing_source ) {
+					$queue[ $existing_index ]['lists'] = array_values( array_unique( array_merge( $existing_lists, $new_entry['lists'] ) ) );
 				}
 				// Any other entry can already add every list, these included.
 			} elseif ( self::SOURCE_RENEWAL !== $existing_source && ! self::is_remove_only_source( $source ) ) {
 				// Never downgrade an existing renewal entry, and never let a remove-only
 				// entry replace a check that can add lists.
+				if ( self::SOURCE_RENEWAL === $source && self::SOURCE_INTEGRATION_ACCESS_GAINED === $existing_source ) {
+					$new_entry['lists'] = $existing_lists;
+				}
 				$queue[ $existing_index ] = $new_entry;
 			}
 		}

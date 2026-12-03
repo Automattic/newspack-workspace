@@ -32,8 +32,8 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	use \Newspack\Tests\Content_Gate\Traits\Trait_Restriction_Cache_Test;
 
 	/**
-	 * Access rule the test gates use: the reader's stored `level` is one of the
-	 * comma-separated values the gate names.
+	 * Access rule the test gates use: the reader's stored `level` or `score` is
+	 * one of the comma-separated values the gate names.
 	 */
 	const RULE = 'test_integration_level';
 
@@ -84,8 +84,13 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 			[
 				'id'       => self::RULE,
 				'callback' => function ( $user_id, $value ) {
-					$level = json_decode( (string) Reader_Data::get_data( $user_id, 'level' ), true );
-					return is_string( $level ) && in_array( $level, explode( ',', (string) $value ), true );
+					foreach ( [ 'level', 'score' ] as $key ) {
+						$stored = json_decode( (string) Reader_Data::get_data( $user_id, $key ), true );
+						if ( is_string( $stored ) && in_array( $stored, explode( ',', (string) $value ), true ) ) {
+							return true;
+						}
+					}
+					return false;
 				},
 			]
 		);
@@ -244,7 +249,7 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	/**
 	 * A reader who newly qualifies for a list gets a check that can add it.
 	 */
-	public function test_gaining_access_queues_a_full_check() {
+	public function test_gaining_access_queues_an_add_for_the_gained_list() {
 		$list_id = $this->create_list_for_levels( 'gold' );
 
 		$this->store( [ 'level' => 'gold' ] );
@@ -374,29 +379,82 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	}
 
 	/**
-	 * A field the integration does not expose as an access rule cannot change
-	 * access, so it is not even evaluated.
+	 * Only a field the integration exposes as an access rule is acted on, even
+	 * when a gate happens to read another one.
 	 */
 	public function test_a_change_to_a_field_that_is_not_an_access_rule_queues_nothing() {
 		$this->create_list_for_levels( 'gold' );
 
-		$this->store( [ 'score' => 10 ] );
+		$this->store( [ 'score' => 'gold' ] );
 
 		$this->assertNull( $this->get_queued_source() );
 	}
 
 	/**
-	 * Swapping one list for another is a gain: the check has to be able to add.
+	 * Swapping one list for another adds the one gained and removes the one lost.
 	 */
-	public function test_gaining_one_list_and_losing_another_queues_a_full_check() {
-		$this->create_list_for_levels( 'gold' );
-		$this->create_list_for_levels( 'silver' );
+	public function test_gaining_one_list_and_losing_another_adds_and_removes() {
+		$lost   = $this->create_list_for_levels( 'gold' );
+		$gained = $this->create_list_for_levels( 'silver' );
 		$this->store( [ 'level' => 'gold' ] );
 		delete_option( Premium_Newsletters::QUEUE_OPTION );
+		\Newspack_Newsletters_Contacts::reset_calls();
+		$email = get_userdata( $this->user_id )->user_email;
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $lost ];
 
 		$this->store( [ 'level' => 'silver' ] );
+		Premium_Newsletters::process_access_check_queue();
 
-		$this->assertSame( Premium_Newsletters::SOURCE_INTEGRATION_ACCESS_GAINED, $this->get_queued_source() );
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertSame( [ 'newspack-' . $gained ], $calls[0]['lists_to_add'] );
+		$this->assertContains( 'newspack-' . $lost, $calls[0]['lists_to_remove'] );
+	}
+
+	/**
+	 * A renewal check adds only the lists the reader was on when they renewed,
+	 * which can never include one they gained since. The gained list has to
+	 * survive meeting a renewal in the queue, whichever was queued first.
+	 *
+	 * @param bool $renewal_first Whether the renewal is queued before the gain.
+	 *
+	 * @dataProvider data_renewal_order
+	 */
+	public function test_a_gained_list_is_added_when_a_renewal_is_queued_too( bool $renewal_first ) {
+		$left_on_purpose = $this->create_list_for_levels( 'gold,silver' );
+		Reader_Data::update_item( $this->user_id, 'level', wp_json_encode( 'silver' ) );
+		$gained = $this->create_list_for_levels( 'gold' );
+		$renew  = function () {
+			// The reader was on no list when they renewed.
+			update_user_meta( $this->user_id, Premium_Newsletters::SUBSCRIBED_LISTS_META_KEY, [] );
+			Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $this->user_id ], null, Premium_Newsletters::SOURCE_RENEWAL );
+		};
+
+		if ( $renewal_first ) {
+			$renew();
+		}
+		$this->store( [ 'level' => 'gold' ] );
+		if ( ! $renewal_first ) {
+			$renew();
+		}
+
+		$this->assertSame( Premium_Newsletters::SOURCE_RENEWAL, $this->get_queued_source() );
+		Premium_Newsletters::process_access_check_queue();
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertSame( [ 'newspack-' . $gained ], $calls[0]['lists_to_add'], 'Only the gained list is added; the one the reader left stays off.' );
+	}
+
+	/**
+	 * Both orders a renewal and a gain can be queued in.
+	 *
+	 * @return array[]
+	 */
+	public function data_renewal_order(): array {
+		return [
+			'renewal queued first' => [ true ],
+			'gain queued first'    => [ false ],
+		];
 	}
 
 	/**
