@@ -1213,9 +1213,15 @@ class Newspack_Newsletters_Subscription {
 
 	/**
 	 * Set current user's email as verified.
+	 *
+	 * @param WP_User|null $user Optional. The user the triggering action is for. When given,
+	 *                           the email is verified only if it is the current user.
 	 */
-	public static function set_current_user_email_verified() {
+	public static function set_current_user_email_verified( $user = null ) {
 		if ( ! is_user_logged_in() ) {
+			return;
+		}
+		if ( $user instanceof WP_User && get_current_user_id() !== $user->ID ) {
 			return;
 		}
 		self::set_user_email_verified( wp_get_current_user() );
