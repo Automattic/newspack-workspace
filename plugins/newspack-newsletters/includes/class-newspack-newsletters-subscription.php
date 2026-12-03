@@ -863,10 +863,36 @@ class Newspack_Newsletters_Subscription {
 		if ( empty( $provider ) ) {
 			return false;
 		}
-		if ( ! method_exists( $provider, 'get_contact_lists' ) || ! method_exists( $provider, 'update_contact_lists' ) ) {
-			return false;
+		return self::supports_subscription_management( $provider );
+	}
+
+	/**
+	 * Whether a provider can read and update a contact's lists.
+	 *
+	 * @param object|string $provider Provider instance or class name.
+	 *
+	 * @return boolean
+	 */
+	private static function supports_subscription_management( $provider ) {
+		return method_exists( $provider, 'get_contact_lists' ) && method_exists( $provider, 'update_contact_lists' );
+	}
+
+	/**
+	 * Whether the selected provider supports subscription management, answered
+	 * from the provider's class so it holds before the provider is loaded.
+	 *
+	 * Use this where the answer is needed before `init` priority 10 and no
+	 * instance is: until then the provider is not loaded, and
+	 * has_subscription_management() is false.
+	 *
+	 * @return boolean
+	 */
+	private static function selected_provider_supports_subscription_management() {
+		if ( Newspack_Newsletters::get_service_provider() ) {
+			return self::has_subscription_management();
 		}
-		return true;
+		$provider_class = Newspack_Newsletters::get_provider_class( Newspack_Newsletters::service_provider() );
+		return ! empty( $provider_class ) && self::supports_subscription_management( $provider_class );
 	}
 
 	/**
@@ -1535,11 +1561,15 @@ class Newspack_Newsletters_Subscription {
 	 * Add the Newsletters endpoint to the native My Account nav (used when
 	 * WooCommerce is not active). Mirrors add_menu_item()'s gating.
 	 *
+	 * The check must not need a provider instance: newspack-plugin builds its
+	 * rewrite rules from this list before the provider is loaded, and without
+	 * the rule the Newsletters tab links to a 404.
+	 *
 	 * @param array $endpoints Map of slug => label.
 	 * @return array
 	 */
 	public static function add_native_my_account_endpoint( $endpoints ) {
-		if ( self::has_subscription_management() ) {
+		if ( self::selected_provider_supports_subscription_management() ) {
 			$endpoints[ self::WC_ENDPOINT ] = __( 'Newsletters', 'newspack-newsletters' );
 		}
 		return $endpoints;
