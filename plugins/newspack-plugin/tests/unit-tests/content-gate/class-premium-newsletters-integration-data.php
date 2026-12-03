@@ -414,28 +414,28 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	/**
 	 * A renewal check adds only the lists the reader was on when they renewed,
 	 * which can never include one they gained since. The gained list has to
-	 * survive meeting a renewal in the queue, whichever was queued first.
+	 * survive meeting a renewal in the queue, in whatever order the events
+	 * arrive and whatever other check is queued between them.
 	 *
-	 * @param bool $renewal_first Whether the renewal is queued before the gain.
+	 * @param string[] $events Events for the reader, in order: gain, renewal or full.
 	 *
-	 * @dataProvider data_renewal_order
+	 * @dataProvider data_events_around_a_gain_and_a_renewal
 	 */
-	public function test_a_gained_list_is_added_when_a_renewal_is_queued_too( bool $renewal_first ) {
+	public function test_a_gained_list_is_added_when_a_renewal_is_queued_too( array $events ) {
 		$left_on_purpose = $this->create_list_for_levels( 'gold,silver' );
 		Reader_Data::update_item( $this->user_id, 'level', wp_json_encode( 'silver' ) );
 		$gained = $this->create_list_for_levels( 'gold' );
-		$renew  = function () {
-			// The reader was on no list when they renewed.
-			update_user_meta( $this->user_id, Premium_Newsletters::SUBSCRIBED_LISTS_META_KEY, [] );
-			Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $this->user_id ], null, Premium_Newsletters::SOURCE_RENEWAL );
-		};
 
-		if ( $renewal_first ) {
-			$renew();
-		}
-		$this->store( [ 'level' => 'gold' ] );
-		if ( ! $renewal_first ) {
-			$renew();
+		foreach ( $events as $event ) {
+			if ( 'gain' === $event ) {
+				$this->store( [ 'level' => 'gold' ] );
+			} elseif ( 'renewal' === $event ) {
+				// The reader was on no list when they renewed.
+				update_user_meta( $this->user_id, Premium_Newsletters::SUBSCRIBED_LISTS_META_KEY, [] );
+				Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $this->user_id ], null, Premium_Newsletters::SOURCE_RENEWAL );
+			} else {
+				Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $this->user_id ], null, Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED );
+			}
 		}
 
 		$this->assertSame( Premium_Newsletters::SOURCE_RENEWAL, $this->get_queued_source() );
@@ -446,14 +446,17 @@ class Newspack_Test_Premium_Newsletters_Integration_Data extends \WP_UnitTestCas
 	}
 
 	/**
-	 * Both orders a renewal and a gain can be queued in.
+	 * Orders a gain and a renewal can be queued in, with and without another
+	 * check between them.
 	 *
 	 * @return array[]
 	 */
-	public function data_renewal_order(): array {
+	public function data_events_around_a_gain_and_a_renewal(): array {
 		return [
-			'renewal queued first' => [ true ],
-			'gain queued first'    => [ false ],
+			'renewal, then gain'             => [ [ 'renewal', 'gain' ] ],
+			'gain, then renewal'             => [ [ 'gain', 'renewal' ] ],
+			'gain, full check, then renewal' => [ [ 'gain', 'full', 'renewal' ] ],
+			'full check, gain, then renewal' => [ [ 'full', 'gain', 'renewal' ] ],
 		];
 	}
 

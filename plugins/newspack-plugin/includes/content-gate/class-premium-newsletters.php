@@ -1420,8 +1420,8 @@ class Premium_Newsletters {
 	 * An access-gained entry may add only the lists it names, so it yields to
 	 * any entry already queued that can add every list, and two of them for the
 	 * same user merge their lists. A renewal entry adds only the lists in its
-	 * snapshot, which never holds a list gained since, so when the two meet the
-	 * renewal entry carries the gained lists.
+	 * snapshot, which never holds a list gained since, so the gained lists are
+	 * kept on whichever entry survives until a renewal check can use them.
 	 *
 	 * @param int[]  $user_ids The IDs of the users to schedule the access check for.
 	 * @param string $source   Source event tag (one of the SOURCE_* constants, or
@@ -1461,32 +1461,30 @@ class Premium_Newsletters {
 				}
 			}
 
-			$new_entry = [
+			// Gained lists stay with whichever entry survives: a renewal check queued
+			// later needs them, however many other entries came between.
+			$gained_lists = self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ? array_map( 'intval', $lists ) : [];
+			$gained_lists = array_values( array_unique( array_merge( $existing_lists, $gained_lists ) ) );
+			$new_entry    = [
 				'user_id' => $user_id,
 				'source'  => $source,
 			];
-			if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
-				$new_entry['lists'] = array_values( array_unique( array_map( 'intval', $lists ) ) );
+			if ( ! empty( $gained_lists ) || self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
+				$new_entry['lists'] = $gained_lists;
 			}
 
 			if ( null === $existing_index ) {
 				$queue[] = $new_entry;
 			} elseif ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $source ) {
-				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED === $existing_source ) {
-					$new_entry['lists']       = array_values( array_unique( array_merge( $existing_lists, $new_entry['lists'] ) ) );
-					$queue[ $existing_index ] = $new_entry;
-				} elseif ( self::is_remove_only_source( $existing_source ) ) {
-					$queue[ $existing_index ] = $new_entry;
-				} elseif ( self::SOURCE_RENEWAL === $existing_source ) {
-					$queue[ $existing_index ]['lists'] = array_values( array_unique( array_merge( $existing_lists, $new_entry['lists'] ) ) );
+				if ( self::SOURCE_INTEGRATION_ACCESS_GAINED !== $existing_source && ! self::is_remove_only_source( $existing_source ) ) {
+					// The entry queued can add more than these lists, so it keeps its
+					// source and only takes note of them.
+					$new_entry['source'] = $existing_source;
 				}
-				// Any other entry can already add every list, these included.
+				$queue[ $existing_index ] = $new_entry;
 			} elseif ( self::SOURCE_RENEWAL !== $existing_source && ! self::is_remove_only_source( $source ) ) {
 				// Never downgrade an existing renewal entry, and never let a remove-only
 				// entry replace a check that can add lists.
-				if ( self::SOURCE_RENEWAL === $source && self::SOURCE_INTEGRATION_ACCESS_GAINED === $existing_source ) {
-					$new_entry['lists'] = $existing_lists;
-				}
 				$queue[ $existing_index ] = $new_entry;
 			}
 		}
