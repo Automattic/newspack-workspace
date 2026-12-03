@@ -60,6 +60,8 @@ final class Reader_Abilities {
 				'tier'             => Registry::TIER_ACCOUNT,
 				'input_schema'     => $reader_schema,
 				'reader'           => $by_reader,
+				// Sending a link changes nothing until the reader uses it.
+				'meta'             => [ 'annotations' => [ 'destructive' => false ] ],
 				'execute_callback' => [ __CLASS__, 'execute_password_reset' ],
 			]
 		);
@@ -100,7 +102,7 @@ final class Reader_Abilities {
 			self::LIST_ORDERS,
 			[
 				'label'            => __( 'List reader orders', 'newspack-plugin' ),
-				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds. Matches guest orders placed with the reader\'s email too. listed_totals adds up the listed orders only, not the reader\'s whole history.', 'newspack-plugin' ),
+				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds. Matches guest orders placed with the reader\'s email too, and lists guest orders for an email that has no account. listed_totals adds up the listed orders only, not the reader\'s whole history.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => array_merge_recursive(
 					$reader_schema,
@@ -142,8 +144,8 @@ final class Reader_Abilities {
 	 */
 	public static function reader_schema(): array {
 		return [
-			'type'       => 'object',
-			'properties' => [
+			'type'        => 'object',
+			'properties'  => [
 				'user_id' => [
 					'type'    => 'integer',
 					'minimum' => 1,
@@ -153,10 +155,7 @@ final class Reader_Abilities {
 					'format' => 'email',
 				],
 			],
-			'anyOf'      => [
-				[ 'required' => [ 'user_id' ] ],
-				[ 'required' => [ 'email' ] ],
-			],
+			'description' => 'Give the reader\'s email or their user ID.',
 		];
 	}
 
@@ -172,6 +171,9 @@ final class Reader_Abilities {
 	 * @return \WP_User|WP_Error
 	 */
 	public static function user( array $input ) {
+		if ( empty( $input['user_id'] ) && empty( $input['email'] ) ) {
+			return new WP_Error( 'newspack_reader_missing', __( 'Give the reader\'s email or their user ID.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		}
 		$user = ! empty( $input['user_id'] )
 			? get_userdata( (int) $input['user_id'] )
 			: get_user_by( 'email', sanitize_email( (string) ( $input['email'] ?? '' ) ) );
@@ -252,12 +254,14 @@ final class Reader_Abilities {
 	 */
 	public static function execute_list_orders( array $input ) {
 		$user = self::user( $input );
-		if ( is_wp_error( $user ) ) {
+		// An address with no account at all can still have guest orders.
+		$guest = is_wp_error( $user ) && empty( $input['user_id'] ) && ! empty( $input['email'] ) && ! get_user_by( 'email', sanitize_email( (string) $input['email'] ) );
+		if ( is_wp_error( $user ) && ! $guest ) {
 			return $user;
 		}
 		$orders = wc_get_orders(
 			[
-				'customer' => [ $user->ID, $user->user_email ],
+				'customer' => $guest ? [ sanitize_email( (string) $input['email'] ) ] : [ $user->ID, $user->user_email ],
 				'type'     => 'shop_order',
 				'limit'    => min( self::MAX_ORDERS, (int) ( $input['limit'] ?? 10 ) ),
 				'orderby'  => 'date',

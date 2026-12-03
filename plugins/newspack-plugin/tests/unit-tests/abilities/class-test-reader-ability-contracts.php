@@ -151,6 +151,10 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 					'type'       => 'object',
 					'properties' => [ 'order_id' => [ 'type' => 'integer' ] ],
 				],
+				'reader'           => fn( $input ) => [
+					'object_type' => 'order',
+					'object_id'   => $input['order_id'],
+				],
 				'preflight'        => fn( $input ) => [ 'order_id' => $input['order_id'] ],
 				'execute_callback' => fn() => new \WP_Error(
 					'newspack_payments_cancel_failed',
@@ -639,5 +643,76 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$this->order->data['total_refunded'] = 45;
 		$too_much                            = Approvals::request( self::REFUND, $this->refund_input( [ 'amount' => 10 ] ) );
 		$this->assertSame( 'newspack_refund_exceeds_remaining', $too_much->get_error_code() );
+	}
+
+	/**
+	 * Two approved refunds on one reader, each checked before the other ran,
+	 * would both pass: one money call per reader runs at a time, and a call
+	 * that cannot get its turn moves nothing and keeps its approval.
+	 */
+	public function test_one_money_call_per_reader_runs_at_a_time() {
+		$approval_id = $this->approved( $this->refund_input() );
+
+		// Another request holds the reader's lock, on its own connection.
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$this->assertSame( '1', (string) $other->get_var( "SELECT GET_LOCK( 'newspack_money_reader_{$this->reader_id}', 0 )" ) );
+		add_filter( 'newspack_reader_abilities_money_lock_wait', '__return_zero' );
+
+		$busy = $this->refund( $approval_id, 'lock-1' );
+		$this->assertSame( 'newspack_abilities_reader_busy', $busy->get_error_code() );
+		global $wc_mock_refunds;
+		$this->assertEmpty( $wc_mock_refunds );
+
+		$other->query( "SELECT RELEASE_LOCK( 'newspack_money_reader_{$this->reader_id}' )" );
+		$this->assertIsArray( $this->refund( $approval_id, 'lock-2' ), 'Once the other call finishes, the same approval runs.' );
+		$this->assertCount( 1, $wc_mock_refunds );
+		remove_filter( 'newspack_reader_abilities_money_lock_wait', '__return_zero' );
+	}
+
+	/**
+	 * An outside caller learns from the registration alone that a money
+	 * ability needs an approval, and a refusal says how to get one.
+	 */
+	public function test_a_money_ability_says_it_needs_an_approval() {
+		$ability = wp_get_ability( self::REFUND );
+		$this->assertTrue( $ability->get_meta()['newspack']['needs_approval'] );
+		$this->assertStringContainsString( 'approval_id', $ability->get_description() );
+		$this->assertSame( 'read', wp_get_ability( self::LOOKUP )->get_meta()['newspack']['tier'] );
+	}
+
+	/**
+	 * A lookup by an email with no account lists that address's guest orders;
+	 * an email belonging to a staff account still finds nothing.
+	 */
+	public function test_orders_for_an_email_without_an_account_are_guest_orders() {
+		new \WC_Order(
+			[
+				'status'        => 'completed',
+				'total'         => 15,
+				'currency'      => 'USD',
+				'customer_id'   => 0,
+				'billing_email' => 'guest-donor@example.com',
+			]
+		);
+		$guest = $this->execute( 'newspack/list-reader-orders', [ 'email' => 'guest-donor@example.com' ] );
+		$this->assertCount( 1, $guest['orders'] );
+		$this->assertSame( 15.0, $guest['orders'][0]['total'] );
+
+		$staff = $this->execute( 'newspack/list-reader-orders', [ 'email' => get_userdata( $this->store_staff_id )->user_email ] );
+		$this->assertSame( 'newspack_reader_not_found', $staff->get_error_code() );
+
+		$this->assertSame( 'newspack_reader_missing', $this->execute( 'newspack/find-reader', [] )->get_error_code(), 'No reader given says what to give.' );
+	}
+
+	/**
+	 * A call for an address with no account names no reader, so erasure finds
+	 * its row by the address instead.
+	 */
+	public function test_erasure_clears_an_address_with_no_account() {
+		$this->execute( 'newspack/send-password-reset', [ 'email' => 'nobody-here@example.com' ] );
+		$this->assertStringContainsString( 'nobody-here@example.com', (string) $this->last_log_row()['input'] );
+
+		Audit_Log::erase( 'nobody-here@example.com' );
+		$this->assertNull( $this->last_log_row()['input'] );
 	}
 }

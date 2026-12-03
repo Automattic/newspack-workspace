@@ -79,10 +79,23 @@ final class Actor {
 			);
 		}
 
-		if ( ! $user_id || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		// A command run with --user is that person at the terminal; any other
+		// CLI run, cron or anonymous call is the system.
+		if ( ! $user_id || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI && ! self::cli_user_given() ) ) {
 			$actor['type'] = self::SYSTEM;
 		}
 		return $actor;
+	}
+
+	/**
+	 * Whether this WP-CLI command was run with --user.
+	 */
+	private static function cli_user_given(): bool {
+		if ( ! class_exists( '\\WP_CLI' ) || ! method_exists( '\\WP_CLI', 'get_runner' ) ) {
+			return false;
+		}
+		$config = \WP_CLI::get_runner()->config ?? [];
+		return ! empty( $config['user'] );
 	}
 
 	/**
@@ -124,6 +137,6 @@ final class Actor {
 			return null;
 		}
 		$password = \WP_Application_Passwords::get_user_application_password( $user_id, $uuid );
-		return 'application:' . ( $password['name'] ?? $uuid );
+		return mb_substr( 'application:' . ( $password['name'] ?? $uuid ), 0, 100 );
 	}
 }

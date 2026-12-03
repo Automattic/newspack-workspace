@@ -181,7 +181,9 @@ final class Registry {
 		$args['meta']['annotations'] = array_merge(
 			[
 				'readonly'    => $readonly,
-				'destructive' => self::TIER_MONEY === $tier,
+				// Account changes are destructive too: a revoke ends access and an
+				// email change can lock a reader out. A definition may relax it.
+				'destructive' => ! $readonly,
 				'idempotent'  => $readonly,
 			],
 			$args['meta']['annotations'] ?? []
@@ -190,12 +192,31 @@ final class Registry {
 		// with either of the keys core reads.
 		$args['meta']['show_in_rest'] = $args['meta']['show_in_rest'] ?? $args['meta']['public'] ?? false;
 
+		// Callers that only read the registration, such as an outside agent,
+		// learn the tier and, for money, how to get the call approved.
+		$args['meta']['newspack'] = [ 'tier' => $tier ];
 		if ( self::TIER_MONEY === $tier ) {
-			$args['input_schema'] = self::with_control_keys( $args['input_schema'] ?? [ 'type' => 'object' ] );
+			$args['input_schema']                       = self::with_control_keys( $args['input_schema'] ?? [ 'type' => 'object' ] );
+			$args['meta']['newspack']['needs_approval'] = true;
+			$args['description']                        = trim( ( $args['description'] ?? '' ) . ' ' . self::approval_note() );
+			if ( ! is_callable( $args['preflight'] ?? null ) ) {
+				_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Money ability %s has no preflight, so its approvals pin nothing.', $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
+			}
+		}
+		// A lookup may read no one in particular; a change always acts on someone.
+		if ( ! $readonly && ! is_callable( $args['reader'] ?? null ) ) {
+			_doing_it_wrong( __METHOD__, esc_html( sprintf( 'Ability %s has no reader callable, so its audit rows name no reader and privacy requests miss them.', $name ) ), esc_html( NEWSPACK_PLUGIN_VERSION ) );
 		}
 
 		$ability = wp_register_ability( $name, $args );
 		return $ability instanceof Ability ? $ability : null;
+	}
+
+	/**
+	 * What a money ability's description tells a caller about approvals.
+	 */
+	public static function approval_note(): string {
+		return __( 'Moves money, so it runs only with an approval a person gave for this exact input (approval_id) and an idempotency key the caller keeps (idempotency_key). A call without them is refused and recorded.', 'newspack-plugin' );
 	}
 
 	/**

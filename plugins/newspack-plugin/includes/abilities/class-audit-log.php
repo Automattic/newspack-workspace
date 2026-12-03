@@ -302,7 +302,7 @@ final class Audit_Log {
 	 */
 	public static function erase( string $email ): array {
 		$user     = get_user_by( 'email', $email );
-		$retained = $user ? self::erase_user( $user->ID ) : 0;
+		$retained = ( $user ? self::erase_user( $user->ID ) : 0 ) + self::erase_unlinked_email( $email );
 		return [
 			'items_removed'  => $retained > 0,
 			'items_retained' => $retained > 0,
@@ -328,6 +328,23 @@ final class Audit_Log {
 	}
 
 	/**
+	 * Clear the input of rows that hold an email but name no reader, such as a
+	 * password reset asked for an address with no account.
+	 *
+	 * @param string $email Email.
+	 * @return int Rows cleared.
+	 */
+	private static function erase_unlinked_email( string $email ): int {
+		global $wpdb;
+		$needle = '%' . $wpdb->esc_like( (string) wp_json_encode( $email ) ) . '%';
+		return (int) Schema::quietly(
+			fn() => $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare( 'UPDATE %i SET input = NULL, output = NULL, changes = NULL WHERE reader_user_id = 0 AND input LIKE %s', self::get_table_name(), $needle )
+			)
+		);
+	}
+
+	/**
 	 * JSON-encode the structured columns.
 	 *
 	 * @param array $row Column values.
@@ -336,6 +353,17 @@ final class Audit_Log {
 		foreach ( [ 'input', 'output', 'changes' ] as $column ) {
 			if ( array_key_exists( $column, $row ) && null !== $row[ $column ] ) {
 				$row[ $column ] = wp_json_encode( $row[ $column ] );
+			}
+		}
+		// A value longer than its column fails the whole write, and an
+		// unwritten row stops the call. Error codes and agent names come from
+		// code and clients outside this class, so they are cut to fit.
+		foreach ( [
+			'error_code' => 100,
+			'agent'      => 100,
+		] as $column => $length ) {
+			if ( isset( $row[ $column ] ) && is_string( $row[ $column ] ) ) {
+				$row[ $column ] = mb_substr( $row[ $column ], 0, $length );
 			}
 		}
 		return $row;

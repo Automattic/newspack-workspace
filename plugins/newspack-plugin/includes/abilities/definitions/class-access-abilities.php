@@ -49,7 +49,10 @@ final class Access_Abilities {
 			return;
 		}
 
-		$methods = [ self::METHOD_GROUP, self::METHOD_COMPLIMENTARY, self::METHOD_MEMBERSHIP ];
+		$methods = [ self::METHOD_GROUP, self::METHOD_COMPLIMENTARY ];
+		if ( self::memberships_active() ) {
+			$methods[] = self::METHOD_MEMBERSHIP;
+		}
 
 		Registry::register(
 			self::GET,
@@ -248,6 +251,7 @@ final class Access_Abilities {
 					'subscription_id' => $subscription->get_id(),
 					'status'          => $subscription->get_status(),
 					'products'        => array_values( array_map( fn( $item ) => $item->get_name(), $subscription->get_items() ) ),
+					'product_ids'     => array_values( array_map( fn( $item ) => (int) ( $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id() ), $subscription->get_items() ) ),
 					'complimentary'   => Complimentary_Access::is_complimentary_order( $subscription ),
 				];
 			}
@@ -280,6 +284,17 @@ final class Access_Abilities {
 	 * @return array|WP_Error
 	 */
 	public static function execute_grant( array $input ) {
+		$missing = self::missing_input(
+			$input,
+			[
+				self::METHOD_GROUP         => [ 'subscription_id' ],
+				self::METHOD_COMPLIMENTARY => [ 'product_id' ],
+				self::METHOD_MEMBERSHIP    => [ 'plan_id' ],
+			]
+		);
+		if ( $missing ) {
+			return $missing;
+		}
 		$user = Reader_Abilities::user( [ 'user_id' => $input['user_id'] ] );
 		if ( is_wp_error( $user ) ) {
 			return $user;
@@ -299,12 +314,46 @@ final class Access_Abilities {
 	 * @return array|WP_Error
 	 */
 	public static function execute_revoke( array $input ) {
+		$missing = self::missing_input(
+			$input,
+			[
+				self::METHOD_GROUP         => [ 'subscription_id', 'user_id' ],
+				self::METHOD_COMPLIMENTARY => [ 'subscription_id' ],
+				self::METHOD_MEMBERSHIP    => [ 'membership_id' ],
+			]
+		);
+		if ( $missing ) {
+			return $missing;
+		}
 		return match ( $input['method'] ) {
 			self::METHOD_GROUP         => self::remove_from_group( (int) ( $input['user_id'] ?? 0 ), (int) ( $input['subscription_id'] ?? 0 ) ),
 			self::METHOD_COMPLIMENTARY => self::revoke_complimentary( (int) ( $input['subscription_id'] ?? 0 ) ),
 			self::METHOD_MEMBERSHIP    => self::revoke_membership( (int) ( $input['membership_id'] ?? 0 ) ),
 			default                    => self::unknown_method(),
 		};
+	}
+
+	/**
+	 * The refusal for input missing what its method needs, or null. The schema
+	 * cannot say which properties each method requires, so this does.
+	 *
+	 * @param array    $input    Input.
+	 * @param string[] $required Required properties by method.
+	 */
+	private static function missing_input( array $input, array $required ): ?WP_Error {
+		$missing = array_values( array_filter( $required[ $input['method'] ?? '' ] ?? [], fn( $property ) => empty( $input[ $property ] ) ) );
+		if ( ! $missing ) {
+			return null;
+		}
+		return new WP_Error(
+			'newspack_access_input_missing',
+			/* translators: 1: access method, 2: comma-separated property names. */
+			sprintf( __( 'Method "%1$s" needs: %2$s.', 'newspack-plugin' ), $input['method'], implode( ', ', $missing ) ),
+			[
+				'status'  => 400,
+				'missing' => $missing,
+			]
+		);
 	}
 
 	/**

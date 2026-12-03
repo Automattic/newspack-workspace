@@ -13,9 +13,10 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Every reader ability is an instance of this class, so the contracts hold
- * whoever calls it: the Subscribers screens, the Inbox, core's REST run
- * endpoint or an agent. They live here rather than in a caller because a
- * caller can be bypassed and the ability object cannot.
+ * whoever calls it: the Subscribers screens, the Inbox or an agent. They live
+ * here rather than in a caller because a caller can be bypassed and the
+ * ability object cannot. Core's REST run endpoint checks permissions before
+ * execute(), so a refusal there is not recorded; no ability is on REST yet.
  *
  * - Capabilities: the caller needs the ability's staff tier, or, for an
  *   ability with group scope, must manage the group the input names. A money
@@ -199,13 +200,37 @@ class Ability extends \WP_Ability {
 			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_idempotency_key_required', __( 'A money action needs an idempotency key.', 'newspack-plugin' ), [ 'status' => 400 ] ) );
 		}
 
+		// Two approved calls on one reader, each checked against what was left
+		// before either ran, would both pass and both move money. One money call
+		// per reader at a time makes the second see what the first changed.
+		$lock = $this->money_lock_name( $clean );
+		if ( ! self::acquire_lock( $lock ) ) {
+			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_reader_busy', __( 'Another money action on this reader is running. Try again in a moment.', 'newspack-plugin' ), [ 'status' => 409 ] ), $approval_id );
+		}
+		try {
+			return $this->execute_money_locked( $key, $approval_id, $input_hash, $clean );
+		} finally {
+			self::release_lock( $lock );
+		}
+	}
+
+	/**
+	 * The money call, run while it holds its reader's lock.
+	 *
+	 * @param string $key         Idempotency key.
+	 * @param string $approval_id Approval the call presents.
+	 * @param string $input_hash  Hash of the input without control keys.
+	 * @param array  $clean       Input without control keys.
+	 * @return mixed|WP_Error
+	 */
+	private function execute_money_locked( string $key, string $approval_id, string $input_hash, array $clean ) {
 		$prior = Audit_Log::find_by_key( $this->get_name(), $key );
 		if ( $prior ) {
 			return $this->replay( $clean, $prior, $input_hash );
 		}
 
 		if ( '' === $approval_id ) {
-			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_approval_required', __( 'A money action needs an approval from a person.', 'newspack-plugin' ), [ 'status' => 403 ] ) );
+			return $this->refuse( $clean, new WP_Error( 'newspack_abilities_approval_required', __( 'A money action needs an approval from a person. Ask a person with store access to approve this exact input, then call again with approval_id.', 'newspack-plugin' ), [ 'status' => 403 ] ) );
 		}
 		$approval = Approvals::verify( $this->get_name(), $approval_id, $input_hash );
 		if ( is_wp_error( $approval ) ) {
@@ -463,6 +488,49 @@ class Ability extends \WP_Ability {
 			'error_code' => $result->get_error_code(),
 			'changes'    => is_array( $data ) && $data ? $data : null,
 		];
+	}
+
+	/**
+	 * The lock a money call holds: its reader's, so every money ability on one
+	 * reader takes turns, or its object's when no reader resolves.
+	 *
+	 * @param array $clean Input without control keys.
+	 */
+	private function money_lock_name( array $clean ): string {
+		$reader = $this->resolve_reader( $clean );
+		if ( $reader['user_id'] ) {
+			return 'newspack_money_reader_' . $reader['user_id'];
+		}
+		if ( $reader['object_type'] && $reader['object_id'] ) {
+			return 'newspack_money_' . $reader['object_type'] . '_' . $reader['object_id'];
+		}
+		return 'newspack_money_' . md5( $this->get_name() );
+	}
+
+	/**
+	 * Take a database lock, waiting up to ten seconds.
+	 *
+	 * @param string $name Lock name.
+	 */
+	private static function acquire_lock( string $name ): bool {
+		global $wpdb;
+		/**
+		 * Seconds a money call waits for another on the same reader to finish.
+		 *
+		 * @param int $seconds Seconds.
+		 */
+		$wait = max( 0, (int) apply_filters( 'newspack_reader_abilities_money_lock_wait', 10 ) );
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', $name, $wait ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Release a database lock.
+	 *
+	 * @param string $name Lock name.
+	 */
+	private static function release_lock( string $name ): void {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**

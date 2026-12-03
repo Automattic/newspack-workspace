@@ -260,13 +260,46 @@ class Test_Access_Abilities extends \WP_UnitTestCase {
 			$annotations = $ability->get_meta()['annotations'];
 			$name        = $ability->get_name();
 			$this->assertSame( Registry::TIER_READ === $ability->get_tier(), $annotations['readonly'], "$name: readonly iff a read." );
+			if ( 'newspack/send-password-reset' !== $name ) {
+				$this->assertSame( ! $annotations['readonly'], $annotations['destructive'], "$name: every change is destructive." );
+			}
 			if ( Registry::TIER_MONEY === $ability->get_tier() ) {
-				$this->assertTrue( $annotations['destructive'], "$name: money is destructive." );
 				$properties = $ability->get_input_schema()['properties'];
 				$this->assertTrue( $properties['approval_id']['x-newspack-control'] );
 				$this->assertTrue( $properties['idempotency_key']['x-newspack-control'] );
 			}
 			$this->assertFalse( $ability->get_meta()['show_in_rest'], "$name: not on core's REST endpoints yet." );
 		}
+	}
+
+	/**
+	 * Input missing what its method needs is refused by name, never run as a
+	 * no-op that reports success.
+	 */
+	public function test_a_method_without_its_inputs_is_refused_by_name() {
+		$owner_id = $this->reader();
+		$group    = $this->group( $owner_id );
+		$staff_id = self::factory()->user->create( [ 'role' => 'editor' ] );
+		get_userdata( $staff_id )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( $staff_id );
+
+		$revoke = $this->call(
+			'newspack/revoke-access',
+			[
+				'method'          => 'group',
+				'subscription_id' => $group->get_id(),
+			]
+		);
+		$this->assertSame( 'newspack_access_input_missing', $revoke->get_error_code() );
+		$this->assertSame( [ 'user_id' ], $revoke->get_error_data()['missing'] );
+
+		$grant = $this->call(
+			'newspack/grant-access',
+			[
+				'method'  => 'complimentary',
+				'user_id' => $this->reader(),
+			]
+		);
+		$this->assertSame( [ 'product_id' ], $grant->get_error_data()['missing'] );
 	}
 }
