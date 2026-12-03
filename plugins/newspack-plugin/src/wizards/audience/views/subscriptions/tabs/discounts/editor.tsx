@@ -251,7 +251,7 @@ export default function DiscountEditor( { isOpen, rule, currency, onSaved, onClo
 				<Drawer.Action variant="secondary" disabled={ inFlight } closes>
 					{ __( 'Cancel', 'newspack-plugin' ) }
 				</Drawer.Action>
-				<Drawer.Action variant="primary" isBusy={ inFlight } disabled={ ! canSave } onClick={ save }>
+				<Drawer.Action variant="primary" isBusy={ inFlight } disabled={ ! canSave } accessibleWhenDisabled onClick={ save }>
 					{ __( 'Save', 'newspack-plugin' ) }
 				</Drawer.Action>
 			</Drawer.Footer>

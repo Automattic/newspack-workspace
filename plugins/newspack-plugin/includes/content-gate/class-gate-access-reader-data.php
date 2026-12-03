@@ -14,15 +14,16 @@ defined( 'ABSPATH' ) || exit;
  * pricing offers can target "can / cannot access gate X".
  *
  * Access here means holding a product a gate's rules require: a subscription
- * the reader owns, a seat in someone else's group subscription, or a one-time
- * purchase. `active_subscriptions` sees only the first, and the membership
- * criteria are unregistered once WooCommerce Memberships is off.
+ * the reader owns or was given, a seat in someone else's group subscription, or
+ * a one-time purchase. `active_subscriptions` covers the first two, not
+ * one-time purchases. The membership criteria are unregistered once
+ * WooCommerce Memberships is off.
  *
  * Each reader's list carries a stamp: the gate configuration it was computed
  * against and when. A page view recomputes a list that is missing, was
- * computed before a gate changed, or is more than a day old. The age limit is
- * what catches access that ends with no event, such as a one-time purchase
- * running out.
+ * computed before a gate or a product's group setting changed, or is more than
+ * a day old. The age limit is what catches access that ends with no event, such
+ * as a one-time purchase running out.
  */
 final class Gate_Access_Reader_Data {
 	const STORE_KEY = 'accessible_gates';
@@ -57,9 +58,15 @@ final class Gate_Access_Reader_Data {
 		add_filter( 'newspack_popups_default_criteria', [ __CLASS__, 'register_criteria' ] );
 		add_action( 'init', [ __CLASS__, 'register_data_event_handlers' ] );
 
-		// Joining or leaving a group fires no Data Event naming the member.
+		// Joining or leaving a group fires no Data Event naming the member. The meta
+		// listeners catch every membership write. The announcement also covers a
+		// change of owner, which can leave either owner's membership untouched. For
+		// an ordinary join or leave it marks the reader a second time, which only
+		// repeats a meta delete.
 		add_action( 'added_user_meta', [ __CLASS__, 'handle_group_membership_change' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'handle_group_membership_change' ], 10, 3 );
+		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'handle_memberships_changed' ] );
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ] );
 
 		// Any write to a gate can change who passes it.
 		add_action( 'save_post_' . Content_Gate::GATE_CPT, [ __CLASS__, 'bump_gates_version' ] );
@@ -258,7 +265,8 @@ final class Gate_Access_Reader_Data {
 	 * Recompute and store the reader's item. A reader with no access gets an
 	 * empty list rather than no item, so a "cannot access" segment matches them
 	 * on a known answer. An unchanged list is not rewritten, which keeps
-	 * `newspack_reader_data_updated` listeners quiet.
+	 * `newspack_reader_data_updated` listeners quiet, unless it lacks the
+	 * server's mark.
 	 *
 	 * The stamp records the gate version read before the gates were evaluated, so
 	 * a gate edited mid-computation leaves the list stale rather than current. It
@@ -277,7 +285,12 @@ final class Gate_Access_Reader_Data {
 		// same run would otherwise read that event's answer.
 		Access_Rules::flush_one_time_purchase_memo();
 		$value = wp_json_encode( self::get_accessible_gate_ids( $user_id ) );
-		if ( Reader_Data::get_data( $user_id, self::STORE_KEY ) !== $value && \is_wp_error( Reader_Data::update_item( $user_id, self::STORE_KEY, $value ) ) ) {
+		// A list stored without the server's mark, such as one written before the
+		// mark existed, is rewritten even when it is right: reader-data rules ignore
+		// an unmarked value, so leaving it would keep a reader out of them.
+		$is_current = Reader_Data::get_data( $user_id, self::STORE_KEY ) === $value
+			&& Reader_Data_Trust::has_valid_mark( $user_id, self::STORE_KEY );
+		if ( ! $is_current && \is_wp_error( Reader_Data::update_item( $user_id, self::STORE_KEY, $value ) ) ) {
 			return;
 		}
 		update_user_meta(
@@ -298,10 +311,14 @@ final class Gate_Access_Reader_Data {
 	 * @return bool
 	 */
 	private static function is_stale( int $user_id ): bool {
-		$stamp = get_user_meta( $user_id, self::STAMP_META_KEY, true );
+		$stamp    = get_user_meta( $user_id, self::STAMP_META_KEY, true );
+		$computed = (int) ( $stamp['computed'] ?? 0 );
+		// A product's group toggle names none of the members it affects, and a list
+		// computed in the same second may predate it.
 		return ! is_array( $stamp )
 			|| ( $stamp['version'] ?? null ) !== self::get_gates_version()
-			|| (int) ( $stamp['computed'] ?? 0 ) < time() - DAY_IN_SECONDS;
+			|| $computed < time() - DAY_IN_SECONDS
+			|| $computed <= Group_Subscription_Settings::get_products_changed_at();
 	}
 
 	/**
@@ -324,22 +341,16 @@ final class Gate_Access_Reader_Data {
 	 * @param array $data      Event data.
 	 */
 	public static function handle_product_subscription_changed( $timestamp, $data ): void {
-		self::refresh( (int) ( $data['user_id'] ?? 0 ) );
-		if ( empty( $data['subscription_id'] ) || ! function_exists( 'wcs_get_subscription' ) ) {
+		$user_id = (int) ( $data['user_id'] ?? 0 );
+		self::refresh( $user_id );
+		if ( empty( $data['subscription_id'] ) ) {
 			return;
 		}
-		$subscription = \wcs_get_subscription( (int) $data['subscription_id'] );
-		if ( ! $subscription ) {
-			return;
-		}
-		if ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) ) {
-			self::mark_stale( (int) \WCS_Gifting::get_recipient_user( $subscription ) );
-		}
-		if ( ! Group_Subscription::is_group_subscription( $subscription ) ) {
-			return;
-		}
-		foreach ( Group_Subscription::get_members( $subscription ) as $member_id ) {
-			self::mark_stale( (int) $member_id );
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] );
+		foreach ( array_merge( [ $readers['recipient'] ], $readers['members'] ) as $reader_id ) {
+			if ( $reader_id !== $user_id ) {
+				self::mark_stale( $reader_id );
+			}
 		}
 	}
 
@@ -373,6 +384,29 @@ final class Gate_Access_Reader_Data {
 	 */
 	public static function handle_group_membership_change( $meta_ids, $user_id, $meta_key ): void {
 		if ( Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY === $meta_key ) {
+			self::mark_stale( (int) $user_id );
+		}
+	}
+
+	/**
+	 * Mark a reader stale when Group_Subscription announces they joined or left a
+	 * group. A change of owner announces both owners, even when it left one or
+	 * both owners' membership meta untouched: the new owner had no membership to
+	 * remove, and a previous owner who can't take a member's seat gets none.
+	 *
+	 * @param int $user_id The reader.
+	 */
+	public static function handle_memberships_changed( $user_id ): void {
+		self::mark_stale( (int) $user_id );
+	}
+
+	/**
+	 * Mark stale the readers a change of who holds a subscription affects.
+	 *
+	 * @param int[] $user_ids User IDs.
+	 */
+	public static function handle_readers_changed( $user_ids ): void {
+		foreach ( (array) $user_ids as $user_id ) {
 			self::mark_stale( (int) $user_id );
 		}
 	}

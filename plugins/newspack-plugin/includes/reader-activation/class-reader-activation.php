@@ -226,7 +226,7 @@ final class Reader_Activation {
 			\wp_enqueue_script(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.js',
-				[ self::SCRIPT_HANDLE ],
+				\wp_script_is( 'newspack-ui', 'registered' ) ? [ self::SCRIPT_HANDLE, 'newspack-ui' ] : [ self::SCRIPT_HANDLE ],
 				Newspack::asset_version( 'reader-auth' ),
 				[
 					'strategy'  => 'defer',
@@ -239,7 +239,7 @@ final class Reader_Activation {
 			\wp_enqueue_style(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.css',
-				[],
+				\wp_style_is( 'newspack-ui', 'registered' ) ? [ 'newspack-ui' ] : [],
 				Newspack::asset_version( 'reader-auth' )
 			);
 		}
@@ -431,6 +431,9 @@ final class Reader_Activation {
 			'woocommerce_terms_confirmation_url'           => self::get_terms_confirmation_url(),
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
+			'my_account_links_menu'                        => '',
+			'my_account_drawer'                            => false,
+			'my_account_avatar_upload'                     => false,
 		];
 
 		/**
@@ -1558,10 +1561,7 @@ final class Reader_Activation {
 			<?php if ( ! $in_modal ) { ?>
 				<h2 data-action="signin"><?php echo wp_kses_post( self::get_reader_activation_labels( 'title' ) ); ?></h2>
 			<?php } ?>
-			<div class="newspack-ui__auth-success newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-half newspack-ui__spacing-bottom--5" data-action="success">
-				<span class="newspack-ui__icon newspack-ui__icon--large newspack-ui__icon--success">
-					<?php Newspack_UI_Icons::print_svg( 'published' ); ?>
-				</span>
+			<div class="newspack-ui__auth-success newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-bottom--5" data-action="success">
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 					<h2 id="<?php echo \esc_attr( $success_id ); ?>" class="success-title newspack-ui__font--m"></h2>
 					<p class="success-description newspack-ui__color-text-gray" hidden></p>
@@ -2760,6 +2760,13 @@ final class Reader_Activation {
 				 */
 				$user_id = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
 			} else {
+				// Readers get Subscriber here rather than the New User Default Role, which a
+				// site may set for the staff accounts it adds (NPPM-3796). A role set through
+				// newspack_register_reader_user_data is kept.
+				if ( empty( $user_data['role'] ) ) {
+					$user_data['role'] = 'subscriber';
+				}
+
 				/**
 				 * Deliberately no wp_new_user_notification(): readers are passwordless, and
 				 * the WooCommerce path above sends no account email, so this path must not
@@ -3039,6 +3046,29 @@ final class Reader_Activation {
 		}
 		return self::generate_user_nicename( $email ) === $display_name // Current construction (URL-sanitized version of the email address minus domain).
 			|| self::strip_email_domain( $email ) === $display_name;   // Legacy construction (just the email address minus domain).
+	}
+
+	/**
+	 * Whether a reader's display name is a placeholder made from their email address.
+	 *
+	 * An empty name or email counts as one. A name the reader saved on purpose does
+	 * not. Unlike reader_has_generic_display_name(), the opt-out constant does not
+	 * apply, since it only decides whether to prompt readers for a real name.
+	 *
+	 * @param \WP_User $user Reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_email_derived_display_name( \WP_User $user ): bool {
+		$display_name = (string) $user->display_name;
+		$email        = (string) $user->user_email;
+		if ( '' === $display_name || '' === $email ) {
+			return true;
+		}
+		if ( \get_user_meta( $user->ID, self::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
+			return false;
+		}
+		return self::is_display_name_derived_from_email( $display_name, $email );
 	}
 
 	/**

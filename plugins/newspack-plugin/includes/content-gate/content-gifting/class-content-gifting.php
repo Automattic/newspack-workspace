@@ -307,6 +307,9 @@ class Content_Gifting {
 			'style'                => Content_Gifting_CTA::get_style(),
 			'bg_color'             => Content_Gifting_CTA::get_bg_color(),
 			'button_color'         => Content_Gifting_CTA::get_button_color(),
+			'text_color'           => Content_Gifting_CTA::get_text_color(),
+			'button_text_color'    => Content_Gifting_CTA::get_button_text_color(),
+			'shadow'               => Content_Gifting_CTA::get_shadow(),
 		];
 	}
 
@@ -602,10 +605,8 @@ class Content_Gifting {
 	 * @return string The gift modal info.
 	 */
 	public static function get_gift_modal_info( $key ) {
-		$user_data          = get_user_meta( get_current_user_id(), self::META, true );
-		$current_expiration = self::get_current_expiration_timestamp();
-		$limit              = isset( $user_data['limits'][ $current_expiration ] ) ? self::get_gifting_limit() - $user_data['limits'][ $current_expiration ] : self::get_gifting_limit();
-		$interval           = self::get_gifting_reset_interval();
+		$limit    = self::get_gifting_limit() - self::get_gifts_used( get_current_user_id() );
+		$interval = self::get_gifting_reset_interval();
 
 		$interval_label_map = [
 			'day'   => [ __( 'today', 'newspack-plugin' ), __( 'tomorrow', 'newspack-plugin' ) ],
@@ -641,11 +642,12 @@ class Content_Gifting {
 						)
 					);
 				} else {
+					$gifting_limit = self::get_gifting_limit();
 					echo esc_html(
 						sprintf(
 							// translators: %1$d is the number of gift articles limit, %2$s is the interval label.
-							__( 'You\'ve reached your limit of %1$d gifted articles %2$s.', 'newspack-plugin' ),
-							self::get_gifting_limit(),
+							_n( 'You\'ve reached your limit of %1$d gifted article %2$s.', 'You\'ve reached your limit of %1$d gifted articles %2$s.', $gifting_limit, 'newspack-plugin' ),
+							$gifting_limit,
 							$interval_labels[0]
 						)
 					);
@@ -858,6 +860,18 @@ class Content_Gifting {
 		$interval = self::get_gifting_reset_interval();
 		// Metering reads an empty period as "the gate's own period", which gifting has none of.
 		return $interval ? Metering::get_expiration_time( $interval ) : 0;
+	}
+
+	/**
+	 * How many articles a reader has gifted in the current period.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return int
+	 */
+	public static function get_gifts_used( int $user_id ): int {
+		$user_data = get_user_meta( $user_id, self::META, true );
+		return (int) ( $user_data['limits'][ self::get_current_expiration_timestamp() ] ?? 0 );
 	}
 
 	/**

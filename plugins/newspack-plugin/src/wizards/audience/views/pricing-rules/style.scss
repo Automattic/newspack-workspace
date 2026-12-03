@@ -80,6 +80,16 @@
 
 	&__price-steps {
 		white-space: nowrap;
+
+		// Columns that split the width evenly can be narrower than the steps, so they
+		// wrap between steps. A cycle stays beside its price.
+		.newspack-dataviews--fixed & {
+			white-space: normal;
+
+			> span {
+				white-space: nowrap;
+			}
+		}
 	}
 
 	&__impact-table,
@@ -187,7 +197,6 @@
 
 					svg {
 						color: wp-colors.$gray-700;
-						fill: wp-colors.$gray-700;
 					}
 				}
 			}

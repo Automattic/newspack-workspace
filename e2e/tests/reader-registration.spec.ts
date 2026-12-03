@@ -72,7 +72,7 @@ test("Register on the site", {
   await page.getByPlaceholder("Your Last Name").click();
   await page.getByPlaceholder("Your Last Name").fill("Doe");
   await page.getByRole("button", { name: "Update profile" }).click();
-  await expect(getSnackbar(page, "Account details changed successfully.")).toBeVisible();
+  await expect(getSnackbar(page, "Profile updated.")).toBeVisible();
   await expect(page.getByPlaceholder("Your First Name")).toHaveValue("John");
   await expect(page.getByPlaceholder("Your Last Name")).toHaveValue("Doe");
 

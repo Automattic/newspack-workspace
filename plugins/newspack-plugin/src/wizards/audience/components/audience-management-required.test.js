@@ -130,11 +130,12 @@ describe( 'requireAudienceManagement (NPPD-1846)', () => {
 		expect( screen.getByRole( 'heading', { level: 2, name: PREREQUISITE_HEADING } ) ).toBeInTheDocument();
 	} );
 
-	it( 'omits the action rather than rendering a dead link when the URL is missing', () => {
+	it( 'sends a user with no setup link to an administrator instead of a dead link', () => {
 		render( <AudienceManagementRequired description={ GATES_COPY } setupUrl="" /> );
 
 		expect( screen.getByText( PREREQUISITE_HEADING ) ).toBeInTheDocument();
 		expect( screen.queryByText( ACTION_LABEL ) ).not.toBeInTheDocument();
+		expect( screen.getByText( 'Ask a site administrator to turn it on.' ) ).toBeInTheDocument();
 	} );
 } );
 
@@ -177,8 +178,8 @@ describe( 'every gate-editing wizard section is guarded (NPPD-1846)', () => {
 	const path = require( 'path' );
 
 	const ROUTERS = [
-		[ 'Access Control', path.join( __dirname, '../views/content-gates/index.js' ), 7 ],
-		[ 'Premium Newsletters', path.join( __dirname, '../../newsletters/views/premium-newsletters/index.js' ), 2 ],
+		[ 'Access Control', path.join( __dirname, '../views/content-gates/index.tsx' ), 7 ],
+		[ 'Premium Newsletters', path.join( __dirname, '../../newsletters/views/premium-newsletters/index.tsx' ), 2 ],
 	];
 
 	it.each( ROUTERS )( '%s guards every section renderer', ( _name, routerPath, expectedSections ) => {

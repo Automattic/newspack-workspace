@@ -137,7 +137,7 @@ body.toplevel_page_newspack-story-budget {
 			justify-content: center;
 			gap: 4px;
 			svg {
-				fill: var(--wp-admin-color-alert-red);
+				color: wp-colors.$alert-red;
 			}
 		}
 		&__popover .components-popover__content {
@@ -169,12 +169,16 @@ body.toplevel_page_newspack-story-budget {
 		}
 		.newspack-story-budget__table-row-field-error {
 			color: wp-colors.$alert-red;
-			fill: wp-colors.$alert-red;
 		}
 		.newspack-story-budget__field--date {
 			.newspack-story-budget__field__button,
 			.newspack-story-budget__field__value {
 				white-space: nowrap !important;
+
+				// Columns that split the width evenly can be narrower than a date.
+				.newspack-dataviews--fixed & {
+					white-space: normal !important;
+				}
 			}
 		}
 	}

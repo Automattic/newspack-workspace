@@ -97,6 +97,23 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A state badge uses the status mapping, falling back to secondary, and escapes its label.
+	 */
+	public function test_render_state_badge() {
+		ob_start();
+		My_Account_UI_V1::render_state_badge( 'expired', 'Expired <b>now</b>' );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--error"', $html );
+		$this->assertStringContainsString( 'Expired &lt;b&gt;now&lt;/b&gt;', $html );
+
+		ob_start();
+		My_Account_UI_V1::render_state_badge( 'pending-cancel', 'Pending cancellation' );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--secondary"', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+	}
+
+	/**
 	 * A status prints a hidden icon before its escaped label, with the modifier for its state.
 	 */
 	public function test_render_status() {
@@ -181,9 +198,9 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ), $renewal_status );
 
 			$html = $this->render_subscription_status( $subscription );
-			$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--warning"', $html, $renewal_status );
-			$this->assertStringContainsString( 'newspack-ui__svg-icon--error"', $html, $renewal_status );
-			$this->assertMatchesRegularExpression( '/<\/svg>Payment failed<\/span>/', $html, $renewal_status );
+			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html, $renewal_status );
+			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $renewal_status );
+			$this->assertMatchesRegularExpression( '/>Payment failed<\/span>/', $html, $renewal_status );
 		}
 	}
 
@@ -199,8 +216,8 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
 
 			$html = $this->render_subscription_status( $subscription );
-			$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--warning"', $html );
-			$this->assertStringContainsString( 'newspack-ui__svg-icon--pending"', $html );
+			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html );
+			$this->assertStringNotContainsString( 'newspack-ui__status', $html );
 		}
 	}
 
@@ -263,6 +280,25 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The "Pay now" link prints on its own, so a donation's badge can carry it.
+	 */
+	public function test_render_order_pay_link_without_status() {
+		$order = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 15,
+			]
+		);
+
+		ob_start();
+		My_Account_UI_V1::render_order_pay_link( $order );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '>Pay now</a>', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+	}
+
+	/**
 	 * A completed order reads as paid, in the Orders table as on the order's page.
 	 */
 	public function test_completed_order_reads_as_paid() {
@@ -277,7 +313,8 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Orders table has no actions column.
+	 * The Orders table has no actions column: the order number links to the order,
+	 * whose page lists the actions.
 	 */
 	public function test_orders_columns_drop_actions() {
 		$columns = My_Account_UI_V1::orders_columns(
@@ -289,6 +326,36 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( [ 'order-number', 'order-status' ], array_keys( $columns ) );
+	}
+
+	/**
+	 * The order page lists the order's actions, such as an invoice download a plugin
+	 * adds, without View, and with Cancel renamed "Cancel order" and last.
+	 */
+	public function test_order_page_actions() {
+		$order       = new WC_Order( [ 'status' => 'pending' ] );
+		$add_actions = function ( $actions ) {
+			return $actions + [
+				'view'    => [
+					'url'  => 'https://example.test/view-order/',
+					'name' => 'View',
+				],
+				'cancel'  => [
+					'url'  => 'https://example.test/cancel-order/',
+					'name' => 'Cancel',
+				],
+				'invoice' => [
+					'url'  => 'https://example.test/invoice/',
+					'name' => 'Invoice',
+				],
+			];
+		};
+		add_filter( 'woocommerce_my_account_my_orders_actions', $add_actions );
+		$actions = My_Account_UI_V1::get_order_actions( $order );
+		remove_filter( 'woocommerce_my_account_my_orders_actions', $add_actions );
+
+		$this->assertSame( [ 'invoice', 'cancel' ], array_keys( $actions ) );
+		$this->assertSame( 'Cancel order', $actions['cancel']['name'] );
 	}
 
 	/**
