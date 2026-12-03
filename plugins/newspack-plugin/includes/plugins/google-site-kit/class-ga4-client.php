@@ -82,6 +82,12 @@ final class GA4_Client {
 		$previous_user_id   = get_current_user_id();
 		$switched_user      = false;
 
+		// The owner's module can write as well as read, and nothing here checks
+		// who the caller is, so a write never gets to borrow the owner's token.
+		if ( $prefer_owner && $require_edit_scope ) {
+			return new \WP_Error( 'newspack_ga4_client', 'prefer_owner is for reads; pass require_edit_scope => false with it.' );
+		}
+
 		if ( ! $previous_user_id ) {
 			$settings = get_option( 'googlesitekit_analytics-4_settings', [] );
 			$owner_id = isset( $settings['ownerID'] ) ? (int) $settings['ownerID'] : 0;
