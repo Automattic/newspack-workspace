@@ -107,6 +107,7 @@ class Integrations {
 		require_once __DIR__ . '/integrations/class-push-log.php';
 		require_once __DIR__ . '/integrations/class-webhook-log.php';
 		require_once __DIR__ . '/integrations/class-webhook-result.php';
+		require_once __DIR__ . '/integrations/class-webhooks.php';
 
 		add_action( 'init', [ __CLASS__, 'register_integrations' ], 5 );
 		add_action( 'init', [ __CLASS__, 'register_my_account_endpoints' ], 6 );
@@ -128,6 +129,7 @@ class Integrations {
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
 		Integrations\Webhook_Log::init();
+		Integrations\Webhooks::init();
 	}
 
 	/**
@@ -338,9 +340,12 @@ class Integrations {
 			$gravity_forms->maybe_enable_on_upgrade();
 		}
 
-		// Let each integration register its data event handlers.
+		// Let each integration register its data event handlers, and declare
+		// its webhook endpoints. Endpoints are declared by disabled integrations
+		// too: the route answers and logs a request either way.
 		foreach ( self::$integrations as $integration ) {
 			$integration->register_handlers();
+			$integration->register_webhooks();
 		}
 
 		// Mark integrations as registered.

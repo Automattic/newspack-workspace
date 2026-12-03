@@ -51,11 +51,12 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 	public static $handler_calls = 0;
 
 	/**
-	 * Value returned by is_set_up().
+	 * IDs of the integrations whose pull ran, in call order. The parent's
+	 * counter is shared by every instance, so it cannot tell them apart.
 	 *
-	 * @var bool
+	 * @var string[]
 	 */
-	public static $webhook_is_set_up = true;
+	public static $pulled_by = [];
 
 	/**
 	 * Declare the endpoints.
@@ -78,12 +79,14 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 	}
 
 	/**
-	 * Whether the integration is set up.
+	 * Pull contact data, noting which integration was asked.
 	 *
-	 * @return bool
+	 * @param int $user_id WordPress user ID.
+	 * @return array|\WP_Error
 	 */
-	public function is_set_up() {
-		return self::$webhook_is_set_up;
+	public function pull_contact_data( $user_id ) {
+		self::$pulled_by[] = $this->get_id();
+		return parent::pull_contact_data( $user_id );
 	}
 
 	/**
@@ -133,6 +136,6 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 		self::$auth_result             = true;
 		self::$authenticated_endpoints = [];
 		self::$handler_calls           = 0;
-		self::$webhook_is_set_up       = true;
+		self::$pulled_by               = [];
 	}
 }

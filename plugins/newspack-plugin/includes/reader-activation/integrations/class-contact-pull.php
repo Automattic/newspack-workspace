@@ -389,6 +389,7 @@ class Contact_Pull {
 	 * @return string[]|\WP_Error The keys whose stored value changed (none on a dry run), WP_Error on failure.
 	 */
 	public static function store_contact_data( $user_id, $integration, array $data, array $args = [], &$pending_keys = [] ) {
+		Webhooks::note_direct_store();
 		$dry_run         = ! empty( $args['dry_run'] );
 		$announce        = ! isset( $args['announce'] ) || $args['announce'];
 		$selected_fields = $args['selected_fields'] ?? null;
@@ -777,7 +778,7 @@ class Contact_Pull {
 	 * @param \WP_Error|mixed $error The pull result.
 	 * @return bool True when the error can never be resolved by retrying.
 	 */
-	private static function is_permanent_pull_error( $error ) {
+	public static function is_permanent_pull_error( $error ) {
 		return $error instanceof \WP_Error && in_array( $error->get_error_code(), self::PERMANENT_PULL_ERRORS, true );
 	}
 
@@ -790,7 +791,7 @@ class Contact_Pull {
 	 * @param \WP_Error|mixed $result The pull result.
 	 * @return bool
 	 */
-	private static function is_contact_not_found( $result ) {
+	public static function is_contact_not_found( $result ) {
 		return $result instanceof \WP_Error && Integration::CONTACT_NOT_FOUND_ERROR_CODE === $result->get_error_code();
 	}
 
