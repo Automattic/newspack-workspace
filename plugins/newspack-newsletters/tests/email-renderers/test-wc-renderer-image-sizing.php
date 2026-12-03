@@ -61,6 +61,11 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			'half, 10px padding'         => [ 'width: 50%; padding: 10px; vertical-align: middle;', 286 ],
 			'full width, 8px padding'    => [ 'width: 100%; padding: 8px;', 596 ],
 			'no padding declared'        => [ 'width: 25%;', 153 ],
+			'shorthand, two values'      => [ 'width: 33.33%; padding: 8px 24px;', 155 ],
+			'shorthand, four values'     => [ 'width: 50%; padding: 1px 2px 3px 4px;', 300 ],
+			'longhand wins'              => [ 'width: 50%; padding: 10px; padding-left: 40px;', 256 ],
+			'percentage padding'         => [ 'width: 50%; padding: 0 8%;', 258 ],
+			'unresolvable padding'       => [ 'width: 50%; padding: var(--wp--preset--spacing--20);', 306 ],
 		];
 	}
 
@@ -111,6 +116,52 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A cell's width stops at the cell's closing tag.
+	 */
+	public function test_cell_width_does_not_outlive_its_cell() {
+		$html  = '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
+			. '<img src="https://example.test/b.jpg">';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertSame( 1, preg_match_all( '/<img\b[^>]*\bwidth=/', $sized ), 'Only the image inside the cell is sized: ' . $sized );
+	}
+
+	/**
+	 * Every image in a cell takes the cell's width.
+	 */
+	public function test_every_image_in_a_cell_is_sized() {
+		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;">'
+			. '<img src="https://example.test/a.jpg"><img src="https://example.test/b.jpg">'
+			. '</td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$widths = [];
+		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
+
+		$this->assertSame( [ '187', '187' ], $widths[1], 'Both images are sized: ' . $sized );
+	}
+
+	/**
+	 * Upper-case markup is sized like any other.
+	 */
+	public function test_upper_case_markup_is_sized() {
+		$html  = '<TABLE><TR><TD STYLE="width: 50%; padding: 10px;"><IMG SRC="https://example.test/a.jpg"></TD></TR></TABLE>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="286"', $sized, 'The pass does not skip on tag case: ' . $sized );
+	}
+
+	/**
+	 * A query string can resize the bytes served, so the file name supplies no proportions.
+	 */
+	public function test_resizing_query_string_leaves_the_height_alone() {
+		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/photo-1024x683.jpg?resize=400,400&crop=1"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="187"', $sized );
+		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'No height is taken from a file name the query string overrides: ' . $sized );
+	}
+
+	/**
 	 * Markup the pass has no business touching is returned as it came.
 	 *
 	 * @param string $html         HTML.
@@ -143,10 +194,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$widths = $this->content_image_widths( $html );
-		$this->assertNotEmpty( $widths, 'The gallery images carry width attributes: ' . $html );
-		foreach ( $widths as $width ) {
-			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 3, $width, 'No gallery image is wider than its third of the content column.' );
-		}
+		$this->assertSame( [ 187, 187, 187 ], $widths, 'Each gallery image fills its padded third of the 612px column: ' . $html );
 	}
 
 	/**
@@ -166,10 +214,9 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$widths = $this->content_image_widths( $html );
-		$this->assertNotEmpty( $widths, 'The nested gallery images carry width attributes: ' . $html );
-		foreach ( $widths as $width ) {
-			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 2 / 3, $width, 'No nested gallery image is wider than its third of the column.' );
-		}
+		// The engine resolves the nested gallery at 290px, half of 612 less the 32px block
+		// gap, so each cell's padded third leaves 80.
+		$this->assertSame( [ 80, 80, 80 ], $widths, 'Each nested gallery image fills its padded third of the 290px column: ' . $html );
 	}
 
 	/**
@@ -182,17 +229,14 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		$html = $this->render(
 			'<!-- wp:media-text {"mediaId":' . $id . ',"mediaType":"image","mediaWidth":50} -->'
 			. '<div class="wp-block-media-text is-stacked-on-mobile">'
-			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<figure class="wp-block-media-text__media"><img width="1200" height="800" src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
 			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the image.</p><!-- /wp:paragraph --></div>'
 			. '</div><!-- /wp:media-text -->'
 		);
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$widths = $this->content_image_widths( $html );
-		$this->assertNotEmpty( $widths, 'The media image carries a width attribute: ' . $html );
-		foreach ( $widths as $width ) {
-			$this->assertLessThanOrEqual( self::LAYOUT_WIDTH / 2, $width, 'The media image is no wider than its half of the content column.' );
-		}
+		$this->assertSame( [ 286 ], $widths, 'The media image fills its padded half of the 612px column: ' . $html );
 	}
 
 	/**

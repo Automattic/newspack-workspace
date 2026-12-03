@@ -16,13 +16,13 @@ defined( 'ABSPATH' ) || exit;
  * source file's own width, or off it entirely. Outlook's Word engine does not apply
  * `max-width`, so an image with no usable width attribute renders at its source size and
  * stretches the table around it. The NPPD-1975 client review found this on gallery and
- * media-text images, which arrived at 1024px and 1200px inside cells a third and a half
- * that wide.
+ * media-text images: a gallery image carries no width at all and a media-text image carries
+ * its source file's 1200px, inside cells a third and a half that wide.
  *
  * The width each image should take is already declared on its own cell, as a percentage of
- * the block's layout width plus the cell's padding. Reading it back from the cell keeps this
- * pass clear of the package's column arithmetic and padding constants, so a change to either
- * upstream carries through on its own.
+ * the width the block is laid out in plus the cell's padding. Reading it back from the cell
+ * keeps this pass clear of the package's column arithmetic and padding constants, so a
+ * change to either upstream carries through on its own.
  *
  * Pure string work, with no WordPress lookups, so it is testable on fixture strings.
  */
@@ -31,30 +31,35 @@ final class Image_Sizing {
 	/**
 	 * Size every image to the cell that holds it.
 	 *
-	 * A cell qualifies when its `style` declares a percentage width. The image's height
-	 * follows its own dimension attributes when it carries them, and is left to the client
-	 * when it does not.
+	 * A cell qualifies when its `style` declares a percentage width, and every image up to
+	 * that cell's closing tag takes the width the cell leaves. A cell that declares no
+	 * percentage width, and the end of a cell, both clear the pending width, so an image
+	 * only ever takes a width from a cell that sizes it. The image's height follows its own
+	 * dimension attributes where it carries them, and is left to the client where it does not.
 	 *
 	 * @param string $html         Rendered block HTML.
 	 * @param int    $layout_width Width in px the block was laid out in.
 	 * @return string
 	 */
 	public static function size_cells( string $html, int $layout_width ): string {
-		if ( $layout_width < 1 || false === strpos( $html, '<img' ) ) {
+		if ( $layout_width < 1 || false === stripos( $html, '<img' ) ) {
 			return $html;
 		}
 
 		$processor = new \WP_HTML_Tag_Processor( $html );
 		$available = null;
-		while ( $processor->next_tag() ) {
+		while ( $processor->next_tag( [ 'tag_closers' => 'visit' ] ) ) {
 			$tag = $processor->get_tag();
 
 			if ( 'TD' === $tag || 'TH' === $tag ) {
-				$available = self::cell_content_width( (string) $processor->get_attribute( 'style' ), $layout_width );
+				$available = null;
+				if ( ! $processor->is_tag_closer() ) {
+					$available = self::cell_content_width( (string) $processor->get_attribute( 'style' ), $layout_width );
+				}
 				continue;
 			}
 
-			if ( 'IMG' !== $tag || null === $available ) {
+			if ( 'IMG' !== $tag || null === $available || $processor->is_tag_closer() ) {
 				continue;
 			}
 
@@ -63,7 +68,6 @@ final class Image_Sizing {
 			if ( null !== $height ) {
 				$processor->set_attribute( 'height', (string) $height );
 			}
-			$available = null;
 		}
 
 		return $processor->get_updated_html();
@@ -134,12 +138,62 @@ final class Image_Sizing {
 			return null;
 		}
 
-		$padding = 0;
-		if ( preg_match( '/(?<![\w-])padding:\s*(\d+(?:\.\d+)?)\s*px/i', $style, $matches ) ) {
-			$padding = (int) round( (float) $matches[1] );
+		// Round the share down, so a cell resolving to a fraction of a pixel stays inside it.
+		$cell = (int) floor( $layout_width * $percent / 100 );
+
+		return (int) max( 1, $cell - self::horizontal_padding( $style, $cell ) );
+	}
+
+	/**
+	 * The padding a cell's style reserves on its left and right, in px.
+	 *
+	 * Reads the `padding` shorthand's horizontal positions and the `padding-left` and
+	 * `padding-right` longhands, which win where both appear. A `px` or `%` value resolves;
+	 * anything else, a preset reference for instance, counts as nothing, which leaves the
+	 * image at the full cell width.
+	 *
+	 * @param string $style      Cell `style` attribute.
+	 * @param int    $cell_width Width in px the cell itself takes, for percentage padding.
+	 * @return int
+	 */
+	private static function horizontal_padding( string $style, int $cell_width ): int {
+		$sides = [
+			'left'  => 0,
+			'right' => 0,
+		];
+
+		if ( preg_match( '/(?<![\w-])padding:\s*([^;]+)/i', $style, $shorthand ) ) {
+			$values = preg_split( '/\s+/', trim( $shorthand[1] ), -1, PREG_SPLIT_NO_EMPTY );
+			if ( is_array( $values ) && count( $values ) > 0 ) {
+				// One value covers all four sides, two or three put the horizontal pair
+				// second, and four spell every side out in clockwise order.
+				$sides['right'] = self::length( $values[ min( 1, count( $values ) - 1 ) ], $cell_width );
+				$sides['left']  = 4 === count( $values ) ? self::length( $values[3], $cell_width ) : $sides['right'];
+			}
 		}
 
-		return (int) max( 1, floor( $layout_width * $percent / 100 ) - ( 2 * $padding ) );
+		foreach ( array_keys( $sides ) as $side ) {
+			if ( preg_match( '/(?<![\w-])padding-' . $side . ':\s*([^;]+)/i', $style, $longhand ) ) {
+				$sides[ $side ] = self::length( trim( $longhand[1] ), $cell_width );
+			}
+		}
+
+		return $sides['left'] + $sides['right'];
+	}
+
+	/**
+	 * Resolve one style length to px.
+	 *
+	 * @param string $value Style value.
+	 * @param int    $base  Width a percentage resolves against.
+	 * @return int Length in px, or 0 for a value carrying no resolvable length.
+	 */
+	private static function length( string $value, int $base ): int {
+		if ( preg_match( '/^\s*(\d+(?:\.\d+)?)\s*%\s*$/', $value, $percent ) ) {
+			return (int) round( $base * (float) $percent[1] / 100 );
+		}
+
+		return (int) self::pixels( $value );
 	}
 
 	/**
@@ -149,6 +203,11 @@ final class Image_Sizing {
 	 * for its dimensions, so `photo-1024x683.jpg` carries the proportions of the file being
 	 * served. A gallery image arrives with neither attribute, and that suffix is what lets it
 	 * keep a height.
+	 *
+	 * The suffix has to end the URL. A query string can resize or crop the bytes a CDN
+	 * serves, as Photon's does, leaving the file name describing something else; Outlook
+	 * honors the `height` attribute with no CSS to correct it, so a wrong ratio would arrive
+	 * as a squashed image. Returning nothing there leaves the height to the client.
 	 *
 	 * @param \WP_HTML_Tag_Processor $processor Processor positioned on an `img` tag.
 	 * @return float|null Source width over source height, or null when neither source is usable.
@@ -160,7 +219,7 @@ final class Image_Sizing {
 		}
 
 		$src = $processor->get_attribute( 'src' );
-		if ( ! is_string( $src ) || ! preg_match( '/-(\d+)x(\d+)\.[a-z0-9]+(?:\?|#|$)/i', $src, $matches ) ) {
+		if ( ! is_string( $src ) || ! preg_match( '/-(\d+)x(\d+)\.[a-z0-9]+$/i', $src, $matches ) ) {
 			return null;
 		}
 
@@ -170,11 +229,11 @@ final class Image_Sizing {
 	/**
 	 * Divide two dimension values, guarding against the unusable ones.
 	 *
-	 * @param mixed $width  Width value.
-	 * @param mixed $height Height value.
+	 * @param string|bool|null $width  Width value, as an attribute read returns it.
+	 * @param string|bool|null $height Height value, as an attribute read returns it.
 	 * @return float|null Width over height, or null when either is not a positive number.
 	 */
-	private static function divide( $width, $height ): ?float {
+	private static function divide( string|bool|null $width, string|bool|null $height ): ?float {
 		if ( ! is_string( $width ) || ! is_string( $height ) ) {
 			return null;
 		}
