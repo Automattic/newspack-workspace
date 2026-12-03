@@ -1,0 +1,94 @@
+<?php
+/**
+ * Class Test My Account Native Endpoint
+ *
+ * @package Newspack_Newsletters
+ */
+
+// A provider with subscription management and no API behind it.
+require_once __DIR__ . '/mocks/class-newspack-newsletters-test-esp.php';
+
+/**
+ * The Newsletters endpoint on the My Account page that newspack-plugin renders
+ * when WooCommerce is not active.
+ *
+ * These tests cover the moment newspack-plugin collects the endpoint slugs to
+ * build its rewrite rules: early on `init`, when the provider is selected in
+ * the options but this plugin has not loaded it yet.
+ */
+class My_Account_Native_Endpoint_Test extends WP_UnitTestCase {
+	/**
+	 * Register the test provider.
+	 */
+	public function set_up() {
+		parent::set_up();
+		add_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
+	}
+
+	/**
+	 * Remove the provider.
+	 */
+	public function tear_down() {
+		remove_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
+		delete_option( 'newspack_newsletters_service_provider' );
+		Newspack_Newsletters::memoize_service_provider();
+		parent::tear_down();
+	}
+
+	/**
+	 * Select a provider the way a request finds it before `init` priority 10:
+	 * stored in the option, with no instance loaded yet.
+	 *
+	 * @param string $slug Provider slug.
+	 */
+	private function select_provider_without_loading_it( $slug ) {
+		Newspack_Newsletters::set_service_provider( '' );
+		update_option( 'newspack_newsletters_service_provider', $slug );
+		$this->assertNull( Newspack_Newsletters::get_service_provider(), 'The provider should not be loaded yet.' );
+	}
+
+	/**
+	 * The endpoints newspack-plugin would register.
+	 *
+	 * @return array
+	 */
+	private function endpoints() {
+		return apply_filters( 'newspack_my_account_endpoints', [] );
+	}
+
+	/**
+	 * A provider with subscription management adds the endpoint before it is loaded.
+	 */
+	public function test_endpoint_is_added_before_the_provider_is_loaded() {
+		$this->select_provider_without_loading_it( 'test_esp' );
+
+		$this->assertArrayHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+	}
+
+	/**
+	 * The manual provider has no subscription management, so no endpoint.
+	 */
+	public function test_endpoint_is_not_added_for_the_manual_provider() {
+		$this->select_provider_without_loading_it( 'manual' );
+
+		$this->assertArrayNotHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+	}
+
+	/**
+	 * No provider selected, no endpoint.
+	 */
+	public function test_endpoint_is_not_added_without_a_provider() {
+		$this->select_provider_without_loading_it( '' );
+
+		$this->assertArrayNotHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+	}
+
+	/**
+	 * A loaded provider keeps adding the endpoint, as it does later in the request.
+	 */
+	public function test_endpoint_is_added_once_the_provider_is_loaded() {
+		Newspack_Newsletters::set_service_provider( 'test_esp' );
+
+		$this->assertArrayHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
+	}
+}
