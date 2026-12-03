@@ -767,7 +767,7 @@ class Newspack_Newsletters_Subscription {
 	 *
 	 * @return boolean
 	 */
-	private static function supports_subscription_management( $provider ) {
+	private static function supports_subscription_management( object|string $provider ): bool {
 		return method_exists( $provider, 'get_contact_lists' ) && method_exists( $provider, 'update_contact_lists' );
 	}
 
@@ -775,13 +775,12 @@ class Newspack_Newsletters_Subscription {
 	 * Whether the selected provider supports subscription management, answered
 	 * from the provider's class so it holds before the provider is loaded.
 	 *
-	 * Use this where the answer is needed before `init` priority 10 and no
-	 * instance is: until then the provider is not loaded, and
+	 * Safe before `init` priority 10, when no provider instance exists and
 	 * has_subscription_management() is false.
 	 *
 	 * @return boolean
 	 */
-	private static function selected_provider_supports_subscription_management() {
+	private static function selected_provider_supports_subscription_management(): bool {
 		if ( Newspack_Newsletters::get_service_provider() ) {
 			return self::has_subscription_management();
 		}
@@ -1452,6 +1451,10 @@ class Newspack_Newsletters_Subscription {
 	 * The check must not need a provider instance: newspack-plugin builds its
 	 * rewrite rules from this list before the provider is loaded, and without
 	 * the rule the Newsletters tab links to a 404.
+	 *
+	 * A provider must be registered before those rules are built to get one,
+	 * so one added to `newspack_newsletters_registered_providers` on `init`
+	 * at priority 7 or later still gets the tab without a working link.
 	 *
 	 * @param array $endpoints Map of slug => label.
 	 * @return array
