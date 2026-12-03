@@ -268,6 +268,11 @@ final class Reader_Abilities {
 				'order'    => 'DESC',
 			]
 		);
+		if ( $guest ) {
+			// An account's order can carry this billing address too; only orders
+			// placed without an account belong to the address alone.
+			$orders = array_filter( $orders, fn( $order ) => 0 === (int) $order->get_customer_id() );
+		}
 		$rows   = [];
 		$listed_totals = [
 			'paid'     => 0.0,

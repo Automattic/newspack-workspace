@@ -681,8 +681,9 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A lookup by an email with no account lists that address's guest orders;
-	 * an email belonging to a staff account still finds nothing.
+	 * A lookup by an email with no account lists that address's guest orders,
+	 * never an account's order billed to it; an email belonging to a staff
+	 * account still finds nothing.
 	 */
 	public function test_orders_for_an_email_without_an_account_are_guest_orders() {
 		new \WC_Order(
@@ -691,6 +692,15 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 				'total'         => 15,
 				'currency'      => 'USD',
 				'customer_id'   => 0,
+				'billing_email' => 'guest-donor@example.com',
+			]
+		);
+		new \WC_Order(
+			[
+				'status'        => 'completed',
+				'total'         => 99,
+				'currency'      => 'USD',
+				'customer_id'   => $this->store_staff_id,
 				'billing_email' => 'guest-donor@example.com',
 			]
 		);
