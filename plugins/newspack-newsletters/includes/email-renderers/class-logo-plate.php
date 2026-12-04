@@ -1,0 +1,514 @@
+<?php
+/**
+ * Opaque backing plate for a transparent masthead logo.
+ *
+ * @package Newspack
+ */
+
+namespace Newspack\Newsletters\Email_Renderers;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Composites a transparent site logo onto an opaque plate in the masthead's own
+ * background color, and points the rendered `<img>` at that derivative.
+ *
+ * Gmail (Android and iOS), Outlook 2024 for Windows and Outlook.com all force a dark
+ * palette by repainting element backgrounds to near-black while leaving image pixels
+ * untouched. They honor neither `color-scheme` nor a `bgcolor` attribute, so nothing
+ * declared in the markup keeps the band behind the logo light: a logo whose ink is
+ * dark and whose background is transparent loses its wordmark against the repainted
+ * band. The only surface those clients leave alone is the image itself, so the
+ * background the logo needs has to be inside the file.
+ *
+ * Deliberately narrow:
+ *
+ * - Only a PNG that uses its alpha channel is plated. A JPEG, or a PNG whose
+ *   alpha is unused, already carries its own background.
+ * - Only a logo whose opaque pixels are dark is plated. A light or white wordmark is
+ *   the inverse case: it survives the dark repaint, and plating it in the band color
+ *   would make it vanish in light mode, so it is left alone.
+ * - Any failure (no GD, unreadable file, unparseable band color, unwritable uploads
+ *   directory) returns the markup untouched, leaving today's rendering in place.
+ */
+class Logo_Plate {
+
+	/**
+	 * Horizontal padding around the logo, in rendered pixels.
+	 */
+	const HORIZONTAL_PADDING = 32;
+
+	/**
+	 * Vertical padding around the logo, in rendered pixels.
+	 */
+	const VERTICAL_PADDING = 24;
+
+	/**
+	 * Mean luminance (0-255) at or above which a logo's ink is treated as light enough
+	 * to survive a client's dark repaint, so it is left unplated.
+	 */
+	const INK_LUMINANCE_MAX = 110.0;
+
+	/**
+	 * Fraction of sampled pixels that must be transparent before a PNG counts as
+	 * using its alpha channel. Guards against an opaque PNG that merely carries an
+	 * unused alpha channel, and against a stray transparent pixel.
+	 */
+	const ALPHA_MIN_FRACTION = 0.02;
+
+	/**
+	 * Longest edge of the sampling grid used to analyze a logo's ink.
+	 */
+	const SAMPLE_EDGE = 120;
+
+	/**
+	 * Raster the plate at this multiple of its rendered size, for high-density screens.
+	 */
+	const RASTER_SCALE = 2;
+
+	/**
+	 * Uploads subdirectory holding generated plates.
+	 */
+	const SUBDIR = 'newspack-email-logos';
+
+	/**
+	 * Attachment meta key caching a logo's ink analysis.
+	 */
+	const INK_META_KEY = '_newspack_email_logo_ink';
+
+	/**
+	 * Point the masthead logo at an opaque plate when its ink would be lost to a dark
+	 * repaint.
+	 *
+	 * @param string   $html Rendered email HTML.
+	 * @param \WP_Post $post Newsletter post.
+	 * @return string HTML with the logo `src` swapped, or the input unchanged.
+	 */
+	public static function apply( string $html, \WP_Post $post ): string {
+		if ( false === strpos( $html, 'custom-logo' ) ) {
+			return $html;
+		}
+		if ( ! function_exists( 'imagecreatefrompng' ) ) {
+			return $html;
+		}
+		$attachment_id = (int) \get_theme_mod( 'custom_logo' );
+		if ( ! $attachment_id ) {
+			return $html;
+		}
+
+		// The masthead is cosmetic and this pass runs on the send path, so nothing here
+		// is allowed to take a newsletter down: an unreadable file, an image library
+		// that throws, or an unwritable uploads directory leaves today's logo in place.
+		try {
+			if ( ! self::needs_plate( $attachment_id ) ) {
+				return $html;
+			}
+
+			$geometry = self::read_logo_geometry( $html, $attachment_id );
+			if ( ! $geometry ) {
+				return $html;
+			}
+			$color = self::band_color( $html, self::email_background( $post ) );
+			if ( ! $color ) {
+				return $html;
+			}
+
+			$plate = self::plate( $attachment_id, $color, $geometry['width'], $geometry['height'] );
+			if ( ! $plate ) {
+				return $html;
+			}
+			return self::point_at_plate( $html, $plate );
+		} catch ( \Throwable $e ) {
+			if ( class_exists( '\Newspack_Newsletters_Logger' ) ) {
+				\Newspack_Newsletters_Logger::log( 'Email editor: masthead logo plate failed: ' . $e->getMessage() );
+			}
+			return $html;
+		}
+	}
+
+	/**
+	 * Whether a logo attachment is a transparent PNG with dark ink.
+	 *
+	 * The verdict is cached in attachment meta against the source file's modification
+	 * time, so the pixel analysis runs once per logo and every send reuses it.
+	 *
+	 * @param int $attachment_id Logo attachment ID.
+	 * @return bool
+	 */
+	public static function needs_plate( int $attachment_id ): bool {
+		$file = (string) \get_attached_file( $attachment_id );
+		if ( '' === $file || ! file_exists( $file ) ) {
+			return false;
+		}
+		if ( 'image/png' !== \get_post_mime_type( $attachment_id ) ) {
+			return false;
+		}
+
+		$mtime  = (int) filemtime( $file );
+		$cached = \get_post_meta( $attachment_id, self::INK_META_KEY, true );
+		if ( is_array( $cached ) && isset( $cached['mtime'] ) && (int) $cached['mtime'] === $mtime ) {
+			$ink = $cached;
+		} else {
+			$ink = self::analyze_ink( $file );
+			if ( ! $ink ) {
+				return false;
+			}
+			$ink['mtime'] = $mtime;
+			\update_post_meta( $attachment_id, self::INK_META_KEY, $ink );
+		}
+
+		if ( (float) $ink['clear'] < self::ALPHA_MIN_FRACTION ) {
+			return false;
+		}
+		if ( null === $ink['luminance'] ) {
+			return false;
+		}
+		return (float) $ink['luminance'] < self::INK_LUMINANCE_MAX;
+	}
+
+	/**
+	 * Measure how much of a PNG is transparent and how dark its opaque pixels are.
+	 *
+	 * @param string $file Absolute path to a PNG.
+	 * @return array{clear: float, luminance: float|null}|null Analysis, or null when the file could not be read.
+	 */
+	private static function analyze_ink( string $file ) {
+		$image = @imagecreatefrompng( $file ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A malformed PNG emits a warning and returns false; the null return is the error path.
+		if ( ! $image ) {
+			return null;
+		}
+		imagepalettetotruecolor( $image );
+
+		$width  = imagesx( $image );
+		$height = imagesy( $image );
+		if ( $width < 1 || $height < 1 ) {
+			return null;
+		}
+
+		$step_x    = max( 1, (int) floor( $width / self::SAMPLE_EDGE ) );
+		$step_y    = max( 1, (int) floor( $height / self::SAMPLE_EDGE ) );
+		$sampled   = 0;
+		$clear     = 0;
+		$ink_count = 0;
+		$ink_sum   = 0.0;
+
+		for ( $y = 0; $y < $height; $y += $step_y ) {
+			for ( $x = 0; $x < $width; $x += $step_x ) {
+				$rgba = imagecolorat( $image, $x, $y );
+				++$sampled;
+
+				// GD alpha runs 0 (opaque) to 127 (fully transparent).
+				$alpha = ( $rgba >> 24 ) & 0x7F;
+				if ( $alpha >= 120 ) {
+					++$clear;
+					continue;
+				}
+				if ( $alpha > 25 ) {
+					continue;
+				}
+
+				$red   = ( $rgba >> 16 ) & 0xFF;
+				$green = ( $rgba >> 8 ) & 0xFF;
+				$blue  = $rgba & 0xFF;
+				$ink_sum += ( 0.2126 * $red ) + ( 0.7152 * $green ) + ( 0.0722 * $blue );
+				++$ink_count;
+			}
+		}
+
+		if ( 0 === $sampled ) {
+			return null;
+		}
+		return [
+			'clear'     => $clear / $sampled,
+			'luminance' => $ink_count ? $ink_sum / $ink_count : null,
+		];
+	}
+
+	/**
+	 * Read the rendered size of the masthead logo.
+	 *
+	 * Prefers the `width`/`height` the renderer already wrote, since that is the size
+	 * the email displays, and falls back to the attachment's own dimensions capped at
+	 * the email content width.
+	 *
+	 * @param string $html          Rendered email HTML.
+	 * @param int    $attachment_id Logo attachment ID.
+	 * @return array{width: int, height: int}|null Rendered geometry, or null when unknown.
+	 */
+	private static function read_logo_geometry( string $html, int $attachment_id ) {
+		$processor = self::seek_logo( $html );
+		if ( $processor ) {
+			$width  = (int) $processor->get_attribute( 'width' );
+			$height = (int) $processor->get_attribute( 'height' );
+			if ( $width > 0 && $height > 0 ) {
+				return [
+					'width'  => $width,
+					'height' => $height,
+				];
+			}
+		}
+
+		$meta = \wp_get_attachment_metadata( $attachment_id );
+		if ( ! is_array( $meta ) || empty( $meta['width'] ) || empty( $meta['height'] ) ) {
+			return null;
+		}
+		$width  = (int) $meta['width'];
+		$height = (int) $meta['height'];
+		$limit  = Full_Bleed_Sections::CONTENT_WIDTH - ( 2 * self::HORIZONTAL_PADDING );
+		if ( $width > $limit ) {
+			$height = (int) round( $height * $limit / $width );
+			$width  = $limit;
+		}
+		return [
+			'width'  => $width,
+			'height' => max( 1, $height ),
+		];
+	}
+
+	/**
+	 * Find the nearest enclosing background color behind the masthead logo.
+	 *
+	 * The band the logo sits on comes from whichever ancestor declares a background,
+	 * which varies by layout, so it is read from the rendered document. DOM is used
+	 * for the ancestor walk only; the markup itself is edited with the tag processor,
+	 * so the document is never re-serialized.
+	 *
+	 * @param string $html     Rendered email HTML.
+	 * @param string $fallback Background color to use when no ancestor declares one.
+	 * @return string|null Six-digit hex color, or null when none could be resolved.
+	 */
+	public static function band_color( string $html, string $fallback ) {
+		$dom = new \DOMDocument();
+		$use = libxml_use_internal_errors( true );
+		$ok  = $dom->loadHTML( '<?xml encoding="utf-8" ?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
+		libxml_clear_errors();
+		libxml_use_internal_errors( $use );
+		if ( ! $ok ) {
+			return self::normalize_color( $fallback );
+		}
+
+		$xpath = new \DOMXPath( $dom );
+		$logo  = $xpath->query( "//img[contains(concat(' ', normalize-space(@class), ' '), ' custom-logo ')]" )->item( 0 );
+		if ( ! $logo instanceof \DOMElement ) {
+			return self::normalize_color( $fallback );
+		}
+
+		$ancestors = $xpath->query( 'ancestor::*', $logo );
+		if ( $ancestors ) {
+			// Nearest ancestor first: the node list is in document order.
+			for ( $i = $ancestors->length - 1; $i >= 0; $i-- ) {
+				$node = $ancestors->item( $i );
+				if ( ! $node instanceof \DOMElement ) {
+					continue;
+				}
+				$declared = self::style_value( $node->getAttribute( 'style' ), 'background-color' );
+				if ( '' === $declared ) {
+					$declared = $node->getAttribute( 'bgcolor' );
+				}
+				$color = self::normalize_color( $declared );
+				if ( $color ) {
+					return $color;
+				}
+			}
+		}
+		return self::normalize_color( $fallback );
+	}
+
+	/**
+	 * The newsletter's own background color, used when no ancestor declares one.
+	 *
+	 * @param \WP_Post $post Newsletter post.
+	 * @return string Hex color.
+	 */
+	private static function email_background( \WP_Post $post ): string {
+		$background = \sanitize_hex_color( (string) \get_post_meta( $post->ID, 'background_color', true ) );
+		return $background ? $background : '#ffffff';
+	}
+
+	/**
+	 * Reduce a CSS color to a six-digit hex string.
+	 *
+	 * Accepts three- and six-digit hex and `rgb()`. Anything else, `transparent`
+	 * included, yields null so the caller keeps looking up the tree.
+	 *
+	 * @param string $value CSS color value.
+	 * @return string|null Six-digit hex color, or null when unsupported.
+	 */
+	public static function normalize_color( string $value ) {
+		$value = strtolower( trim( $value ) );
+		if ( '' === $value || 'transparent' === $value ) {
+			return null;
+		}
+		if ( preg_match( '/^#([0-9a-f]{3})$/', $value, $short ) ) {
+			return '#' . $short[1][0] . $short[1][0] . $short[1][1] . $short[1][1] . $short[1][2] . $short[1][2];
+		}
+		if ( preg_match( '/^#([0-9a-f]{6})$/', $value, $full ) ) {
+			return '#' . $full[1];
+		}
+		if ( preg_match( '/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/', $value, $rgb ) ) {
+			return sprintf( '#%02x%02x%02x', min( 255, (int) $rgb[1] ), min( 255, (int) $rgb[2] ), min( 255, (int) $rgb[3] ) );
+		}
+		return null;
+	}
+
+	/**
+	 * Generate (or reuse) the plate for a logo, band color and rendered size.
+	 *
+	 * @param int    $attachment_id Logo attachment ID.
+	 * @param string $color         Six-digit hex band color.
+	 * @param int    $width         Rendered logo width.
+	 * @param int    $height        Rendered logo height.
+	 * @return array{url: string, width: int, height: int}|null Plate, or null on failure.
+	 */
+	private static function plate( int $attachment_id, string $color, int $width, int $height ) {
+		$file = (string) \get_attached_file( $attachment_id );
+		if ( '' === $file || ! file_exists( $file ) ) {
+			return null;
+		}
+
+		// Rendered geometry: the plate grows around the logo, capped at the content
+		// width so the masthead never overflows. A logo already at that width shrinks
+		// just enough to make room for its padding.
+		$plate_width = min( $width + ( 2 * self::HORIZONTAL_PADDING ), Full_Bleed_Sections::CONTENT_WIDTH );
+		$logo_width  = min( $width, $plate_width - ( 2 * self::HORIZONTAL_PADDING ) );
+		if ( $logo_width < 1 ) {
+			return null;
+		}
+		$logo_height  = max( 1, (int) round( $height * $logo_width / $width ) );
+		$plate_height = $logo_height + ( 2 * self::VERTICAL_PADDING );
+
+		$uploads = \wp_get_upload_dir();
+		if ( empty( $uploads['basedir'] ) || empty( $uploads['baseurl'] ) ) {
+			return null;
+		}
+		$dir = $uploads['basedir'] . '/' . self::SUBDIR;
+		if ( ! \wp_mkdir_p( $dir ) ) {
+			return null;
+		}
+
+		$token = substr( md5( $color . '|' . filemtime( $file ) . '|' . $file ), 0, 8 );
+		$name  = sprintf( '%d-%dx%d-%s.png', $attachment_id, $plate_width, $plate_height, $token );
+		$path  = $dir . '/' . $name;
+		$url   = $uploads['baseurl'] . '/' . self::SUBDIR . '/' . $name;
+
+		$plate = [
+			'url'    => $url,
+			'width'  => $plate_width,
+			'height' => $plate_height,
+		];
+		if ( file_exists( $path ) ) {
+			return $plate;
+		}
+		return self::draw( $file, $path, $color, $logo_width, $logo_height, $plate_width, $plate_height ) ? $plate : null;
+	}
+
+	/**
+	 * Composite the logo onto an opaque plate and write it out as a PNG.
+	 *
+	 * @param string $source       Absolute path to the logo PNG.
+	 * @param string $destination  Absolute path to write.
+	 * @param string $color        Six-digit hex band color.
+	 * @param int    $logo_width   Rendered logo width.
+	 * @param int    $logo_height  Rendered logo height.
+	 * @param int    $plate_width  Rendered plate width.
+	 * @param int    $plate_height Rendered plate height.
+	 * @return bool Whether the plate was written.
+	 */
+	private static function draw( string $source, string $destination, string $color, int $logo_width, int $logo_height, int $plate_width, int $plate_height ): bool {
+		$logo = @imagecreatefrompng( $source ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A malformed PNG emits a warning and returns false; the false return is the error path.
+		if ( ! $logo ) {
+			return false;
+		}
+		imagepalettetotruecolor( $logo );
+
+		// Raster at twice the rendered size for high-density screens, without ever
+		// upscaling past the source.
+		$scale        = min( (float) self::RASTER_SCALE, max( 1.0, imagesx( $logo ) / $logo_width ) );
+		$raster_logo  = [ max( 1, (int) round( $logo_width * $scale ) ), max( 1, (int) round( $logo_height * $scale ) ) ];
+		$raster_plate = [ max( 1, (int) round( $plate_width * $scale ) ), max( 1, (int) round( $plate_height * $scale ) ) ];
+
+		$resized = imagecreatetruecolor( $raster_logo[0], $raster_logo[1] );
+		imagealphablending( $resized, false );
+		imagesavealpha( $resized, true );
+		$transparent = imagecolorallocatealpha( $resized, 0, 0, 0, 127 );
+		imagefilledrectangle( $resized, 0, 0, $raster_logo[0] - 1, $raster_logo[1] - 1, $transparent );
+		imagecopyresampled( $resized, $logo, 0, 0, 0, 0, $raster_logo[0], $raster_logo[1], imagesx( $logo ), imagesy( $logo ) );
+
+		$canvas = imagecreatetruecolor( $raster_plate[0], $raster_plate[1] );
+		$band   = imagecolorallocate(
+			$canvas,
+			(int) hexdec( substr( $color, 1, 2 ) ),
+			(int) hexdec( substr( $color, 3, 2 ) ),
+			(int) hexdec( substr( $color, 5, 2 ) )
+		);
+		imagefilledrectangle( $canvas, 0, 0, $raster_plate[0] - 1, $raster_plate[1] - 1, $band );
+		imagealphablending( $canvas, true );
+		imagecopy(
+			$canvas,
+			$resized,
+			(int) round( ( $raster_plate[0] - $raster_logo[0] ) / 2 ),
+			(int) round( ( $raster_plate[1] - $raster_logo[1] ) / 2 ),
+			0,
+			0,
+			$raster_logo[0],
+			$raster_logo[1]
+		);
+
+		$written = imagepng( $canvas, $destination );
+		return (bool) $written;
+	}
+
+	/**
+	 * Point the masthead logo at the plate.
+	 *
+	 * `srcset` and `sizes` are dropped along with the swap. This renderer emits
+	 * neither today, so the removal is a guard: should either reappear, a client would
+	 * pick a candidate from it and never load the plate.
+	 *
+	 * @param string                                      $html  Rendered email HTML.
+	 * @param array{url: string, width: int, height: int} $plate Generated plate.
+	 * @return string
+	 */
+	public static function point_at_plate( string $html, array $plate ): string {
+		$processor = self::seek_logo( $html );
+		if ( ! $processor ) {
+			return $html;
+		}
+		$processor->set_attribute( 'src', \esc_url_raw( $plate['url'] ) );
+		$processor->set_attribute( 'width', (string) $plate['width'] );
+		$processor->set_attribute( 'height', (string) $plate['height'] );
+		$processor->remove_attribute( 'srcset' );
+		$processor->remove_attribute( 'sizes' );
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Read a single declaration value out of an inline style string.
+	 *
+	 * @param string $style Inline style attribute value.
+	 * @param string $prop  CSS property name.
+	 * @return string Trimmed value, or empty string when absent.
+	 */
+	private static function style_value( string $style, string $prop ): string {
+		if ( preg_match( '/(?:^|;)\s*' . preg_quote( $prop, '/' ) . '\s*:\s*([^;]+)/i', $style, $matches ) ) {
+			return trim( $matches[1] );
+		}
+		return '';
+	}
+
+	/**
+	 * Park a tag processor on the masthead logo image.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return \WP_HTML_Tag_Processor|null Processor at the logo, or null when absent.
+	 */
+	private static function seek_logo( string $html ) {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag( 'img' ) ) {
+			if ( $processor->has_class( 'custom-logo' ) ) {
+				return $processor;
+			}
+		}
+		return null;
+	}
+}

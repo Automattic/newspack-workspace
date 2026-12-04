@@ -189,6 +189,7 @@ class Renderer_Controller {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
 		$html = self::undecorate_image_links( $html );
+		$html = Logo_Plate::apply( $html, $post );
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;

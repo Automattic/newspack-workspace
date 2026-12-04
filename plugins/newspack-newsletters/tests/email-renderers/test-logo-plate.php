@@ -1,0 +1,423 @@
+<?php
+/**
+ * Tests for the opaque masthead-logo plate (NPPD-2741).
+ *
+ * @package Newspack_Newsletters
+ */
+
+use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
+use Newspack\Newsletters\Email_Renderers\Logo_Plate;
+use Newspack\Newsletters\Email_Renderers\Renderer_Controller;
+
+/**
+ * A transparent logo with dark ink is composited onto an opaque plate in the
+ * masthead's own background color, and every other logo is left alone.
+ */
+class Test_Logo_Plate extends WP_UnitTestCase {
+
+	/**
+	 * Boot the WC editor package so render_wc() can render newsletters.
+	 */
+	public function set_up() {
+		parent::set_up();
+		Editor_Bootstrap::init();
+	}
+
+	/**
+	 * Drop the logo, the uploaded sources and any plates written during the test.
+	 */
+	public function tear_down() {
+		remove_theme_mod( 'custom_logo' );
+		$this->remove_added_uploads();
+		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
+		foreach ( (array) glob( $dir . '/*.png' ) as $plate ) {
+			wp_delete_file( $plate );
+		}
+		parent::tear_down();
+	}
+
+	// ------------------------------------------------------------------
+	// Helpers
+	// ------------------------------------------------------------------
+
+	/**
+	 * Write a logo image: a block of ink on a transparent or opaque background.
+	 *
+	 * @param array $ink         Ink color as [ R, G, B ].
+	 * @param bool  $transparent Whether the background is transparent.
+	 * @param int   $width       Image width.
+	 * @param int   $height      Image height.
+	 * @param bool  $png         Whether to write a PNG (false writes a JPEG).
+	 * @return string Absolute path to the written file.
+	 */
+	private function logo_file( array $ink, bool $transparent, int $width = 192, int $height = 48, bool $png = true ): string {
+		$image = imagecreatetruecolor( $width, $height );
+		imagealphablending( $image, false );
+		imagesavealpha( $image, true );
+		$background = $transparent
+			? imagecolorallocatealpha( $image, 0, 0, 0, 127 )
+			: imagecolorallocate( $image, 255, 255, 255 );
+		imagefilledrectangle( $image, 0, 0, $width - 1, $height - 1, $background );
+		imagefilledrectangle(
+			$image,
+			(int) round( $width / 4 ),
+			(int) round( $height / 4 ),
+			(int) round( 3 * $width / 4 ),
+			(int) round( 3 * $height / 4 ),
+			imagecolorallocate( $image, $ink[0], $ink[1], $ink[2] )
+		);
+
+		$path = get_temp_dir() . uniqid( 'newspack-logo-' ) . ( $png ? '.png' : '.jpg' );
+		if ( $png ) {
+			imagepng( $image, $path );
+		} else {
+			imagejpeg( $image, $path );
+		}
+		return $path;
+	}
+
+	/**
+	 * Upload a logo image and make it the site logo.
+	 *
+	 * @param array $ink         Ink color as [ R, G, B ].
+	 * @param bool  $transparent Whether the background is transparent.
+	 * @param int   $width       Image width.
+	 * @param int   $height      Image height.
+	 * @param bool  $png         Whether to write a PNG (false writes a JPEG).
+	 * @return int Attachment ID.
+	 */
+	private function set_logo( array $ink, bool $transparent, int $width = 192, int $height = 48, bool $png = true ): int {
+		$id = self::factory()->attachment->create_upload_object( $this->logo_file( $ink, $transparent, $width, $height, $png ) );
+		set_theme_mod( 'custom_logo', $id );
+		return $id;
+	}
+
+	/**
+	 * Render a newsletter whose content is the given block markup.
+	 *
+	 * @param string $content Block markup.
+	 * @return string Rendered email HTML.
+	 */
+	private function render( string $content ): string {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status'  => 'draft',
+				'post_title'   => 'Logo plate newsletter',
+				'post_content' => wp_slash( $content ),
+			]
+		);
+		return Renderer_Controller::render_wc( get_post( $post_id ) );
+	}
+
+	/**
+	 * Render a newsletter holding just the site logo.
+	 *
+	 * @param string $group_background Optional background color for an enclosing group.
+	 * @return string Rendered email HTML.
+	 */
+	private function render_logo( string $group_background = '' ): string {
+		$logo = '<!-- wp:site-logo {"width":192} /-->';
+		if ( '' === $group_background ) {
+			return $this->render( $logo );
+		}
+		return $this->render(
+			'<!-- wp:group {"style":{"color":{"background":"' . $group_background . '"}}} -->'
+			. '<div class="wp-block-group has-background" style="background-color:' . $group_background . '">'
+			. $logo
+			. '</div><!-- /wp:group -->'
+		);
+	}
+
+	/**
+	 * The masthead logo's `<img>` tag.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string The tag, or an empty string when absent.
+	 */
+	private static function logo_tag( string $html ): string {
+		preg_match( '/<img\b[^>]*\bclass="[^"]*custom-logo[^"]*"[^>]*>/', $html, $matches );
+		return $matches[0] ?? '';
+	}
+
+	/**
+	 * The `src` of the masthead logo.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string
+	 */
+	private static function logo_src( string $html ): string {
+		preg_match( '/\bsrc="([^"]+)"/', self::logo_tag( $html ), $matches );
+		return $matches[1] ?? '';
+	}
+
+	/**
+	 * Read a pixel out of a generated plate.
+	 *
+	 * @param string $url   Plate URL.
+	 * @param int    $x     X coordinate.
+	 * @param int    $y     Y coordinate.
+	 * @return array{hex: string, alpha: int} Color and GD alpha (0 opaque, 127 clear).
+	 */
+	private static function plate_pixel( string $url, int $x = 0, int $y = 0 ): array {
+		$path = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR . '/' . basename( $url );
+		$image = imagecreatefrompng( $path );
+		$rgba  = imagecolorat( $image, $x, $y );
+		return [
+			'hex'   => sprintf( '#%02x%02x%02x', ( $rgba >> 16 ) & 0xFF, ( $rgba >> 8 ) & 0xFF, $rgba & 0xFF ),
+			'alpha' => ( $rgba >> 24 ) & 0x7F,
+		];
+	}
+
+	// ------------------------------------------------------------------
+	// Which logos get plated
+	// ------------------------------------------------------------------
+
+	/**
+	 * A transparent logo with dark ink is pointed at an opaque plate.
+	 */
+	public function test_dark_transparent_logo_is_plated() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+
+		$src = self::logo_src( $this->render_logo() );
+
+		$this->assertStringContainsString( '/' . Logo_Plate::SUBDIR . '/', $src );
+		$this->assertSame( 0, self::plate_pixel( $src )['alpha'], 'The plate must be fully opaque.' );
+	}
+
+	/**
+	 * A white wordmark survives a client's dark repaint and would vanish on a light
+	 * plate, so it is left as it is.
+	 */
+	public function test_white_transparent_logo_is_untouched() {
+		$this->set_logo( [ 255, 255, 255 ], true );
+
+		$src = self::logo_src( $this->render_logo() );
+
+		$this->assertStringContainsString( '/uploads/', $src, 'The logo must have rendered for this to mean anything.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, $src );
+	}
+
+	/**
+	 * A logo that carries its own background needs no plate.
+	 */
+	public function test_opaque_logo_is_untouched() {
+		$this->set_logo( [ 17, 17, 17 ], false );
+
+		$src = self::logo_src( $this->render_logo() );
+
+		$this->assertStringContainsString( '/uploads/', $src, 'The logo must have rendered for this to mean anything.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, $src );
+	}
+
+	/**
+	 * A JPEG has no alpha channel to begin with.
+	 */
+	public function test_jpeg_logo_is_untouched() {
+		$this->set_logo( [ 17, 17, 17 ], false, 192, 48, false );
+
+		$src = self::logo_src( $this->render_logo() );
+
+		$this->assertStringContainsString( '/uploads/', $src, 'The logo must have rendered for this to mean anything.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, $src );
+	}
+
+	/**
+	 * A dark PNG that carries its own opaque background is refused on the alpha test,
+	 * before ink darkness is ever consulted.
+	 */
+	public function test_opaque_dark_logo_is_refused_on_alpha() {
+		$id = self::factory()->attachment->create_upload_object( $this->dark_opaque_logo_file() );
+
+		$this->assertFalse( Logo_Plate::needs_plate( $id ) );
+	}
+
+	/**
+	 * A PNG that is dark all over with no transparency: a logo with its background
+	 * already baked in.
+	 *
+	 * @return string Absolute path to the written file.
+	 */
+	private function dark_opaque_logo_file(): string {
+		$image = imagecreatetruecolor( 192, 48 );
+		imagefilledrectangle( $image, 0, 0, 191, 47, imagecolorallocate( $image, 17, 17, 17 ) );
+		imagefilledrectangle( $image, 48, 12, 144, 36, imagecolorallocate( $image, 34, 34, 34 ) );
+		$path = get_temp_dir() . uniqid( 'newspack-logo-' ) . '.png';
+		imagepng( $image, $path );
+		return $path;
+	}
+
+	/**
+	 * The ink-darkness threshold decides it: #666 is plated, #777 is not.
+	 */
+	public function test_ink_luminance_threshold() {
+		$dark = $this->set_logo( [ 0x66, 0x66, 0x66 ], true );
+		$this->assertTrue( Logo_Plate::needs_plate( $dark ) );
+
+		$light = $this->set_logo( [ 0x77, 0x77, 0x77 ], true );
+		$this->assertFalse( Logo_Plate::needs_plate( $light ) );
+	}
+
+	/**
+	 * A newsletter with no logo in it is left alone.
+	 */
+	public function test_newsletter_without_a_logo_is_untouched() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+
+		$html = $this->render( '<!-- wp:paragraph --><p>No masthead here.</p><!-- /wp:paragraph -->' );
+
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, $html );
+	}
+
+	// ------------------------------------------------------------------
+	// What the plate looks like
+	// ------------------------------------------------------------------
+
+	/**
+	 * The plate takes the background color of the band the logo sits on.
+	 */
+	public function test_plate_takes_the_enclosing_band_color() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+
+		$src = self::logo_src( $this->render_logo( '#ffcc00' ) );
+
+		$this->assertStringContainsString( '/' . Logo_Plate::SUBDIR . '/', $src );
+		$this->assertSame( '#ffcc00', self::plate_pixel( $src )['hex'] );
+	}
+
+	/**
+	 * The image grows by the padding, so the logo inside keeps its rendered size.
+	 */
+	public function test_plate_grows_by_its_padding() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+
+		$tag = self::logo_tag( $this->render_logo() );
+
+		preg_match( '/\bwidth="(\d+)"/', $tag, $width );
+		preg_match( '/\bheight="(\d+)"/', $tag, $height );
+		// 192 x 48 of logo, plus 32px of padding each side and 24px top and bottom.
+		$this->assertSame( 256, (int) $width[1] );
+		$this->assertSame( 96, (int) $height[1] );
+	}
+
+	/**
+	 * A logo rendered at the full content width keeps its plate inside that width.
+	 */
+	public function test_plate_is_capped_at_the_content_width() {
+		$this->set_logo( [ 17, 17, 17 ], true, 1320, 200 );
+		$content = '<!-- wp:group {"style":{"color":{"background":"#fafafa"}}} -->'
+			. '<div class="wp-block-group has-background" style="background-color:#fafafa">'
+			. '<!-- wp:site-logo {"width":660} /-->'
+			. '</div><!-- /wp:group -->';
+
+		preg_match( '/\bwidth="(\d+)"/', self::logo_tag( $this->render( $content ) ), $width );
+
+		$this->assertLessThanOrEqual( 660, (int) $width[1] );
+	}
+
+	/**
+	 * The swap replaces the source and its dimensions, and drops `srcset`/`sizes` so
+	 * no client can pick a candidate that bypasses the plate.
+	 */
+	public function test_swap_replaces_the_source_and_drops_srcset() {
+		$html = '<div class="wp-block-site-logo"><a href="/"><img width="192" height="38" '
+			. 'src="https://example.org/logo.png" srcset="https://example.org/logo-2x.png 2x" '
+			. 'sizes="(max-width: 192px) 100vw, 192px" class="custom-logo" alt="Example"></a></div>';
+
+		$swapped = Logo_Plate::point_at_plate(
+			$html,
+			[
+				'url'    => 'https://example.org/plate.png',
+				'width'  => 256,
+				'height' => 86,
+			]
+		);
+
+		$this->assertStringContainsString( 'src="https://example.org/plate.png"', $swapped );
+		$this->assertStringContainsString( 'width="256"', $swapped );
+		$this->assertStringContainsString( 'height="86"', $swapped );
+		$this->assertStringNotContainsString( 'srcset', $swapped );
+		$this->assertStringNotContainsString( 'sizes', $swapped );
+		$this->assertStringContainsString( 'alt="Example"', $swapped );
+	}
+
+	/**
+	 * A logo big enough for WordPress to offer a `srcset` still ships one plate.
+	 */
+	public function test_large_logo_is_plated() {
+		$this->set_logo( [ 17, 17, 17 ], true, 1320, 330 );
+
+		$tag = self::logo_tag( $this->render_logo() );
+
+		$this->assertStringContainsString( Logo_Plate::SUBDIR, $tag );
+		$this->assertStringNotContainsString( 'srcset', $tag );
+	}
+
+	// ------------------------------------------------------------------
+	// Caching
+	// ------------------------------------------------------------------
+
+	/**
+	 * The ink analysis is cached on the attachment against the file's mtime.
+	 */
+	public function test_ink_analysis_is_cached_on_the_attachment() {
+		$id = $this->set_logo( [ 17, 17, 17 ], true );
+
+		$this->assertSame( '', get_post_meta( $id, Logo_Plate::INK_META_KEY, true ) );
+		Logo_Plate::needs_plate( $id );
+		$cached = get_post_meta( $id, Logo_Plate::INK_META_KEY, true );
+
+		$this->assertIsArray( $cached );
+		$this->assertSame( (int) filemtime( get_attached_file( $id ) ), (int) $cached['mtime'] );
+		$this->assertLessThan( Logo_Plate::INK_LUMINANCE_MAX, (float) $cached['luminance'] );
+	}
+
+	/**
+	 * Two sends of the same logo reuse one plate file.
+	 */
+	public function test_plate_is_reused_across_renders() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+
+		$first  = self::logo_src( $this->render_logo() );
+		$second = self::logo_src( $this->render_logo() );
+
+		$this->assertSame( $first, $second );
+		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
+		$this->assertCount( 1, (array) glob( $dir . '/*.png' ) );
+	}
+
+	// ------------------------------------------------------------------
+	// Color parsing
+	// ------------------------------------------------------------------
+
+	/**
+	 * Color values the renderer can emit reduce to six-digit hex, and anything else
+	 * is refused so the caller keeps looking up the tree.
+	 *
+	 * @param string      $value    CSS color value.
+	 * @param string|null $expected Expected hex, or null when unsupported.
+	 * @dataProvider color_values
+	 */
+	public function test_normalize_color( string $value, $expected ) {
+		$this->assertSame( $expected, Logo_Plate::normalize_color( $value ) );
+	}
+
+	/**
+	 * Color values and their normalized form.
+	 *
+	 * @return array[]
+	 */
+	public function color_values(): array {
+		return [
+			'six-digit hex'   => [ '#FAFAFA', '#fafafa' ],
+			'three-digit hex' => [ '#fc0', '#ffcc00' ],
+			'padded'          => [ '  #112233  ', '#112233' ],
+			'rgb'             => [ 'rgb(255, 204, 0)', '#ffcc00' ],
+			'rgba'            => [ 'rgba(17,17,17,0.5)', '#111111' ],
+			'transparent'     => [ 'transparent', null ],
+			'keyword'         => [ 'white', null ],
+			'empty'           => [ '', null ],
+			'gradient'        => [ 'linear-gradient(#fff,#000)', null ],
+		];
+	}
+}
