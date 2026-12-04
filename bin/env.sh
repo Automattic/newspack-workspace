@@ -648,11 +648,13 @@ MIGRATE
         # takes a few seconds. A CREATE DATABASE sent before then fails and
         # leaves a new env with no database to install into. The ping goes over
         # TCP because the image's first-run setup server listens only on the
-        # socket and is not yet the server the env will talk to.
+        # socket and is not yet the server the env will talk to. The client
+        # otherwise waits up to 12 hours on a server that accepts the connection
+        # and then stalls, so each try is capped at two seconds.
         db_ready=false
         for _ in $(seq 1 30); do
             if docker compose -f "$NABSPATH/docker-compose.yml" exec -T db \
-                mariadb-admin -h 127.0.0.1 --silent ping >/dev/null 2>&1; then
+                mariadb-admin -h 127.0.0.1 --connect-timeout=2 --silent ping >/dev/null 2>&1; then
                 db_ready=true
                 break
             fi
