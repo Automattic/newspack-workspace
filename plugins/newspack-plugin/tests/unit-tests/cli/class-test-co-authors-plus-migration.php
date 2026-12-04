@@ -314,30 +314,16 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 	}
 
 	/**
-	 * When a term sits under the guest author's slug but Co-Authors Plus will not return it,
-	 * deleting the guest author would strand that term's posts.
+	 * Co-Authors Plus reads the term at "cap-ri" as another author's prefixed term, not the term of a
+	 * guest author whose own nicename is "cap-ri", so it never returns it. Deleting the guest author
+	 * would strand that term's posts, and a draft keeps the stored count at zero.
 	 */
 	public function test_linked_guest_author_whose_term_is_not_returned_is_left_alone() {
 		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
-		$term_id         = wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] )['term_id'];
-		$post_id         = self::factory()->post->create();
-		$guest_author_id = $this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+		$term_id         = wp_insert_term( 'someone-else', 'author', [ 'slug' => 'cap-ri' ] )['term_id'];
+		$post_id         = self::factory()->post->create( [ 'post_status' => 'draft' ] );
+		$guest_author_id = $this->create_guest_author( 'cap-ri', [ 'linked_account' => 'linked123' ] );
 		wp_set_object_terms( $post_id, [ (int) $term_id ], 'author' );
-		$real = $GLOBALS['coauthors_plus'];
-
-		$GLOBALS['coauthors_plus'] = new class( $real ) {
-			public $guest_authors;
-			private $real;
-
-			public function __construct( $real ) {
-				$this->real          = $real;
-				$this->guest_authors = $real->guest_authors;
-			}
-
-			public function get_author_term( $coauthor ) {
-				return 'guest-author' === ( $coauthor->type ?? '' ) ? false : $this->real->get_author_term( $coauthor );
-			}
-		};
 
 		$this->migrate( [ 'live' => true ] );
 

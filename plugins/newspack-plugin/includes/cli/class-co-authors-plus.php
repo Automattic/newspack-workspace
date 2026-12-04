@@ -418,11 +418,20 @@ class Co_Authors_Plus {
 
 			if ( ! $guest_term ) {
 				// A guest author linked to a user is often never given posts of its own: they sit on the user's term, so there is nothing to reassign.
-				// A term that exists under the guest author's slug but that Co-Authors Plus would not return is not that case, so leave it alone.
-				$unreturned_term = get_term_by( 'slug', $guest_author->post_name, 'author' );
-				if ( $unreturned_term && $unreturned_term->count > 0 ) {
-					WP_CLI::warning( sprintf( 'Skipping guest author %d: its term %s has posts, but Co-Authors Plus does not return it.', $guest_author->ID, $unreturned_term->slug ) );
-					continue;
+				// A term Co-Authors Plus does not return is not that case, so leave it alone. It sits at the guest author's own
+				// nicename when that begins with "cap-", because Co-Authors Plus reads that slug as another author's prefixed term.
+				// Its count only covers published posts, so any such term blocks the migration, whatever it holds.
+				$nicename = preg_replace( '/^cap-/', '', $guest_author->post_name );
+				$slugs    = [ $guest_author->post_name ];
+				if ( str_starts_with( $nicename, 'cap-' ) ) {
+					$slugs[] = $nicename;
+				}
+				foreach ( $slugs as $slug ) {
+					$unreturned_term = get_term_by( 'slug', $slug, 'author' );
+					if ( $unreturned_term ) {
+						WP_CLI::warning( sprintf( 'Skipping guest author %d: its term %s exists, but Co-Authors Plus does not return it.', $guest_author->ID, $unreturned_term->slug ) );
+						continue 2;
+					}
 				}
 				WP_CLI::log( sprintf( 'Guest Author #%d has no author term, so it has no posts to reassign.', $guest_author->ID ) );
 				// The user's own term is found by their nicename, so the nicename stays as it is.
@@ -533,12 +542,16 @@ class Co_Authors_Plus {
 	 * Delete a Guest Author, without deleting the related term.
 	 *
 	 * @param int $guest_author_id The guest author post ID.
+	 *
+	 * @return mixed The result of wp_delete_post().
 	 */
 	private static function delete_guest_author_post( $guest_author_id ) {
 		global $coauthors_plus;
 		$guest_author_object = $coauthors_plus->guest_authors->get_guest_author_by( 'ID', $guest_author_id );
 		$result = wp_delete_post( $guest_author_id, true );
-		$coauthors_plus->guest_authors->delete_guest_author_cache( $guest_author_object );
+		if ( $guest_author_object ) {
+			$coauthors_plus->guest_authors->delete_guest_author_cache( $guest_author_object );
+		}
 		if ( ! $result ) {
 			WP_CLI::warning( sprintf( 'Could not delete the guest author post (#%d).', $guest_author_id ) );
 		} else {
