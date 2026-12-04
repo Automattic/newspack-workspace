@@ -206,6 +206,7 @@ final class Newspack_Popups_AB_Dashboard {
 			'fetched_at' => null,
 			'cached'     => false,
 			'unit'       => 'readers',
+			'note'       => null,
 			// Whether these are an ended test's final results.
 			'final'      => false,
 		];
@@ -223,6 +224,8 @@ final class Newspack_Popups_AB_Dashboard {
 			$source['cached']     = true;
 			$source['final']      = true;
 			$source['unit']       = in_array( $counts['unit'] ?? '', [ 'readers', 'events' ], true ) ? $counts['unit'] : 'readers';
+			$note                 = $counts['note'] ?? null;
+			$source['note']       = is_string( $note ) && '' !== trim( $note ) ? sanitize_text_field( $note ) : null;
 		} elseif ( is_wp_error( $available ) ) {
 			$source['state']  = 'unavailable';
 			$source['reason'] = $available->get_error_message();
@@ -253,6 +256,8 @@ final class Newspack_Popups_AB_Dashboard {
 				$source['fetched_at'] = $result['fetched_at'];
 				$source['cached']     = $result['cached'];
 				$source['unit']       = in_array( $counts['unit'] ?? '', [ 'readers', 'events' ], true ) ? $counts['unit'] : 'readers';
+				$note                 = $counts['note'] ?? null;
+				$source['note']       = is_string( $note ) && '' !== trim( $note ) ? sanitize_text_field( $note ) : null;
 			}
 		}
 
