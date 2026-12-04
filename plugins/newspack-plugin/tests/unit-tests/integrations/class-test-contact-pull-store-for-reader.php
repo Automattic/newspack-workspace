@@ -183,6 +183,22 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertSame( '"gold"', Reader_Data::get_data( $user->ID, 'level' ) );
 	}
 
+	public function test_unknown_email_with_create_is_not_created_when_no_enabled_field_is_sent() {
+		$users  = $this->count_users();
+		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'not_enabled' => 'x' ], [ 'create_if_missing' => true ] );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'reader_not_found', $result->get_error_code() );
+		$this->assertSame( $users, $this->count_users() );
+	}
+
+	public function test_an_existing_reader_is_still_resolved_when_no_enabled_field_is_sent() {
+		$result = Contact_Pull::store_contact_data_for_reader( 'reader@example.com', $this->integration, [ 'not_enabled' => 'x' ], [ 'create_if_missing' => true ] );
+
+		$this->assertSame( $this->user_id, $result['user_id'] );
+		$this->assertSame( [], $result['changed_keys'] );
+	}
+
 	public function test_created_reader_registration_carries_the_integration_id() {
 		$seen     = null;
 		$listener = function ( $email, $authenticate, $user_id, $existing_user, $metadata ) use ( &$seen ) {

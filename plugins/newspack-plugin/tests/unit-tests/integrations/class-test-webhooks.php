@@ -178,6 +178,88 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A request is handled by the endpoint its URL names. A query argument or
+	 * a body key called `endpoint` or `integration_id` is the platform's data,
+	 * or an attempt to pick another handler, and decides nothing.
+	 *
+	 * @dataProvider requests_naming_another_endpoint
+	 *
+	 * @param callable $add_params Adds the conflicting parameters to a request.
+	 */
+	public function test_the_url_decides_which_endpoint_handles_a_request( callable $add_params ) {
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::ignored( 'handled-by-contact-updated' );
+		$request                                  = new \WP_REST_Request( 'POST', self::ROUTE );
+		$add_params( $request );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assert_response(
+			$response,
+			200,
+			[
+				'status' => 'ignored',
+				'code'   => 'handled-by-contact-updated',
+			]
+		);
+		$row = $this->last_row();
+		$this->assertSame( 'contact-updated', $row['endpoint'] );
+		$this->assertSame( [ 'contact-updated' ], \Webhook_Sample_Integration::$authenticated_endpoints );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function requests_naming_another_endpoint() {
+		return [
+			'query arguments' => [
+				function ( $request ) {
+					$request->set_query_params(
+						[
+							'endpoint'       => 'ping',
+							'integration_id' => 'other',
+						]
+					);
+				},
+			],
+			'a JSON body'     => [
+				function ( $request ) {
+					$request->set_header( 'Content-Type', 'application/json' );
+					$request->set_body( '{"endpoint":"ping","integration_id":"other"}' );
+				},
+			],
+			'a form body'     => [
+				function ( $request ) {
+					$request->set_body_params(
+						[
+							'endpoint'       => 'no-such-endpoint',
+							'integration_id' => 'no-such-integration',
+						]
+					);
+				},
+			],
+		];
+	}
+
+	/**
+	 * Unauthenticated requests cannot make up endpoint names to add a log row
+	 * each: they are all rejections of the endpoint they were sent to.
+	 */
+	public function test_made_up_endpoint_names_do_not_add_log_rows() {
+		\Webhook_Sample_Integration::$auth_result = new \WP_Error( 'bad_signature', 'Signature mismatch.' );
+		foreach ( [ 'junk-1', 'junk-2', 'junk-3' ] as $made_up ) {
+			$request = new \WP_REST_Request( 'POST', self::ROUTE );
+			$request->set_query_params( [ 'endpoint' => $made_up ] );
+			rest_get_server()->dispatch( $request );
+		}
+
+		$row = $this->last_row();
+		$this->assertSame( 'contact-updated', $row['endpoint'] );
+		$this->assertSame( 2, $row['repeat_count'] );
+	}
+
+	/**
 	 * A disabled integration answers 404 and never reaches authentication.
 	 */
 	public function test_disabled_integration_answers_404_and_logs_rejected_integration_inactive() {
@@ -595,6 +677,31 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader is created to hold values. A payload with none of the fields
+	 * the publisher enabled has nothing to hold, so it creates nobody: a
+	 * platform that reports every contact change would otherwise turn its
+	 * whole contact list into reader accounts.
+	 */
+	public function test_store_with_create_if_missing_creates_nobody_when_no_enabled_field_is_sent() {
+		$users                                    = count_users()['total_users'];
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::store( 'new@example.com', [ 'not_enabled' => 'x' ], [ 'create_if_missing' => true ] );
+
+		$response = $this->send();
+
+		$this->assert_response(
+			$response,
+			200,
+			[
+				'status' => 'ignored',
+				'code'   => 'reader_not_found',
+			]
+		);
+		$this->assertSame( $users, count_users()['total_users'] );
+		$this->assertFalse( get_user_by( 'email', 'new@example.com' ) );
+		$this->assertSame( 0, $this->last_row()['reader_created'] );
+	}
+
+	/**
 	 * A value that cannot be written is the site's failure.
 	 */
 	public function test_store_with_a_write_error_answers_500_and_logs_failed() {
@@ -900,6 +1007,30 @@ class Test_Webhooks extends \WP_UnitTestCase {
 		remove_filter( 'newspack_integrations_webhook_max_queued_readers', $lower );
 
 		$this->assertSame( 413, $response->get_status() );
+	}
+
+	/**
+	 * With the sender's incoming sync off, a batch stages nobody: the queue
+	 * would pull those readers from the other integrations instead.
+	 */
+	public function test_queue_pull_when_pull_is_disabled_stages_nobody() {
+		$second                                   = $this->factory()->user->create( [ 'role' => 'subscriber' ] );
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::queue_pull( [ $this->user_id, $second ] );
+		$this->integration->update_settings_field_value( 'incoming_sync_enabled', false );
+
+		$response = $this->send();
+		delete_option( \Newspack\Reader_Activation\Integration::SETTINGS_OPTION_PREFIX . 'hooks_incoming_sync_enabled' );
+
+		$this->assert_response(
+			$response,
+			200,
+			[
+				'status' => 'ignored',
+				'code'   => 'pull_disabled',
+			]
+		);
+		$this->assertFalse( $this->is_staged( $this->user_id ) );
+		$this->assertFalse( $this->is_staged( $second ) );
 	}
 
 	/**

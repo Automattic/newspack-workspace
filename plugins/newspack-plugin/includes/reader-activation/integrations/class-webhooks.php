@@ -154,9 +154,13 @@ final class Webhooks {
 		$started = microtime( true );
 		// A row that says "failed" until something better is known, so an exit
 		// nobody planned for is still logged as what it is.
-		$row = [
-			'integration_id' => (string) $request['integration_id'],
-			'endpoint'       => (string) $request['endpoint'],
+		// From the URL only. $request['endpoint'] would let a query argument or
+		// a body key of that name, which a platform's payload may well have,
+		// choose the integration and the handler.
+		$route = $request->get_url_params();
+		$row   = [
+			'integration_id' => (string) ( $route['integration_id'] ?? '' ),
+			'endpoint'       => (string) ( $route['endpoint'] ?? '' ),
 			'method'         => $request->get_method(),
 			'status'         => Webhook_Log::STATUS_FAILED,
 			'http_status'    => 500,
@@ -247,7 +251,7 @@ final class Webhooks {
 			case Webhook_Result::TYPE_PULL:
 				return [ 'action' => Webhook_Result::TYPE_PULL ] + self::carry_out_pull( $integration, $result );
 			case Webhook_Result::TYPE_QUEUE_PULL:
-				return [ 'action' => Webhook_Result::TYPE_QUEUE_PULL ] + self::carry_out_queue_pull( $result );
+				return [ 'action' => Webhook_Result::TYPE_QUEUE_PULL ] + self::carry_out_queue_pull( $integration, $result );
 			case Webhook_Result::TYPE_ERROR:
 				return self::outcome( Webhook_Log::STATUS_FAILED, $result->get_http_status(), $result->get_code(), $result->get_message() );
 			default:
@@ -346,10 +350,18 @@ final class Webhooks {
 	 * no reader is created. A batch over the limit is refused whole, so the
 	 * platform can split it, rather than partly staged.
 	 *
-	 * @param Webhook_Result $result The handler's result.
+	 * @param Integration    $integration The integration that received the request.
+	 * @param Webhook_Result $result      The handler's result.
 	 * @return array Webhook_Log::record() arguments describing the outcome.
 	 */
-	private static function carry_out_queue_pull( Webhook_Result $result ): array {
+	private static function carry_out_queue_pull( Integration $integration, Webhook_Result $result ): array {
+		// The queue pulls a staged reader from every integration that has
+		// incoming sync on. With the sender's off, staging would only spend
+		// requests on the other platforms, for data the sender did not report.
+		if ( ! self::can_store( $integration ) ) {
+			return self::outcome( Webhook_Log::STATUS_IGNORED, 200, 'pull_disabled' );
+		}
+
 		$readers = $result->get_readers();
 		if ( empty( $readers ) ) {
 			return self::outcome( Webhook_Log::STATUS_IGNORED, 200, 'no_readers' );

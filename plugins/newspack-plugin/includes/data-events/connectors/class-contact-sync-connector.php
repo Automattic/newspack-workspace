@@ -91,6 +91,9 @@ class Contact_Sync_Connector {
 			return;
 		}
 
+		$metadata     = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
+		$from_webhook = Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' );
+
 		/**
 		 * Filters the context of the contact sync a new reader's registration
 		 * triggers, which Sync Activity shows as the push's trigger.
@@ -98,9 +101,7 @@ class Contact_Sync_Connector {
 		 * @param string $context The context of the sync.
 		 * @param array  $data    The event data: `user_id`, `email` and `metadata`.
 		 */
-		$metadata     = isset( $data['metadata'] ) && is_array( $data['metadata'] ) ? $data['metadata'] : [];
-		$from_webhook = Contact_Pull::REGISTRATION_METHOD === ( $metadata['registration_method'] ?? '' );
-		$context      = \apply_filters(
+		$context = \apply_filters(
 			'newspack_reader_registered_sync_context',
 			$from_webhook ? Contact_Pull::NEW_READER_SYNC_CONTEXT : 'RAS Reader registration',
 			$data

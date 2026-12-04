@@ -628,7 +628,8 @@ class Contact_Pull {
 	 * is always an update.
 	 *
 	 * With `create_if_missing`, an email address no account uses gets a reader
-	 * account first. The account is created signed out and unverified, with no
+	 * account first, provided the data holds at least one enabled incoming
+	 * field: an account is not created to store nothing. The account is created signed out and unverified, with no
 	 * email sent, and its registration names the integration so the push that
 	 * announces the new reader leaves that integration out. A user ID that
 	 * matches nobody never creates an account.
@@ -656,7 +657,13 @@ class Contact_Pull {
 		$created = false;
 		$user_id = self::resolve_reader( $reader );
 
-		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && ! empty( $options['create_if_missing'] ) && is_string( $reader ) ) {
+		// An account is created to hold values. A payload with none of the
+		// enabled incoming fields has nothing to store, so it creates nobody:
+		// otherwise a platform reporting every contact change would turn its
+		// whole contact list into reader accounts.
+		$can_create = ! empty( $options['create_if_missing'] ) && is_string( $reader ) && self::has_enabled_incoming_field( $integration, $data );
+
+		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && $can_create ) {
 			$registered = self::register_reader_for_integration( self::normalize_reader_email( $reader ), $integration, (string) ( $options['display_name'] ?? '' ) );
 			// False, or an insert refused because the address now has an
 			// account, means the account appeared after the lookup above, as
@@ -688,6 +695,23 @@ class Contact_Pull {
 			'created'      => $created,
 			'changed_keys' => $changed_keys,
 		];
+	}
+
+	/**
+	 * Whether data holds a value for at least one incoming field the publisher
+	 * enabled on the integration.
+	 *
+	 * @param Integration $integration The integration the data came from.
+	 * @param array       $data        Field key => value pairs.
+	 * @return bool
+	 */
+	private static function has_enabled_incoming_field( $integration, array $data ): bool {
+		foreach ( $integration->get_enabled_incoming_fields() as $field ) {
+			if ( array_key_exists( $field->get_key(), $data ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

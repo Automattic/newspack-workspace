@@ -454,6 +454,7 @@ public function register_webhooks() {
 - `methods` defaults to `POST`. An endpoint answers only the methods it declared.
 - `description` and `example` document the endpoint for the publisher. `description` is plain text: what the endpoint is for and when the platform should call it. `example` is a request body the endpoint expects: an array is shown as indented JSON, and a string is shown as given, for a body that is not JSON or for a schema. Use made-up values, never a real reader's. Both are optional.
 - Each endpoint gets the route `/wp-json/newspack/v1/integrations/{integration_id}/webhooks/{endpoint}`. `$this->get_webhook_url( 'contact-updated' )` returns the full URL. A publisher finds it on the integration's settings page (Audience → Integrations → the integration's menu → Settings), in a Webhooks section that lists each endpoint with its description, accepted methods, URL with a copy button, and example payload. An integration whose only content is its endpoints still gets a settings page. The requests the endpoints receive are on a separate page: Logs → Webhooks, a tab that only shows for an integration with endpoints.
+- The integration and the endpoint are read from the URL alone. A query argument or a body key named `endpoint` or `integration_id` is the platform's data and routes nothing.
 - Routes exist for every registered integration, enabled or not, so a request to a disabled integration is answered and logged by the framework rather than falling through to a generic 404.
 
 ### Authenticating requests
@@ -539,6 +540,7 @@ A request never does per-reader work for a batch. A platform expects an answer i
 - The cron pulls a staged reader from **every** active integration, not only the sender, and fetches the values again even when the batch payload carried them.
 - A request may name at most 500 readers (`Webhooks::MAX_QUEUED_READERS`, filter `newspack_integrations_webhook_max_queued_readers`). A larger one stages nobody and is answered with a 413, so the platform can split it.
 - Entries that match no reader are counted and skipped. A list of exactly one reader is treated as `pull()`.
+- With the sending integration's incoming sync off, nobody is staged: the queue would only pull those readers from the other integrations.
 
 ### Creating a reader
 
@@ -555,7 +557,7 @@ return Webhook_Result::store(
 );
 ```
 
-- Only `store()` creates, and only for a reader given by email. `pull()`, `queue_pull()` and a user ID that matches nobody never create an account. A platform whose webhook only names a new contact can fetch the values itself in the handler and return `store()`.
+- Only `store()` creates, and only for a reader given by email, and only when the data holds at least one incoming field the publisher enabled. A payload with nothing to store creates nobody and is logged as `ignored` / `reader_not_found`, so a platform that reports every contact change does not turn its whole contact list into reader accounts. `pull()`, `queue_pull()` and a user ID that matches nobody never create an account. A platform whose webhook only names a new contact can fetch the values itself in the handler and return `store()`.
 - The account is a reader account, created signed out and unverified. No email is sent and no cookie is set on the response: the request comes from the platform, not from the reader.
 - Its registration method is `integration-webhook` (`Contact_Pull::REGISTRATION_METHOD`) and its registration metadata carries your `integration_id`.
 - Registering a reader pushes the new contact to the active integrations, as for any registration. **That first push skips your integration**, since your platform is where the contact came from. Later pushes for the reader reach every integration as usual. Sync Activity shows it with the trigger "Reader created by an integration webhook" (`Contact_Pull::NEW_READER_SYNC_CONTEXT`), which the `newspack_reader_registered_sync_context` filter can rename.
@@ -578,7 +580,7 @@ The body is `{ "status": "…" }`, plus `"code"` when there is one. It never car
 | `ignored()` | 200 | `ignored` | yours |
 | `store()` or `pull()` done | 200 | `success` | – |
 | `store()` or `pull()` for a reader Newspack does not have | 200 | `ignored` | `reader_not_found`, `invalid_email`, `not_a_reader` |
-| `store()` or `pull()` with incoming sync off, or no incoming field enabled | 200 | `ignored` | `pull_disabled` |
+| Any of `store()`, `pull()` or `queue_pull()` with the integration's incoming sync off, or no incoming field enabled | 200 | `ignored` | `pull_disabled` |
 | `store()` whose write was refused or whose reader could not be created, or `pull()` with a permanent error | 500 | `failed` | the error code |
 | `pull()` when the platform has no such contact | 200 | `ignored` | `contact_not_found` |
 | `pull()` when the platform could not be read | 200 | `queued` | the error code; the reader is staged for the pull queue |
