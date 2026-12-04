@@ -122,6 +122,8 @@ Plates are written to `uploads/newspack-email-logos/`, named for the attachment,
 
 Constants: `HORIZONTAL_PADDING`, `VERTICAL_PADDING`, `INK_LUMINANCE_MAX`, `ALPHA_MIN_FRACTION`, `SAMPLE_EDGE`, `RASTER_SCALE`, `SUBDIR`, `INK_META_KEY`.
 
+Filter: `newspack_newsletters_logo_plate_enabled` (`$enabled`, `$post`, `$attachment_id`). The luminance test is a heuristic and will judge some real wordmarks wrongly, so returning false turns the pass off for a site without waiting on a release.
+
 ### `Block_Renderer_Registry` + `blocks/`
 The block override system. The package sets each block's `render_email_callback` during the `block_type_metadata_settings` filter (priority 10); this registry hooks the same filter later and re-points that callback for the blocks Newspack overrides. See [below](#adding-an-override).
 

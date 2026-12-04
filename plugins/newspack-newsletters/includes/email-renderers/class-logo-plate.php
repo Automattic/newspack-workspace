@@ -108,6 +108,23 @@ class Logo_Plate {
 		// file, an image library that throws, or an unwritable uploads directory leaves
 		// today's logo in place.
 		try {
+			/**
+			 * Whether to back this newsletter's masthead logo with an opaque plate.
+			 *
+			 * The luminance test deciding which logos are plated is a heuristic, and it
+			 * will judge some real wordmarks wrongly: a mid-tone brand color, a two-tone
+			 * mark, a dark icon beside light text. Returning false turns the pass off for
+			 * a site without waiting on a release.
+			 *
+			 * @param bool     $enabled       Whether to plate the logo. Default true.
+			 * @param \WP_Post $post          Newsletter being rendered.
+			 * @param int      $attachment_id Site logo attachment ID.
+			 */
+			$enabled = (bool) \apply_filters( 'newspack_newsletters_logo_plate_enabled', true, $post, $attachment_id );
+			if ( ! $enabled ) {
+				return $html;
+			}
+
 			if ( ! self::needs_plate( $attachment_id ) ) {
 				return $html;
 			}

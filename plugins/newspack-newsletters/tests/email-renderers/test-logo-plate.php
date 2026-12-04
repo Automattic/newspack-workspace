@@ -476,6 +476,47 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 		];
 	}
 
+	// ------------------------------------------------------------------
+	// Turning the pass off
+	// ------------------------------------------------------------------
+
+	/**
+	 * A site can refuse the plate for a logo the luminance test would take.
+	 */
+	public function test_the_filter_can_turn_the_pass_off() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+		$plated = self::logo_src( $this->render_logo() );
+		$this->assertStringContainsString( Logo_Plate::SUBDIR, $plated, 'This logo should be plated without the filter.' );
+
+		add_filter( 'newspack_newsletters_logo_plate_enabled', '__return_false' );
+		$src = self::logo_src( $this->render_logo() );
+		remove_filter( 'newspack_newsletters_logo_plate_enabled', '__return_false' );
+
+		$this->assertStringContainsString( '/uploads/', $src, 'The logo should still render.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, $src, 'The filter should leave the uploaded logo in place.' );
+	}
+
+	/**
+	 * The filter is handed the newsletter and the logo it is being asked about.
+	 */
+	public function test_the_filter_receives_the_post_and_the_logo() {
+		$attachment_id = $this->set_logo( [ 17, 17, 17 ], true );
+		$seen          = [];
+
+		$capture = function ( $enabled, $post, $logo_id ) use ( &$seen ) {
+			$seen[] = [ $post, $logo_id ];
+			return $enabled;
+		};
+		add_filter( 'newspack_newsletters_logo_plate_enabled', $capture, 10, 3 );
+		$this->render_logo();
+		remove_filter( 'newspack_newsletters_logo_plate_enabled', $capture, 10 );
+
+		$this->assertCount( 1, $seen, 'The filter should run once per render.' );
+		$this->assertInstanceOf( WP_Post::class, $seen[0][0] );
+		$this->assertSame( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, $seen[0][0]->post_type );
+		$this->assertSame( $attachment_id, $seen[0][1] );
+	}
+
 	/**
 	 * A finished render leaves no temp file behind.
 	 */
