@@ -7,9 +7,9 @@
 #
 # After a reboot, `up` can reach the env before the shared database accepts
 # connections. The installed check then fails as though the tables were
-# missing, `wp core install` runs on a site that already exists, and that path
-# used to switch the site to newspack-theme. Two guards stop it, one case
-# each:
+# missing, and `wp core install` runs on a site that already exists. Switching
+# the theme on that path would throw away the site's chosen design. Two guards
+# stop it, one case each:
 #   - the installed check waits until the database answers;
 #   - newspack-theme is activated only after an install that happened.
 # The fresh-install case keeps the second guard from being satisfied by never
@@ -19,9 +19,9 @@
 # database never answers, `up` installs nothing and its closing warning names
 # the database and shows that error, so the wait does not end in silence.
 #
-# The same race could leave a new env without its database, because `up` sent
-# CREATE DATABASE before MariaDB listened. The last case pins the wait for
-# MariaDB, over TCP, before the database is created.
+# The same race can leave a new env without its database: a CREATE DATABASE
+# sent before MariaDB listens fails. The last case pins the wait for MariaDB,
+# over TCP, before the database is created.
 #
 # Each case runs the real env.sh against a stub `docker` that logs every call
 # and answers by pattern, so nothing reaches Docker, the database or
