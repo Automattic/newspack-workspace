@@ -35,6 +35,12 @@ describe( 'CardSortableList', () => {
 		expect( container.querySelector( 'h3' ).children ).toHaveLength( 0 );
 	} );
 
+	it( 'renders row titles at the heading level given', () => {
+		render( <CardSortableList items={ items } headingLevel={ 4 } /> );
+		expect( screen.getAllByRole( 'heading', { level: 4 } ).map( heading => heading.textContent ) ).toEqual( [ 'HomepageActive', 'AboutDraft' ] );
+		expect( screen.queryByRole( 'heading', { level: 3 } ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'names each toggle after its item', () => {
 		render(
 			<CardSortableList

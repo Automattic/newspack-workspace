@@ -27,9 +27,19 @@ $is_group_owner_subscription  = $is_group_subscription
 // Ensure the cancel action is shown last.
 if ( ! empty( $actions['cancel'] ) ) {
 	$cancel_action         = $actions['cancel'];
-	$cancel_action['name'] = __( 'Cancel subscription', 'newspack-plugin' );
+	$cancel_action['name'] = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' );
 	unset( $actions['cancel'] );
 	$actions['cancel'] = $cancel_action;
+}
+
+if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+	if ( ! empty( $actions['resubscribe'] ) ) {
+		$actions['resubscribe']['name']  = __( 'Restart donation', 'newspack-plugin' );
+		$actions['resubscribe']['title'] = __( 'Restart donation', 'newspack-plugin' );
+	}
+	if ( ! empty( $actions['reactivate'] ) ) {
+		$actions['reactivate']['name'] = __( 'Keep donation', 'newspack-plugin' );
+	}
 }
 
 // Rename the 'Change payment' action, keeping the distinction WCS makes: a
@@ -42,6 +52,11 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 		: __( 'Add payment method', 'newspack-plugin' );
 }
 
+$dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] );
+if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
+	unset( $dropdown_actions['reactivate'] );
+}
+
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
@@ -49,12 +64,15 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 	$product_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
 	if ( $product_id ) {
 		$product   = \wc_get_product( $product_id );
-		$is_single = 1 === count( \wcs_get_users_subscriptions() ) && \apply_filters( 'wcs_my_account_redirect_to_single_subscription', true );
+		$back_link = My_Account_UI_V1::get_back_link( $subscription );
+		if ( $back_link && 'subscriptions' === My_Account_Donations::get_section( $subscription ) && My_Account_Donations::get_single_subscription( get_current_user_id() ) ) {
+			$back_link = null;
+		}
 		if ( $product ) :
 			?>
 		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
-			<?php if ( ! $is_single ) : ?>
-				<a href="<?php echo esc_url( \wc_get_account_endpoint_url( 'subscriptions' ) ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php esc_attr_e( 'Back to all subscriptions', 'newspack-plugin' ); ?>" aria-label="<?php esc_attr_e( 'Back to all subscriptions', 'newspack-plugin' ); ?>">
+			<?php if ( $back_link ) : ?>
+				<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php echo esc_attr( $back_link['label'] ); ?>" aria-label="<?php echo esc_attr( $back_link['label'] ); ?>">
 					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
 				</a>
 			<?php endif; ?>
@@ -165,7 +183,7 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 		?>
 		</div>
 		<?php // Group owners always get "View group" here, even when WooCommerce has no actions of its own. ?>
-		<?php if ( ! empty( $actions ) || $is_group_owner_subscription ) : ?>
+		<?php if ( ! empty( $dropdown_actions ) || $is_group_owner_subscription ) : ?>
 		<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
 			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
 				<?php echo esc_html( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>
@@ -186,7 +204,6 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 							</a>
 						</li>
 					<?php endif; ?>
-					<?php $dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] ); ?>
 					<?php foreach ( $dropdown_actions as $key => $action_link ) : ?>
 						<?php
 						$classes = [
@@ -198,7 +215,7 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 							$classes[] = 'newspack-ui__button--destructive';
 						}
 						?>
-						<li><a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"><?php echo \esc_html( $action_link['name'] ); ?></a></li>
+						<li><a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $action_link['url'] ); ?>"<?php echo ! empty( $action_link['title'] ) ? ' data-title="' . \esc_attr( $action_link['title'] ) . '"' : ''; ?>><?php echo \esc_html( $action_link['name'] ); ?></a></li>
 					<?php endforeach; ?>
 				</ul>
 			</div>

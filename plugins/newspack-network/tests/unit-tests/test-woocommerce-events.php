@@ -9,6 +9,7 @@ use Newspack_Network\Woocommerce\Events;
 use Newspack_Network\Woocommerce\Product_Admin;
 
 require_once dirname( __DIR__ ) . '/mocks/wc-order-functions.php';
+require_once dirname( __DIR__ ) . '/mocks/class-wcs-gifting.php';
 
 /**
  * What subscription and order events tell the network about their products.
@@ -250,7 +251,38 @@ class TestWoocommerceEvents extends WP_UnitTestCase {
 			public function get_payment_method_title() {
 				return 'Card';
 			}
+
+			/**
+			 * Meta, none of which is set.
+			 *
+			 * @return string
+			 */
+			public function get_meta() {
+				return '';
+			}
+
+			/**
+			 * Subscription dates and billing terms, which the stand-in leaves empty.
+			 *
+			 * @param string $name Method name.
+			 * @param array  $args Arguments.
+			 * @return null
+			 */
+			public function __call( $name, $args ) {
+				return null;
+			}
 		};
+	}
+
+	/**
+	 * A subscription event says whether the subscription is a gift, so other sites
+	 * can keep it from granting its buyer access.
+	 */
+	public function test_subscription_event_says_whether_it_is_a_gift() {
+		$GLOBALS['newspack_network_test_group']['recipients'] = [ 42 => 7 ];
+
+		$this->assertTrue( Events::subscription_changed( 42, 'pending', 'active', $this->order( 42, [], 'active' ) )['is_gift'] ?? null );
+		$this->assertFalse( Events::subscription_changed( 43, 'pending', 'active', $this->order( 43, [], 'active' ) )['is_gift'] ?? null );
 	}
 
 	/**

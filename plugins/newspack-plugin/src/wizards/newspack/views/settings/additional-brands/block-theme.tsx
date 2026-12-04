@@ -27,7 +27,8 @@ import { reset as resetIcon } from '@wordpress/icons';
 /**
  * Internal dependencies.
  */
-import { Button, Grid, SectionHeader, useConfirmDialog } from '../../../../../../packages/components/src';
+import { Button, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
+import { formatList } from '../../../../utils';
 
 const blockThemeData: BlockThemeData | null = window.newspackSettings[ 'additional-brands' ].sections.additionalBrands.blockTheme || null;
 
@@ -41,13 +42,6 @@ type SectionProps = {
 	updateMeta: UpdateMeta;
 	wizardApiFetch: WizardApiFetch;
 };
-
-/**
- * "A", "A and B", "A, B and C", in the site language.
- *
- * @param names Names.
- */
-const listNames = ( names: string[] ) => new Intl.ListFormat( document.documentElement.lang || 'en', { type: 'conjunction' } ).format( names );
 
 /**
  * Block theme brand meta comes back from REST as an empty array when nothing is saved.
@@ -88,7 +82,7 @@ const withEdited = ( brand: Brand, brands: Brand[] ) => [ brand, ...brands.filte
 const usageText = ( main: boolean, others: string[] ) => {
 	if ( others.length ) {
 		/* translators: %s: list of brand names. */
-		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), listNames( others ) );
+		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), formatList( others ) );
 	}
 	return main ? '' : __( 'Only this brand uses it.', 'newspack-plugin' );
 };
@@ -354,17 +348,15 @@ export function BlockThemeMenus( { brand, brands, updateMeta, wizardApiFetch }: 
 	};
 
 	return (
-		<Grid columns={ 2 } gutter={ 32 } noMargin>
-			<SectionHeader
-				heading={ 2 }
-				noMargin
+		<SplitSection.Root>
+			<SplitSection.Header
 				title={ __( 'Menus', 'newspack-plugin' ) }
 				description={ __(
 					'Brands use the main site’s menus unless you pick another one here. “Copy” (a copy of the main menu) or “Add new” (an empty menu) makes a menu named “… [Brand]” that you can edit in the Site Editor.',
 					'newspack-plugin'
 				) }
 			/>
-			<Stack direction="column" gap="lg">
+			<SplitSection.Content>
 				{ message && (
 					<Notice status="success" isDismissible={ false }>
 						{ message }
@@ -382,7 +374,7 @@ export function BlockThemeMenus( { brand, brands, updateMeta, wizardApiFetch }: 
 									'newspack-plugin'
 								),
 								part.title,
-								listNames(
+								formatList(
 									part.navs.map( nav =>
 										nav.fallback
 											? /* translators: %s: menu name. */ sprintf(
@@ -459,8 +451,8 @@ export function BlockThemeMenus( { brand, brands, updateMeta, wizardApiFetch }: 
 						{ __( 'This brand’s header, footer and sidebar have no menus.', 'newspack-plugin' ) }
 					</Text>
 				) }
-			</Stack>
-		</Grid>
+			</SplitSection.Content>
+		</SplitSection.Root>
 	);
 }
 
@@ -549,25 +541,23 @@ export function BlockThemeParts( { brand, brands, updateMeta, wizardApiFetch }: 
 	let status: string = __( 'Uses the main site’s header, footer and sidebar.', 'newspack-plugin' );
 	if ( owned.length === blockThemeData.slots.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), formatList( owned ) );
 	} else if ( owned.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), formatList( owned ) );
 	}
 
 	return (
 		<Fragment>
-			<Grid columns={ 2 } gutter={ 32 } noMargin>
-				<SectionHeader
-					heading={ 2 }
-					noMargin
+			<SplitSection.Root>
+				<SplitSection.Header
 					title={ __( 'Header, footer and sidebar', 'newspack-plugin' ) }
 					description={ __(
 						'Leave these on the main header, footer and sidebar unless this brand needs a different layout. “Copy” makes a template part named “… [Brand]” that you can edit in the Site Editor. A copy is separate from the main one: later changes to the main part don’t appear in it.',
 						'newspack-plugin'
 					) }
 				/>
-				<Stack direction="column" gap="lg">
+				<SplitSection.Content>
 					<Text variant="body-md" render={ <p /> }>
 						{ status }
 					</Text>
@@ -665,8 +655,8 @@ export function BlockThemeParts( { brand, brands, updateMeta, wizardApiFetch }: 
 							</Stack>
 						);
 					} ) }
-				</Stack>
-			</Grid>
+				</SplitSection.Content>
+			</SplitSection.Root>
 			{ confirmDialog }
 		</Fragment>
 	);

@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Network 2.22.15\n"
+"Project-Id-Version: Newspack Network 2.23.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-network\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-26T18:21:02+00:00\n"
+"POT-Creation-Date: 2026-12-03T05:24:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-network\n"
@@ -55,7 +55,7 @@ msgstr ""
 msgid "This site acts as the Network Hub"
 msgstr ""
 
-#: includes/class-initializer.php:84
+#: includes/class-initializer.php:85
 msgid "Network Reader"
 msgstr ""
 
@@ -340,28 +340,28 @@ msgstr ""
 msgid "Invalid subscription IDs."
 msgstr ""
 
-#: includes/content-distribution/class-editor.php:179
+#: includes/content-distribution/class-editor.php:274
 msgid "Content Distribution"
 msgstr ""
 
 #. translators: %s is the original site URL.
-#: includes/content-distribution/class-editor.php:225
+#: includes/content-distribution/class-editor.php:320
 #, php-format
 msgid "Originally posted and linked to %s."
 msgstr ""
 
 #. translators: %s is the original site URL.
-#: includes/content-distribution/class-editor.php:230
+#: includes/content-distribution/class-editor.php:325
 #, php-format
 msgid "Originally posted in %s and currently unlinked."
 msgstr ""
 
-#: includes/content-distribution/class-editor.php:233
+#: includes/content-distribution/class-editor.php:328
 msgid "Click to visit the original post."
 msgstr ""
 
 #. translators: %s is the number of network sites the post has been distributed to.
-#: includes/content-distribution/class-editor.php:247
+#: includes/content-distribution/class-editor.php:342
 #, php-format
 msgid "This post has been distributed to %d network site."
 msgid_plural "This post has been distributed to %d network sites."
@@ -545,18 +545,18 @@ msgstr ""
 msgid "None"
 msgstr ""
 
-#: includes/hub/admin/class-membership-plans.php:33
-#: includes/hub/admin/class-membership-plans.php:46
+#: includes/hub/admin/class-membership-plans.php:34
+#: includes/hub/admin/class-membership-plans.php:47
 msgid "Membership Plans"
 msgstr ""
 
 #. translators: last fetch date.
-#: includes/hub/admin/class-membership-plans.php:58
+#: includes/hub/admin/class-membership-plans.php:59
 #, php-format
 msgid "Plans were last fetched on %s."
 msgstr ""
 
-#: includes/hub/admin/class-membership-plans.php:219
+#: includes/hub/admin/class-membership-plans.php:220
 #: includes/woocommerce-memberships/class-admin.php:110
 msgid "Only displayed for plans with a Network ID."
 msgstr ""
@@ -592,7 +592,7 @@ msgid "Links"
 msgstr ""
 
 #. translators: %d - users on the Hub only, %d on the Node only
-#: includes/hub/admin/class-nodes-list.php:136
+#: includes/hub/admin/class-nodes-list.php:137
 #, php-format
 msgid "%1$d on the Hub only, %2$d on the Node only"
 msgstr ""
@@ -1212,12 +1212,16 @@ msgstr ""
 msgid "Error connecting the site"
 msgstr ""
 
-#: includes/utils/class-network.php:97
+#: includes/utils/class-network.php:107
 msgid "Refused a sideload request to a private or reserved address."
 msgstr ""
 
-#: includes/utils/class-network.php:144
-#: includes/utils/class-network.php:147
+#: includes/utils/class-network.php:146
+msgid "Refused a request to a URL that is not a public http(s) address on an allowed port."
+msgstr ""
+
+#: includes/utils/class-network.php:260
+#: includes/utils/class-network.php:263
 msgid "Refused a sideload redirect to a private or reserved address."
 msgstr ""
 
@@ -1233,23 +1237,23 @@ msgstr ""
 msgid "Bad request. Invalid signature."
 msgstr ""
 
-#: includes/utils/class-sites.php:122
+#: includes/utils/class-sites.php:210
 msgid "Dashboard"
 msgstr ""
 
-#: includes/utils/class-sites.php:134
+#: includes/utils/class-sites.php:222
 msgid "Posts"
 msgstr ""
 
-#: includes/utils/class-sites.php:138
+#: includes/utils/class-sites.php:226
 msgid "Users"
 msgstr ""
 
-#: includes/utils/class-sites.php:142
+#: includes/utils/class-sites.php:230
 msgid "Plugins"
 msgstr ""
 
-#: includes/utils/class-sites.php:146
+#: includes/utils/class-sites.php:234
 msgid "Settings"
 msgstr ""
 
@@ -1293,7 +1297,7 @@ msgstr ""
 
 #. translators: %s is the number of network sites selected.
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:134
+#: src/content-distribution/admin-bar/index.js:126
 #, js-format
 msgid "Distribute this post to %s network site?"
 msgid_plural "Distribute this post to %s network sites?"
@@ -1301,12 +1305,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:136
+#: src/content-distribution/admin-bar/index.js:128
 msgid "This can’t be undone from here."
 msgstr ""
 
 #: dist/admin-bar.js:3
-#: src/content-distribution/admin-bar/index.js:281
+#: src/content-distribution/admin-bar/index.js:241
 msgid "The site did not return a valid response."
 msgstr ""
 
@@ -1347,103 +1351,103 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: dist/admin-bar.js:11
-#: src/content-distribution/admin-bar/index.js:302
+#: src/content-distribution/admin-bar/index.js:262
 msgid "The request timed out. Please try again."
 msgstr ""
 
 #. translators: %s is the error message.
 #: dist/admin-bar.js:12
-#: src/content-distribution/admin-bar/index.js:304
+#: src/content-distribution/admin-bar/index.js:264
 #, js-format
 msgid "Could not distribute: %s"
 msgstr ""
 
 #. translators: %s: original site URL.
 #: dist/incoming-post.js:4
-#: src/content-distribution/incoming-post/index.js:62
+#: src/content-distribution/incoming-post/index.js:64
 #, js-format
 msgid "Originally distributed from %s."
 msgstr ""
 
 #. translators: %s: original site URL.
 #: dist/incoming-post.js:7
-#: src/content-distribution/incoming-post/index.js:67
+#: src/content-distribution/incoming-post/index.js:69
 #, js-format
 msgid "Distributed from %s."
 msgstr ""
 
 #. translators: %1$s: post type
 #: dist/incoming-post.js:10
-#: src/content-distribution/incoming-post/index.js:145
+#: src/content-distribution/incoming-post/index.js:154
 #, js-format
 msgid "This %1$s has been unlinked from its origin. Edits to the origin %1$s will not update this version."
 msgstr ""
 
 #. translators: %1$s: post type
 #: dist/incoming-post.js:13
-#: src/content-distribution/incoming-post/index.js:153
+#: src/content-distribution/incoming-post/index.js:162
 #, js-format
 msgid "This %1$s is linked to its origin. Edits to the origin %1$s will update this version."
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:16
-#: src/content-distribution/incoming-post/index.js:162
+#: src/content-distribution/incoming-post/index.js:171
 #, js-format
 msgid "Edit origin %s"
 msgstr ""
 
 #: dist/incoming-post.js:16
-#: src/content-distribution/incoming-post/index.js:176
+#: src/content-distribution/incoming-post/index.js:185
 msgid "Relinking…"
 msgstr ""
 
 #: dist/incoming-post.js:16
-#: src/content-distribution/incoming-post/index.js:177
+#: src/content-distribution/incoming-post/index.js:186
 msgid "Unlinking…"
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:19
-#: src/content-distribution/incoming-post/index.js:186
+#: src/content-distribution/incoming-post/index.js:195
 #, js-format
 msgid "Relink to origin %s"
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:22
-#: src/content-distribution/incoming-post/index.js:181
+#: src/content-distribution/incoming-post/index.js:190
 #, js-format
 msgid "Unlink from origin %s"
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:25
-#: src/content-distribution/incoming-post/index.js:124
+#: src/content-distribution/incoming-post/index.js:133
 #, js-format
 msgid "%s has been unlinked"
 msgstr ""
 
 #: dist/incoming-post.js:25
-#: src/content-distribution/incoming-post/index.js:200
+#: src/content-distribution/incoming-post/index.js:209
 msgid "Relink"
 msgstr ""
 
 #: dist/incoming-post.js:25
-#: src/content-distribution/incoming-post/index.js:200
+#: src/content-distribution/incoming-post/index.js:209
 msgid "Unlink"
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:28
-#: src/content-distribution/incoming-post/index.js:206
+#: src/content-distribution/incoming-post/index.js:215
 #, js-format
 msgid "Are you sure you want to relink this %s to its origin? Any changes you've made will be lost."
 msgstr ""
 
 #. translators: %s: post type
 #: dist/incoming-post.js:31
-#: src/content-distribution/incoming-post/index.js:211
+#: src/content-distribution/incoming-post/index.js:220
 #, js-format
 msgid "Are you sure you want to unlink this %s from its origin?"
 msgstr ""

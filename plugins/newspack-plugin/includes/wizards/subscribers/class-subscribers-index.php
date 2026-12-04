@@ -7,6 +7,8 @@
 
 namespace Newspack;
 
+use Automattic\WooCommerce\Utilities\OrderUtil;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -49,13 +51,31 @@ defined( 'ABSPATH' ) || exit;
 final class Subscribers_Index {
 
 	/**
+	 * A person's name as the Subscribers wizard shows it: the display name, else
+	 * the email, else the username. Imported customers can have a blank or
+	 * space-only display name. Subscribers_Wizard::person_name() is the PHP side
+	 * of this expression; the two must agree, or a list sorts by one name and
+	 * shows another.
+	 *
+	 * The columns are unqualified so the expression works over the users table
+	 * in both the group list query (no other table there has these columns) and
+	 * WP_User_Query.
+	 */
+	const PERSON_NAME_SQL = "COALESCE( NULLIF( TRIM( display_name ), '' ), NULLIF( user_email, '' ), user_login )";
+
+	/**
 	 * Columns the group list can sort on, mapped to their SQL expressions.
 	 */
 	const ORDERBY = [
 		'name'      => 'g.name',
-		'owner'     => 'u.display_name',
+		'owner'     => self::PERSON_NAME_SQL,
 		'createdAt' => 'g.created',
 	];
+
+	/**
+	 * Statuses of a parent order that was never paid.
+	 */
+	const UNPAID_STATUSES = [ 'pending', 'failed', 'cancelled', 'checkout-draft' ];
 
 	/**
 	 * Product ID → name map from product_names_by_id(), keyed by the group-ID set
@@ -66,19 +86,29 @@ final class Subscribers_Index {
 	private static array $product_names_memo = [];
 
 	/**
-	 * Clear the per-request product-name map.
+	 * Conditions on readers' order IDs, by the condition on their user IDs. Cleared by reset().
+	 *
+	 * @var array<string,string>
+	 */
+	private static array $reader_orders_memo = [];
+
+	/**
+	 * Clear the per-request memos.
 	 */
 	public static function reset(): void {
 		self::$product_names_memo = [];
+		self::$reader_orders_memo = [];
 	}
 
 	/**
-	 * Whether WooCommerce stores orders in its own tables (HPOS) rather than posts.
+	 * Whether WooCommerce stores orders in its own tables (HPOS) rather than posts, with or without WooCommerce Subscriptions.
 	 *
 	 * @return bool
 	 */
 	private static function is_hpos(): bool {
-		return function_exists( 'wcs_is_custom_order_tables_usage_enabled' ) && \wcs_is_custom_order_tables_usage_enabled();
+		return function_exists( 'wcs_is_custom_order_tables_usage_enabled' )
+			? \wcs_is_custom_order_tables_usage_enabled()
+			: class_exists( OrderUtil::class ) && OrderUtil::custom_orders_table_usage_is_enabled();
 	}
 
 	/**
@@ -88,10 +118,14 @@ final class Subscribers_Index {
 	 * `meta` reads one meta value as a scalar subquery rather than a join, so a
 	 * subscription carrying a key twice still yields one row.
 	 *
-	 * @return array{from:string,id:string,type:string,status:string,created:string,customer:string,meta:callable}
+	 * `one_time` is an order that is no subscription's parent, and `of_users` selects
+	 * the IDs of the orders whose customer or gift recipient matches a condition.
+	 *
+	 * @return array{from:string,id:string,type:string,status:string,created:string,customer:string,meta:callable,updated:string,unpaid:string,one_time:string,of_users:callable}
 	 */
 	private static function store(): array {
 		global $wpdb;
+		$unpaid = "IN ( 'wc-" . implode( "', 'wc-", self::UNPAID_STATUSES ) . "' )";
 		if ( self::is_hpos() ) {
 			$meta = $wpdb->prefix . 'wc_orders_meta';
 			return [
@@ -104,6 +138,10 @@ final class Subscribers_Index {
 				'meta'     => function ( string $key ) use ( $meta, $wpdb ): string {
 					return $wpdb->prepare( "( SELECT meta_value FROM {$meta} WHERE order_id = s.id AND meta_key = %s LIMIT 1 )", $key ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				},
+				'updated'  => 's.date_updated_gmt',
+				'unpaid'   => "EXISTS ( SELECT 1 FROM {$wpdb->prefix}wc_orders o WHERE o.id = s.parent_order_id AND o.status {$unpaid} )",
+				'one_time' => "s.type = 'shop_order' AND NOT EXISTS ( SELECT 1 FROM {$wpdb->prefix}wc_orders o WHERE o.parent_order_id = s.id AND o.type = 'shop_subscription' )",
+				'of_users' => fn( string $in ): string => "SELECT id FROM {$wpdb->prefix}wc_orders WHERE customer_id {$in} UNION SELECT order_id FROM {$meta} WHERE meta_key = '_recipient_user' AND meta_value {$in}",
 			];
 		}
 		$meta = function ( string $key ) use ( $wpdb ): string {
@@ -117,6 +155,10 @@ final class Subscribers_Index {
 			'created'  => 's.post_date_gmt',
 			'customer' => 'CAST( ' . $meta( '_customer_user' ) . ' AS UNSIGNED )',
 			'meta'     => $meta,
+			'updated'  => 's.post_modified_gmt',
+			'unpaid'   => "EXISTS ( SELECT 1 FROM {$wpdb->posts} o WHERE o.ID = s.post_parent AND o.post_status {$unpaid} )",
+			'one_time' => "s.post_type = 'shop_order' AND NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} o WHERE o.post_parent = s.ID AND o.post_type = 'shop_subscription' )",
+			'of_users' => fn( string $in ): string => "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ( '_customer_user', '_recipient_user' ) AND meta_value {$in}",
 		];
 	}
 
@@ -199,7 +241,7 @@ final class Subscribers_Index {
 
 	/**
 	 * The derived table of group rows: id, status, mapped_status, created,
-	 * customer_id, name, product, complimentary.
+	 * customer_id, name, product, complimentary, unpaid.
 	 *
 	 * @param int[] $group_ids Candidate group subscription IDs. Must not be empty.
 	 *
@@ -238,11 +280,12 @@ final class Subscribers_Index {
 				COALESCE( NULLIF( {$meta( $prefix . 'name' )}, '' ), NULLIF( TRIM( {$product} ), '' ), {$label_sql} ) AS name,
 				{$product} AS product,
 				COALESCE( NULLIF( TRIM( {$product} ), '' ), TRIM( COALESCE( NULLIF( {$meta( $prefix . 'name' )}, '' ), {$label_sql} ) ) ) AS plan_name,
-				IF( {$meta( $comp_key )} IN ( 'yes', '1', 'true' ), 1, 0 ) AS complimentary
+				IF( {$meta( $comp_key )} IN ( 'yes', '1', 'true' ), 1, 0 ) AS complimentary,
+				{$store['unpaid']} AS unpaid
 			FROM {$store['from']}
 			LEFT JOIN ( " . self::first_product_sql( $ids ) . " ) fp ON fp.order_id = {$id_col}
 			WHERE {$id_col} IN ({$ids})
-				AND {$store['status']} NOT IN ( 'trash', 'draft', 'auto-draft' )";
+				AND {$store['status']} NOT IN ( '" . implode( "', '", Subscribers_Wizard::UNLISTED_STATUSES ) . "' )";
 	}
 
 	/**
@@ -251,12 +294,13 @@ final class Subscribers_Index {
 	 * @param array $where {
 	 *     Optional filters. Every one given must match.
 	 *
-	 *     @type string   $search        Substring of the group name, product name, owner name or owner email.
+	 *     @type string   $search        Substring of the group name, product name, owner name (see PERSON_NAME_SQL) or owner email.
 	 *     @type string[] $statuses      Mapped statuses: active, pending, on-hold, cancelled.
 	 *     @type string[] $products      Exact product names, compared trimmed.
 	 *     @type string[] $names         Exact group names, compared trimmed.
 	 *     @type string[] $plan_names    Exact plan names, as plan_names() lists them.
 	 *     @type bool     $complimentary Only groups carrying the complimentary stamp.
+	 *     @type bool     $paid          Leave out groups whose parent order was never paid.
 	 * }
 	 *
 	 * @return string SQL, starting with WHERE.
@@ -268,7 +312,7 @@ final class Subscribers_Index {
 		$search = trim( (string) ( $where['search'] ?? '' ) );
 		if ( '' !== $search ) {
 			$like      = '%' . $wpdb->esc_like( $search ) . '%';
-			$clauses[] = $wpdb->prepare( '( g.name LIKE %s OR g.product LIKE %s OR u.display_name LIKE %s OR u.user_email LIKE %s )', $like, $like, $like, $like );
+			$clauses[] = $wpdb->prepare( '( g.name LIKE %s OR g.product LIKE %s OR ' . self::PERSON_NAME_SQL . ' LIKE %s OR u.user_email LIKE %s )', $like, $like, $like, $like ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- A constant SQL expression.
 		}
 		$columns = [
 			'statuses'   => 'g.mapped_status',
@@ -286,6 +330,9 @@ final class Subscribers_Index {
 		}
 		if ( ! empty( $where['complimentary'] ) ) {
 			$clauses[] = 'g.complimentary = 1';
+		}
+		if ( ! empty( $where['paid'] ) ) {
+			$clauses[] = 'NOT g.unpaid';
 		}
 		return 'WHERE ' . implode( ' AND ', $clauses );
 	}
@@ -401,18 +448,65 @@ final class Subscribers_Index {
 		if ( empty( $group_ids ) ) {
 			return [];
 		}
+		$people = $wpdb->get_col( 'SELECT DISTINCT user_id FROM ( ' . self::people_sql( $group_ids ) . ' ) p' ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return array_values( array_filter( array_map( 'intval', $people ) ) );
+	}
+
+	/**
+	 * SQL selecting each group's people, as distinct pairs of user_id and group id.
+	 *
+	 * @param int[]  $group_ids Group subscription IDs. Must not be empty.
+	 * @param string $in        Condition on a member's user ID, from readers_sql().
+	 * @param string $of        Condition on an owner's order ID, from readers_sql().
+	 *
+	 * @return string
+	 */
+	private static function people_sql( array $group_ids, string $in = '> 0', string $of = '> 0' ): string {
+		global $wpdb;
 		$ids        = self::id_list( $group_ids );
 		$store      = self::store();
-		$owners_sql = "SELECT {$store['customer']} FROM {$store['from']} WHERE {$store['id']} IN ({$ids})";
+		$owners_sql = "SELECT {$store['customer']} AS user_id, {$store['id']} AS id FROM {$store['from']} WHERE {$store['id']} IN ({$ids}) AND {$store['id']} {$of}";
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$members_sql = $wpdb->prepare(
-			"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key IN ( %s, %s ) AND CAST( meta_value AS UNSIGNED ) IN ({$ids})",
+			"SELECT user_id, CAST( meta_value AS UNSIGNED ) FROM {$wpdb->usermeta} WHERE meta_key IN ( %s, %s ) AND CAST( meta_value AS UNSIGNED ) IN ({$ids}) AND user_id {$in}",
 			Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY,
 			Group_Subscription::GROUP_SUBSCRIPTION_MANAGER_USER_META_KEY
 		);
-		$people      = $wpdb->get_col( "{$owners_sql} UNION {$members_sql}" );
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-		return array_values( array_filter( array_map( 'intval', $people ) ) );
+		return "{$owners_sql} UNION {$members_sql}";
+	}
+
+	/**
+	 * A subscription's holder, as holder_ids() defines it, and the join that expression needs.
+	 *
+	 * @param array $store The order store, from store().
+	 *
+	 * @return string[] The join and the holder.
+	 */
+	private static function holder_sql( array $store ): array {
+		global $wpdb;
+		if ( ! class_exists( 'WCS_Gifting' ) ) {
+			return [ '', $store['customer'] ];
+		}
+		$users = $wpdb->users; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users
+		return [ "LEFT JOIN {$users} ru ON ru.ID = CAST( " . $store['meta']( '_recipient_user' ) . ' AS UNSIGNED )', "COALESCE( ru.ID, {$store['customer']} )" ];
+	}
+
+	/**
+	 * Whether any line item is on the products, by product or variation, as wcs_get_subscriptions_for_product() matches.
+	 *
+	 * @param array $store       The order store, from store().
+	 * @param int[] $product_ids Product IDs.
+	 *
+	 * @return string SQL for a boolean.
+	 */
+	private static function line_item_sql( array $store, array $product_ids ): string {
+		global $wpdb;
+		return empty( $product_ids ) ? '0' : "EXISTS ( SELECT 1 FROM {$wpdb->prefix}woocommerce_order_items oi
+			INNER JOIN {$wpdb->prefix}woocommerce_order_itemmeta im ON im.order_item_id = oi.order_item_id
+			WHERE oi.order_id = {$store['id']} AND oi.order_item_type = 'line_item'
+			AND im.meta_key IN ( '_product_id', '_variation_id' )
+			AND CAST( im.meta_value AS UNSIGNED ) IN (" . self::id_list( $product_ids ) . ') )';
 	}
 
 	/**
@@ -428,7 +522,9 @@ final class Subscribers_Index {
 	 *
 	 *     @type string[] $statuses      WooCommerce Subscriptions statuses, without the `wc-` prefix.
 	 *     @type int[]    $product_ids   Products or variations any line item holds.
+	 *     @type bool     $plans_only    Leave out donation subscriptions.
 	 *     @type bool     $complimentary Only subscriptions carrying the complimentary stamp.
+	 *     @type bool     $paid          Leave out subscriptions whose parent order was never paid.
 	 *     @type int[]    $exclude_ids   Subscription IDs to leave out.
 	 *     @type bool     $customer      Return the customer, ignoring gift recipients. Default false.
 	 * }
@@ -444,10 +540,8 @@ final class Subscribers_Index {
 		$clauses = [ $store['type'] ];
 		$holder  = $store['customer'];
 
-		if ( empty( $where['customer'] ) && class_exists( 'WCS_Gifting' ) ) {
-			$users   = $wpdb->users; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users
-			$joins[] = "LEFT JOIN {$users} ru ON ru.ID = CAST( " . $meta( '_recipient_user' ) . ' AS UNSIGNED )';
-			$holder  = "COALESCE( ru.ID, {$holder} )";
+		if ( empty( $where['customer'] ) ) {
+			[ $joins[], $holder ] = self::holder_sql( $store );
 		}
 		$statuses = array_values( array_filter( array_map( 'strval', (array) ( $where['statuses'] ?? [] ) ), 'strlen' ) );
 		// An empty status list matches nobody rather than dropping the clause, which
@@ -469,16 +563,142 @@ final class Subscribers_Index {
 			if ( empty( $where['product_ids'] ) ) {
 				return [];
 			}
-			// Any line item, by product or variation, as wcs_get_subscriptions_for_product() matches.
-			$clauses[] = "EXISTS ( SELECT 1 FROM {$wpdb->prefix}woocommerce_order_items oi
-				INNER JOIN {$wpdb->prefix}woocommerce_order_itemmeta im ON im.order_item_id = oi.order_item_id
-				WHERE oi.order_id = {$store['id']} AND oi.order_item_type = 'line_item'
-				AND im.meta_key IN ( '_product_id', '_variation_id' )
-				AND CAST( im.meta_value AS UNSIGNED ) IN (" . self::id_list( $where['product_ids'] ) . ') )';
+			$clauses[] = self::line_item_sql( $store, $where['product_ids'] );
+		}
+		if ( ! empty( $where['plans_only'] ) ) {
+			$clauses[] = 'NOT ' . self::line_item_sql( $store, self::donation_product_ids() );
+		}
+		if ( ! empty( $where['paid'] ) ) {
+			$clauses[] = 'NOT ' . $store['unpaid'];
 		}
 
 		$sql = "SELECT DISTINCT {$holder} AS holder FROM {$store['from']} " . implode( ' ', $joins ) . ' WHERE ' . implode( ' AND ', $clauses ) . sprintf( ' LIMIT %d', max( 1, $limit ) );
 		$ids = $wpdb->get_col( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array_values( array_filter( array_map( 'intval', $ids ) ) );
+	}
+
+	/**
+	 * Limit a read to some readers: a condition on the user ID, and one on the order ID that covers all their orders.
+	 *
+	 * The order IDs are read first, because a join on them lets the database scan every order instead.
+	 *
+	 * @param array      $store    The order store, from store().
+	 * @param int[]|null $user_ids Readers, or null for everyone.
+	 *
+	 * @return string[] The two conditions.
+	 */
+	private static function readers_sql( array $store, ?array $user_ids ): array {
+		global $wpdb;
+		if ( null === $user_ids ) {
+			return [ '> 0', '> 0' ];
+		}
+		// Quoted, so a meta value index applies.
+		$in = "IN ( '" . implode( "', '", array_map( 'intval', $user_ids ) ) . "' )";
+		self::$reader_orders_memo[ $in ] ??= 'IN (' . self::id_list( [ 0, ...$wpdb->get_col( $store['of_users']( $in ) ) ] ) . ')'; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return [ $in, self::$reader_orders_memo[ $in ] ];
+	}
+
+	/**
+	 * The facts of every subscription: one row per holder, plus one per person in a group.
+	 *
+	 * @param int[]|null $user_ids Readers, or null for everyone.
+	 *
+	 * @return array[] { user_id: int, id: int, status: string, donation: bool, unpaid: bool, ended: int } rows.
+	 */
+	public static function subscription_facts( ?array $user_ids ): array {
+		global $wpdb;
+		if ( [] === $user_ids || ! function_exists( 'wcs_get_subscription' ) ) {
+			return [];
+		}
+		$store           = self::store();
+		$meta            = $store['meta'];
+		[ $in, $of ]     = self::readers_sql( $store, $user_ids );
+		[ $join, $user ] = self::holder_sql( $store );
+		$donation        = self::line_item_sql( $store, self::donation_product_ids() );
+		$group_ids       = Group_Subscription_Settings::get_group_subscription_ids();
+		$people          = "SELECT {$user} AS user_id, {$store['id']} AS id FROM {$store['from']} {$join} WHERE {$store['type']} AND {$store['id']} {$of}";
+		if ( ! empty( $group_ids ) ) {
+			// A group is always a plan, and belongs to its people even when given.
+			$no_group  = " AND {$store['id']} NOT IN (" . self::id_list( $group_ids ) . ')';
+			$donation .= $no_group;
+			$people   .= "{$no_group} UNION " . self::people_sql( $group_ids, $in, $of );
+		}
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+			"SELECT p.user_id, {$store['id']} AS id, REPLACE( {$store['status']}, 'wc-', '' ) AS status,
+				{$donation} AS donation, {$store['unpaid']} AS unpaid,
+				{$meta( '_schedule_end' )} AS end_date, {$meta( '_schedule_cancelled' )} AS cancelled, {$store['updated']} AS updated
+			FROM ( {$people} ) p
+			INNER JOIN {$store['from']} ON {$store['id']} = p.id
+			WHERE p.user_id {$in} AND {$store['status']} NOT IN ( '" . implode( "', '", Subscribers_Wizard::UNLISTED_STATUSES ) . "' )"
+			// phpcs:enable
+		);
+		return array_map(
+			fn( $row ) => [
+				'user_id'  => (int) $row->user_id,
+				'id'       => (int) $row->id,
+				'status'   => $row->status,
+				'donation' => (bool) $row->donation,
+				'unpaid'   => (bool) $row->unpaid,
+				// The first date set; WooCommerce Subscriptions stores an unset one as '0'.
+				'ended'    => max( 0, (int) strtotime( current( array_filter( [ $row->end_date, $row->cancelled, $row->updated, '1970-01-01' ] ) ) . ' UTC' ) ),
+			],
+			$rows
+		);
+	}
+
+	/**
+	 * Each reader's latest one-time donation: a paid order that belongs to no subscription.
+	 *
+	 * @param int[]|null $user_ids Readers, or null for everyone.
+	 *
+	 * @return array[] { user_id: int, order_id: int, date: int } rows.
+	 */
+	public static function one_time_facts( ?array $user_ids ): array {
+		global $wpdb;
+		$product_ids = [] !== $user_ids ? self::donation_product_ids() : [];
+		if ( empty( $product_ids ) ) {
+			return [];
+		}
+		$store       = self::store();
+		[ $in, $of ] = self::readers_sql( $store, $user_ids );
+		$related     = implode( ', ', array_map( $store['meta'], [ '_subscription_renewal', '_subscription_resubscribe', '_subscription_switch' ] ) );
+		$statuses    = implode( "', 'wc-", array_map( 'esc_sql', \wc_get_is_paid_statuses() ) );
+		// The date and the zero-padded ID sort as one string, so MAX() picks the latest order.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+			"SELECT {$store['customer']} AS user_id, MAX( CONCAT( COALESCE( {$store['created']}, '1970-01-01 00:00:00' ), LPAD( {$store['id']}, 20, '0' ) ) ) AS latest
+			FROM {$store['from']}
+			WHERE {$store['one_time']} AND {$store['id']} {$of} AND {$store['status']} IN ( 'wc-{$statuses}' )
+				AND " . self::line_item_sql( $store, $product_ids ) . " AND COALESCE( {$related} ) IS NULL
+			GROUP BY user_id
+			HAVING user_id {$in}"
+			// phpcs:enable
+		);
+		return array_map(
+			fn( $row ) => [
+				'user_id'  => (int) $row->user_id,
+				'order_id' => (int) substr( $row->latest, 19 ),
+				'date'     => (int) strtotime( substr( $row->latest, 0, 19 ) . ' UTC' ),
+			],
+			$rows
+		);
+	}
+
+	/**
+	 * The products whose orders and subscriptions are donations: the legacy donation product's children plus every flagged product.
+	 *
+	 * Unlike Donations::get_flagged_donation_product_ids(), trashed products count, as is_donation_product() reads the flag whatever the status.
+	 *
+	 * @return int[]
+	 */
+	public static function donation_product_ids(): array {
+		global $wpdb;
+		if ( ! function_exists( 'wc_get_product' ) || ! Donations::is_platform_wc() ) {
+			return [];
+		}
+		$flagged_ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s", WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$ids         = array_merge( array_values( Donations::get_donation_product_child_products_ids() ), $flagged_ids );
+		return array_values( array_unique( array_filter( array_map( 'intval', $ids ), fn( $id ) => $id > 0 ) ) );
 	}
 }

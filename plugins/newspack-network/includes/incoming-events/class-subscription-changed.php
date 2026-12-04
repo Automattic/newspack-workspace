@@ -76,9 +76,12 @@ class Subscription_Changed extends Woo_Item_Changed {
 		// so create it rather than lose the subscription: nothing re-sends it once the account exists.
 		// Only a subscription that grants access earns an account: deleting a reader cancels their
 		// subscriptions, and that cancellation would otherwise bring the account back on every other site.
+		// A resend with an unchanged status (a complimentary access restamp) only updates what
+		// is already here: it reaches every site at once, and would otherwise bring back
+		// accounts their sites deleted.
 		$existing_user = get_user_by( 'email', $email );
 		if ( ! $existing_user ) {
-			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) ) {
+			if ( ! in_array( $this->get_status_after(), Access::ACTIVE_STATUSES, true ) || $this->get_status_before() === $this->get_status_after() ) {
 				return;
 			}
 			User_Update_Watcher::$enabled = false;
@@ -103,12 +106,14 @@ class Subscription_Changed extends Woo_Item_Changed {
 		}
 
 		// The billing details let other sites show this subscription's dates and price
-		// without reaching back to this one.
+		// without reaching back to this one. The gift flag keeps a gift from granting its
+		// buyer access. An older node doesn't send it, so what is already recorded stays.
 		$current_value[ $this->get_site() ][ $this->get_id() ] = [
 			'id'       => $this->get_id(),
 			'status'   => $this->get_status_after(),
 			'products' => $this->get_products(),
 			'billing'  => $this->get_billing(),
+			'is_gift'  => (bool) ( $this->data->is_gift ?? $current_value[ $this->get_site() ][ $this->get_id() ]['is_gift'] ?? false ),
 		];
 
 		Debugger::log( sprintf( 'Adding meta for site %s and subscription id %d. Value: %s', $this->get_site(), $this->get_id(), wp_json_encode( $current_value, true ) ) );

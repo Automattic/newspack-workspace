@@ -145,7 +145,7 @@ export default function AdditionalBrands() {
 		if ( ! attachmentId ) {
 			return;
 		}
-		wizardApiFetch(
+		wizardApiFetch< Attachment >(
 			{
 				path: `/wp/v2/media/${ attachmentId }`,
 			},

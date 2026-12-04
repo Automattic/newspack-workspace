@@ -1,3 +1,27 @@
+## newspack-story-budget [1.4.1](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.4.0...newspack-story-budget@1.4.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **story-budget:** match the WordPress 7.2 Summary panel rows ([#1788](https://github.com/Automattic/newspack-workspace/issues/1788)) ([63e2b09](https://github.com/Automattic/newspack-workspace/commit/63e2b09db481f1b4d8745413a2d28d9c8cfbda15))
+
+# newspack-story-budget [1.4.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.11...newspack-story-budget@1.4.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **components:** tighten the gap below the page header on mobile ([#1323](https://github.com/Automattic/newspack-workspace/issues/1323)) ([153e91e](https://github.com/Automattic/newspack-workspace/commit/153e91efb00c49516f2740a8197253c9ebe330ed))
+
+
+### Features
+
+* **components:** fit the mobile page header on one row (DSGNEWS-241) ([#1326](https://github.com/Automattic/newspack-workspace/issues/1326)) ([fc9ac34](https://github.com/Automattic/newspack-workspace/commit/fc9ac349bfe3a2c11636490b9f512ec8c95f1b2d))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
 ## newspack-story-budget [1.3.11](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.10...newspack-story-budget@1.3.11) (2026-11-19)
 
 

@@ -359,6 +359,29 @@ class TestContentGateAccess extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A subscription the reader bought as a gift for someone else is left out of their
+	 * active subscriptions; a record from an older node, with no gift flag, still counts.
+	 */
+	public function test_active_subscriptions_skip_a_gift_bought_for_someone_else() {
+		$buyer = self::factory()->user->create();
+		update_user_meta(
+			$buyer,
+			Subscription_Changed::USER_SUBSCRIPTIONS_META_KEY,
+			[
+				'http://site2' => [
+					503 => [
+						'status'  => 'active',
+						'is_gift' => true,
+					],
+					504 => [ 'status' => 'active' ],
+				],
+			]
+		);
+
+		$this->assertSame( [ 504 ], array_keys( Access::get_user_network_active_subscriptions( $buyer )['http://site2'] ) );
+	}
+
+	/**
 	 * Test get_network_ids_for_products returns correct Network IDs.
 	 */
 	public function test_get_network_ids_for_products() {
