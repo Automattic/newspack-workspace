@@ -628,11 +628,12 @@ class Contact_Pull {
 	 * is always an update.
 	 *
 	 * With `create_if_missing`, an email address no account uses gets a reader
-	 * account first, provided the data holds at least one enabled incoming
-	 * field: an account is not created to store nothing. The account is created signed out and unverified, with no
-	 * email sent, and its registration names the integration so the push that
-	 * announces the new reader leaves that integration out. A user ID that
-	 * matches nobody never creates an account.
+	 * account first, whether or not there is anything to store for it. The
+	 * account is created signed out and unverified, and the reader is sent the
+	 * verification email unless `send_verification_email` is false. Its
+	 * registration names the integration so the push that announces the new
+	 * reader leaves that integration out. A user ID that matches nobody never
+	 * creates an account.
 	 *
 	 * @param int|string  $reader      User ID or email address.
 	 * @param Integration $integration The integration the data came from.
@@ -640,8 +641,9 @@ class Contact_Pull {
 	 * @param array       $options     {
 	 *     Optional.
 	 *
-	 *     @type bool   $create_if_missing Create the reader when the email has no account. Default false.
-	 *     @type string $display_name      Display name for a created reader. Default empty.
+	 *     @type bool   $create_if_missing       Create the reader when the email has no account. Default false.
+	 *     @type string $display_name            Display name for a created reader. Default empty.
+	 *     @type bool   $send_verification_email Send a created reader the verification email. Default true.
 	 * }
 	 * @return array|\WP_Error {
 	 *     The outcome, or the WP_Error from resolve_reader(), from the
@@ -657,11 +659,7 @@ class Contact_Pull {
 		$created = false;
 		$user_id = self::resolve_reader( $reader );
 
-		// An account is created to hold values. A payload with none of the
-		// enabled incoming fields has nothing to store, so it creates nobody:
-		// otherwise a platform reporting every contact change would turn its
-		// whole contact list into reader accounts.
-		$can_create = ! empty( $options['create_if_missing'] ) && is_string( $reader ) && self::has_enabled_incoming_field( $integration, $data );
+		$can_create = ! empty( $options['create_if_missing'] ) && is_string( $reader );
 
 		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && $can_create ) {
 			$registered = self::register_reader_for_integration( self::normalize_reader_email( $reader ), $integration, (string) ( $options['display_name'] ?? '' ) );
@@ -677,6 +675,9 @@ class Contact_Pull {
 		}
 		if ( \is_wp_error( $user_id ) ) {
 			return $user_id;
+		}
+		if ( $created && ( ! isset( $options['send_verification_email'] ) || $options['send_verification_email'] ) ) {
+			self::send_verification_email_to_created_reader( $user_id );
 		}
 
 		$changed_keys = self::store_contact_data( $user_id, $integration, $data );
@@ -695,23 +696,6 @@ class Contact_Pull {
 			'created'      => $created,
 			'changed_keys' => $changed_keys,
 		];
-	}
-
-	/**
-	 * Whether data holds a value for at least one incoming field the publisher
-	 * enabled on the integration.
-	 *
-	 * @param Integration $integration The integration the data came from.
-	 * @param array       $data        Field key => value pairs.
-	 * @return bool
-	 */
-	private static function has_enabled_incoming_field( $integration, array $data ): bool {
-		foreach ( $integration->get_enabled_incoming_fields() as $field ) {
-			if ( array_key_exists( $field->get_key(), $data ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -743,6 +727,46 @@ class Contact_Pull {
 		} finally {
 			\remove_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
 			\remove_filter( 'newspack_reader_activation_send_magic_link_on_reregistration', '__return_false', PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Send the verification email to a reader an integration created. It is
+	 * the email a reader can ask for from My Account: it tells them the
+	 * account exists, and its link verifies the address and signs them in.
+	 *
+	 * A link is normally tied to the client that asked for it. Here that is
+	 * the platform, so the link is left untied: tied, it would refuse the
+	 * reader who follows it. A send that fails does not fail the store, since
+	 * the account exists either way and the reader can still sign in.
+	 *
+	 * @param int $user_id The new reader's user ID.
+	 */
+	private static function send_verification_email_to_created_reader( int $user_id ) {
+		$user = \get_user_by( 'id', $user_id );
+		if ( ! $user ) {
+			return;
+		}
+		\add_filter( 'newspack_magic_link_hash_use_secret', '__return_false', PHP_INT_MAX );
+		\add_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array', PHP_INT_MAX );
+		try {
+			$sent = Reader_Activation::send_verification_email( $user );
+		} catch ( \Throwable $e ) {
+			// The class only: a mailer's message can quote the address.
+			$sent = new \WP_Error( get_class( $e ) );
+		} finally {
+			\remove_filter( 'newspack_magic_link_hash_use_secret', '__return_false', PHP_INT_MAX );
+			\remove_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array', PHP_INT_MAX );
+		}
+		if ( true !== $sent ) {
+			Logger::log(
+				sprintf(
+					'The verification email for user %d, created by an integration webhook, was not sent%s.',
+					$user_id,
+					\is_wp_error( $sent ) ? ': ' . $sent->get_error_code() : ''
+				),
+				self::LOGGER_HEADER
+			);
 		}
 	}
 

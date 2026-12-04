@@ -7,6 +7,7 @@
  */
 
 use Newspack\Data_Events;
+use Newspack\Magic_Link;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Reader_Activation\Integrations\Contact_Pull;
@@ -20,7 +21,7 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 
 	private $user_id;
 
-	private $mails = 0;
+	private $mails = [];
 
 	public function set_up() {
 		parent::set_up();
@@ -35,8 +36,8 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 				'user_email' => 'reader@example.com',
 			]
 		);
-		$this->mails = 0;
-		add_filter( 'pre_wp_mail', [ $this, 'count_mail' ] );
+		$this->mails = [];
+		add_filter( 'pre_wp_mail', [ $this, 'count_mail' ], 10, 2 );
 	}
 
 	public function tear_down() {
@@ -48,8 +49,8 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
-	public function count_mail() {
-		$this->mails++;
+	public function count_mail( $short_circuit, $atts ) {
+		$this->mails[] = $atts;
 		return true;
 	}
 
@@ -148,7 +149,7 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'not_a_reader', $result->get_error_code() );
 		$this->assertFalse( Reader_Data::get_data( $admin_id, 'level' ), 'Nothing is stored on a staff account.' );
-		$this->assertSame( 0, $this->mails, 'No login reminder goes to the staff member.' );
+		$this->assertSame( [], $this->mails, 'No login reminder goes to the staff member.' );
 	}
 
 	public function test_user_id_of_a_non_reader_account_returns_not_a_reader() {
@@ -183,13 +184,30 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertSame( '"gold"', Reader_Data::get_data( $user->ID, 'level' ) );
 	}
 
-	public function test_unknown_email_with_create_is_not_created_when_no_enabled_field_is_sent() {
-		$users  = $this->count_users();
-		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'not_enabled' => 'x' ], [ 'create_if_missing' => true ] );
+	/**
+	 * An account does not need values to hold.
+	 *
+	 * @dataProvider data_nothing_to_store
+	 *
+	 * @param array $data Data with no enabled incoming field in it.
+	 */
+	public function test_unknown_email_with_create_is_created_with_nothing_to_store( $data ) {
+		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, $data, [ 'create_if_missing' => true ] );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'reader_not_found', $result->get_error_code() );
-		$this->assertSame( $users, $this->count_users() );
+		$this->assertIsArray( $result );
+		$this->assertTrue( $result['created'] );
+		$this->assertSame( [], $result['changed_keys'] );
+		$user = get_user_by( 'email', 'new@example.com' );
+		$this->assertInstanceOf( WP_User::class, $user );
+		$this->assertSame( $user->ID, $result['user_id'] );
+		$this->assertTrue( Reader_Activation::is_user_reader( $user ) );
+	}
+
+	public function data_nothing_to_store() {
+		return [
+			'no data'                  => [ [] ],
+			'only a field not enabled' => [ [ 'not_enabled' => 'x' ] ],
+		];
 	}
 
 	public function test_an_existing_reader_is_still_resolved_when_no_enabled_field_is_sent() {
@@ -213,14 +231,95 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertSame( Contact_Pull::REGISTRATION_METHOD, $seen['metadata']['registration_method'] );
 	}
 
-	public function test_creation_sends_no_email() {
+	public function test_creation_sends_the_reader_the_verification_email() {
 		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
-		// The registration event is handled in a later request; run its handlers here.
+		$this->handle_registration_event( $result['user_id'] );
+
+		$this->assertCount( 1, $this->mails, 'One email, and the registration push adds none.' );
+		$this->assertSame( 'new@example.com', $this->mails[0]['to'] );
+		$this->assertFalse( Reader_Activation::is_reader_verified( get_user_by( 'id', $result['user_id'] ) ) );
+	}
+
+	/**
+	 * The link is asked for by the platform and followed by the reader, so it
+	 * must not be tied to the client that asked.
+	 */
+	public function test_the_verification_link_is_not_tied_to_the_requesting_client() {
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__
+		$original_remote_addr   = $_SERVER['REMOTE_ADDR'] ?? null;
+		$_SERVER['REMOTE_ADDR'] = '203.0.113.7';
+		$result                 = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
+		if ( null === $original_remote_addr ) {
+			unset( $_SERVER['REMOTE_ADDR'] );
+		} else {
+			$_SERVER['REMOTE_ADDR'] = $original_remote_addr;
+		}
+		// phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPressVIPMinimum.Variables.ServerVariables.UserControlledHeaders, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___SERVER__REMOTE_ADDR__
+
+		$tokens = get_user_meta( $result['user_id'], Magic_Link::TOKENS_META, true );
+		$this->assertCount( 1, $tokens );
+		$this->assertSame( '', $tokens[0]['client'] );
+		$this->assertFalse( has_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array' ), 'Links asked for later are tied again.' );
+	}
+
+	public function test_creation_sends_no_email_when_the_integration_opts_out() {
+		$result = Contact_Pull::store_contact_data_for_reader(
+			'new@example.com',
+			$this->integration,
+			[ 'level' => 'gold' ],
+			[
+				'create_if_missing'       => true,
+				'send_verification_email' => false,
+			]
+		);
+		$this->handle_registration_event( $result['user_id'] );
+
+		$this->assertTrue( $result['created'] );
+		$this->assertSame( [], $this->mails );
+	}
+
+	public function test_an_update_sends_no_email() {
+		Contact_Pull::store_contact_data_for_reader( 'reader@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
+
+		$this->assertSame( [], $this->mails );
+	}
+
+	public function test_an_email_that_cannot_be_sent_does_not_fail_the_store() {
+		add_filter( 'newspack_can_magic_link', '__return_false' );
+		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
+		remove_filter( 'newspack_can_magic_link', '__return_false' );
+
+		$this->assertIsArray( $result );
+		$this->assertTrue( $result['created'] );
+		$this->assertSame( [ 'level' ], $result['changed_keys'] );
+		$this->assertSame( [], $this->mails );
+	}
+
+	public function test_an_email_whose_send_throws_does_not_fail_the_store() {
+		$throw = function () {
+			throw new \RuntimeException( 'The mailer is down.' );
+		};
+		add_filter( 'pre_wp_mail', $throw, 1 );
+		$result = Contact_Pull::store_contact_data_for_reader( 'new@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
+		remove_filter( 'pre_wp_mail', $throw, 1 );
+
+		$this->assertIsArray( $result );
+		$this->assertTrue( $result['created'] );
+		$this->assertSame( [ 'level' ], $result['changed_keys'] );
+		$this->assertFalse( has_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array' ) );
+	}
+
+	/**
+	 * The registration event is handled in a later request; run its handlers here.
+	 *
+	 * @param int $user_id The registered reader.
+	 */
+	private function handle_registration_event( $user_id ) {
 		Data_Events::handle(
 			'reader_registered',
 			time(),
 			[
-				'user_id'  => $result['user_id'],
+				'user_id'  => $user_id,
 				'email'    => 'new@example.com',
 				'metadata' => [
 					'registration_method' => Contact_Pull::REGISTRATION_METHOD,
@@ -229,8 +328,6 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 			],
 			''
 		);
-
-		$this->assertSame( 0, $this->mails );
 	}
 
 	public function test_second_create_for_the_same_email_proceeds_as_an_update() {
@@ -241,7 +338,7 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertIsArray( $second );
 		$this->assertFalse( $second['created'] );
 		$this->assertSame( $first['user_id'], $second['user_id'] );
-		$this->assertSame( 0, $this->mails, 'The second request sends the reader no sign-in link.' );
+		$this->assertCount( 1, $this->mails, 'Only the request that created the reader sends an email.' );
 	}
 
 	/**
@@ -279,7 +376,7 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertSame( $racing_id, $result['user_id'] );
 		$this->assertFalse( $result['created'] );
 		$this->assertSame( '"gold"', Reader_Data::get_data( $racing_id, 'level' ) );
-		$this->assertSame( 0, $this->mails, 'Losing the race sends the reader no sign-in link.' );
+		$this->assertSame( [], $this->mails, 'Losing the race sends the reader nothing: the request that created the account does.' );
 	}
 
 	/**

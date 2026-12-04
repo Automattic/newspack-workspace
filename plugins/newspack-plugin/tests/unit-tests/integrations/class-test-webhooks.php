@@ -677,28 +677,20 @@ class Test_Webhooks extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader is created to hold values. A payload with none of the fields
-	 * the publisher enabled has nothing to hold, so it creates nobody: a
-	 * platform that reports every contact change would otherwise turn its
-	 * whole contact list into reader accounts.
+	 * A reader is created whether or not the payload holds anything to store.
 	 */
-	public function test_store_with_create_if_missing_creates_nobody_when_no_enabled_field_is_sent() {
-		$users                                    = count_users()['total_users'];
-		\Webhook_Sample_Integration::$next_result = Webhook_Result::store( 'new@example.com', [ 'not_enabled' => 'x' ], [ 'create_if_missing' => true ] );
+	public function test_store_with_create_if_missing_creates_the_reader_with_nothing_to_store() {
+		\Webhook_Sample_Integration::$next_result = Webhook_Result::store( 'new@example.com', [], [ 'create_if_missing' => true ] );
 
 		$response = $this->send();
 
-		$this->assert_response(
-			$response,
-			200,
-			[
-				'status' => 'ignored',
-				'code'   => 'reader_not_found',
-			]
-		);
-		$this->assertSame( $users, count_users()['total_users'] );
-		$this->assertFalse( get_user_by( 'email', 'new@example.com' ) );
-		$this->assertSame( 0, $this->last_row()['reader_created'] );
+		$this->assert_response( $response, 200, [ 'status' => 'success' ] );
+		$user = get_user_by( 'email', 'new@example.com' );
+		$this->assertInstanceOf( \WP_User::class, $user );
+		$row = $this->last_row();
+		$this->assertSame( 1, $row['reader_created'] );
+		$this->assertSame( $user->ID, $row['user_id'] );
+		$this->assertSame( [], $row['fields'] );
 	}
 
 	/**
