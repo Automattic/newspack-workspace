@@ -214,6 +214,14 @@ describe( 'homepage-articles load more', () => {
 			expect( requestedUrls[ 0 ] ).toContain( 'rest_route' );
 		} );
 
+		it( 'accepts a plain-permalink next URL whose route is percent-encoded, as the endpoint builds it', () => {
+			usePlainPermalinks();
+
+			clickLoadMore( '/index.php?rest_route=%2Fnewspack-blocks%2Fv1%2Farticles&amp;page=3' );
+
+			expect( requestedUrls ).toHaveLength( 1 );
+		} );
+
 		it( 'refuses a plain-permalink next URL naming more than one route, even when the last names the articles route', () => {
 			usePlainPermalinks();
 

@@ -492,7 +492,24 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		self::assertNotEmpty( $next, 'Posts remain, so the response offers a next URL.' );
 		wp_parse_str( (string) wp_parse_url( $next, PHP_URL_QUERY ), $next_params );
 		self::assertSame( 'News & Events', $next_params['sectionHeader'] );
-		self::assertArrayNotHasKey( '_Events', $next_params );
+		self::assertArrayNotHasKey( 'Events', $next_params );
+	}
+
+	/**
+	 * Load more refuses every URL without the endpoint from the server, so the script
+	 * must get it, and only once however many blocks render.
+	 */
+	public function test_view_assets_print_the_articles_endpoint_once() {
+		// Stands in for the built script, which a test checkout may not have.
+		wp_register_script( 'newspack-blocks-homepage-articles', 'https://example.test/view.js', [], '1', true );
+
+		Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+		Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+
+		$data = (string) wp_scripts()->get_data( 'newspack-blocks-homepage-articles', 'data' );
+		wp_deregister_script( 'newspack-blocks-homepage-articles' );
+		self::assertSame( 1, substr_count( $data, 'newspackBlocksHomepageArticles' ) );
+		self::assertStringContainsString( '"articlesUrl":"' . rest_url( 'newspack-blocks/v1/articles' ) . '"', $data );
 	}
 
 	/**
