@@ -19,6 +19,12 @@ use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
  * email-preview template (no theme header, footer or sidebar) instead of the theme's
  * standard single template. Gating the opt-in on `Feature_Flag::is_enabled()` (in
  * Editor_Bootstrap::add_post_type) closes that front-end path when the flag is off.
+ *
+ * Also guards the companion gate for the flag-*on* path. The package's canvas runs
+ * no loop, so `fix_public_status()` never fires from `the_post` under it, and a
+ * web-restricted newsletter left at `publish` served its body to anonymous readers.
+ * `Editor_Bootstrap::enforce_public_status_gate()` runs that gate on
+ * `template_redirect` ahead of the takeover.
  */
 class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 
@@ -144,6 +150,136 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 		);
 
 		$post = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	}
+
+	/**
+	 * The gate runs on `template_redirect` at priority 0, ahead of anything that
+	 * could render or redirect. The priority is part of the contract: the package
+	 * resolves its template later in the same request, so a gate registered after
+	 * another handler that emits output would be too late.
+	 */
+	public function test_public_status_gate_is_hooked_before_the_template_takeover() {
+		$this->assertSame(
+			0,
+			has_action( 'template_redirect', [ Editor_Bootstrap::class, 'enforce_public_status_gate' ] ),
+			'The public-status gate must run on template_redirect at priority 0.'
+		);
+	}
+
+	/**
+	 * Flag on: a newsletter left at `publish` without `is_public` is corrected to
+	 * `private`, so the package's takeover declines on the refreshed request and the
+	 * post 404s for anonymous readers.
+	 *
+	 * A scheduled Email-only send is how a newsletter reaches that status: the
+	 * `future` to `publish` transition goes through `wp_publish_post()` and only
+	 * sends to the ESP, leaving the status at `publish`. With the flag on the
+	 * package's canvas runs no loop, so the `the_post`-hooked gate never fired and
+	 * the full body was served to anonymous readers.
+	 *
+	 * `fix_public_status()` ends a real page view with `header( 'Refresh:0' ); exit;`.
+	 * The `wp_doing_ajax` filter takes this request out of that branch (see
+	 * `Newspack_Newsletters::is_front_end_page_request()`) so the assertion can run;
+	 * the correction itself is what this test is about.
+	 */
+	public function test_gate_corrects_a_web_restricted_newsletter_when_flag_on() {
+		$post_id = $this->create_newsletter( [] );
+		$this->go_to_newsletter( $post_id );
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		Editor_Bootstrap::enforce_public_status_gate();
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+
+		$this->assertSame(
+			'private',
+			get_post_status( $post_id ),
+			'Flag on: a publish newsletter with is_public unset must be corrected to private.'
+		);
+	}
+
+	/**
+	 * Flag on: a newsletter the author set for the web keeps its `publish` status.
+	 * The gate closes the exposure without changing what a public newsletter does.
+	 */
+	public function test_gate_leaves_a_public_newsletter_published() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		Editor_Bootstrap::enforce_public_status_gate();
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Flag on: a newsletter marked public must stay published.'
+		);
+	}
+
+	/**
+	 * Flag off: the gate is a no-op. The package never takes the template over, the
+	 * `the_post`-hooked gate runs inside the theme's loop as it always has, and this
+	 * change adds nothing to a flag-off request.
+	 */
+	public function test_gate_is_a_no_op_when_flag_off() {
+		$post_id = $this->create_newsletter( [] );
+		$this->go_to_newsletter( $post_id );
+
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		Editor_Bootstrap::enforce_public_status_gate();
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Flag off: the template_redirect gate must not touch the post status.'
+		);
+	}
+
+	/**
+	 * A published newsletter, with whatever meta the caller needs.
+	 *
+	 * @param array $meta Meta to set on the post.
+	 * @return int The post ID.
+	 */
+	private function create_newsletter( array $meta ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'   => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status' => 'publish',
+				'meta_input'  => $meta,
+			]
+		);
+	}
+
+	/**
+	 * Put the main query on a single newsletter, so `is_singular()` and
+	 * `get_queried_object()` answer the way they do on a real front-end request.
+	 *
+	 * Queried by `post_type` + `p`. The test install's rewrite rules are not
+	 * guaranteed to be flushed for the CPT, so a permalink lookup can 404.
+	 *
+	 * @param int $post_id The newsletter to query.
+	 * @return void
+	 */
+	private function go_to_newsletter( int $post_id ) {
+		$this->go_to(
+			add_query_arg(
+				[
+					'post_type' => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+					'p'         => $post_id,
+				],
+				home_url( '/' )
+			)
+		);
+		$this->assertTrue(
+			is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ),
+			'The main query must be on a single newsletter for the gate to engage.'
+		);
 	}
 
 	/**

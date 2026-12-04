@@ -80,6 +80,10 @@ class Editor_Bootstrap {
 		// between init:10 and init:11).
 		add_action( 'init', [ __CLASS__, 'reassert_cpt_when_enabled' ], 11 );
 
+		// Close the public-status gate before the package decides what to render.
+		// See enforce_public_status_gate() for why the package's takeover skips it.
+		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
+
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
@@ -105,6 +109,44 @@ class Editor_Bootstrap {
 	public static function reassert_cpt_when_enabled() {
 		if ( Feature_Flag::is_enabled() ) {
 			\Newspack_Newsletters::register_cpt();
+		}
+	}
+
+	/**
+	 * Run the public-status gate before the package chooses a template.
+	 *
+	 * `Newspack_Newsletters::fix_public_status()` is hooked to `the_post`, so it
+	 * runs inside a loop. With the flag on, the package takes over `single_template`
+	 * and returns a canvas (`Email_Editor::load_email_preview_template`) that echoes
+	 * the rendered email and runs no loop, so `the_post` never fires and the gate
+	 * never runs.
+	 *
+	 * That leaves an Email-only newsletter at `publish` serving its full body to
+	 * anonymous readers. A scheduled send is how it reaches that status: the
+	 * `future` to `publish` transition goes through `wp_publish_post()`, and the
+	 * handler on it only sends to the ESP, so nothing writes the status back to
+	 * `private`.
+	 *
+	 * Running the gate on `template_redirect` restores the flag-off behavior.
+	 * `fix_public_status()` corrects the post to `private` and refreshes the
+	 * request; on the refresh the package's own `is_post_publicly_viewable()` check
+	 * declines the takeover, leaving the now-private post to the theme template,
+	 * which 404s it for anonymous readers.
+	 *
+	 * Reads the flag lazily, matching `add_post_type()`'s read at init:10.
+	 *
+	 * @return void
+	 */
+	public static function enforce_public_status_gate() {
+		if ( ! Feature_Flag::is_enabled() ) {
+			return;
+		}
+		if ( ! is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+			return;
+		}
+		$post = get_queried_object();
+		if ( $post instanceof \WP_Post ) {
+			\Newspack_Newsletters::fix_public_status( $post );
 		}
 	}
 
