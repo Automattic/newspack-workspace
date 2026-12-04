@@ -37,23 +37,20 @@ class Test_Webhook_Result extends \WP_UnitTestCase {
 		$this->assertSame( [ 'level' => 'gold' ], $store->get_data() );
 		$this->assertSame(
 			[
-				'create_if_missing'       => true,
-				'display_name'            => 'A Reader',
-				'send_verification_email' => true,
+				'create_if_missing' => true,
+				'display_name'      => 'A Reader',
 			],
 			$store->get_options()
 		);
 
 		$this->assertSame(
 			[
-				'create_if_missing'       => false,
-				'display_name'            => '',
-				'send_verification_email' => true,
+				'create_if_missing' => false,
+				'display_name'      => '',
 			],
 			Webhook_Result::store( 12, [] )->get_options(),
-			'Creating a reader is opt-in; emailing a created reader is opt-out.'
+			'Creating a reader is opt-in.'
 		);
-		$this->assertFalse( Webhook_Result::store( 12, [], [ 'send_verification_email' => false ] )->get_options()['send_verification_email'] );
 
 		$pull = Webhook_Result::pull( 12 );
 		$this->assertSame( 'pull', $pull->get_type() );

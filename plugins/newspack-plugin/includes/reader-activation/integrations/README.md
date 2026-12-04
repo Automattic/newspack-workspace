@@ -160,6 +160,7 @@ class My_Integration extends Integration {
 | `test_connection()` | Lightweight live API call to verify credentials and reachability. Called as part of `health_check()`. Defaults to `true`. |
 | `pull_contact_data( $user_id )` | Fetch contact data from the external system. Return `array` of `field_key => value` or `WP_Error`. Defaults to `[]`. |
 | `register_webhooks()` | Declare webhook endpoints the platform can call, with `$this->register_webhook()`. Defaults to none. See [Webhooks](#webhooks). |
+| `has_reader_created_email()` | Return true to get an email of the integration's own for readers its webhooks create. Defaults to false. See [The email a created reader gets](#the-email-a-created-reader-gets). |
 | `authenticate_webhook( $request, $endpoint )` | Decide whether a webhook request really comes from the platform. Return `true` to let it through. The default refuses every request, so an integration with endpoints must override it. |
 | `get_available_incoming_fields()` | Return an array of `Incoming_Field` objects representing the schema available to pull. Required for any integration that supports pulling. |
 | `configure_incoming_field( $field )` | `protected`. Enrich an `Incoming_Field` with display metadata and promotion flags (access rule / segment criteria). The framework calls it on each stored field when it rebuilds the enabled selection. Call it yourself on each field `get_available_incoming_fields()` returns, as `ESP` does, or the live list is never configured. |
@@ -559,12 +560,33 @@ return Webhook_Result::store(
 
 - Only `store()` creates, and only for a reader given by email. The reader is created whether or not the payload holds anything to store, so `$data` can be empty. The integration's incoming sync still has to be on, with at least one incoming field enabled: without that the request is ignored as `pull_disabled`, like any other. `pull()`, `queue_pull()` and a user ID that matches nobody never create an account. A platform whose webhook only names a new contact can return `store()` with the values it has, or fetch them itself in the handler first.
 - The account is a reader account, created signed out and unverified. No cookie is set on the response: the request comes from the platform, not from the reader.
-- The new reader is sent the **Verification** email (Audience → Configuration → Emails), the same one a reader can ask for from My Account. It tells them the account exists, and its link verifies the address and signs them in. The link expires like any sign-in link, after 30 minutes by default (`newspack_magic_link_token_expiration`); a reader who opens it later signs in with their email address as usual. Pass `'send_verification_email' => false` when your platform does its own onboarding and a second message would be noise. A send that fails is logged and does not fail the request.
+- The new reader is sent an email, unless the publisher turned that off. Its link verifies the address and signs them in. The link expires like any sign-in link, after 30 minutes by default (`newspack_magic_link_token_expiration`); a reader who opens it later signs in with their email address as usual. A send that fails is logged and does not fail the request. See [The email a created reader gets](#the-email-a-created-reader-gets).
 - Its registration method is `integration-webhook` (`Contact_Pull::REGISTRATION_METHOD`) and its registration metadata carries your `integration_id`.
 - Registering a reader pushes the new contact to the active integrations, as for any registration. **That first push skips your integration**, since your platform is where the contact came from. Later pushes for the reader reach every integration as usual. Sync Activity shows it with the trigger "Reader created by an integration webhook" (`Contact_Pull::NEW_READER_SYNC_CONTEXT`), which the `newspack_reader_registered_sync_context` filter can rename.
 - Two requests reporting the same new contact at once create one account: the one that loses the race carries on as an update.
 - An address that is invalid, or that belongs to a staff account, creates nothing and is logged as `ignored`.
 - If the stored values include an access-rule field the new reader passes, they are signed up to the auto-signup lists it gates, like any reader who gains access.
+
+### The email a created reader gets
+
+The publisher decides, on the integration's settings page, in the Webhooks section:
+
+- **Email readers created by webhooks** (`webhook_reader_email_enabled`, on by default) turns the email on or off.
+- **Email to send** (`webhook_reader_email_template`) chooses which one: the integration's own email, if it has one, or the **Verification** email a reader can ask for from My Account.
+
+Both settings exist for every integration that declares an endpoint. The handler has no say: it returns `store()` and the framework sends what the publisher chose.
+
+An integration gets an email of its own by saying so:
+
+```php
+public function has_reader_created_email(): bool {
+    return true;
+}
+```
+
+The framework then registers an email named "Account created by <integration name>" for it. It starts as a copy of the default Verification email and takes the same placeholders, `*VERIFICATION_URL*` among them. The publisher edits it in Audience → Configuration → Emails, where it can also be switched off, and it is the default choice in **Email to send**. Its type is `Integration::get_reader_created_email_type()`; saved emails are stored under it, so it does not change.
+
+The email is registered only while the integration is enabled and has an endpoint. An integration that does not ask for one sends the Verification email, so its new readers still hear about the account.
 
 ### Responses
 

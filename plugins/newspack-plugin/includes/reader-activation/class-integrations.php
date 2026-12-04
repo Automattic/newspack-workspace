@@ -125,6 +125,7 @@ class Integrations {
 		add_action( self::HEALTH_CHECK_CRON_HOOK, [ __CLASS__, 'run_health_checks' ] );
 		add_filter( 'newspack_data_events_handler_action_group', [ __CLASS__, 'filter_handler_action_group' ], 10, 3 );
 		add_filter( 'newspack_action_scheduler_group_labels', [ __CLASS__, 'register_group_labels' ] );
+		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_reader_created_email_configs' ], 20 );
 
 		Integrations\Contact_Cron::init();
 		Integrations\Push_Log::init();
@@ -350,6 +351,46 @@ class Integrations {
 
 		// Mark integrations as registered.
 		self::$integrations_registered = true;
+	}
+
+	/**
+	 * Register the email of each enabled integration that asked for its own
+	 * email for the readers its webhooks create.
+	 *
+	 * Each is the Verification email under another name: the same default
+	 * content and the same placeholders, so the publisher can word it for the
+	 * integration and either can be sent in place of the other.
+	 *
+	 * @param array $configs Email configs.
+	 * @return array
+	 */
+	public static function add_reader_created_email_configs( $configs ) {
+		$verification = is_array( $configs ) ? ( $configs[ \Newspack\Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'] ] ?? null ) : null;
+		if ( ! is_array( $verification ) ) {
+			return $configs;
+		}
+		foreach ( self::$integrations as $integration ) {
+			$type = $integration->get_reader_created_email_type();
+			if ( '' === $type || ! self::is_enabled( $integration->get_id() ) ) {
+				continue;
+			}
+			$name             = $integration->get_name();
+			$configs[ $type ] = array_merge(
+				$verification,
+				[
+					'name'                => $type,
+					/* translators: %s: integration name. */
+					'label'               => sprintf( __( 'Account created by %s', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'description'         => sprintf( __( 'Email sent to a reader whose account was created by a webhook from %s.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'editor_notice'       => sprintf( __( 'This email will be sent to a reader when a webhook from %s creates their account.', 'newspack-plugin' ), $name ),
+					/* translators: %s: integration name. */
+					'trigger_description' => sprintf( __( 'Sent when a webhook from %s creates a reader account.', 'newspack-plugin' ), $name ),
+				]
+			);
+		}
+		return $configs;
 	}
 
 	/**

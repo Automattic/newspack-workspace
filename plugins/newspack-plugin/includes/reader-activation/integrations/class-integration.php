@@ -117,7 +117,8 @@ abstract class Integration {
 	 * __() call per label and description. The direction toggles resolve through
 	 * this array on every is_push_enabled()/is_pull_enabled() call, which run
 	 * once per contact in sync loops, so the array is built once and reused.
-	 * Reset by init(), the only place $settings_fields can change.
+	 * Reset by init(), the only place $settings_fields can change, and by
+	 * register_webhook(), since an integration with endpoints gets more fields.
 	 *
 	 * @var array|null
 	 */
@@ -857,6 +858,7 @@ abstract class Integration {
 			return;
 		}
 		$example                     = $args['example'] ?? '';
+		$this->settings_fields_cache = null;
 		$this->webhooks[ $endpoint ] = [
 			'method'      => $method,
 			'methods'     => isset( $args['methods'] ) && is_string( $args['methods'] ) && '' !== $args['methods'] ? $args['methods'] : 'POST',
@@ -899,6 +901,113 @@ abstract class Integration {
 	 */
 	final public function get_webhook_url( string $endpoint ): string {
 		return \rest_url( sprintf( '%s/integrations/%s/webhooks/%s', NEWSPACK_API_NAMESPACE, $this->get_id(), $endpoint ) );
+	}
+
+	/**
+	 * Whether this integration gets its own email for the readers its
+	 * webhooks create.
+	 *
+	 * Return true and the framework registers an email for this integration.
+	 * It starts as a copy of the Verification email, the publisher edits it
+	 * with the other reader emails, and it becomes the default choice in the
+	 * integration's webhook settings. Without one, a reader this integration
+	 * creates is sent the Verification email itself.
+	 *
+	 * @return bool
+	 */
+	public function has_reader_created_email(): bool {
+		return false;
+	}
+
+	/**
+	 * The type of this integration's own email for readers its webhooks
+	 * create. Saved emails are stored under it, so it never changes.
+	 *
+	 * @return string The email type, or an empty string when the integration has no email of its own.
+	 */
+	final public function get_reader_created_email_type(): string {
+		if ( empty( $this->webhooks ) || ! $this->has_reader_created_email() ) {
+			return '';
+		}
+		return 'reader-activation-integration-reader-created-' . $this->get_id();
+	}
+
+	/**
+	 * The emails the publisher can choose from for a reader one of this
+	 * integration's webhooks created. The first is the default.
+	 *
+	 * Every one of them takes the verification link, so any can stand in for
+	 * another.
+	 *
+	 * @return array[] Each [ 'value' => email type, 'label' => string ].
+	 */
+	final public function get_created_reader_email_options(): array {
+		$options  = [];
+		$own_type = $this->get_reader_created_email_type();
+		if ( '' !== $own_type ) {
+			$options[] = [
+				'value' => $own_type,
+				/* translators: %s: integration name. */
+				'label' => sprintf( __( 'Account created by %s', 'newspack-plugin' ), $this->get_name() ),
+			];
+		}
+		$options[] = [
+			'value' => \Newspack\Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
+			'label' => __( 'Verification', 'newspack-plugin' ),
+		];
+		return $options;
+	}
+
+	/**
+	 * The email to send a reader one of this integration's webhooks created,
+	 * as the publisher set it.
+	 *
+	 * @return string An email type, or an empty string when no email is to be sent.
+	 */
+	final public function get_created_reader_email(): string {
+		// Null is an integration without the setting, which sends by default.
+		$enabled = $this->get_settings_field_value( 'webhook_reader_email_enabled' );
+		if ( null !== $enabled && ! \wp_validate_boolean( $enabled ) ) {
+			return '';
+		}
+		$types = array_column( $this->get_created_reader_email_options(), 'value' );
+		$type  = $this->get_settings_field_value( 'webhook_reader_email_template' );
+		return in_array( $type, $types, true ) ? $type : $types[0];
+	}
+
+	/**
+	 * Get the settings fields for an integration that declared webhook
+	 * endpoints: whether a reader a webhook creates is emailed, and which
+	 * email they get.
+	 *
+	 * @return array Array of settings field declarations.
+	 */
+	public function get_webhook_fields() {
+		if ( empty( $this->webhooks ) ) {
+			return [];
+		}
+		$options = $this->get_created_reader_email_options();
+		return [
+			[
+				'key'         => 'webhook_reader_email_enabled',
+				'type'        => 'checkbox',
+				'label'       => __( 'Email readers created by webhooks', 'newspack-plugin' ),
+				'description' => __( 'When a webhook from this integration creates a reader account, send the reader an email with a link that verifies their address and signs them in.', 'newspack-plugin' ),
+				'default'     => true,
+			],
+			[
+				'key'         => 'webhook_reader_email_template',
+				'type'        => 'select',
+				'label'       => __( 'Email to send', 'newspack-plugin' ),
+				'description' => __( 'Edit these emails in Audience → Configuration → Emails.', 'newspack-plugin' ),
+				'default'     => $options[0]['value'],
+				'options'     => $options,
+				'condition'   => [
+					'field'  => 'webhook_reader_email_enabled',
+					'equals' => true,
+				],
+			],
+		];
 	}
 
 	/**
@@ -1810,7 +1919,9 @@ abstract class Integration {
 	 * routes through push_contact_data()/delete_contact(), so a push-less
 	 * integration gets neither field (and its `sync_account_deletion` value
 	 * reads as null/falsy, which the deletion dispatcher treats as disabled).
-	 * The metadata groups are capability-gated in get_metadata_fields().
+	 * The metadata groups are capability-gated in get_metadata_fields(), and
+	 * the webhook group is there only for an integration that declared
+	 * endpoints (get_webhook_fields()).
 	 *
 	 * Memoized per instance — see $settings_fields_cache for why.
 	 *
@@ -1824,7 +1935,7 @@ abstract class Integration {
 		if ( $this->supports_push() ) {
 			$fields = array_merge( $fields, $this->get_account_deletion_fields() );
 		}
-		$this->settings_fields_cache = array_merge( $fields, $this->get_metadata_fields() );
+		$this->settings_fields_cache = array_merge( $fields, $this->get_metadata_fields(), $this->get_webhook_fields() );
 		return $this->settings_fields_cache;
 	}
 

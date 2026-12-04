@@ -106,9 +106,8 @@ final class Webhook_Result {
 	 * @param array      $options {
 	 *     Optional.
 	 *
-	 *     @type bool   $create_if_missing       Create the reader when the email has no account. Default false.
-	 *     @type string $display_name            Display name for a created reader. Default empty.
-	 *     @type bool   $send_verification_email Send a created reader the verification email. Default true.
+	 *     @type bool   $create_if_missing Create the reader when the email has no account. Default false.
+	 *     @type string $display_name      Display name for a created reader. Default empty.
 	 * }
 	 * @return self
 	 */
@@ -117,9 +116,8 @@ final class Webhook_Result {
 		$result->reader  = $reader;
 		$result->data    = $data;
 		$result->options = [
-			'create_if_missing'       => ! empty( $options['create_if_missing'] ),
-			'display_name'            => isset( $options['display_name'] ) && is_scalar( $options['display_name'] ) ? (string) $options['display_name'] : '',
-			'send_verification_email' => ! isset( $options['send_verification_email'] ) || $options['send_verification_email'],
+			'create_if_missing' => ! empty( $options['create_if_missing'] ),
+			'display_name'      => isset( $options['display_name'] ) && is_scalar( $options['display_name'] ) ? (string) $options['display_name'] : '',
 		];
 		return $result;
 	}

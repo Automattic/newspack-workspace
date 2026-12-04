@@ -237,6 +237,73 @@ describe( 'ConfigureView webhooks section', () => {
 
 		expect( screen.getByText( 'Webhook endpoints of esp: contact-updated' ) ).toBeTruthy();
 	} );
+
+	// What a reader a webhook creates is sent: a switch, and which email.
+	const readerEmailSettings = ( enabled = true ) => [
+		{ key: 'webhook_reader_email_enabled', type: 'checkbox', label: 'Email readers created by webhooks', value: enabled, default: true },
+		{
+			key: 'webhook_reader_email_template',
+			type: 'select',
+			label: 'Email to send',
+			value: 'own-email',
+			default: 'own-email',
+			options: [
+				{ value: 'own-email', label: 'Account created by ESP' },
+				{ value: 'verification', label: 'Verification' },
+			],
+			condition: { field: 'webhook_reader_email_enabled', equals: true },
+		},
+	];
+	const sectionOf = element => element.closest( '[data-testid="split-section-content"]' );
+
+	it( 'puts the reader email settings in the Webhooks section, under the endpoints', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, settings: readerEmailSettings(), webhooks } } } );
+
+		const section = sectionOf( screen.getByLabelText( 'Email readers created by webhooks' ) );
+		expect( section.textContent ).toContain( 'Webhook endpoints of esp: contact-updated' );
+		expect( sectionOf( screen.getByLabelText( 'Email to send' ) ) ).toBe( section );
+		expect( screen.getByTestId( 'webhook-settings-divider' ) ).toBeInTheDocument();
+		// They are the integration's only settings, so there is no Settings section.
+		expect( screen.queryByRole( 'heading', { name: 'Settings' } ) ).toBeNull();
+	} );
+
+	it( 'offers the email choice only while the email is on, and saves the switch', async () => {
+		const onSave = jest.fn( () => Promise.resolve() );
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, settings: readerEmailSettings(), webhooks } }, onSave } );
+
+		expect( screen.getByLabelText( 'Email to send' ).value ).toBe( 'own-email' );
+		fireEvent.click( screen.getByLabelText( 'Email readers created by webhooks' ) );
+		expect( screen.queryByLabelText( 'Email to send' ) ).toBeNull();
+
+		await act( async () => {
+			getLatestSaveAction()();
+		} );
+		expect( onSave ).toHaveBeenCalledWith( 'esp', { webhook_reader_email_enabled: false } );
+	} );
+
+	it( 'saves the chosen email', async () => {
+		const onSave = jest.fn( () => Promise.resolve() );
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, settings: readerEmailSettings(), webhooks } }, onSave } );
+
+		fireEvent.change( screen.getByLabelText( 'Email to send' ), { target: { value: 'verification' } } );
+		await act( async () => {
+			getLatestSaveAction()();
+		} );
+		expect( onSave ).toHaveBeenCalledWith( 'esp', { webhook_reader_email_template: 'verification' } );
+	} );
+
+	it( 'hides the email choice when the email is saved as off', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, settings: readerEmailSettings( false ), webhooks } } } );
+
+		expect( screen.getByLabelText( 'Email readers created by webhooks' ).checked ).toBe( false );
+		expect( screen.queryByLabelText( 'Email to send' ) ).toBeNull();
+	} );
+
+	it( 'draws no divider when the Webhooks section has only endpoints', () => {
+		renderConfigureView( { integrations: { esp: { ...INTEGRATION, webhooks } } } );
+
+		expect( screen.queryByTestId( 'webhook-settings-divider' ) ).toBeNull();
+	} );
 } );
 
 describe( 'ConfigureView draft seeding', () => {

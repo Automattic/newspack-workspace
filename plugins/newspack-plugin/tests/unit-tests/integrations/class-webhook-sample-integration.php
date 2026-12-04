@@ -59,6 +59,22 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 	public static $pulled_by = [];
 
 	/**
+	 * Whether the integration asks for its own email for readers it creates.
+	 *
+	 * @var bool
+	 */
+	public static $own_email = false;
+
+	/**
+	 * Whether the integration gets its own email for readers it creates.
+	 *
+	 * @return bool
+	 */
+	public function has_reader_created_email(): bool {
+		return self::$own_email;
+	}
+
+	/**
 	 * Declare the endpoints.
 	 */
 	public function register_webhooks() {
@@ -152,5 +168,6 @@ class Webhook_Sample_Integration extends Failing_Sample_Integration {
 		self::$authenticated_endpoints = [];
 		self::$handler_calls           = 0;
 		self::$pulled_by               = [];
+		self::$own_email               = false;
 	}
 }

@@ -262,22 +262,6 @@ class Test_Contact_Pull_Store_For_Reader extends WP_UnitTestCase {
 		$this->assertFalse( has_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array' ), 'Links asked for later are tied again.' );
 	}
 
-	public function test_creation_sends_no_email_when_the_integration_opts_out() {
-		$result = Contact_Pull::store_contact_data_for_reader(
-			'new@example.com',
-			$this->integration,
-			[ 'level' => 'gold' ],
-			[
-				'create_if_missing'       => true,
-				'send_verification_email' => false,
-			]
-		);
-		$this->handle_registration_event( $result['user_id'] );
-
-		$this->assertTrue( $result['created'] );
-		$this->assertSame( [], $this->mails );
-	}
-
 	public function test_an_update_sends_no_email() {
 		Contact_Pull::store_contact_data_for_reader( 'reader@example.com', $this->integration, [ 'level' => 'gold' ], [ 'create_if_missing' => true ] );
 

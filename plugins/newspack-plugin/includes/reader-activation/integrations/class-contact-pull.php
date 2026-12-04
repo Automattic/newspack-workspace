@@ -630,10 +630,10 @@ class Contact_Pull {
 	 * With `create_if_missing`, an email address no account uses gets a reader
 	 * account first, whether or not there is anything to store for it. The
 	 * account is created signed out and unverified, and the reader is sent the
-	 * verification email unless `send_verification_email` is false. Its
-	 * registration names the integration so the push that announces the new
-	 * reader leaves that integration out. A user ID that matches nobody never
-	 * creates an account.
+	 * email the publisher chose in the integration's webhook settings, if any.
+	 * Its registration names the integration so the push that announces the
+	 * new reader leaves that integration out. A user ID that matches nobody
+	 * never creates an account.
 	 *
 	 * @param int|string  $reader      User ID or email address.
 	 * @param Integration $integration The integration the data came from.
@@ -641,9 +641,8 @@ class Contact_Pull {
 	 * @param array       $options     {
 	 *     Optional.
 	 *
-	 *     @type bool   $create_if_missing       Create the reader when the email has no account. Default false.
-	 *     @type string $display_name            Display name for a created reader. Default empty.
-	 *     @type bool   $send_verification_email Send a created reader the verification email. Default true.
+	 *     @type bool   $create_if_missing Create the reader when the email has no account. Default false.
+	 *     @type string $display_name      Display name for a created reader. Default empty.
 	 * }
 	 * @return array|\WP_Error {
 	 *     The outcome, or the WP_Error from resolve_reader(), from the
@@ -676,8 +675,8 @@ class Contact_Pull {
 		if ( \is_wp_error( $user_id ) ) {
 			return $user_id;
 		}
-		if ( $created && ( ! isset( $options['send_verification_email'] ) || $options['send_verification_email'] ) ) {
-			self::send_verification_email_to_created_reader( $user_id );
+		if ( $created ) {
+			self::send_created_reader_email( $user_id, $integration );
 		}
 
 		$changed_keys = self::store_contact_data( $user_id, $integration, $data );
@@ -731,26 +730,30 @@ class Contact_Pull {
 	}
 
 	/**
-	 * Send the verification email to a reader an integration created. It is
-	 * the email a reader can ask for from My Account: it tells them the
-	 * account exists, and its link verifies the address and signs them in.
+	 * Send a reader an integration created the email the publisher chose for
+	 * that integration: its own, or the Verification email a reader can ask
+	 * for from My Account. Either tells them the account exists, and its link
+	 * verifies the address and signs them in. The publisher can also have none
+	 * sent.
 	 *
 	 * A link is normally tied to the client that asked for it. Here that is
 	 * the platform, so the link is left untied: tied, it would refuse the
 	 * reader who follows it. A send that fails does not fail the store, since
 	 * the account exists either way and the reader can still sign in.
 	 *
-	 * @param int $user_id The new reader's user ID.
+	 * @param int         $user_id     The new reader's user ID.
+	 * @param Integration $integration The integration that created them.
 	 */
-	private static function send_verification_email_to_created_reader( int $user_id ) {
-		$user = \get_user_by( 'id', $user_id );
+	private static function send_created_reader_email( int $user_id, $integration ) {
+		$email_type = $integration->get_created_reader_email();
+		$user       = '' !== $email_type ? \get_user_by( 'id', $user_id ) : false;
 		if ( ! $user ) {
 			return;
 		}
 		\add_filter( 'newspack_magic_link_hash_use_secret', '__return_false', PHP_INT_MAX );
 		\add_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array', PHP_INT_MAX );
 		try {
-			$sent = Reader_Activation::send_verification_email( $user );
+			$sent = Reader_Activation::send_verification_email( $user, $email_type );
 		} catch ( \Throwable $e ) {
 			// The class only: a mailer's message can quote the address.
 			$sent = new \WP_Error( get_class( $e ) );
@@ -761,7 +764,8 @@ class Contact_Pull {
 		if ( true !== $sent ) {
 			Logger::log(
 				sprintf(
-					'The verification email for user %d, created by an integration webhook, was not sent%s.',
+					'The email (%s) for user %d, created by an integration webhook, was not sent%s.',
+					$email_type,
 					$user_id,
 					\is_wp_error( $sent ) ? ': ' . $sent->get_error_code() : ''
 				),
