@@ -67,6 +67,7 @@ if ( ! $newspack_bundled_blocks_polyfills_loaded ) {
  * classes, so the stubs always win.
  */
 require_once __DIR__ . '/class-wc-order-stub.php';
+require_once __DIR__ . '/class-newspack-ui-theme-style-stub.php';
 
 // Start up the WP testing environment.
 require $newspack_bundled_blocks_tests_dir . '/includes/bootstrap.php';
