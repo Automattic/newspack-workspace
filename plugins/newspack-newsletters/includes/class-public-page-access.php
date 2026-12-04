@@ -33,7 +33,7 @@ defined( 'ABSPATH' ) || exit;
  * Closing this by narrowing `show_in_rest` is not an option: the newsletter editor is
  * block-based and loads and saves this post type over those same routes.
  *
- * Three surfaces reach a newsletter at `publish`, so three hooks:
+ * Four surfaces reach a newsletter at `publish`, so four hooks:
  *
  * - the post type's own item route, refused outright;
  * - its collection route, where the flag is required in SQL;
@@ -41,13 +41,23 @@ defined( 'ABSPATH' ) || exit;
  *   rule goes in as a clause that only constrains newsletter rows;
  * - core's oEmbed endpoint, which answers for any publicly viewable post.
  *
- * Two surfaces are deliberately left alone. `/wp/v2/comments?post=<id>` answers for a
- * gated newsletter when `newspack_newsletters_support_comments` is on, returning each
- * comment's body, its author name, and a `link` holding the newsletter's slug, which is
- * drawn from the subject line. Gating that raises a question of its own about whether a
- * commenter still sees their own words, so it is left for a product decision. Note what
- * the gate does to it: refusing before `the_post` keeps the row at `publish`, so this
- * surface stays reachable, where the correction used to close it on the first read.
+ * The core comments routes reach a gated newsletter too, by a path of their own:
+ * `WP_REST_Comments_Controller` asks the post type's controller whether the post may be
+ * read, so it inherits the same `publish` short-circuit. Gating the item route makes
+ * that permanent, because refusing before `the_post` keeps the row at `publish`, where
+ * the correction used to close the comments route on the first read. Two more hooks
+ * therefore cover it:
+ *
+ * - a read that names a gated newsletter, or a comment on one, refused outright;
+ * - a bare `/wp/v2/comments`, where the rule goes in as a SQL clause, since core applies
+ *   its own per-comment check after the query and leaves `X-WP-Total` counting rows the
+ *   caller may not read.
+ *
+ * That gate is wholesale: core would let a signed-in commenter read their own comment on
+ * any readable post, and here they cannot, because every comment's `link` carries the
+ * newsletter's slug, which is its subject line. A gated newsletter has no page for the
+ * comment to belong to, so nothing is lost but the leak.
+ *
  * Feeds and archives run through the main query, where `fix_public_status()` already
  * applies.
  */
@@ -80,6 +90,13 @@ class Public_Page_Access {
 	const SEARCH_TOKEN_KEY = '_newspack_nl_public_page_token';
 
 	/**
+	 * Query-vars key scoping this class's `comments_clauses` install.
+	 *
+	 * @var string
+	 */
+	const COMMENTS_TOKEN_KEY = '_newspack_nl_public_page_comments_token';
+
+	/**
 	 * Register hooks.
 	 */
 	public static function init(): void {
@@ -87,6 +104,8 @@ class Public_Page_Access {
 		add_filter( 'rest_' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '_query', [ __CLASS__, 'restrict_collection_reads' ], 10, 2 );
 		add_filter( 'rest_post_search_query', [ __CLASS__, 'restrict_search_reads' ], 10, 2 );
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
+		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
+		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
 	}
 
 	/**
@@ -309,6 +328,141 @@ class Public_Page_Access {
 		}
 
 		return self::can_read_every_newsletter();
+	}
+
+	/**
+	 * Refuse a comments read that names a newsletter with no public page.
+	 *
+	 * A comment on a gated newsletter carries the commenter's name, the comment body and
+	 * a `link` built from the newsletter's slug, which is its subject line.
+	 *
+	 * Which parameter to read is decided by the controller method core is about to run,
+	 * so that this asks what core asks: `get_items` checks the `post` parameter, and
+	 * `get_item` resolves the comment named by `id`. Reading `id` on the collection route
+	 * would refuse requests core would have served, since `id` is not a parameter there.
+	 *
+	 * The parameters are untyped for the same reason `restrict_item_reads()` gives.
+	 *
+	 * @param mixed $response Earlier filter result; passed through if non-null.
+	 * @param mixed $handler  Route handler details.
+	 * @param mixed $request  Incoming REST request.
+	 *
+	 * @return mixed WP_Error when a named newsletter has no public page and the current
+	 *               user cannot edit newsletters, otherwise $response.
+	 */
+	public static function restrict_comment_reads( $response, $handler, $request ) {
+		if ( null !== $response || ! $request instanceof \WP_REST_Request ) {
+			return $response;
+		}
+
+		if ( ! in_array( $request->get_method(), [ 'GET', 'HEAD' ], true ) ) {
+			return $response;
+		}
+
+		$callback = is_array( $handler ) ? ( $handler['callback'] ?? null ) : null;
+		if ( ! is_array( $callback ) || ! ( $callback[0] instanceof \WP_REST_Comments_Controller ) ) {
+			return $response;
+		}
+
+		$post_ids = [];
+		switch ( $callback[1] ?? '' ) {
+			case 'get_items':
+				$post_ids = (array) $request->get_param( 'post' );
+				break;
+			case 'get_item':
+				$comment = get_comment( (int) $request->get_param( 'id' ) );
+				if ( $comment ) {
+					$post_ids = [ $comment->comment_post_ID ];
+				}
+				break;
+		}
+
+		$names_gated_newsletter = false;
+		foreach ( $post_ids as $post_id ) {
+			if ( self::is_gated_newsletter( (int) $post_id ) ) {
+				$names_gated_newsletter = true;
+				break;
+			}
+		}
+
+		if ( ! $names_gated_newsletter ) {
+			return $response;
+		}
+
+		if ( self::can_read_every_newsletter() ) {
+			return $response;
+		}
+
+		// `rest_cannot_read_post` is the code this controller uses when the comment's post
+		// is what fails the check. A refusal over the comment itself carries
+		// `rest_cannot_read`, so a log tells the two apart.
+		return new \WP_Error(
+			'rest_cannot_read_post',
+			__( 'Sorry, you are not allowed to read the post for this comment.', 'newspack-newsletters' ),
+			[ 'status' => rest_authorization_required_code() ]
+		);
+	}
+
+	/**
+	 * Leave comments on newsletters that have no public page out of the comments route.
+	 *
+	 * A read that names a newsletter is refused above. This covers a bare
+	 * `/wp/v2/comments`, which names none: core runs its per-comment check after the
+	 * query, so dropping the rows there would leave `X-WP-Total` counting comments the
+	 * caller may not read.
+	 *
+	 * The clause stays registered for the rest of the request, because `get_items()` runs
+	 * a second `WP_Comment_Query` for the total when the first page comes back empty, and
+	 * that query has to see the same rule. A filter that dropped itself after one use
+	 * would leave that total counting gated rows. The token is what keeps the clause off
+	 * every other comment query, including the front end's own.
+	 *
+	 * @param array $prepared_args WP_Comment_Query arguments.
+	 * @param mixed $request       Incoming REST request.
+	 *
+	 * @return array Filtered arguments.
+	 */
+	public static function restrict_comment_collection_reads( $prepared_args, $request ): array {
+		if ( self::can_read_every_newsletter() ) {
+			return $prepared_args;
+		}
+
+		global $wpdb;
+
+		$token_key                   = self::COMMENTS_TOKEN_KEY;
+		$token                       = uniqid( $token_key . '_', true );
+		$prepared_args[ $token_key ] = $token;
+
+		// Exclude a comment whose post is a newsletter carrying no public flag. The
+		// absent-row case is covered by the inner NOT EXISTS, which is false for a
+		// newsletter with no `is_public` row at all.
+		$clause = $wpdb->prepare(
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'is_public'
+		);
+
+		$callback = static function ( $clauses, $query ) use ( $token, $token_key, $clause ) {
+			if ( ! is_object( $query ) || ( $query->query_vars[ $token_key ] ?? null ) !== $token ) {
+				return $clauses;
+			}
+			// Core joins its own pieces with AND and prepends WHERE only when the result is
+			// non-empty, so an empty clause has to stay empty. A leading AND would break the
+			// statement.
+			$clauses['where'] = empty( $clauses['where'] ) ? $clause : $clauses['where'] . ' AND ' . $clause;
+			return $clauses;
+		};
+		add_filter( 'comments_clauses', $callback, 10, 2 );
+
+		add_action(
+			'shutdown',
+			static function () use ( $callback ) {
+				remove_filter( 'comments_clauses', $callback, 10 );
+			},
+			0
+		);
+
+		return $prepared_args;
 	}
 }
 // Boot under the main plugin file, whose constant this checks. Reaching the class

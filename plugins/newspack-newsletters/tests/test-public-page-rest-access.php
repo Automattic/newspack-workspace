@@ -84,6 +84,24 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create an approved comment.
+	 *
+	 * @param int    $post_id Post the comment belongs to.
+	 * @param string $content Comment body.
+	 *
+	 * @return int Comment ID.
+	 */
+	private function make_comment( $post_id, $content ) {
+		return self::factory()->comment->create(
+			[
+				'comment_post_ID'  => $post_id,
+				'comment_content'  => $content,
+				'comment_approved' => '1',
+			]
+		);
+	}
+
+	/**
 	 * The item route for a newsletter.
 	 *
 	 * @param int    $post_id Newsletter post ID.
@@ -415,5 +433,144 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertStringContainsString( 'Plain Post Body', wp_json_encode( $response->get_data() ) );
+	}
+
+	/**
+	 * The comments route does not answer for a newsletter with no public page.
+	 *
+	 * `WP_REST_Comments_Controller` asks the post type's own controller whether the post
+	 * may be read, so before the gate it inherited the `publish` short-circuit and served
+	 * each comment's body, its author's name, and a `link` carrying the newsletter's slug.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_the_comments_route_refuses_a_gated_newsletter( $role, $expected ) {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->gated_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( $expected, $response->get_status() );
+		$this->assertSame( 'rest_cannot_read_post', $response->get_data()['code'] );
+	}
+
+	/**
+	 * A comment on a newsletter that has a public page is still readable.
+	 */
+	public function test_the_comments_route_still_answers_for_a_public_newsletter() {
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->public_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 1, $response->get_data() );
+		$this->assertSame( 'Public comment', wp_strip_all_tags( $response->get_data()[0]['content']['rendered'] ) );
+	}
+
+	/**
+	 * A single comment on a newsletter with no public page is not readable by its ID.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_a_single_comment_on_a_gated_newsletter_is_not_readable( $role, $expected ) {
+		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id ) );
+
+		$this->assertSame( $expected, $response->get_status() );
+		$this->assertSame( 'rest_cannot_read_post', $response->get_data()['code'] );
+	}
+
+	/**
+	 * A bare comments collection names no post, so the rule has to hold in the query.
+	 *
+	 * The count matters as much as the rows: core applies its own per-comment check after
+	 * the query, which would leave `X-WP-Total` describing comments the caller cannot read.
+	 */
+	public function test_the_bare_comments_collection_leaves_out_a_gated_newsletter() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertContains( 'Ordinary comment', $bodies );
+		$this->assertSame( '2', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * A gated newsletter's only comment leaves the collection empty, with a total to match.
+	 *
+	 * `get_items()` runs a second count query when the first page comes back empty, which
+	 * is why the clause stays registered for the whole request.
+	 */
+	public function test_a_collection_emptied_by_the_gate_reports_no_comments() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [], $response->get_data() );
+		$this->assertSame( '0', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Users who can edit newsletters read their comments on every route.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role that can edit newsletters.
+	 */
+	public function test_users_who_can_edit_newsletters_read_every_comment( $role ) {
+		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->gated_id );
+		$by_post = rest_do_request( $request );
+		$by_id   = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id ) );
+		$bare    = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $by_post->get_status() );
+		$this->assertCount( 1, $by_post->get_data() );
+		$this->assertSame( 200, $by_id->get_status() );
+		$this->assertSame( '1', (string) $bare->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Comments on another post type are left alone.
+	 */
+	public function test_comments_on_another_post_type_are_left_alone() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $post_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 1, $response->get_data() );
 	}
 }
