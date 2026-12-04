@@ -240,6 +240,9 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 					map_deep(
 						$attributes,
 						function( $attribute ) {
+							if ( null === $attribute ) {
+								return null;
+							}
 							return false === $attribute ? '0' : rawurlencode( $attribute );
 						}
 					),
