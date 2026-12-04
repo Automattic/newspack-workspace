@@ -95,4 +95,10 @@ LOG_BASE="$RUN_DIR/phpunit"
 XDEBUG_MODE=coverage phpunit --log-junit "$LOG_BASE.xml" "${@:2}" > "$LOG_BASE.log" 2>&1
 STATUS=$?
 php "$SCRIPT_DIR/test-php-summary.php" "$LOG_BASE.xml" "$LOG_BASE.log" "$PROJECT_DIR" "$TEST_DB_NAME" "$STATUS" "${@:2}"
+# The summary exits 3 when no tests ran. PHPUnit exits 0 then, so a mistyped
+# filter would pass a chained `n test-php ... && git commit`; compact mode fails
+# it instead. Full output keeps PHPUnit's own exit code.
+if [ $? -eq 3 ] && [ "$STATUS" -eq 0 ]; then
+	STATUS=1
+fi
 exit $STATUS

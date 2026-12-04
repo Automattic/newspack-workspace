@@ -41,6 +41,15 @@ reject() {
 	fi
 }
 
+exit_is() { # <desc> <want> <got>
+	if [ "$2" = "$3" ]; then
+		echo "ok   - $1"
+	else
+		echo "FAIL - $1: wanted exit [$2], got [$3]"
+		failures=$((failures + 1))
+	fi
+}
+
 export NEWSPACK_TEST_CODE='main@abc1234 (plugins/newspack-demo)'
 
 # --- PHP ---------------------------------------------------------------------
@@ -55,6 +64,7 @@ cat > "$WORK/pass.xml" <<'XML'
 <testsuites><testsuite name="demo" tests="3" assertions="5" errors="0" warnings="0" failures="0" skipped="1" time="0.2"><testcase name="test_a" class="Demo_Test"/></testsuite></testsuites>
 XML
 php_summary "$WORK/pass.xml" 0
+exit_is "php: a pass exits 0" 0 $?
 expect "php: a clean run is PASS with its counts" '^result:  PASS - 3 tests, 5 assertions, 1 skipped, 0\.2s$' "$WORK/out"
 expect "php: names the code under test" '^code:    main@abc1234 \(plugins/newspack-demo\)$' "$WORK/out"
 expect "php: a pass shows its arguments" '^args:    --filter x$' "$WORK/out"
@@ -136,10 +146,20 @@ reject "php: adds no elision when a location is already shown" '^    \.\.\.$' "$
 
 printf '<?xml version="1.0" encoding="UTF-8"?>\n<testsuites/>\n' > "$WORK/empty.xml"
 php_summary "$WORK/empty.xml" 0
+exit_is "php: an empty report exits 3, so test-php.sh can fail the run" 3 $?
 expect "php: a filter matching nothing is NO TESTS RAN" '^result:  NO TESTS RAN' "$WORK/out"
 reject "php: and is never PASS" 'PASS' "$WORK/out"
 
+cat > "$WORK/zero.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites><testsuite name="demo" tests="0" assertions="0" errors="0" warnings="0" failures="0" skipped="0" time="0.0"/></testsuites>
+XML
+php_summary "$WORK/zero.xml" 0
+exit_is "php: a suite of zero tests exits 3 too" 3 $?
+expect "php: and is NO TESTS RAN" '^result:  NO TESTS RAN' "$WORK/out"
+
 php_summary "$WORK/missing.xml" 1
+exit_is "php: no report exits 0, leaving the verdict to PHPUnit's exit" 0 $?
 expect "php: no report is NO REPORT" '^result:  NO REPORT \(phpunit exit 1\)' "$WORK/out"
 expect "php: and shows the output tail" 'PHPUnit output tail' "$WORK/out"
 
@@ -210,6 +230,7 @@ cat > "$WORK/js-echo.log" <<'LOG'
 No JS unit tests in this repository.
 LOG
 js_summary "$WORK/js-echo.log" 0
+exit_is "js: an echo-only test script exits 3" 3 $?
 expect "js: an echo-only test script is NO TESTS RAN" '^result:  NO TESTS RAN \(exit 0\)' "$WORK/out"
 reject "js: and is never PASS" 'PASS' "$WORK/out"
 
@@ -234,16 +255,25 @@ JSON
 cat > "$WORK/stub/pnpm" <<'STUB'
 #!/usr/bin/env bash
 if [ "$1" = "install" ]; then echo "Done"; exit 0; fi
+if [ -n "${STUB_NO_JEST:-}" ]; then echo "No JS unit tests in this repository."; exit 0; fi
 printf '\n> @automattic/newspack-scoped@1.0.0 test /newspack-monorepo/plugins/newspack-scoped\n\n'
 printf 'Test Suites: 1 passed, 1 total\nTests:       3 passed, 3 total\n'
 STUB
 chmod +x "$WORK/stub/pnpm"
 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
 	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=compact bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
+exit_is "test-js.sh: a passing compact run exits 0" 0 $?
 expect "test-js.sh: a scoped package runs its tests in compact mode" '^result:  PASS - 3 passed, 3 total$' "$WORK/out"
 reject "test-js.sh: and its install is not reported failed" '^install:' "$WORK/out"
 scoped_logs=$(find "$M/logs/test-js" -path '*/newspack-scoped-*/output.log' 2>/dev/null | grep -cE '/newspack-scoped-[0-9]{8}T[0-9]{6}Z-[A-Za-z0-9]{6}/output\.log$')
 if [[ "$scoped_logs" -ge 1 ]]; then echo "ok   - test-js.sh: the log is in a per-run directory named after the project"; else echo "FAIL - test-js.sh: no per-run log directory named after the project"; failures=$((failures + 1)); fi
+
+STUB_NO_JEST=1 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
+	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=compact bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
+exit_is "test-js.sh: a compact run that tested nothing exits 1, though pnpm exited 0" 1 $?
+STUB_NO_JEST=1 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
+	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=full bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
+exit_is "test-js.sh: full output keeps pnpm's exit 0" 0 $?
 
 # --- test-php.sh, end to end with phpunit stubbed -------------------------------
 # PHPUnit's listing modes write no JUnit log, so compact mode must pass them
@@ -268,6 +298,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+# A --filter of nomatch matches nothing: PHPUnit 9 writes an empty report and exits 0.
+if [ -n "$junit" ] && [ -n "${STUB_NO_MATCH:-}" ]; then
+	printf '<?xml version="1.0"?>\n<testsuites/>\n' > "$junit"
+	echo "No tests executed!"
+	exit 0
+fi
 [ -n "$junit" ] && printf '<?xml version="1.0"?>\n<testsuites><testsuite name="s" tests="2" assertions="2" errors="0" warnings="0" failures="0" skipped="0" time="0.1"/></testsuites>\n' > "$junit"
 echo "OK (2 tests)"
 STUB
@@ -280,7 +316,11 @@ run_test_php --list-groups
 expect "test-php.sh: --list-groups prints the groups in compact mode" '^ - beta$' "$WORK/out"
 reject "test-php.sh: and gives no verdict" '^result:' "$WORK/out"
 run_test_php
+exit_is "test-php.sh: a passing compact run exits 0" 0 $?
 expect "test-php.sh: a normal compact run gives a verdict" '^result:  PASS - 2 tests' "$WORK/out"
+STUB_NO_MATCH=1 run_test_php --filter nomatch
+exit_is "test-php.sh: a compact run that matched no tests exits 1, though PHPUnit exited 0" 1 $?
+expect "test-php.sh: and says NO TESTS RAN" '^result:  NO TESTS RAN' "$WORK/out"
 run_test_php --log-junit "$WORK/caller.xml"
 reject "test-php.sh: a caller's --log-junit does not end in NO REPORT" 'NO REPORT' "$WORK/out"
 run_test_php --log-junit="$WORK/caller.xml"

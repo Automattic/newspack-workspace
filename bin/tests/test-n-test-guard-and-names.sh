@@ -58,6 +58,9 @@ g -C "$STANDALONE" init -q && g -C "$STANDALONE" add -A && g -C "$STANDALONE" co
 g -C "$STANDALONE" worktree add -q -b h1 "$R/repos/plugins/standalone-thing-h1"
 # The shape `n env create --worktree <repos-project>:<branch>` makes.
 g -C "$STANDALONE" worktree add -q -b rb "$R/worktrees-repos/standalone-thing/rb"
+# A plain directory dropped into repos/ with no .git of its own: git resolves it
+# to the main checkout's repository, which ignores it.
+mkdir -p "$R/repos/plugins/plain-thing" && touch "$R/repos/plugins/plain-thing/.keep"
 # A worktree outside worktrees/, where Claude Code puts its own.
 g -C "$R" worktree add -q -b cw "$R/.claude/worktrees/cw"
 
@@ -203,6 +206,10 @@ check "a repos/ worktree checked out in place runs" "0" "$(status)"
 check "and code names that worktree" "yes" \
 	"$(env_value NEWSPACK_TEST_CODE | grep -q '^h1@.*(repos/plugins/standalone-thing-h1)$' && echo yes || echo no)"
 
+run_n "$R/n" "$WT" test-php plain-thing
+check "a plain repos/ directory named from a monorepo worktree runs" "0" "$(status)"
+check "and calls docker" "yes" "$(called_docker)"
+
 run_n "$R/n" "$STANDALONE" test-js
 check "standalone repos/ clone is not a worktree: runs" "0" "$(status)"
 check "standalone repos/ clone: code names that repo" "yes" \
@@ -230,6 +237,25 @@ check "composer forwards a subcommand that names no project" "/var/scripts/compo
 
 run_n "$R/n" "$WORK" npm newspack-ads run build
 check "npm <name> targets that project" "/var/scripts/npm.sh newspack-ads run build" "$(last_arg)"
+
+run_n "$R/n" "$R/plugins/newspack-ads" test-php .
+check "test-php forwards . to PHPUnit as a path" "/var/scripts/test-php.sh newspack-ads ." "$(last_arg)"
+
+run_n "$R/n" "$R/plugins/newspack-ads" composer ..
+check "composer forwards .. rather than taking it as a project" "/var/scripts/composer.sh newspack-ads .." "$(last_arg)"
+
+# composer and npm write to the checkout, so from a worktree whose copy no env
+# mounts they warn about the one they will touch instead of refusing.
+run_n "$R/n" "$WT" composer newspack-ads install
+check "composer from an unmounted worktree: runs" "0" "$(status)"
+check "composer from an unmounted worktree: warns about the main checkout's copy" "yes" \
+	"$(out_has 'Warning: n composer will act on newspack-ads in plugins/newspack-ads, not in this worktree')"
+
+run_n "$R/n" "$WT" npm newspack-ads run build
+check "npm from an unmounted worktree: warns too" "yes" "$(out_has 'Warning: n npm will act on newspack-ads')"
+
+run_n "$R/n" "$R/plugins/newspack-ads" composer install
+check "composer from the main checkout: no warning" "no" "$(out_has 'Warning:')"
 
 # 3. Output mode and host root.
 run_n "$R/n" "$R/plugins/newspack-ads" test-php

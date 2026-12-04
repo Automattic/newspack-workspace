@@ -10,6 +10,9 @@
  * and any arguments; any other verdict adds the project path, test database and
  * full-log path. Failures are listed with a trimmed message; the full output
  * stays in <full-log>.
+ *
+ * Exits 3 when no tests ran, so test-php.sh can fail a run that PHPUnit itself
+ * passes: a mistyped --filter would otherwise read as green to a chained command.
  */
 
 list( , $junit, $log, $project, $db, $exit ) = array_pad( $argv, 6, '' );
@@ -39,7 +42,7 @@ if ( false !== $xml && ! isset( $xml->testsuite ) ) {
 	// PHPUnit 9 writes an empty <testsuites/> and exits 0 when a filter or path matches nothing.
 	echo "result:  NO TESTS RAN (phpunit exit $exit) - check --filter, --group or the path\n";
 	echo "full log: $log_shown\n";
-	exit;
+	exit( 3 );
 }
 if ( false === $xml ) {
 	// PHPUnit died before writing a report: bootstrap error, fatal, bad argument.
@@ -131,3 +134,6 @@ foreach ( $xml->xpath( '//testcase[failure or error or warning]' ) as $case ) {
 }
 
 echo "full log: $log_shown\n";
+if ( 'NO TESTS RAN' === $verdict ) {
+	exit( 3 );
+}

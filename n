@@ -112,7 +112,8 @@ require_target_folder() {
 # and composer subcommands still pass through untouched.
 project_name_arg() {
     local arg="$1" candidate p
-    [[ -n "$arg" && "$arg" != -* && "$arg" != */* ]] || return 1
+    # . and .. pass the checks below as directory names, but they are paths.
+    [[ -n "$arg" && "$arg" != -* && "$arg" != */* && "$arg" != "." && "$arg" != ".." ]] || return 1
     for candidate in "$arg" "newspack-$arg"; do
         for p in "${projects[@]}"; do
             if [[ "$p" == "$candidate" ]]; then
@@ -138,6 +139,11 @@ project_name_arg() {
 # no isolated env mounts it from this worktree, or this n is the worktree's own
 # copy, which cannot see the envs. The run would report another checkout's
 # result as this branch's. NEWSPACK_TEST_ROOT_OK=1 runs it anyway.
+#
+# composer and npm call it with a second argument, warn: they write to the
+# checkout instead of reporting on it, so the same mismatch gets a warning
+# rather than a refusal, since acting on the main checkout's copy can be the
+# intent.
 prepare_test_run() {
     test_output=${NEWSPACK_TEST_OUTPUT:-}
     if [[ -z "$test_output" && ( -n "${CLAUDECODE:-}" || -n "${AI_AGENT:-}" || -n "${CODEX_SANDBOX:-}" ) ]]; then
@@ -178,6 +184,13 @@ prepare_test_run() {
         if [[ -n "$caller_top" && ( "$root_dir" == "$caller_top" || "$root_dir" == "$caller_top"/* ) ]]; then
             guarded=0
         fi
+        # A plain directory under repos/, with no .git of its own, resolves to
+        # the main checkout's repository, but it is ignored there, so no
+        # worktree carries a copy of it: the main checkout's is the only one.
+        if [[ "$project_common" == "$root/.git" && "$root_dir" == "$root"/repos/* ]] \
+            && git -C "$root" check-ignore -q "${root_dir#"$root"/}"; then
+            guarded=0
+        fi
     fi
 
     # An env's mount of the project counts only when it comes from the caller's
@@ -198,6 +211,11 @@ prepare_test_run() {
         fi
     fi
     if [[ -z "$code_dir" ]]; then
+        if [[ $guarded -eq 1 && "${2:-}" == "warn" ]]; then
+            local would_read="${mounted_dir:-$root_dir}"
+            echo "Warning: n $1 will act on $target_folder in ${would_read#"$root"/}, not in this worktree." >&2
+            return 0
+        fi
         if [[ $guarded -eq 1 && "${NEWSPACK_TEST_ROOT_OK:-}" != "1" ]]; then
             local would_read="${mounted_dir:-$root_dir}"
             echo "Error: the container would read $target_folder from ${would_read#"$root"/}, not from this" >&2
@@ -531,6 +549,7 @@ case $1 in
             set -- "$1" "${@:3}"
         fi
         require_target_folder
+        prepare_test_run composer warn
         command="/var/scripts/composer.sh $target_folder ${@:2}"
         docker exec $DOCKER_IT $USER_COMMAND $TARGET_CONTAINER sh -c "$command"
         ;;
@@ -540,6 +559,7 @@ case $1 in
             set -- "$1" "${@:3}"
         fi
         require_target_folder
+        prepare_test_run npm warn
         command="/var/scripts/npm.sh $target_folder ${@:2}"
         docker exec $DOCKER_IT $USER_COMMAND $TARGET_CONTAINER sh -c "$command"
         ;;
@@ -620,7 +640,7 @@ case $1 in
         echo "  ci-build [folder]            Build for CI environment with specific optimizations."
         echo "  watch [folder]               Watch & rebuild the given/current repo; no arg watches every unit from the root."
         echo "  test-php [project] [args]    Run PHP tests for the current (or named) repo with optional arguments."
-        echo "  test-js                      Run JavaScript tests for the current repo."
+        echo "  test-js [project]            Run JavaScript tests for the current (or named) repo."
         echo "  composer [project] [args]    Run a composer command for the current (or named) repo."
         echo "  npm [project] [args]         Run an npm command for the current (or named) repo."
         echo ""
