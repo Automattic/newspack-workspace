@@ -301,18 +301,50 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A logo rendered at the full content width keeps its plate inside that width.
+	 * A logo rendered edge to edge keeps its plate inside the room it has.
+	 *
+	 * The email is 660px wide and its root cell carries 24px of padding each side, so a
+	 * top-level logo has 612px to sit in however wide it is drawn.
 	 */
-	public function test_plate_is_capped_at_the_content_width() {
+	public function test_plate_is_capped_at_the_room_the_logo_has() {
 		$this->set_logo( [ 17, 17, 17 ], true, 1320, 200 );
 		$content = '<!-- wp:group {"style":{"color":{"background":"#fafafa"}}} -->'
 			. '<div class="wp-block-group has-background" style="background-color:#fafafa">'
 			. '<!-- wp:site-logo {"width":660} /-->'
 			. '</div><!-- /wp:group -->';
 
-		preg_match( '/\bwidth="(\d+)"/', self::logo_tag( $this->render( $content ) ), $width );
+		$tag = self::logo_tag( $this->render( $content ) );
+		preg_match( '/\bwidth="(\d+)"/', $tag, $width );
 
-		$this->assertLessThanOrEqual( 660, (int) $width[1] );
+		$this->assertStringContainsString( Logo_Plate::SUBDIR, $tag, 'The logo should point at a plate.' );
+		$this->assertSame( 612, (int) $width[1] );
+	}
+
+	/**
+	 * A logo in a column is capped by that column's width.
+	 *
+	 * A publisher can put the Site Logo block in a columns block, where the room it has
+	 * is a fraction of the content width. The same logo at the top level has more room,
+	 * so the two renders differ.
+	 */
+	public function test_plate_is_capped_at_its_own_column() {
+		$this->set_logo( [ 17, 17, 17 ], true, 800, 200 );
+		$logo    = '<!-- wp:site-logo {"width":400} /-->';
+		$columns = '<!-- wp:columns --><div class="wp-block-columns">'
+			. '<!-- wp:column {"width":"66.66%"} --><div class="wp-block-column" style="flex-basis:66.66%">'
+			. $logo
+			. '</div><!-- /wp:column -->'
+			. '<!-- wp:column {"width":"33.33%"} --><div class="wp-block-column" style="flex-basis:33.33%">'
+			. '<!-- wp:paragraph --><p>Alongside</p><!-- /wp:paragraph -->'
+			. '</div><!-- /wp:column -->'
+			. '</div><!-- /wp:columns -->';
+
+		preg_match( '/\bwidth="(\d+)"/', self::logo_tag( $this->render( $columns ) ), $in_column );
+		preg_match( '/\bwidth="(\d+)"/', self::logo_tag( $this->render( $logo ) ), $full_width );
+
+		// Two thirds of the 612px a top-level logo has, against 400 plus 32px each side.
+		$this->assertSame( 407, (int) $in_column[1] );
+		$this->assertSame( 464, (int) $full_width[1] );
 	}
 
 	/**

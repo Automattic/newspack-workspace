@@ -133,12 +133,12 @@ class Logo_Plate {
 			if ( ! $geometry ) {
 				return $html;
 			}
-			$color = self::band_color( $html, self::email_background( $post ) );
-			if ( ! $color ) {
+			$band = self::band( $html, self::email_background( $post ) );
+			if ( ! $band['color'] ) {
 				return $html;
 			}
 
-			$plate = self::plate( $attachment_id, $color, $geometry['width'], $geometry['height'] );
+			$plate = self::plate( $attachment_id, $band['color'], $geometry['width'], $geometry['height'], $band['width'] );
 			if ( ! $plate ) {
 				return $html;
 			}
@@ -291,52 +291,125 @@ class Logo_Plate {
 	}
 
 	/**
-	 * Find the nearest enclosing background color behind the masthead logo.
+	 * Read the band the masthead logo sits on: its color, and how wide it is.
 	 *
-	 * The band the logo sits on comes from whichever ancestor declares a background,
-	 * which varies by layout, so it is read from the rendered document. DOM is used
-	 * for the ancestor walk only; the markup itself is edited with the tag processor,
-	 * so the document is never re-serialized.
+	 * Both answers come from one ancestor walk, so the document is parsed once. The
+	 * color comes from the nearest ancestor that declares a background, which varies by
+	 * layout. The width starts at the content width and is narrowed on the way down by
+	 * every declared width, percentage and horizontal padding, because a logo inside a
+	 * column has less room than the email does.
+	 *
+	 * DOM is used for the walk only; the markup itself is edited with the tag
+	 * processor, so the document is never re-serialized.
 	 *
 	 * @param string $html     Rendered email HTML.
 	 * @param string $fallback Background color to use when no ancestor declares one.
-	 * @return string|null Six-digit hex color, or null when none could be resolved.
+	 * @return array{color: string|null, width: int}
 	 */
-	public static function band_color( string $html, string $fallback ) {
+	public static function band( string $html, string $fallback ): array {
+		$band = [
+			'color' => self::normalize_color( $fallback ),
+			'width' => Full_Bleed_Sections::CONTENT_WIDTH,
+		];
+
 		$dom = new \DOMDocument();
 		$use = libxml_use_internal_errors( true );
 		$ok  = $dom->loadHTML( '<?xml encoding="utf-8" ?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING );
 		libxml_clear_errors();
 		libxml_use_internal_errors( $use );
 		if ( ! $ok ) {
-			return self::normalize_color( $fallback );
+			return $band;
 		}
 
 		$xpath = new \DOMXPath( $dom );
 		$logo  = $xpath->query( "//img[contains(concat(' ', normalize-space(@class), ' '), ' custom-logo ')]" )->item( 0 );
 		if ( ! $logo instanceof \DOMElement ) {
-			return self::normalize_color( $fallback );
+			return $band;
 		}
 
 		$ancestors = $xpath->query( 'ancestor::*', $logo );
-		if ( $ancestors ) {
-			// Nearest ancestor first: the node list is in document order.
-			for ( $i = $ancestors->length - 1; $i >= 0; $i-- ) {
-				$node = $ancestors->item( $i );
-				if ( ! $node instanceof \DOMElement ) {
-					continue;
-				}
-				$declared = self::style_value( $node->getAttribute( 'style' ), 'background-color' );
-				if ( '' === $declared ) {
-					$declared = $node->getAttribute( 'bgcolor' );
-				}
-				$color = self::normalize_color( $declared );
-				if ( $color ) {
-					return $color;
-				}
+		if ( ! $ancestors ) {
+			return $band;
+		}
+
+		// The node list is in document order, so this runs root first: a percentage
+		// resolves against the room its own ancestors have already left.
+		$width = Full_Bleed_Sections::CONTENT_WIDTH;
+		for ( $i = 0; $i < $ancestors->length; $i++ ) {
+			$node = $ancestors->item( $i );
+			if ( $node instanceof \DOMElement ) {
+				$width = self::narrow( $width, $node );
 			}
 		}
-		return self::normalize_color( $fallback );
+		$band['width'] = max( 0, $width );
+
+		// Nearest ancestor wins for the color, so this one runs from the logo outward.
+		for ( $i = $ancestors->length - 1; $i >= 0; $i-- ) {
+			$node = $ancestors->item( $i );
+			if ( ! $node instanceof \DOMElement ) {
+				continue;
+			}
+			$declared = self::style_value( $node->getAttribute( 'style' ), 'background-color' );
+			if ( '' === $declared ) {
+				$declared = $node->getAttribute( 'bgcolor' );
+			}
+			$color = self::normalize_color( $declared );
+			if ( $color ) {
+				$band['color'] = $color;
+				break;
+			}
+		}
+		return $band;
+	}
+
+	/**
+	 * Narrow an available width by what one ancestor declares.
+	 *
+	 * Handles the three things the renderer emits that take room away: a `width`
+	 * attribute in pixels or as a percentage of its parent, a `max-width`, and
+	 * horizontal padding. A `padding` shorthand is left alone; the renderer writes the
+	 * long form.
+	 *
+	 * @param int         $width Width available to this element's parent.
+	 * @param \DOMElement $node  Element to read.
+	 * @return int Width available inside it.
+	 */
+	private static function narrow( int $width, \DOMElement $node ): int {
+		$declared = trim( $node->getAttribute( 'width' ) );
+		if ( '' !== $declared && '%' === substr( $declared, -1 ) ) {
+			$percent = (float) rtrim( $declared, '%' );
+			if ( 0 < $percent && 100 > $percent ) {
+				$width = (int) floor( $width * $percent / 100 );
+			}
+		} elseif ( '' !== $declared ) {
+			$pixels = self::pixels( $declared );
+			if ( 0 < $pixels ) {
+				$width = min( $width, $pixels );
+			}
+		}
+
+		$style = $node->getAttribute( 'style' );
+		$max   = self::pixels( self::style_value( $style, 'max-width' ) );
+		if ( 0 < $max ) {
+			$width = min( $width, $max );
+		}
+
+		return $width
+			- self::pixels( self::style_value( $style, 'padding-left' ) )
+			- self::pixels( self::style_value( $style, 'padding-right' ) );
+	}
+
+	/**
+	 * Read a pixel length, ignoring any other unit.
+	 *
+	 * @param string $value CSS length or HTML width value.
+	 * @return int Pixels, or 0 when the value is not one.
+	 */
+	private static function pixels( string $value ): int {
+		if ( preg_match( '/^\s*(\d+(?:\.\d+)?)\s*(px)?\s*$/i', $value, $matches ) ) {
+			return (int) round( (float) $matches[1] );
+		}
+		return 0;
 	}
 
 	/**
@@ -383,18 +456,20 @@ class Logo_Plate {
 	 * @param string $color         Six-digit hex band color.
 	 * @param int    $width         Rendered logo width.
 	 * @param int    $height        Rendered logo height.
+	 * @param int    $available     Width available where the logo sits.
 	 * @return array{url: string, width: int, height: int}|null Plate, or null on failure.
 	 */
-	private static function plate( int $attachment_id, string $color, int $width, int $height ) {
+	private static function plate( int $attachment_id, string $color, int $width, int $height, int $available ) {
 		$file = (string) \get_attached_file( $attachment_id );
 		if ( '' === $file || ! file_exists( $file ) ) {
 			return null;
 		}
 
-		// Rendered geometry: the plate grows around the logo, capped at the content
-		// width so the masthead never overflows. A logo already at that width shrinks
-		// just enough to make room for its padding.
-		$plate_width = min( $width + ( 2 * self::HORIZONTAL_PADDING ), Full_Bleed_Sections::CONTENT_WIDTH );
+		// Rendered geometry: the plate grows around the logo, capped at the room the
+		// logo has where it sits so the masthead never overflows. A logo already filling
+		// that room shrinks just enough to make space for its padding, and one with no
+		// room for padding at all is left unplated.
+		$plate_width = min( $width + ( 2 * self::HORIZONTAL_PADDING ), $available );
 		$logo_width  = min( $width, $plate_width - ( 2 * self::HORIZONTAL_PADDING ) );
 		if ( $logo_width < 1 ) {
 			return null;
