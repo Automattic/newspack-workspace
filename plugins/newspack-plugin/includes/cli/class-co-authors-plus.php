@@ -434,7 +434,7 @@ class Co_Authors_Plus {
 						continue 2;
 					}
 				}
-				WP_CLI::log( sprintf( 'Guest Author #%d has no author term, so it has no posts to reassign.', $guest_author->ID ) );
+				WP_CLI::log( sprintf( 'Guest Author #%d has no author term of its own, so it has no posts to reassign.', $guest_author->ID ) );
 				// The user's own term is found by their nicename, so the nicename stays as it is.
 				$author_slug = $linked_user->user_nicename;
 			} else {
