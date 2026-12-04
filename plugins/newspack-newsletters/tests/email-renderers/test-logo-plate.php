@@ -93,6 +93,36 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Upload a flat light photograph, for use as a section background.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function upload_photo(): int {
+		$image = imagecreatetruecolor( 1200, 600 );
+		imagefilledrectangle( $image, 0, 0, 1199, 599, imagecolorallocate( $image, 230, 225, 210 ) );
+		$path = get_temp_dir() . uniqid( 'newspack-photo-' ) . '.jpg';
+		imagejpeg( $image, $path );
+		return self::factory()->attachment->create_upload_object( $path );
+	}
+
+	/**
+	 * Block markup for a Cover with a background photo and a dark overlay.
+	 *
+	 * @param string $inner Block markup to place inside the Cover.
+	 * @return string
+	 */
+	private function cover_block( string $inner ): string {
+		$photo = $this->upload_photo();
+		$url   = wp_get_attachment_url( $photo );
+		return '<!-- wp:cover {"url":"' . $url . '","id":' . $photo . ',"dimRatio":30,"overlayColor":"black","isUserOverlayColor":true,"minHeight":300} -->'
+			. '<div class="wp-block-cover">'
+			. '<span aria-hidden="true" class="wp-block-cover__background has-black-background-color has-background-dim-30 has-background-dim"></span>'
+			. '<img class="wp-block-cover__image-background wp-image-' . $photo . '" alt="" src="' . $url . '" data-object-fit="cover"/>'
+			. '<div class="wp-block-cover__inner-container">' . $inner . '</div>'
+			. '</div><!-- /wp:cover -->';
+	}
+
+	/**
 	 * Render a newsletter whose content is the given block markup.
 	 *
 	 * @param string $content Block markup.
@@ -286,6 +316,45 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A logo on a background picture is left alone.
+	 *
+	 * A Cover declares a flat fallback color next to its image, so a walk that read
+	 * only colors plated the logo in that fallback and painted the result over the
+	 * photograph, in light mode and in every client. No flat color can stand in for a
+	 * picture, so the logo keeps the photograph behind it instead.
+	 */
+	public function test_logo_on_a_background_image_is_left_unplated() {
+		$this->set_logo( [ 14, 28, 66 ], true );
+
+		$html = $this->render( $this->cover_block( '<!-- wp:site-logo {"width":192} /-->' ) );
+
+		$this->assertStringContainsString( 'background-image:', $html, 'The Cover should render a background image.' );
+		$this->assertNotSame( '', self::logo_tag( $html ), 'The masthead logo should still render.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, self::logo_tag( $html ) );
+		$this->assertTrue( Logo_Plate::band( $html, '#ffffff' )['image'] );
+	}
+
+	/**
+	 * A solid band inside a Cover is still plated.
+	 *
+	 * The walk stops at the nearest ancestor declaring a background. The logo sits on
+	 * the group's own color, which a plate can match, while the picture further out
+	 * stays behind the group.
+	 */
+	public function test_solid_band_inside_a_cover_is_still_plated() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+		$group = '<!-- wp:group {"style":{"color":{"background":"#ffcc00"}}} -->'
+			. '<div class="wp-block-group has-background" style="background-color:#ffcc00">'
+			. '<!-- wp:site-logo {"width":192} /-->'
+			. '</div><!-- /wp:group -->';
+
+		$src = self::logo_src( $this->render( $this->cover_block( $group ) ) );
+
+		$this->assertStringContainsString( '/' . Logo_Plate::SUBDIR . '/', $src );
+		$this->assertSame( '#ffcc00', self::plate_pixel( $src )['hex'] );
+	}
+
+	/**
 	 * The image grows by the padding, so the logo inside keeps its rendered size.
 	 */
 	public function test_plate_grows_by_its_padding() {
@@ -405,15 +474,62 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A cached verdict stands in for the pixels, and a touched file retires it.
+	 *
+	 * The analysis is cached against the source file's modification time, so a stored
+	 * verdict that contradicts the pixels is the only way to tell a read from a fresh
+	 * analysis: this logo's ink is dark, and a stored luminance of 250 says it is light.
+	 * Honoring the cache leaves it unplated. Moving the file's mtime on makes the entry
+	 * stale, and the pixels decide again.
+	 */
+	public function test_the_cached_ink_verdict_is_read_and_retired() {
+		$id   = $this->set_logo( [ 17, 17, 17 ], true );
+		$file = get_attached_file( $id );
+
+		update_post_meta(
+			$id,
+			Logo_Plate::INK_META_KEY,
+			[
+				'clear'     => 0.75,
+				'luminance' => 250.0,
+				'mtime'     => (int) filemtime( $file ),
+			]
+		);
+
+		$this->assertFalse( Logo_Plate::needs_plate( $id ), 'The stored verdict should decide.' );
+		$this->assertStringNotContainsString( Logo_Plate::SUBDIR, self::logo_tag( $this->render_logo() ), 'A logo the cache calls light should go unplated.' );
+
+		touch( $file, (int) filemtime( $file ) + 10 ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_touch -- The logo is an uploaded attachment, and retiring the cache means moving its modification time.
+		clearstatcache( true, $file );
+
+		$this->assertTrue( Logo_Plate::needs_plate( $id ), 'A newer file should retire the stored verdict.' );
+		$this->assertStringContainsString( Logo_Plate::SUBDIR, self::logo_tag( $this->render_logo() ), 'The re-read pixels should bring the plate back.' );
+	}
+
+	/**
 	 * Two sends of the same logo reuse one plate file.
+	 *
+	 * A redraw writes the same deterministic name over the first file, so counting
+	 * files or comparing the `src` cannot tell a reuse from a second draw. The first
+	 * plate is stamped with an old modification time instead: a second render that
+	 * leaves that stamp alone never opened the file for writing.
 	 */
 	public function test_plate_is_reused_across_renders() {
 		$this->set_logo( [ 17, 17, 17 ], true );
 
-		$first  = self::logo_src( $this->render_logo() );
+		$first = self::logo_src( $this->render_logo() );
+		$this->assertStringContainsString( '/' . Logo_Plate::SUBDIR . '/', $first );
+		$path = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR . '/' . basename( $first );
+
+		$stamp = time() - 3600;
+		touch( $path, $stamp ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_touch -- The plate is inside wp_get_upload_dir(), and the stamp is how a redraw is detected.
+		clearstatcache( true, $path );
+
 		$second = self::logo_src( $this->render_logo() );
 
 		$this->assertSame( $first, $second );
+		clearstatcache( true, $path );
+		$this->assertSame( $stamp, (int) filemtime( $path ), 'The second render should reuse the plate it found.' );
 		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
 		$this->assertCount( 1, (array) glob( $dir . '/*.png' ) );
 	}

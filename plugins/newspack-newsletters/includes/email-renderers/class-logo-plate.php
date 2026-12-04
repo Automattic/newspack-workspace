@@ -171,7 +171,7 @@ class Logo_Plate {
 				return $html;
 			}
 			$band = self::band( $html, self::email_background( $post ) );
-			if ( ! $band['color'] ) {
+			if ( $band['image'] || ! $band['color'] ) {
 				return $html;
 			}
 
@@ -328,7 +328,8 @@ class Logo_Plate {
 	}
 
 	/**
-	 * Read the band the masthead logo sits on: its color, and how wide it is.
+	 * Read the band the masthead logo sits on: its color, how wide it is, and whether
+	 * that background is a picture.
 	 *
 	 * Both answers come from one ancestor walk, so the document is parsed once. The
 	 * color comes from the nearest ancestor that declares a background, which varies by
@@ -336,17 +337,25 @@ class Logo_Plate {
 	 * every declared width, percentage and horizontal padding, because a logo inside a
 	 * column has less room than the email does.
 	 *
+	 * The walk stops at the first ancestor declaring a background of any kind, and
+	 * reports `image` when that background is a picture or a gradient: a Cover block, or
+	 * any section given a background image. No flat color can match a photograph, so the
+	 * caller leaves such a logo unplated and the wordmark keeps the picture behind it.
+	 * A Cover declares a fallback color alongside its image, which is why the image is
+	 * read first and wins on the node carrying both.
+	 *
 	 * DOM is used for the walk only; the markup itself is edited with the tag
 	 * processor, so the document is never re-serialized.
 	 *
 	 * @param string $html     Rendered email HTML.
 	 * @param string $fallback Background color to use when no ancestor declares one.
-	 * @return array{color: string|null, width: int}
+	 * @return array{color: string|null, width: int, image: bool}
 	 */
 	public static function band( string $html, string $fallback ): array {
 		$band = [
 			'color' => self::normalize_color( $fallback ),
 			'width' => Full_Bleed_Sections::CONTENT_WIDTH,
+			'image' => false,
 		];
 
 		$dom = new \DOMDocument();
@@ -380,13 +389,20 @@ class Logo_Plate {
 		}
 		$band['width'] = max( 0, $width );
 
-		// Nearest ancestor wins for the color, so this one runs from the logo outward.
+		// Nearest ancestor wins for the background, so this one runs from the logo
+		// outward and stops at the first element that declares one.
 		for ( $i = $ancestors->length - 1; $i >= 0; $i-- ) {
 			$node = $ancestors->item( $i );
 			if ( ! $node instanceof \DOMElement ) {
 				continue;
 			}
-			$declared = self::style_value( $node->getAttribute( 'style' ), 'background-color' );
+			$style = $node->getAttribute( 'style' );
+			if ( self::has_background_image( $style ) ) {
+				$band['image'] = true;
+				$band['color'] = null;
+				break;
+			}
+			$declared = self::style_value( $style, 'background-color' );
 			if ( '' === $declared ) {
 				$declared = $node->getAttribute( 'bgcolor' );
 			}
@@ -675,6 +691,34 @@ class Logo_Plate {
 		$processor->remove_attribute( 'srcset' );
 		$processor->remove_attribute( 'sizes' );
 		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Whether a style attribute declares a background picture.
+	 *
+	 * Covers the `background-image` longhand the renderer writes and the `background`
+	 * shorthand a publisher's own CSS may carry, and counts a gradient as a picture,
+	 * because a Cover's overlay is one. `background-size` and `background-position` are
+	 * written on elements that carry no image of their own, so neither counts, and
+	 * `background-image: none` is a declaration that there is no picture.
+	 *
+	 * A color declared through the shorthand is not read for the plate, so such a band
+	 * falls through to the next ancestor as it did before.
+	 *
+	 * @param string $style Style attribute value.
+	 * @return bool
+	 */
+	private static function has_background_image( string $style ): bool {
+		foreach ( [ 'background-image', 'background' ] as $prop ) {
+			$value = strtolower( self::style_value( $style, $prop ) );
+			if ( '' === $value || 'none' === $value ) {
+				continue;
+			}
+			if ( false !== strpos( $value, 'url(' ) || false !== strpos( $value, 'gradient(' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
