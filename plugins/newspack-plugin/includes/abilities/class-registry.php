@@ -232,16 +232,6 @@ final class Registry {
 	}
 
 	/**
-	 * A note with the caller's reason appended, when there is one.
-	 *
-	 * @param string $note  The note.
-	 * @param mixed  $reason The `reason` input.
-	 */
-	public static function note_with_reason( string $note, $reason ): string {
-		return \Newspack\Subscribers_Payments::note_with_reason( $note, $reason );
-	}
-
-	/**
 	 * Add the approval and idempotency keys to a money ability's input schema.
 	 *
 	 * They are optional in the schema so an approval request validates the

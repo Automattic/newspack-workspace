@@ -120,6 +120,22 @@ class Test_Subscription_Abilities extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A refund that does not cancel still records the reason staff gave.
+	 */
+	public function test_a_refund_alone_records_the_reason() {
+		Approvals::approve_and_run(
+			self::REFUND,
+			[
+				'subscription_id' => $this->subscription->get_id(),
+				'reason'          => 'Charged twice.',
+			],
+			'k-refund-only'
+		);
+
+		$this->assertStringEndsWith( 'Reason: Charged twice.', end( $this->subscription->data['order_notes'] ) );
+	}
+
+	/**
 	 * A renewal after approval is refused.
 	 */
 	public function test_a_renewal_after_approval_is_refused() {

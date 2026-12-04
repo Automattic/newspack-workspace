@@ -170,7 +170,8 @@ class Ability extends \WP_Ability {
 			// and an unrecorded lookup hands back nothing.
 			$result = parent::do_execute( $clean );
 			// Core withholds a result that breaks the output schema only after
-			// this returns, so the row has to say so here.
+			// this returns, so the row has to say so here. Core validates again;
+			// this check is the one that keeps the row honest.
 			$valid = is_wp_error( $result ) ? true : $this->validate_output( $result );
 			if ( is_wp_error( $valid ) ) {
 				$result = $valid;

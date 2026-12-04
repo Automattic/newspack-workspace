@@ -288,7 +288,7 @@ class Complimentary_Access {
 		global $wpdb;
 		return array_map(
 			'intval',
-			$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Callers cache.
+			$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The sitemap caches it; the staff list runs it on request.
 				$wpdb->prepare(
 					"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID
 					WHERE pm.meta_key = %s AND pm.meta_value IN ( 'yes', 'true', '1' ) AND p.post_type IN ( 'product', 'product_variation' )

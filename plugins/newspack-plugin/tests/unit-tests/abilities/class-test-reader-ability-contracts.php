@@ -771,18 +771,21 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$products_database[ $donation_product ] = new \WC_Product( [ 'id' => $donation_product ] );
 		$other_product                       = self::factory()->post->create( [ 'post_type' => 'product' ] );
 		$products_database[ $other_product ] = new \WC_Product( [ 'id' => $other_product ] );
-		$order                               = fn( string $status, int $product_id, string $date ) => new \WC_Order(
+		$order                               = fn( string $status, int $product_id, string $date, float $refunded = 0 ) => new \WC_Order(
 			[
-				'status'       => $status,
-				'total'        => 20,
-				'currency'     => 'USD',
-				'customer_id'  => $this->reader_id,
-				'date_created' => $date . ' 00:00:00',
-				'items'        => [ new \WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				'status'         => $status,
+				'total'          => 20,
+				'total_refunded' => $refunded,
+				'currency'       => 'USD',
+				'customer_id'    => $this->reader_id,
+				'date_created'   => $date . ' 00:00:00',
+				'items'          => [ new \WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
 			]
 		);
 		$order( 'completed', $donation_product, '2026-01-01' );
 		$order( 'completed', $donation_product, '2026-03-01' );
+		// A donation refunded in full still counts, with what went back.
+		$order( 'refunded', $donation_product, '2026-02-01', 20 );
 		// Neither a failed donation nor another purchase is a donation made.
 		$order( 'failed', $donation_product, '2026-04-01' );
 		$order( 'completed', $other_product, '2026-05-01' );
@@ -798,8 +801,9 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 		$without = $this->execute( 'newspack/list-reader-orders', [ 'user_id' => $this->reader_id ] );
 
 		$this->assertCount( 1, $listed['orders'] );
-		$this->assertSame( 2, $listed['donation_totals']['by_currency'][0]['count'] );
-		$this->assertSame( 40.0, $listed['donation_totals']['by_currency'][0]['paid'] );
+		$this->assertSame( 3, $listed['donation_totals']['by_currency'][0]['count'] );
+		$this->assertSame( 60.0, $listed['donation_totals']['by_currency'][0]['paid'] );
+		$this->assertSame( 20.0, $listed['donation_totals']['by_currency'][0]['refunded'] );
 		$this->assertStringStartsWith( '2026-03-01', $listed['donation_totals']['by_currency'][0]['last_donation'] );
 		$this->assertTrue( $listed['donation_totals']['complete'] );
 		$this->assertArrayNotHasKey( 'donation_totals', $without, 'The totals read the whole history, so only a caller who asks gets them.' );

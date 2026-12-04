@@ -356,6 +356,7 @@ class Test_Access_Abilities extends \WP_UnitTestCase {
 			],
 			$listed['products']
 		);
+		$this->assertTrue( $listed['complete'] );
 	}
 
 	/**

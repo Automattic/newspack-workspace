@@ -151,7 +151,7 @@ final class Access_Abilities {
 							],
 							'complete' => [
 								'type'        => 'boolean',
-								'description' => 'False when more complimentary products exist than were listed.',
+								'description' => 'False when more complimentary products exist than were listed. The oldest are listed first.',
 							],
 						],
 					],
@@ -538,7 +538,7 @@ final class Access_Abilities {
 		// Group_Subscription::update_members() leaves no note of its own.
 		if ( isset( $result['members_removed'][ $user_id ] ) ) {
 			$group->add_order_note(
-				Registry::note_with_reason(
+				\Newspack\Subscribers_Payments::note_with_reason(
 					/* translators: 1: removed user ID, 2: who removed them. */
 					sprintf( __( 'Removed user #%1$d from the group via Newspack by %2$s.', 'newspack-plugin' ), $user_id, Actor::label() ),
 					$reason
@@ -697,7 +697,7 @@ final class Access_Abilities {
 		}
 		if ( ! $subscription->has_status( 'cancelled' ) ) {
 			/* translators: %s: who revoked access. */
-			$subscription->update_status( 'cancelled', Registry::note_with_reason( sprintf( __( 'Complimentary access revoked via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
+			$subscription->update_status( 'cancelled', \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Complimentary access revoked via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
 		}
 		return [
 			'subscription_id' => $subscription_id,
@@ -758,7 +758,7 @@ final class Access_Abilities {
 		}
 		if ( 'cancelled' !== $membership->get_status() ) {
 			/* translators: %s: who revoked access. */
-			$membership->cancel_membership( Registry::note_with_reason( sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
+			$membership->cancel_membership( \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
 		}
 		return [
 			'membership_id' => $membership_id,
