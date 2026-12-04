@@ -34,6 +34,13 @@ final class Reader_Abilities {
 	const MAX_ORDERS = 50;
 
 	/**
+	 * Most paid orders the lifetime donation totals look through for
+	 * donations. A reader past it is counted from their most recent orders,
+	 * and the result says so.
+	 */
+	const MAX_DONATION_ORDERS = 500;
+
+	/**
 	 * Register.
 	 */
 	public static function register() {
@@ -47,6 +54,16 @@ final class Reader_Abilities {
 				'description'      => __( 'Find a reader account by email or user ID: name, email, when it was created, and whether the email is verified.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => $reader_schema,
+				'output_schema'    => [
+					'type'       => 'object',
+					'properties' => [
+						'user_id'        => [ 'type' => 'integer' ],
+						'email'          => [ 'type' => 'string' ],
+						'name'           => [ 'type' => 'string' ],
+						'registered'     => [ 'type' => 'string' ],
+						'email_verified' => [ 'type' => 'boolean' ],
+					],
+				],
 				'reader'           => $by_reader,
 				'execute_callback' => [ __CLASS__, 'execute_find_reader' ],
 			]
@@ -102,21 +119,79 @@ final class Reader_Abilities {
 			self::LIST_ORDERS,
 			[
 				'label'            => __( 'List reader orders', 'newspack-plugin' ),
-				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds. Matches guest orders placed with the reader\'s email too, and lists guest orders for an email that has no account. listed_totals adds up the listed orders only, not the reader\'s whole history.', 'newspack-plugin' ),
+				'description'      => __( 'The reader\'s most recent orders, donations included, with status, amounts and refunds. Matches guest orders placed with the reader\'s email too, and lists guest orders for an email that has no account. listed_totals adds up the listed orders only, not the reader\'s whole history. Ask for donation_totals to add up every donation the reader made, per currency, with the date of the latest.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => array_merge_recursive(
 					$reader_schema,
 					[
 						'properties' => [
-							'limit' => [
+							'limit'           => [
 								'type'    => 'integer',
 								'minimum' => 1,
 								'maximum' => self::MAX_ORDERS,
 								'default' => 10,
 							],
+							'donation_totals' => [
+								'type'        => 'boolean',
+								'default'     => false,
+								'description' => 'Also add up every donation the reader made. It reads the reader\'s whole order history, so ask only when the question is about their giving.',
+							],
 						],
 					]
 				),
+				'output_schema'    => [
+					'type'       => 'object',
+					'properties' => [
+						'orders'          => [
+							'type'  => 'array',
+							'items' => [
+								'type'       => 'object',
+								'properties' => [
+									'order_id'    => [ 'type' => 'integer' ],
+									'status'      => [ 'type' => 'string' ],
+									'total'       => [ 'type' => 'number' ],
+									'refunded'    => [ 'type' => 'number' ],
+									'currency'    => [ 'type' => 'string' ],
+									'created'     => [ 'type' => [ 'string', 'null' ] ],
+									'is_donation' => [ 'type' => 'boolean' ],
+								],
+							],
+						],
+						'listed_totals'   => [
+							'type'       => 'object',
+							'properties' => [
+								'paid'     => [ 'type' => 'number' ],
+								'refunded' => [ 'type' => 'number' ],
+								'failed'   => [ 'type' => 'integer' ],
+							],
+						],
+						'donation_totals' => [
+							'type'       => 'object',
+							'properties' => [
+								'by_currency' => [
+									'type'  => 'array',
+									'items' => [
+										'type'       => 'object',
+										'properties' => [
+											'currency' => [ 'type' => 'string' ],
+											'count'    => [ 'type' => 'integer' ],
+											'paid'     => [
+												'type' => 'number',
+												'description' => 'Before refunds: subtract refunded for what the reader gave.',
+											],
+											'refunded' => [ 'type' => 'number' ],
+											'last_donation' => [ 'type' => [ 'string', 'null' ] ],
+										],
+									],
+								],
+								'complete'    => [
+									'type'        => 'boolean',
+									'description' => 'False when the reader has more paid orders than were looked through, so older donations may be missing.',
+								],
+							],
+						],
+					],
+				],
 				'reader'           => $by_reader,
 				'execute_callback' => [ __CLASS__, 'execute_list_orders' ],
 			]
@@ -133,6 +208,31 @@ final class Reader_Abilities {
 				'description'      => __( 'Every subscription the reader holds: their own, gifts to them, and groups they belong to. Status, price, next payment, what a refund would return, and whether it is complimentary.', 'newspack-plugin' ),
 				'tier'             => Registry::TIER_READ,
 				'input_schema'     => $reader_schema,
+				'output_schema'    => [
+					'type'       => 'object',
+					'properties' => [
+						'subscriptions' => [
+							'type'  => 'array',
+							'items' => [
+								'type'       => 'object',
+								'properties' => [
+									'relationship'      => [
+										'type' => 'string',
+										'enum' => [ 'owner', 'gift_recipient', 'purchaser', 'group_member' ],
+									],
+									'subscription_id'   => [ 'type' => 'integer' ],
+									'status'            => [ 'type' => 'string' ],
+									'total'             => [ 'type' => 'number' ],
+									'currency'          => [ 'type' => 'string' ],
+									'billing_period'    => [ 'type' => 'string' ],
+									'next_payment'      => [ 'type' => [ 'string', 'null' ] ],
+									'refundable_amount' => [ 'type' => [ 'number', 'null' ] ],
+									'complimentary'     => [ 'type' => 'boolean' ],
+								],
+							],
+						],
+					],
+				],
 				'reader'           => $by_reader,
 				'execute_callback' => [ __CLASS__, 'execute_list_subscriptions' ],
 			]
@@ -259,20 +359,8 @@ final class Reader_Abilities {
 		if ( is_wp_error( $user ) && ! $guest ) {
 			return $user;
 		}
-		$orders = wc_get_orders(
-			[
-				'customer' => $guest ? [ sanitize_email( (string) $input['email'] ) ] : [ $user->ID, $user->user_email ],
-				'type'     => 'shop_order',
-				'limit'    => min( self::MAX_ORDERS, (int) ( $input['limit'] ?? 10 ) ),
-				'orderby'  => 'date',
-				'order'    => 'DESC',
-			]
-		);
-		if ( $guest ) {
-			// An account's order can carry this billing address too; only orders
-			// placed without an account belong to the address alone.
-			$orders = array_filter( $orders, fn( $order ) => 0 === (int) $order->get_customer_id() );
-		}
+		$customer = $guest ? [ sanitize_email( (string) $input['email'] ) ] : [ $user->ID, $user->user_email ];
+		$orders   = self::customer_orders( $customer, $guest, [ 'limit' => min( self::MAX_ORDERS, (int) ( $input['limit'] ?? 10 ) ) ] );
 		$rows   = [];
 		$listed_totals = [
 			'paid'     => 0.0,
@@ -298,9 +386,94 @@ final class Reader_Abilities {
 				++$listed_totals['failed'];
 			}
 		}
-		return [
+		$result = [
 			'orders'        => $rows,
 			'listed_totals' => $listed_totals,
+		];
+		// Opt-in: it loads up to MAX_DONATION_ORDERS orders and their items.
+		if ( ! empty( $input['donation_totals'] ) ) {
+			$result['donation_totals'] = self::donation_totals( $customer, $guest );
+		}
+		return $result;
+	}
+
+	/**
+	 * A customer's orders, newest first. For a guest address, only the orders
+	 * placed without an account: an account's order can carry the same billing
+	 * address, and it belongs to that account.
+	 *
+	 * @param array    $customer User ID and email, or the guest email.
+	 * @param bool     $guest    Whether the customer is a guest address.
+	 * @param array    $query    More wc_get_orders() arguments.
+	 * @param int|null $found    Set to how many orders the query matched, before guest orders are picked out.
+	 * @return \WC_Order[]
+	 */
+	private static function customer_orders( array $customer, bool $guest, array $query, ?int &$found = null ): array {
+		$orders = wc_get_orders(
+			array_merge(
+				[
+					'customer' => $customer,
+					'type'     => 'shop_order',
+					'orderby'  => 'date',
+					'order'    => 'DESC',
+				],
+				$query
+			)
+		);
+		$found = count( $orders );
+		return $guest ? array_values( array_filter( $orders, fn( $order ) => 0 === (int) $order->get_customer_id() ) ) : $orders;
+	}
+
+	/**
+	 * Every donation the customer paid, added up per currency: how many, how
+	 * much was paid and refunded, and when the latest was made.
+	 *
+	 * @param array $customer User ID and email, or the guest email.
+	 * @param bool  $guest    Whether the customer is a guest address.
+	 * @return array{by_currency: array[], complete: bool}
+	 */
+	private static function donation_totals( array $customer, bool $guest ): array {
+		$totals = [];
+		$orders = [];
+		$found  = 0;
+		if ( class_exists( \Newspack\Donations::class ) ) {
+			// A fully refunded order leaves the paid statuses, and its refund
+			// still counts.
+			$orders = self::customer_orders(
+				$customer,
+				$guest,
+				[
+					'status' => array_merge( wc_get_is_paid_statuses(), [ 'refunded' ] ),
+					'limit'  => self::MAX_DONATION_ORDERS + 1,
+				],
+				$found
+			);
+		}
+		// Counted before guest orders are picked out, so a cut-off query never reads as complete.
+		$complete = $found <= self::MAX_DONATION_ORDERS;
+		foreach ( array_slice( $orders, 0, self::MAX_DONATION_ORDERS ) as $order ) {
+			if ( ! \Newspack\Donations::is_donation_order( $order ) ) {
+				continue;
+			}
+			$currency = (string) $order->get_currency();
+			$created  = $order->get_date_created();
+			if ( ! isset( $totals[ $currency ] ) ) {
+				// Orders come newest first, so the first one seen is the latest.
+				$totals[ $currency ] = [
+					'currency'      => $currency,
+					'count'         => 0,
+					'paid'          => 0.0,
+					'refunded'      => 0.0,
+					'last_donation' => $created ? $created->date( DATE_RFC3339 ) : null,
+				];
+			}
+			++$totals[ $currency ]['count'];
+			$totals[ $currency ]['paid']     += (float) $order->get_total();
+			$totals[ $currency ]['refunded'] += (float) $order->get_total_refunded();
+		}
+		return [
+			'by_currency' => array_values( $totals ),
+			'complete'    => $complete,
 		];
 	}
 

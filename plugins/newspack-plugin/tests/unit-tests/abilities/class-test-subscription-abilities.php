@@ -92,7 +92,8 @@ class Test_Subscription_Abilities extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Refund subscription refunds the latest payment and cancels.
+	 * Refund subscription refunds the latest payment and cancels, with the
+	 * reason staff gave in the cancellation note.
 	 */
 	public function test_refund_subscription_refunds_the_latest_payment_and_cancels() {
 		global $wc_mock_refunds;
@@ -102,6 +103,7 @@ class Test_Subscription_Abilities extends \WP_UnitTestCase {
 			[
 				'subscription_id' => $this->subscription->get_id(),
 				'cancel'          => true,
+				'reason'          => 'Charged twice.',
 			],
 			'k1'
 		);
@@ -111,6 +113,7 @@ class Test_Subscription_Abilities extends \WP_UnitTestCase {
 		$this->assertCount( 1, $wc_mock_refunds );
 		$this->assertSame( $this->order->get_id(), $wc_mock_refunds[0]['order_id'] );
 		$this->assertSame( 'cancelled', $this->subscription->get_status() );
+		$this->assertStringEndsWith( 'Reason: Charged twice.', end( $this->subscription->data['status_updates'] )['note'] );
 
 		$row = Audit_Log::get_rows( [ 'outcome' => 'ok' ], 1 )[0];
 		$this->assertSame( $this->recipient_id, (int) $row['reader_user_id'], 'The reader is who holds the gift, not who paid for it.' );
@@ -157,5 +160,22 @@ class Test_Subscription_Abilities extends \WP_UnitTestCase {
 		$this->assertNull( $result['refunded'] );
 		$this->assertEmpty( $wc_mock_refunds );
 		$this->assertSame( 'cancelled', $this->subscription->get_status() );
+	}
+
+	/**
+	 * A cancellation writes the reason staff gave into the subscription's
+	 * note.
+	 */
+	public function test_cancel_subscription_records_its_reason() {
+		Approvals::approve_and_run(
+			self::CANCEL,
+			[
+				'subscription_id' => $this->subscription->get_id(),
+				'reason'          => 'Moving abroad.',
+			],
+			'k1'
+		);
+
+		$this->assertStringEndsWith( 'Reason: Moving abroad.', end( $this->subscription->data['status_updates'] )['note'] );
 	}
 }

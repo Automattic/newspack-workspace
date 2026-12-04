@@ -169,6 +169,12 @@ class Ability extends \WP_Ability {
 			// A lookup changes nothing, so its row is written once, after it ran,
 			// and an unrecorded lookup hands back nothing.
 			$result = parent::do_execute( $clean );
+			// Core withholds a result that breaks the output schema only after
+			// this returns, so the row has to say so here.
+			$valid = is_wp_error( $result ) ? true : $this->validate_output( $result );
+			if ( is_wp_error( $valid ) ) {
+				$result = $valid;
+			}
 			if ( ! Audit_Log::insert( $this->row( $clean, self::outcome_fields( $result ) ) ) ) {
 				return new WP_Error( 'newspack_abilities_audit_unavailable', __( 'This lookup could not be recorded, so its result is withheld.', 'newspack-plugin' ), [ 'status' => 500 ] );
 			}
