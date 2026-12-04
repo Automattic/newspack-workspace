@@ -1,0 +1,646 @@
+<?php
+/**
+ * Class Test Public Page REST Access
+ *
+ * @package Newspack_Newsletters
+ */
+
+/**
+ * Who can read a newsletter through the core REST routes.
+ *
+ * A newsletter's `is_public` flag decides whether it has a web page. The front end
+ * enforces that on `the_post`, which no REST read reaches, so the routes answered for
+ * their own rule: core treats any `publish` post of a public post type as readable by
+ * anyone. These tests hold the two rules together.
+ */
+class Public_Page_REST_Access_Test extends WP_UnitTestCase {
+	/**
+	 * A sent newsletter with no public page.
+	 *
+	 * @var int
+	 */
+	private $gated_id;
+
+	/**
+	 * A sent newsletter with a public page.
+	 *
+	 * @var int
+	 */
+	private $public_id;
+
+	/**
+	 * Register the CPT and reset the REST server so the routes register fresh.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $wp_rest_server;
+		$wp_rest_server = null;
+		\Newspack_Newsletters::register_cpt();
+
+		// `test-controlled-statuses.php` covers the front-end correction, and it cannot run
+		// here: it decides whether to `header()` and `exit` from
+		// `is_front_end_page_request()`, which reads the `REST_REQUEST` constant that
+		// `rest_do_request()` never defines, so in the harness it mistakes these reads for
+		// page views. The test case backs up and restores hooks around each test.
+		remove_action( 'the_post', [ 'Newspack_Newsletters', 'fix_public_status' ] );
+
+		$this->gated_id  = $this->make_newsletter( 'Gated Newsletter', false );
+		$this->public_id = $this->make_newsletter( 'Public Newsletter', true );
+	}
+
+	/**
+	 * Reset the REST server.
+	 */
+	public function tear_down() {
+		global $wp_rest_server;
+		$wp_rest_server = null;
+		parent::tear_down();
+	}
+
+	/**
+	 * Create a sent newsletter.
+	 *
+	 * The flag is written with no current user on purpose: the capability guard on
+	 * `is_public` blocks the escalating direction, and these tests are about reads.
+	 *
+	 * @param string $title     Post title, which for a newsletter is its subject line.
+	 * @param bool   $is_public Whether the newsletter has a public page.
+	 *
+	 * @return int Newsletter post ID.
+	 */
+	private function make_newsletter( $title, $is_public ) {
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status'  => 'publish',
+				'post_title'   => $title,
+				'post_content' => $title . ' Body',
+			]
+		);
+		if ( $is_public ) {
+			update_post_meta( $post_id, 'is_public', true );
+		}
+		return $post_id;
+	}
+
+	/**
+	 * Create an approved comment.
+	 *
+	 * @param int    $post_id Post the comment belongs to.
+	 * @param string $content Comment body.
+	 *
+	 * @return int Comment ID.
+	 */
+	private function make_comment( $post_id, $content ) {
+		return self::factory()->comment->create(
+			[
+				'comment_post_ID'  => $post_id,
+				'comment_content'  => $content,
+				'comment_approved' => '1',
+			]
+		);
+	}
+
+	/**
+	 * The item route for a newsletter.
+	 *
+	 * @param int    $post_id Newsletter post ID.
+	 * @param string $cpt     Post type, to vary the route's case.
+	 *
+	 * @return string Route.
+	 */
+	private function item_route( $post_id, $cpt = null ) {
+		return '/wp/v2/' . ( $cpt ?? \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) . '/' . $post_id;
+	}
+
+	/**
+	 * Requesters who hold no editing access, and the status each should get.
+	 */
+	public function reader_provider() {
+		return [
+			'logged out' => [ null, 401 ],
+			'subscriber' => [ 'subscriber', 403 ],
+		];
+	}
+
+	/**
+	 * A newsletter with no public page is not readable by anyone who cannot edit it.
+	 *
+	 * This is the defect: the post sits at `publish` so that the ESP send can run, and
+	 * core reads `publish` as readable by all.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_a_newsletter_with_no_public_page_is_not_readable( $role, $expected ) {
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$routes = [
+			$this->item_route( $this->gated_id ),
+			// Core matches routes case-insensitively, so this row holds the guard to the
+			// dispatched controller, whatever the case of the route text.
+			$this->item_route( $this->gated_id, strtoupper( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ),
+		];
+
+		foreach ( $routes as $route ) {
+			foreach ( [ 'GET', 'HEAD' ] as $method ) {
+				$response = rest_do_request( new WP_REST_Request( $method, $route ) );
+				$this->assertSame( $expected, $response->get_status(), "$method $route" );
+				$this->assertStringNotContainsString( 'Gated Newsletter Body', wp_json_encode( $response->get_data() ), "$method $route" );
+			}
+		}
+	}
+
+	/**
+	 * The collection route leaves it out too, and says so in its count. Skipping the
+	 * post while still counting it would leak how many there are and break paging.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role Role, or null for a logged-out request.
+	 */
+	public function test_the_collection_leaves_out_a_newsletter_with_no_public_page( $role ) {
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertStringNotContainsString( 'Gated Newsletter Body', wp_json_encode( $response->get_data() ) );
+		$this->assertSame( [ $this->public_id ], wp_list_pluck( $response->get_data(), 'id' ) );
+		$this->assertSame( 1, (int) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * A newsletter with a public page stays readable. The page is the point of the flag,
+	 * and the fix must not close the routes on the newsletters that have one.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role Role, or null for a logged-out request.
+	 */
+	public function test_a_newsletter_with_a_public_page_stays_readable( $role ) {
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->public_id ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertStringContainsString( 'Public Newsletter Body', wp_json_encode( $response->get_data() ) );
+	}
+
+	/**
+	 * The ways a flag-less newsletter's meta can read in the database. A `false` write
+	 * through `update_post_meta()` stores an empty string, and `'0'` covers an older row.
+	 * The absent-row case is the one the rest of this file uses.
+	 */
+	public function falsy_flag_provider() {
+		return [
+			'empty string' => [ '' ],
+			'zero'         => [ '0' ],
+		];
+	}
+
+	/**
+	 * A stored falsy flag is gated the same way an absent one is, on both routes. The two
+	 * routes reach the flag by different means, one reading the meta in PHP and the other
+	 * matching it in SQL, so this holds them to one answer.
+	 *
+	 * @dataProvider falsy_flag_provider
+	 * @param string $stored The meta value as it sits in the database.
+	 */
+	public function test_a_stored_falsy_flag_is_gated_like_an_absent_one( $stored ) {
+		update_post_meta( $this->gated_id, 'is_public', $stored );
+		wp_set_current_user( 0 );
+
+		$item = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
+		$this->assertSame( 401, $item->get_status(), 'Item route.' );
+
+		$collection = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$this->assertSame( [ $this->public_id ], wp_list_pluck( $collection->get_data(), 'id' ), 'Collection route.' );
+		$this->assertSame( 1, (int) $collection->get_headers()['X-WP-Total'], 'Collection route.' );
+	}
+
+	/**
+	 * A query string shadows the ID matched from the path, and the controller reads the
+	 * shadowing value, so the gate has to read it the same way. Narrowing the gate to the
+	 * path's ID would serve a gated newsletter from a public one's route.
+	 */
+	public function test_an_id_in_the_query_string_cannot_borrow_a_public_newsletters_route() {
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', $this->item_route( $this->public_id ) );
+		$request->set_param( 'id', $this->gated_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertStringNotContainsString( 'Gated Newsletter Body', wp_json_encode( $response->get_data() ) );
+	}
+
+	/**
+	 * The refusal lands before the response is prepared, so `setup_postdata()` never
+	 * runs and `fix_public_status()` never corrects the row. That is a behavior change
+	 * worth pinning: a gate moved later, to `rest_prepare_newspack_nl_cpt` for instance,
+	 * would heal the row and serve the body on the way past.
+	 */
+	public function test_a_refused_read_leaves_the_post_status_alone() {
+		wp_set_current_user( 0 );
+
+		rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
+		$this->assertSame( 'publish', get_post_status( $this->gated_id ), 'After an item read.' );
+
+		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$this->assertSame( 'publish', get_post_status( $this->gated_id ), 'After a collection read.' );
+	}
+
+	/**
+	 * A meta query already on the request is kept and the flag is required on top of it.
+	 * No in-repo filter reaches this branch today, because this class registers before
+	 * the ones that add their own clauses, so the test calls the filter directly.
+	 */
+	public function test_an_existing_meta_query_is_kept_and_narrowed() {
+		wp_set_current_user( 0 );
+
+		$incoming = [
+			'relation' => 'OR',
+			[
+				'key'   => 'some_key',
+				'value' => 'a',
+			],
+			[
+				'key'   => 'some_key',
+				'value' => 'b',
+			],
+		];
+
+		$args = \Newspack\Newsletters\Public_Page_Access::restrict_collection_reads(
+			[ 'meta_query' => $incoming ], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Fixture for the filter under test.
+			new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT )
+		);
+
+		$this->assertSame( 'AND', $args['meta_query']['relation'], 'The flag is required on top of what was asked for.' );
+		$this->assertSame( $incoming, $args['meta_query'][0], 'The incoming clause is nested whole, so its own relation survives.' );
+		$this->assertSame( 'is_public', $args['meta_query'][1]['key'] );
+	}
+
+	/**
+	 * Someone who can edit newsletters gets the request's own meta query back untouched.
+	 */
+	public function test_an_existing_meta_query_is_untouched_for_an_editor() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$incoming = [ [ 'key' => 'some_key' ] ];
+		$args     = \Newspack\Newsletters\Public_Page_Access::restrict_collection_reads(
+			[ 'meta_query' => $incoming ], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Fixture for the filter under test.
+			new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT )
+		);
+
+		$this->assertSame( $incoming, $args['meta_query'] );
+	}
+
+	/**
+	 * The core search route returns a post's title and permalink. A newsletter's title
+	 * is its subject line, so a gated one must not appear there either.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role Role, or null for a logged-out request.
+	 */
+	public function test_the_search_route_leaves_out_a_newsletter_with_no_public_page( $role ) {
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		foreach ( [ 'any', \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ] as $subtype ) {
+			$request = new WP_REST_Request( 'GET', '/wp/v2/search' );
+			$request->set_param( 'type', 'post' );
+			$request->set_param( 'subtype', $subtype );
+			$request->set_param( 'per_page', 100 );
+			$response = rest_do_request( $request );
+
+			$this->assertSame( 200, $response->get_status(), "subtype=$subtype" );
+			$titles = wp_list_pluck( $response->get_data(), 'title' );
+			$this->assertNotContains( 'Gated Newsletter', $titles, "subtype=$subtype" );
+			$this->assertContains( 'Public Newsletter', $titles, "subtype=$subtype" );
+		}
+	}
+
+	/**
+	 * The search route runs one query over every public post type, so the clause that
+	 * holds newsletters back must pass ordinary posts through untouched. Without this,
+	 * the obvious implementation empties the whole result set.
+	 */
+	public function test_the_search_route_still_returns_other_post_types() {
+		self::factory()->post->create(
+			[
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+				'post_title'  => 'An Ordinary Post',
+			]
+		);
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/search' );
+		$request->set_param( 'type', 'post' );
+		$request->set_param( 'subtype', 'any' );
+		$request->set_param( 'per_page', 100 );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertContains( 'An Ordinary Post', wp_list_pluck( $response->get_data(), 'title' ) );
+	}
+
+	/**
+	 * Core's oEmbed endpoint answers for any publicly viewable post and returns its
+	 * title and author, without going through `the_post`.
+	 */
+	public function test_a_newsletter_with_no_public_page_is_not_embeddable() {
+		wp_set_current_user( 0 );
+
+		$this->assertFalse( is_post_embeddable( $this->gated_id ), 'Gated newsletter.' );
+		$this->assertTrue( is_post_embeddable( $this->public_id ), 'Public newsletter.' );
+		$this->assertFalse( (bool) get_oembed_response_data( $this->gated_id, 600 ), 'Gated newsletter oEmbed data.' );
+	}
+
+	/**
+	 * Embedding another post type is not this gate's business.
+	 */
+	public function test_another_post_type_stays_embeddable() {
+		$plain_post = self::factory()->post->create(
+			[
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+			]
+		);
+		wp_set_current_user( 0 );
+
+		$this->assertTrue( is_post_embeddable( $plain_post ) );
+	}
+
+	/**
+	 * Roles that can edit newsletters, down to the lowest the editor serves.
+	 */
+	public function editor_provider() {
+		return [
+			'contributor' => [ 'contributor' ],
+			'author'      => [ 'author' ],
+			'editor'      => [ 'editor' ],
+		];
+	}
+
+	/**
+	 * Anyone who can edit newsletters still reads every one of them. The block editor
+	 * loads and saves this post type over REST, so a gate that reached authenticated
+	 * reads would break authoring to close a public read.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_edit_newsletters_read_every_newsletter( $role ) {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
+		$this->assertSame( 200, $response->get_status(), 'Item route.' );
+		$this->assertStringContainsString( 'Gated Newsletter Body', wp_json_encode( $response->get_data() ), 'Item route.' );
+
+		$collection = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
+		$this->assertSame( 200, $collection->get_status(), 'Collection route.' );
+		$this->assertContains( $this->gated_id, wp_list_pluck( $collection->get_data(), 'id' ), 'Collection route.' );
+	}
+
+	/**
+	 * The editor asks for the edit context, which carries the fields authoring needs.
+	 */
+	public function test_the_edit_context_still_answers_for_an_editor() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$request = new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) );
+		$request->set_param( 'context', 'edit' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Gated Newsletter Body', $response->get_data()['content']['raw'] );
+	}
+
+	/**
+	 * The gate is scoped to newsletters. Another public post type keeps core's rule.
+	 */
+	public function test_another_post_type_is_left_alone() {
+		$plain_post = self::factory()->post->create(
+			[
+				'post_type'    => 'post',
+				'post_status'  => 'publish',
+				'post_content' => 'Plain Post Body',
+			]
+		);
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts/' . $plain_post ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertStringContainsString( 'Plain Post Body', wp_json_encode( $response->get_data() ) );
+	}
+
+	/**
+	 * The comments route does not answer for a newsletter with no public page.
+	 *
+	 * `WP_REST_Comments_Controller` asks the post type's own controller whether the post
+	 * may be read, so before the gate it inherited the `publish` short-circuit and served
+	 * each comment's body, its author's name, and a `link` carrying the newsletter's slug.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_the_comments_route_refuses_a_gated_newsletter( $role, $expected ) {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->gated_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( $expected, $response->get_status() );
+		$this->assertSame( 'rest_cannot_read_post', $response->get_data()['code'] );
+	}
+
+	/**
+	 * A comment on a newsletter that has a public page is still readable.
+	 */
+	public function test_the_comments_route_still_answers_for_a_public_newsletter() {
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->public_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 1, $response->get_data() );
+		$this->assertSame( 'Public comment', wp_strip_all_tags( $response->get_data()[0]['content']['rendered'] ) );
+	}
+
+	/**
+	 * A single comment on a newsletter with no public page is not readable by its ID.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_a_single_comment_on_a_gated_newsletter_is_not_readable( $role, $expected ) {
+		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id ) );
+
+		$this->assertSame( $expected, $response->get_status() );
+		$this->assertSame( 'rest_cannot_read_post', $response->get_data()['code'] );
+	}
+
+	/**
+	 * A bare comments collection names no post, so the rule has to hold in the query.
+	 *
+	 * The count matters as much as the rows: core applies its own per-comment check after
+	 * the query, which would leave `X-WP-Total` describing comments the caller cannot read.
+	 */
+	public function test_the_bare_comments_collection_leaves_out_a_gated_newsletter() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertContains( 'Ordinary comment', $bodies );
+		$this->assertSame( '2', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * A gated newsletter's only comment leaves the collection empty, with a total to match.
+	 *
+	 * `get_items()` runs a second count query when the first page comes back empty, which
+	 * is why the clause stays registered for the whole request.
+	 */
+	public function test_a_collection_emptied_by_the_gate_reports_no_comments() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( 0 );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [], $response->get_data() );
+		$this->assertSame( '0', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Users who can edit newsletters read their comments on every route.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role that can edit newsletters.
+	 */
+	public function test_users_who_can_edit_newsletters_read_every_comment( $role ) {
+		$comment_id = $this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $this->gated_id );
+		$by_post = rest_do_request( $request );
+		$by_id   = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id ) );
+		$bare    = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $by_post->get_status() );
+		$this->assertCount( 1, $by_post->get_data() );
+		$this->assertSame( 200, $by_id->get_status() );
+		$this->assertSame( '1', (string) $bare->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Comments on another post type are left alone.
+	 */
+	public function test_comments_on_another_post_type_are_left_alone() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $post_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 1, $response->get_data() );
+	}
+
+	/**
+	 * A privileged read of the collection does not decide what everyone else reads.
+	 *
+	 * `WP_Comment_Query` caches the ID list and the total under a key built from a slice
+	 * of core's own query vars, which drops this class's token and folds in no SQL. Core
+	 * builds those args from request params alone, so both callers ask for the same key
+	 * and the first one to arrive would otherwise populate it for the other.
+	 */
+	public function test_a_privileged_read_does_not_prime_the_cache_for_everyone_else() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $editor );
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame( '2', (string) $primed->get_headers()['X-WP-Total'], 'the editor should see both comments' );
+
+		wp_set_current_user( 0 );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertSame( '1', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * The comment feed leaves out a gated newsletter.
+	 *
+	 * The feeds are assembled by `WP_Query`, not the comments controller, so they filter
+	 * a clause of their own and the route gates never see them.
+	 */
+	public function test_the_comment_feed_leaves_out_a_gated_newsletter() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$this->go_to( '/?feed=comments-rss2' );
+		$bodies = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertTrue( $GLOBALS['wp_query']->is_comment_feed, 'the request should resolve to a comment feed' );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertContains( 'Ordinary comment', $bodies );
+	}
+
+	/**
+	 * Anyone who can edit newsletters still sees every comment in the feed.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_edit_newsletters_see_every_comment_in_the_feed( $role ) {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$this->go_to( '/?feed=comments-rss2' );
+		$bodies = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertContains( 'Gated comment', $bodies );
+	}
+}
