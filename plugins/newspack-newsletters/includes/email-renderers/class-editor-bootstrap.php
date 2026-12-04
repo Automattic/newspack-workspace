@@ -85,6 +85,10 @@ class Editor_Bootstrap {
 		// See enforce_public_status_gate() for why the package's takeover skips it.
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
 
+		// Run the content gate for the newsletter the canvas will render, which the
+		// gate's own hook misses. See stage_content_gate().
+		add_action( 'template_redirect', [ __CLASS__, 'stage_content_gate' ], 1 );
+
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
@@ -203,6 +207,85 @@ class Editor_Bootstrap {
 			return null;
 		}
 		return $post;
+	}
+
+	/**
+	 * Run the content gate for the newsletter the canvas is about to render.
+	 *
+	 * Newspack's content gate stages a restricted post's teaser and gate markup on
+	 * `the_post`, which the canvas never fires, so a gated public newsletter was
+	 * served its whole body to anonymous readers (NPPD-2754).
+	 * `Content_Gate::restrict_rendered_post()` stages the same pieces for a render
+	 * that runs no loop, and the canvas's own `the_content` pass then picks them up
+	 * through the gate's existing filters.
+	 *
+	 * Runs after enforce_public_status_gate(), which can end the request, and only
+	 * for a newsletter the package will take the template over for. One the package
+	 * declines leaves the queried post rendering normally, and staging the
+	 * newsletter's gate there would claim the gate's once-per-request lock and
+	 * leave that post ungated.
+	 *
+	 * What this does not restore is everything the gate prints outside the content:
+	 * the overlay layout, which hangs off `get_footer` or a block-theme footer
+	 * injection, and the gate's own styles and scripts, which are enqueued for
+	 * `wp_head`. The canvas calls none of those, so an overlay layout leaves the
+	 * body trimmed with no call to action, and an inline one renders without the
+	 * gate's stylesheet or scripts. What
+	 * a public newsletter's web page should contain is the open half of NPPD-2150.
+	 *
+	 * @return void
+	 */
+	public static function stage_content_gate() {
+		// Same two reads, in the same order and for the same reason, as
+		// enforce_public_status_gate().
+		if ( ! is_singular() ) {
+			return;
+		}
+		if ( ! Feature_Flag::is_enabled() ) {
+			return;
+		}
+		// The gate ships in newspack-plugin, which this plugin works without.
+		if ( ! method_exists( '\Newspack\Content_Gate', 'restrict_rendered_post' ) ) {
+			return;
+		}
+
+		$newsletter = self::get_canvas_newsletter();
+		if ( ! $newsletter instanceof \WP_Post ) {
+			return;
+		}
+
+		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+	}
+
+	/**
+	 * The newsletter the package's canvas will render on this request, if any.
+	 *
+	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']`
+	 * before the global post, and then the package's own authorization check,
+	 * which renders a post that is publicly viewable or that this reader can read.
+	 * Both routes are resolved here because `single_template` is applied on every
+	 * singular request, so the canvas can take over a URL whose queried post is
+	 * something else.
+	 *
+	 * Read after enforce_public_status_gate() has run, so a newsletter it moved
+	 * back to `private` is seen at that status and declined here as the package
+	 * declines it.
+	 *
+	 * @return \WP_Post|null The newsletter, or null when the canvas will not render one.
+	 */
+	private static function get_canvas_newsletter(): ?\WP_Post {
+		$newsletter = self::get_requested_newsletter();
+		if ( ! $newsletter instanceof \WP_Post && is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+			$queried    = get_queried_object();
+			$newsletter = $queried instanceof \WP_Post ? $queried : null;
+		}
+		if ( ! $newsletter instanceof \WP_Post ) {
+			return null;
+		}
+		if ( ! is_post_publicly_viewable( $newsletter ) && ! current_user_can( 'read_post', $newsletter->ID ) ) {
+			return null;
+		}
+		return $newsletter;
 	}
 
 	/**

@@ -171,6 +171,46 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The content gate is staged on the same hook, right after the status gate.
+	 *
+	 * Priority 1 and not 0: enforce_public_status_gate() can correct a newsletter's
+	 * status and end the request, and the staging decision reads that corrected
+	 * status to tell whether the package will render the newsletter at all.
+	 */
+	public function test_content_gate_staging_runs_after_the_public_status_gate() {
+		$this->assertSame(
+			1,
+			has_action( 'template_redirect', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
+			'Content gate staging must run on template_redirect at priority 1.'
+		);
+	}
+
+	/**
+	 * The staging step stands down where Newspack's content gate is absent.
+	 *
+	 * This plugin works without newspack-plugin, which is where Content_Gate
+	 * lives, and this suite runs without it. So the call has to be a no-op here,
+	 * on the request shape that would otherwise reach the gate.
+	 */
+	public function test_content_gate_staging_is_a_no_op_without_the_gate() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::stage_content_gate();
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Staging must leave the newsletter untouched when the content gate is not installed.'
+		);
+	}
+
+	/**
 	 * Flag on, newsletter's own permalink: a newsletter left at `publish` without
 	 * `is_public` is corrected to `private`, so the package's takeover declines on the
 	 * refreshed request and the post 404s for anonymous readers.
