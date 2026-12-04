@@ -113,9 +113,9 @@ class Product_Restrictions_Migration {
 			function ( int $plan_id ) use ( &$non_subscription_grants ): array {
 				$granting_product_ids     = Discounts_Migration::get_plan_subscription_product_ids( $plan_id );
 				$subscription_product_ids = self::filter_subscription_products( $granting_product_ids );
-				$other_product_ids        = array_values( array_diff( $granting_product_ids, $subscription_product_ids ) );
-				if ( ! empty( $other_product_ids ) ) {
-					$non_subscription_grants[ $plan_id ] = $other_product_ids;
+				$one_time_product_ids     = self::filter_one_time_products( $granting_product_ids );
+				if ( ! empty( $one_time_product_ids ) ) {
+					$non_subscription_grants[ $plan_id ] = $one_time_product_ids;
 				}
 				return $subscription_product_ids;
 			},
@@ -213,7 +213,7 @@ class Product_Restrictions_Migration {
 		foreach ( $non_subscription_grants as $plan_id => $product_ids ) {
 			WP_CLI::warning(
 				sprintf(
-					'Plan %1$s is also granted by product(s) %2$s, which are not subscriptions. Readers who joined that way cannot buy its restricted products after the flip.',
+					'Plan %1$s is also granted by product(s) %2$s, which can be bought one-time. Readers who joined that way cannot buy its restricted products after the flip.',
 					self::describe_plan( $plan_id ),
 					implode( ', ', $product_ids )
 				)
@@ -510,7 +510,9 @@ class Product_Restrictions_Migration {
 	}
 
 	/**
-	 * The subscription products among a plan's granting products.
+	 * The subscription products among a plan's granting products: legacy
+	 * subscriptions and products sold on plans, including those also sold
+	 * one-time.
 	 *
 	 * @param int[] $product_ids Product ids.
 	 * @return int[]
@@ -520,8 +522,29 @@ class Product_Restrictions_Migration {
 			array_filter(
 				$product_ids,
 				function ( $product_id ) {
-					$product = wc_get_product( $product_id );
-					return $product && Subscription_Products::offers_subscription( $product );
+					return Subscription_Products::offers_subscription( (int) $product_id );
+				}
+			)
+		);
+	}
+
+	/**
+	 * The granting products a reader could have bought one-time: those not sold
+	 * as a subscription at all, and those sold both ways. A product sold both
+	 * ways joins the audience through its plans, but a reader who bought it
+	 * one-time holds no subscription to it.
+	 *
+	 * @param int[] $product_ids Product ids.
+	 * @return int[]
+	 */
+	public static function filter_one_time_products( array $product_ids ): array {
+		return array_values(
+			array_filter(
+				$product_ids,
+				function ( $product_id ) {
+					$product_id = (int) $product_id;
+					return ! Subscription_Products::offers_subscription( $product_id )
+						|| Subscription_Products::is_sold_both_ways( $product_id );
 				}
 			)
 		);
