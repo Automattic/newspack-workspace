@@ -649,8 +649,8 @@ MIGRATE
         # leaves a new env with no database to install into. The ping goes over
         # TCP because the image's first-run setup server listens only on the
         # socket and is not yet the server the env will talk to. The client
-        # otherwise waits up to 12 hours on a server that accepts the connection
-        # and then stalls, so each try is capped at two seconds.
+        # otherwise waits up to 12 hours on a server that takes the connection
+        # but never sends its greeting, so connecting is capped at two seconds.
         db_ready=false
         for _ in $(seq 1 30); do
             if docker compose -f "$NABSPATH/docker-compose.yml" exec -T db \
