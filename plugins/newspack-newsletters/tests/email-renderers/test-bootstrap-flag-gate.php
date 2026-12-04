@@ -212,8 +212,11 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 		$this->assertTrue( is_singular(), 'The main query must be on a single post.' );
 		$_GET['post'] = (string) $newsletter_id;
 
-		$this->run_gate_without_exit( true );
-		unset( $_GET['post'] );
+		try {
+			$this->run_gate_without_exit( true );
+		} finally {
+			unset( $_GET['post'] );
+		}
 
 		$this->assertSame(
 			'private',
@@ -228,23 +231,69 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A `?post=` argument naming something that is not a newsletter is ignored, so an
-	 * ordinary post keeps its status.
+	 * A `?post=` argument reaches only the newsletter it names.
+	 *
+	 * Two web-restricted newsletters, one named by the argument: the named one is
+	 * corrected and the other is left alone. That pins the post-type and id handling
+	 * in `get_requested_newsletter()`, which asserting on a non-newsletter id cannot,
+	 * since `fix_public_status()` re-validates the post type for itself.
 	 */
-	public function test_gate_ignores_a_post_query_argument_that_is_not_a_newsletter() {
-		$article_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
-		$other_id   = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+	public function test_gate_reaches_only_the_newsletter_named_by_the_post_query_argument() {
+		$named_id      = $this->create_newsletter( [] );
+		$bystander_id  = $this->create_newsletter( [] );
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
 
 		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
-		$_GET['post'] = (string) $other_id;
+		$_GET['post'] = (string) $named_id;
 
-		$this->run_gate_without_exit( true );
-		unset( $_GET['post'] );
+		try {
+			$this->run_gate_without_exit( true );
+		} finally {
+			unset( $_GET['post'] );
+		}
 
 		$this->assertSame(
+			'private',
+			get_post_status( $named_id ),
+			'The newsletter named by ?post= must be corrected.'
+		);
+		$this->assertSame(
 			'publish',
-			get_post_status( $other_id ),
-			'A ?post= argument naming a non-newsletter must be ignored.'
+			get_post_status( $bystander_id ),
+			'A newsletter the request did not name must be left alone.'
+		);
+	}
+
+	/**
+	 * Route 2 must not end the request: the reader asked for the article, so the
+	 * newsletter is corrected and the request carries on.
+	 *
+	 * This is the one test that runs the gate WITHOUT the `wp_doing_cron` filter the
+	 * others use, because suppressing the refresh is exactly what it has to assert.
+	 * If route 2 ever passed `$refresh = true`, `fix_public_status()` would `exit`
+	 * here and abort the PHPUnit run, the way `test-controlled-statuses.php` records
+	 * for its own guard. The reader would then get a bodyless refresh in place of the
+	 * article they asked for.
+	 */
+	public function test_gate_does_not_end_the_request_for_the_post_query_argument() {
+		$newsletter_id = $this->create_newsletter( [] );
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$_GET['post'] = (string) $newsletter_id;
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::enforce_public_status_gate();
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			'private',
+			get_post_status( $newsletter_id ),
+			'Route 2 must correct the newsletter and let the request continue.'
 		);
 	}
 

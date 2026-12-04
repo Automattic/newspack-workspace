@@ -134,8 +134,12 @@ class Editor_Bootstrap {
 	 * 1. The newsletter's own permalink. Handled first, and with a refresh, because
 	 *    this request's main query already holds the post at its old status; see the
 	 *    `$refresh` parameter on `fix_public_status()` for why continuing in-request
-	 *    would still render the body. On the refreshed request the package's own
-	 *    guard (`is_post_publicly_viewable()`) declines and the theme 404s the post.
+	 *    would still render the body. Two readers then diverge on the refreshed
+	 *    request. An anonymous reader 404s in the main query, so the hierarchy goes to
+	 *    `get_404_template()` and `single_template` is never applied: the package is
+	 *    not consulted at all. A reader who passes `current_user_can( 'read_post' )`
+	 *    still reaches the package, whose own guard permits the render, so an editor
+	 *    keeps seeing the newsletter. Both match the flag-off path.
 	 * 2. Any other single post's URL with `?post=<newsletter-id>` appended, which the
 	 *    main query cannot see (`post` is not a public query var). The queried post
 	 *    here is something else and has to keep rendering, so the status is corrected
@@ -179,19 +183,19 @@ class Editor_Bootstrap {
 	 *
 	 * Mirrors how `Email_Editor::get_current_post()` picks what to render: it reads
 	 * `$_GET['post']` and only falls back to the global post when that is absent.
-	 * Non-scalar values are ignored, matching the package, which leaves them at post
-	 * ID 0.
+	 * `intval` with a positive check keeps the mirror exact: the package resolves a
+	 * negative id to `get_post( -5 )`, which is null, so it declines. Non-scalar
+	 * values are ignored, as the package leaves them at post ID 0, where its own
+	 * fallback to the global post puts them back under route 1.
 	 *
 	 * @return \WP_Post|null The newsletter, or null when the argument names anything else.
 	 */
-	private static function get_requested_newsletter() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
-		if ( ! isset( $_GET['post'] ) || ! is_scalar( $_GET['post'] ) ) {
+	private static function get_requested_newsletter(): ?\WP_Post {
+		if ( ! isset( $_GET['post'] ) || ! is_scalar( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
 			return null;
 		}
-		$post_id = absint( wp_unslash( $_GET['post'] ) );
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		if ( ! $post_id ) {
+		$post_id = intval( wp_unslash( $_GET['post'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+		if ( $post_id <= 0 ) {
 			return null;
 		}
 		$post = get_post( $post_id );

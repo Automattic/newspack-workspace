@@ -1773,6 +1773,11 @@ final class Newspack_Newsletters {
 	 *                         `WP_Post` already held in `$wp_query` untouched. False
 	 *                         when the request is for something else and correcting
 	 *                         the row is enough on its own.
+	 *                         The `the_post` registration above must stay at the
+	 *                         default one accepted argument: core fires that hook with
+	 *                         the `WP_Query` second, and a `WP_Query` is truthy, so
+	 *                         widening the arg count would restore the refresh on the
+	 *                         route that must not take it.
 	 */
 	public static function fix_public_status( $post, $refresh = true ) {
 		// Only run if it's a newsletter post.
@@ -1789,6 +1794,12 @@ final class Newspack_Newsletters {
 			// `'future'`) fires. This matters because, with the `exit` below now
 			// scoped to page views, a single request can correct many rows
 			// instead of stopping at the first — many corrections, still no sends.
+			//
+			// The third argument is `$fire_after_hooks`, and it carries weight here:
+			// it suppresses `wp_after_insert_post`, which is where newspack-network
+			// hooks content distribution. An anonymous page view drives this write, so
+			// keep it false, and keep the arguments positionally correct: letting
+			// `wp_after_insert_post` fire would turn that page view into a node push.
 			wp_update_post(
 				[
 					'ID'          => $post->ID,
@@ -1802,12 +1813,20 @@ final class Newspack_Newsletters {
 			// current request (e.g. a REST collection would return a partial,
 			// short-circuited response), so restrict it to real page loads.
 			if ( $refresh && self::is_front_end_page_request() ) {
-				// The response is a bodyless 200 carrying a refresh for this same URL.
-				// Page caching must not keep it: this stack runs Batcache, and a stored
-				// copy would serve the refresh to later anonymous readers in place of
-				// the corrected page.
-				nocache_headers();
-				header( 'Refresh:0' );
+				// This response carries a refresh for the URL that produced it, so no
+				// cache should keep it and hand it to a later reader in place of the
+				// corrected page. Batcache declines the flag-on shape on its own (a
+				// blank body that is not an HTTP redirect, see its "Do not batcache
+				// blank pages" check), but it would store the flag-off shape, where the
+				// exit lands mid-template with partial markup, under the default
+				// max-age. The headers cover that case plus the browser and any edge
+				// cache. Skipped once output has begun, where `header()` would warn and
+				// the headers are moot; the exit still runs, since cutting the response
+				// short is the point.
+				if ( ! headers_sent() ) {
+					nocache_headers();
+					header( 'Refresh:0' );
+				}
 				exit;
 			}
 		}
