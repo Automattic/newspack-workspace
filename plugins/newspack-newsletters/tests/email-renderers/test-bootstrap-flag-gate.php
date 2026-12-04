@@ -202,11 +202,14 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 	 *
 	 * It is hooked to a filter for the side effect, so a return of anything else
 	 * would decide the template for every single post on the site.
+	 *
+	 * This suite runs without newspack-plugin, so with the flag on the call still
+	 * returns at the guard for an absent gate. The branch that reaches the gate
+	 * returns the same variable, and nothing covers that return: this side has no
+	 * gate to call, and the gate's own suite has no Editor_Bootstrap. Reading the
+	 * four returns is what stands behind it.
 	 */
 	public function test_content_gate_staging_returns_the_template_unchanged() {
-		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
-		$this->go_to_newsletter( $post_id );
-
 		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		try {
 			$this->assertSame(
@@ -216,6 +219,30 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 			);
 		} finally {
 			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+	}
+
+	/**
+	 * Route 1 stands down when the request carries a `post` argument the canvas
+	 * cannot render.
+	 *
+	 * The package reads that argument before the global post, so `?post=0` on a
+	 * newsletter's own permalink leaves it declining and the theme rendering the
+	 * newsletter. Staging there would claim the gate's once-per-request render lock
+	 * for a canvas that never runs.
+	 */
+	public function test_canvas_newsletter_declines_an_unusable_post_argument() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+		$_GET['post'] = '0';
+
+		try {
+			$this->assertNull(
+				$this->canvas_newsletter_id(),
+				'An unusable `post` argument must stop the fallback to the queried newsletter.'
+			);
+		} finally {
+			unset( $_GET['post'] );
 		}
 	}
 

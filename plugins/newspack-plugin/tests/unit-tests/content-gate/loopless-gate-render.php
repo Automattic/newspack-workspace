@@ -261,6 +261,28 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The lock is request-wide, so staging for one post leaves another ungated.
+	 *
+	 * This is the hazard that decides where a loopless caller may hook, and it is
+	 * why Editor_Bootstrap in newspack-newsletters stages from `single_template`,
+	 * the one hook that fires exactly when the loopless render follows. Staging on a
+	 * request whose loopless render never happens holds the lock, and the post the
+	 * theme does render comes out whole. Measured live on the old seam as a gated
+	 * page served in full.
+	 */
+	public function test_the_lock_is_request_wide() {
+		$staged_id = $this->create_restricted_post();
+		$other_id  = $this->create_restricted_post();
+		$this->go_to( get_permalink( $other_id ) );
+
+		$this->assertTrue( Content_Gate::restrict_rendered_post( get_post( $staged_id ) ) );
+
+		$rendered = $this->render_with_loop( $other_id );
+		$this->assertStringContainsString( self::PAID_MARKER, $rendered, 'The lock being held must leave the rendered post whole.' );
+		$this->assertStringNotContainsString( 'newspack-content-gate__inline-gate', $rendered, 'No gate may render for a post nothing staged.' );
+	}
+
+	/**
 	 * Render a post's body the way the theme does, through a real loop.
 	 *
 	 * @param int $post_id Post to render.
