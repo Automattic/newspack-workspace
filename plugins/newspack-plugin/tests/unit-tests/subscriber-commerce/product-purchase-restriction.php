@@ -1574,6 +1574,7 @@ class Test_Product_Purchase_Restriction extends \WP_UnitTestCase {
 		wp_set_current_user( $this->non_subscriber_id );
 
 		Product_Purchase_Restriction::validate_add_to_cart( true, $hybrid->get_id(), 1 );
+		Product_Purchase_Restriction::validate_add_to_cart( true, $hybrid->get_id(), 1, 0, [], [ 'wcsatt_data' => [ 'active_subscription_scheme' => null ] ] );
 		Product_Purchase_Restriction::validate_add_to_cart( true, $hybrid->get_id(), 1, 0, [], [ 'wcsatt_data' => [ 'active_subscription_scheme' => false ] ] );
 
 		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
@@ -1584,11 +1585,15 @@ class Test_Product_Purchase_Restriction extends \WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'product ' . $hybrid->get_id() . ' (no restored cart item data)', $logged );
 		$this->assertStringContainsString( 'product ' . $hybrid->get_id() . ' (restored cart item data)', $logged );
+		$this->assertStringContainsString( 'product ' . $hybrid->get_id() . ' (a one-time line restored from an order)', $logged );
 	}
 
 	/**
-	 * A refused cart rebuilt from an order is a payment flow that failed, so it is
-	 * reported whatever the site's log level. A plain plan-less refusal is not.
+	 * A refused cart rebuilt from an order that lost its plan is a payment flow
+	 * that failed, so it is reported whatever the site's log level. A plain
+	 * plan-less refusal is not, nor is "Order again" of a line bought one-time,
+	 * which WooCommerce Subscriptions restores with its plan set to false: refusing
+	 * that is the rule working.
 	 */
 	public function test_a_refused_restored_cart_is_reported() {
 		$hybrid   = $this->hybrid_under_all_subscribers_rule();
@@ -1603,6 +1608,9 @@ class Test_Product_Purchase_Restriction extends \WP_UnitTestCase {
 		$this->assertSame( [], $reported, 'A plain plan-less refusal.' );
 
 		Product_Purchase_Restriction::validate_add_to_cart( true, $hybrid->get_id(), 1, 0, [], [ 'wcsatt_data' => [ 'active_subscription_scheme' => false ] ] );
+		$this->assertSame( [], $reported, 'A one-time line restored by "Order again".' );
+
+		Product_Purchase_Restriction::validate_add_to_cart( true, $hybrid->get_id(), 1, 0, [], [ 'wcsatt_data' => [ 'active_subscription_scheme' => null ] ] );
 		$this->assertSame( [ [ 'newspack_subscriber_commerce_plan_less_refusal', $hybrid->get_id() ] ], $reported );
 	}
 

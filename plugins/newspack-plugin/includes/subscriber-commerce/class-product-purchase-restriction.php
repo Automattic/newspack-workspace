@@ -546,12 +546,21 @@ class Product_Purchase_Restriction {
 	 * @param mixed       $cart_item_data Cart item data the add carried.
 	 */
 	private static function log_plan_less_refusal( \WC_Product $product, $cart_item_data ): void {
-		$restored = is_array( $cart_item_data ) && isset( $cart_item_data['wcsatt_data'] );
-		$message  = sprintf(
+		$restored_data = is_array( $cart_item_data ) && isset( $cart_item_data['wcsatt_data'] ) ? (array) $cart_item_data['wcsatt_data'] : null;
+		// WooCommerce Subscriptions also restores a line bought one-time ("Order
+		// again"), with its plan set to false: refusing that is the rule working.
+		$restored_one_time = null !== $restored_data && array_key_exists( 'active_subscription_scheme', $restored_data ) && false === $restored_data['active_subscription_scheme'];
+		$restored          = null !== $restored_data && ! $restored_one_time;
+		if ( $restored_one_time ) {
+			$source = 'a one-time line restored from an order';
+		} else {
+			$source = $restored ? 'restored cart item data' : 'no restored cart item data';
+		}
+		$message = sprintf(
 			'Refused a plan-less add-to-cart for user %d of product %d (%s)',
 			get_current_user_id(),
 			$product->get_id(),
-			$restored ? 'restored cart item data' : 'no restored cart item data'
+			$source
 		);
 		Logger::log( $message, 'NEWSPACK-SUBSCRIBER-COMMERCE' );
 		// A cart rebuilt from an order that restored no plan is a payment flow that
