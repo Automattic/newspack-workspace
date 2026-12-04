@@ -27,7 +27,7 @@ The framework is built on top of [Data Events](../../data-events/README.md) and 
 | `class-incoming-field.php` | Value object describing an external field returned by an integration. Carries display metadata plus flags for access rules and segmentation criteria. |
 | `class-date-value.php` | Date value helpers shared by the pull pipeline and the access-rule evaluator: source-format normalization to ISO and calendar-date validation. |
 | `class-contact-pull.php` | Pull pipeline. Per-integration synchronous loopback requests plus ActionScheduler-backed retries with exponential backoff. |
-| `class-contact-cron.php` | Recurring cron orchestration. Stages users for pull/push and processes both queues every 5 minutes. |
+| `class-contact-cron.php` | Recurring cron orchestration. Stages users for pull/push and processes both queues every 5 minutes, the pull queue in capped batches. |
 | `class-push-log.php` | Push log. The record of what was sent to each integration: one row per reader, integration and triggering push, written by `Contact_Sync`. |
 
 The registry class `Newspack\Reader_Activation\Integrations` and the abstract base `Newspack\Reader_Activation\Integration` live in the parent namespace. The other classes in this folder live in `Newspack\Reader_Activation\Integrations\*`.
@@ -343,12 +343,36 @@ When the provider has no contact for the reader at all, return a `WP_Error` with
 
 **Pulled values are additive.** A pull writes every enabled incoming field present in the payload and never deletes reader data, so a field missing from the next payload keeps its previously stored value — including for access rules and segmentation criteria built on promoted fields. The framework does not filter empty values: an integration that returns `''` or `null` for a cleared field overwrites the stored value with it, so leave empty fields out of the payload. The built-in Mailchimp integration does (Newspack Newsletters drops them), which means clearing a provider field there has no local effect; remove the reader's stored item instead, or gate on a field whose value changes rather than disappears.
 
+### The store step
+
+`Contact_Pull::store_contact_data( $user_id, $integration, $data, $args )` is the store half of a pull, and the only place integration data is written to a reader. `pull_single_integration()` fetches and then calls it. Code that already holds a contact's values calls it directly and gets the same filtering to enabled incoming fields, date handling and write rules. It returns the keys whose stored value changed, or a `WP_Error`.
+
+Two actions announce a change, so code that depends on a reader's integration data can react without the framework knowing about it:
+
+- `newspack_integration_contact_data_before_change( $user_id, $integration, $changing_keys )` fires before the first write, while the stored values are still the old ones.
+- `newspack_integration_contact_data_changed( $user_id, $integration, $changed_keys )` fires after the last write. It always follows the first, including when a write failed: the list then leaves out the keys that could not be stored, and can be empty.
+
+Neither fires on a dry run or when no stored value differs from the new one. Passing `'announce' => false` in `$args` (or `false` as the last argument of `pull_single_integration()`) turns them off; the backfill CLI does, see below.
+
+**Premium newsletter lists follow these actions.** When a changed field is one the integration exposes as an access rule, `Premium_Newsletters` compares which gated lists the reader passes before and after. A reader who gained lists is queued for a check that can add those lists and no others, so auto-signup reaches the new list without re-adding one the reader already had access to and had left. A reader who only lost lists is queued for a remove-only check. A reader whose lists are as they were is not queued, so a value that changes often never signs a reader back up to a list they left. A pull does not push the reader to other integrations: Newspack pushes the data it owns and does not forward one integration's fields to another.
+
 ### When pulls are triggered
 
 The pull pipeline (`Contact_Pull` + `Contact_Cron`) runs on every logged-in pageview, throttled per user:
 
 - If the user's last enqueue was more than 24 hours ago (`PULL_SYNC_THRESHOLD`), all enabled integrations are pulled synchronously via per-integration loopback `admin-ajax.php` requests. The request timeout defaults to 1 second per integration (filter `newspack_pull_integration_request_timeout`). If any loopback fails or overruns, the user is staged for a full pull on the next batch.
 - Otherwise, the user is staged for pull on the next 5-minute batch (`Contact_Cron::CRON_INTERVAL`).
+
+### The pull queue
+
+Staging is one user-meta row per reader (`Contact_Cron::enqueue_for_pull()`), so anything can stage a burst of readers cheaply. The batch keeps that burst from becoming one long cron run:
+
+- **Each run takes the 100 readers staged longest** (`Contact_Cron::PULL_BATCH_SIZE`, filter `newspack_contact_cron_pull_batch_size`). The rest wait for later runs: about 1,200 readers an hour at the default.
+- **A reader staged again while waiting keeps their place**, so an active reader cannot be pushed to the back of a backlog forever.
+- **Runs do not overlap.** A run holds a lock for its duration; a run that finds it skips the pull batch and still runs the push batch. The lock expires on its own after two intervals if a process dies holding it.
+- **A queue that is not draining is reported.** When the oldest staged reader has waited more than an hour (`Contact_Cron::PULL_BACKLOG_ALERT_AGE`, filter `newspack_contact_cron_pull_backlog_alert_age`), the run logs `newspack_contact_cron_pull_backlog` through `Logger::newspack_log()` with the number staged and the longest wait, at most once an hour and without naming a reader. It goes by wait, not queue size, because a long queue that empties is fine.
+
+The push queue is not capped.
 
 ### Retries
 
@@ -433,6 +457,15 @@ wp newspack integrations backfill --direction=both --integration=esp --create-mi
 - Pull failures are **not** retried via ActionScheduler (a bulk run against a
   flaky API would flood the queue): errors are tallied and logged, and the
   affected `--offset` window can be re-run.
+- A backfill pull stores without firing the change actions (see
+  [The store step](#the-store-step)), so it does not re-check premium
+  newsletter list access: what listens to those actions works per reader, and
+  a backfill can cover the whole reader base. This is a real gap for a site
+  that gates a list on an integration field: once the backfill has stored a
+  value, later pulls see it as unchanged and announce nothing, so a reader
+  whose access the backfill changed is not added to or removed from the list
+  until the value changes again or a subscription, order or verification
+  event queues them.
 - Readers no pull target has a contact for (`ras_contact_not_found`) are tallied
   as skipped, not as errors: a pull cannot create the missing contact, so
   re-running could never clear them and a partially-synced site would never

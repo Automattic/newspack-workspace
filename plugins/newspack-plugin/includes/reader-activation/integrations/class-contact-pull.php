@@ -300,9 +300,11 @@ class Contact_Pull {
 	 *                                                                 them, so the preview sees the key list a wet run
 	 *                                                                 would have grown. Ignored outside a dry run,
 	 *                                                                 where real writes make it observable anyway.
+	 * @param bool                                    $announce        Optional. Whether storing fires the change actions.
+	 *                                                                 See store_contact_data(). Default true.
 	 * @return true|\WP_Error True on success, WP_Error on failure.
 	 */
-	public static function pull_single_integration( $user_id, $integration, $dry_run = false, $selected_fields = null, &$pending_keys = [] ) {
+	public static function pull_single_integration( $user_id, $integration, $dry_run = false, $selected_fields = null, &$pending_keys = [], $announce = true ) {
 		if ( null === $selected_fields ) {
 			$selected_fields = $integration->get_enabled_incoming_fields();
 		}
@@ -329,123 +331,229 @@ class Contact_Pull {
 				);
 			}
 
-			$fields_by_key = [];
-			foreach ( $selected_fields as $field ) {
-				$fields_by_key[ $field->get_key() ] = $field;
-			}
-			$fetched_keys = array_keys( $data );
-			$data         = array_intersect_key( $data, $fields_by_key );
-			// Keys only: the values are reader data, and a full backfill runs this
-			// line once per reader across the whole base.
-			Logger::log( 'Pulled data from ' . $integration->get_id() . ': ' . wp_json_encode( array_keys( $data ) ) );
+			$stored = self::store_contact_data(
+				$user_id,
+				$integration,
+				$data,
+				[
+					'dry_run'         => $dry_run,
+					'selected_fields' => $selected_fields,
+					'announce'        => $announce,
+				],
+				$pending_keys
+			);
 
-			// A pull that stores nothing is a legitimate outcome — the contact may
-			// simply have no values — but it is indistinguishable from a broken read
-			// path, which is how an ESP pull returning the wrong payload key went
-			// unnoticed. Name the reason so an operator can tell "this reader has no
-			// data" from "this integration handed us keys we don't recognise".
-			if ( empty( $data ) ) {
-				Logger::log(
-					sprintf(
-						'Nothing to store for user %d from %s: the provider returned %s, none matching the %d enabled incoming field(s) (%s).',
-						$user_id,
-						$integration->get_id(),
-						empty( $fetched_keys ) ? 'no fields' : sprintf( '%d field(s) (%s)', count( $fetched_keys ), implode( ', ', $fetched_keys ) ),
-						count( $fields_by_key ),
-						implode( ', ', array_keys( $fields_by_key ) )
-					),
-					self::LOGGER_HEADER
-				);
-			}
-
-			// Additive by design: only keys present in the payload are written, and
-			// nothing deletes a stored key the provider stopped reporting — a field
-			// cleared upstream (or filtered out as empty) leaves the previously
-			// stored value in place, and consumers reading stored values (access
-			// rules, segmentation) keep matching it. See the README's Pull section.
-			$write_errors = [];
-			foreach ( $data as $key => $value ) {
-				$field      = $fields_by_key[ $key ];
-				$value_type = $field->get_value_type();
-				// Only rewrite the stored value when the publisher has chosen Date range
-				// matching for this field. A date-typed field left on another operator
-				// (e.g. Text) keeps its raw provider value, so any existing content-gate
-				// rule or segment matching the literal string keeps working unless the
-				// publisher deliberately switches the operator.
-				if ( ( 'date' === $value_type || 'datetime' === $value_type ) && 'date_range' === $field->get_matching_function() ) {
-					$normalized = Date_Value::normalize( $value, $field->get_date_format(), $value_type );
-					// A non-empty value that comes back still not matcher-readable is
-					// the fail-closed path: the segment silently matches nobody, which
-					// is indistinguishable from "no reader qualifies" out in the admin —
-					// so say so here. It is the only signal that the provider's declared
-					// source format is missing or wrong.
-					if ( is_string( $normalized ) && '' !== trim( $normalized ) && null === Date_Value::to_calendar_date( $normalized ) ) {
-						Logger::log(
-							sprintf(
-								'Date field "%s" from %s could not be normalized (source format: %s); it will not match any date range.',
-								$key,
-								$integration->get_id(),
-								'' === $field->get_date_format() ? 'none declared' : $field->get_date_format()
-							),
-							self::LOGGER_HEADER
-						);
-					}
-					$value = $normalized;
-				}
-
-				$encoded = wp_json_encode( $value );
-
-				if ( $dry_run ) {
-					// Both of update_item()'s rejection causes are deterministic, so
-					// the preview can report them without persisting — an operator
-					// green-lighting a run deserves to see writes that are guaranteed
-					// to fail. Keys already accepted are threaded through as pending:
-					// nothing is written, so without them a set of new keys that
-					// collectively crosses the cap would preview clean and then fail
-					// for real. $pending_keys spans the caller's whole pull of this
-					// reader, so keys accepted by an earlier integration count too —
-					// in a wet run those writes would have landed before this one.
-					$would_store = \Newspack\Reader_Data::validate_item( $user_id, $key, $encoded, $pending_keys );
-					if ( is_wp_error( $would_store ) ) {
-						Logger::log( sprintf( '[dry-run] Would FAIL storing reader data "%s" for user %d: %s', $key, $user_id, $would_store->get_error_message() ), self::LOGGER_HEADER );
-						$write_errors[] = sprintf( '"%s": %s', $key, $would_store->get_error_message() );
-						continue;
-					}
-					$pending_keys[] = $key;
-					Logger::log( sprintf( '[dry-run] Would store reader data "%s" for user %d.', $key, $user_id ), self::LOGGER_HEADER );
-					continue;
-				}
-
-				$stored = \Newspack\Reader_Data::update_item( $user_id, $key, $encoded );
-				if ( is_wp_error( $stored ) ) {
-					Logger::log( sprintf( 'Failed storing reader data "%s" for user %d: %s', $key, $user_id, $stored->get_error_message() ), self::LOGGER_HEADER );
-					$write_errors[] = sprintf( '"%s": %s', $key, $stored->get_error_message() );
-				}
-			}
-
-			// A pull that fetched but could not persist is a failed pull: callers
-			// tally or retry on WP_Error, and the CLI backfill's recovery model
-			// (re-run the window for tallied errors) needs write failures visible
-			// rather than counted as processed.
-			if ( ! empty( $write_errors ) ) {
-				return new \WP_Error(
-					'reader_data_write_failed',
-					sprintf(
-						'Failed storing %1$d of %2$d reader data item(s) for user %3$d from %4$s: %5$s',
-						count( $write_errors ),
-						count( $data ),
-						$user_id,
-						$integration->get_id(),
-						implode( '; ', $write_errors )
-					)
-				);
-			}
-
-			return true;
+			return is_wp_error( $stored ) ? $stored : true;
 		} catch ( \Throwable $e ) {
 			Logger::log( 'Pull exception from ' . $integration->get_id() . ': ' . $e->getMessage(), self::LOGGER_HEADER );
 			return new \WP_Error( 'pull_exception', $e->getMessage() );
 		}
+	}
+
+	/**
+	 * Store contact data an integration provided for a reader.
+	 *
+	 * The store half of a pull, and the one place integration data is written
+	 * to a reader: whatever obtained the data, it gets the same filtering to
+	 * the enabled incoming fields, the same date handling and the same write
+	 * rules.
+	 *
+	 * Two actions announce a change, so code that depends on a reader's
+	 * integration data can react without this class knowing about it:
+	 * `newspack_integration_contact_data_before_change` fires before the first
+	 * write and `newspack_integration_contact_data_changed` after the last.
+	 * Neither fires on a dry run, when no stored value would change, or when
+	 * `announce` is off. A caller that turns it off takes on whatever the
+	 * listeners would have done.
+	 *
+	 * @param int         $user_id      WordPress user ID.
+	 * @param Integration $integration  The integration the data came from.
+	 * @param array       $data         Field key => value pairs, as pull_contact_data() returns them.
+	 * @param array       $args         {
+	 *     Optional.
+	 *
+	 *     @type bool                  $dry_run         Validate each write without persisting. Default false.
+	 *     @type Incoming_Field[]|null $selected_fields Incoming fields to keep. Default: the integration's enabled ones.
+	 *     @type bool                  $announce        Fire the change actions. Default true.
+	 * }
+	 * @param string[]    $pending_keys Optional. Dry-run only, by reference. See pull_single_integration().
+	 * @return string[]|\WP_Error The keys whose stored value changed (none on a dry run), WP_Error on failure.
+	 */
+	public static function store_contact_data( $user_id, $integration, array $data, array $args = [], &$pending_keys = [] ) {
+		$dry_run         = ! empty( $args['dry_run'] );
+		$announce        = ! isset( $args['announce'] ) || $args['announce'];
+		$selected_fields = $args['selected_fields'] ?? null;
+		if ( null === $selected_fields ) {
+			$selected_fields = $integration->get_enabled_incoming_fields();
+		}
+		if ( empty( $selected_fields ) ) {
+			return new \WP_Error( 'no_selected_incoming_fields', 'No selected incoming fields for ' . $integration->get_id() );
+		}
+
+		$fields_by_key = [];
+		foreach ( $selected_fields as $field ) {
+			$fields_by_key[ $field->get_key() ] = $field;
+		}
+		$fetched_keys = array_keys( $data );
+		$data         = array_intersect_key( $data, $fields_by_key );
+		// Keys only: the values are reader data, and a full backfill runs this
+		// line once per reader across the whole base.
+		Logger::log( 'Pulled data from ' . $integration->get_id() . ': ' . wp_json_encode( array_keys( $data ) ) );
+
+		// A pull that stores nothing is a legitimate outcome — the contact may
+		// simply have no values — but it is indistinguishable from a broken read
+		// path, which is how an ESP pull returning the wrong payload key went
+		// unnoticed. Name the reason so an operator can tell "this reader has no
+		// data" from "this integration handed us keys we don't recognise".
+		if ( empty( $data ) ) {
+			Logger::log(
+				sprintf(
+					'Nothing to store for user %d from %s: the provider returned %s, none matching the %d enabled incoming field(s) (%s).',
+					$user_id,
+					$integration->get_id(),
+					empty( $fetched_keys ) ? 'no fields' : sprintf( '%d field(s) (%s)', count( $fetched_keys ), implode( ', ', $fetched_keys ) ),
+					count( $fields_by_key ),
+					implode( ', ', array_keys( $fields_by_key ) )
+				),
+				self::LOGGER_HEADER
+			);
+		}
+
+		$prepared = [];
+		foreach ( $data as $key => $value ) {
+			$field      = $fields_by_key[ $key ];
+			$value_type = $field->get_value_type();
+			// Only rewrite the stored value when the publisher has chosen Date range
+			// matching for this field. A date-typed field left on another operator
+			// (e.g. Text) keeps its raw provider value, so any existing content-gate
+			// rule or segment matching the literal string keeps working unless the
+			// publisher deliberately switches the operator.
+			if ( ( 'date' === $value_type || 'datetime' === $value_type ) && 'date_range' === $field->get_matching_function() ) {
+				$normalized = Date_Value::normalize( $value, $field->get_date_format(), $value_type );
+				// A non-empty value that comes back still not matcher-readable is
+				// the fail-closed path: the segment silently matches nobody, which
+				// is indistinguishable from "no reader qualifies" out in the admin —
+				// so say so here. It is the only signal that the provider's declared
+				// source format is missing or wrong.
+				if ( is_string( $normalized ) && '' !== trim( $normalized ) && null === Date_Value::to_calendar_date( $normalized ) ) {
+					Logger::log(
+						sprintf(
+							'Date field "%s" from %s could not be normalized (source format: %s); it will not match any date range.',
+							$key,
+							$integration->get_id(),
+							'' === $field->get_date_format() ? 'none declared' : $field->get_date_format()
+						),
+						self::LOGGER_HEADER
+					);
+				}
+				$value = $normalized;
+			}
+
+			$prepared[ $key ] = wp_json_encode( $value );
+		}
+
+		// What Reader_Data keeps is the encoded value after its own sanitizing
+		// and the unslashing every meta write applies, so that is what a new
+		// value has to differ from to count as a change.
+		$changing_keys = [];
+		if ( ! $dry_run ) {
+			foreach ( $prepared as $key => $encoded ) {
+				if ( \Newspack\Reader_Data::get_data( $user_id, $key ) !== wp_unslash( sanitize_text_field( $encoded ) ) ) {
+					$changing_keys[] = $key;
+				}
+			}
+		}
+		$announce = $announce && ! empty( $changing_keys );
+
+		if ( $announce ) {
+			/**
+			 * Fires before a reader's stored integration data changes.
+			 *
+			 * The stored values are still the old ones, so a listener can
+			 * record state that depends on them and compare it once
+			 * `newspack_integration_contact_data_changed` fires.
+			 *
+			 * @param int         $user_id       WordPress user ID.
+			 * @param Integration $integration   The integration the data came from.
+			 * @param string[]    $changing_keys Keys whose stored value is about to change.
+			 */
+			do_action( 'newspack_integration_contact_data_before_change', $user_id, $integration, $changing_keys );
+		}
+
+		// Additive by design: only keys present in the payload are written, and
+		// nothing deletes a stored key the provider stopped reporting — a field
+		// cleared upstream (or filtered out as empty) leaves the previously
+		// stored value in place, and consumers reading stored values (access
+		// rules, segmentation) keep matching it. See the README's Pull section.
+		$write_errors = [];
+		$changed_keys = [];
+		foreach ( $prepared as $key => $encoded ) {
+			if ( $dry_run ) {
+				// Both of update_item()'s rejection causes are deterministic, so
+				// the preview can report them without persisting — an operator
+				// green-lighting a run deserves to see writes that are guaranteed
+				// to fail. Keys already accepted are threaded through as pending:
+				// nothing is written, so without them a set of new keys that
+				// collectively crosses the cap would preview clean and then fail
+				// for real. $pending_keys spans the caller's whole pull of this
+				// reader, so keys accepted by an earlier integration count too —
+				// in a wet run those writes would have landed before this one.
+				$would_store = \Newspack\Reader_Data::validate_item( $user_id, $key, $encoded, $pending_keys );
+				if ( is_wp_error( $would_store ) ) {
+					Logger::log( sprintf( '[dry-run] Would FAIL storing reader data "%s" for user %d: %s', $key, $user_id, $would_store->get_error_message() ), self::LOGGER_HEADER );
+					$write_errors[] = sprintf( '"%s": %s', $key, $would_store->get_error_message() );
+					continue;
+				}
+				$pending_keys[] = $key;
+				Logger::log( sprintf( '[dry-run] Would store reader data "%s" for user %d.', $key, $user_id ), self::LOGGER_HEADER );
+				continue;
+			}
+
+			$stored = \Newspack\Reader_Data::update_item( $user_id, $key, $encoded );
+			if ( is_wp_error( $stored ) ) {
+				Logger::log( sprintf( 'Failed storing reader data "%s" for user %d: %s', $key, $user_id, $stored->get_error_message() ), self::LOGGER_HEADER );
+				$write_errors[] = sprintf( '"%s": %s', $key, $stored->get_error_message() );
+				continue;
+			}
+			if ( in_array( $key, $changing_keys, true ) ) {
+				$changed_keys[] = $key;
+			}
+		}
+
+		if ( $announce ) {
+			/**
+			 * Fires after a reader's stored integration data changed.
+			 *
+			 * Always follows `newspack_integration_contact_data_before_change`,
+			 * including when a write failed: the list then leaves out the keys
+			 * that could not be stored, and can be empty.
+			 *
+			 * @param int         $user_id      WordPress user ID.
+			 * @param Integration $integration  The integration the data came from.
+			 * @param string[]    $changed_keys Keys whose stored value changed.
+			 */
+			do_action( 'newspack_integration_contact_data_changed', $user_id, $integration, $changed_keys );
+		}
+
+		// A store that could not persist is a failed pull: callers
+		// tally or retry on WP_Error, and the CLI backfill's recovery model
+		// (re-run the window for tallied errors) needs write failures visible
+		// rather than counted as processed.
+		if ( ! empty( $write_errors ) ) {
+			return new \WP_Error(
+				'reader_data_write_failed',
+				sprintf(
+					'Failed storing %1$d of %2$d reader data item(s) for user %3$d from %4$s: %5$s',
+					count( $write_errors ),
+					count( $data ),
+					$user_id,
+					$integration->get_id(),
+					implode( '; ', $write_errors )
+				)
+			);
+		}
+
+		return $changed_keys;
 	}
 
 	/**

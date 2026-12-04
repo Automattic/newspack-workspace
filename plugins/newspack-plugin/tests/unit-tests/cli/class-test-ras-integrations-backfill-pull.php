@@ -113,6 +113,28 @@ class Test_RAS_Integrations_Backfill_Pull extends WP_UnitTestCase {
 		$this->assertSame( '"gold"', Reader_Data::get_data( $user_a, 'field_a' ) );
 	}
 
+	/**
+	 * A backfill can cover the whole reader base, so it stores without
+	 * announcing: listeners to the change actions do per-reader work sized
+	 * for the trickle of an organic pull.
+	 */
+	public function test_backfill_pull_does_not_announce_changes() {
+		$user_id = $this->create_reader();
+		$fired   = 0;
+		$counter = function () use ( &$fired ) {
+			$fired++;
+		};
+		add_action( 'newspack_integration_contact_data_before_change', $counter );
+		add_action( 'newspack_integration_contact_data_changed', $counter );
+
+		$this->run_pull( [ 'user_ids' => [ $user_id ] ] );
+
+		remove_action( 'newspack_integration_contact_data_before_change', $counter );
+		remove_action( 'newspack_integration_contact_data_changed', $counter );
+		$this->assertSame( '"gold"', Reader_Data::get_data( $user_id, 'field_a' ), 'The backfill still stores.' );
+		$this->assertSame( 0, $fired );
+	}
+
 	public function test_dry_run_pull_fetches_without_persisting() {
 		$user_a = $this->create_reader();
 
