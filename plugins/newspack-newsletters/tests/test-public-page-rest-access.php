@@ -586,6 +586,8 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$this->make_comment( $this->gated_id, 'Gated comment' );
 		$this->make_comment( $this->public_id, 'Public comment' );
 
+		$this->assert_comment_query_cache_is_live();
+
 		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( $editor );
 		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
@@ -609,8 +611,8 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * The comment feed leaves out a gated newsletter.
 	 *
-	 * The feeds are assembled by `WP_Query`, not the comments controller, so they filter
-	 * a clause of their own and the route gates never see them.
+	 * `WP_Query` assembles the feeds as a comment query of its own, so they filter a clause
+	 * of their own and the route gates never see them.
 	 */
 	public function test_the_comment_feed_leaves_out_a_gated_newsletter() {
 		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
@@ -642,5 +644,109 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$bodies = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertContains( 'Gated comment', $bodies );
+	}
+
+	/**
+	 * An anonymous read does not decide what a capability holder reads either.
+	 *
+	 * The reverse of the case above, and the more visible direction: a short list cached
+	 * by an anonymous caller would reach an editor as their complete comment list.
+	 */
+	public function test_an_anonymous_read_does_not_prime_the_cache_for_a_capability_holder() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->assert_comment_query_cache_is_live();
+
+		wp_set_current_user( 0 );
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame( '1', (string) $primed->get_headers()['X-WP-Total'], 'the anonymous caller should see one comment' );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '2', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * Taking a newsletter's page away drops it from a comment list cached beforehand.
+	 *
+	 * `WP_Comment_Query` salts its entry on the comment group's last-changed value alone,
+	 * and a write to `is_public` bumps the posts group, so without the invalidation the
+	 * list cached while the newsletter had a page keeps being served.
+	 */
+	public function test_clearing_the_flag_drops_the_newsletter_from_a_cached_comment_list() {
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->assert_comment_query_cache_is_live();
+		wp_set_current_user( 0 );
+
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame( '1', (string) $primed->get_headers()['X-WP-Total'], 'the comment is readable while the newsletter has a page' );
+
+		delete_post_meta( $this->public_id, 'is_public' );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '0', (string) $response->get_headers()['X-WP-Total'] );
+		$this->assertCount( 0, $response->get_data() );
+	}
+
+	/**
+	 * A newsletter's own comment feed leaves out its comments.
+	 *
+	 * `WP_Query` composes the singular comment feed's clause separately from the sitewide
+	 * one, with no join on the posts table, so this pins the second of the two shapes the
+	 * filter has to fit.
+	 */
+	public function test_a_gated_newsletters_own_comment_feed_leaves_out_its_comments() {
+		$cpt = \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT;
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		wp_set_current_user( 0 );
+
+		$this->go_to( '/?p=' . $this->gated_id . '&post_type=' . $cpt . '&feed=rss2' );
+		$gated = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertTrue( $GLOBALS['wp_query']->is_singular, 'the request should resolve to the newsletter' );
+		$this->assertTrue( $GLOBALS['wp_query']->is_comment_feed, 'the request should resolve to a comment feed' );
+		$this->assertNotContains( 'Gated comment', $gated );
+
+		$this->go_to( '/?p=' . $this->public_id . '&post_type=' . $cpt . '&feed=rss2' );
+		$public = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertContains( 'Public comment', $public, 'a public newsletter keeps its own comment feed' );
+	}
+
+	/**
+	 * Fail loudly if `comment-queries` caching is not live in this harness.
+	 *
+	 * The partition and invalidation cases above read a cached entry to prove what they
+	 * claim. If the cache stopped being consulted, they would all pass with the fix
+	 * reverted, and the regressions they exist to catch would go green.
+	 */
+	private function assert_comment_query_cache_is_live() {
+		global $wpdb;
+
+		$args = [
+			'post_id'                   => $this->public_id,
+			'status'                    => 'approve',
+			'fields'                    => 'ids',
+			'update_comment_meta_cache' => false,
+			'update_comment_post_cache' => false,
+		];
+
+		$first = new WP_Comment_Query();
+		$first->query( $args );
+
+		$queries_before = $wpdb->num_queries;
+		$repeat         = new WP_Comment_Query();
+		$repeat->query( $args );
+
+		$this->assertSame(
+			$queries_before,
+			$wpdb->num_queries,
+			'comment-queries caching is not live here, so the cache assertions in this test prove nothing'
+		);
 	}
 }

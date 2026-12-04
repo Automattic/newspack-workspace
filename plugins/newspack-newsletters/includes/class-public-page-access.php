@@ -33,7 +33,8 @@ defined( 'ABSPATH' ) || exit;
  * Closing this by narrowing `show_in_rest` is not an option: the newsletter editor is
  * block-based and loads and saves this post type over those same routes.
  *
- * Four surfaces reach a newsletter at `publish`, so four hooks:
+ * Seven surfaces reach a newsletter at `publish`, so seven hooks. Four of them belong
+ * to the post type itself:
  *
  * - the post type's own item route, refused outright;
  * - its collection route, where the flag is required in SQL;
@@ -45,29 +46,42 @@ defined( 'ABSPATH' ) || exit;
  * `WP_REST_Comments_Controller` asks the post type's controller whether the post may be
  * read, so it inherits the same `publish` short-circuit. Gating the item route makes
  * that permanent, because refusing before `the_post` keeps the row at `publish`, where
- * the correction used to close the comments route on the first read. Two more hooks
+ * the correction used to close the comments route on the first read. Three more hooks
  * therefore cover it:
  *
  * - a read that names a gated newsletter, or a comment on one, refused outright;
  * - a bare `/wp/v2/comments`, where the rule goes in as a SQL clause, since core applies
  *   its own per-comment check after the query and leaves `X-WP-Total` counting rows the
  *   caller may not read;
- * - the comment feeds, sitewide and per-newsletter, which are built by `WP_Query` rather
- *   than `WP_REST_Comments_Controller` and so need the rule on a clause of their own.
+ * - the comment feeds, sitewide and per-newsletter, which `WP_Query` assembles as a
+ *   comment query of its own, so they need the rule on a clause of their own.
  *
  * That gate is wholesale: core would let a signed-in commenter read their own comment on
  * any readable post, and here they cannot, because every comment's `link` carries the
  * newsletter's slug, which is its subject line. A gated newsletter has no page for the
  * comment to belong to, so nothing is lost but the leak.
  *
- * The comment feeds carry the same payload, and the hook above is what covers them.
- * `WP_Query` builds them as a direct comment query predicated on the post's status, with
- * no post-type restriction and no `the_post`, so the reconciliation never fires there. That matters more here
- * than it would have before. Refusing a REST read before the response is prepared leaves
- * the row at `publish`, and a gated newsletter has no page whose view would correct it,
- * so the row keeps matching the feed's `post_status` predicate, where the first read
- * used to heal it. Archives and the post feeds do run through the main query, where
- * `fix_public_status()` applies.
+ * The comment feeds carry the same payload, and `restrict_comment_feed_reads()` is what
+ * covers them. `WP_Query` builds them as a direct comment query predicated on the post's
+ * status, with no post-type restriction and no `the_post`, so the reconciliation never
+ * fires there. That matters more here than it would have before. Refusing a REST read
+ * before the response is prepared leaves the row at `publish`, and a gated newsletter has
+ * no page whose view would correct it, so the row keeps matching the feed's `post_status`
+ * predicate, where the first read used to heal it. Archives and the post feeds do run
+ * through the main query, where `fix_public_status()` applies.
+ *
+ * Both comment surfaces cache what they read, and their keys want different treatment.
+ * `WP_Comment_Query` folds no SQL into its key, so the comments route carries a marker in
+ * `cache_domain` to hold the gated entry apart from a capability holder's. The feeds key
+ * on `md5( $comments_request )`, which the appended clause changes, so they partition
+ * themselves and need no marker. Neither key is salted on anything a flag write touches:
+ * the post meta actions bump the posts group, and both of these salt on the comment
+ * group, so `invalidate_comment_caches_on_flag_change()` bumps that group as well.
+ *
+ * Comment queries that are neither of these, core's Recent Comments widget among them,
+ * stay out of scope here. They show comments on any post they are not told to exclude,
+ * which is core's own behavior for a private post too, and covering them would mean
+ * installing the clause on front-end comment queries at large.
  */
 class Public_Page_Access {
 	use Status_Filter_Builder;
@@ -114,11 +128,12 @@ class Public_Page_Access {
 	 * URL: whichever asked first decides what the other reads, and the cached value
 	 * carries `found_comments` with it. `cache_domain` is in the slice and
 	 * `WP_Comment_Query` reads it for nothing else, so it is where a marker changes the
-	 * key. It stays constant, so each population keeps its own cache reuse.
+	 * key. It stays constant, so each population keeps its own cache reuse, and it is
+ * appended to whatever domain is already set, which is what the name records.
 	 *
 	 * @var string
 	 */
-	const COMMENTS_CACHE_DOMAIN = 'newspack-nl-gated';
+	const COMMENTS_CACHE_DOMAIN_SUFFIX = 'newspack-nl-gated';
 
 	/**
 	 * Register hooks.
@@ -130,7 +145,10 @@ class Public_Page_Access {
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
-		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ] );
+		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ], 10, 1 );
+		add_action( 'added_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
+		add_action( 'updated_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
+		add_action( 'deleted_post_meta', [ __CLASS__, 'invalidate_comment_caches_on_flag_change' ], 10, 3 );
 	}
 
 	/**
@@ -459,7 +477,7 @@ class Public_Page_Access {
 		// The token scopes the clause to this query; it cannot scope the cache entry,
 		// because the key is built from a slice that drops it. See the constant.
 		$cache_domain                  = $prepared_args['cache_domain'] ?? 'core';
-		$prepared_args['cache_domain'] = $cache_domain . '-' . self::COMMENTS_CACHE_DOMAIN;
+		$prepared_args['cache_domain'] = $cache_domain . '-' . self::COMMENTS_CACHE_DOMAIN_SUFFIX;
 
 		$clause = self::gated_comment_exclusion_sql();
 
@@ -470,7 +488,10 @@ class Public_Page_Access {
 			// Core joins its own pieces with AND and prepends WHERE only when the result is
 			// non-empty, so an empty clause has to stay empty. A leading AND would break the
 			// statement.
-			$clauses['where'] = empty( $clauses['where'] ) ? $clause : $clauses['where'] . ' AND ' . $clause;
+			// Parenthesized because a clause another filter built may carry a top-level OR,
+			// which an unwrapped AND would bind to its last branch alone. The feed clause
+			// cannot be wrapped the same way, because core hands over its own leading WHERE.
+			$clauses['where'] = empty( $clauses['where'] ) ? $clause : '( ' . $clauses['where'] . ' ) AND ' . $clause;
 			return $clauses;
 		};
 		add_filter( 'comments_clauses', $callback, 10, 2 );
@@ -525,6 +546,37 @@ class Public_Page_Access {
 		}
 
 		return $cwhere . ' AND ' . self::gated_comment_exclusion_sql();
+	}
+
+	/**
+	 * Bump the comment caches when a newsletter's public page flag changes.
+	 *
+	 * Both gated comment surfaces cache a comment ID list, and both salt the entry on the
+	 * comment group's last-changed value: `WP_Comment_Query` at the comments route, and
+	 * `WP_Query` at a newsletter's own feed. A write to `is_public` bumps the posts group
+	 * and leaves the comment group alone, so a list cached while the newsletter had a page
+	 * goes on being served once the page is taken away, until a comment somewhere on the
+	 * site changes. The entry records nothing about the flag it was computed under, so the
+	 * group's value is the lever available.
+	 *
+	 * A status transition does not cover this. The service provider moves a newsletter to
+	 * `private` when the flag is written, and core's own per-comment check would refuse the
+	 * row there; it returns early when the active provider is not its own, which leaves the
+	 * newsletter at `publish` with the flag off. The sitewide feed escapes on its own,
+	 * because its salt carries the posts group too.
+	 *
+	 * @param int|int[] $meta_id  Meta row ID, or IDs on a delete. Unused.
+	 * @param int       $post_id  Post the meta belongs to.
+	 * @param string    $meta_key Meta key written.
+	 */
+	public static function invalidate_comment_caches_on_flag_change( $meta_id, $post_id, $meta_key ): void {
+		if ( 'is_public' !== $meta_key ) {
+			return;
+		}
+		if ( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== get_post_type( $post_id ) ) {
+			return;
+		}
+		wp_cache_set_comments_last_changed();
 	}
 }
 // Boot under the main plugin file, whose constant this checks. Reaching the class
