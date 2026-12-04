@@ -159,12 +159,13 @@ final class Registration_Warnings {
 	/**
 	 * Add both checks to Tools → Site Health.
 	 *
-	 * @param array $tests Site Health tests as filtered so far. Untyped: a
-	 *                     callback that forgot to return leaves null, which the
-	 *                     writes below turn back into an array, and a type would
-	 *                     make that a fatal error. The return is untyped too, so
-	 *                     multisite hands back whatever it was given.
-	 * @return array
+	 * @param array|null $tests Site Health tests as filtered so far. Untyped: a
+	 *                          callback that forgot to return leaves null, which
+	 *                          the writes below turn back into an array, and a
+	 *                          type would make that a fatal error. The return is
+	 *                          untyped too, so multisite hands back whatever it
+	 *                          was given.
+	 * @return array|null
 	 */
 	public static function add_site_health_tests( $tests ) {
 		// Multisite controls sign-ups with a network setting these checks don't read.
@@ -191,8 +192,8 @@ final class Registration_Warnings {
 	 * of Site Health so the same problem isn't listed twice, and covers the
 	 * roles core doesn't, such as Author and Contributor.
 	 *
-	 * @param array $tests Site Health tests, untyped for the reason given in
-	 *                     add_site_health_tests().
+	 * @param array|null $tests Site Health tests, untyped for the reason given
+	 *                          in add_site_health_tests().
 	 * @return bool
 	 */
 	private static function is_reported_by_core( $tests ): bool {
