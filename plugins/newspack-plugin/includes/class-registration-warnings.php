@@ -161,10 +161,10 @@ final class Registration_Warnings {
 	 *
 	 * @param array|null $tests Site Health tests as filtered so far. Untyped: a
 	 *                          callback that forgot to return leaves null, which
-	 *                          the writes below turn back into an array, and a
-	 *                          type would make that a fatal error. The return is
-	 *                          untyped too, so multisite hands back whatever it
-	 *                          was given.
+	 *                          the writes below turn back into an array, and an
+	 *                          `array` type would make that a fatal error. The
+	 *                          return is untyped too, so multisite hands back
+	 *                          whatever it was given.
 	 * @return array|null
 	 */
 	public static function add_site_health_tests( $tests ) {
