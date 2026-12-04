@@ -14,6 +14,7 @@ import { CollapsibleGroup, Divider, SplitSection, useUnsavedChangesDialog } from
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
 import WizardsTab from '../../../wizards-tab';
 import { SettingsField, settingsFieldRenders, toBool } from './settings-field';
+import { WebhookEndpoints } from './webhook-endpoints';
 import type {
 	IntegrationsSettings,
 	IntegrationPendingChanges,
@@ -181,6 +182,11 @@ export const reconcileOperators = ( currentMap: OperatorMap | undefined, options
 // pause with — outbound sync.
 const OUTBOUND_SETTINGS_KEYS = [ 'metadata_prefix', 'sync_account_deletion', 'account_deletion_handling' ];
 
+// What happens to a reader a webhook creates (see get_webhook_fields() in
+// class-integration.php). These render inside the Webhooks section, below the
+// endpoints whose requests they apply to.
+const WEBHOOK_SETTINGS_KEYS = [ 'webhook_reader_email_enabled', 'webhook_reader_email_template' ];
+
 // True for a plain `{ key => value }` map (the shape `incoming_metadata_fields`
 // uses), excluding arrays and null so those keep their own comparison branches.
 const isMap = ( value: unknown ): value is Record< string, unknown > => null !== value && 'object' === typeof value && ! Array.isArray( value );
@@ -281,6 +287,8 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 			return empty;
 		}
 		const groups = { ...empty, settingsFields: [] as IntegrationSettingsField[], outboundSettingsFields: [] as IntegrationSettingsField[] };
+		// Without endpoints there is no Webhooks section for its settings to sit in.
+		const hasWebhooksSection = ( integration.webhooks?.length ?? 0 ) > 0;
 		for ( const field of integration.settings ) {
 			if ( field.key === 'incoming_metadata_fields' ) {
 				groups.inboundField = field;
@@ -292,6 +300,9 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 				groups.outboundToggleField = field;
 			} else if ( OUTBOUND_SETTINGS_KEYS.includes( field.key ) ) {
 				groups.outboundSettingsFields.push( field );
+			} else if ( hasWebhooksSection && WEBHOOK_SETTINGS_KEYS.includes( field.key ) ) {
+				// Rendered in the Webhooks section; see visibleWebhookSettingsFields.
+				continue;
 			} else {
 				groups.settingsFields.push( field );
 			}
@@ -309,7 +320,7 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 			groups.outboundToggleField = null;
 		}
 		return groups;
-	}, [ integration?.settings ] );
+	}, [ integration?.settings, integration?.webhooks ] );
 
 	// Save submits the draft plus, when it needs repair, a reconciled inbound
 	// operator map (see reconcileOperators). Read through a ref for the same reason
@@ -479,6 +490,14 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 	const visibleOutboundSettingsFields = outboundSettingsFields.filter( fieldIsRendered );
 	const inboundOptions = ( inboundField?.options || [] ) as IntegrationIncomingFieldOption[];
 	const outboundGroups: IntegrationGroupedOptions[] = outboundField?.grouped_options || [];
+	const webhooks = integration.webhooks || [];
+	const visibleWebhookSettingsFields = webhooks.length
+		? ( integration.settings || [] ).filter( field => WEBHOOK_SETTINGS_KEYS.includes( field.key ) && fieldIsRendered( field ) )
+		: [];
+	const showsInbound = !! inboundField && ( inboundOptions.length > 0 || !! inboundToggleField );
+	const showsOutbound = outboundGroups.length > 0 || visibleOutboundSettingsFields.length > 0 || !! outboundToggleField;
+	// Webhooks can be the only section, and then nothing is there to divide it from.
+	const hasSectionAbove = visibleSettingsFields.length > 0 || showsInbound || showsOutbound;
 
 	// The divider separates the toggle from the section content below it, so it
 	// only renders when there is content to divide: the caller passes false for a
@@ -519,7 +538,7 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 				) }
 
 				{ /* Section 2: Inbound */ }
-				{ inboundField && ( inboundOptions.length > 0 || !! inboundToggleField ) && (
+				{ inboundField && showsInbound && (
 					<>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
@@ -590,7 +609,7 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 				) }
 
 				{ /* Section 3: Outbound */ }
-				{ ( outboundGroups.length > 0 || visibleOutboundSettingsFields.length > 0 || !! outboundToggleField ) && (
+				{ showsOutbound && (
 					<>
 						<Divider alignment="full-width" variant="tertiary" />
 						<SplitSection.Root>
@@ -657,6 +676,38 @@ const ConfigureViewInner = ( { integrations, loading, inFlightChanges, saving, o
 											);
 										} ) }
 									</CollapsibleGroup>
+								) }
+							</SplitSection.Content>
+						</SplitSection.Root>
+					</>
+				) }
+
+				{ /* Section 4: Webhooks */ }
+				{ webhooks.length > 0 && (
+					<>
+						{ hasSectionAbove && <Divider alignment="full-width" variant="tertiary" /> }
+						<SplitSection.Root>
+							<SplitSection.Header
+								title={ __( 'Webhooks', 'newspack-plugin' ) }
+								description={ __(
+									'Add these URLs to the platform’s webhook settings so it can tell this site when a contact changes.',
+									'newspack-plugin'
+								) }
+							/>
+							<SplitSection.Content>
+								<WebhookEndpoints integrationId={ integrationId } endpoints={ webhooks } />
+								{ visibleWebhookSettingsFields.length > 0 && (
+									<>
+										<Divider data-testid="webhook-settings-divider" variant="tertiary" marginTop={ 0 } marginBottom={ 0 } />
+										{ visibleWebhookSettingsFields.map( field => (
+											<SettingsField
+												key={ field.key }
+												field={ field }
+												value={ getFieldValue( field ) }
+												onChange={ val => handleFieldChange( field.key, val ) }
+											/>
+										) ) }
+									</>
 								) }
 							</SplitSection.Content>
 						</SplitSection.Root>

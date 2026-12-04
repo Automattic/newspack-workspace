@@ -11,6 +11,7 @@
 namespace Newspack\Reader_Activation\Integrations;
 
 use Newspack\Reader_Activation\Integration;
+use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\Logger;
 
@@ -44,6 +45,22 @@ class Contact_Pull {
 	 * @var string
 	 */
 	const NONCE_ACTION = 'newspack_pull_integration_nonce';
+
+	/**
+	 * Registration method of a reader created from integration data, such as
+	 * a webhook that reports a contact Newspack has no account for.
+	 *
+	 * @var string
+	 */
+	const REGISTRATION_METHOD = 'integration-webhook';
+
+	/**
+	 * What Sync Activity shows as the trigger of the push that announces such
+	 * a reader to the other integrations.
+	 *
+	 * @var string
+	 */
+	const NEW_READER_SYNC_CONTEXT = 'Reader created by an integration webhook';
 
 	/**
 	 * ActionScheduler hook for retrying a failed integration pull.
@@ -380,6 +397,7 @@ class Contact_Pull {
 	 * @return string[]|\WP_Error The keys whose stored value changed (none on a dry run), WP_Error on failure.
 	 */
 	public static function store_contact_data( $user_id, $integration, array $data, array $args = [], &$pending_keys = [] ) {
+		Webhooks::note_direct_store();
 		$dry_run         = ! empty( $args['dry_run'] );
 		$announce        = ! isset( $args['announce'] ) || $args['announce'];
 		$selected_fields = $args['selected_fields'] ?? null;
@@ -557,6 +575,206 @@ class Contact_Pull {
 	}
 
 	/**
+	 * Find the reader account an integration refers to.
+	 *
+	 * An integer is a user ID and a string is an email address, matched
+	 * ignoring case and surrounding whitespace. Only reader accounts are
+	 * returned: integration data is never stored on a staff account.
+	 *
+	 * @param int|string $reader User ID or email address.
+	 * @return int|\WP_Error The reader's user ID, or WP_Error `invalid_email`,
+	 *                       `reader_not_found` or `not_a_reader`.
+	 */
+	public static function resolve_reader( $reader ) {
+		if ( is_int( $reader ) ) {
+			$user = $reader > 0 ? \get_user_by( 'id', $reader ) : false;
+		} else {
+			$email = self::normalize_reader_email( $reader );
+			if ( '' === $email ) {
+				return new \WP_Error( 'invalid_email', 'The reader reference is not a valid email address.' );
+			}
+			$user = \get_user_by( 'email', $email );
+		}
+		if ( ! $user ) {
+			return new \WP_Error( 'reader_not_found', 'No account matches the reader reference.' );
+		}
+		if ( ! Reader_Activation::is_user_reader( $user ) ) {
+			return new \WP_Error( 'not_a_reader', 'The account is not a reader account.' );
+		}
+		return (int) $user->ID;
+	}
+
+	/**
+	 * Normalize an email address used as a reader reference.
+	 *
+	 * @param mixed $reader The reference.
+	 * @return string The address, or an empty string when it is not one.
+	 */
+	private static function normalize_reader_email( $reader ): string {
+		if ( ! is_string( $reader ) ) {
+			return '';
+		}
+		$email = trim( $reader );
+		// An address that only becomes valid once characters are stripped from
+		// it is refused: cleaned up, it could be someone else's.
+		return \is_email( $email ) && \sanitize_email( $email ) === $email ? $email : '';
+	}
+
+	/**
+	 * Store integration data for a reader named by email or user ID.
+	 *
+	 * This is the store step for a caller that has the values but not the
+	 * account, such as a webhook. A pull never comes through here, so a pull
+	 * is always an update.
+	 *
+	 * With `create_if_missing`, an email address no account uses gets a reader
+	 * account first, whether or not there is anything to store for it. The
+	 * account is created signed out and unverified, and the reader is sent the
+	 * email the publisher chose in the integration's webhook settings, if any.
+	 * Its registration names the integration so the push that announces the
+	 * new reader leaves that integration out. A user ID that matches nobody
+	 * never creates an account.
+	 *
+	 * @param int|string  $reader      User ID or email address.
+	 * @param Integration $integration The integration the data came from.
+	 * @param array       $data        Field key => value pairs, as pull_contact_data() returns them.
+	 * @param array       $options     {
+	 *     Optional.
+	 *
+	 *     @type bool   $create_if_missing Create the reader when the email has no account. Default false.
+	 *     @type string $display_name      Display name for a created reader. Default empty.
+	 * }
+	 * @return array|\WP_Error {
+	 *     The outcome, or the WP_Error from resolve_reader(), from the
+	 *     registration, or from store_contact_data(). A store error carries
+	 *     `user_id` and `created` as error data.
+	 *
+	 *     @type int      $user_id      The reader's user ID.
+	 *     @type bool     $created      Whether this call created the reader.
+	 *     @type string[] $changed_keys The keys whose stored value changed.
+	 * }
+	 */
+	public static function store_contact_data_for_reader( $reader, $integration, array $data, array $options = [] ) {
+		$created = false;
+		$user_id = self::resolve_reader( $reader );
+
+		$can_create = ! empty( $options['create_if_missing'] ) && is_string( $reader );
+
+		if ( \is_wp_error( $user_id ) && 'reader_not_found' === $user_id->get_error_code() && $can_create ) {
+			$registered = self::register_reader_for_integration( self::normalize_reader_email( $reader ), $integration, (string) ( $options['display_name'] ?? '' ) );
+			// False, or an insert refused because the address now has an
+			// account, means the account appeared after the lookup above, as
+			// when two requests report the same new contact: carry on as an
+			// update.
+			$created = ! \is_wp_error( $registered ) && false !== $registered;
+			$user_id = $created ? (int) $registered : self::resolve_reader( $reader );
+			if ( \is_wp_error( $registered ) && \is_wp_error( $user_id ) ) {
+				return $registered;
+			}
+		}
+		if ( \is_wp_error( $user_id ) ) {
+			return $user_id;
+		}
+		if ( $created ) {
+			self::send_created_reader_email( $user_id, $integration );
+		}
+
+		$changed_keys = self::store_contact_data( $user_id, $integration, $data );
+		if ( \is_wp_error( $changed_keys ) ) {
+			$changed_keys->add_data(
+				[
+					'user_id' => $user_id,
+					'created' => $created,
+				]
+			);
+			return $changed_keys;
+		}
+
+		return [
+			'user_id'      => $user_id,
+			'created'      => $created,
+			'changed_keys' => $changed_keys,
+		];
+	}
+
+	/**
+	 * Create a reader account for a contact an integration reported.
+	 *
+	 * Nobody is at the keyboard: the request comes from the platform, not from
+	 * the reader. So the account is not signed in, no cookie is set on the
+	 * response, and an address that turns out to have an account gets no
+	 * sign-in link.
+	 *
+	 * @param string      $email        The contact's email address.
+	 * @param Integration $integration  The integration that reported the contact.
+	 * @param string      $display_name Display name for the account.
+	 * @return int|false|\WP_Error The new user ID, false when the account already exists, or WP_Error.
+	 */
+	private static function register_reader_for_integration( string $email, $integration, string $display_name ) {
+		\add_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+		\add_filter( 'newspack_reader_activation_send_magic_link_on_reregistration', '__return_false', PHP_INT_MAX );
+		try {
+			return Reader_Activation::register_reader(
+				$email,
+				\sanitize_text_field( $display_name ),
+				false,
+				[
+					'registration_method' => self::REGISTRATION_METHOD,
+					'integration_id'      => $integration->get_id(),
+				]
+			);
+		} finally {
+			\remove_filter( 'send_auth_cookies', '__return_false', PHP_INT_MAX );
+			\remove_filter( 'newspack_reader_activation_send_magic_link_on_reregistration', '__return_false', PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Send a reader an integration created the email the publisher chose for
+	 * that integration: its own, or the Verification email a reader can ask
+	 * for from My Account. Either tells them the account exists, and its link
+	 * verifies the address and signs them in. The publisher can also have none
+	 * sent.
+	 *
+	 * A link is normally tied to the client that asked for it. Here that is
+	 * the platform, so the link is left untied: tied, it would refuse the
+	 * reader who follows it. A send that fails does not fail the store, since
+	 * the account exists either way and the reader can still sign in.
+	 *
+	 * @param int         $user_id     The new reader's user ID.
+	 * @param Integration $integration The integration that created them.
+	 */
+	private static function send_created_reader_email( int $user_id, $integration ) {
+		$email_type = $integration->get_created_reader_email();
+		$user       = '' !== $email_type ? \get_user_by( 'id', $user_id ) : false;
+		if ( ! $user ) {
+			return;
+		}
+		\add_filter( 'newspack_magic_link_hash_use_secret', '__return_false', PHP_INT_MAX );
+		\add_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array', PHP_INT_MAX );
+		try {
+			$sent = Reader_Activation::send_verification_email( $user, $email_type );
+		} catch ( \Throwable $e ) {
+			// The class only: a mailer's message can quote the address.
+			$sent = new \WP_Error( get_class( $e ) );
+		} finally {
+			\remove_filter( 'newspack_magic_link_hash_use_secret', '__return_false', PHP_INT_MAX );
+			\remove_filter( 'newspack_magic_link_client_hash_args', '__return_empty_array', PHP_INT_MAX );
+		}
+		if ( true !== $sent ) {
+			Logger::log(
+				sprintf(
+					'The email (%s) for user %d, created by an integration webhook, was not sent%s.',
+					$email_type,
+					$user_id,
+					\is_wp_error( $sent ) ? ': ' . $sent->get_error_code() : ''
+				),
+				self::LOGGER_HEADER
+			);
+		}
+	}
+
+	/**
 	 * Get the set of user IDs with pending pull retries in ActionScheduler.
 	 *
 	 * Useful for batch processing: fetch once, then check membership with isset()
@@ -624,7 +842,7 @@ class Contact_Pull {
 	 * @param \WP_Error|mixed $error The pull result.
 	 * @return bool True when the error can never be resolved by retrying.
 	 */
-	private static function is_permanent_pull_error( $error ) {
+	public static function is_permanent_pull_error( $error ) {
 		return $error instanceof \WP_Error && in_array( $error->get_error_code(), self::PERMANENT_PULL_ERRORS, true );
 	}
 
@@ -637,7 +855,7 @@ class Contact_Pull {
 	 * @param \WP_Error|mixed $result The pull result.
 	 * @return bool
 	 */
-	private static function is_contact_not_found( $result ) {
+	public static function is_contact_not_found( $result ) {
 		return $result instanceof \WP_Error && Integration::CONTACT_NOT_FOUND_ERROR_CODE === $result->get_error_code();
 	}
 

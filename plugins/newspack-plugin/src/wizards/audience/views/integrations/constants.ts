@@ -104,6 +104,22 @@ export type IntegrationGuideStep = {
 };
 
 /**
+ * A webhook endpoint an integration declared: the URL a publisher gives the
+ * platform, and how the integration documents it
+ * (see Integrations::get_integration_webhooks()).
+ */
+export type IntegrationWebhook = {
+	endpoint: string;
+	url: string;
+	/** The HTTP methods the endpoint accepts. */
+	methods?: string[];
+	/** What the endpoint is for, as the integration describes it. */
+	description?: string;
+	/** An example request body, as text; empty when the integration gave none. */
+	example?: string;
+};
+
+/**
  * A single integration's settings payload
  * (see Integrations::get_all_integration_settings()).
  */
@@ -120,6 +136,8 @@ export type IntegrationConfig = {
 	settings?: IntegrationSettingsField[];
 	required_plugins?: IntegrationRequiredPlugin[];
 	guide?: IntegrationGuideStep[];
+	/** Webhook endpoints the integration declared; empty when it has none. */
+	webhooks?: IntegrationWebhook[];
 };
 
 /**
@@ -262,6 +280,46 @@ export type PushLogDetails = {
 };
 
 /**
+ * A row of the webhook-log endpoint: one request an endpoint received. It
+ * names the field keys a request changed and never carries their values.
+ */
+export type WebhookLogItem = {
+	id: number;
+	endpoint: string;
+	method: string;
+	status: string;
+	http_status: number;
+	/** 'store', 'pull', 'queue_pull', or '' when nothing was carried out. */
+	action: string;
+	email: string;
+	user_id: number;
+	reader_created: number;
+	readers_count: number;
+	readers_unknown: number;
+	fields: string[];
+	error_code: string;
+	error_message: string;
+	repeat_count: number;
+	duration_ms: number;
+	created_at: string;
+	updated_at: string;
+};
+
+/**
+ * How long webhook log rows are kept, in days, by status.
+ */
+export type WebhookLogRetentionDays = Partial< Record< 'success' | 'queued' | 'ignored' | 'rejected' | 'failed', number > > | null;
+
+/**
+ * The webhook-log list endpoint response.
+ */
+export type WebhookLogResponse = {
+	items: WebhookLogItem[];
+	total: number;
+	retention_days?: WebhookLogRetentionDays;
+};
+
+/**
  * The display mapping for a status: its label, the status indicator's mark, an
  * optional tone, and the badge intent.
  */
@@ -291,6 +349,17 @@ export const STATUS_MAP: Record< string, IntegrationStatusDisplay > = {
 export const PUSH_LOG_STATUS_MAP: Record< string, { label: string; status: StatusName; intent: BadgeIntent } > = {
 	success: { label: __( 'Synced', 'newspack-plugin' ), status: 'done', intent: 'stable' },
 	retrying: { label: __( 'Retrying', 'newspack-plugin' ), status: 'progress', intent: 'informational' },
+	failed: { label: __( 'Failed', 'newspack-plugin' ), status: 'error', intent: 'high' },
+};
+
+// A queued request was taken and its readers wait for the pull queue; an
+// ignored one had nothing to do, which is not a problem; a rejected one never
+// got past the checks, which a publisher may want to look into.
+export const WEBHOOK_LOG_STATUS_MAP: Record< string, IntegrationStatusDisplay > = {
+	success: { label: __( 'Success', 'newspack-plugin' ), status: 'done', intent: 'stable' },
+	queued: { label: __( 'Queued', 'newspack-plugin' ), status: 'scheduled', intent: 'informational' },
+	ignored: { label: __( 'Ignored', 'newspack-plugin' ), status: 'ended', tone: 'neutral', intent: 'draft' },
+	rejected: { label: __( 'Rejected', 'newspack-plugin' ), status: 'attention', intent: 'medium' },
 	failed: { label: __( 'Failed', 'newspack-plugin' ), status: 'error', intent: 'high' },
 };
 

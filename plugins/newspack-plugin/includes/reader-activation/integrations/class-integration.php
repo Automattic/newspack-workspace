@@ -117,11 +117,19 @@ abstract class Integration {
 	 * __() call per label and description. The direction toggles resolve through
 	 * this array on every is_push_enabled()/is_pull_enabled() call, which run
 	 * once per contact in sync loops, so the array is built once and reused.
-	 * Reset by init(), the only place $settings_fields can change.
+	 * Reset by init(), the only place $settings_fields can change, and by
+	 * register_webhook(), since an integration with endpoints gets more fields.
 	 *
 	 * @var array|null
 	 */
 	private $settings_fields_cache = null;
+
+	/**
+	 * The webhook endpoints this integration declared, by slug.
+	 *
+	 * @var array[]
+	 */
+	private $webhooks = [];
 
 	/**
 	 * Constructor.
@@ -804,6 +812,202 @@ abstract class Integration {
 	 */
 	final protected function register_handler( $action_name, $method ) {
 		Integrations::register_data_event_handler( $this, static::class, $action_name, $method );
+	}
+
+	/**
+	 * Declare this integration's webhook endpoints.
+	 *
+	 * Called by Integrations for every registered integration, enabled or not.
+	 * Concrete classes override this and call $this->register_webhook() for
+	 * each endpoint, and must override authenticate_webhook() too.
+	 */
+	public function register_webhooks() {}
+
+	/**
+	 * Declare a webhook endpoint the platform can call.
+	 *
+	 * The framework registers the route, checks that the integration is
+	 * active, authenticates the request, runs the handler, carries out what it
+	 * returns and logs the request. The handler only reads the request:
+	 *   public function $method( \WP_REST_Request $request ): Integrations\Webhook_Result
+	 *
+	 * @param string $endpoint Slug of the endpoint, unique within the integration: lowercase
+	 *                         letters, digits and hyphens.
+	 * @param string $method   The instance method to call on this integration.
+	 * @param array  $args     {
+	 *     Optional.
+	 *
+	 *     @type string       $methods     HTTP methods the endpoint accepts, as WP_REST_Server takes
+	 *                                     them. Default 'POST'.
+	 *     @type string       $description What the endpoint is for and when the platform should call
+	 *                                     it, in plain text. Shown to the publisher with the URL on
+	 *                                     the integration's settings page.
+	 *     @type array|string $example     An example of the request body the endpoint expects, shown
+	 *                                     with the description. An array is displayed as JSON; a
+	 *                                     string is displayed as given, for a body that is not JSON
+	 *                                     or for a schema. Use made-up values.
+	 * }
+	 */
+	final protected function register_webhook( string $endpoint, string $method, array $args = [] ): void {
+		if ( ! preg_match( '/^[a-z0-9-]+$/', $endpoint ) ) {
+			\_doing_it_wrong( __METHOD__, \esc_html( sprintf( 'Webhook endpoint "%s" must contain only lowercase letters, digits and hyphens.', $endpoint ) ), '6.60.0' );
+			return;
+		}
+		if ( ! method_exists( $this, $method ) ) {
+			\_doing_it_wrong( __METHOD__, \esc_html( sprintf( 'Webhook handler "%s" does not exist on %s.', $method, static::class ) ), '6.60.0' );
+			return;
+		}
+		$example                     = $args['example'] ?? '';
+		$this->settings_fields_cache = null;
+		$this->webhooks[ $endpoint ] = [
+			'method'      => $method,
+			'methods'     => isset( $args['methods'] ) && is_string( $args['methods'] ) && '' !== $args['methods'] ? $args['methods'] : 'POST',
+			'description' => isset( $args['description'] ) && is_string( $args['description'] ) ? $args['description'] : '',
+			'example'     => is_array( $example ) || is_string( $example ) ? $example : '',
+		];
+	}
+
+	/**
+	 * Get the declared webhook endpoints.
+	 *
+	 * @return array[] Endpoint slug => [ 'method' => string, 'methods' => string,
+	 *                 'description' => string, 'example' => array|string ].
+	 */
+	final public function get_webhooks(): array {
+		return $this->webhooks;
+	}
+
+	/**
+	 * Decide whether a webhook request really comes from the platform.
+	 *
+	 * The endpoints are public, so this is the only thing between the internet
+	 * and the handler. The default refuses every request: an integration that
+	 * declares endpoints must override it, with a signature check or a shared
+	 * secret compared in constant time (hash_equals()).
+	 *
+	 * @param \WP_REST_Request $request  The request.
+	 * @param string           $endpoint The endpoint slug.
+	 * @return true|\WP_Error True to let the request through. Anything else refuses it.
+	 */
+	public function authenticate_webhook( \WP_REST_Request $request, string $endpoint ) {
+		return new \WP_Error( 'webhook_authentication_not_implemented', 'This integration does not authenticate webhook requests.' );
+	}
+
+	/**
+	 * Get the URL of a webhook endpoint, to give to the platform.
+	 *
+	 * @param string $endpoint The endpoint slug.
+	 * @return string
+	 */
+	final public function get_webhook_url( string $endpoint ): string {
+		return \rest_url( sprintf( '%s/integrations/%s/webhooks/%s', NEWSPACK_API_NAMESPACE, $this->get_id(), $endpoint ) );
+	}
+
+	/**
+	 * Whether this integration gets its own email for the readers its
+	 * webhooks create.
+	 *
+	 * Return true and the framework registers an email for this integration.
+	 * It starts as a copy of the Verification email, the publisher edits it
+	 * with the other reader emails, and it becomes the default choice in the
+	 * integration's webhook settings. Without one, a reader this integration
+	 * creates is sent the Verification email itself.
+	 *
+	 * @return bool
+	 */
+	public function has_reader_created_email(): bool {
+		return false;
+	}
+
+	/**
+	 * The type of this integration's own email for readers its webhooks
+	 * create. Saved emails are stored under it, so it never changes.
+	 *
+	 * @return string The email type, or an empty string when the integration has no email of its own.
+	 */
+	final public function get_reader_created_email_type(): string {
+		if ( empty( $this->webhooks ) || ! $this->has_reader_created_email() ) {
+			return '';
+		}
+		return 'reader-activation-integration-reader-created-' . $this->get_id();
+	}
+
+	/**
+	 * The emails the publisher can choose from for a reader one of this
+	 * integration's webhooks created. The first is the default.
+	 *
+	 * Every one of them takes the verification link, so any can stand in for
+	 * another.
+	 *
+	 * @return array[] Each [ 'value' => email type, 'label' => string ].
+	 */
+	final public function get_created_reader_email_options(): array {
+		$options  = [];
+		$own_type = $this->get_reader_created_email_type();
+		if ( '' !== $own_type ) {
+			$options[] = [
+				'value' => $own_type,
+				/* translators: %s: integration name. */
+				'label' => sprintf( __( 'Account created by %s', 'newspack-plugin' ), $this->get_name() ),
+			];
+		}
+		$options[] = [
+			'value' => \Newspack\Reader_Activation_Emails::EMAIL_TYPES['VERIFICATION'],
+			'label' => __( 'Verification', 'newspack-plugin' ),
+		];
+		return $options;
+	}
+
+	/**
+	 * The email to send a reader one of this integration's webhooks created,
+	 * as the publisher set it.
+	 *
+	 * @return string An email type, or an empty string when no email is to be sent.
+	 */
+	final public function get_created_reader_email(): string {
+		// Null is an integration without the setting, which sends by default.
+		$enabled = $this->get_settings_field_value( 'webhook_reader_email_enabled' );
+		if ( null !== $enabled && ! \wp_validate_boolean( $enabled ) ) {
+			return '';
+		}
+		$types = array_column( $this->get_created_reader_email_options(), 'value' );
+		$type  = $this->get_settings_field_value( 'webhook_reader_email_template' );
+		return in_array( $type, $types, true ) ? $type : $types[0];
+	}
+
+	/**
+	 * Get the settings fields for an integration that declared webhook
+	 * endpoints: whether a reader a webhook creates is emailed, and which
+	 * email they get.
+	 *
+	 * @return array Array of settings field declarations.
+	 */
+	public function get_webhook_fields() {
+		if ( empty( $this->webhooks ) ) {
+			return [];
+		}
+		$options = $this->get_created_reader_email_options();
+		return [
+			[
+				'key'         => 'webhook_reader_email_enabled',
+				'type'        => 'checkbox',
+				'label'       => __( 'Email readers created by webhooks', 'newspack-plugin' ),
+				'description' => __( 'When a webhook from this integration creates a reader account, send the reader an email with a link that verifies their address and signs them in.', 'newspack-plugin' ),
+				'default'     => true,
+			],
+			[
+				'key'         => 'webhook_reader_email_template',
+				'type'        => 'select',
+				'label'       => __( 'Email to send', 'newspack-plugin' ),
+				'description' => __( 'Edit these emails in Audience → Configuration → Emails.', 'newspack-plugin' ),
+				'default'     => $options[0]['value'],
+				'options'     => $options,
+				'condition'   => [
+					'field'  => 'webhook_reader_email_enabled',
+					'equals' => true,
+				],
+			],
+		];
 	}
 
 	/**
@@ -1715,7 +1919,9 @@ abstract class Integration {
 	 * routes through push_contact_data()/delete_contact(), so a push-less
 	 * integration gets neither field (and its `sync_account_deletion` value
 	 * reads as null/falsy, which the deletion dispatcher treats as disabled).
-	 * The metadata groups are capability-gated in get_metadata_fields().
+	 * The metadata groups are capability-gated in get_metadata_fields(), and
+	 * the webhook group is there only for an integration that declared
+	 * endpoints (get_webhook_fields()).
 	 *
 	 * Memoized per instance — see $settings_fields_cache for why.
 	 *
@@ -1729,7 +1935,7 @@ abstract class Integration {
 		if ( $this->supports_push() ) {
 			$fields = array_merge( $fields, $this->get_account_deletion_fields() );
 		}
-		$this->settings_fields_cache = array_merge( $fields, $this->get_metadata_fields() );
+		$this->settings_fields_cache = array_merge( $fields, $this->get_metadata_fields(), $this->get_webhook_fields() );
 		return $this->settings_fields_cache;
 	}
 
