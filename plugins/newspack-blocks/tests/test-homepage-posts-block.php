@@ -29,6 +29,11 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->registered_post_types = [];
 		self::reset_dedup_globals();
 		wp_reset_postdata();
+		// Rendering a block enqueues its view assets, and the handles would otherwise
+		// carry over into later tests.
+		wp_dequeue_script( 'newspack-blocks-homepage-articles' );
+		wp_deregister_script( 'newspack-blocks-homepage-articles' );
+		wp_dequeue_style( 'newspack-blocks-homepage-articles' );
 		parent::tear_down();
 	}
 
@@ -507,7 +512,6 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
 
 		$data = (string) wp_scripts()->get_data( 'newspack-blocks-homepage-articles', 'data' );
-		wp_deregister_script( 'newspack-blocks-homepage-articles' );
 		self::assertSame( 1, substr_count( $data, 'newspackBlocksHomepageArticles' ) );
 		self::assertStringContainsString( '"articlesUrl":"' . rest_url( 'newspack-blocks/v1/articles' ) . '"', $data );
 	}
