@@ -180,9 +180,11 @@ if ( ! class_exists( 'WCS_ATT_Product' ) ) {
 if ( ! class_exists( 'WCS_ATT_Order' ) ) {
 	class WCS_ATT_Order {
 		/**
-		 * Real WCS maps a stored key onto the plans the product defines now only when
-		 * handed the product: an item bought under standalone All Products for
-		 * Subscriptions can hold `4_week_0` for today's `4_week`.
+		 * As WooCommerce Subscriptions 9.2 does: maps a stored key onto the plans the
+		 * product defines now, only when handed the product. An item bought under
+		 * standalone All Products for Subscriptions can hold `4_week_0` for today's
+		 * `4_week`. Before 9.2 the stored key comes back unchanged, and a key that
+		 * resolves to no plan still does.
 		 *
 		 * @param \WC_Order_Item_Product $order_item Line item.
 		 * @param array                  $args       `product`: the item's product.

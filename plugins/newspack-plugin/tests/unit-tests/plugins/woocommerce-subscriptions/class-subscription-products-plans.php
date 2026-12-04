@@ -402,6 +402,23 @@ class Newspack_Test_Subscription_Products_Plans extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A stored key that matches none of the product's current plans, as
+	 * WooCommerce Subscriptions before 9.2 returns an older spelling, reads as
+	 * unknown, so the caller falls back to the billing schedule instead of
+	 * matching no plan.
+	 */
+	public function test_purchased_plan_key_that_matches_no_plan_reads_as_unknown() {
+		$product = $this->hybrid();
+		$item    = new WC_Order_Item_Product(
+			[
+				'product_id' => $product->get_id(),
+				'meta'       => [ '_wcsatt_scheme' => '1_month_legacy' ],
+			]
+		);
+		$this->assertSame( '', Subscription_Products::get_purchased_plan_key( $item ) );
+	}
+
+	/**
 	 * The option a request posted for a product: a variation's plan is read from
 	 * its parent's field, as WooCommerce reads it at add-to-cart; nothing posted,
 	 * the one-time choice, or an unknown plan is no option.
