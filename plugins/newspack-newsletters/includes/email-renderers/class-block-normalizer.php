@@ -54,6 +54,20 @@ class Block_Normalizer {
 	const GAP_CLASS = 'newspack-columns-gap';
 
 	/**
+	 * Class marking a block whose table collapses into a single column on phones.
+	 * The block's own renderer adds it; the rule lives in add_styles() below.
+	 */
+	const STACK_CLASS = 'newspack-stack-on-mobile';
+
+	/**
+	 * Class marking a stacked table whose two cells sit in the wrong visual order.
+	 * Added alongside STACK_CLASS when the renderer emitted the second half first,
+	 * which is how the package writes a media-text block with its media on the end
+	 * side. The rule lives in add_styles() below.
+	 */
+	const STACK_REVERSE_CLASS = 'newspack-stack-reverse';
+
+	/**
 	 * Whether core's block-hooks pass over `the_content` is running.
 	 *
 	 * @var bool
@@ -363,15 +377,51 @@ class Block_Normalizer {
 	}
 
 	/**
-	 * Head styles for the email: columns stack on phones, where the editor puts no gap
-	 * beside them, so the gap padding comes off.
+	 * Head styles for the email, applied below the email width.
+	 *
+	 * Three rules. Columns stack on phones, where the editor puts no gap beside them,
+	 * so the gap padding comes off. A table marked with STACK_CLASS collapses into one
+	 * column, which is how a media-text block stacks its media above its text. The
+	 * child combinators keep the collapse on the marked table's own rows, leaving
+	 * tables nested inside its cells laid out as tables.
+	 *
+	 * A table marked STACK_REVERSE_CLASS as well had its two halves emitted in the
+	 * opposite order, so the stacked row lays them out bottom to top and the media
+	 * ends up on top, which is where WordPress puts it however the halves are
+	 * arranged side by side. Reversing the row needs a flex container, since the
+	 * cells are already blocks by then and block layout has no way to reorder them.
+	 * Only clients that read the media query see any of this, and those are the
+	 * phone clients, all of which lay out flex containers.
+	 *
+	 * The stacked cells drop their side padding. The package sets it asymmetrically
+	 * (10px on the media cell, 0 8% on the text cell), so left in place the two
+	 * halves start at different offsets and read as misaligned once they sit above
+	 * each other. The package's own column stacking zeroes the same way. `box-sizing`
+	 * stays as a guard: any padding that survives is then taken out of the declared
+	 * width instead of added to it, which is what pushed the email wider than the
+	 * screen before the padding was dropped.
+	 *
+	 * Rules whose selectors match nothing are dropped from the rendered email, so an
+	 * email using neither feature carries neither rule.
 	 *
 	 * @param mixed $styles Template styles.
 	 * @return string
 	 */
 	public static function add_styles( mixed $styles ): string {
-		$side = self::is_rtl_email() ? 'right' : 'left';
-		return (string) $styles . '@media screen and (max-width: 660px) { .' . self::GAP_CLASS . ' { padding-' . $side . ': 0 !important; } }';
+		$side    = self::is_rtl_email() ? 'right' : 'left';
+		$stack   = '.' . self::STACK_CLASS;
+		$reverse = $stack . '.' . self::STACK_REVERSE_CLASS;
+		return (string) $styles
+			. '@media screen and (max-width: 660px) {'
+			. ' .' . self::GAP_CLASS . ' { padding-' . $side . ': 0 !important; }'
+			. ' ' . $stack . ', ' . $stack . ' > tbody, ' . $stack . ' > tbody > tr'
+			. ' { display: block !important; width: 100% !important; }'
+			. ' ' . $stack . ' > tbody > tr > td'
+			. ' { box-sizing: border-box !important; display: block !important; width: 100% !important;'
+			. ' padding-left: 0 !important; padding-right: 0 !important; }'
+			. ' ' . $reverse . ' > tbody > tr'
+			. ' { display: flex !important; flex-direction: column-reverse !important; }'
+			. ' }';
 	}
 
 	/**
