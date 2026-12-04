@@ -21,6 +21,12 @@ defined( 'ABSPATH' ) || exit;
  * band. The only surface those clients leave alone is the image itself, so the
  * background the logo needs has to be inside the file.
  *
+ * Where it runs: `Renderer_Controller::finalize_html()`, reached from the `post-html`
+ * REST route that the editor refreshes after every save. The HTML it produces is stored
+ * in `newspack_email_html`, which the ESP providers push as the campaign body, so this
+ * pass writes during an editor request and its output is what a reader eventually
+ * receives.
+ *
  * Deliberately narrow:
  *
  * - Only a PNG that uses its alpha channel is plated. A JPEG, or a PNG whose
@@ -96,9 +102,11 @@ class Logo_Plate {
 			return $html;
 		}
 
-		// The masthead is cosmetic and this pass runs on the send path, so nothing here
-		// is allowed to take a newsletter down: an unreadable file, an image library
-		// that throws, or an unwritable uploads directory leaves today's logo in place.
+		// This runs when the editor refreshes the HTML, and that HTML is what the ESP
+		// later sends, so a failure here would reach a reader list. The masthead is
+		// cosmetic, so nothing here is allowed to take a newsletter down: an unreadable
+		// file, an image library that throws, or an unwritable uploads directory leaves
+		// today's logo in place.
 		try {
 			if ( ! self::needs_plate( $attachment_id ) ) {
 				return $html;
@@ -396,7 +404,7 @@ class Logo_Plate {
 			'width'  => $plate_width,
 			'height' => $plate_height,
 		];
-		if ( file_exists( $path ) ) {
+		if ( self::is_usable( $path ) ) {
 			return $plate;
 		}
 		return self::draw( $file, $path, $color, $logo_width, $logo_height, $plate_width, $plate_height ) ? $plate : null;
@@ -454,8 +462,44 @@ class Logo_Plate {
 			$raster_logo[1]
 		);
 
-		$written = imagepng( $canvas, $destination );
-		return (bool) $written;
+		// Write to a temp file in the same directory, then rename into place. rename() is
+		// atomic within one filesystem, so a render cut short by a timeout, a killed
+		// worker or a full disk can never leave a partial plate at the path a later
+		// render would reuse. imagepng() reports success even when the writes after the
+		// first few fail, so the temp file is checked before it is moved.
+		$temp = $destination . '.' . uniqid( '', true ) . '.tmp';
+		if ( ! imagepng( $canvas, $temp ) || ! self::is_usable( $temp ) ) {
+			\wp_delete_file( $temp );
+			return false;
+		}
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_rename -- Both paths are inside wp_get_upload_dir(); a failed move emits a warning and returns false, and the false return is the error path.
+		if ( ! @rename( $temp, $destination ) ) {
+			\wp_delete_file( $temp );
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a path holds a complete PNG.
+	 *
+	 * A plate written by an earlier release, or one left behind by a write that was cut
+	 * short, can sit at the path a render would otherwise reuse. PNG always ends in a
+	 * 12-byte IEND chunk, so its presence distinguishes a finished file from a truncated
+	 * one.
+	 *
+	 * @param string $path Absolute path to check.
+	 * @return bool Whether the file exists and terminates as a PNG.
+	 */
+	private static function is_usable( string $path ): bool {
+		if ( ! is_readable( $path ) ) {
+			return false;
+		}
+		if ( 12 > (int) filesize( $path ) ) {
+			return false;
+		}
+		$tail = file_get_contents( $path, false, null, -12, 12 ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown -- Reads the last 12 bytes of a local file under wp_get_upload_dir(), never a remote one.
+		return is_string( $tail ) && 'IEND' === substr( $tail, 4, 4 );
 	}
 
 	/**

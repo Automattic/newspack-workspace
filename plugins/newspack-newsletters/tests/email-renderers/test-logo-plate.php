@@ -30,7 +30,7 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 		remove_theme_mod( 'custom_logo' );
 		$this->remove_added_uploads();
 		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
-		foreach ( (array) glob( $dir . '/*.png' ) as $plate ) {
+		foreach ( (array) glob( $dir . '/*' ) as $plate ) {
 			wp_delete_file( $plate );
 		}
 		parent::tear_down();
@@ -419,5 +419,70 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 			'empty'           => [ '', null ],
 			'gradient'        => [ 'linear-gradient(#fff,#000)', null ],
 		];
+	}
+
+	// ------------------------------------------------------------------
+	// The plate file is written whole or not at all
+	// ------------------------------------------------------------------
+
+	/**
+	 * Absolute path of the plate a rendered masthead points at.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string
+	 */
+	private static function plate_path( string $html ): string {
+		return wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR . '/' . basename( self::logo_src( $html ) );
+	}
+
+	/**
+	 * A plate left damaged by an interrupted write is redrawn.
+	 *
+	 * PHP reports a successful write even when the writes after the first few fail, and
+	 * the plate name is derived from the logo, so without a check on the file itself a
+	 * partial plate would be served to every later send for that logo.
+	 *
+	 * @dataProvider damaged_plates
+	 * @param int $keep Bytes of the original plate to leave in place.
+	 */
+	public function test_a_damaged_plate_is_redrawn( int $keep ) {
+		$this->set_logo( [ 17, 17, 17 ], true );
+		$path  = self::plate_path( $this->render_logo() );
+		$whole = (int) filesize( $path );
+		$this->assertGreaterThan( $keep, $whole, 'The plate should be larger than the damaged copy.' );
+
+		// Damages a fixture under wp_get_upload_dir(); WP_Filesystem cannot truncate.
+		$handle = fopen( $path, 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		ftruncate( $handle, $keep ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_ftruncate
+		fclose( $handle );
+		clearstatcache( true, $path );
+		$this->assertSame( $keep, (int) filesize( $path ), 'The plate should be damaged before the second render.' );
+
+		$html = $this->render_logo();
+		clearstatcache( true, $path );
+		$this->assertSame( $path, self::plate_path( $html ), 'The plate name is derived from the logo, so the damaged file is the one a render would reuse.' );
+		$this->assertSame( $whole, (int) filesize( $path ), 'The damaged plate should have been redrawn.' );
+	}
+
+	/**
+	 * Damaged plates: an empty file, and one cut off part way through.
+	 *
+	 * @return array[]
+	 */
+	public static function damaged_plates(): array {
+		return [
+			'empty'     => [ 0 ],
+			'truncated' => [ 40 ],
+		];
+	}
+
+	/**
+	 * A finished render leaves no temp file behind.
+	 */
+	public function test_rendering_leaves_no_temp_file() {
+		$this->set_logo( [ 17, 17, 17 ], true );
+		$this->render_logo();
+		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
+		$this->assertSame( [], (array) glob( $dir . '/*.tmp' ), 'The plate is renamed into place, so nothing temporary should remain.' );
 	}
 }
