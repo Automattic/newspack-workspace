@@ -88,9 +88,10 @@ STUB_DOCKER
 chmod +x "$STUB/docker"
 
 # new_sandbox <case>: a workspace root holding one env, `demo`, whose compose
-# file already has every migration `up` applies, on 127.0.0.1 so no loopback
-# alias or /etc/hosts entry is needed. _common.sh honours an inherited
-# NABSPATH only when it holds an `n`.
+# file already has every migration `up` applies, the shared proxy's included:
+# it publishes no ports of its own. `up` can only warn about /etc/hosts here,
+# because stdin is not a terminal and sudo is a stub. _common.sh honours an
+# inherited NABSPATH only when it holds an `n`.
 new_sandbox() {
 	SANDBOX="$WORK/root-$1"
 	mkdir -p "$SANDBOX"
@@ -118,8 +119,11 @@ COMPOSE
 	: > "$STUB_LOG"
 }
 
+# PORT_WORDPRESS turns off the check that ends `up`, that the shared proxy
+# serves the env's certificate. No proxy runs here, so that check would fail
+# every case.
 run_up() {
-	PATH="$STUB:$PATH" NABSPATH="$SANDBOX" bash "$SCRIPT_DIR/../env.sh" up demo </dev/null 2>&1
+	PORT_WORDPRESS=8443 PATH="$STUB:$PATH" NABSPATH="$SANDBOX" bash "$SCRIPT_DIR/../env.sh" up demo </dev/null 2>&1
 }
 
 # calls <pattern>: how many logged docker calls contain <pattern>.
