@@ -573,4 +573,74 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertCount( 1, $response->get_data() );
 	}
+
+	/**
+	 * A privileged read of the collection does not decide what everyone else reads.
+	 *
+	 * `WP_Comment_Query` caches the ID list and the total under a key built from a slice
+	 * of core's own query vars, which drops this class's token and folds in no SQL. Core
+	 * builds those args from request params alone, so both callers ask for the same key
+	 * and the first one to arrive would otherwise populate it for the other.
+	 */
+	public function test_a_privileged_read_does_not_prime_the_cache_for_everyone_else() {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $editor );
+		$primed = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$this->assertSame( '2', (string) $primed->get_headers()['X-WP-Total'], 'the editor should see both comments' );
+
+		wp_set_current_user( 0 );
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		$bodies   = array_map(
+			static function ( $comment ) {
+				return wp_strip_all_tags( $comment['content']['rendered'] );
+			},
+			$response->get_data()
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertSame( '1', (string) $response->get_headers()['X-WP-Total'] );
+	}
+
+	/**
+	 * The comment feed leaves out a gated newsletter.
+	 *
+	 * The feeds are assembled by `WP_Query`, not the comments controller, so they filter
+	 * a clause of their own and the route gates never see them.
+	 */
+	public function test_the_comment_feed_leaves_out_a_gated_newsletter() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		$this->make_comment( $this->public_id, 'Public comment' );
+		$this->make_comment( $post_id, 'Ordinary comment' );
+		wp_set_current_user( 0 );
+
+		$this->go_to( '/?feed=comments-rss2' );
+		$bodies = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertTrue( $GLOBALS['wp_query']->is_comment_feed, 'the request should resolve to a comment feed' );
+		$this->assertNotContains( 'Gated comment', $bodies );
+		$this->assertContains( 'Public comment', $bodies );
+		$this->assertContains( 'Ordinary comment', $bodies );
+	}
+
+	/**
+	 * Anyone who can edit newsletters still sees every comment in the feed.
+	 *
+	 * @dataProvider editor_provider
+	 * @param string $role Role.
+	 */
+	public function test_users_who_can_edit_newsletters_see_every_comment_in_the_feed( $role ) {
+		$this->make_comment( $this->gated_id, 'Gated comment' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => $role ] ) );
+
+		$this->go_to( '/?feed=comments-rss2' );
+		$bodies = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
+
+		$this->assertContains( 'Gated comment', $bodies );
+	}
 }

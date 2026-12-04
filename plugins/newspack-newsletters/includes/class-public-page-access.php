@@ -51,15 +51,23 @@ defined( 'ABSPATH' ) || exit;
  * - a read that names a gated newsletter, or a comment on one, refused outright;
  * - a bare `/wp/v2/comments`, where the rule goes in as a SQL clause, since core applies
  *   its own per-comment check after the query and leaves `X-WP-Total` counting rows the
- *   caller may not read.
+ *   caller may not read;
+ * - the comment feeds, sitewide and per-newsletter, which are built by `WP_Query` rather
+ *   than `WP_REST_Comments_Controller` and so need the rule on a clause of their own.
  *
  * That gate is wholesale: core would let a signed-in commenter read their own comment on
  * any readable post, and here they cannot, because every comment's `link` carries the
  * newsletter's slug, which is its subject line. A gated newsletter has no page for the
  * comment to belong to, so nothing is lost but the leak.
  *
- * Feeds and archives run through the main query, where `fix_public_status()` already
- * applies.
+ * The comment feeds carry the same payload, and the hook above is what covers them.
+ * `WP_Query` builds them as a direct comment query predicated on the post's status, with
+ * no post-type restriction and no `the_post`, so the reconciliation never fires there. That matters more here
+ * than it would have before. Refusing a REST read before the response is prepared leaves
+ * the row at `publish`, and a gated newsletter has no page whose view would correct it,
+ * so the row keeps matching the feed's `post_status` predicate, where the first read
+ * used to heal it. Archives and the post feeds do run through the main query, where
+ * `fix_public_status()` applies.
  */
 class Public_Page_Access {
 	use Status_Filter_Builder;
@@ -97,6 +105,22 @@ class Public_Page_Access {
 	const COMMENTS_TOKEN_KEY = '_newspack_nl_public_page_comments_token';
 
 	/**
+	 * Cache-domain marker partitioning the comments route's object-cache key.
+	 *
+	 * `WP_Comment_Query` builds that key from a slice of core's own query vars and folds
+	 * in no SQL, so the token above is stripped out of it and the clause is invisible to
+	 * it. Core's `$prepared_args` carry nothing user-dependent, so a caller holding the
+	 * capability and a caller without it compute the same key for the same collection
+	 * URL: whichever asked first decides what the other reads, and the cached value
+	 * carries `found_comments` with it. `cache_domain` is in the slice and
+	 * `WP_Comment_Query` reads it for nothing else, so it is where a marker changes the
+	 * key. It stays constant, so each population keeps its own cache reuse.
+	 *
+	 * @var string
+	 */
+	const COMMENTS_CACHE_DOMAIN = 'newspack-nl-gated';
+
+	/**
 	 * Register hooks.
 	 */
 	public static function init(): void {
@@ -106,6 +130,7 @@ class Public_Page_Access {
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
+		add_filter( 'comment_feed_where', [ __CLASS__, 'restrict_comment_feed_reads' ] );
 	}
 
 	/**
@@ -427,20 +452,16 @@ class Public_Page_Access {
 			return $prepared_args;
 		}
 
-		global $wpdb;
-
 		$token_key                   = self::COMMENTS_TOKEN_KEY;
 		$token                       = uniqid( $token_key . '_', true );
 		$prepared_args[ $token_key ] = $token;
 
-		// Exclude a comment whose post is a newsletter carrying no public flag. The
-		// absent-row case is covered by the inner NOT EXISTS, which is false for a
-		// newsletter with no `is_public` row at all.
-		$clause = $wpdb->prepare(
-			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
-			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
-			'is_public'
-		);
+		// The token scopes the clause to this query; it cannot scope the cache entry,
+		// because the key is built from a slice that drops it. See the constant.
+		$cache_domain                  = $prepared_args['cache_domain'] ?? 'core';
+		$prepared_args['cache_domain'] = $cache_domain . '-' . self::COMMENTS_CACHE_DOMAIN;
+
+		$clause = self::gated_comment_exclusion_sql();
 
 		$callback = static function ( $clauses, $query ) use ( $token, $token_key, $clause ) {
 			if ( ! is_object( $query ) || ( $query->query_vars[ $token_key ] ?? null ) !== $token ) {
@@ -463,6 +484,47 @@ class Public_Page_Access {
 		);
 
 		return $prepared_args;
+	}
+
+	/**
+	 * SQL excluding comments whose post is a newsletter carrying no public page.
+	 *
+	 * Shared by the comments route and the comment feeds: they filter different clauses
+	 * of different queries, and the rule has to read the same in both. The absent-row
+	 * case is covered by the inner NOT EXISTS, which is false for a newsletter with no
+	 * `is_public` row at all.
+	 *
+	 * @return string SQL predicate, carrying no leading boolean operator.
+	 */
+	private static function gated_comment_exclusion_sql(): string {
+		global $wpdb;
+
+		return $wpdb->prepare(
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->comments}.comment_post_ID AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'is_public'
+		);
+	}
+
+	/**
+	 * Leave comments on newsletters that have no public page out of the comment feeds.
+	 *
+	 * `/comments/feed/` and a newsletter's own `feed/` are assembled by `WP_Query` as a
+	 * comment query of its own, so the route gates above never see them and the clause
+	 * they filter is a different one. Core composes this clause with its own leading
+	 * `WHERE` and never leaves it empty, so the rule appends unconditionally here, where
+	 * the `comments_clauses` case has to join conditionally.
+	 *
+	 * @param string $cwhere WHERE clause of the comment feed query.
+	 *
+	 * @return string Filtered clause.
+	 */
+	public static function restrict_comment_feed_reads( $cwhere ): string {
+		if ( self::can_read_every_newsletter() ) {
+			return $cwhere;
+		}
+
+		return $cwhere . ' AND ' . self::gated_comment_exclusion_sql();
 	}
 }
 // Boot under the main plugin file, whose constant this checks. Reaching the class
