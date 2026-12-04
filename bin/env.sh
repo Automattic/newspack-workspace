@@ -743,6 +743,8 @@ MIGRATE
 
         # Auto-install WordPress if not already installed.
         echo "Waiting for WordPress setup..."
+        # Empty until wp-config.php exists, then whether the database answered.
+        db_answered=""
         for i in $(seq 1 20); do
             if docker exec "$container_name" test -f /var/www/html/wp-config.php 2>/dev/null; then
                 # Wait until the database answers before asking whether WordPress is
@@ -750,9 +752,14 @@ MIGRATE
                 # table check below the same way missing tables do, and would send
                 # an installed site down the fresh-install path.
                 if ! docker exec "$container_name" wp --allow-root db query "SELECT 1" 2>/dev/null | grep -q 1; then
+                    if [[ -z "$db_answered" ]]; then
+                        echo "Waiting for database $db_name to answer..."
+                    fi
+                    db_answered=false
                     sleep 3
                     continue
                 fi
+                db_answered=true
                 # Check if core tables exist (wp core is-installed returns true even without them).
                 if docker exec "$container_name" wp --allow-root db query "SELECT 1 FROM wp_options LIMIT 1" 2>/dev/null | grep -q 1; then
                     echo "WordPress already installed."
@@ -791,7 +798,21 @@ MIGRATE
             fi
             sleep 3
         done
-        if ! docker exec "$container_name" wp --allow-root core is-installed 2>/dev/null; then
+        if [[ "$db_answered" == false ]]; then
+            # The wait hides the database's error on every try, so show it once
+            # here. A server that is down, one that is out of reach, and one that
+            # refuses the env's user each need a different fix, and the error says
+            # which this is.
+            db_error=$(docker exec "$container_name" wp --allow-root db query "SELECT 1" 2>&1 >/dev/null)
+            db_warning="Warning: WordPress could not query its database, $db_name, so 'n env up' did not check whether WordPress is installed."
+            if [[ -n "$db_error" ]]; then
+                echo "$db_warning Last error:"
+                sed 's/^/    /' <<<"$db_error"
+            else
+                echo "$db_warning"
+            fi
+            echo "Run 'n env up $env_name' again once the database answers."
+        elif ! docker exec "$container_name" wp --allow-root core is-installed 2>/dev/null; then
             echo "Warning: WordPress may not be fully installed. Run 'n env up $env_name' to retry."
         elif docker exec "$container_name" test -f /var/www/html/wp-config.php 2>/dev/null; then
             # Ensure pretty permalinks work. A fresh isolated env installs with WP's

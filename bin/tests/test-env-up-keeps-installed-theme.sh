@@ -15,6 +15,10 @@
 # The fresh-install case keeps the second guard from being satisfied by never
 # activating the theme at all.
 #
+# The first guard's wait hides the database's error on every try. When the
+# database never answers, `up` installs nothing and its closing warning names
+# the database and shows that error, so the wait does not end in silence.
+#
 # The same race could leave a new env without its database, because `up` sent
 # CREATE DATABASE before MariaDB listened. The last case pins the wait for
 # MariaDB, over TCP, before the database is created.
@@ -42,7 +46,8 @@ fail() {
 
 STUB="$WORK/stub"
 mkdir -p "$STUB"
-for cmd in sudo mkcert newspack-manage-host; do
+# sleep returns at once, so a wait that runs its full course costs nothing.
+for cmd in sudo mkcert newspack-manage-host sleep; do
 	printf '#!/bin/sh\nexit 0\n' > "$STUB/$cmd"
 	chmod +x "$STUB/$cmd"
 done
@@ -50,7 +55,8 @@ done
 # The stub reads its answers from the environment:
 #   STUB_PING_FAILS  how many TCP pings to MariaDB fail before one succeeds;
 #                    any other ping succeeds at once
-#   STUB_DB_FAILS    how many `wp db query` calls fail first, of either kind
+#   STUB_DB_FAILS    how many `wp db query` calls fail first, of either kind,
+#                    each printing a refusal on stderr
 #   STUB_TABLES      yes when the wp_options check should find the tables
 #   STUB_INSTALL_OUT what `wp core install` prints
 cat > "$STUB/docker" <<'STUB_DOCKER'
@@ -67,16 +73,21 @@ fail_first() {
 	echo 0 > "$file"
 	return 1
 }
+# refuse: what a database that rejects the env's user prints, then fail.
+refuse() {
+	echo "ERROR 1045 (28000): Access denied for user 'stub_user'@'%'" >&2
+	exit 1
+}
 case "$*" in
 	*"mariadb-admin -h 127.0.0.1 "*"ping"*)
 		fail_first ping "${STUB_PING_FAILS:-0}" && exit 1
 		exit 0 ;;
 	*"db query SELECT 1 FROM wp_options LIMIT 1")
-		fail_first db "${STUB_DB_FAILS:-0}" && exit 1
+		fail_first db "${STUB_DB_FAILS:-0}" && refuse
 		[[ "${STUB_TABLES:-no}" == yes ]] && { echo 1; echo 1; exit 0; }
 		exit 1 ;;
 	*"db query SELECT 1")
-		fail_first db "${STUB_DB_FAILS:-0}" && exit 1
+		fail_first db "${STUB_DB_FAILS:-0}" && refuse
 		echo 1; echo 1; exit 0 ;;
 	*"core install"*)
 		printf '%s\n' "$STUB_INSTALL_OUT"
@@ -167,7 +178,7 @@ else
 fi
 
 # The database refuses the first query, as it does while still starting. `up`
-# must wait for it rather than treat the site as uninstalled. Costs one sleep.
+# must wait for it rather than treat the site as uninstalled.
 new_sandbox db-starting
 status=0
 out=$(STUB_DB_FAILS=1 STUB_TABLES=yes STUB_INSTALL_OUT="WordPress is already installed." run_up) || status=$?
@@ -180,6 +191,22 @@ elif [[ "$(calls "core install")" -ne 0 ]]; then
 	fail "$desc — core install ran before the database answered"
 elif [[ "$out" != *"WordPress already installed."* ]]; then
 	fail "$desc — want the already-installed branch, got: $out"
+else
+	ok "$desc"
+fi
+
+# The database never answers, here because it refuses the env's user. `up`
+# must give up without installing, and its closing warning must name the
+# database and show the error the wait hid.
+new_sandbox db-never
+out=$(STUB_DB_FAILS=99 STUB_TABLES=yes STUB_INSTALL_OUT="unused" run_up)
+desc="a database that never answers is named in the closing warning, with its error"
+if [[ "$(calls "core install")" -ne 0 || "$(calls "theme activate")" -ne 0 ]]; then
+	fail "$desc — core install or theme activate ran without a database"
+elif [[ "$out" != *"could not query its database, wordpress_demo"* ]]; then
+	fail "$desc — want a warning naming wordpress_demo, got: $out"
+elif [[ "$out" != *"Access denied for user 'stub_user'"* ]]; then
+	fail "$desc — want the database's error in the output, got: $out"
 else
 	ok "$desc"
 fi
