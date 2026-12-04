@@ -3,7 +3,8 @@
  * Boots the WooCommerce Email Editor package for the newsletters CPT.
  *
  * Initializes the email-editor package container, opts the newsletters CPT into
- * the editor, and registers a wrapping block template.
+ * the editor, registers a wrapping block template, and keeps a web-restricted
+ * newsletter off the package's front-end canvas.
  *
  * @package Newspack
  */
@@ -115,39 +116,89 @@ class Editor_Bootstrap {
 	/**
 	 * Run the public-status gate before the package chooses a template.
 	 *
-	 * `Newspack_Newsletters::fix_public_status()` is hooked to `the_post`, so it
-	 * runs inside a loop. With the flag on, the package takes over `single_template`
-	 * and returns a canvas (`Email_Editor::load_email_preview_template`) that echoes
-	 * the rendered email and runs no loop, so `the_post` never fires and the gate
-	 * never runs.
+	 * `Newspack_Newsletters::fix_public_status()` is hooked to `the_post`, so it runs
+	 * inside a loop. With the flag on, the package takes over `single_template` and
+	 * returns a canvas (`Email_Editor::load_email_preview_template`) that echoes the
+	 * rendered email and runs no loop, so `the_post` never fires and the gate never
+	 * runs. That leaves an Email-only newsletter at `publish` serving its full body
+	 * to anonymous readers.
 	 *
-	 * That leaves an Email-only newsletter at `publish` serving its full body to
-	 * anonymous readers. A scheduled send is how it reaches that status: the
-	 * `future` to `publish` transition goes through `wp_publish_post()`, and the
-	 * handler on it only sends to the ESP, so nothing writes the status back to
-	 * `private`.
+	 * A scheduled send is how a newsletter reaches that status: the `future` to
+	 * `publish` transition goes through `wp_publish_post()`, and the handler on it
+	 * only sends to the ESP, so nothing writes the status back to `private`.
 	 *
-	 * Running the gate on `template_redirect` restores the flag-off behavior.
-	 * `fix_public_status()` corrects the post to `private` and refreshes the
-	 * request; on the refresh the package's own `is_post_publicly_viewable()` check
-	 * declines the takeover, leaving the now-private post to the theme template,
-	 * which 404s it for anonymous readers.
+	 * Two routes reach the canvas, and both are gated here, because
+	 * `Email_Editor::get_current_post()` reads `$_GET['post']` before the global post
+	 * and `single_template` is filtered on every singular request:
 	 *
-	 * Reads the flag lazily, matching `add_post_type()`'s read at init:10.
+	 * 1. The newsletter's own permalink. Handled first, and with a refresh, because
+	 *    this request's main query already holds the post at its old status; see the
+	 *    `$refresh` parameter on `fix_public_status()` for why continuing in-request
+	 *    would still render the body. On the refreshed request the package's own
+	 *    guard (`is_post_publicly_viewable()`) declines and the theme 404s the post.
+	 * 2. Any other single post's URL with `?post=<newsletter-id>` appended, which the
+	 *    main query cannot see (`post` is not a public query var). The queried post
+	 *    here is something else and has to keep rendering, so the status is corrected
+	 *    without a refresh. The package calls `get_post()` after this hook, past the
+	 *    cache `wp_update_post()` cleared, so it reads `private` and declines.
+	 *
+	 * Covers the template path only. An anonymous core REST read of the CPT reaches
+	 * neither `the_post` nor `template_redirect` and is untouched by this, with the
+	 * flag on or off.
 	 *
 	 * @return void
 	 */
 	public static function enforce_public_status_gate() {
+		// `single_template` is only filtered on a singular request, so nothing else
+		// reaches the package's canvas. Checked ahead of the flag so a flag-off site
+		// pays only a property read on $wp_query on every page view.
+		if ( ! is_singular() ) {
+			return;
+		}
 		if ( ! Feature_Flag::is_enabled() ) {
 			return;
 		}
-		if ( ! is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
-			return;
+
+		// Route 1 first: it can end the request, and it must, while route 2 must not.
+		if ( is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+			$queried = get_queried_object();
+			if ( $queried instanceof \WP_Post ) {
+				\Newspack_Newsletters::fix_public_status( $queried );
+			}
 		}
-		$post = get_queried_object();
-		if ( $post instanceof \WP_Post ) {
-			\Newspack_Newsletters::fix_public_status( $post );
+
+		// Route 2.
+		$requested = self::get_requested_newsletter();
+		if ( $requested instanceof \WP_Post ) {
+			\Newspack_Newsletters::fix_public_status( $requested, false );
 		}
+	}
+
+	/**
+	 * The newsletter named by the request's `post` query argument, if there is one.
+	 *
+	 * Mirrors how `Email_Editor::get_current_post()` picks what to render: it reads
+	 * `$_GET['post']` and only falls back to the global post when that is absent.
+	 * Non-scalar values are ignored, matching the package, which leaves them at post
+	 * ID 0.
+	 *
+	 * @return \WP_Post|null The newsletter, or null when the argument names anything else.
+	 */
+	private static function get_requested_newsletter() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+		if ( ! isset( $_GET['post'] ) || ! is_scalar( $_GET['post'] ) ) {
+			return null;
+		}
+		$post_id = absint( wp_unslash( $_GET['post'] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( ! $post_id ) {
+			return null;
+		}
+		$post = get_post( $post_id );
+		if ( ! $post instanceof \WP_Post || \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type ) {
+			return null;
+		}
+		return $post;
 	}
 
 	/**

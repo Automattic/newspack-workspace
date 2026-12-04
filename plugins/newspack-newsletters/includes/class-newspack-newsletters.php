@@ -1764,9 +1764,17 @@ final class Newspack_Newsletters {
 	 * Fix the post status of a newsletter. Ensures a newsletter is 'private' if
 	 * the 'is_public' is not found or false.
 	 *
-	 * @param WP_Post $post The post object.
+	 * @param WP_Post $post    The post object.
+	 * @param bool    $refresh Whether to end the request with a refresh once the
+	 *                         status is corrected. True for a request whose own main
+	 *                         query already loaded this post at its old status: the
+	 *                         loop would render the stale object, because
+	 *                         `wp_update_post()` clears the post cache but leaves the
+	 *                         `WP_Post` already held in `$wp_query` untouched. False
+	 *                         when the request is for something else and correcting
+	 *                         the row is enough on its own.
 	 */
-	public static function fix_public_status( $post ) {
+	public static function fix_public_status( $post, $refresh = true ) {
 		// Only run if it's a newsletter post.
 		if ( ! self::validate_newsletter_id( $post->ID ) ) {
 			return;
@@ -1793,7 +1801,12 @@ final class Newspack_Newsletters {
 			// During REST, AJAX, cron or WP-CLI the `exit` would truncate the
 			// current request (e.g. a REST collection would return a partial,
 			// short-circuited response), so restrict it to real page loads.
-			if ( self::is_front_end_page_request() ) {
+			if ( $refresh && self::is_front_end_page_request() ) {
+				// The response is a bodyless 200 carrying a refresh for this same URL.
+				// Page caching must not keep it: this stack runs Batcache, and a stored
+				// copy would serve the refresh to later anonymous readers in place of
+				// the corrected page.
+				nocache_headers();
 				header( 'Refresh:0' );
 				exit;
 			}
