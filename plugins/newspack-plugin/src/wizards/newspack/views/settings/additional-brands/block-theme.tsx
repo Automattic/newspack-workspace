@@ -166,7 +166,7 @@ function BrandColorSwatch( {
 					onClick={ onToggle }
 					aria-expanded={ isOpen }
 					label={ name }
-					describedBy={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
+					description={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
 					showTooltip
 				>
 					<ColorIndicator colorValue={ color } />
