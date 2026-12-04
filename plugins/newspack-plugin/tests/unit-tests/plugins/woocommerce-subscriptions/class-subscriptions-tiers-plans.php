@@ -512,19 +512,52 @@ class Newspack_Test_Subscriptions_Tiers_Plans extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Plan products are subscriptions, so a caller that asks for no subscription
-	 * type gets none of them.
+	 * A plan product counts as the legacy type it stands in for: a variable one
+	 * as a 'variable-subscription', a simple one as a 'subscription'. A caller
+	 * gets only the types it asks for, so the default list, like its legacy
+	 * products, leaves out a simple product.
 	 */
 	public function test_plan_products_follow_the_requested_types() {
-		$id = self::factory()->post->create(
+		$variable_id = self::factory()->post->create(
 			[
 				'post_type'   => 'product',
 				'post_status' => 'publish',
 			]
 		);
-		update_post_meta( $id, '_wcsatt_schemes_status', 'override' );
-		$this->plan_variable( [ '1_month' => [ 'period' => 'month' ] ], $id, true );
-		$this->assertNotContains( $id, array_map( fn( $p ) => $p->get_id(), Subscriptions_Tiers::get_tier_eligible_products( [ 'grouped' ] ) ) );
+		update_post_meta( $variable_id, '_wcsatt_schemes_status', 'override' );
+		$this->plan_variable( [ '1_month' => [ 'period' => 'month' ] ], $variable_id, true );
+
+		$simple_id = self::factory()->post->create(
+			[
+				'post_type'   => 'product',
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta( $simple_id, '_wcsatt_schemes_status', 'override' );
+		wc_create_mock_product(
+			[
+				'id'    => $simple_id,
+				'type'  => 'simple',
+				'price' => '10',
+			]
+		);
+		WCS_ATT_Product_Schemes::mock_register( $simple_id, [ '1_month' => [ 'period' => 'month' ] ], true );
+
+		$eligible = fn( $types ) => array_map( fn( $p ) => $p->get_id(), Subscriptions_Tiers::get_tier_eligible_products( $types ) );
+
+		$this->assertSame( [], array_intersect( [ $variable_id, $simple_id ], $eligible( [ 'grouped' ] ) ), 'No subscription type asked for, no plan product.' );
+
+		$default = $eligible( [ 'grouped', 'variable-subscription' ] );
+		$this->assertContains( $variable_id, $default );
+		$this->assertNotContains( $simple_id, $default, 'A simple plan product is not a variable subscription.' );
+
+		$simple = $eligible( [ 'subscription' ] );
+		$this->assertContains( $simple_id, $simple );
+		$this->assertNotContains( $variable_id, $simple, 'A variable plan product is not a simple subscription.' );
+
+		$both = $eligible( [ 'grouped', 'subscription', 'variable-subscription' ] );
+		$this->assertContains( $variable_id, $both );
+		$this->assertContains( $simple_id, $both );
 	}
 
 	/**

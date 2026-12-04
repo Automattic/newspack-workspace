@@ -308,12 +308,18 @@ class Subscriptions_Tiers {
 		// the cart, so those product-only forms still start a subscription for a
 		// subscription-only product. A product also sold one-time needs its plan
 		// posted explicitly, which only the tiers modal (this list's other consumer) does.
-		// They count as subscriptions, so only a caller asking for a subscription type
-		// gets them, in the same statuses the type query above returns.
-		$ids = array_map( fn( $product ) => $product->get_id(), $products );
+		// Each counts as the legacy type it stands in for: a simple product on plans as
+		// a 'subscription', a variable one as a 'variable-subscription'. So only a
+		// caller asking for that type gets it, in the same statuses the type query
+		// above returns.
+		$ids        = array_map( fn( $product ) => $product->get_id(), $products );
 		$candidates = array_intersect( (array) $types, [ 'subscription', 'variable-subscription' ] ) ? Subscription_Products::find_products() : [];
 		foreach ( $candidates as $candidate ) {
 			if ( $candidate->is_type( [ 'subscription', 'variable-subscription' ] ) || in_array( $candidate->get_id(), $ids, true ) ) {
+				continue;
+			}
+			$legacy_type = $candidate->is_type( 'variable' ) ? 'variable-subscription' : 'subscription';
+			if ( ! in_array( $legacy_type, (array) $types, true ) ) {
 				continue;
 			}
 			// Eligibility is the product's configuration, whoever is asking.
