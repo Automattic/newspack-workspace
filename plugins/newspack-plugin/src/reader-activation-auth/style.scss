@@ -1,4 +1,6 @@
 @use "../shared/scss/mixins";
+@use "../newspack-ui/scss/mixins" as ui-mixins;
+@use "../my-account/v1/navigation-items";
 
 .newspack-reader-auth {
 	.nphp,
@@ -16,12 +18,6 @@
 		font-size: var(--newspack-ui-font-size-body);
 		line-height: var(--newspack-ui-line-height-body);
 		margin-top: 0.8rem;
-		&--disabled {
-			button {
-				opacity: 0.5;
-				pointer-events: none;
-			}
-		}
 		button {
 			display: flex;
 			justify-content: center;
@@ -29,9 +25,16 @@
 			width: 100%;
 			background-color: var(--newspack-ui-color-neutral-fill);
 			color: var(--newspack-ui-color-text);
-			transition: background-color var(--newspack-ui-duration-color) ease;
+			transition: background-color var(--newspack-ui-duration-color) var(--newspack-ui-ease-color);
 			span {
 				padding-left: 10px;
+			}
+		}
+		&--disabled {
+			button {
+				background-color: var(--newspack-ui-color-neutral-fill);
+				color: var(--newspack-ui-color-disabled-ink);
+				pointer-events: none;
 			}
 		}
 	}
@@ -105,5 +108,38 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 
 	@starting-style {
 		opacity: 0;
+	}
+}
+
+.newspack-reader-account-drawer {
+	.newspack-ui__modal {
+		font-family: var(--newspack-ui-font-family-control);
+		font-size: var(--newspack-ui-font-size-body);
+		line-height: var(--newspack-ui-line-height-body);
+	}
+
+	.newspack-ui__modal__header .newspack-ui__modal__close {
+		--newspack-ui-modal-close-block-margin: 0;
+	}
+
+	.newspack-ui__modal__content {
+		padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5) 0;
+	}
+
+	.newspack-reader-account-drawer__nav {
+		min-height: var(--newspack-ui-spacer-9);
+		position: relative;
+	}
+
+	.newspack-reader-account-drawer__footer {
+		padding: var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-5) var(--newspack-ui-spacer-6);
+	}
+
+	@include navigation-items.navigation-items;
+
+	@include ui-mixins.media( mobile ) {
+		&.newspack-ui__modal-container.newspack-ui__modal-container--drawer .newspack-ui__modal {
+			--newspack-ui-modal-width: var(--newspack-ui-width-sidebar);
+		}
 	}
 }

@@ -133,6 +133,26 @@ class WooCommerce_Connection {
 	}
 
 	/**
+	 * Whether a subscription's move from one status to another can change what its
+	 * readers are entitled to. Only a move between two statuses that both grant
+	 * access, such as Active to Pending cancel, leaves it as it was. A plan switch
+	 * keeps the status but may change the products, so the same status on both
+	 * sides counts as a change. On hold to Active after a retry counts too: the
+	 * status pair can't show payment recovery.
+	 *
+	 * @param string $before Status before the change.
+	 * @param string $after  Status after the change.
+	 *
+	 * @return bool
+	 */
+	public static function status_change_affects_access( string $before, string $after ): bool {
+		if ( $before === $after ) {
+			return true;
+		}
+		return ! ( self::is_subscription_active( $before ) && self::is_subscription_active( $after ) );
+	}
+
+	/**
 	 * Whether a subscription is in payment recovery: on-hold after a failed
 	 * renewal payment, with a retry still outstanding in the Woo Subscriptions
 	 * failed-payment retry system (the dunning window).
@@ -497,8 +517,26 @@ class WooCommerce_Connection {
 		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
 			return [];
 		}
+		// WooCommerce Subscriptions Gifting hides a recipient's gifts while the
+		// billing address form is on screen, so the form can't change the
+		// purchaser's billing details. What a reader holds doesn't depend on the
+		// page, so the lookup steps around that filter and puts it back for the
+		// form. Without this, any check on that page, such as the reader data
+		// refresh, misses the gifts.
+		$gifting_address_filter   = 'WCSG_Recipient_Addresses::get_users_subscriptions';
+		$gifting_address_priority = \has_filter( 'wcs_get_users_subscriptions', $gifting_address_filter );
+		if ( false !== $gifting_address_priority ) {
+			\remove_filter( 'wcs_get_users_subscriptions', $gifting_address_filter, $gifting_address_priority );
+		}
+		try {
+			$user_subscriptions = \wcs_get_users_subscriptions( $user_id );
+		} finally {
+			if ( false !== $gifting_address_priority ) {
+				\add_filter( 'wcs_get_users_subscriptions', $gifting_address_filter, $gifting_address_priority, 2 );
+			}
+		}
 		$subcriptions = array_reduce(
-			array_keys( \wcs_get_users_subscriptions( $user_id ) ),
+			array_keys( $user_subscriptions ),
 			function( $acc, $subscription_id ) use ( $product_ids, $user_id, $include_payment_recovery ) {
 				$subscription = \wcs_get_subscription( $subscription_id );
 				// wcs_get_subscription() returns false when the subscription post is
@@ -602,6 +640,53 @@ class WooCommerce_Connection {
 		}
 
 		return 'yes';
+	}
+
+	/**
+	 * The link a receipt email gives for a copy of the receipt: the order's printable
+	 * invoice where My Account offers one, else the order's page.
+	 *
+	 * @param \WC_Order $order The order.
+	 *
+	 * @return string URL.
+	 */
+	public static function get_receipt_url( $order ) {
+		return self::has_invoice() ? My_Account_Invoices::get_invoice_url( $order ) : $order->get_view_order_url();
+	}
+
+	/**
+	 * Whether My Account offers printable invoices, which receipt emails link to.
+	 *
+	 * @return bool
+	 */
+	private static function has_invoice(): bool {
+		return Reader_Activation::is_enabled() && My_Account_Invoices::is_available();
+	}
+
+	/**
+	 * The text of a receipt email's link to the invoice. Emails saved before the link
+	 * pointed to the invoice still read "…a copy of this receipt at %s", so they keep
+	 * "My Account", which reads correctly there.
+	 *
+	 * @param string $email_type Email type.
+	 *
+	 * @return string
+	 */
+	private static function get_receipt_link_text( $email_type ) {
+		if ( self::has_invoice() && Emails::supports_emails() ) {
+			$email_config = Emails::get_email_config_by_type( $email_type );
+			$sentence     = sprintf(
+				/* Translators: 1: site admin email address. 2: a link reading "your invoice", or "My Account" on sites without invoices. */
+				__( 'If you have any questions, you can reach us at %1$s. You can download a copy of this receipt from %2$s.', 'newspack-plugin' ),
+				'*CONTACT_EMAIL*',
+				'*RECEIPT_URL*'
+			);
+			if ( ! empty( $email_config['html_payload'] ) && str_contains( $email_config['html_payload'], $sentence ) ) {
+				/* Translators: link text completing "You can download a copy of this receipt from %s." */
+				return __( 'your invoice', 'newspack-plugin' );
+			}
+		}
+		return __( 'My Account', 'newspack-plugin' );
 	}
 
 	/**
@@ -871,7 +956,7 @@ class WooCommerce_Connection {
 			],
 			[
 				'template' => '*RECEIPT_URL*',
-				'value'    => sprintf( '<a href="%s">%s</a>', $order->get_view_order_url(), __( 'My Account', 'newspack-plugin' ) ),
+				'value'    => sprintf( '<a href="%s">%s</a>', esc_url( self::get_receipt_url( $order ) ), self::get_receipt_link_text( $email_type ) ),
 			],
 			[
 				'template' => '*ACCOUNT_URL*',

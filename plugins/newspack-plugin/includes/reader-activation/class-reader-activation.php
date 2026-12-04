@@ -226,7 +226,7 @@ final class Reader_Activation {
 			\wp_enqueue_script(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.js',
-				[ self::SCRIPT_HANDLE ],
+				\wp_script_is( 'newspack-ui', 'registered' ) ? [ self::SCRIPT_HANDLE, 'newspack-ui' ] : [ self::SCRIPT_HANDLE ],
 				Newspack::asset_version( 'reader-auth' ),
 				[
 					'strategy'  => 'defer',
@@ -239,7 +239,7 @@ final class Reader_Activation {
 			\wp_enqueue_style(
 				self::AUTH_SCRIPT_HANDLE,
 				Newspack::plugin_url() . '/dist/reader-auth.css',
-				[],
+				\wp_style_is( 'newspack-ui', 'registered' ) ? [ 'newspack-ui' ] : [],
 				Newspack::asset_version( 'reader-auth' )
 			);
 		}
@@ -431,6 +431,9 @@ final class Reader_Activation {
 			'woocommerce_terms_confirmation_url'           => self::get_terms_confirmation_url(),
 			'oauth_redirect_to_ras'                        => false,
 			'verify_new_reader_accounts'                   => true,
+			'my_account_links_menu'                        => '',
+			'my_account_drawer'                            => false,
+			'my_account_avatar_upload'                     => false,
 		];
 
 		/**
@@ -1138,11 +1141,14 @@ final class Reader_Activation {
 	/**
 	 * Verify email address of a reader given the user.
 	 *
-	 * @param \WP_User|int $user_or_user_id User object.
+	 * @param \WP_User|int $user_or_user_id    User object.
+	 * @param bool         $revoke_credentials Whether to revoke passwords set before verification. Pass false
+	 *                                         when the verification doesn't prove, or vouch for, who controls the address,
+	 *                                         or when nobody could have set credentials on the account yet.
 	 *
 	 * @return bool Whether the email address was verified.
 	 */
-	public static function set_reader_verified( $user_or_user_id ) {
+	public static function set_reader_verified( $user_or_user_id, $revoke_credentials = true ) {
 		if ( $user_or_user_id instanceof \WP_User ) {
 			$user = $user_or_user_id;
 		} elseif ( absint( $user_or_user_id ) ) {
@@ -1156,6 +1162,13 @@ final class Reader_Activation {
 		/** Should not verify email if user is not a reader. */
 		if ( ! self::is_user_reader( $user ) ) {
 			return false;
+		}
+
+		// Accounts created as readers, by registration or at checkout, carry a stored
+		// "unverified" flag, and whoever created one may have set its password before
+		// anyone proved the address. Accounts created any other way keep their passwords.
+		if ( $revoke_credentials && \metadata_exists( 'user', $user->ID, self::EMAIL_VERIFIED ) ) {
+			self::revoke_pre_verification_credentials( $user );
 		}
 
 		\update_user_meta( $user->ID, self::EMAIL_VERIFIED, true );
@@ -1184,6 +1197,39 @@ final class Reader_Activation {
 		do_action( 'newspack_reader_verified', $user );
 
 		return true;
+	}
+
+	/**
+	 * Revoke the password and application passwords of a reader being verified.
+	 *
+	 * Until the address is proven, whoever registered it may have set a password
+	 * on the account, so the first verification replaces it and marks the reader
+	 * as having no password, which makes the sign-in form offer an emailed link or code.
+	 *
+	 * @param \WP_User $user User being verified.
+	 */
+	private static function revoke_pre_verification_credentials( $user ) {
+		// wp_set_password() clears the reset key, but verification also runs while
+		// core renders the password reset form, which still needs that key to submit.
+		$activation_key = \get_userdata( $user->ID )->user_activation_key;
+
+		\wp_set_password( \wp_generate_password( 24, true, true ), $user->ID );
+		if ( ! empty( $activation_key ) ) {
+			global $wpdb;
+			$wpdb->update( $wpdb->users, [ 'user_activation_key' => $activation_key ], [ 'ID' => $user->ID ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- The key lives only in the users table, where wp_set_password() writes it too.
+			\clean_user_cache( $user->ID );
+		}
+		\update_user_meta( $user->ID, self::WITHOUT_PASSWORD, true );
+		\WP_Application_Passwords::delete_all_application_passwords( $user->ID );
+
+		// Changing the password invalidates every auth cookie issued before it,
+		// including the one that signed the reader in to verify. Core's reset form
+		// verifies while the page renders, and submitting it signs the reader out
+		// anyway, so there's no session there to keep.
+		$session_token = \wp_get_session_token();
+		if ( \get_current_user_id() === $user->ID && $session_token && ! \doing_action( 'resetpass_form' ) ) {
+			self::set_auth_cookie( $user->ID, $session_token );
+		}
 	}
 
 	/**
@@ -1515,10 +1561,7 @@ final class Reader_Activation {
 			<?php if ( ! $in_modal ) { ?>
 				<h2 data-action="signin"><?php echo wp_kses_post( self::get_reader_activation_labels( 'title' ) ); ?></h2>
 			<?php } ?>
-			<div class="newspack-ui__auth-success newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-half newspack-ui__spacing-bottom--5" data-action="success">
-				<span class="newspack-ui__icon newspack-ui__icon--large newspack-ui__icon--success">
-					<?php Newspack_UI_Icons::print_svg( 'published' ); ?>
-				</span>
+			<div class="newspack-ui__auth-success newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-bottom--5" data-action="success">
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 					<h2 id="<?php echo \esc_attr( $success_id ); ?>" class="success-title newspack-ui__font--m"></h2>
 					<p class="success-description newspack-ui__color-text-gray" hidden></p>
@@ -2577,7 +2620,21 @@ final class Reader_Activation {
 
 		\wp_clear_auth_cookie();
 		\wp_set_current_user( $user->ID, $user->user_login );
+		self::set_auth_cookie( $user->ID );
 
+		\do_action( 'wp_login', $user->user_login, $user );
+		Logger::log( 'Logged in user ' . $user->ID );
+
+		return $user;
+	}
+
+	/**
+	 * Issue a reader's auth cookie and keep $_COOKIE in step with it.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $token   Session token to issue the cookie for. Default starts a new session.
+	 */
+	private static function set_auth_cookie( $user_id, $token = '' ) {
 		/*
 		 * Keep $_COOKIE in sync with the auth cookie issued below for the
 		 * remainder of this request. wp_set_auth_cookie() only emits Set-Cookie
@@ -2593,13 +2650,8 @@ final class Reader_Activation {
 			$_COOKIE[ LOGGED_IN_COOKIE ] = $logged_in_cookie;
 		};
 		\add_action( 'set_logged_in_cookie', $sync_cookie_superglobal );
-		\wp_set_auth_cookie( $user->ID, true );
+		\wp_set_auth_cookie( $user_id, true, '', $token );
 		\remove_action( 'set_logged_in_cookie', $sync_cookie_superglobal );
-
-		\do_action( 'wp_login', $user->user_login, $user );
-		Logger::log( 'Logged in user ' . $user->ID );
-
-		return $user;
 	}
 
 	/**
@@ -2708,6 +2760,13 @@ final class Reader_Activation {
 				 */
 				$user_id = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
 			} else {
+				// Readers get Subscriber here rather than the New User Default Role, which a
+				// site may set for the staff accounts it adds (NPPM-3796). A role set through
+				// newspack_register_reader_user_data is kept.
+				if ( empty( $user_data['role'] ) ) {
+					$user_data['role'] = 'subscriber';
+				}
+
 				/**
 				 * Deliberately no wp_new_user_notification(): readers are passwordless, and
 				 * the WooCommerce path above sends no account email, so this path must not
@@ -2744,7 +2803,8 @@ final class Reader_Activation {
 		if ( isset( $metadata['registration_method'] ) ) {
 			\update_user_meta( $user_id, self::REGISTRATION_METHOD, $metadata['registration_method'] );
 			if ( in_array( $metadata['registration_method'], self::SSO_REGISTRATION_METHODS, true ) ) {
-				self::set_reader_verified( $user_id );
+				// The account was created in this request, so no one has set a password on it yet.
+				self::set_reader_verified( $user_id, false );
 			}
 		}
 
@@ -2986,6 +3046,29 @@ final class Reader_Activation {
 		}
 		return self::generate_user_nicename( $email ) === $display_name // Current construction (URL-sanitized version of the email address minus domain).
 			|| self::strip_email_domain( $email ) === $display_name;   // Legacy construction (just the email address minus domain).
+	}
+
+	/**
+	 * Whether a reader's display name is a placeholder made from their email address.
+	 *
+	 * An empty name or email counts as one. A name the reader saved on purpose does
+	 * not. Unlike reader_has_generic_display_name(), the opt-out constant does not
+	 * apply, since it only decides whether to prompt readers for a real name.
+	 *
+	 * @param \WP_User $user Reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_email_derived_display_name( \WP_User $user ): bool {
+		$display_name = (string) $user->display_name;
+		$email        = (string) $user->user_email;
+		if ( '' === $display_name || '' === $email ) {
+			return true;
+		}
+		if ( \get_user_meta( $user->ID, self::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
+			return false;
+		}
+		return self::is_display_name_derived_from_email( $display_name, $email );
 	}
 
 	/**
@@ -3420,7 +3503,10 @@ final class Reader_Activation {
 		}
 		$is_verified = self::is_reader_verified( $customer );
 		if ( false === $is_verified ) {
-			self::set_reader_verified( $customer );
+			// A payment doesn't prove who controls the address: the payer may be
+			// whoever registered it, so revoking here protects no one and can cost
+			// the owner a password they set themselves.
+			self::set_reader_verified( $customer, false );
 		}
 	}
 }

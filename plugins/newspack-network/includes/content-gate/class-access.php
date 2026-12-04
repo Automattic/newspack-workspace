@@ -5,7 +5,7 @@
  * Hooks into newspack-plugin's access rules to grant access when a reader holds,
  * on another network site, something for a product with a matching Network ID: a
  * subscription they own, a seat on someone else's group subscription, or a paid
- * one-time order.
+ * one-time order. A gift's recipient reads through a seat record (see `Group_Seats`).
  *
  * @package Newspack
  */
@@ -317,6 +317,9 @@ class Access {
 	/**
 	 * Gets all active subscriptions for a user across all network sites.
 	 *
+	 * Skips a gift the user bought for someone else; a record from an older node has
+	 * no gift flag and still counts.
+	 *
 	 * @param int $user_id The user ID.
 	 * @return array An array with the site as key and an array of subscriptions as value.
 	 */
@@ -332,7 +335,7 @@ class Access {
 			$returned_subs[ $site ] = array_filter(
 				$subscriptions,
 				function ( $sub ) {
-					return in_array( $sub['status'], self::ACTIVE_STATUSES, true );
+					return in_array( $sub['status'], self::ACTIVE_STATUSES, true ) && empty( $sub['is_gift'] );
 				}
 			);
 			if ( empty( $returned_subs[ $site ] ) ) {

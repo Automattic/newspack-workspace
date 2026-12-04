@@ -8,10 +8,14 @@
 @use "navigation";
 @use "content";
 @use "forms";
+@use "avatar";
 @use "addresses";
 @use "subscriptions";
 @use "group-subscriptions";
 @use "group";
+@use "subscription-cards";
+@use "donations";
+@use "invoices";
 
 .newspack-my-account {
 	&--logged-in {

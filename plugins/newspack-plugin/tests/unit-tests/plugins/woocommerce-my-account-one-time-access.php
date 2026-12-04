@@ -1,0 +1,337 @@
+<?php
+/**
+ * Tests for access from one-time purchases on the My Account Subscriptions page.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Content_Gate;
+use Newspack\My_Account_Donations;
+use Newspack\My_Account_One_Time_Access;
+use Newspack\WooCommerce_My_Account;
+
+require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
+
+/**
+ * The Subscriptions page lists what each one-time purchase gives the reader.
+ *
+ * @group My_Account_One_Time_Access
+ */
+class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
+
+	/**
+	 * A pass granting 30 days.
+	 */
+	const MONTH_PASS = 9301;
+
+	/**
+	 * A pass granting access with no end.
+	 */
+	const LIFETIME_PASS = 9302;
+
+	/**
+	 * A pass granting one month.
+	 */
+	const CALENDAR_PASS = 9303;
+
+	/**
+	 * A product a subscription rule names.
+	 */
+	const SUBSCRIPTION_PRODUCT = 9304;
+
+	/**
+	 * A pass that grants access only alongside a subscription.
+	 */
+	const ADD_ON_PASS = 9305;
+
+	/**
+	 * A pass sold in variations, which its rule names by the parent product.
+	 */
+	const VARIABLE_PASS = 9306;
+
+	/**
+	 * The signed-in reader.
+	 *
+	 * @var int
+	 */
+	private $reader_id;
+
+	/**
+	 * Set up gates and a reader.
+	 */
+	public function set_up() {
+		parent::set_up();
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		global $orders_database, $subscriptions_database;
+		$orders_database        = [];
+		$subscriptions_database = [];
+
+		$this->create_gate(
+			[
+				[ self::one_time_rule( self::MONTH_PASS, 30, 'days' ) ],
+				[ self::one_time_rule( self::LIFETIME_PASS, 0, 'forever' ) ],
+				[ self::one_time_rule( self::CALENDAR_PASS, 1, 'months' ) ],
+				[
+					[
+						'slug'  => 'subscription',
+						'value' => [ self::SUBSCRIPTION_PRODUCT ],
+					],
+				],
+			]
+		);
+
+		$this->reader_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $this->reader_id );
+		My_Account_Donations::reset_cache();
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		My_Account_Donations::reset_cache();
+		parent::tear_down();
+	}
+
+	/**
+	 * A one-time purchase rule for one product.
+	 *
+	 * @param int    $product_id Product ID.
+	 * @param int    $value      Duration value.
+	 * @param string $unit       Duration unit.
+	 * @return array
+	 */
+	private static function one_time_rule( int $product_id, int $value, string $unit ): array {
+		return [
+			'slug'  => 'one_time_purchase',
+			'value' => [
+				'product_ids'    => [ $product_id ],
+				'duration_value' => $value,
+				'duration_unit'  => $unit,
+			],
+		];
+	}
+
+	/**
+	 * Create a published gate with custom access on.
+	 *
+	 * @param array $access_rules Access rule groups.
+	 */
+	private function create_gate( array $access_rules ): void {
+		$gate_id = $this->factory->post->create(
+			[
+				'post_type'   => Content_Gate::GATE_CPT,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta(
+			$gate_id,
+			'custom_access',
+			[
+				'active'       => true,
+				'access_rules' => $access_rules,
+			]
+		);
+	}
+
+	/**
+	 * Create a paid order.
+	 *
+	 * @param int    $product_id  Product bought.
+	 * @param string $created     When the order was created, as strtotime() reads it.
+	 * @param int    $customer_id  Customer; the signed-in reader by default.
+	 * @param int    $variation_id Variation bought, if any.
+	 * @return WC_Order
+	 */
+	private function buy( int $product_id, string $created, int $customer_id = 0, int $variation_id = 0 ): WC_Order {
+		return wc_create_order(
+			[
+				'customer_id'  => $customer_id ? $customer_id : $this->reader_id,
+				'status'       => 'completed',
+				'total'        => 10,
+				'date_created' => gmdate( 'Y-m-d H:i:s', strtotime( $created ) ),
+				'items'        => [
+					new WC_Order_Item_Product(
+						[
+							'product_id'   => $product_id,
+							'variation_id' => $variation_id,
+							'name'         => 'Pass ' . ( $variation_id ? $variation_id : $product_id ),
+						]
+					),
+				],
+			]
+		);
+	}
+
+	/**
+	 * Active purchases are listed with their end date, a purchase with no end last;
+	 * an ended one follows them.
+	 */
+	public function test_lists_active_purchases_then_recently_ended_ones() {
+		$lifetime = $this->buy( self::LIFETIME_PASS, '-400 days' );
+		$month    = $this->buy( self::MONTH_PASS, '-10 days' );
+		$ended    = $this->buy( self::CALENDAR_PASS, '-50 days' );
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+
+		$this->assertSame( [ $month->get_id(), $lifetime->get_id(), $ended->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+		$this->assertSame( 'Pass ' . self::MONTH_PASS, $entries[0]['name'] );
+		$this->assertTrue( $entries[0]['is_active'] );
+		$this->assertSame( $month->get_date_created()->getTimestamp() + 30 * DAY_IN_SECONDS, $entries[0]['ends'] );
+		$this->assertTrue( $entries[1]['is_active'] );
+		$this->assertNull( $entries[1]['ends'], 'Lifetime access has no end date.' );
+		$this->assertFalse( $entries[2]['is_active'] );
+	}
+
+	/**
+	 * A month counted back from the day after the end of February lands past January 31,
+	 * so the gate stops granting a month bought on January 31 at the start of March 1.
+	 */
+	public function test_a_month_from_the_last_day_of_january_ends_when_march_begins() {
+		$year = (int) gmdate( 'Y' ) + 1;
+		$this->buy( self::CALENDAR_PASS, $year . '-01-31 12:00:00' );
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+
+		$this->assertSame( gmmktime( 0, 0, 0, 3, 1, $year ), $entries[0]['ends'] );
+	}
+
+	/**
+	 * A month bought on March 1 ends when the gate's cutoff first reaches it: in a year
+	 * without February 29, a month back from March 29 overflows to March 1, three days
+	 * before April 1.
+	 */
+	public function test_a_month_ends_when_the_gate_first_denies_it() {
+		$year = (int) gmdate( 'Y' ) + 1;
+		while ( checkdate( 2, 29, $year ) ) {
+			++$year;
+		}
+		$purchased = $this->buy( self::CALENDAR_PASS, $year . '-03-01 12:00:00' )->get_date_created()->getTimestamp();
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+		$rule    = [
+			'duration_value' => 1,
+			'duration_unit'  => 'months',
+		];
+
+		$this->assertSame( gmmktime( 12, 0, 0, 3, 29, $year ), $entries[0]['ends'] );
+		$this->assertGreaterThanOrEqual( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] ) );
+		$this->assertLessThan( $purchased, Newspack\Access_Rules::get_one_time_purchase_cutoff( $rule, $entries[0]['ends'] - 1 ) );
+	}
+
+	/**
+	 * Only purchases that ended recently are listed, and not once the reader has bought
+	 * the same pass again.
+	 */
+	public function test_leaves_out_long_ended_and_renewed_purchases() {
+		$this->buy( self::CALENDAR_PASS, '-200 days' );
+		$this->buy( self::MONTH_PASS, '-45 days' );
+		$renewal = $this->buy( self::MONTH_PASS, '-5 days' );
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+
+		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+	}
+
+	/**
+	 * Buying another variation of a pass its rule names by the parent product counts as
+	 * buying the pass again.
+	 */
+	public function test_another_variation_of_the_same_pass_replaces_the_ended_one() {
+		$this->create_gate( [ [ self::one_time_rule( self::VARIABLE_PASS, 30, 'days' ) ] ] );
+		$this->buy( self::VARIABLE_PASS, '-45 days', 0, self::VARIABLE_PASS * 10 + 1 );
+		$renewal = $this->buy( self::VARIABLE_PASS, '-5 days', 0, self::VARIABLE_PASS * 10 + 2 );
+
+		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+
+		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+	}
+
+	/**
+	 * A product only a subscription rule names is not a one-time purchase, and another
+	 * reader's purchase is not this reader's.
+	 */
+	public function test_leaves_out_subscription_products_and_other_readers_purchases() {
+		$other_reader = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->buy( self::SUBSCRIPTION_PRODUCT, '-5 days' );
+		$this->buy( self::MONTH_PASS, '-5 days', $other_reader );
+
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $other_reader ) );
+	}
+
+	/**
+	 * A purchase that a gate counts only alongside another rule gives no access by itself.
+	 */
+	public function test_leaves_out_purchases_a_gate_pairs_with_another_rule() {
+		$this->create_gate(
+			[
+				[
+					self::one_time_rule( self::ADD_ON_PASS, 30, 'days' ),
+					[
+						'slug'  => 'subscription',
+						'value' => [ self::SUBSCRIPTION_PRODUCT ],
+					],
+				],
+			]
+		);
+		$this->buy( self::ADD_ON_PASS, '-5 days' );
+
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+	}
+
+	/**
+	 * WooCommerce's own My Account has no template for the list, so it neither keeps
+	 * the Subscriptions page nor stops the redirect to a single subscription.
+	 */
+	public function test_lists_nothing_on_woocommerce_my_account() {
+		$this->buy( self::MONTH_PASS, '-5 days' );
+		$use_woocommerce_my_account = fn() => '0.0.0';
+		add_filter( 'newspack_my_account_version', $use_woocommerce_my_account );
+
+		$this->assertFalse( My_Account_One_Time_Access::is_enabled() );
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		remove_filter( 'newspack_my_account_version', $use_woocommerce_my_account );
+	}
+
+	/**
+	 * Without Audience Management the gates are inert, so nothing is listed and a
+	 * reader's only subscription is still where the tab leads.
+	 */
+	public function test_lists_nothing_while_gating_is_inactive() {
+		$this->buy( self::MONTH_PASS, '-5 days' );
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_One_Time_Access::reset_cache();
+
+		$this->assertFalse( My_Account_One_Time_Access::is_enabled() );
+		$this->assertSame( [], My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		My_Account_One_Time_Access::reset_cache();
+	}
+
+	/**
+	 * A reader whose only access is a one-time purchase still has a Subscriptions page,
+	 * and a reader with one subscription is not sent past the page that lists the purchase,
+	 * even by WooCommerce_My_Account's filter, which answers without reading the value.
+	 */
+	public function test_one_time_access_keeps_the_subscriptions_page() {
+		add_filter( 'wcs_my_account_redirect_to_single_subscription', [ WooCommerce_My_Account::class, 'redirect_to_single_subscription' ] );
+		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+
+		$this->buy( self::MONTH_PASS, '-5 days' );
+		My_Account_Donations::reset_cache();
+
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertFalse( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+	}
+}

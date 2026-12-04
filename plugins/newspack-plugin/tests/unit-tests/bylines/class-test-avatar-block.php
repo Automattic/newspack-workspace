@@ -348,4 +348,65 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 
 		wp_delete_post( $post_id, true );
 	}
+
+	/**
+	 * A guest author whose post ID matches a reader's user ID never shows the
+	 * reader's uploaded profile photo, in the block or the REST author data.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 * @covers \Newspack\Author_Rest_Fields::get_author_info
+	 */
+	public function test_guest_author_never_shows_colliding_reader_photo() {
+		require_once NEWSPACK_ABSPATH . 'tests/mocks/co-authors-plus-mocks.php';
+		update_option( 'show_avatars', 1 );
+		\Newspack\Reader_Activation::update_setting( \Newspack\My_Account_Avatar::SETTING, true );
+		$original_theme = get_stylesheet();
+		switch_theme( 'twentytwentyfive' );
+		$reader_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$image     = imagecreatetruecolor( 200, 200 );
+		$path      = wp_tempnam( 'avatar-block-test' );
+		wp_set_current_user( $reader_id );
+		imagejpeg( $image, $path );
+		$this->assertTrue( \Newspack\My_Account_Avatar::set_avatar( $reader_id, $path, 'reader.jpg' ) );
+		$photo = pathinfo( get_attached_file( \Newspack\My_Account_Avatar::get_attachment_id( $reader_id ) ), PATHINFO_FILENAME );
+		$this->assertStringContainsString( $photo, get_avatar_url( $reader_id ) );
+
+		$guest = (object) [
+			'ID'            => $reader_id,
+			'type'          => 'guest-author',
+			'display_name'  => 'Guest Author',
+			'user_nicename' => 'guest-author',
+		];
+		$GLOBALS['_test_cap_coauthors'] = [ $guest ];
+
+		$standalone = $this->render_avatar_block();
+		$rest       = Author_Rest_Fields::get_author_info( [ 'id' => self::$post_id ] );
+
+		$block  = new \WP_Block(
+			[
+				'blockName' => 'newspack/avatar',
+				'attrs'     => [],
+			],
+			[
+				'newspack-blocks/author' => [
+					'id'       => $reader_id,
+					'name'     => 'Guest Author',
+					'is_guest' => true,
+				],
+			]
+		);
+		$nested = Avatar_Block::render_block( [], '', $block );
+
+		unset( $GLOBALS['_test_cap_coauthors'] );
+		\Newspack\My_Account_Avatar::remove_avatar( $reader_id );
+		switch_theme( $original_theme );
+		wp_delete_file( $path );
+
+		$this->assertStringNotContainsString( $photo, $standalone );
+		$this->assertStringNotContainsString( $photo, $nested );
+		$this->assertTrue( $rest[0]['is_guest'] );
+		foreach ( $rest[0]['avatar_urls'] as $url ) {
+			$this->assertStringNotContainsString( $photo, $url );
+		}
+	}
 }

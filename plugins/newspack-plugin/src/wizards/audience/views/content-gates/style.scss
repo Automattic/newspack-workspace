@@ -34,14 +34,6 @@
 				font-size: var(--wpds-typography-font-size-lg, #{wp-vars.$font-size-large});
 				font-weight: var(--wpds-typography-font-weight-emphasis, 600);
 				margin: 0;
-				a {
-					color: inherit;
-					text-decoration: none;
-					&:hover,
-					&:focus {
-						text-decoration: underline;
-					}
-				}
 			}
 			&__summary-section {
 				color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
@@ -95,11 +87,6 @@
 		font-size: wp-vars.$helptext-font-size;
 		margin: wp-vars.$grid-unit-10 0 0;
 	}
-
-	.newspack-grid .newspack-section-header {
-		margin-top: 0;
-		margin-bottom: 0;
-	}
 }
 
 .newspack-content-gates__toolbar .dataviews-filters__summary-chip-container .dataviews-filters__summary-chip:has(.dataviews-filters__summary-filter-text-value) {
@@ -136,4 +123,12 @@
 
 .newspack-content-gifting__prerequisites {
 	margin: 0 0 wp-vars.$grid-unit-40;
+}
+
+.newspack-institutions__list-item {
+	display: inline-block;
+}
+
+.newspack-content-gates__rule-extra {
+	margin-top: var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
 }

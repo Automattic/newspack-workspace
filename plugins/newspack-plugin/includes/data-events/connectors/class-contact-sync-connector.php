@@ -7,11 +7,14 @@
 
 namespace Newspack\Data_Events\Connectors;
 
+use Newspack\Access_Rules;
 use Newspack\Data_Events;
 use Newspack\Reader_Activation\Contact_Sync;
 use Newspack\WooCommerce_Connection;
+use Newspack\WooCommerce_Subscriptions;
 use Newspack\Reader_Activation\Sync\WooCommerce as Sync_WooCommerce;
 use Newspack\Reader_Activation\Sync\Metadata as Sync_Metadata;
+use Newspack\Reader_Activation\Sync\Contact_Metadata\Content_Gate as Content_Access_Metadata;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -50,6 +53,10 @@ class Contact_Sync_Connector {
 		if ( class_exists( 'Newspack_Network\Initializer' ) ) {
 			Data_Events::register_handler( [ __CLASS__, 'network_new_reader' ], 'network_new_reader' );
 		}
+
+		// Changes to who holds a gift or a group seat that no data event reports.
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'subscription_readers_changed' ], 10, 3 );
+		add_action( 'newspack_group_subscription_memberships_changed', [ __CLASS__, 'group_memberships_changed' ] );
 	}
 
 	/**
@@ -121,8 +128,9 @@ class Contact_Sync_Connector {
 
 		$customer = new \WC_Customer( $data['user_id'] );
 
-		// If user is not a Woo customer, don't need to sync them.
-		if ( ! $customer->get_order_count() && empty( WooCommerce_Connection::get_active_subscriptions_for_user( $data['user_id'] ) ) ) {
+		// Skip a reader with no orders who holds no active subscription: their own, a
+		// gift, or a group seat.
+		if ( ! $customer->get_order_count() && empty( Access_Rules::get_active_subscription_ids( $data['user_id'], [], false, 1 ) ) ) {
 			return;
 		}
 
@@ -169,6 +177,20 @@ class Contact_Sync_Connector {
 			return;
 		}
 
+		// A gift's recipient holds it like the customer does. A group's members can
+		// only gain or lose Content Access, and a group can be large.
+		$subscription_id = (int) $data['subscription_id'];
+		$readers         = WooCommerce_Subscriptions::get_subscription_readers( $subscription_id );
+		if ( $readers['recipient'] && $readers['recipient'] !== $readers['purchaser'] ) {
+			Contact_Sync::sync_contact(
+				$readers['recipient'],
+				sprintf( 'RAS Gift subscription %d updated. Status changed from %s to %s', $subscription_id, $data['status_before'], $data['status_after'] )
+			);
+		}
+		if ( WooCommerce_Connection::status_change_affects_access( $data['status_before'], $data['status_after'] ) && self::is_content_access_pushed() ) {
+			self::schedule_syncs( $readers['members'], sprintf( 'RAS Group subscription %d changed', $subscription_id ) );
+		}
+
 		$order = \wcs_get_subscription( $data['subscription_id'] );
 
 		if ( ! $order instanceof \WC_Order ) {
@@ -212,6 +234,63 @@ class Contact_Sync_Connector {
 			),
 			120 // Schedule an ESP sync in 2 minutes.
 		);
+		// A gift's recipient got the same two syncs, so they get the third one too.
+		$recipient_id = WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] )['recipient'];
+		if ( $recipient_id && $recipient_id !== (int) $data['user_id'] ) {
+			Contact_Sync::schedule_sync( $recipient_id, sprintf( 'RAS Gift subscription %d renewed.', $data['subscription_id'] ), 120 );
+		}
+	}
+
+	/**
+	 * Sync the readers a gift or group moved. A group's members only when Content
+	 * Access is sent: it holds the only fields of theirs a toggle changes.
+	 *
+	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 */
+	public static function subscription_readers_changed( $user_ids, $subscription, $is_group_toggle = false ) {
+		if ( ! $is_group_toggle || self::is_content_access_pushed() ) {
+			self::schedule_syncs( (array) $user_ids, sprintf( 'RAS Subscription %d readers changed', $subscription->get_id() ) );
+		}
+	}
+
+	/**
+	 * Sync a reader who joined or left a group, which can change their Content Access.
+	 *
+	 * @param int $user_id The reader.
+	 */
+	public static function group_memberships_changed( $user_id ) {
+		if ( self::is_content_access_pushed() ) {
+			self::schedule_syncs( [ $user_id ], 'RAS Group subscription membership changed' );
+		}
+	}
+
+	/**
+	 * Whether an integration sends any of the Content Access fields.
+	 *
+	 * @return bool
+	 */
+	private static function is_content_access_pushed() {
+		return (bool) array_filter( array_keys( Content_Access_Metadata::get_fields() ), [ Sync_Metadata::class, 'is_field_push_enabled' ] );
+	}
+
+	/**
+	 * Schedule a background ESP sync per reader on Contact_Sync's own hook, unless
+	 * an identical one is pending. A context naming only the subscription lets a
+	 * renewal's on-hold and active events share one.
+	 *
+	 * @param int[]  $user_ids Readers to sync.
+	 * @param string $context  Why they need syncing.
+	 */
+	private static function schedule_syncs( array $user_ids, string $context ): void {
+		foreach ( array_unique( array_filter( array_map( 'intval', $user_ids ) ) ) as $user_id ) {
+			$args = [ $user_id, $context ];
+			// Not AS's $unique flag, which ignores the arguments and would keep only the first reader.
+			if ( ! \as_has_scheduled_action( 'newspack_scheduled_esp_sync', $args, 'newspack' ) ) {
+				\as_enqueue_async_action( 'newspack_scheduled_esp_sync', $args, 'newspack' );
+			}
+		}
 	}
 
 	/**

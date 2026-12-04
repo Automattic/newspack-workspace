@@ -7,6 +7,7 @@
 
 use Newspack\Donations;
 use Newspack\Emails;
+use Newspack\My_Account_Invoices;
 use Newspack\Reader_Revenue_Emails;
 use Newspack\WooCommerce_Connection;
 
@@ -215,6 +216,48 @@ class Newspack_Test_WooCommerce_Connection_Transactional_Emails extends WP_UnitT
 			$order->meta_exists( '_newspack_receipt_email_sent' ),
 			'Only one of the two emails should be sent for a given order.'
 		);
+	}
+
+	/**
+	 * The receipt link points to the order's printable invoice and reads "your invoice"
+	 * in the default wording, which ends "…a copy of this receipt from %s"; an email
+	 * saved with the older "…at %s" sentence keeps "My Account", so it never reads
+	 * "at your invoice".
+	 *
+	 * @dataProvider receipt_link_text_cases
+	 *
+	 * @param bool   $older_wording Whether the saved email has the older sentence.
+	 * @param string $expected      Expected link text.
+	 */
+	public function test_receipt_link_text_follows_the_saved_wording( bool $older_wording, string $expected ) {
+		$this->enable_reader_revenue_emails();
+		update_option( 'newspack_email_templates_migrated', 'v1' );
+		$config = Emails::get_email_config_by_type( Reader_Revenue_Emails::EMAIL_TYPES['RECEIPT'] );
+		if ( $older_wording ) {
+			$html = get_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, true );
+			update_post_meta( $config['post_id'], \Newspack_Newsletters::EMAIL_HTML_META, str_replace( 'copy of this receipt from *RECEIPT_URL*', 'copy of this receipt at *RECEIPT_URL*', $html ) );
+		}
+		Emails::reset_email_configs_cache();
+		$this->stage_product( 815, 'Donation', 'simple' );
+		$order = $this->stage_order( 815, 'Donation' );
+
+		WooCommerce_Connection::send_customizable_receipt_email( $order->get_id() );
+
+		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
+		self::assertSame( 1, preg_match( '#this receipt (from|at) <a href="([^"]*)">' . preg_quote( $expected, '#' ) . '</a>#', $body, $link ) );
+		self::assertSame( esc_url( My_Account_Invoices::get_invoice_url( $order ) ), $link[2] );
+	}
+
+	/**
+	 * Cases for test_receipt_link_text_follows_the_saved_wording().
+	 *
+	 * @return array
+	 */
+	public function receipt_link_text_cases(): array {
+		return [
+			'default wording' => [ false, 'your invoice' ],
+			'older wording'   => [ true, 'My Account' ],
+		];
 	}
 
 	/**

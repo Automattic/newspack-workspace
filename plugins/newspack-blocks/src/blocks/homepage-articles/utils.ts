@@ -55,7 +55,7 @@ export const shouldReflow = ( prevProps: HomepageArticlesProps, props: HomepageA
 /**
  * Builds query criteria from given attributes.
  */
-export const queryCriteriaFromAttributes = ( attributes: Block[ 'attributes' ] ): PostsQuery => {
+export const queryCriteriaFromAttributes = ( attributes: HomepageArticlesAttributes ): PostsQuery => {
 	const {
 		postsToShow,
 		authors,
@@ -85,6 +85,7 @@ export const queryCriteriaFromAttributes = ( attributes: Block[ 'attributes' ] )
 					include: cleanPosts,
 					postsToShow: specificPosts.length,
 					postType,
+					includedPostStatuses,
 			  }
 			: {
 					postsToShow,
@@ -112,7 +113,7 @@ export const queryCriteriaFromAttributes = ( attributes: Block[ 'attributes' ] )
 export const sanitizePostList = ( postList: HomepageArticlesAttributes[ 'specificPosts' ] ) =>
 	postList.map( id => parseInt( id ) ).filter( id => id > 0 );
 
-export const validateAttributeCollection = ( attr: Array< number > ) =>
+export const validateAttributeCollection = ( attr: Array< number > | undefined ) =>
 	pickBy( attr, ( value: unknown ) => ! isUndefined( value ) && ! isNull( value ) );
 
 /**
@@ -125,7 +126,8 @@ export const getBlockQueries = ( blocks: Block[], blockNames: Block[ 'name' ][] 
 	blocks.flatMap( ( block: Block ) => {
 		const homepageArticleBlocks = [];
 		if ( blockNames.indexOf( block.name ) >= 0 ) {
-			const postsQuery = queryCriteriaFromAttributes( block.attributes );
+			// The name check above makes this a posts block, so its attributes are posts-block attributes.
+			const postsQuery = queryCriteriaFromAttributes( block.attributes as HomepageArticlesAttributes );
 			homepageArticleBlocks.push( { postsQuery, clientId: block.clientId } );
 		}
 		return homepageArticleBlocks.concat( getBlockQueries( block.innerBlocks, blockNames ) );

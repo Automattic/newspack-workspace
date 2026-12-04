@@ -1,3 +1,56 @@
+## newspack-popups [3.21.2](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.1...newspack-popups@3.21.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **popups:** restore spacing in Campaigns sidebar panels ([#1754](https://github.com/Automattic/newspack-workspace/issues/1754)) ([9306641](https://github.com/Automattic/newspack-workspace/commit/930664152cde094cd62e05890b9cff23d9c5aece))
+
+## newspack-popups [3.21.1](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.0...newspack-popups@3.21.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* suppress all prompts in feeds ([#1635](https://github.com/Automattic/newspack-workspace/issues/1635)) ([5ef42d6](https://github.com/Automattic/newspack-workspace/commit/5ef42d6fc7bb682451bcf8d21e953154616778f2))
+
+# newspack-popups [3.21.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.7...newspack-popups@3.21.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **audience:** match checkbox fields in Campaigns segments ([#1425](https://github.com/Automattic/newspack-workspace/issues/1425)) ([78c7f51](https://github.com/Automattic/newspack-workspace/commit/78c7f516ebe226c93116e74ce6cc7956dc03d948))
+
+
+### Features
+
+* **campaigns:** segment logged-out readers from newsletter links ([#1279](https://github.com/Automattic/newspack-workspace/issues/1279)) ([8ee2322](https://github.com/Automattic/newspack-workspace/commit/8ee2322c7c79d2ce3d607dd057dea6cf542c84c6))
+* **popups:** add a manual-only option to overlay prompts ([#1423](https://github.com/Automattic/newspack-workspace/issues/1423)) ([d98daa3](https://github.com/Automattic/newspack-workspace/commit/d98daa330e007d8e4bb519515d8543bbb3c72c15))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-popups [3.20.7](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.6...newspack-popups@3.20.7) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-popups [3.20.6](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.5...newspack-popups@3.20.6) (2026-11-12)
+
+
+### Bug Fixes
+
+* **popups:** match donor merge field setting case-insensitively (Part of NPPM-2876, [#1569](https://github.com/Automattic/newspack-workspace/issues/1569)) ([f65c812](https://github.com/Automattic/newspack-workspace/commit/f65c812b799aad90728bfc0e762b19d57a30fe42))
+
+## newspack-popups [3.20.5](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.4...newspack-popups@3.20.5) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
 ## newspack-popups [3.20.4](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.3...newspack-popups@3.20.4) (2026-10-27)
 
 

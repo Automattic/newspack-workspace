@@ -241,6 +241,17 @@ class Content_Gate {
 	private static bool $overlay_gate_output = false;
 
 	/**
+	 * What {@see self::restrict_post()} decided for the post being read, keyed
+	 * by post ID: true when it restricted the post as the article, false when it
+	 * decided not to (an entitled reader, or a view metering let through). A
+	 * post it hasn't decided on has no entry. Read through
+	 * {@see self::get_article_restriction()}.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $article_restriction = [];
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -293,6 +304,7 @@ class Content_Gate {
 		include __DIR__ . '/class-block-patterns.php';
 		include __DIR__ . '/class-site-meter.php';
 		include __DIR__ . '/class-metering.php';
+		include __DIR__ . '/class-content-banner-style.php';
 		include __DIR__ . '/class-metering-countdown.php';
 		include __DIR__ . '/content-gifting/class-content-gifting.php';
 		include __DIR__ . '/class-ip-access-rule.php';
@@ -641,13 +653,24 @@ class Content_Gate {
 	 * @return array{teaser: string, gate: string}
 	 */
 	private static function build_restriction( $post ) {
+		/**
+		 * Filters whether a restricted post's inline gate uses its layout's fade.
+		 *
+		 * The fade covers the teaser above the gate. A page that prints the gate
+		 * without the teaser can turn it off, or it covers whatever sits above
+		 * the gate instead.
+		 *
+		 * @param bool     $with_fade Whether to apply the fade. Default true.
+		 * @param \WP_Post $post      The restricted post.
+		 */
+		$with_fade = (bool) apply_filters( 'newspack_content_gate_inline_fade', true, $post );
 		// Pass the ID explicitly for the same reason self::get_restricted_post_excerpt()
 		// does below: get_gate_layout_id()'s is_singular() fallback resolves to nothing
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate   = self::get_inline_gate_html( $post->ID );
-		$teaser = self::get_restricted_post_excerpt( $post );
+		$gate      = self::get_inline_gate_html( $post->ID, $with_fade );
+		$teaser    = self::get_restricted_post_excerpt( $post );
 
 		return [
 			'teaser' => $teaser,
@@ -991,6 +1014,7 @@ class Content_Gate {
 			// standing would hand a subscriber a stub of the post they paid for.
 			// The restricted branch below overwrites the entry for the same reason.
 			unset( self::$restricted_content[ $post->ID ] );
+			self::$article_restriction[ $post->ID ] = false;
 			return;
 		}
 
@@ -1030,6 +1054,10 @@ class Content_Gate {
 			'gate'   => $gate_html,
 			'source' => self::STAGED_BY_ARTICLE,
 		];
+		// Recorded with the staged entry rather than at the decision, so
+		// did_restrict_post() never answers true before the teaser and gate it
+		// promises exist. Until then the post reads as undecided.
+		self::$article_restriction[ $post->ID ] = true;
 	}
 
 	/**
@@ -1925,6 +1953,8 @@ class Content_Gate {
 		}
 		$asset = require dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate-post-settings.asset.php';
 		wp_enqueue_script( 'newspack-content-gate-post-settings', Newspack::plugin_url() . '/dist/content-gate-post-settings.js', $asset['dependencies'], $asset['version'], true );
+		wp_enqueue_style( 'newspack-content-gate-post-settings', Newspack::plugin_url() . '/dist/content-gate-post-settings.css', [], $asset['version'] );
+		wp_style_add_data( 'newspack-content-gate-post-settings', 'rtl', 'replace' );
 
 		// Localize active gates data for reactive matching in the editor.
 		$gates      = self::get_gates( self::GATE_CPT, 'publish' );
@@ -1961,7 +1991,7 @@ class Content_Gate {
 			[
 				'gates'        => $gates_data,
 				'taxonomyMap'  => $taxonomy_map,
-				'canEditGates' => current_user_can( 'manage_options' ),
+				'canEditGates' => current_user_can( Capabilities::MANAGE_ACCESS_CONTROL ),
 			]
 		);
 	}
@@ -1982,8 +2012,10 @@ class Content_Gate {
 	public static function get_frontend_script_conditions() {
 		// is_singular() first, matching enqueue_content_banner_assets(): during a
 		// preview on an archive, has_gate() would otherwise scan the gate list and have
-		// the result thrown away by the very next operand.
-		$renders_gate = is_singular() && self::has_gate() && self::is_post_restricted();
+		// the result thrown away by the very next operand. A gated post type archive
+		// renders a gate too, in place of its list.
+		$renders_gate = ( is_singular() && self::has_gate() && self::is_post_restricted() )
+			|| null !== Content_Restriction_Control::get_archive_gate();
 		$is_preview   = Content_Gate\Gate_Preview::is_preview_request();
 		return [
 			'enqueue'      => $renders_gate || $is_preview,
@@ -2115,7 +2147,9 @@ class Content_Gate {
 	 * }
 	 */
 	public static function get_gate_metadata() {
-		$post_id = self::get_gate_post_id();
+		// get_archive_gate() is null everywhere but a gated post type archive.
+		$archive_gate = Content_Restriction_Control::get_archive_gate();
+		$post_id      = $archive_gate ? $archive_gate['gate_id'] : self::get_gate_post_id();
 		return [
 			'gate_post_id' => $post_id,
 			'logged_in'    => \is_user_logged_in() ? 'yes' : 'no',
@@ -2172,6 +2206,60 @@ class Content_Gate {
 	 */
 	public static function has_rendered() {
 		return self::$gate_rendered;
+	}
+
+	/**
+	 * What {@see self::restrict_post()} decided for the post being read on this
+	 * request.
+	 *
+	 * The decision already accounts for metering. Callers that need an answer
+	 * before the loop has reached the post should treat null as "ask
+	 * {@see self::is_post_restricted()}", so they fail closed.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool|null True if it restricted the post as the article, false if
+	 *                   it decided not to (for example, a view metering let
+	 *                   through), or null if it hasn't decided: the loop hasn't
+	 *                   reached the post, or restrict_post() stopped first.
+	 */
+	public static function get_article_restriction( int $post_id ): ?bool {
+		return self::$article_restriction[ $post_id ] ?? null;
+	}
+
+	/**
+	 * Whether {@see self::restrict_post()} restricted this post as the article
+	 * being read on this request, and staged its teaser and gate.
+	 *
+	 * A view metering lets through, and a post not decided yet, answer false.
+	 * Not {@see self::has_staged_restriction()}, which also counts the teasers a
+	 * listing stages for the posts it shows.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function did_restrict_post( int $post_id ): bool {
+		return true === self::get_article_restriction( $post_id );
+	}
+
+	/**
+	 * The gate {@see self::restrict_post()} staged for the article being read
+	 * on this request.
+	 *
+	 * For a template that prints the gate itself instead of through
+	 * 'the_content'. Printing this copy, rather than rendering the layout
+	 * again, keeps its blocks from running twice: a block that skips posts
+	 * already on the page, such as Homepage Posts, counts the first render's
+	 * posts as shown.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string The gate HTML. Empty when restrict_post() didn't restrict
+	 *                the post, or when the layout is an overlay.
+	 */
+	public static function get_article_gate_html( int $post_id ): string {
+		if ( ! self::did_restrict_post( $post_id ) ) {
+			return '';
+		}
+		return self::$restricted_content[ $post_id ]['gate'] ?? '';
 	}
 
 	/**
@@ -2301,6 +2389,11 @@ class Content_Gate {
 		// Update content rules.
 		if ( isset( $gate['content_rules'] ) ) {
 			Content_Rules::update_gate_content_rules( $gate_id, $gate['content_rules'] );
+		}
+
+		// Update archive rules.
+		if ( isset( $gate['archive_rules'] ) ) {
+			Content_Rules::update_gate_archive_rules( $gate_id, $gate['archive_rules'] );
 		}
 
 		// Update rule-combination mode.
@@ -2697,10 +2790,17 @@ class Content_Gate {
 		if ( ! isset( $_GET['action'] ) || 'newspack_edit_gate_layout' !== $_GET['action'] ) {
 			return;
 		}
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( Capabilities::MANAGE_ACCESS_CONTROL ) ) {
 			return;
 		}
 		check_admin_referer( 'newspack_edit_gate_layout' );
+
+		// Access Control admits roles that can't edit posts, such as a custom store
+		// role. Refuse them before a layout is created that they couldn't open.
+		$layout_post_type = get_post_type_object( self::GATE_LAYOUT_CPT );
+		if ( ! $layout_post_type || ! current_user_can( $layout_post_type->cap->edit_others_posts ) ) {
+			\wp_die( esc_html__( 'You are not allowed to edit gate layouts.', 'newspack-plugin' ), '', [ 'response' => 403 ] );
+		}
 
 		$gate_id = isset( $_GET['gate_id'] ) ? \absint( $_GET['gate_id'] ) : false;
 		if ( ! $gate_id ) {
@@ -2903,13 +3003,16 @@ class Content_Gate {
 	}
 
 	/**
-	 * Disable popups if rendering a restricted post.
+	 * Disable popups (Campaigns) on a restricted post or a gated archive.
 	 *
 	 * @param bool $disabled Whether popups are disabled.
 	 *
 	 * @return bool
 	 */
 	public static function disable_popups( $disabled ) {
+		if ( Content_Restriction_Control::get_archive_gate() ) {
+			return true;
+		}
 		if (
 			is_singular() &&
 			self::has_gate() &&
@@ -3136,6 +3239,7 @@ class Content_Gate {
 			'priority'            => (int) get_post_meta( $post->ID, 'gate_priority', true ),
 			'content_rules'       => Content_Rules::get_gate_content_rules( $post->ID ),
 			'content_rules_match' => Content_Rules::get_gate_content_rules_match( $post->ID ),
+			'archive_rules'       => Content_Rules::get_gate_archive_rules( $post->ID ),
 			'registration'        => self::get_registration_settings( $post->ID ),
 			'custom_access'       => self::get_custom_access_settings( $post->ID ),
 		];
@@ -3234,6 +3338,11 @@ class Content_Gate {
 		// Update content rules.
 		if ( isset( $gate['content_rules'] ) ) {
 			Content_Rules::update_gate_content_rules( $id, $gate['content_rules'] );
+		}
+
+		// Update archive rules.
+		if ( isset( $gate['archive_rules'] ) ) {
+			Content_Rules::update_gate_archive_rules( $id, $gate['archive_rules'] );
 		}
 
 		// Update rule-combination mode.
@@ -3443,6 +3552,72 @@ class Content_Gate {
 	 */
 	public static function flush_gates_cache() {
 		self::$gates_cache = [];
+	}
+
+	/**
+	 * Get the markup of a button that opens the modal checkout for a product.
+	 *
+	 * Enqueues what the modal checkout needs. Returns an empty string when
+	 * newspack-blocks or WooCommerce is unavailable.
+	 *
+	 * @param \WC_Product|null $product Product to check out.
+	 * @param string           $label   Button label, as plain text.
+	 * @param string           $classes Button classes.
+	 * @param string           $icon    Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function get_modal_checkout_button( ?\WC_Product $product, string $label, string $classes, string $icon = '' ): string {
+		if ( ! $product || ! class_exists( 'Newspack_Blocks' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout\Checkout_Data' ) ) {
+			return '';
+		}
+		\Newspack_Blocks\Modal_Checkout::enqueue_modal( $product->get_id() );
+		\Newspack_Blocks::enqueue_view_assets( 'checkout-button', 'defer' );
+		return self::render_modal_checkout_button( $product->get_id(), (array) \Newspack_Blocks\Modal_Checkout\Checkout_Data::get_checkout_data( $product ), $label, $classes, $icon );
+	}
+
+	/**
+	 * Render the form newspack-blocks' checkout button script turns into a modal checkout.
+	 *
+	 * @param int    $product_id    Product ID.
+	 * @param array  $checkout_data Checkout data from newspack-blocks.
+	 * @param string $label         Button label, as plain text.
+	 * @param string $classes       Button classes.
+	 * @param string $icon          Optional icon markup to place after the label's last word.
+	 *
+	 * @return string
+	 */
+	public static function render_modal_checkout_button( int $product_id, array $checkout_data, string $label, string $classes, string $icon = '' ): string {
+		ob_start();
+		?>
+		<div class="wp-block-newspack-blocks-checkout-button">
+			<form data-checkout="<?php echo esc_attr( wp_json_encode( $checkout_data ) ); ?>" target="newspack_modal_checkout_iframe">
+				<input type="hidden" name="newspack_checkout" value="1" />
+				<input type="hidden" name="modal_checkout" value="1" />
+				<input type="hidden" name="product_id" value="<?php echo esc_attr( $product_id ); ?>" />
+				<button type="submit" class="<?php echo esc_attr( $classes ); ?>"><?php echo self::get_label_with_icon( $label, $icon ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></button>
+			</form>
+		</div>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Escape a label and, when there is an icon, wrap the last word with it so a
+	 * wrapping label never leaves the icon alone on a line.
+	 *
+	 * @param string $label Label, as plain text.
+	 * @param string $icon  Icon markup, or empty for none.
+	 *
+	 * @return string
+	 */
+	public static function get_label_with_icon( string $label, string $icon = '' ): string {
+		if ( '' === $icon ) {
+			return esc_html( $label );
+		}
+		$words = preg_split( '/\s+/u', trim( $label ) );
+		$last  = array_pop( $words );
+		return ( $words ? esc_html( implode( ' ', $words ) ) . ' ' : '' ) . '<span>' . esc_html( (string) $last ) . wp_kses( $icon, Newspack_UI_Icons::sanitize_svgs() ) . '</span>';
 	}
 
 	/**

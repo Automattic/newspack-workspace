@@ -6,10 +6,15 @@ import { __, _x, sprintf } from '@wordpress/i18n';
 import { addQueryArgs } from '@wordpress/url';
 
 /**
+ * Internal dependencies.
+ */
+import { PUBLISHED_AGE_RULE, normalizePublishedAgeValue } from '../../../../content-gate/utils/published-age';
+
+/**
  * Get edit gate layout URL.
  */
 export function getEditGateLayoutUrl( gateId: number, gateMode: string ) {
-	const audienceGates = ( window as any ).newspackAudienceContentGates;
+	const audienceGates = window.newspackAudienceContentGates;
 
 	if ( ! audienceGates || typeof audienceGates.edit_gate_layout_url !== 'string' || ! audienceGates.edit_gate_layout_url ) {
 		// Fallback to avoid runtime errors if the global config is not available.
@@ -132,6 +137,7 @@ export const sharesTheSiteMeter = ( gate: Gate ) => {
 // editor's visibility panel, which renders the same rules from the same registry.
 export {
 	getAccessRuleValueNotice,
+	getUntrustedAccessRuleNotice,
 	isAccessRulePickerInert,
 	isMalformedAccessRuleValue,
 	isUnconfiguredAccessRuleValue,
@@ -203,6 +209,30 @@ const getContentScope = ( gate: Gate ): ContentScope => {
 };
 
 /**
+ * Whether no post can be young enough for one clause's age rule and old enough for the other's at
+ * the same moment, as with "less than 30 days" on one gate and "more than 30 days" on the next.
+ * A post's own time window replaces both durations with one, which keeps the two apart.
+ * Durations in different units are not compared, so those clauses count as overlapping.
+ *
+ * @param a One gate's clause.
+ * @param b The other gate's clause.
+ */
+const ageWindowsNeverOverlap = ( a: GateContentRule[], b: GateContentRule[] ) => {
+	const ages = [ a, b ]
+		.flatMap( clause => clause.filter( rule => rule.slug === PUBLISHED_AGE_RULE ) )
+		.map( rule => normalizePublishedAgeValue( rule.value ) );
+	const older = ages.find( age => age.comparison === 'more_than' );
+	const newer = ages.find( age => age.comparison === 'less_than' );
+	return (
+		ages.length === 2 &&
+		Boolean( older && newer ) &&
+		older!.duration_unit !== '' &&
+		older!.duration_unit === newer!.duration_unit &&
+		older!.duration_value >= newer!.duration_value
+	);
+};
+
+/**
  * The values a post needs, rule by rule, to fall under two clauses at once: the shared values where
  * both clauses set a rule, and one clause's values where only it does.
  *
@@ -211,8 +241,12 @@ const getContentScope = ( gate: Gate ): ContentScope => {
  * @return The combined values by rule slug, or null when a rule both clauses set shares no value.
  */
 const combineClauses = ( a: GateContentRule[], b: GateContentRule[] ): Map< string, string[] > | null => {
+	if ( ageWindowsNeverOverlap( a, b ) ) {
+		return null;
+	}
 	const combined = new Map< string, string[] >();
-	for ( const rule of [ ...a, ...b ] ) {
+	// An age rule stores no list of values to share; ageWindowsNeverOverlap() has judged it.
+	for ( const rule of [ ...a, ...b ].filter( ( { slug } ) => slug !== PUBLISHED_AGE_RULE ) ) {
 		const values = getRuleValues( rule );
 		const current = combined.get( rule.slug );
 		const next = current ? current.filter( value => values.includes( value ) ) : values;
@@ -345,7 +379,7 @@ export const getAutoSignupOptions = ( siteAutoSignup?: boolean ): Array< { label
 	];
 };
 
-// "paid" uses the same test as the card's Paid Access column, which reads N/A for a
+// "paid" uses the same test as the card's Paid Access column, which shows a dash for a
 // gate whose paid access is switched on with no rules and no meter.
 const GATE_FILTERS: Record< 'status' | 'access', Record< string, ( gate: Gate ) => boolean > > = {
 	status: {
@@ -404,3 +438,39 @@ export const getGatesSubTitle = ( isNewsletter = false ) =>
 				'newspack-plugin'
 		  )
 		: __( 'Choose which content to restrict and how readers get access to it.', 'newspack-plugin' );
+
+/**
+ * Resolve a content rule's config. Offered rules win; rules that are only stored on a
+ * gate (not offered by the editor) come from `extra_content_rules`.
+ *
+ * @param slug The rule slug.
+ */
+export const getContentRuleConfig = ( slug: string ): ( ContentRule & { unavailable?: boolean } ) | undefined => {
+	const globals = window.newspackAudienceContentGates;
+	return globals?.available_content_rules?.[ slug ] ?? globals?.extra_content_rules?.[ slug ];
+};
+
+export const POST_TYPE_ARCHIVES_RULE = 'post_type_archives';
+
+/**
+ * The archive pages a gate stores, whether or not the site offers them right now.
+ *
+ * @param rules The gate's archive rules.
+ */
+export const getStoredArchivePages = ( rules: GateArchiveRule[] = [] ): string[] =>
+	rules.find( rule => rule.slug === POST_TYPE_ARCHIVES_RULE )?.value ?? [];
+
+/**
+ * The archive pages a gate can choose between: those of the post types it includes, and any it
+ * already stores, so a stored choice stays visible and removable. Only pages the site offers
+ * right now; a value it stops offering, such as the Collections archive while that module is
+ * off, stays stored so the choice returns with the module.
+ *
+ * @param includedPostTypes The post types the gate's Post types rule includes.
+ * @param rules             The gate's archive rules.
+ */
+export const getArchivePageOptions = ( includedPostTypes: string[], rules: GateArchiveRule[] = [] ) => {
+	const stored = getStoredArchivePages( rules );
+	const options = window.newspackAudienceContentGates?.available_archive_rules?.[ POST_TYPE_ARCHIVES_RULE ]?.options ?? [];
+	return options.filter( option => includedPostTypes.includes( option.value ) || stored.includes( option.value ) );
+};

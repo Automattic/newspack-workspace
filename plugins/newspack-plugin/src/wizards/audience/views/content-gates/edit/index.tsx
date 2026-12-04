@@ -7,11 +7,11 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 import { CardDivider } from '@wordpress/components';
-import { Stack } from '@wordpress/ui';
 import { useDispatch } from '@wordpress/data';
 import { createInterpolateElement, useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { bell, commentAuthorAvatar, currencyDollar, envelope, pencil, postList, settings } from '@wordpress/icons';
 import apiFetch from '@wordpress/api-fetch';
+import { Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -20,9 +20,8 @@ import { AUDIENCE_CONTENT_GATES_WIZARD_SLUG } from '../consts';
 import {
 	CardSettingsGroup,
 	Divider,
-	Grid,
 	Router,
-	SectionHeader,
+	SplitSection,
 	TextControl,
 	useConfirmDialog,
 	useUnsavedChangesDialog,
@@ -30,16 +29,25 @@ import {
 import { WIZARD_STORE_NAMESPACE } from '../../../../../../packages/components/src/wizard/store';
 import { useWizardData } from '../../../../../../packages/components/src/wizard/store/utils';
 import { useWizardApiFetch } from '../../../../hooks/use-wizard-api-fetch';
+import ArchivePagesField from './archive-pages-field';
 import ContentRules from './content-rules';
 import MatchLogicToggle from './match-logic-toggle';
 import Registration from './registration';
 import CustomAccess from './custom-access';
-import { getEditGateLayoutUrl, getGatesSubTitle, getGateStatus, getGateStatusBadgeIntent } from '../utils';
+import {
+	getArchivePageOptions,
+	getEditGateLayoutUrl,
+	getGatesSubTitle,
+	getGateStatus,
+	getGateStatusBadgeIntent,
+	POST_TYPE_ARCHIVES_RULE,
+} from '../utils';
 import { getGateSummarySections } from '../gate-summary';
 import { useAccessRuleOptions } from '../use-access-rule-options';
 import SavePanel from './save-panel';
 import PreferencesModal from './preferences-modal';
 import NewsletterSettings from './newsletter-settings';
+import { PUBLISHED_AGE_RULE, isUsableAgeDuration, normalizeAgeDuration } from '../../../../../content-gate/utils/published-age';
 
 const { useHistory } = Router;
 
@@ -51,7 +59,12 @@ type ContentGateEditProps = {
 	isNewsletter?: boolean;
 };
 
-const getContentTypeFromRules = ( rules: GateContentRule[] ): 'all' | 'custom' | undefined => {
+const getContentTypeFromRules = ( rules: GateContentRule[], archiveRules: GateArchiveRule[] = [] ): 'all' | 'custom' | undefined => {
+	// Archive pages are offered only under "Choose specific content". A choice the site no
+	// longer offers doesn't count, so it can't open the gate on a row with nothing to show.
+	if ( getArchivePageOptions( [], archiveRules ).length > 0 ) {
+		return 'custom';
+	}
 	if ( rules.length === 0 ) {
 		return undefined;
 	}
@@ -65,7 +78,8 @@ const getContentTypeFromRules = ( rules: GateContentRule[] ): 'all' | 'custom' |
 		}
 		return 'custom';
 	}
-	if ( rule.slug !== 'post_types' || ! Array.isArray( rule.value ) ) {
+	// Only an Include rule restricts all posts; an Exclude rule restricts everything but them.
+	if ( rule.slug !== 'post_types' || rule.exclusion || ! Array.isArray( rule.value ) ) {
 		return 'custom';
 	}
 	if ( rule.value.length !== 1 || rule.value[ 0 ] !== 'post' ) {
@@ -102,6 +116,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		status: defaultGateStatus,
 		content_rules: isNewsletter ? [ { slug: 'newsletters', value: [] } ] : [ { slug: 'post_types', value: [ 'post' ] } ],
 		content_rules_match: 'all',
+		archive_rules: [],
 		// Only premium newsletter gates carry these settings.
 		...( isNewsletter ? { auto_signup: 'default' as const, hide_lists: false } : {} ),
 		registration: {
@@ -135,6 +150,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const [ isRenaming, setIsRenaming ] = useState< boolean >( false );
 	const [ isDeleting, setIsDeleting ] = useState< boolean >( false );
 	const [ contentRules, setContentRules ] = useState< GateContentRule[] >( gate.content_rules );
+	const [ archiveRules, setArchiveRules ] = useState< GateArchiveRule[] >( gate.archive_rules ?? [] );
 	const [ contentRulesMatch, setContentRulesMatch ] = useState< 'all' | 'any' >( gate.content_rules_match || 'all' );
 	const [ autoSignup, setAutoSignup ] = useState< AutoSignupMode >( gate.auto_signup ?? 'default' );
 	const [ hideLists, setHideLists ] = useState< boolean >( gate.hide_lists ?? false );
@@ -152,6 +168,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 	const isSaving = useRef( false );
 	const gatesRef = useRef< Gate[] >( gates ?? [] );
 	const savedCustomRules = useRef< GateContentRule[] >( gate.content_rules );
+	const savedArchiveRules = useRef< GateArchiveRule[] >( gate.archive_rules ?? [] );
 	// The stored gate as last copied into the form, serialized for comparison.
 	const syncedGate = useRef< string | null >( null );
 
@@ -165,6 +182,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		isNew ||
 		title !== gate.title ||
 		JSON.stringify( contentRules ) !== JSON.stringify( gate.content_rules ) ||
+		JSON.stringify( archiveRules ) !== JSON.stringify( gate.archive_rules ?? [] ) ||
 		contentRulesMatch !== ( gate.content_rules_match || 'all' ) ||
 		autoSignup !== ( gate.auto_signup ?? 'default' ) ||
 		hideLists !== ( gate.hide_lists ?? false ) ||
@@ -202,6 +220,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 				title,
 				content_rules: contentRules,
 				content_rules_match: contentRulesMatch,
+				archive_rules: archiveRules,
 				...( isNewsletter ? { auto_signup: autoSignup, hide_lists: hideLists } : {} ),
 				registration,
 				custom_access: customAccess,
@@ -235,7 +254,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 				}
 			);
 		},
-		[ gate, contentRules, contentRulesMatch, autoSignup, hideLists, registration, customAccess, status, title ]
+		[ gate, contentRules, archiveRules, contentRulesMatch, autoSignup, hideLists, registration, customAccess, status, title ]
 	);
 
 	const handleSave = useCallback(
@@ -253,6 +272,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 				title,
 				content_rules: contentRules,
 				content_rules_match: contentRulesMatch,
+				archive_rules: archiveRules,
 				...( isNewsletter ? { auto_signup: autoSignup, hide_lists: hideLists } : {} ),
 				registration,
 				custom_access: customAccess,
@@ -284,7 +304,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 				}
 			);
 		},
-		[ gate, contentRules, contentRulesMatch, autoSignup, hideLists, registration, customAccess, status, title ]
+		[ gate, contentRules, archiveRules, contentRulesMatch, autoSignup, hideLists, registration, customAccess, status, title ]
 	);
 
 	const handleSaveButtonClick = useCallback( () => {
@@ -440,6 +460,11 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 			setTitle( '' );
 			setContentRules( DEFAULT_GATE.content_rules );
 			setContentRulesMatch( 'all' );
+			setArchiveRules( [] );
+			// The editor can stay mounted across this reset, so drop the rules set aside for the
+			// previous gate, or choosing specific content would bring them back.
+			savedCustomRules.current = DEFAULT_GATE.content_rules;
+			savedArchiveRules.current = [];
 			setAutoSignup( 'default' );
 			setHideLists( false );
 			setRegistration( DEFAULT_GATE.registration );
@@ -461,15 +486,53 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		setTitle( matchedGate.title );
 		setContentRules( matchedGate.content_rules );
 		setContentRulesMatch( matchedGate.content_rules_match || 'all' );
+		setArchiveRules( matchedGate.archive_rules ?? [] );
 		setAutoSignup( matchedGate.auto_signup ?? 'default' );
 		setHideLists( matchedGate.hide_lists ?? false );
 		savedCustomRules.current = matchedGate.content_rules;
+		savedArchiveRules.current = matchedGate.archive_rules ?? [];
 		setRegistration( matchedGate.registration );
 		setCustomAccess( matchedGate.custom_access );
 		setStatus( matchedGate.status );
-		setContentType( getContentTypeFromRules( matchedGate.content_rules ) );
+		setContentType( getContentTypeFromRules( matchedGate.content_rules, matchedGate.archive_rules ) );
 		resetError();
 	}, [ gates, id, isDeleting, isFetching, isSaving, isNew ] );
+
+	const archiveOptions = window.newspackAudienceContentGates?.available_archive_rules?.[ POST_TYPE_ARCHIVES_RULE ]?.options ?? [];
+	const getIncludedPostTypes = ( rules: GateContentRule[] ): string[] => {
+		const rule = rules.find( r => r.slug === 'post_types' );
+		return rule && ! rule.exclusion && Array.isArray( rule.value ) ? rule.value : [];
+	};
+	const includedPostTypes = getIncludedPostTypes( contentRules );
+	const showArchivePages = ! isNewsletter && getArchivePageOptions( includedPostTypes, archiveRules ).length > 0;
+
+	// Unticking a post type, or switching the Post types rule to Exclude, drops its archive page
+	// too. Switching the rule off drops every archive page the site offers, including one stored
+	// without its post type. Values the site doesn't offer right now stay, so they return with their module.
+	const handleContentRulesChange = ( rules: GateContentRule[] ) => {
+		setContentRules( rules );
+		const nextIncluded = getIncludedPostTypes( rules );
+		const hadPostTypesRule = contentRules.some( rule => rule.slug === 'post_types' );
+		const hasPostTypesRule = rules.some( rule => rule.slug === 'post_types' );
+		const dropped = archiveOptions
+			.map( option => option.value )
+			.filter(
+				value => ( ( hadPostTypesRule && ! hasPostTypesRule ) || includedPostTypes.includes( value ) ) && ! nextIncluded.includes( value )
+			);
+		if ( ! dropped.length ) {
+			return;
+		}
+		const pruned = archiveRules
+			.map( rule => ( { ...rule, value: rule.value.filter( v => ! dropped.includes( v ) ) } ) )
+			.filter( rule => rule.value.length > 0 );
+		if ( JSON.stringify( pruned ) !== JSON.stringify( archiveRules ) ) {
+			setArchiveRules( pruned );
+		}
+	};
+
+	const hasUnusableAgeRule = contentRules.some(
+		rule => PUBLISHED_AGE_RULE === rule.slug && ! isUsableAgeDuration( normalizeAgeDuration( rule.value ) )
+	);
 
 	// Set header actions.
 	useEffect( () => {
@@ -482,7 +545,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 					isFetching ||
 					! isDirty ||
 					! title ||
-					! contentRules.length ||
+					( ! contentRules.length && ! archiveRules.length ) ||
+					hasUnusableAgeRule ||
 					( ! registration.active && ! customAccess.active ) ||
 					( ! registration.active &&
 						! customAccess.access_rules.some( ruleGroup =>
@@ -535,6 +599,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 		handleCreate,
 		handleSave,
 		handleSaveButtonClick,
+		hasUnusableAgeRule,
 		isDirty,
 		isFetching,
 		isNew,
@@ -553,6 +618,22 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 			setContentRules( savedCustomRules.current );
 		}
 	}, [ contentType ] );
+
+	// "Restrict all posts" never gates archive pages, so choosing it sets every archive choice
+	// aside, including any the site doesn't offer right now, and choosing specific content again
+	// restores them. Only a click does this: opening a saved gate leaves its choices as stored.
+	const chooseContentType = ( next: 'all' | 'custom' ) => {
+		if ( next === contentType ) {
+			return;
+		}
+		if ( next === 'all' ) {
+			savedArchiveRules.current = archiveRules;
+			setArchiveRules( [] );
+		} else {
+			setArchiveRules( savedArchiveRules.current );
+		}
+		setContentType( next );
+	};
 
 	// Display API errors as notices.
 	useEffect( () => {
@@ -578,6 +659,7 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 						{
 							...gate,
 							content_rules: contentRules,
+							archive_rules: archiveRules,
 							auto_signup: autoSignup,
 							hide_lists: hideLists,
 							registration,
@@ -613,9 +695,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 			) }
 			{ ( isNew || isRenaming ) && (
 				<>
-					<Grid columns={ 2 } gutter={ 32 }>
-						<SectionHeader
-							heading={ 2 }
+					<SplitSection.Root>
+						<SplitSection.Header
 							title={ sprintf(
 								// translators: %s is the type of content to restrict.
 								__( 'What should we call this %s?', 'newspack-plugin' ),
@@ -627,29 +708,32 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 								isNewsletter ? __( 'premium newsletter', 'newspack-plugin' ) : __( 'gate', 'newspack-plugin' )
 							) }
 						/>
-						<TextControl
-							label={ sprintf(
-								// translators: %s is the type of content to restrict.
-								__( '%s name', 'newspack-plugin' ),
-								isNewsletter ? __( 'premium newsletter', 'newspack-plugin' ) : __( 'gate', 'newspack-plugin' )
-							) }
-							placeholder={ sprintf(
-								// translators: %s is the type of content to restrict.
-								__( 'e.g. %s', 'newspack-plugin' ),
-								isNewsletter ? __( 'Premium Lists', 'newspack-plugin' ) : __( 'Premium Articles', 'newspack-plugin' )
-							) }
-							value={ title }
-							onChange={ setTitle }
-							hideLabelFromVision
-							__next40pxDefaultSize
-						/>
-					</Grid>
+						<SplitSection.Content>
+							<TextControl
+								label={ sprintf(
+									// translators: %s is the type of content to restrict.
+									__( '%s name', 'newspack-plugin' ),
+									isNewsletter ? __( 'premium newsletter', 'newspack-plugin' ) : __( 'gate', 'newspack-plugin' )
+								) }
+								placeholder={ sprintf(
+									// translators: %s is the type of content to restrict.
+									__( 'e.g. %s', 'newspack-plugin' ),
+									isNewsletter ? __( 'Premium Lists', 'newspack-plugin' ) : __( 'Premium Articles', 'newspack-plugin' )
+								) }
+								value={ title }
+								onChange={ setTitle }
+								hideLabelFromVision
+								withMargin={ false }
+								__nextHasNoMarginBottom
+								__next40pxDefaultSize
+							/>
+						</SplitSection.Content>
+					</SplitSection.Root>
 					<Divider alignment="full-width" variant="tertiary" />
 				</>
 			) }
-			<Grid columns={ 2 } gutter={ 32 }>
-				<SectionHeader
-					heading={ 2 }
+			<SplitSection.Root>
+				<SplitSection.Header
 					title={ __( 'What would you like to restrict?', 'newspack-plugin' ) }
 					description={ sprintf(
 						// translators: 1: the type of content to restrict, 2: content or "lists".
@@ -658,53 +742,68 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 						isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'content', 'newspack-plugin' )
 					) }
 				/>
-				<Stack direction="column" gap="lg">
-					<CardSettingsGroup
-						title={ sprintf(
-							// translators: %s is the type of content to restrict.
-							__( 'Restrict all %s', 'newspack-plugin' ),
-							isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
-						) }
-						description={ sprintf(
-							// translators: %s is the type of content to restrict.
-							__( 'All %s on your site will require access.', 'newspack-plugin' ),
-							isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
-						) }
-						icon={ isNewsletter ? envelope : postList }
-						isActive={ contentType === 'all' }
-						onEnable={ () => setContentType( 'all' ) }
-						onHeaderClick={ () => setContentType( 'all' ) }
-					/>
-					<CardSettingsGroup
-						title={ sprintf(
-							// translators: %s is the type of content to restrict.
-							__( 'Choose specific %s', 'newspack-plugin' ),
-							isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'content', 'newspack-plugin' )
-						) }
-						description={ sprintf(
-							// translators: %s is the type of content to restrict.
-							__( 'Select which %s to restrict using custom rules.', 'newspack-plugin' ),
-							isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'content', 'newspack-plugin' )
-						) }
-						icon={ settings }
-						isActive={ contentType === 'custom' }
-						onEnable={ () => setContentType( 'custom' ) }
-						onHeaderClick={ () => setContentType( 'custom' ) }
-					>
-						<ContentRules rules={ contentRules } onChange={ setContentRules } isNewsletter={ isNewsletter } />
-						<CardDivider />
-						<MatchLogicToggle
-							value={ contentRulesMatch }
-							ruleCount={ contentRules.filter( r => r.slug !== 'specific_posts' ).length }
-							onChange={ setContentRulesMatch }
+				<SplitSection.Content>
+					<Stack direction="column" gap="lg">
+						<CardSettingsGroup
+							title={ sprintf(
+								// translators: %s is the type of content to restrict.
+								__( 'Restrict all %s', 'newspack-plugin' ),
+								isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
+							) }
+							description={ sprintf(
+								// translators: %s is the type of content to restrict.
+								__( 'All %s on your site will require access.', 'newspack-plugin' ),
+								isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'posts', 'newspack-plugin' )
+							) }
+							icon={ isNewsletter ? envelope : postList }
+							isActive={ contentType === 'all' }
+							onEnable={ () => chooseContentType( 'all' ) }
+							onHeaderClick={ () => chooseContentType( 'all' ) }
 						/>
-					</CardSettingsGroup>
-				</Stack>
-			</Grid>
+						<CardSettingsGroup
+							title={ sprintf(
+								// translators: %s is the type of content to restrict.
+								__( 'Choose specific %s', 'newspack-plugin' ),
+								isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'content', 'newspack-plugin' )
+							) }
+							description={ sprintf(
+								// translators: %s is the type of content to restrict.
+								__( 'Select which %s to restrict using custom rules.', 'newspack-plugin' ),
+								isNewsletter ? __( 'lists', 'newspack-plugin' ) : __( 'content', 'newspack-plugin' )
+							) }
+							icon={ settings }
+							isActive={ contentType === 'custom' }
+							onEnable={ () => chooseContentType( 'custom' ) }
+							onHeaderClick={ () => chooseContentType( 'custom' ) }
+						>
+							<ContentRules
+								rules={ contentRules }
+								savedRules={ gate.content_rules }
+								onChange={ handleContentRulesChange }
+								isNewsletter={ isNewsletter }
+								postTypesExtra={
+									showArchivePages && (
+										<ArchivePagesField
+											rules={ archiveRules }
+											onChange={ setArchiveRules }
+											selectedPostTypes={ includedPostTypes }
+										/>
+									)
+								}
+							/>
+							<CardDivider />
+							<MatchLogicToggle
+								value={ contentRulesMatch }
+								ruleCount={ contentRules.filter( r => r.slug !== 'specific_posts' ).length }
+								onChange={ setContentRulesMatch }
+							/>
+						</CardSettingsGroup>
+					</Stack>
+				</SplitSection.Content>
+			</SplitSection.Root>
 			<Divider alignment="full-width" variant="tertiary" />
-			<Grid columns={ 2 } gutter={ 32 } noMargin>
-				<SectionHeader
-					heading={ 2 }
+			<SplitSection.Root>
+				<SplitSection.Header
 					title={ sprintf(
 						// translators: %s is the type of content to restrict.
 						__( 'What’s required to access this %s?', 'newspack-plugin' ),
@@ -722,79 +821,84 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 							  )
 					) }
 				/>
-				<Stack direction="column" gap="lg">
-					{ ! isNewsletter && (
+				<SplitSection.Content>
+					<Stack direction="column" gap="lg">
+						{ ! isNewsletter && (
+							<CardSettingsGroup
+								actionType="toggle"
+								title={ __( 'Registered Access', 'newspack-plugin' ) }
+								description={ sprintf(
+									// translators: %s is the type of content to restrict.
+									__( 'Readers must log in to view %s.', 'newspack-plugin' ),
+									isNewsletter ? __( 'these lists', 'newspack-plugin' ) : __( 'this content', 'newspack-plugin' )
+								) }
+								headerAction={
+									registration?.active
+										? {
+												label: __( 'Edit layout', 'newspack-plugin' ),
+												href: ! isNew ? getEditGateLayoutUrl( gate.id, 'registration' ) : undefined,
+												onClick: isNew ? () => handleCreate( 'registration' ) : undefined,
+												// On a new gate this saves first, so it waits for a usable age rule like Save does.
+												disabled: isNew && hasUnusableAgeRule,
+												icon: pencil,
+										  }
+										: undefined
+								}
+								icon={ commentAuthorAvatar }
+								isActive={ registration?.active }
+								onEnable={ () => setRegistration( { ...registration, active: ! registration.active } ) }
+							>
+								<Registration
+									registration={ registration }
+									onChange={ setRegistration }
+									isNewsletter={ isNewsletter }
+									siteMeter={ siteMeter }
+								/>
+							</CardSettingsGroup>
+						) }
 						<CardSettingsGroup
 							actionType="toggle"
-							title={ __( 'Registered Access', 'newspack-plugin' ) }
-							description={ sprintf(
-								// translators: %s is the type of content to restrict.
-								__( 'Readers must log in to view %s.', 'newspack-plugin' ),
-								isNewsletter ? __( 'these lists', 'newspack-plugin' ) : __( 'this content', 'newspack-plugin' )
-							) }
+							title={ __( 'Paid Access', 'newspack-plugin' ) }
+							description={ __( 'Readers must meet at least one condition to gain access.', 'newspack-plugin' ) }
 							headerAction={
-								registration?.active
+								customAccess?.active && ! isNewsletter
 									? {
 											label: __( 'Edit layout', 'newspack-plugin' ),
-											href: ! isNew ? getEditGateLayoutUrl( gate.id, 'registration' ) : undefined,
-											onClick: isNew ? () => handleCreate( 'registration' ) : undefined,
+											href: ! isNew ? getEditGateLayoutUrl( gate.id, 'custom_access' ) : undefined,
+											onClick: isNew ? () => handleCreate( 'custom_access' ) : undefined,
+											// On a new gate this saves first, so it waits for a usable age rule like Save does.
+											disabled: isNew && hasUnusableAgeRule,
 											icon: pencil,
 									  }
 									: undefined
 							}
-							icon={ commentAuthorAvatar }
-							isActive={ registration?.active }
-							onEnable={ () => setRegistration( { ...registration, active: ! registration.active } ) }
+							icon={ currencyDollar }
+							isActive={ customAccess?.active }
+							onEnable={ () => setCustomAccess( { ...customAccess, active: ! customAccess.active } ) }
 						>
-							<Registration
-								registration={ registration }
-								onChange={ setRegistration }
+							<CustomAccess
+								customAccess={ customAccess }
+								onChange={ setCustomAccess }
 								isNewsletter={ isNewsletter }
 								siteMeter={ siteMeter }
+								governsSignedOut={ ! registration.active }
 							/>
 						</CardSettingsGroup>
-					) }
-					<CardSettingsGroup
-						actionType="toggle"
-						title={ __( 'Paid Access', 'newspack-plugin' ) }
-						description={ __( 'Readers must meet at least one condition to gain access.', 'newspack-plugin' ) }
-						headerAction={
-							customAccess?.active && ! isNewsletter
-								? {
-										label: __( 'Edit layout', 'newspack-plugin' ),
-										href: ! isNew ? getEditGateLayoutUrl( gate.id, 'custom_access' ) : undefined,
-										onClick: isNew ? () => handleCreate( 'custom_access' ) : undefined,
-										icon: pencil,
-								  }
-								: undefined
-						}
-						icon={ currencyDollar }
-						isActive={ customAccess?.active }
-						onEnable={ () => setCustomAccess( { ...customAccess, active: ! customAccess.active } ) }
-					>
-						<CustomAccess
-							customAccess={ customAccess }
-							onChange={ setCustomAccess }
-							isNewsletter={ isNewsletter }
-							siteMeter={ siteMeter }
-							governsSignedOut={ ! registration.active }
-						/>
-					</CardSettingsGroup>
-				</Stack>
-			</Grid>
+					</Stack>
+				</SplitSection.Content>
+			</SplitSection.Root>
 			{ isNewsletter && customAccess?.active && (
 				<>
 					<Divider alignment="full-width" variant="tertiary" />
-					<Grid columns={ 2 } gutter={ 32 } noMargin>
-						<SectionHeader
-							heading={ 2 }
+					<SplitSection.Root>
+						<SplitSection.Header
 							title={ __( 'How should readers join these lists?', 'newspack-plugin' ) }
 							description={ __(
 								'Choose whether readers are added automatically when they gain access, and whether they can see these lists.',
 								'newspack-plugin'
 							) }
 						/>
-						<Stack direction="column" gap="lg">
+						<SplitSection.Content>
 							<CardSettingsGroup
 								title={ __( 'Sign-up and visibility', 'newspack-plugin' ) }
 								description={ __( 'How readers are added to these lists, and where the lists appear.', 'newspack-plugin' ) }
@@ -815,8 +919,8 @@ const Edit = ( { match, updateGatesData, slug = AUDIENCE_CONTENT_GATES_WIZARD_SL
 									} }
 								/>
 							</CardSettingsGroup>
-						</Stack>
-					</Grid>
+						</SplitSection.Content>
+					</SplitSection.Root>
 				</>
 			) }
 		</div>

@@ -18,8 +18,9 @@ import { Badge, Card, Stack } from '@wordpress/ui';
 /**
  * Internal dependencies
  */
+import EditTitleLink from '../edit-title-link';
 import TooltipBadge from '../tooltip-badge';
-import type { CardBadge } from '../types';
+import type { CardBadge, HeadingLevel } from '../types';
 import './style.scss';
 
 type CardListItemAction = {
@@ -33,6 +34,8 @@ type CardListItemAction = {
 export type CardListItem = {
 	id: string | number;
 	title: string;
+	/** Links the title, e.g. to the item's edit screen. */
+	href?: string;
 	description?: React.ReactNode;
 	badge?: CardBadge;
 	/** A second badge, e.g. a warning, whose tooltip explains it. */
@@ -44,12 +47,11 @@ export type CardListItem = {
 	actionsLabel?: string;
 };
 
-const TitleTag = 'h3';
-
 const CardListRow = ( {
 	item,
 	controls,
 	size = 'default',
+	headingLevel = 3,
 	...cardProps
 }: {
 	item: CardListItem;
@@ -57,7 +59,9 @@ const CardListRow = ( {
 	controls?: React.ReactNode;
 	/** `large` uses even padding, for a row that stands alone on a page. */
 	size?: 'default' | 'large';
+	headingLevel?: HeadingLevel;
 } & Omit< React.ComponentProps< typeof Card.Root >, 'className' > ) => {
+	const TitleTag = `h${ headingLevel }` as const;
 	const hasToggle = item.onToggleChange !== undefined;
 	const hasActions = Boolean( item.actions?.length );
 
@@ -67,7 +71,7 @@ const CardListRow = ( {
 				{ controls }
 				<div className="newspack-card--core--sortable-list__summary">
 					<Card.Title render={ <TitleTag /> } className="newspack-card--core--sortable-list__title">
-						{ item.title }
+						{ item.href ? <EditTitleLink href={ item.href }>{ item.title }</EditTitleLink> : item.title }
 						{ item.badge?.label && <Badge intent={ item.badge.intent ?? 'none' }>{ item.badge.label }</Badge> }
 						{ item.secondaryBadge?.label &&
 							( item.secondaryBadge.tooltip ? (
