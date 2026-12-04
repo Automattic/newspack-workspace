@@ -145,7 +145,7 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
  * @param props.isChanged Whether the brand changed it from the starting color.
  * @param props.onChange  Sets the color; an empty value resets it.
  */
-function BrandColorRow( {
+function BrandColorSwatch( {
 	name,
 	color,
 	isChanged,
@@ -166,6 +166,7 @@ function BrandColorRow( {
 					onClick={ onToggle }
 					aria-expanded={ isOpen }
 					label={ name }
+					describedBy={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
 					showTooltip
 				>
 					<ColorIndicator colorValue={ color } />
@@ -176,15 +177,15 @@ function BrandColorRow( {
 					<Stack direction="column" gap="sm">
 						<Stack direction="row" gap="sm" align="center" justify="space-between">
 							<Text variant="body-md">{ name }</Text>
-							{ isChanged && (
-								<Button
-									size="small"
-									icon={ resetIcon }
-									onClick={ () => onChange( '' ) }
-									/* translators: %s: color name. */
-									label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
-								/>
-							) }
+							<Button
+								size="small"
+								icon={ resetIcon }
+								onClick={ () => onChange( '' ) }
+								disabled={ ! isChanged }
+								accessibleWhenDisabled
+								/* translators: %s: color name. */
+								label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
+							/>
 						</Stack>
 						<ColorPicker color={ color } onChange={ onChange } />
 					</Stack>
@@ -261,7 +262,7 @@ export function BlockThemeColors( {
 			) }
 			<div role="group" className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
 				{ startingColors.map( ( { slug, name, color: start } ) => (
-					<BrandColorRow
+					<BrandColorSwatch
 						key={ slug }
 						name={ name }
 						color={ picks[ slug ] ?? start }
