@@ -331,6 +331,28 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Skipping guest author', implode( "\n", WP_CLI::$warnings ) );
 	}
 
+	/**
+	 * The term at the guest author's "cap-" slug can be the linked user's own term. Co-Authors Plus
+	 * returns it for the user but not for the guest author, whose nicename it reads as a prefixed
+	 * slug. The posts already sit on the user's term, so nothing needs reassigning.
+	 */
+	public function test_live_run_migrates_a_linked_guest_author_whose_unreturned_term_is_the_users_own() {
+		$user_id = self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		$term_id = wp_insert_term( 'linked123', 'author', [ 'slug' => 'cap-linked123' ] )['term_id'];
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, [ (int) $term_id ], 'author' );
+		$guest_author_id = $this->create_guest_author( 'cap-linked123', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertNull( get_post( $guest_author_id ) );
+		$this->assertStringNotContainsString( 'Skipping', implode( "\n", WP_CLI::$warnings ) );
+		$this->assertContains( 'contributor_no_edit', get_userdata( $user_id )->roles );
+		$term = get_term_by( 'slug', 'cap-linked123', 'author' );
+		$this->assertSame( (int) $term_id, $term->term_id );
+		$this->assertSame( [ $post_id ], array_map( 'intval', get_objects_in_term( $term->term_id, 'author' ) ) );
+	}
+
 	public function test_dry_run_leaves_author_terms_alone() {
 		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
 		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );

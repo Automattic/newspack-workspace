@@ -421,6 +421,7 @@ class Co_Authors_Plus {
 				// A term Co-Authors Plus does not return is not that case, so leave it alone. It sits at the guest author's own
 				// nicename when that begins with "cap-", because Co-Authors Plus reads that slug as another author's prefixed term.
 				// Its count only covers published posts, so any such term blocks the migration, whatever it holds.
+				// The exception is the linked user's own term: Co-Authors Plus returns it for the user, so its posts are already theirs.
 				$nicename = preg_replace( '/^cap-/', '', $guest_author->post_name );
 				$slugs    = [ $guest_author->post_name ];
 				if ( str_starts_with( $nicename, 'cap-' ) ) {
@@ -428,7 +429,7 @@ class Co_Authors_Plus {
 				}
 				foreach ( $slugs as $slug ) {
 					$unreturned_term = get_term_by( 'slug', $slug, 'author' );
-					if ( $unreturned_term ) {
+					if ( $unreturned_term && ( ! $wp_user_term || $unreturned_term->term_id !== $wp_user_term->term_id ) ) {
 						WP_CLI::warning( sprintf( 'Skipping guest author %d: its term %s exists, but Co-Authors Plus does not return it.', $guest_author->ID, $unreturned_term->slug ) );
 						continue 2;
 					}
