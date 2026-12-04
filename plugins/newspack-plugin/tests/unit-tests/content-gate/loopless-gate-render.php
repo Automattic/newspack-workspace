@@ -235,6 +235,51 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Staging claims the once-per-request render lock, so a loop that runs later in
+	 * the same request finds the gate staged and adds no second one.
+	 *
+	 * The claim is what makes the caller's choice of hook load-bearing. A request
+	 * where the loopless render never happens keeps the lock, and `restrict_post()`
+	 * then declines to stage for the post that does render, which would serve that
+	 * post's restricted body whole. Editor_Bootstrap in newspack-newsletters hangs
+	 * its staging off `single_template` for this reason.
+	 */
+	public function test_staging_claims_the_render_lock() {
+		$post_id = $this->create_restricted_post();
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertFalse( Content_Gate::has_rendered(), 'Nothing may hold the lock before staging.' );
+		$this->assertTrue( Content_Gate::restrict_rendered_post( get_post( $post_id ) ) );
+		$this->assertTrue( Content_Gate::has_rendered(), 'Staging must claim the lock.' );
+
+		// A loop after the staging serves what the staging left, so holding the lock
+		// never leaves this post ungated.
+		$rendered = $this->render_with_loop( $post_id );
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
+		$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $rendered );
+	}
+
+	/**
+	 * Render a post's body the way the theme does, through a real loop.
+	 *
+	 * @param int $post_id Post to render.
+	 *
+	 * @return string
+	 */
+	private function render_with_loop( $post_id ) {
+		$this->go_to( get_permalink( $post_id ) );
+
+		$rendered = '';
+		while ( have_posts() ) {
+			the_post();
+			$rendered .= apply_filters( 'the_content', get_post( $post_id )->post_content );
+		}
+
+		return $rendered;
+	}
+
+	/**
 	 * A reader the gate lets through gets the whole body.
 	 */
 	public function test_staging_declines_for_an_entitled_reader() {

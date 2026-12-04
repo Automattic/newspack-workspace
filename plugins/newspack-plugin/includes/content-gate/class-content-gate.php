@@ -1090,7 +1090,9 @@ class Content_Gate {
 	 * the source it hands to 'the_content', the email canvas included, so a teaser
 	 * written there would go through the substitution a second time.
 	 *
-	 * @param \WP_Post $post The post being rendered as the article.
+	 * @param \WP_Post $post The post being rendered as the article. Anything else
+	 *                       returns false, so a caller in another plugin working
+	 *                       from a stale signature cannot fatal a page view.
 	 * @return bool Whether a restriction was staged.
 	 */
 	public static function restrict_rendered_post( $post ): bool {
@@ -1115,9 +1117,10 @@ class Content_Gate {
 		}
 
 		if ( ! self::should_restrict_post( $post ) ) {
-			// A listing rendered before this point stages the anonymous teaser for
-			// every restricted post it shows. This reader is entitled to the body,
-			// so the slot is this render's to clear, as in restrict_post().
+			// A caller that stages mid-render can find the anonymous teaser already
+			// in the slot, left by a listing that showed this post. This reader is
+			// entitled to the body, so the slot is this render's to clear, as in
+			// restrict_post(). Nothing has rendered yet on the canvas path.
 			unset( self::$restricted_content[ $post->ID ] );
 			self::$article_restriction[ $post->ID ] = false;
 			return false;

@@ -86,8 +86,9 @@ class Editor_Bootstrap {
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
 
 		// Run the content gate for the newsletter the canvas will render, which the
-		// gate's own hook misses. See stage_content_gate().
-		add_action( 'template_redirect', [ __CLASS__, 'stage_content_gate' ], 1 );
+		// gate's own hook misses. Hung off the core template filter the package's
+		// takeover answers to. See stage_content_gate().
+		add_filter( 'single_template', [ __CLASS__, 'stage_content_gate' ], 11 );
 
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
@@ -219,11 +220,22 @@ class Editor_Bootstrap {
 	 * that runs no loop, and the canvas's own `the_content` pass then picks them up
 	 * through the gate's existing filters.
 	 *
-	 * Runs after enforce_public_status_gate(), which can end the request, and only
-	 * for a newsletter the package will take the template over for. One the package
-	 * declines leaves the queried post rendering normally, and staging the
-	 * newsletter's gate there would claim the gate's once-per-request lock and
-	 * leave that post ungated.
+	 * Hooked to `single_template`, the core filter the package's takeover answers
+	 * to, because staging claims the gate's once-per-request render lock. A lock
+	 * claimed on a request the canvas leaves alone disarms the gate for the post
+	 * the theme goes on to render, which is the same whole-body exposure this
+	 * closes, reached by appending the query argument to a gated page's URL. Core
+	 * applies `single_template` from `get_single_template()` alone, so hooking it
+	 * is that condition itself. The request shape does not predict it.
+	 * `is_singular()` admits a page, which core sends to `get_page_template()`. An
+	 * attachment or embed request reaches `get_single_template()` whenever the
+	 * theme ships no template of its own for it.
+	 *
+	 * enforce_public_status_gate() stays on `template_redirect` because it has to
+	 * correct a status before another handler can end the request. Staging has no
+	 * such deadline: core includes the template this filter resolves once every
+	 * callback here has run, and a canonical redirect earlier in the request ends
+	 * it before any of this work is done.
 	 *
 	 * What this does not restore is everything the gate prints outside the content:
 	 * the overlay layout, which hangs off `get_footer` or a block-theme footer
@@ -233,28 +245,27 @@ class Editor_Bootstrap {
 	 * gate's stylesheet or scripts. What
 	 * a public newsletter's web page should contain is the open half of NPPD-2150.
 	 *
-	 * @return void
+	 * @param string $template Path to the template core resolved for this request.
+	 * @return string The same path, unchanged.
 	 */
-	public static function stage_content_gate() {
-		// Same two reads, in the same order and for the same reason, as
-		// enforce_public_status_gate().
-		if ( ! is_singular() ) {
-			return;
-		}
+	public static function stage_content_gate( $template ) {
 		if ( ! Feature_Flag::is_enabled() ) {
-			return;
+			return $template;
 		}
 		// The gate ships in newspack-plugin, which this plugin works without.
-		if ( ! method_exists( '\Newspack\Content_Gate', 'restrict_rendered_post' ) ) {
-			return;
+		// `::class` resolves without autoloading, so an absent gate stays absent.
+		if ( ! method_exists( \Newspack\Content_Gate::class, 'restrict_rendered_post' ) ) {
+			return $template;
 		}
 
 		$newsletter = self::get_canvas_newsletter();
 		if ( ! $newsletter instanceof \WP_Post ) {
-			return;
+			return $template;
 		}
 
 		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+
+		return $template;
 	}
 
 	/**
@@ -263,8 +274,8 @@ class Editor_Bootstrap {
 	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']`
 	 * before the global post, and then the package's own authorization check,
 	 * which renders a post that is publicly viewable or that this reader can read.
-	 * Both routes are resolved here because `single_template` is applied on every
-	 * singular request, so the canvas can take over a URL whose queried post is
+	 * Both routes are resolved here because the package reads that argument before
+	 * the global post, so the canvas can take over a URL whose queried post is
 	 * something else.
 	 *
 	 * Read after enforce_public_status_gate() has run, so a newsletter it moved
