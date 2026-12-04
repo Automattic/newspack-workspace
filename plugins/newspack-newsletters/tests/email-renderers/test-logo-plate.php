@@ -558,4 +558,56 @@ class Test_Logo_Plate extends WP_UnitTestCase {
 		$dir = wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
 		$this->assertSame( [], (array) glob( $dir . '/*.tmp' ), 'The plate is renamed into place, so nothing temporary should remain.' );
 	}
+	/**
+	 * The plate directory.
+	 *
+	 * @return string
+	 */
+	private static function plate_dir(): string {
+		return wp_get_upload_dir()['basedir'] . '/' . Logo_Plate::SUBDIR;
+	}
+
+	/**
+	 * Deleting a logo takes its plates with it, and leaves other logos' plates alone.
+	 *
+	 * A plate is a derivative of one attachment, so it is dead weight once that
+	 * attachment is gone.
+	 */
+	public function test_plates_go_when_their_attachment_does() {
+		Logo_Plate::init();
+
+		$first  = $this->set_logo( [ 17, 17, 17 ], true );
+		$kept   = self::plate_path( $this->render_logo() );
+		$second = $this->set_logo( [ 34, 34, 34 ], true );
+		$doomed = self::plate_path( $this->render_logo() );
+		$this->assertNotSame( $kept, $doomed, 'The two logos should have their own plates.' );
+		$this->assertFileExists( $doomed );
+
+		wp_delete_attachment( $second, true );
+		clearstatcache();
+
+		$this->assertFileDoesNotExist( $doomed, "The deleted logo's plate should go with it." );
+		$this->assertFileExists( $kept, "Another logo's plate should survive." );
+	}
+
+	/**
+	 * A temp file orphaned by an interrupted write is swept on the next draw.
+	 */
+	public function test_an_orphaned_temp_file_is_swept() {
+		$dir = self::plate_dir();
+		wp_mkdir_p( $dir );
+		$stale = $dir . '/orphan.png.stale.tmp';
+		$fresh = $dir . '/orphan.png.fresh.tmp';
+		file_put_contents( $stale, 'partial' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents -- Writes a fixture under wp_get_upload_dir().
+		file_put_contents( $fresh, 'partial' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents -- Writes a fixture under wp_get_upload_dir().
+		// Ages a fixture under wp_get_upload_dir() so the sweep sees an abandoned write.
+		touch( $stale, time() - ( 2 * HOUR_IN_SECONDS ) ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_touch
+		clearstatcache();
+
+		$this->set_logo( [ 17, 17, 17 ], true );
+		$this->render_logo();
+
+		$this->assertFileDoesNotExist( $stale, 'A temp file older than an hour belongs to a request that has stopped.' );
+		$this->assertFileExists( $fresh, 'A temp file that may still be being written should be left alone.' );
+	}
 }

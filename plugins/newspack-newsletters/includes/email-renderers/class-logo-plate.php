@@ -83,6 +83,43 @@ class Logo_Plate {
 	const INK_META_KEY = '_newspack_email_logo_ink';
 
 	/**
+	 * Register the housekeeping hooks.
+	 *
+	 * Wired from `Editor_Bootstrap::init()` with the rest of the package, so a site
+	 * without the email editor registers nothing; such a site draws no plates either.
+	 *
+	 * @return void
+	 */
+	public static function init() {
+		\add_action( 'delete_attachment', [ __CLASS__, 'discard_plates' ] );
+	}
+
+	/**
+	 * Delete every plate drawn from an attachment that is being deleted.
+	 *
+	 * A plate is a derivative of one attachment, so once that attachment is gone no
+	 * later render can redraw it and no masthead can legitimately point at it. Plates
+	 * for a logo that was merely replaced are left where they are: a newsletter sent
+	 * earlier holds the plate's URL in the HTML its ESP already has, and an archived
+	 * copy opened a year from now would lose its masthead.
+	 *
+	 * @param int $attachment_id Attachment being deleted.
+	 * @return void
+	 */
+	public static function discard_plates( $attachment_id ) {
+		$uploads = \wp_get_upload_dir();
+		if ( empty( $uploads['basedir'] ) ) {
+			return;
+		}
+		// The name begins with the attachment ID and a hyphen, so this matches that
+		// attachment's plates at every size and band color, and no others.
+		$plates = glob( $uploads['basedir'] . '/' . self::SUBDIR . '/' . (int) $attachment_id . '-*.png' );
+		foreach ( (array) $plates as $path ) {
+			\wp_delete_file( $path );
+		}
+	}
+
+	/**
 	 * Point the masthead logo at an opaque plate when its ink would be lost to a dark
 	 * repaint.
 	 *
@@ -559,6 +596,7 @@ class Logo_Plate {
 		// worker or a full disk can never leave a partial plate at the path a later
 		// render would reuse. imagepng() reports success even when the writes after the
 		// first few fail, so the temp file is checked before it is moved.
+		self::discard_stale_temp_files( dirname( $destination ) );
 		$temp = $destination . '.' . uniqid( '', true ) . '.tmp';
 		if ( ! imagepng( $canvas, $temp ) || ! self::is_usable( $temp ) ) {
 			\wp_delete_file( $temp );
@@ -570,6 +608,27 @@ class Logo_Plate {
 			return false;
 		}
 		return true;
+	}
+
+	/**
+	 * Delete temp files left behind by an interrupted write.
+	 *
+	 * A write that dies between `imagepng()` and `rename()` leaves its temp file in
+	 * the plate directory, where nothing else would ever remove it. An hour is far
+	 * longer than any render, so a temp file older than that belongs to a request that
+	 * has long since stopped.
+	 *
+	 * @param string $dir Plate directory.
+	 * @return void
+	 */
+	private static function discard_stale_temp_files( string $dir ) {
+		$cutoff = time() - HOUR_IN_SECONDS;
+		foreach ( (array) glob( $dir . '/*.tmp' ) as $path ) {
+			$written = is_file( $path ) ? filemtime( $path ) : false;
+			if ( false !== $written && $written < $cutoff ) {
+				\wp_delete_file( $path );
+			}
+		}
 	}
 
 	/**
