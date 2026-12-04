@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 /**
  * Internal dependencies
  */
@@ -17,7 +15,7 @@ import classNames from 'classnames';
 /**
  * Newspack dependencies
  */
-import { aspectLandscape, aspectPortrait, aspectSquare } from 'newspack-icons';
+import { aspectPortrait, aspectSquare } from 'newspack-icons';
 
 /**
  * WordPress dependencies
@@ -41,7 +39,18 @@ import {
 import { withDispatch, withSelect } from '@wordpress/data';
 import { compose } from '@wordpress/compose';
 import { decodeEntities } from '@wordpress/html-entities';
-import { fullscreen, grid, image, list, postFeaturedImage, pullLeft, pullRight, sidesAll, textColor as typeScaleIcon } from '@wordpress/icons';
+import {
+	aspectRatio,
+	fullscreen,
+	grid,
+	image,
+	list,
+	postFeaturedImage,
+	pullLeft,
+	pullRight,
+	sidesAll,
+	textColor as typeScaleIcon,
+} from '@wordpress/icons';
 
 let IS_SUBTITLE_SUPPORTED_IN_THEME: boolean;
 if ( typeof window === 'object' && window.newspack_blocks_data && window.newspack_blocks_data.post_subtitle ) {
@@ -123,14 +132,14 @@ class Edit extends Component< HomepageArticlesProps > {
 						</div>
 					) }{ ' ' }
 					{ showTagLabels && post.newspack_tag_labels && (
-						<div className="tag-labels">
+						<div className="newspack-tag-labels tag-labels">
 							{ post.newspack_tag_labels.map( ( newspack_tag_label, index ) => {
 								return newspack_tag_label.link ? (
-									<a key={ index } href={ newspack_tag_label.link } className="tag-label flag">
+									<a key={ index } href={ newspack_tag_label.link } className="newspack-tag-label tag-label flag">
 										{ newspack_tag_label.flag }
 									</a>
 								) : (
-									<span key={ index } className="tag-label flag">
+									<span key={ index } className="newspack-tag-label tag-label flag">
 										{ newspack_tag_label.flag }
 									</span>
 								);
@@ -265,7 +274,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			},
 		];
 
-		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
+		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: unknown ) => setAttributes( { [ key ]: value } );
 
 		return (
 			<Fragment>
@@ -285,7 +294,7 @@ class Edit extends Component< HomepageArticlesProps > {
 				<PanelBody title={ __( 'Settings', 'newspack-blocks' ) } className="newspack-block__panel is-content">
 					<QueryControls
 						numberOfItems={ postsToShow }
-						onNumberOfItemsChange={ ( _postsToShow: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
+						onNumberOfItemsChange={ ( _postsToShow?: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
 						onSpecificModeChange={ () => setAttributes( { specificMode: true } ) }
 						onLoopModeChange={ () => setAttributes( { specificMode: false } ) }
@@ -310,6 +319,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						customTaxonomyExclusions={ customTaxonomyExclusions }
 						onCustomTaxonomyExclusionsChange={ handleAttributeChange( 'customTaxonomyExclusions' ) }
 						postType={ postType }
+						includedPostStatuses={ attributes.includedPostStatuses }
 						allowDedupeCurrentValue={ ! attributes.deduplicate }
 						onAllowDedupeChange={ ( value: boolean ) => setAttributes( { deduplicate: ! value } ) }
 					/>
@@ -657,7 +667,7 @@ class Edit extends Component< HomepageArticlesProps > {
 
 		const blockControlsImageShape = [
 			{
-				icon: aspectLandscape,
+				icon: aspectRatio,
 				title: __( 'Landscape image shape', 'newspack-blocks' ),
 				isActive: imageShape === 'landscape',
 				onClick: () => setAttributes( { imageShape: 'landscape' } ),
@@ -751,16 +761,21 @@ class Edit extends Component< HomepageArticlesProps > {
 	}
 }
 
-const EditWithBlockProps = ( props: any ) => {
+const EditWithBlockProps = ( props: Omit< HomepageArticlesProps, 'blockProps' > ) => {
 	const blockProps = useBlockProps();
 	return <Edit { ...props } blockProps={ blockProps } />;
 };
 
-// withSelect/withDispatch type their map functions against the registry's own
-// loose signatures; the casts stay at this call site so the exported selector
-// and dispatcher keep their precise parameter types.
-export default compose( [
+type SelectorArgs = Parameters< typeof postsBlockSelector >;
+type DispatcherArgs = Parameters< typeof postsBlockDispatch >;
+
+// withSelect/withDispatch hand the map functions untyped own props and a loosely
+// typed `dispatch`; the casts stay at this call site so the exported selector and
+// dispatcher keep their precise parameter types.
+export default compose(
 	withColors( { textColor: 'color' } ),
-	withSelect( postsBlockSelector as any ),
-	withDispatch( postsBlockDispatch as any ),
-] as any )( EditWithBlockProps );
+	withSelect( ( select, ownProps ) => postsBlockSelector( namespace => select( namespace ), ownProps as SelectorArgs[ 1 ] ) ),
+	withDispatch( ( dispatch, ownProps ) =>
+		postsBlockDispatch( namespace => dispatch( namespace ) as ReturnType< DispatcherArgs[ 0 ] >, ownProps as DispatcherArgs[ 1 ] )
+	)
+)( EditWithBlockProps );

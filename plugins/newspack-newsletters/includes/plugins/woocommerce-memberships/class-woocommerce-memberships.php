@@ -59,11 +59,15 @@ class Woocommerce_Memberships {
 	 * Initialize the hooks after all plugins are loaded
 	 */
 	public static function init_hooks() {
-		add_filter( 'newspack_newsletters_contact_lists', [ __CLASS__, 'filter_lists' ] );
+		// Two arguments, so the gate sees the contact being written. The priority
+		// stays at the default: the membership sync CLI removes this callback by
+		// name at that priority.
+		add_filter( 'newspack_newsletters_contact_lists', [ __CLASS__, 'filter_lists' ], 10, 2 );
 		add_filter( 'newspack_newsletters_subscription_block_available_lists', [ __CLASS__, 'filter_lists' ] );
 		add_filter( 'newspack_newsletters_manage_newsletters_available_lists', [ __CLASS__, 'filter_lists_objects' ] );
 		add_filter( 'newspack_post_registration_newsletters_lists', [ __CLASS__, 'filter_lists_objects' ], 10, 2 );
 		add_filter( 'newspack_auth_form_newsletters_lists', [ __CLASS__, 'filter_lists_objects' ] );
+		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 		add_action( 'wc_memberships_user_membership_status_changed', [ __CLASS__, 'handle_membership_status_change' ], 10, 3 );
 		add_action( 'wc_memberships_user_membership_saved', [ __CLASS__, 'add_user_to_lists' ], 10, 2 );
 		add_action( 'wc_memberships_user_membership_deleted', [ __CLASS__, 'deleted_membership' ] );
@@ -86,17 +90,28 @@ class Woocommerce_Memberships {
 	 * Keep users from being added to lists that require a membership plan they dont have
 	 * Also filters lists that require a membership plan to be displayed in the subscription block and in the Manage Newsletters page in My Account
 	 *
-	 * @param array  $lists         The List IDs.
-	 * @param string $email_address The email address of the user to check against. Optional.
+	 * @param array        $lists         The List IDs.
+	 * @param string|array $email_address The email address of the user to check against, or the
+	 *                                    contact array `newspack_newsletters_contact_lists` passes.
+	 *                                    Optional. A string that is not a valid address falls back
+	 *                                    to the current user; a contact without one is treated as
+	 *                                    having no membership.
 	 * @return array
 	 */
 	public static function filter_lists( $lists, $email_address = '' ) {
 		if ( ! self::is_enabled() || ! is_array( $lists ) || empty( $lists ) ) {
 			return $lists;
 		}
+		// A contact is being written, so whoever is logged in is never the one to check,
+		// and neither is a member a membership activation left in scope earlier in the
+		// request.
+		$is_contact = is_array( $email_address );
+		if ( $is_contact ) {
+			$email_address = isset( $email_address['email'] ) && is_string( $email_address['email'] ) ? $email_address['email'] : '';
+		}
 		$lists = array_filter(
 			$lists,
-			function ( $list ) use ( $email_address ) {
+			function ( $list ) use ( $email_address, $is_contact ) {
 				$list_object = Subscription_List::from_public_id( $list );
 				if ( ! $list_object ) {
 					return false;
@@ -108,12 +123,14 @@ class Woocommerce_Memberships {
 					return true;
 				}
 
-				$user_id = self::$user_id_in_scope;
+				$user_id = $is_contact ? 0 : self::$user_id_in_scope;
 				if ( ! $user_id ) {
 					if ( is_email( $email_address ) ) {
-						$user_id = get_user_by( 'email', $email_address )->ID;
+						// An address with no account holds no membership.
+						$user    = get_user_by( 'email', $email_address );
+						$user_id = $user ? $user->ID : 0;
 					} else {
-						$user_id = get_current_user_id();
+						$user_id = $is_contact ? 0 : get_current_user_id();
 					}
 				}
 
@@ -144,6 +161,87 @@ class Woocommerce_Memberships {
 			},
 			ARRAY_FILTER_USE_KEY
 		);
+	}
+
+	/**
+	 * Report the membership plans that restrict each subscription list.
+	 *
+	 * This lets the Newsletter Subscription Form block mark and show premium lists
+	 * while Memberships controls access, so publishers can set the block up before
+	 * moving to Access Control. Access Control's premium newsletter gates report
+	 * through the same filter but stand down while Memberships is active (see
+	 * Premium_Newsletters::is_access_control_active() in newspack-plugin), so only
+	 * one of the two answers at a time.
+	 *
+	 * A list is reported exactly when filter_lists() would check access to it, so
+	 * the premium marker agrees with sign-up, including for a list Memberships
+	 * marks as public.
+	 *
+	 * One exception: in Memberships' "Hide completely" mode, when a plan's rule
+	 * names a list directly, Memberships leaves that list out of the list query for
+	 * a reader without access. The block never sees it, so that reader gets no
+	 * premium row for it. Hiding the list is what that mode is for, so nothing here
+	 * works around it. A rule that covers every list hides no list from
+	 * Subscription_Lists::get_all(): Memberships applies that rule through the
+	 * posts_clauses filter, which get_all() skips by reading with filters
+	 * suppressed. Those lists still show as premium rows when the block asks for
+	 * them, as they do under Access Control.
+	 *
+	 * @param array[] $list_gates Gates keyed by public list ID.
+	 * @return array[] Gates keyed by public list ID. Each gate is a plan with `id`
+	 *                 and `title`, plus `edit_url` when the current user may edit it.
+	 */
+	public static function filter_list_gates( $list_gates ) {
+		$list_gates = is_array( $list_gates ) ? $list_gates : [];
+		if ( ! self::is_enabled() || ! function_exists( 'wc_memberships' ) ) {
+			return $list_gates;
+		}
+		foreach ( Subscription_Lists::get_all() as $list ) {
+			$plans = self::get_restricting_plans( $list->get_id() );
+			if ( empty( $plans ) ) {
+				continue;
+			}
+			$list_gates[ $list->get_public_id() ] = array_map(
+				function ( $plan ) {
+					$item = [
+						'id'    => (int) $plan->get_id(),
+						'title' => (string) $plan->get_name(),
+					];
+					// The link opens the plan's own edit screen, so the plan's
+					// capabilities decide who gets it, not manage_options as for
+					// Access Control's wizard link.
+					if ( current_user_can( 'edit_post', $plan->get_id() ) ) {
+						$edit_url = get_edit_post_link( $plan->get_id(), 'raw' );
+						if ( $edit_url ) {
+							$item['edit_url'] = $edit_url;
+						}
+					}
+					return $item;
+				},
+				$plans
+			);
+		}
+		return $list_gates;
+	}
+
+	/**
+	 * Get the published membership plans whose content rules restrict a list.
+	 *
+	 * @param int $list_post_id The list's post ID.
+	 * @return \WC_Memberships_Membership_Plan[] Empty when nothing restricts the list.
+	 */
+	private static function get_restricting_plans( $list_post_id ) {
+		if ( ! \wc_memberships_is_post_content_restricted( $list_post_id ) ) {
+			return [];
+		}
+		$plans = [];
+		foreach ( \wc_memberships()->get_rules_instance()->get_post_content_restriction_rules( $list_post_id ) as $rule ) {
+			$plan = $rule->get_membership_plan();
+			if ( $plan instanceof \WC_Memberships_Membership_Plan ) {
+				$plans[ $plan->get_id() ] = $plan;
+			}
+		}
+		return array_values( $plans );
 	}
 
 	/**
@@ -542,4 +640,7 @@ class Woocommerce_Memberships {
 	}
 }
 
-Woocommerce_Memberships::init();
+// Boot only when the main plugin file loaded this, not another plugin's autoloader.
+if ( defined( 'NEWSPACK_NEWSLETTERS_PLUGIN_FILE' ) ) { // phpcs:ignore phpcsSniffs.Constants.ConstantDocblock.Missing -- Internal path constant, set by the main plugin file.
+	Woocommerce_Memberships::init();
+}

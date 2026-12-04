@@ -30,8 +30,9 @@ class Subscription_Lists {
 	const CPT = 'newspack_nl_list';
 
 	/**
-	 * Post meta keys that carry a Subscription List's provider settings. A write to
-	 * any of these invalidates the list caches (see maybe_flush_cache_for_meta()).
+	 * Post meta keys that carry a Subscription List's provider settings or the fields
+	 * readers see, including its image. A write to any of these invalidates the list
+	 * caches (see maybe_flush_cache_for_meta()).
 	 *
 	 * @var string[]
 	 */
@@ -42,6 +43,8 @@ class Subscription_Lists {
 		Subscription_List::REMOTE_ID_META,
 		Subscription_List::REMOTE_NAME_META,
 		Subscription_List::SUBSCRIBER_COUNT_META,
+		Subscription_List::FREQUENCY_META,
+		'_thumbnail_id',
 	];
 
 	/**
@@ -452,6 +455,11 @@ class Subscription_Lists {
 				'post_type'      => self::CPT,
 				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Subscription-list CPT; config-scale.
 				'post_status'    => 'any',
+				'orderby'        => [
+					'menu_order' => 'ASC',
+					'date'       => 'DESC',
+					'ID'         => 'ASC',
+				],
 			]
 		);
 		$objects = [];
@@ -568,14 +576,22 @@ class Subscription_Lists {
 	/**
 	 * Get Lists that are configured for the current provider
 	 *
+	 * @param bool $apply_filters Whether to apply the `newspack_newsletters_subscription_lists`
+	 *                            filter. Pass false to read every configured list, including
+	 *                            ones a callback hides from the current reader.
+	 *
 	 * @return Subscription_List[]
 	 */
-	public static function get_configured_for_current_provider() {
+	public static function get_configured_for_current_provider( $apply_filters = true ) {
 		$lists = self::get_filtered(
 			function ( $list ) {
 				return $list->is_configured_for_current_provider();
 			}
 		);
+
+		if ( ! $apply_filters ) {
+			return $lists;
+		}
 
 		/**
 		 * Filters the available lists for the current provider.
@@ -646,6 +662,7 @@ class Subscription_Lists {
 				'post_type'   => self::CPT,
 				'post_status' => 'draft',
 				'post_title'  => $name,
+				'menu_order'  => Subscription_List_Sections::get_next_list_order(),
 			]
 		);
 
@@ -702,6 +719,7 @@ class Subscription_Lists {
 				'post_status'  => 'draft',
 				'post_title'   => $title,
 				'post_content' => is_string( $description ) ? wp_kses_post( $description ) : '',
+				'menu_order'   => Subscription_List_Sections::get_next_list_order(),
 			],
 			true
 		);

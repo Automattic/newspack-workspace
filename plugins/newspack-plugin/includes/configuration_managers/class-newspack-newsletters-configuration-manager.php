@@ -50,6 +50,9 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 		if ( ! $this->is_configured() ) {
 			return [];
 		}
+		if ( method_exists( 'Newspack_Newsletters_Settings', 'get_settings_list_with_options' ) ) {
+			return \Newspack_Newsletters_Settings::get_settings_list_with_options();
+		}
 		return \Newspack_Newsletters_Settings::get_settings_list();
 	}
 
@@ -124,7 +127,7 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 	 * @return array Lists.
 	 */
 	public function add_contact( $contact, $list_id ) {
-		__deprecated_function( __METHOD__, '4.4.3', 'Newspack_Newsletters_Contacts::upsert' );
+		_deprecated_function( __METHOD__, '4.4.3', 'Newspack_Newsletters_Contacts::upsert' );
 		if ( $this->is_configured() ) {
 			return \Newspack_Newsletters_Contacts::upsert( $contact, $list_id );
 		}
@@ -138,6 +141,9 @@ class Newspack_Newsletters_Configuration_Manager extends Configuration_Manager {
 	 */
 	public function update_settings( $update ) {
 		if ( $this->is_configured() ) {
+			if ( method_exists( 'Newspack_Newsletters_Settings', 'sanitize_settings' ) ) {
+				$update = \Newspack_Newsletters_Settings::sanitize_settings( $update );
+			}
 			return \Newspack_Newsletters_Settings::update_settings( $update );
 		}
 	}

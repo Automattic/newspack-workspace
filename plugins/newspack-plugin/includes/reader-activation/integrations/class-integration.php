@@ -73,7 +73,8 @@ abstract class Integration {
 	 * WP_Error code pull_contact_data() should return when the provider has no
 	 * contact for the reader. Not a failure: no re-run can make an absent
 	 * contact appear, so batch drivers count these readers as skipped rather
-	 * than errored.
+	 * than errored. The sync framework returns the same code for an update-only
+	 * push that every integration declined, for the same reason.
 	 *
 	 * @var string
 	 */
@@ -611,7 +612,7 @@ abstract class Integration {
 	 * @param array|null $existing_contact Optional. Existing contact data if available.
 	 * @param array      $options          Optional. Sync options, passed through to push_contact_data().
 	 *
-	 * @return true|\WP_Error The push_contact_data() result, unchanged.
+	 * @return true|array|\WP_Error The push_contact_data() result, unchanged.
 	 */
 	final public function push_contact( $contact, $context = '', $existing_contact = null, $options = [] ) {
 		
@@ -656,9 +657,57 @@ abstract class Integration {
 	 * @param string     $context Optional. The context of the sync.
 	 * @param array|null $existing_contact Optional. Existing contact data if available.
 	 *
-	 * @return true|\WP_Error True on success or WP_Error on failure.
+	 * @return true|array|\WP_Error True on success or WP_Error on failure. A success that left
+	 *                              fields out can return an array listing their names under
+	 *                              `unsynced_fields`, so the push log records the push as incomplete.
 	 */
 	abstract public function push_contact_data( $contact, $context = '', $existing_contact = null );
+
+	/**
+	 * Whether pushing this contact would update a live record the integration holds.
+	 *
+	 * Consulted by the sync framework only on an update-only push (the
+	 * `existing_only` sync option, which the backfill CLI sets unless
+	 * `--create-missing` is passed), before `push_contact_data()`: `false` makes the
+	 * framework skip this integration for the reader (tallied as skipped, not
+	 * failed), a `WP_Error` is treated as a failed push, and `true` lets the
+	 * push proceed. Answer by what the push would do: `true` only when it would
+	 * update a live record, `false` when it would create one or restore an
+	 * archived or deleted one. Any answer other than a boolean or a `WP_Error`
+	 * is treated as a failed check. Override it where the external system can be
+	 * asked; the override is what makes `supports_contact_lookup()` true. An
+	 * integration that cannot ask is refused on an update-only push rather than
+	 * pushed, because a push there is an upsert that would create the contact.
+	 *
+	 * @param string $email The contact's email address.
+	 *
+	 * @return bool|\WP_Error True if the push would update a live record, false if it would create or restore one, WP_Error if the lookup failed or is unsupported.
+	 */
+	public function contact_exists( string $email ) {
+		return new \WP_Error(
+			'newspack_integration_contact_lookup_unsupported',
+			sprintf(
+				// Translators: %s is the integration id.
+				__( 'Integration "%s" cannot check whether a contact exists.', 'newspack-plugin' ),
+				$this->get_id()
+			)
+		);
+	}
+
+	/**
+	 * Whether the integration can answer `contact_exists()`.
+	 *
+	 * Implementing `contact_exists()` is the opt-in: this is true as soon as a
+	 * subclass overrides it, so an integration written before the lookup
+	 * existed reports false rather than "yes". On an update-only push the sync
+	 * withholds the push from an integration that reports false: an unknown
+	 * must resolve to "do not create", or update-only guarantees nothing.
+	 *
+	 * @return bool
+	 */
+	public function supports_contact_lookup(): bool {
+		return ( new \ReflectionMethod( $this, 'contact_exists' ) )->getDeclaringClass()->getName() !== self::class;
+	}
 
 	/**
 	 * Whether this integration can hard-delete a contact from its external system.
@@ -681,7 +730,9 @@ abstract class Integration {
 	 *
 	 * Integrations that support hard deletion should override this AND
 	 * `supports_hard_delete()`. The default returns a "not implemented" WP_Error
-	 * so the dispatcher can log and skip.
+	 * so the dispatcher can log and skip. When the system holds no contact for
+	 * the email, answer with a WP_Error whose only code is
+	 * CONTACT_NOT_FOUND_ERROR_CODE: the deletion then ends without a retry.
 	 *
 	 * @param string $email Email address of the contact to delete.
 	 * @return true|\WP_Error True on success, WP_Error otherwise.
@@ -774,6 +825,38 @@ abstract class Integration {
 	}
 
 	/**
+	 * Whether an integration error carries a 401, 402 or 403 status, which
+	 * only the provider account can cause. Contact sync and the health check
+	 * both decide by it, and must agree: while the check runs, contact sync
+	 * leaves paging about the account to it. An integration that knows the
+	 * HTTP status should keep it as `status` in the error data, since its
+	 * message may be translated.
+	 *
+	 * Read where providers put it: opening a message ("401: …"), inside one
+	 * ("status 401"), as the error code, or as `status` in the error data. A
+	 * number anywhere else is not a status, such as the connect duration in
+	 * cURL's "Failed to connect … after 402 ms".
+	 *
+	 * @param \WP_Error $error The integration's error.
+	 * @return bool
+	 */
+	final public static function has_account_status( \WP_Error $error ): bool {
+		foreach ( $error->get_error_messages() as $message ) {
+			if ( preg_match( '/^40[123]:|\bstatus 40[123]\b/i', trim( (string) $message ) ) ) {
+				return true;
+			}
+		}
+		foreach ( $error->get_error_codes() as $code ) {
+			$data   = $error->get_error_data( $code );
+			$status = is_numeric( $code ) ? $code : ( is_array( $data ) ? ( $data['status'] ?? null ) : null );
+			if ( is_numeric( $status ) && in_array( (int) $status, [ 401, 402, 403 ], true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Pull contact data from the integration for a given user.
 	 *
 	 * Integrations that support pulling contact data should implement this method.
@@ -787,18 +870,45 @@ abstract class Integration {
 	}
 
 	/**
-	 * Declare a WooCommerce My Account menu item for this integration.
+	 * Declare a My Account menu item for this integration.
 	 *
 	 * Return null (default) to opt out. Otherwise return:
 	 *   [
 	 *     'slug'     => 'rewards',              // endpoint slug, unique across integrations.
 	 *     'label'    => __( 'Rewards', 'newspack-plugin' ),
-	 *     'position' => 25,                     // optional, menu sort order.
+	 *     'position' => 2,                      // optional, zero-based index into WooCommerce's menu.
+	 *     'section'  => 'donations',            // optional, the Newspack My Account section this page hosts.
 	 *   ]
+	 *
+	 * The index applies to WooCommerce's menu as it stands before Newspack's
+	 * own My Account filters drop and reorder tabs. Without a position, the item
+	 * is appended before Log out. A position at or past the end lands after Log
+	 * out on WooCommerce's own account page; Newspack's default account UI moves
+	 * Log out to its footer, so there the item is last. Newspack's My Account
+	 * page without WooCommerce ignores the position and appends the item.
+	 *
+	 * A `section` makes this page the home of a section Newspack would otherwise
+	 * show on its own page. `donations` is the only section: Newspack then adds
+	 * no Donations tab of its own, lists the reader's WooCommerce donations after
+	 * this page's content, sends links to its Donations page here, and in its
+	 * default account UI places this tab directly before Subscriptions, whatever
+	 * its position. The first active integration to declare a section hosts it.
+	 * An unknown section, or one declared under a WooCommerce account endpoint's
+	 * slug or `donations`, is ignored with a `_doing_it_wrong()` notice.
+	 *
+	 * The host's render_my_account_page( $value ) also receives the page number
+	 * Newspack uses to paginate the donations it appends, such as `2` on
+	 * `/partner-donations/2/`. A host that doesn't paginate can ignore it.
+	 *
+	 * The host's content comes first, so it reads as one list of donations with
+	 * what Newspack appends. Before printing an empty state, a host checks
+	 * `\Newspack\My_Account_Donations::appends_donations_to( $slug, $user_id )`,
+	 * which is true when Newspack will list that reader's donations below it.
 	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by
-	 * newspack-newsletters. A duplicate slug would render two tab bodies.
+	 * newspack-newsletters, and `donations` by Newspack's Donations page. A
+	 * duplicate slug would render two tab bodies.
 	 *
 	 * @return array|null
 	 */
@@ -1271,7 +1381,27 @@ abstract class Integration {
 			$fields_to_store[ $key ] = $raw_data;
 		}
 
-		return \update_option( self::INCOMING_FIELDS_OPTION_PREFIX . $this->id, $fields_to_store, false );
+		$updated = \update_option( self::INCOMING_FIELDS_OPTION_PREFIX . $this->id, $fields_to_store, false );
+		\Newspack\Reader_Data_Trust::reset_cache();
+
+		$collisions = array_values( array_intersect( array_keys( $fields_to_store ), \Newspack\Reader_Data_Trust::BROWSER_KEYS ) );
+		if ( ! empty( $collisions ) ) {
+			Logger::newspack_log(
+				'newspack_reader_data_incoming_key_collision',
+				sprintf(
+					'Incoming fields of %s share a name with reader data the browser writes, so they stay writable and reader-data rules will not match them: %s',
+					$this->get_id(),
+					implode( ', ', $collisions )
+				),
+				[
+					'integration' => $this->get_id(),
+					'keys'        => $collisions,
+				],
+				'warning'
+			);
+		}
+
+		return $updated;
 	}
 
 	/**
@@ -1806,6 +1936,7 @@ abstract class Integration {
 							'value_type'        => $incoming_field->get_value_type(),
 							'matching_function' => $incoming_field->get_matching_function(),
 							'has_options'       => ! empty( $options ),
+							'is_access_rule'    => $incoming_field->is_access_rule(),
 						];
 					},
 					is_wp_error( $incoming_fields ) ? [] : $incoming_fields

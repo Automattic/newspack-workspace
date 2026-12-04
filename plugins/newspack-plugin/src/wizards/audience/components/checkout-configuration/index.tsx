@@ -11,16 +11,27 @@ import { ToggleControl, TextareaControl } from '@wordpress/components';
 import { Button, Grid } from '../../../../../packages/components/src';
 import { useWizardData } from '../../../../../packages/components/src/wizard/store/utils';
 import { WIZARD_STORE_NAMESPACE } from '../../../../../packages/components/src/wizard/store';
+import type { WizardsStoreSelectors } from '../../../../../packages/components/src/wizard/store';
 import WizardsSection from '../../../wizards-section';
 
 const DATA_STORE_KEY = 'newspack-audience/checkout-configuration';
 
-function CheckoutConfiguration() {
-	const config = useWizardData( DATA_STORE_KEY );
-	const { updateWizardSettings, saveWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
-	const isQuietLoading = useSelect( ( select: any ) => select( WIZARD_STORE_NAMESPACE ).isQuietLoading() ?? false, [] );
+interface CheckoutConfigurationData {
+	woocommerce_registration_required?: boolean;
+	woocommerce_post_checkout_success_text: string;
+	woocommerce_post_checkout_registration_success_text: string;
+	woocommerce_checkout_privacy_policy_text: string;
+}
 
-	const onChange = ( value: any, key: string ) =>
+function CheckoutConfiguration() {
+	const config = useWizardData< CheckoutConfigurationData >( DATA_STORE_KEY );
+	const { updateWizardSettings, saveWizardSettings } = useDispatch( WIZARD_STORE_NAMESPACE );
+	const isQuietLoading = useSelect(
+		( select: ( store: string ) => WizardsStoreSelectors ) => select( WIZARD_STORE_NAMESPACE ).isQuietLoading() ?? false,
+		[]
+	);
+
+	const onChange = ( value: unknown, key: string ) =>
 		updateWizardSettings( {
 			slug: DATA_STORE_KEY,
 			path: [ key ],

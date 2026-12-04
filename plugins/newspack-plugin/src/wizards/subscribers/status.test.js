@@ -10,7 +10,7 @@ import { statusGlyph } from '../../../packages/components/src/status-indicator';
 // resolves against the same rule, so the badge and the filter must agree.
 describe( 'displayStatuses', () => {
 	it( 'orders distinct statuses active-first', () => {
-		expect( displayStatuses( [ 'on-hold', 'active', 'pending' ], '' ) ).toEqual( [ 'active', 'pending', 'on-hold' ] );
+		expect( displayStatuses( [ 'pending', 'active', 'on-hold' ], '' ) ).toEqual( [ 'active', 'on-hold', 'pending' ] );
 	} );
 
 	it( 'collapses duplicates', () => {
@@ -29,7 +29,7 @@ describe( 'displayStatuses', () => {
 
 	it( 'falls back to the stored status when no subscription statuses are on file', () => {
 		expect( displayStatuses( [], 'active' ) ).toEqual( [ 'active' ] );
-		// A free reader has neither, and gets no badge at all.
+		// A free reader has neither, so there is no status to show.
 		expect( displayStatuses( [], '' ) ).toEqual( [] );
 	} );
 
@@ -79,10 +79,8 @@ describe( 'STATUS_BADGE_INTENT', () => {
 		expect( Object.keys( STATUS_BADGE_INTENT ) ).toEqual( Object.keys( STATUS_LABELS ) );
 	} );
 
-	it( 'reads pending as queued work rather than an idle state', () => {
-		// `low` is the design system's "worth noticing, non-urgent"; `informational`
-		// would read as settled context, which a payment still to clear is not.
-		expect( STATUS_BADGE_INTENT.pending ).toBe( 'low' );
+	it( 'badges pending in grey, matching its mark in the status column', () => {
+		expect( STATUS_BADGE_INTENT.pending ).toBe( 'draft' );
 	} );
 
 	it( 'separates a live subscription from one needing attention and one gone', () => {

@@ -48,6 +48,16 @@ class Content_Restriction_Control {
 	private static $term_descendants_map = [];
 
 	/**
+	 * Request-scoped cache of the gate covering the archive page being viewed,
+	 * keyed by user ID. Kept apart from the post-keyed maps above, so an archive
+	 * verdict can never be read back as a post's. Holds `null` for a reader the
+	 * archive is open to.
+	 *
+	 * @var array<int,array|null>
+	 */
+	private static $archive_gate_map = [];
+
+	/**
 	 * Post meta key for exempting a post from access control restrictions.
 	 *
 	 * @var string
@@ -181,6 +191,42 @@ class Content_Restriction_Control {
 			'newspack_content_gate_supported_taxonomies',
 			$available_taxonomies
 		);
+	}
+
+	/**
+	 * Get the post types whose archive page can be gated.
+	 *
+	 * Nothing is offered unless a plugin adds its post type with the
+	 * `newspack_content_gate_supported_archive_post_types` filter. Only registered
+	 * post types that have an archive page are kept.
+	 *
+	 * @return array[] List of `[ 'value' => post type slug, 'label' => name ]`.
+	 */
+	public static function get_available_archive_post_types() {
+		/**
+		 * Filters the post types whose archive page a content gate can restrict.
+		 *
+		 * The gate editor offers an archive page only once its post type can be ticked under
+		 * the Post types rule, so a post type has to be in get_available_post_types() too.
+		 *
+		 * @param string[] $post_types Post type slugs. Empty by default.
+		 */
+		$post_types = apply_filters( 'newspack_content_gate_supported_archive_post_types', [] );
+		$available  = [];
+		foreach ( is_array( $post_types ) ? $post_types : [] as $post_type ) {
+			if ( ! is_string( $post_type ) ) {
+				continue;
+			}
+			$object = \get_post_type_object( $post_type );
+			if ( ! $object || empty( $object->has_archive ) ) {
+				continue;
+			}
+			$available[] = [
+				'value' => $post_type,
+				'label' => $object->labels->name,
+			];
+		}
+		return $available;
 	}
 
 	/**
@@ -325,6 +371,10 @@ class Content_Restriction_Control {
 			return in_array( $post_id, array_map( 'intval', $content_rule['value'] ), true );
 		}
 
+		if ( Content_Rules::PUBLISHED_AGE_RULE === $content_rule['slug'] ) {
+			return Content_Rules::post_matches_published_age( $content_rule['value'], $post_id );
+		}
+
 		$taxonomy = get_taxonomy( $content_rule['slug'] );
 		if ( ! $taxonomy ) {
 			return false;
@@ -461,8 +511,9 @@ class Content_Restriction_Control {
 			return false;
 		}
 
-		// Don't restrict this post for users who can edit it.
-		if ( ! empty( $post_id ) && user_can( $user_id, 'edit_post', $post_id ) ) {
+		// Don't restrict this post for users who can edit it, nor any post for an
+		// account Access Control never restricts.
+		if ( ( ! empty( $post_id ) && user_can( $user_id, 'edit_post', $post_id ) ) || Content_Gate::should_skip_access_checks( $user_id ) ) {
 			return false;
 		}
 
@@ -548,8 +599,7 @@ class Content_Restriction_Control {
 				// here too, or a gate that both walls registration behind verification
 				// and grants by email domain reports itself still restricting for a
 				// reader whose one act of verifying would satisfy both.
-				$user = get_user_by( 'id', $user_id );
-				if ( ! $user || ( ! \get_user_meta( $user->ID, Reader_Activation::EMAIL_VERIFIED, true ) && ! Access_Rules::is_verification_assumed_for( $user->ID ) ) ) {
+				if ( ! Content_Gate::is_email_verification_met( (int) $user_id ) && ! Access_Rules::is_verification_assumed_for( (int) $user_id ) ) {
 					$is_restricted  = true;
 					$gate_layout_id = $gate['registration']['gate_layout_id'] ?? $gate['id'];
 				}
@@ -570,6 +620,79 @@ class Content_Restriction_Control {
 			'restricted'     => $is_restricted,
 			'gate_layout_id' => $is_restricted ? $gate_layout_id : null,
 		];
+	}
+
+	/**
+	 * The gate that covers the post type archive page being viewed, for a reader.
+	 *
+	 * The archive counterpart of {@see self::is_post_restricted()}, with its reader
+	 * guards (Memberships, gating switched on, accounts that skip access checks) and
+	 * its first-match rule: of the published gates whose archive rules name this
+	 * archive, the highest-priority one decides alone. Archive rules are separate
+	 * from content rules, so a gate covers an archive only when a publisher has
+	 * opted that archive in.
+	 *
+	 * An archive gate is a hard wall: metering doesn't apply, and the archive's
+	 * feed isn't gated.
+	 *
+	 * @param int|null $user_id Reader to check. Defaults to the current user.
+	 *
+	 * @return array|null {
+	 *     The gate that refuses the reader, or null when the archive is open to them.
+	 *
+	 *     @type int $gate_id        Gate ID.
+	 *     @type int $gate_layout_id The layout to show the reader.
+	 * }
+	 */
+	public static function get_archive_gate( ?int $user_id = null ): ?array {
+		// Cheap, so they run on every call rather than from the memo. That keeps the
+		// memo to archive pages: a call made before the main query is parsed, when
+		// nothing looks like an archive yet, can't leave a stale null behind.
+		if ( Memberships::is_active() || ! Content_Gate::is_gating_active() || ! is_post_type_archive() || is_feed() ) {
+			return null;
+		}
+
+		$user_id = $user_id ?? get_current_user_id();
+		if ( ! array_key_exists( $user_id, self::$archive_gate_map ) ) {
+			self::$archive_gate_map[ $user_id ] = self::resolve_archive_gate( $user_id );
+		}
+		return self::$archive_gate_map[ $user_id ];
+	}
+
+	/**
+	 * Find the gate that refuses a reader on the post type archive being viewed.
+	 *
+	 * @param int $user_id Reader to check; 0 for a logged-out visitor.
+	 *
+	 * @return array|null See {@see self::get_archive_gate()}.
+	 */
+	private static function resolve_archive_gate( int $user_id ): ?array {
+		if ( Content_Gate::should_skip_access_checks( $user_id ) ) {
+			return null;
+		}
+
+		$post_types = (array) get_query_var( 'post_type' );
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
+			if ( empty( $gate['registration']['active'] ) && empty( $gate['custom_access']['active'] ) ) {
+				continue;
+			}
+			if ( ! Content_Rules::gate_matches_archive( $gate['archive_rules'] ?? [], $post_types ) ) {
+				continue;
+			}
+			// As in is_post_restricted(): a gate that admits the reader decides, and
+			// one that refuses them with no layout to show is passed over.
+			$verdict = self::evaluate_gate( $gate, $user_id );
+			if ( ! $verdict['restricted'] ) {
+				return null;
+			}
+			if ( $verdict['gate_layout_id'] ) {
+				return [
+					'gate_id'        => (int) $gate['id'],
+					'gate_layout_id' => (int) $verdict['gate_layout_id'],
+				];
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -684,7 +807,8 @@ class Content_Restriction_Control {
 	}
 
 	/**
-	 * Whether the current user may toggle the content-gate exemption meta.
+	 * Whether the current user may toggle the content-gate exemption meta, and set
+	 * the post's own time window for published-age rules.
 	 *
 	 * Single source of truth for the exemption's write capability, shared by
 	 * the meta's register_meta() auth_callback and the REST strip guard so the
@@ -791,7 +915,7 @@ class Content_Restriction_Control {
 	}
 
 	/**
-	 * Register post meta for the exemption flag.
+	 * Register post meta for the exemption flag and the post's own time window.
 	 */
 	public static function register_meta() {
 		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
@@ -811,13 +935,41 @@ class Content_Restriction_Control {
 					'auth_callback'  => [ __CLASS__, 'current_user_can_edit_exemption' ],
 				]
 			);
+			\register_meta(
+				'post',
+				Content_Rules::AGE_OVERRIDE_META_KEY,
+				[
+					'object_subtype' => $post_type,
+					'show_in_rest'   => [
+						'schema' => [
+							'type'                 => 'object',
+							// No minimum: a count being retyped must not fail the post save. A count
+							// below 1 is stored and ignored, so the gate's own duration applies.
+							'properties'           => [
+								'duration_value' => [
+									'type' => 'integer',
+								],
+								'duration_unit'  => [
+									'type' => 'string',
+									'enum' => Content_Rules::AGE_UNITS,
+								],
+							],
+							'additionalProperties' => false,
+						],
+					],
+					'type'           => 'object',
+					'single'         => true,
+					'auth_callback'  => [ __CLASS__, 'current_user_can_edit_exemption' ],
+				]
+			);
 		}
 	}
 
 	/**
-	 * Register the REST guards that keep the exemption meta out of saves that
-	 * should not carry it: one for a user who cannot toggle it, one for a value
-	 * this class inferred rather than a person choosing it. Registered
+	 * Register the REST guards that keep the exemption and time-window meta out of
+	 * saves that should not carry them: one for a user who cannot toggle them, one
+	 * for an exemption this class inferred rather than a person choosing it, and one
+	 * for an empty time window the editor only echoes back. Registered
 	 * unconditionally — independent of whether the meta itself is registered —
 	 * so their lifetime never depends on when the content-gate feature flag
 	 * resolves. Both are harmless no-ops when the key is absent from the request.
@@ -827,12 +979,33 @@ class Content_Restriction_Control {
 		foreach ( $post_types as $post_type ) {
 			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'strip_unauthorized_exempt_meta' ], 10, 2 );
 			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'strip_inherited_exempt_meta' ], 10, 2 );
+			\add_filter( "rest_pre_insert_{$post_type}", [ __CLASS__, 'drop_empty_age_override_meta' ], 10, 2 );
 		}
 	}
 
 	/**
-	 * Remove the exemption meta from an incoming REST save when the current
-	 * user cannot toggle it, so a stray ride-along (Members / Custom Fields /
+	 * Turn an echoed empty time window into a delete.
+	 *
+	 * REST reads an unset object meta as `[]`, and the block editor sends it back with every
+	 * meta edit, so without this each such save would store an empty row on a post that never
+	 * set a time window. A delete is a no-op when no row exists.
+	 *
+	 * @param stdClass|WP_Error $prepared_post Prepared post object (returned unchanged).
+	 * @param WP_REST_Request   $request       Incoming request.
+	 * @return stdClass|WP_Error
+	 */
+	public static function drop_empty_age_override_meta( $prepared_post, $request ) {
+		$meta = $request['meta'];
+		if ( is_array( $meta ) && isset( $meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] ) && [] === $meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] ) {
+			$meta[ Content_Rules::AGE_OVERRIDE_META_KEY ] = null;
+			$request['meta']                               = $meta;
+		}
+		return $prepared_post;
+	}
+
+	/**
+	 * Remove the exemption and age-override meta from an incoming REST save when
+	 * the current user cannot set them, so a stray ride-along (Members / Custom Fields /
 	 * third-party) is silently ignored instead of 403-ing the whole save.
 	 *
 	 * Note: `WP_REST_Request` returns array params by value, so the key must be
@@ -845,13 +1018,12 @@ class Content_Restriction_Control {
 	 */
 	public static function strip_unauthorized_exempt_meta( $prepared_post, $request ) {
 		$meta = $request['meta'];
-		if (
-			is_array( $meta ) &&
-			array_key_exists( self::IS_EXEMPT_META_KEY, $meta ) &&
-			! self::current_user_can_edit_exemption()
-		) {
-			unset( $meta[ self::IS_EXEMPT_META_KEY ] );
-			$request['meta'] = $meta;
+		if ( ! is_array( $meta ) || self::current_user_can_edit_exemption() ) {
+			return $prepared_post;
+		}
+		$guarded_keys = [ self::IS_EXEMPT_META_KEY, Content_Rules::AGE_OVERRIDE_META_KEY ];
+		if ( array_intersect( $guarded_keys, array_keys( $meta ) ) ) {
+			$request['meta'] = array_diff_key( $meta, array_flip( $guarded_keys ) );
 		}
 		return $prepared_post;
 	}

@@ -118,6 +118,7 @@ final class Subtitle_Block {
 			$asset  = require \get_theme_file_path( 'dist/subtitle-block-site-editor.asset.php' );
 			\wp_enqueue_script( $handle, \get_theme_file_uri( 'dist/subtitle-block-site-editor.js' ), $asset['dependencies'], $asset['version'], true );
 			\wp_localize_script( $handle, 'newspack_block_theme_subtitle_block', $script_data );
+			\wp_set_script_translations( $handle, 'newspack-block-theme' );
 		} elseif ( \get_current_screen() && \get_current_screen()->post_type === 'post' ) {
 			$handle = 'newspack-block-theme-subtitle-block-post-editor';
 			$asset  = require \get_theme_file_path( 'dist/subtitle-block-post-editor.asset.php' );

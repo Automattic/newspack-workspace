@@ -66,6 +66,23 @@ describe( 'viewToParams', () => {
 		expect( params ).not.toHaveProperty( 'groupRole' );
 	} );
 
+	it( "sends the single-valued Access filter as the endpoint's `access` array", () => {
+		const params = viewToParams( { ...baseView, filters: [ { field: 'access', operator: 'is', value: 'complimentary' } ] } );
+		expect( params.access ).toEqual( [ 'complimentary' ] );
+		expect( viewToParams( { ...baseView, filters: [ { field: 'access', operator: 'is' } ] } ) ).not.toHaveProperty( 'access' );
+	} );
+
+	it( "sends the Managed on filter as the endpoint's `managed_on` param", () => {
+		const params = viewToParams( {
+			...baseView,
+			filters: [ { field: 'managedOn', operator: 'isAny', value: [ 'this-site', 'Riverbend Daily' ] } ],
+		} );
+		expect( params.managed_on ).toEqual( [ 'this-site', 'Riverbend Daily' ] );
+		expect( viewToParams( { ...baseView, filters: [ { field: 'managedOn', operator: 'isAny', value: [] } ] } ) ).not.toHaveProperty(
+			'managed_on'
+		);
+	} );
+
 	it( "sends the plans filter as the endpoint's `plan` param", () => {
 		// The field is `plans` (the Subscription column) but the endpoint arg is
 		// `plan`; a mismatch here silently returns the unfiltered list.
@@ -74,6 +91,20 @@ describe( 'viewToParams', () => {
 			filters: [ { field: 'plans', operator: 'isAny', value: [ 'Acme Team', 'Digital Monthly' ] } ],
 		} );
 		expect( params.plan ).toEqual( [ 'Acme Team', 'Digital Monthly' ] );
+	} );
+
+	it.each( [
+		[ 'support', 'isAny', 'support' ],
+		[ 'support', 'isNone', 'support_exclude' ],
+		[ 'plans', 'isAny', 'plan' ],
+		[ 'plans', 'isNone', 'plan_exclude' ],
+		[ 'donation', 'isAny', 'donation' ],
+		[ 'donation', 'isNone', 'donation_exclude' ],
+	] )( 'sends the %s filter with %s as `%s`, unless it is empty', ( field, operator, param ) => {
+		const paramsFor = value => viewToParams( { ...baseView, filters: [ { field, operator, value } ] } );
+
+		expect( paramsFor( [ 'a', 'b' ] ) ).toEqual( { ...viewToParams( baseView ), [ param ]: [ 'a', 'b' ] } );
+		expect( paramsFor( [] ) ).toEqual( viewToParams( baseView ) );
 	} );
 
 	// An empty selection must not reach the endpoint: `status=` / `plan=` with no

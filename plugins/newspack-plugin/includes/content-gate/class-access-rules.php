@@ -128,7 +128,15 @@ class Access_Rules {
 	 *                                        with composite (non-scalar, non-list) value shapes
 	 *                                        must provide one — Content_Gate_API delegates to it
 	 *                                        instead of the generic list/scalar sanitization.
+	 *                                        Returning a WP_Error refuses the value and fails
+	 *                                        the save, with the generic invalid-value message
+	 *                                        in place of the callback's own.
 	 *     @type bool     $is_boolean         Whether the rule is a boolean rule.
+	 *     @type bool     $is_range           Optional. Whether the rule's value is a pair of
+	 *                                        numeric bounds, `[ 'min' => …, 'max' => … ]`, either
+	 *                                        of which may be absent. Defaults to false. The
+	 *                                        editors render a min/max control for it; the rule
+	 *                                        must also declare a `sanitize_callback` for that shape.
 	 *     @type bool     $empty_grants_access
 	 *                                        Optional. Whether the rule's callback reads an empty
 	 *                                        value as "no constraint", so leaving it empty grants
@@ -189,6 +197,7 @@ class Access_Rules {
 				'options'             => [],
 				'has_options'         => $has_options,
 				'is_boolean'          => false,
+				'is_range'            => false,
 				// Both are properties of the rule's callback rather than of the
 				// value's shape, and they are not the same question: the two
 				// free-text rules grant every reader when left blank and
@@ -273,6 +282,8 @@ class Access_Rules {
 				'callback'            => [ __CLASS__, 'has_reader_data' ],
 				'empty_grants_access' => true,
 				'requires_value'      => true,
+				// The keys this rule can match, for the editor.
+				'trusted_keys'        => Reader_Data_Trust::get_trusted_keys(),
 			],
 			'institution'       => [
 				'name'               => __( 'Institutional access', 'newspack-plugin' ),
@@ -647,9 +658,9 @@ class Access_Rules {
 	 * produces for a variation, and nothing can have been bought in it.
 	 *
 	 * Draft and pending products keep granting access, but their labels carry a status
-	 * marker ("[invalid status: Draft]") so a publisher can tell them from the products
-	 * they currently sell. Private products and variations are marked too ("[status:
-	 * Private]"), so a hidden legacy tier reads apart from a current one of the same name.
+	 * marker ("[draft]") so a publisher can tell them from the products they currently
+	 * sell. Private products and variations are marked too ("[status: Private]"), so a
+	 * hidden legacy tier reads apart from a current one of the same name.
 	 *
 	 * The result is memoized per request. The list itself is still unbounded and is
 	 * serialized into every editor payload; NPPD-2132 replaces it with a searchable
@@ -1285,13 +1296,18 @@ class Access_Rules {
 	 * The customer's paid orders containing one of the given products, newest
 	 * first, optionally limited to orders created after a cutoff timestamp.
 	 *
-	 * A null $cutoff walks the whole history, so it suits an admin-side caller
-	 * or the front end only as the fallback for an older WooCommerce (see
-	 * customer_bought_product_matches_id_only()). Callers pass user IDs only: a
-	 * string in `customer` would match billing emails, which
-	 * has_one_time_purchase() does not trust. `date ID` is the sort key because
-	 * `date` alone is not unique: same-second orders (imports, batch renewals)
-	 * could straddle a page boundary and be skipped or repeated.
+	 * A null $cutoff walks the whole history. On the front end that happens in
+	 * the fallback for an older WooCommerce (see
+	 * customer_bought_product_matches_id_only()) and in the My Account listing
+	 * of one-time purchases when a gate grants lifetime access, which caps the
+	 * walk with $max_matches. Callers pass user IDs only: a string in `customer`
+	 * would match billing emails, which has_one_time_purchase() does not trust.
+	 * `date ID` is the sort key because `date` alone is not unique: same-second
+	 * orders (imports, batch renewals) could straddle a page boundary and be
+	 * skipped or repeated.
+	 *
+	 * @internal Public so My Account lists a reader's one-time purchases from the
+	 *           orders the rule counts; not an API for other plugins.
 	 *
 	 * @param int[]    $customer    Non-empty list of user IDs to match. Callers must
 	 *                              reject an empty list: both
@@ -1304,7 +1320,7 @@ class Access_Rules {
 	 *
 	 * @return \WC_Order[] Matching orders, newest first.
 	 */
-	private static function get_paid_orders_with_products( $customer, $product_ids, $cutoff, $max_matches = 0 ) {
+	public static function get_paid_orders_with_products( $customer, $product_ids, $cutoff, $max_matches = 0 ) {
 		$paid_statuses = function_exists( 'wc_get_is_paid_statuses' ) ? \wc_get_is_paid_statuses() : [ 'processing', 'completed' ];
 		$page_size     = max( 1, (int) self::$paid_orders_page_size );
 		$query         = [
@@ -1485,6 +1501,9 @@ class Access_Rules {
 	/**
 	 * Determine reader data key-values the reader must have.
 	 *
+	 * Only trusted (server-managed) keys holding a value the server wrote can
+	 * match; any other key, or a malformed item, fails the rule.
+	 *
 	 * @param int    $user_id User ID.
 	 * @param string $data    Key-value pairs separate by semicolon.
 	 *
@@ -1494,18 +1513,19 @@ class Access_Rules {
 		if ( empty( $data ) ) {
 			return true;
 		}
-		$data = explode( ';', $data );
-		$data = array_map( 'trim', $data );
-		$data = array_filter( $data );
-		$data = array_map(
-			function( $item ) {
-				return explode( '=', $item );
-			},
-			$data
-		);
-		$reader_data = Reader_Data::get_data( $user_id );
-		foreach ( $data as $item ) {
-			if ( ! isset( $reader_data[ $item[0] ] ) || $reader_data[ $item[0] ] !== $item[1] ) {
+		$items = array_filter( array_map( 'trim', explode( ';', (string) $data ) ), 'strlen' );
+		foreach ( $items as $item ) {
+			// Split on the first `=` only, so a value may itself contain one.
+			$pair = explode( '=', $item, 2 );
+			if ( 2 !== count( $pair ) ) {
+				return false;
+			}
+			$key = trim( $pair[0] );
+			if ( '' === $key ) {
+				return false;
+			}
+			$stored = Reader_Data_Trust::get_trusted_value( (int) $user_id, $key );
+			if ( null === $stored || ! Reader_Data_Trust::values_match( $stored, trim( $pair[1] ) ) ) {
 				return false;
 			}
 		}
