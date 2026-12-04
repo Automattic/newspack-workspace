@@ -19,6 +19,12 @@ use Newspack\Newsletters\Email_Renderers\Editor_Bootstrap;
  * email-preview template (no theme header, footer or sidebar) instead of the theme's
  * standard single template. Gating the opt-in on `Feature_Flag::is_enabled()` (in
  * Editor_Bootstrap::add_post_type) closes that front-end path when the flag is off.
+ *
+ * Also guards the companion gate for the flag-*on* path. The package's canvas runs
+ * no loop, so `fix_public_status()` never fires from `the_post` under it, and a
+ * web-restricted newsletter left at `publish` served its body to anonymous readers.
+ * `Editor_Bootstrap::enforce_public_status_gate()` runs that gate on
+ * `template_redirect` ahead of the takeover.
  */
 class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 
@@ -144,6 +150,427 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 		);
 
 		$post = $previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	}
+
+	/**
+	 * The gate runs on `template_redirect` at priority 0.
+	 *
+	 * The package resolves its template after `template_redirect` has finished, so
+	 * any priority would beat it. Priority 0 is about the other handlers on this
+	 * hook: several in this tree redirect or buffer output (newspack-popups'
+	 * `scrub_unsubstituted_donor_param` at 1, newspack-plugin's
+	 * `Performance::process_output_html` at 10), and the gate has to decide before
+	 * one of them ends the request.
+	 */
+	public function test_public_status_gate_is_hooked_before_other_handlers() {
+		$this->assertSame(
+			0,
+			has_action( 'template_redirect', [ Editor_Bootstrap::class, 'enforce_public_status_gate' ] ),
+			'The public-status gate must run on template_redirect at priority 0.'
+		);
+	}
+
+	/**
+	 * The content gate is staged from the core template filter the package's
+	 * takeover answers to.
+	 *
+	 * Staging claims the gate's once-per-request render lock, so it has to run only
+	 * where the canvas renders. Core applies `single_template` from
+	 * `get_single_template()` alone, which makes the hook that condition itself. An
+	 * earlier version of this read `is_singular()` on `template_redirect`, which
+	 * admits a page: the lock was claimed, the canvas never took the template over,
+	 * and the theme served that page's restricted body in full to anyone who
+	 * appended `?post=<newsletter-id>` to its URL.
+	 *
+	 * Priority 11 runs it after the package's own callback at 10. Either order is
+	 * in time, since core includes the resolved template once the filter has run.
+	 */
+	public function test_content_gate_staging_hooks_the_canvas_template_filter() {
+		$this->assertSame(
+			11,
+			has_filter( 'single_template', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
+			'Content gate staging must run on the single_template filter at priority 11.'
+		);
+		$this->assertFalse(
+			has_action( 'template_redirect', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
+			'Staging must stay off template_redirect, which fires for requests the canvas never renders.'
+		);
+	}
+
+	/**
+	 * Staging hands the resolved template back untouched.
+	 *
+	 * It is hooked to a filter for the side effect, so a return of anything else
+	 * would decide the template for every single post on the site.
+	 *
+	 * This suite runs without newspack-plugin, so with the flag on the call still
+	 * returns at the guard for an absent gate. The branch that reaches the gate
+	 * returns the same variable, and nothing covers that return: this side has no
+	 * gate to call, and the gate's own suite has no Editor_Bootstrap. Reading the
+	 * four returns is what stands behind it.
+	 */
+	public function test_content_gate_staging_returns_the_template_unchanged() {
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			$this->assertSame(
+				'/theme/single-newspack_nl_cpt.php',
+				Editor_Bootstrap::stage_content_gate( '/theme/single-newspack_nl_cpt.php' ),
+				'Staging must return the template path it was given.'
+			);
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+	}
+
+	/**
+	 * Route 1 stands down when the request carries a `post` argument the canvas
+	 * cannot render.
+	 *
+	 * The package reads that argument before the global post, so `?post=0` on a
+	 * newsletter's own permalink leaves it declining and the theme rendering the
+	 * newsletter. Staging there would claim the gate's once-per-request render lock
+	 * for a canvas that never runs.
+	 */
+	public function test_canvas_newsletter_declines_an_unusable_post_argument() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+		$_GET['post'] = '0';
+
+		try {
+			$this->assertNull(
+				$this->canvas_newsletter_id(),
+				'An unusable `post` argument must stop the fallback to the queried newsletter.'
+			);
+		} finally {
+			unset( $_GET['post'] );
+		}
+	}
+
+	/**
+	 * Route 1: the newsletter handed to the gate is the queried one.
+	 */
+	public function test_canvas_newsletter_is_the_queried_newsletter() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+
+		$this->assertSame( $post_id, $this->canvas_newsletter_id() );
+	}
+
+	/**
+	 * Route 2: on another post's URL the newsletter handed to the gate is the one
+	 * the `post` argument names, which the main query never sees.
+	 */
+	public function test_canvas_newsletter_is_the_one_named_by_the_query_argument() {
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$newsletter_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$_GET['post'] = (string) $newsletter_id;
+
+		try {
+			$this->assertSame( $newsletter_id, $this->canvas_newsletter_id() );
+		} finally {
+			unset( $_GET['post'] );
+		}
+	}
+
+	/**
+	 * A newsletter the package will decline is declined here too.
+	 *
+	 * This is the only authorization judgment in the file. The package renders a
+	 * post that is publicly viewable or that this reader may read, so staging a
+	 * gate for one it will not render would claim the render lock for nothing.
+	 */
+	public function test_canvas_newsletter_declines_one_the_reader_may_not_read() {
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$newsletter_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		wp_update_post(
+			[
+				'ID'          => $newsletter_id,
+				'post_status' => 'draft',
+			]
+		);
+		wp_set_current_user( 0 );
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$_GET['post'] = (string) $newsletter_id;
+
+		try {
+			$this->assertNull( $this->canvas_newsletter_id() );
+		} finally {
+			unset( $_GET['post'] );
+		}
+	}
+
+	/**
+	 * The staging step stands down where Newspack's content gate is absent.
+	 *
+	 * This plugin works without newspack-plugin, which is where Content_Gate
+	 * lives, and this suite runs without it. So the call has to be a no-op here,
+	 * on the request shape that would otherwise reach the gate.
+	 */
+	public function test_content_gate_staging_is_a_no_op_without_the_gate() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::stage_content_gate( '/theme/single.php' );
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Staging must leave the newsletter untouched when the content gate is not installed.'
+		);
+	}
+
+	/**
+	 * Flag on, newsletter's own permalink: a newsletter left at `publish` without
+	 * `is_public` is corrected to `private`, so the package's takeover declines on the
+	 * refreshed request and the post 404s for anonymous readers.
+	 *
+	 * A scheduled Email-only send is how a newsletter reaches that status: the
+	 * `future` to `publish` transition goes through `wp_publish_post()` and only sends
+	 * to the ESP, leaving the status at `publish`. With the flag on the package's
+	 * canvas runs no loop, so the `the_post`-hooked gate never fired and the full body
+	 * was served to anonymous readers.
+	 */
+	public function test_gate_corrects_a_web_restricted_newsletter_when_flag_on() {
+		$post_id = $this->create_newsletter( [] );
+		$this->go_to_newsletter( $post_id );
+
+		$this->run_gate_without_exit( true );
+
+		$this->assertSame(
+			'private',
+			get_post_status( $post_id ),
+			'Flag on: a publish newsletter with is_public unset must be corrected to private.'
+		);
+	}
+
+	/**
+	 * Flag on, any other single post's URL with `?post=<newsletter-id>` appended: the
+	 * newsletter is corrected, and the post the request asked for is left alone.
+	 *
+	 * Regression test for the route the first version of this gate missed.
+	 * `Email_Editor::get_current_post()` reads `$_GET['post']` before the global post,
+	 * and `post` is not a public query var, so the main query resolves the article and
+	 * the package still renders the newsletter named in the query argument. Gating on
+	 * the queried object alone left the exposure reachable by appending one parameter.
+	 */
+	public function test_gate_corrects_a_newsletter_named_by_the_post_query_argument() {
+		$newsletter_id = $this->create_newsletter( [] );
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$this->assertTrue( is_singular(), 'The main query must be on a single post.' );
+		$_GET['post'] = (string) $newsletter_id;
+
+		try {
+			$this->run_gate_without_exit( true );
+		} finally {
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			'private',
+			get_post_status( $newsletter_id ),
+			'Flag on: a newsletter named by ?post= must be corrected even from another post\'s URL.'
+		);
+		$this->assertSame(
+			'publish',
+			get_post_status( $article_id ),
+			'The post the request asked for must be left alone.'
+		);
+	}
+
+	/**
+	 * A `?post=` argument reaches only the newsletter it names.
+	 *
+	 * Two web-restricted newsletters, one named by the argument: the named one is
+	 * corrected and the other is left alone. That pins the post-type and id handling
+	 * in `get_requested_newsletter()`, which asserting on a non-newsletter id cannot,
+	 * since `fix_public_status()` re-validates the post type for itself.
+	 */
+	public function test_gate_reaches_only_the_newsletter_named_by_the_post_query_argument() {
+		$named_id      = $this->create_newsletter( [] );
+		$bystander_id  = $this->create_newsletter( [] );
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$_GET['post'] = (string) $named_id;
+
+		try {
+			$this->run_gate_without_exit( true );
+		} finally {
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			'private',
+			get_post_status( $named_id ),
+			'The newsletter named by ?post= must be corrected.'
+		);
+		$this->assertSame(
+			'publish',
+			get_post_status( $bystander_id ),
+			'A newsletter the request did not name must be left alone.'
+		);
+	}
+
+	/**
+	 * Route 2 must not end the request: the reader asked for the article, so the
+	 * newsletter is corrected and the request carries on.
+	 *
+	 * This is the one test that runs the gate WITHOUT the `wp_doing_cron` filter the
+	 * others use, because suppressing the refresh is exactly what it has to assert.
+	 * If route 2 ever passed `$refresh = true`, `fix_public_status()` would `exit`
+	 * here and abort the PHPUnit run, the way `test-controlled-statuses.php` records
+	 * for its own guard. The reader would then get a bodyless refresh in place of the
+	 * article they asked for.
+	 */
+	public function test_gate_does_not_end_the_request_for_the_post_query_argument() {
+		$newsletter_id = $this->create_newsletter( [] );
+		$article_id    = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+
+		$this->go_to( add_query_arg( 'p', $article_id, home_url( '/' ) ) );
+		$_GET['post'] = (string) $newsletter_id;
+
+		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		try {
+			Editor_Bootstrap::enforce_public_status_gate();
+		} finally {
+			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			unset( $_GET['post'] );
+		}
+
+		$this->assertSame(
+			'private',
+			get_post_status( $newsletter_id ),
+			'Route 2 must correct the newsletter and let the request continue.'
+		);
+	}
+
+	/**
+	 * Flag on: a newsletter the author set for the web keeps its `publish` status. The
+	 * gate closes the exposure without changing what a public newsletter does.
+	 */
+	public function test_gate_leaves_a_public_newsletter_published() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+
+		$this->run_gate_without_exit( true );
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Flag on: a newsletter marked public must stay published.'
+		);
+	}
+
+	/**
+	 * Flag off: the gate is a no-op. The package never takes the template over, the
+	 * `the_post`-hooked gate runs inside the theme's loop as it always has, and this
+	 * change adds nothing to a flag-off request.
+	 */
+	public function test_gate_is_a_no_op_when_flag_off() {
+		$post_id = $this->create_newsletter( [] );
+		$this->go_to_newsletter( $post_id );
+
+		$this->run_gate_without_exit( false );
+
+		$this->assertSame(
+			'publish',
+			get_post_status( $post_id ),
+			'Flag off: the template_redirect gate must not touch the post status.'
+		);
+	}
+
+	/**
+	 * Run the gate with the refresh suppressed, so the assertion after it can run.
+	 *
+	 * `fix_public_status()` ends a genuine front-end page view with
+	 * `header( 'Refresh:0' ); exit;`. Filtering `wp_doing_cron` takes the request out
+	 * of that branch (see `Newspack_Newsletters::is_front_end_page_request()`), the
+	 * same way `test-controlled-statuses.php` does. Note what this leaves uncovered:
+	 * on the newsletter's own permalink the refresh is what protects the current
+	 * request, while these tests assert only the status write.
+	 *
+	 * @param bool $flag_on Whether the WC renderer flag is on for this run.
+	 * @return void
+	 */
+	private function run_gate_without_exit( bool $flag_on ) {
+		if ( $flag_on ) {
+			add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+		}
+		add_filter( 'wp_doing_cron', '__return_true' );
+		try {
+			Editor_Bootstrap::enforce_public_status_gate();
+		} finally {
+			remove_filter( 'wp_doing_cron', '__return_true' );
+			if ( $flag_on ) {
+				remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
+			}
+		}
+	}
+
+	/**
+	 * A published newsletter, with whatever meta the caller needs.
+	 *
+	 * @param array $meta Meta to set on the post.
+	 * @return int The post ID.
+	 */
+	private function create_newsletter( array $meta ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'   => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+				'post_status' => 'publish',
+				'meta_input'  => $meta,
+			]
+		);
+	}
+
+	/**
+	 * Put the main query on a single newsletter, so `is_singular()` and
+	 * `get_queried_object()` answer the way they do on a real front-end request.
+	 *
+	 * Queried by `post_type` + `p`. The test install's rewrite rules are not
+	 * guaranteed to be flushed for the CPT, so a permalink lookup can 404.
+	 *
+	 * @param int $post_id The newsletter to query.
+	 * @return void
+	 */
+	private function go_to_newsletter( int $post_id ) {
+		$this->go_to(
+			add_query_arg(
+				[
+					'post_type' => \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+					'p'         => $post_id,
+				],
+				home_url( '/' )
+			)
+		);
+		$this->assertTrue(
+			is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ),
+			'The main query must be on a single newsletter for the gate to engage.'
+		);
+	}
+
+	/**
+	 * The ID of the newsletter staging would hand to the content gate.
+	 *
+	 * Read through reflection because this suite runs without newspack-plugin, so
+	 * the public path stops at its own guard before it reaches the decision. The
+	 * decision is the whole of what the newsletters side contributes.
+	 *
+	 * @return int|null The newsletter's ID, or null when the canvas renders none.
+	 */
+	private function canvas_newsletter_id(): ?int {
+		$resolve = new \ReflectionMethod( Editor_Bootstrap::class, 'get_canvas_newsletter' );
+		$resolve->setAccessible( true );
+		$newsletter = $resolve->invoke( null );
+		return $newsletter instanceof \WP_Post ? $newsletter->ID : null;
 	}
 
 	/**
