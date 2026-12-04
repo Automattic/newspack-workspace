@@ -256,6 +256,95 @@ class Newspack_Test_Co_Authors_Plus_Migration extends WP_UnitTestCase {
 		$this->assertSame( 'linked123', $term->name );
 	}
 
+	/**
+	 * A guest author linked to a user is often never given posts of its own, so it has no
+	 * term. Its posts sit on the user's term and there is nothing to reassign.
+	 *
+	 * @dataProvider linked_user_terms
+	 */
+	public function test_live_run_migrates_a_linked_guest_author_that_has_no_term( $has_own_term ) {
+		$user_id = self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		$post_id = self::factory()->post->create();
+		if ( $has_own_term ) {
+			$term_id = wp_insert_term( 'old-name', 'author', [ 'slug' => 'cap-linked123' ] )['term_id'];
+			wp_set_object_terms( $post_id, [ (int) $term_id ], 'author' );
+			wp_cache_set( 'coauthors_post_' . $post_id, [ 'stale' ], 'co-authors-plus' );
+		}
+		$guest_author_id = $this->create_guest_author(
+			'jane-doe',
+			[
+				'linked_account' => 'linked123',
+				'first_name'     => 'Jane',
+				'description'    => 'Guest bio',
+			]
+		);
+
+		$this->migrate( [ 'live' => true ] );
+
+		$user = get_userdata( $user_id );
+		$this->assertNull( get_post( $guest_author_id ) );
+		$this->assertStringNotContainsString( 'Skipping', implode( "\n", WP_CLI::$warnings ) );
+		$this->assertContains( 'contributor_no_edit', $user->roles );
+		$this->assertSame( 'Jane', get_user_meta( $user_id, 'first_name', true ) );
+		$this->assertSame( 'Guest bio', get_user_meta( $user_id, 'description', true ) );
+		// The user's term is found by their nicename, so it must not move.
+		$this->assertSame( 'linked123', $user->user_nicename );
+		$this->assertFalse( get_term_by( 'slug', 'cap-jane-doe', 'author' ) );
+		if ( $has_own_term ) {
+			$term = get_term_by( 'slug', 'cap-linked123', 'author' );
+			$this->assertSame( 'linked123', $term->name );
+			$this->assertSame( [ $post_id ], array_map( 'intval', get_objects_in_term( $term->term_id, 'author' ) ) );
+			$this->assertFalse( wp_cache_get( 'coauthors_post_' . $post_id, 'co-authors-plus' ) );
+		} else {
+			$this->assertFalse( get_term_by( 'slug', 'cap-linked123', 'author' ) );
+		}
+	}
+
+	public function test_dry_run_leaves_a_linked_guest_author_without_a_term_alone() {
+		$user_id = self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		wp_insert_term( 'old-name', 'author', [ 'slug' => 'cap-linked123' ] );
+		$guest_author_id = $this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+
+		$this->migrate();
+
+		$this->assertNotNull( get_post( $guest_author_id ) );
+		$this->assertSame( 'old-name', get_term_by( 'slug', 'cap-linked123', 'author' )->name );
+		$this->assertNotContains( 'contributor_no_edit', get_userdata( $user_id )->roles );
+		$this->assertStringContainsString( 'has no author term', implode( "\n", WP_CLI::$logs ) );
+	}
+
+	/**
+	 * When a term sits under the guest author's slug but Co-Authors Plus will not return it,
+	 * deleting the guest author would strand that term's posts.
+	 */
+	public function test_linked_guest_author_whose_term_is_not_returned_is_left_alone() {
+		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
+		$term_id         = wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] )['term_id'];
+		$post_id         = self::factory()->post->create();
+		$guest_author_id = $this->create_guest_author( 'jane-doe', [ 'linked_account' => 'linked123' ] );
+		wp_set_object_terms( $post_id, [ (int) $term_id ], 'author' );
+		$real = $GLOBALS['coauthors_plus'];
+
+		$GLOBALS['coauthors_plus'] = new class( $real ) {
+			public $guest_authors;
+			private $real;
+
+			public function __construct( $real ) {
+				$this->real          = $real;
+				$this->guest_authors = $real->guest_authors;
+			}
+
+			public function get_author_term( $coauthor ) {
+				return 'guest-author' === ( $coauthor->type ?? '' ) ? false : $this->real->get_author_term( $coauthor );
+			}
+		};
+
+		$this->migrate( [ 'live' => true ] );
+
+		$this->assertNotNull( get_post( $guest_author_id ) );
+		$this->assertStringContainsString( 'Skipping guest author', implode( "\n", WP_CLI::$warnings ) );
+	}
+
 	public function test_dry_run_leaves_author_terms_alone() {
 		self::factory()->user->create( [ 'user_login' => 'linked123' ] );
 		wp_insert_term( 'jane-doe', 'author', [ 'slug' => 'cap-jane-doe' ] );

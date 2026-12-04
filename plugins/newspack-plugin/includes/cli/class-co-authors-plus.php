@@ -410,33 +410,45 @@ class Co_Authors_Plus {
 			// Co-Authors Plus checks the object's user_login against the term, so it needs the real guest author object.
 			$guest_term = $coauthors_plus->get_author_term( $coauthors_plus->guest_authors->get_guest_author_by( 'ID', $guest_author->ID ) );
 			$wp_user_term = $coauthors_plus->get_author_term( $linked_user );
-			if ( ! $guest_term ) {
-				WP_CLI::warning( sprintf( 'No term found for guest author %d. This will make post reassignement impossible. Skipping!', $guest_author->ID ) );
-				continue;
-			}
 			if ( ! $wp_user_term ) {
 				// This happens when the WP User is created first, then the Guest Author, and then a post is assigned to the GA.
 				// The term is then created based on the GA name, not the WP User name.
 				WP_CLI::warning( sprintf( 'No term found for user %d.', $user_id ) );
 			}
 
-			$author_slug = preg_replace( '/^cap-/', '', $guest_term->slug );
+			if ( ! $guest_term ) {
+				// A guest author linked to a user is often never given posts of its own: they sit on the user's term, so there is nothing to reassign.
+				// A term that exists under the guest author's slug but that Co-Authors Plus would not return is not that case, so leave it alone.
+				$unreturned_term = get_term_by( 'slug', $guest_author->post_name, 'author' );
+				if ( $unreturned_term && $unreturned_term->count > 0 ) {
+					WP_CLI::warning( sprintf( 'Skipping guest author %d: its term %s has posts, but Co-Authors Plus does not return it.', $guest_author->ID, $unreturned_term->slug ) );
+					continue;
+				}
+				WP_CLI::log( sprintf( 'Guest Author #%d has no author term, so it has no posts to reassign.', $guest_author->ID ) );
+				// The user's own term is found by their nicename, so the nicename stays as it is.
+				$author_slug = $linked_user->user_nicename;
+			} else {
+				$author_slug = preg_replace( '/^cap-/', '', $guest_term->slug );
 
-			// If the linked user can't take this exact nicename, the guest author's posts end up under someone else's byline, or under none.
-			// wp_insert_user() cleans a nicename with these two calls before saving it.
-			if ( sanitize_title( sanitize_user( $author_slug, true ) ) !== $author_slug ) {
-				WP_CLI::warning( sprintf( 'Skipping guest author %d: WordPress would change its slug %s when saving it as a nicename.', $guest_author->ID, $author_slug ) );
-				continue;
+				// If the linked user can't take this exact nicename, the guest author's posts end up under someone else's byline, or under none.
+				// wp_insert_user() cleans a nicename with these two calls before saving it.
+				if ( sanitize_title( sanitize_user( $author_slug, true ) ) !== $author_slug ) {
+					WP_CLI::warning( sprintf( 'Skipping guest author %d: WordPress would change its slug %s when saving it as a nicename.', $guest_author->ID, $author_slug ) );
+					continue;
+				}
+				if ( mb_strlen( $author_slug ) > 50 ) {
+					WP_CLI::warning( sprintf( 'Skipping guest author %d: its slug %s is longer than the 50 characters a user nicename allows.', $guest_author->ID, $author_slug ) );
+					continue;
+				}
+				$slug_owner = get_user_by( 'slug', $author_slug );
+				if ( $slug_owner && $slug_owner->ID !== $user_id ) {
+					WP_CLI::warning( sprintf( 'Skipping guest author %d: user #%d already has the nicename %s.', $guest_author->ID, $slug_owner->ID, $author_slug ) );
+					continue;
+				}
 			}
-			if ( mb_strlen( $author_slug ) > 50 ) {
-				WP_CLI::warning( sprintf( 'Skipping guest author %d: its slug %s is longer than the 50 characters a user nicename allows.', $guest_author->ID, $author_slug ) );
-				continue;
-			}
-			$slug_owner = get_user_by( 'slug', $author_slug );
-			if ( $slug_owner && $slug_owner->ID !== $user_id ) {
-				WP_CLI::warning( sprintf( 'Skipping guest author %d: user #%d already has the nicename %s.', $guest_author->ID, $slug_owner->ID, $author_slug ) );
-				continue;
-			}
+
+			// The term that carries the user's posts after the run, if either exists.
+			$kept_term = $wp_user_term ? $wp_user_term : $guest_term;
 
 			// Avatar is assigned before any deletion, since the original is removed along with the guest author.
 			self::assign_user_avatar( $guest_author, $user_id );
@@ -444,8 +456,8 @@ class Co_Authors_Plus {
 			if ( self::$live ) {
 				self::store_user_backup( $user_id, self::get_user_backup( $linked_user ) );
 
-				if ( $wp_user_term ) {
-					// If the WP User term exists, delete the Guest Author term and reassign the posts.
+				if ( $wp_user_term && $guest_term ) {
+					// If both terms exist, delete the Guest Author term and reassign the posts.
 					WP_CLI::log( 'Deleting Guest Author #' . $guest_author->ID . ' for user ' . $linked_user->data->user_login );
 					$result = $coauthors_plus->guest_authors->delete( $guest_author->ID, $linked_user->data->user_login );
 					if ( $result === true ) {
@@ -458,17 +470,19 @@ class Co_Authors_Plus {
 					self::delete_guest_author_post( $guest_author->ID );
 				}
 
-				// Co-Authors Plus reads an author term's name as the user's login, so the term the posts end up on must carry it.
-				// The slug is kept, so the author archive URL is preserved.
-				$term_args = [ 'name' => $linked_user->data->user_login ];
-				if ( $wp_user_term ) {
-					$term_args['slug'] = $guest_term->slug;
-				}
-				$result = wp_update_term( $wp_user_term ? $wp_user_term->term_id : $guest_term->term_id, 'author', $term_args );
-				if ( is_wp_error( $result ) ) {
-					WP_CLI::warning( sprintf( 'Could not update the CAP term: %s', $result->get_error_message() ) );
-				} else {
-					WP_CLI::success( sprintf( 'Updated the CAP term: %d.', $result['term_id'] ) );
+				if ( $kept_term ) {
+					// Co-Authors Plus reads an author term's name as the user's login, so the term the posts end up on must carry it.
+					// The slug is kept, so the author archive URL is preserved.
+					$term_args = [ 'name' => $linked_user->data->user_login ];
+					if ( $wp_user_term && $guest_term ) {
+						$term_args['slug'] = $guest_term->slug;
+					}
+					$result = wp_update_term( $kept_term->term_id, 'author', $term_args );
+					if ( is_wp_error( $result ) ) {
+						WP_CLI::warning( sprintf( 'Could not update the CAP term: %s', $result->get_error_message() ) );
+					} else {
+						WP_CLI::success( sprintf( 'Updated the CAP term: %d.', $result['term_id'] ) );
+					}
 				}
 			}
 
@@ -476,7 +490,9 @@ class Co_Authors_Plus {
 			self::assign_user_meta( $guest_author_data, $user_id );
 
 			if ( self::$live ) {
-				self::refresh_author_caches( $wp_user_term ? $wp_user_term->term_id : $guest_term->term_id, [ $linked_user->data->user_nicename, $author_slug ] );
+				if ( $kept_term ) {
+					self::refresh_author_caches( $kept_term->term_id, [ $linked_user->data->user_nicename, $author_slug ] );
+				}
 				$linked_user->add_role( \Newspack\Guest_Contributor_Role::CONTRIBUTOR_NO_EDIT_ROLE_NAME );
 			} else {
 				WP_CLI::log( sprintf( 'Would add the Non-Editing Contributor role to user #%d.', $user_id ) );
@@ -524,7 +540,7 @@ class Co_Authors_Plus {
 		$result = wp_delete_post( $guest_author_id, true );
 		$coauthors_plus->guest_authors->delete_guest_author_cache( $guest_author_object );
 		if ( ! $result ) {
-			WP_CLI::warning( sprintf( 'Could not delete the guest author post: %s', $result->get_error_message() ) );
+			WP_CLI::warning( sprintf( 'Could not delete the guest author post (#%d).', $guest_author_id ) );
 		} else {
 			WP_CLI::success( sprintf( 'Deleted the guest author post (#%d).', $guest_author_id ) );
 		}
