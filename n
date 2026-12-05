@@ -129,10 +129,11 @@ project_name_arg() {
     return 1
 }
 
-# Shared setup for test-php and test-js. Sets test_output (compact for coding
-# agents; NEWSPACK_TEST_OUTPUT=full or =compact overrides), test_code (the
-# branch@commit of the code the container will run, printed by the compact
-# summaries) and test_host_root (the main checkout, where logs/ lands).
+# Shared setup for test-php, test-js, composer and npm. Sets test_output
+# (compact for coding agents; NEWSPACK_TEST_OUTPUT=full or =compact overrides),
+# test_code (the branch@commit of the code the container will run, printed by
+# the compact summaries) and test_host_root (the main checkout, where logs/
+# lands).
 #
 # Refuses when the caller is in a git worktree of the repository that holds the
 # project under test, but the container would read that project from elsewhere:
@@ -533,7 +534,7 @@ case $1 in
     test-js)
         if named=$(project_name_arg "${2:-}"); then
             target_folder=$named
-        elif [[ -n "$2" ]]; then
+        elif [[ -n "${2:-}" && "$2" != "." && "$2" != ".." ]]; then
             target_folder=$2
         fi
         require_target_folder

@@ -241,6 +241,9 @@ check "npm <name> targets that project" "/var/scripts/npm.sh newspack-ads run bu
 run_n "$R/n" "$R/plugins/newspack-ads" test-php .
 check "test-php forwards . to PHPUnit as a path" "/var/scripts/test-php.sh newspack-ads ." "$(last_arg)"
 
+run_n "$R/n" "$R/plugins/newspack-ads" test-js .
+check "test-js reads . as the current project, not a project named ." "newspack-ads" "$(last_arg)"
+
 run_n "$R/n" "$R/plugins/newspack-ads" composer ..
 check "composer forwards .. rather than taking it as a project" "/var/scripts/composer.sh newspack-ads .." "$(last_arg)"
 
