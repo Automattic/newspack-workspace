@@ -230,7 +230,7 @@ cat > "$WORK/js-echo.log" <<'LOG'
 No JS unit tests in this repository.
 LOG
 js_summary "$WORK/js-echo.log" 0
-exit_is "js: an echo-only test script exits 3" 3 $?
+exit_is "js: an echo-only test script exits 0: test-js passes no filter, so it means no suite, not a typo" 0 $?
 expect "js: an echo-only test script is NO TESTS RAN" '^result:  NO TESTS RAN \(exit 0\)' "$WORK/out"
 reject "js: and is never PASS" 'PASS' "$WORK/out"
 
@@ -270,7 +270,8 @@ if [[ "$scoped_logs" -ge 1 ]]; then echo "ok   - test-js.sh: the log is in a per
 
 STUB_NO_JEST=1 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
 	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=compact bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
-exit_is "test-js.sh: a compact run that tested nothing exits 1, though pnpm exited 0" 1 $?
+exit_is "test-js.sh: a package with no Jest suite keeps exit 0 in compact mode" 0 $?
+expect "test-js.sh: and says NO TESTS RAN" '^result:  NO TESTS RAN' "$WORK/out"
 STUB_NO_JEST=1 PATH="$WORK/stub:$PATH" PLUGINS_PATH="$M/plugins" THEMES_PATH="$M/themes" REPOS_PATH="$M/repos" \
 	MONOREPO_ROOT="$M" NEWSPACK_TEST_OUTPUT=full bash "$BIN/test-js.sh" newspack-scoped > "$WORK/out" 2>&1
 exit_is "test-js.sh: full output keeps pnpm's exit 0" 0 $?

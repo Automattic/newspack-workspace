@@ -110,9 +110,5 @@ else
     pnpm --filter "$PKG" run test >> "$LOG" 2>&1
     STATUS=$?
     bash "$SCRIPT_DIR/test-js-summary.sh" "$LOG" "$PROJECT_DIR" "$PKG" "$STATUS" "$MONOREPO_ROOT" "$INSTALL_STATUS"
-    # The summary exits 3 when no tests ran; see test-php.sh.
-    if [ $? -eq 3 ] && [ "$STATUS" -eq 0 ]; then
-        STATUS=1
-    fi
     exit $STATUS
 fi

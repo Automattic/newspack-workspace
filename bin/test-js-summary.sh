@@ -11,8 +11,7 @@
 # `newspack-scripts test` appends its subcommand after any arguments, so no
 # reporter flag can be passed through. Like the PHP summary, it always names
 # what ran, and treats a run with no test summary as its own verdict: a package
-# whose `test` script is an `echo` exits 0 having tested nothing. Exits 3 in that
-# case, and 0 otherwise.
+# whose `test` script is an `echo` exits 0 having tested nothing.
 
 LOG="$1"
 PKG="$3"
@@ -67,8 +66,6 @@ if [ -z "$TESTS_LINE" ]; then
     fi
     tail -n 15 <<< "$TEST_OUT" | sed 's/^/  /'
     echo "full log: $LOG_SHOWN"
-    # 3 tells test-js.sh that nothing was tested, so it can fail the run.
-    [ "$STATUS" = "0" ] && exit 3
     exit 0
 fi
 
