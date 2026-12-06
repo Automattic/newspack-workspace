@@ -138,10 +138,9 @@ final class Newspack_Popups_AB_Dashboard {
 
 	/**
 	 * How old cached counts must be before a refresh asks the provider again.
-	 * A stats source can have a quota: Google Analytics allows a site a few
-	 * thousand report tokens an hour, shared with Site Kit's own dashboard, and
-	 * a fetch over a test that has run for months can spend most of them. Its
-	 * counts change about once a day, so a sooner refresh would show nothing new.
+	 * A stats source can have an hourly quota shared with other tools on the
+	 * site (Google Analytics shares one with Site Kit's dashboard), and a fetch
+	 * over a test that has run for months costs more of it than a short one.
 	 */
 	const MIN_REFRESH_AGE = 15 * MINUTE_IN_SECONDS;
 
@@ -407,7 +406,7 @@ final class Newspack_Popups_AB_Dashboard {
 	 * provider again. A time that can't be read counts as old enough, so a bad
 	 * cache entry can't block refreshes for the rest of its hour.
 	 *
-	 * @param string $fetched_at When the counts were fetched, as stored.
+	 * @param mixed $fetched_at When the counts were fetched, as stored.
 	 * @return bool
 	 */
 	private static function is_old_enough_to_refresh( $fetched_at ) {
