@@ -417,7 +417,7 @@ function render_form( $attrs, $lists ) {
 			$is_email_error = 'invalid_email' === $error_code;
 		}
 		if ( isset( $_REQUEST['npe'] ) ) {
-			$email = \sanitize_text_field( $_REQUEST['npe'] );
+			$email = \sanitize_text_field( \wp_unslash( $_REQUEST['npe'] ) );
 		}
 		if ( isset( $_REQUEST['lists'] ) && is_array( $_REQUEST['lists'] ) ) {
 			$list_map = array_flip( array_map( 'sanitize_text_field', $_REQUEST['lists'] ) );
@@ -600,7 +600,7 @@ function render_form( $attrs, $lists ) {
 					<?php if ( $subscribed ) : ?>
 						<p><?php echo \wp_kses_post( $attrs['successMessage'] ); ?></p>
 					<?php else : ?>
-						<p id="<?php echo \esc_attr( $input_id . '-email-message' ); ?>" class="message status-400" role="alert"><?php echo \esc_html( $message ); ?></p>
+						<p id="<?php echo \esc_attr( $input_id . '-email-message' ); ?>" class="message status-400" role="alert"><?php echo \wp_kses_post( $message ); ?></p>
 					<?php endif; ?>
 				<?php endif; ?>
 			</div>
@@ -757,7 +757,9 @@ function get_error_message( $code ) {
 		case 'no_lists':
 			return __( 'You must select a list.', 'newspack-newsletters' );
 		default:
-			return __( 'Sorry, an error has occurred. Please try again later or contact us for support.', 'newspack-newsletters' );
+			$provider = \Newspack_Newsletters::get_service_provider();
+			$message  = $provider ? $provider->get_reader_error_message() : '';
+			return $message ? $message : __( 'Sorry, an error has occurred. Please try again later or contact us for support.', 'newspack-newsletters' );
 	}
 }
 

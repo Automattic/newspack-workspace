@@ -58,7 +58,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		remove_filter( 'newspack_newsletters_subscription_list_gates', [ $this, 'report_premium_lists' ] );
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
-		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'] );
+		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'], $_REQUEST['npe'] );
 		parent::tear_down();
 	}
 
@@ -849,7 +849,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function no_js_error_provider() {
+	public static function no_js_error_provider() {
 		return [
 			'invalid email'      => [ 'invalid_email', 'You must enter a valid email address.' ],
 			'no list'            => [ 'no_lists', 'You must select a list.' ],
@@ -873,8 +873,43 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 
 		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
 
-		$this->assertStringContainsString( '>' . $expected . '</p>', $html );
+		$this->assertStringContainsString( 'class="message status-400" role="alert">' . $expected . '</p>', $html );
 		$this->assertStringNotContainsString( '>' . $code . '</p>', $html );
+		$this->assertStringContainsString( 'data-status="400"', $html );
+		if ( 'invalid_email' !== $code ) {
+			$this->assertStringNotContainsString( 'aria-invalid', $html );
+		}
+	}
+
+	/**
+	 * A no-JS provider error uses the site's own reader error message, as the
+	 * JS path does.
+	 */
+	public function test_no_js_provider_error_follows_the_reader_error_filter() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'newspack_newsletters_mailchimp_error';
+		$custom = function () {
+			return 'Signups are paused for maintenance.';
+		};
+		add_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		remove_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+		$this->assertStringContainsString( '>Signups are paused for maintenance.</p>', $html );
+	}
+
+	/**
+	 * The address a reader typed comes back into the field as typed.
+	 */
+	public function test_no_js_error_keeps_the_typed_address() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'no_lists';
+		$_REQUEST['npe']                             = wp_slash( "o'brien@example.test" );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( 'value="o&#039;brien@example.test"', $html );
 	}
 
 	/**
