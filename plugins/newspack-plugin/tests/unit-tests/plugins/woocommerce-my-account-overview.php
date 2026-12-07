@@ -6,7 +6,11 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Content_Gate;
 use Newspack\Content_Gifting;
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Settings;
+use Newspack\Metering;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Drawer;
@@ -17,6 +21,7 @@ use Newspack\My_Account_Subscriptions;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
+use Newspack\Site_Meter;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
@@ -923,5 +928,87 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$user_id = $this->sign_in_reader( true, 'hooked@yourgroovydomain.com' );
 		add_action( 'woocommerce_account_dashboard', fn() => print( '<p>Third-party note</p>' ) );
 		$this->assertStringContainsString( '<p>Third-party note</p>', $this->overview_html( $user_id ) );
+	}
+
+	/**
+	 * A group manager's menu keeps the group page right after Subscription, with the
+	 * Overview first and Account settings last.
+	 */
+	public function test_group_manager_menu_order() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$user_id = $this->sign_in_reader();
+		$group   = $this->make_subscription( $user_id, self::DIGITAL );
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		Group_Subscription::reset_cache();
+		$this->set_overview( true );
+
+		$this->assertSame(
+			[ 'dashboard', 'subscriptions', 'group', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
+			array_keys( $this->menu() )
+		);
+	}
+
+	/**
+	 * With one site-wide allowance metering signed-in readers on a published gate, the
+	 * free account card says how many articles the reader has left this period.
+	 */
+	public function test_free_articles_left_with_a_metered_gate() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$user_id = $this->sign_in_reader();
+		$this->set_overview( true );
+		$this->assertNull( My_Account_Overview::get_free_articles_left( $user_id ), 'No gate meters anyone yet.' );
+
+		update_option( Site_Meter::ADOPTED_OPTION, 1 );
+		update_option( Site_Meter::OPTION_PREFIX . 'registered_count', 5 );
+		update_option( Site_Meter::OPTION_PREFIX . 'period', 'month' );
+		$gate_id = $this->factory->post->create(
+			[
+				'post_type'   => Content_Gate::GATE_CPT,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta(
+			$gate_id,
+			'custom_access',
+			[
+				'active'       => true,
+				'access_rules' => [
+					[
+						[
+							'slug'  => 'email_domain',
+							'value' => 'nobody.example',
+						],
+					],
+				],
+				'metering'     => [
+					'enabled' => true,
+					'count'   => 5,
+					'period'  => 'month',
+					'scope'   => Site_Meter::SCOPE_SITE,
+				],
+			]
+		);
+		update_user_meta(
+			$user_id,
+			Metering::METERING_META_KEY . '_' . Site_Meter::get_shared_meter_key(),
+			[
+				'content'    => [ 11, 12 ],
+				'expiration' => time() + DAY_IN_SECONDS,
+			]
+		);
+
+		$this->assertSame(
+			[
+				'remaining' => 3,
+				'period'    => 'month',
+			],
+			My_Account_Overview::get_free_articles_left( $user_id )
+		);
+		$this->assertSame( [ '3 free articles left this month' ], $this->cards( $user_id )[0]['lines'] );
 	}
 }
