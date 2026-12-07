@@ -2,7 +2,8 @@
 /**
  * The Overview on the My Account root URL: the reader's subscriptions, donations or free
  * account across the page, as the Subscriptions and Donations pages show them, then
- * newsletters and the account side by side.
+ * newsletters and the account side by side. Fires WooCommerce's dashboard action after
+ * them, as the template it replaces does.
  *
  * @var array $args {
  *     @type array[] $cards The cards, from My_Account_Overview::get_cards(). Built for the current reader when WooCommerce loads the template.
@@ -87,3 +88,6 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 		</div>
 	<?php endif; ?>
 </div>
+<?php
+/** This action is documented in WooCommerce's myaccount/dashboard.php template. */
+do_action( 'woocommerce_account_dashboard' );

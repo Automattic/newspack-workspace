@@ -901,4 +901,27 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		);
 		remove_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
 	}
+
+	/**
+	 * WooCommerce's dashboard template gives way to the Overview only while it's on and
+	 * for a verified reader, and the Overview still fires the dashboard action.
+	 */
+	public function test_dashboard_template_swap() {
+		$default  = '/woocommerce/templates/myaccount/dashboard.php';
+		$template = fn() => My_Account_UI_V1::wc_get_template( $default, 'myaccount/dashboard.php' );
+		$this->sign_in_reader();
+		$this->assertSame( $default, $template(), 'Off.' );
+
+		$this->set_overview( true );
+		$this->reset_caches();
+		$this->assertStringEndsWith( 'templates/v1/overview.php', $template() );
+
+		$this->sign_in_reader( false );
+		$this->reset_caches();
+		$this->assertSame( $default, $template(), 'Unverified.' );
+
+		$user_id = $this->sign_in_reader( true, 'hooked@yourgroovydomain.com' );
+		add_action( 'woocommerce_account_dashboard', fn() => print( '<p>Third-party note</p>' ) );
+		$this->assertStringContainsString( '<p>Third-party note</p>', $this->overview_html( $user_id ) );
+	}
 }
