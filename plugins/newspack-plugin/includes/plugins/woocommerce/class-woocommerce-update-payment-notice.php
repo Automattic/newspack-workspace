@@ -185,7 +185,7 @@ class WooCommerce_Update_Payment_Notice {
 			if ( ! $subscription->needs_payment() ) {
 				continue;
 			}
-			if ( self::is_shown_inline( $subscription ) ) {
+			if ( My_Account_Subscriptions::shows_payment_notice_on_current_page( $subscription ) ) {
 				continue;
 			}
 
@@ -340,31 +340,6 @@ class WooCommerce_Update_Payment_Notice {
 			return My_Account_Donations::is_hosted_by_integration() || My_Account_Donations::user_has_donations( \get_current_user_id() );
 		}
 		return false;
-	}
-
-	/**
-	 * Whether the current My Account page already shows a subscription's failed payment
-	 * inline, with the amount and a button to pay it: on the subscription's own page, and
-	 * on its card on the first page of the list it belongs to.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 *
-	 * @return bool
-	 */
-	public static function is_shown_inline( $subscription ): bool {
-		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
-			return false;
-		}
-		if ( ! My_Account_Subscriptions::get_failed_payment( $subscription, \get_current_user_id() ) ) {
-			return false;
-		}
-		global $wp;
-		$query_vars = $wp->query_vars ?? [];
-		if ( isset( $query_vars['view-subscription'] ) ) {
-			return \absint( $query_vars['view-subscription'] ) === (int) $subscription->get_id();
-		}
-		$endpoint = self::is_donation_subscription( $subscription ) ? My_Account_Donations::get_host_endpoint() : 'subscriptions';
-		return isset( $query_vars[ $endpoint ] ) && \absint( $query_vars[ $endpoint ] ) <= 1;
 	}
 
 	/**

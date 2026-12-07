@@ -761,6 +761,17 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * Whether the Subscriptions page sends the current reader to their donations: their
+	 * only subscriptions are recurring donations and it lists no memberships.
+	 *
+	 * @param int $user_id User ID, the current reader.
+	 * @return bool
+	 */
+	public static function sends_subscriptions_to_donations( int $user_id ): bool {
+		return ! self::current_user_has_subscriptions_page() && ! empty( self::get_user_subscriptions( $user_id )['donations'] );
+	}
+
+	/**
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
 	 * reader who has no donation to list; and the Subscriptions page to Donations when their
@@ -784,8 +795,7 @@ class My_Account_Donations {
 		if (
 			isset( $wp->query_vars['subscriptions'] )
 			&& '' === (string) $wp->query_vars['subscriptions']
-			&& ! self::current_user_has_subscriptions_page()
-			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
+			&& self::sends_subscriptions_to_donations( $user_id )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;

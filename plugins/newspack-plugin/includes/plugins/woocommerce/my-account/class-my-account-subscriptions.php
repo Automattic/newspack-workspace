@@ -192,6 +192,42 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * Whether the current My Account page shows a subscription's failed payment with the
+	 * amount and a button to pay it: the subscription's own page, and the first page of
+	 * the list whose cards include it. A donor whose Subscriptions page sends them to
+	 * their donations sees the card there, so the queued notice would follow them.
+	 *
+	 * Reads `$wp->query_vars`, as WooCommerce does for endpoints: an endpoint with no
+	 * value is set to an empty string, which `get_query_var()` can't tell from unset.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function shows_payment_notice_on_current_page( \WC_Subscription $subscription ): bool {
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return false;
+		}
+		$user_id = \get_current_user_id();
+		if ( ! self::get_failed_payment( $subscription, $user_id ) ) {
+			return false;
+		}
+		global $wp;
+		$query_vars = $wp->query_vars ?? [];
+		if ( isset( $query_vars['view-subscription'] ) ) {
+			return \absint( $query_vars['view-subscription'] ) === (int) $subscription->get_id();
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		if ( isset( $query_vars['subscriptions'] ) ) {
+			if ( ! $is_donation ) {
+				return \absint( $query_vars['subscriptions'] ) <= 1;
+			}
+			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( $user_id );
+		}
+		$host = My_Account_Donations::get_host_endpoint();
+		return $is_donation && isset( $query_vars[ $host ] ) && \absint( $query_vars[ $host ] ) <= 1;
+	}
+
+	/**
 	 * Whether a subscription ended because a renewal payment didn't go through: it
 	 * expired, and its newest order is a renewal that was never paid. Newspack expires
 	 * a subscription left on hold by a failed renewal; a cancellation is always the
