@@ -42,7 +42,6 @@ final class My_Account_Alerts {
 		\add_action( 'woocommerce_payment_token_updated', [ __CLASS__, 'bust_for_token' ], 10, 2 );
 		\add_action( 'woocommerce_payment_token_deleted', [ __CLASS__, 'bust_for_token' ], 10, 2 );
 		\add_action( 'woocommerce_payment_token_set_default', [ __CLASS__, 'bust_for_token' ], 10, 2 );
-		\add_action( 'woocommerce_subscription_payment_method_updated', [ My_Account_Drawer::class, 'bust_for_owner' ] );
 	}
 
 	/**

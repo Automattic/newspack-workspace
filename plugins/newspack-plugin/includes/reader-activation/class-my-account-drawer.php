@@ -46,6 +46,7 @@ final class My_Account_Drawer {
 		\add_action( 'rest_api_init', [ __CLASS__, 'register_routes' ] );
 		\add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'bust_for_order' ], 10, 4 );
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'bust_for_owner' ] );
+		\add_action( 'woocommerce_subscription_payment_method_updated', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'wc_memberships_user_membership_status_changed', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'newspack_reader_verified', [ __CLASS__, 'bust_for_user' ] );
 		\add_action( 'woocommerce_customer_save_address', [ __CLASS__, 'bust_cache' ] );
@@ -209,7 +210,8 @@ final class My_Account_Drawer {
 
 	/**
 	 * Forget the cached pages of the reader who owns a subscription or membership
-	 * whose status changed.
+	 * whose status changed, or a subscription whose payment method changed, which
+	 * can clear a card alert.
 	 *
 	 * @param mixed $owned The subscription or user membership.
 	 */
