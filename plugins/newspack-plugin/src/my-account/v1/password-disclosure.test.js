@@ -89,7 +89,7 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( document.activeElement ).toBe( toggle );
 	} );
 
-	it( 'clears the errors of a failed save on Cancel, so reopening starts clean', () => {
+	it( 'clears the errors of a failed save, so reopening starts clean', () => {
 		const { toggle, form, cancel } = render( { open: true } );
 		const input = document.getElementById( 'current_password' );
 		input.setAttribute( 'aria-invalid', 'true' );
@@ -274,6 +274,24 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( form.hasAttribute( 'inert' ) ).toBe( false );
 			expect( document.activeElement.id ).toBe( 'current_password' );
 			expect( jest.getTimerCount() ).toBe( 1 );
+		} );
+
+		it( 'keeps the errors of a failed save while the form closes, so nothing below moves, and clears them when it reopens', () => {
+			const { toggle, form, cancel, values } = renderWithLayout( { open: true } );
+			const input = document.getElementById( 'current_password' );
+			input.setAttribute( 'aria-invalid', 'true' );
+			input.setAttribute( 'aria-describedby', 'current_password-error' );
+			input.insertAdjacentHTML( 'afterend', '<span id="current_password-error" data-password-field-error>That password didn’t work.</span>' );
+
+			click( cancel );
+			expect( form.querySelector( '[data-password-field-error]' ) ).not.toBeNull();
+			expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
+			expect( input.hasAttribute( 'aria-describedby' ) ).toBe( false );
+			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL }px` ] );
+
+			jest.runAllTimers();
+			click( toggle );
+			expect( form.querySelector( '[data-password-field-error]' ) ).toBeNull();
 		} );
 
 		it( 'keeps only the fades under reduced motion: the form closes at once and the toggle still fades in', async () => {

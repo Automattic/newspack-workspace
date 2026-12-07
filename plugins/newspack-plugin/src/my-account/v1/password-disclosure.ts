@@ -164,6 +164,7 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 	const motion = createSpaceMotion( form, toggle );
 
 	onActivate( toggle, () => {
+		form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
 		const from = motion.prepare();
 		form.hidden = false;
 		toggle.hidden = true;
@@ -176,7 +177,6 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 		onActivate( cancel, () => {
 			const from = motion.prepare();
 			form.reset();
-			form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
 			PASSWORD_FIELDS.forEach( id => clearFieldError( form, id ) );
 			form.hidden = true;
 			toggle.hidden = false;
