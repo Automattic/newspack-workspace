@@ -34,6 +34,26 @@ class My_Account_UI_V1_Passwords {
 	const RESET_FLOW_TTL = HOUR_IN_SECONDS;
 
 	/**
+	 * Inputs of the change password form, in the order they appear.
+	 */
+	const PASSWORD_FIELDS = [ 'current_password', 'password_1', 'password_2' ];
+
+	/**
+	 * Errors from this request's change password submission: messages keyed by input ID.
+	 *
+	 * @var string[][]
+	 */
+	private static array $field_errors = [];
+
+	/**
+	 * Error notices the field errors replace, removed once WooCommerce has
+	 * counted them to stop the change.
+	 *
+	 * @var string[]
+	 */
+	private static array $replaced_notices = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -42,6 +62,8 @@ class My_Account_UI_V1_Passwords {
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_generate_password_reset_key' ] );
 		\add_action( 'template_redirect', [ __CLASS__, 'redirect_reset_password_link' ], 11 );
 		\add_filter( 'validate_password_reset', [ __CLASS__, 'validate_password_reset' ], 10, 2 );
+		\add_action( 'validate_password_reset', [ __CLASS__, 'collect_field_errors' ], PHP_INT_MAX, 2 );
+		\add_action( 'template_redirect', [ __CLASS__, 'move_field_errors_inline' ], PHP_INT_MAX );
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_password_reset_success' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'add_reset_password_modal' ] );
 		\add_filter( 'woocommerce_lost_password_message', [ __CLASS__, 'lost_password_message' ] );
@@ -244,16 +266,185 @@ class My_Account_UI_V1_Passwords {
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.NonceVerification.Missing
 		$current_password = isset( $_POST['current_password'] ) && is_string( $_POST['current_password'] ) ? $_POST['current_password'] : '';
 		if ( ! $is_without_password && empty( $current_password ) ) {
-			$errors->add( 'missing_current_password', __( 'Please enter your current password.', 'newspack-plugin' ) );
+			$errors->add( 'missing_current_password', __( "Enter your current password to confirm it's you.", 'newspack-plugin' ) );
 			return $errors;
 		}
 		$password_check = $is_without_password || \wp_check_password( $current_password, $user->data->user_pass, $user->ID );
 		if ( ! $password_check ) {
-			$errors->add( 'invalid_current_password', __( 'Invalid current password.', 'newspack-plugin' ) );
+			$errors->add( 'invalid_current_password', __( "That password didn't work. Try again, or use Forgot password if you can't remember it.", 'newspack-plugin' ) );
 			return $errors;
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Note which change password fields the submission's errors belong to. Runs
+	 * last on `validate_password_reset`, inside WC_Form_Handler::process_reset_password(),
+	 * which has already added its own checks as notices and adds these errors next.
+	 *
+	 * @param \WP_Error $errors Errors from the other validators.
+	 * @param \WP_User  $user   The reader.
+	 */
+	public static function collect_field_errors( $errors, $user ): void {
+		self::$field_errors     = [];
+		self::$replaced_notices = [];
+
+		if ( ! $errors instanceof \WP_Error || ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) || Reader_Activation::is_reader_without_password( $user ) ) {
+			return;
+		}
+		$action = filter_input( INPUT_POST, 'action', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( self::RESET_PASSWORD_ACTION !== $action || self::is_reset_flow() ) {
+			return;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Compared as WooCommerce compares them; WooCommerce verified the nonce.
+		$password_1 = isset( $_POST['password_1'] ) ? $_POST['password_1'] : '';
+		$password_2 = isset( $_POST['password_2'] ) ? $_POST['password_2'] : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		if ( empty( $password_1 ) ) {
+			self::add_field_error( 'password_1', __( 'Enter a new password.', 'newspack-plugin' ), __( 'Please enter your password.', 'woocommerce' ) ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice, matched to remove it.
+		}
+		if ( $password_1 !== $password_2 ) {
+			self::add_field_error( 'password_2', __( "This doesn't match your new password. Type it again.", 'newspack-plugin' ), __( 'Passwords do not match.', 'woocommerce' ) ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice, matched to remove it.
+		}
+
+		foreach ( $errors->get_error_codes() as $code ) {
+			$field = self::get_field_for_error_code( (string) $code );
+			if ( ! $field ) {
+				continue;
+			}
+			foreach ( $errors->get_error_messages( $code ) as $message ) {
+				self::add_field_error( $field, $message, $message );
+			}
+		}
+
+		self::$field_errors = array_merge( array_intersect_key( array_flip( self::PASSWORD_FIELDS ), self::$field_errors ), self::$field_errors );
+	}
+
+	/**
+	 * Record a field's error and the notice it replaces.
+	 *
+	 * @param string $field   Input ID.
+	 * @param string $message Message shown under the field.
+	 * @param string $notice  Notice the message replaces.
+	 */
+	private static function add_field_error( string $field, string $message, string $notice ): void {
+		if ( ! in_array( $message, self::$field_errors[ $field ] ?? [], true ) ) {
+			self::$field_errors[ $field ][] = $message;
+		}
+		self::$replaced_notices[] = $notice;
+	}
+
+	/**
+	 * The change password input a `validate_password_reset` error is about, if any.
+	 * Other plugins' password rules, whose codes name a password, go under New password.
+	 *
+	 * @param string $code Error code.
+	 *
+	 * @return string Input ID, or an empty string for errors that stay page notices.
+	 */
+	private static function get_field_for_error_code( string $code ): string {
+		if ( in_array( $code, [ 'missing_current_password', 'invalid_current_password' ], true ) ) {
+			return 'current_password';
+		}
+		if ( false === strpos( $code, 'password' ) ) {
+			return '';
+		}
+		return false !== strpos( $code, 'mismatch' ) ? 'password_2' : 'password_1';
+	}
+
+	/**
+	 * Remove the notices that now show under their fields. Runs on `template_redirect`,
+	 * after every `wp_loaded` callback, so WC_Form_Handler::process_reset_password()
+	 * has already counted them to stop the change. Runs last there, so a redirect
+	 * earlier on the hook carries the notices to the next page instead of losing them.
+	 */
+	public static function move_field_errors_inline(): void {
+		if ( empty( self::$replaced_notices ) || ! function_exists( 'wc_get_notices' ) || ! function_exists( 'wc_set_notices' ) ) {
+			return;
+		}
+		$notices = \wc_get_notices();
+		if ( empty( $notices['error'] ) || ! is_array( $notices['error'] ) ) {
+			return;
+		}
+		$notices['error'] = array_values(
+			array_filter(
+				$notices['error'],
+				function ( $notice ) {
+					$message = is_array( $notice ) ? ( $notice['notice'] ?? '' ) : $notice;
+					return ! in_array( $message, self::$replaced_notices, true );
+				}
+			)
+		);
+		if ( empty( $notices['error'] ) ) {
+			unset( $notices['error'] );
+		}
+		\wc_set_notices( $notices );
+	}
+
+	/**
+	 * Errors from this request's change password submission: messages keyed by input ID, in form order.
+	 *
+	 * @return string[][]
+	 */
+	public static function get_field_errors(): array {
+		return self::$field_errors;
+	}
+
+	/**
+	 * IDs of a change password input's error messages.
+	 *
+	 * @param string $field Input ID.
+	 *
+	 * @return string[]
+	 */
+	private static function get_field_error_ids( string $field ): array {
+		$ids = [];
+		foreach ( array_keys( self::$field_errors[ $field ] ?? [] ) as $index ) {
+			$ids[] = $field . '-error' . ( $index ? '-' . ( $index + 1 ) : '' );
+		}
+		return $ids;
+	}
+
+	/**
+	 * Print the attributes that tie a change password input to its errors, if it has any.
+	 * After a failed change the page opens on the form's first input, since the
+	 * reload empties all of them. When that input has no error of its own, it is
+	 * described by the others' errors, so they're announced when it takes focus.
+	 *
+	 * @param string $field Input ID.
+	 */
+	public static function print_field_error_attributes( string $field ): void {
+		if ( ! empty( self::$field_errors ) && self::PASSWORD_FIELDS[0] === $field ) {
+			echo 'autofocus ';
+			if ( ! isset( self::$field_errors[ $field ] ) ) {
+				$ids = array_merge( ...array_map( [ __CLASS__, 'get_field_error_ids' ], array_keys( self::$field_errors ) ) );
+				printf( 'aria-describedby="%s"', \esc_attr( implode( ' ', $ids ) ) );
+				return;
+			}
+		}
+		if ( ! isset( self::$field_errors[ $field ] ) ) {
+			return;
+		}
+		printf( 'aria-invalid="true" aria-describedby="%s"', \esc_attr( implode( ' ', self::get_field_error_ids( $field ) ) ) );
+	}
+
+	/**
+	 * Print a change password input's error messages, if it has any, allowing
+	 * the markup a WooCommerce notice would.
+	 *
+	 * @param string $field Input ID.
+	 */
+	public static function print_field_error( string $field ): void {
+		if ( ! isset( self::$field_errors[ $field ] ) ) {
+			return;
+		}
+		foreach ( self::get_field_error_ids( $field ) as $index => $id ) {
+			?>
+			<span id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__inline-error" data-password-field-error><?php Newspack_UI::print_notice_icon( 'error' ); ?><?php echo function_exists( 'wc_kses_notice' ) ? \wc_kses_notice( self::$field_errors[ $field ][ $index ] ) : \wp_kses_post( self::$field_errors[ $field ][ $index ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+			<?php
+		}
 	}
 
 	/**

@@ -31,6 +31,20 @@
 		}
 	}
 
+	.newspack-reader-account-drawer__alert {
+		margin-bottom: var(--newspack-ui-spacer-5);
+
+		.newspack-ui__notice {
+			margin: 0;
+		}
+
+		.newspack-ui__notice a.newspack-ui__button {
+			margin: 0;
+			text-align: center;
+			text-wrap: balance;
+		}
+	}
+
 	.newspack-my-account__navigation-footer {
 		.newspack-my-account__navigation-footer-item .newspack-ui__link {
 			display: inline-block;

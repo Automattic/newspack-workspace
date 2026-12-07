@@ -5,7 +5,9 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Donations;
+use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
 use Newspack\WooCommerce_Products;
 use Newspack\WooCommerce_Update_Payment_Notice;
@@ -87,6 +89,8 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		\WCS_Gifting::$recipients = [];
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Alerts::SETTING );
+		My_Account_Alerts::reset_cache();
 		parent::tear_down();
 	}
 
@@ -161,6 +165,16 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 			 */
 			public function get_product() {
 				return wc_get_product( $this->product_id );
+			}
+
+			/**
+			 * Return the line item's name, as the product is called.
+			 *
+			 * @return string
+			 */
+			public function get_name() {
+				$product = $this->get_product();
+				return $product ? $product->get_name() : '';
 			}
 		};
 	}
@@ -1073,12 +1087,14 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	private function make_failed_renewal_subscription( $customer_id, $product_id ) {
 		return wcs_create_subscription(
 			[
-				'customer_id'    => $customer_id,
-				'status'         => 'on-hold',
-				'needs_payment'  => true,
-				'products'       => [ $product_id ],
-				'items'          => [ $this->make_line_item( $product_id ) ],
-				'related_orders' => [
+				'customer_id'      => $customer_id,
+				'status'           => 'on-hold',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'needs_payment'    => true,
+				'products'         => [ $product_id ],
+				'items'            => [ $this->make_line_item( $product_id ) ],
+				'related_orders'   => [
 					'renewal' => [
 						new WC_Order(
 							[
@@ -1102,6 +1118,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	 */
 	private function queued_notices_at( $endpoint, $value ) {
 		global $wp, $wc_mock_notices;
+		My_Account_Alerts::reset_cache();
 		$wc_mock_notices                          = [];
 		$GLOBALS['newspack_test_is_account_page'] = true;
 		$query_vars                               = $wp->query_vars;
@@ -1116,9 +1133,11 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 	/**
 	 * A failed renewal's own page and the first page of the Subscriptions list show the
-	 * payment inline, so the queued notice stays away there and shows everywhere else.
+	 * payment inline, so the queued notice stays away there and, with alerts off,
+	 * shows everywhere else.
 	 */
 	public function test_failed_subscription_notice_stays_off_the_pages_that_show_it_inline() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$customer_id  = $this->make_current_customer();
 		$product      = wc_create_mock_product(
 			[
@@ -1141,6 +1160,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	 * donation's card, and off the Subscriptions page that sends a donor there.
 	 */
 	public function test_failed_donation_notice_stays_off_the_pages_that_show_it_inline() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$customer_id = $this->make_current_customer();
 		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
 
@@ -1154,6 +1174,7 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	 * card for the donation, so the notice shows there.
 	 */
 	public function test_failed_donation_notice_shows_on_a_subscriptions_page_without_it() {
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$customer_id = $this->make_current_customer();
 		$product     = wc_create_mock_product(
 			[
@@ -1172,5 +1193,27 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '' ) );
 		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
+	}
+
+	/**
+	 * With alerts on, the alert above each My Account page's title asks for the payment,
+	 * so the queued notice never repeats it, and the pages that show it inline keep doing so.
+	 */
+	public function test_page_alert_replaces_the_queued_notice() {
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+
+		foreach ( [ [ 'edit-account', '' ], [ 'orders', '' ], [ 'subscriptions', '2' ], [ 'view-subscription', (string) $subscription->get_id() ] ] as [ $endpoint, $value ] ) {
+			$this->assertSame( [], $this->queued_notices_at( $endpoint, $value ), $endpoint );
+		}
+
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ), 'Without the page alert, the queued notice asks.' );
 	}
 }
