@@ -3013,6 +3013,30 @@ function wc_set_notices( $notices ) {
 function wcs_get_subscription_status_name( $status ) {
 	return ucfirst( $status );
 }
+if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
+	 * payment, View for every order, then the filter plugins use to change them.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return array[]
+	 */
+	function wc_get_account_orders_actions( $order ) {
+		$actions = [];
+		if ( $order->needs_payment() ) {
+			$actions['pay'] = [
+				'url'  => $order->get_checkout_payment_url(),
+				'name' => 'Pay',
+			];
+		}
+		$actions['view'] = [
+			'url'  => $order->get_view_order_url(),
+			'name' => 'View',
+		];
+		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
+	}
+}
+
 function wcs_get_all_user_actions_for_subscription( $subscription, $user_id ) {
 	return apply_filters( 'wcs_view_subscription_actions', [], $subscription, $user_id );
 }

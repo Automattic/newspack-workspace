@@ -56,26 +56,6 @@ if ( ! function_exists( 'wc_kses_notice' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, then the same filter plugins use to drop it.
-	 *
-	 * @param WC_Order $order Order.
-	 * @return array[]
-	 */
-	function wc_get_account_orders_actions( $order ) {
-		$actions = [];
-		if ( $order->needs_payment() ) {
-			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
-				'name' => 'Pay',
-			];
-		}
-		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
-	}
-}
-
 /**
  * Test which status modifier each order and subscription status gets.
  */

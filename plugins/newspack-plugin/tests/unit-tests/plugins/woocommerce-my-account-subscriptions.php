@@ -14,28 +14,6 @@ require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
 require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
 
-// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
-
-if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, then the same filter plugins use to drop it.
-	 *
-	 * @param WC_Order $order Order.
-	 * @return array[]
-	 */
-	function wc_get_account_orders_actions( $order ) {
-		$actions = [];
-		if ( $order->needs_payment() ) {
-			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
-				'name' => 'Pay',
-			];
-		}
-		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
-	}
-}
-
 /**
  * Test the Subscriptions page lists and the cancellation notice.
  *

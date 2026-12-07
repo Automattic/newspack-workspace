@@ -12,30 +12,6 @@ use Newspack\My_Account_UI_V1;
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
 
-if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, View for every order, then the filter plugins use to change them.
-	 *
-	 * @param WC_Order $order Order.
-	 * @return array[]
-	 */
-	function wc_get_account_orders_actions( $order ) {
-		$actions = [];
-		if ( $order->needs_payment() ) {
-			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
-				'name' => 'Pay',
-			];
-		}
-		$actions['view'] = [
-			'url'  => $order->get_view_order_url(),
-			'name' => 'View',
-		];
-		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
-	}
-}
-
 if ( ! function_exists( 'woocommerce_order_again_button' ) ) {
 	/**
 	 * Stub for WooCommerce woocommerce_order_again_button(): no button.
