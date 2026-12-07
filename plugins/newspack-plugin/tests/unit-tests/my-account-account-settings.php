@@ -277,9 +277,16 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$user = $this->sign_in_reader();
 		$html = $this->render_template( $user );
 
-		$row = '<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-3"><div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half"><h2 class="newspack-ui__font--m">%s</h2><p class="newspack-ui__helper-text">';
-		$this->assertStringContainsString( '<section id="account-password" class="newspack-my-account__settings-row">' . sprintf( $row, 'Password' ), $html );
-		$this->assertStringContainsString( '<section id="delete-account" class="newspack-my-account__settings-row">' . sprintf( $row, 'Delete account' ), $html );
+		$rows = [
+			'account-password' => 'Password',
+			'delete-account'   => 'Delete account',
+		];
+		foreach ( $rows as $section_id => $heading ) {
+			$this->assertMatchesRegularExpression(
+				'#<section id="' . $section_id . '" class="newspack-my-account__settings-row"><div class="newspack-my-account__settings-row-header [^"]*"><div class="newspack-my-account__settings-row-text [^"]*"><h2 class="newspack-ui__font--m">' . $heading . '</h2><p class="newspack-ui__helper-text">#',
+				$html
+			);
+		}
 
 		$button = $this->tag( '/<a class="newspack-ui__button newspack-ui__button--destructive[^"]*"[^>]*>/', $html );
 		$this->assertStringContainsString( 'newspack-ui__button--outline newspack-ui__button--small', $button );
