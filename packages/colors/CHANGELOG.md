@@ -1,3 +1,10 @@
+## newspack-colors [1.2.1](https://github.com/Automattic/newspack-workspace/compare/newspack-colors@1.2.0...newspack-colors@1.2.1) (2026-12-07)
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
 # newspack-colors [1.2.0](https://github.com/Automattic/newspack-workspace/compare/newspack-colors@1.1.5...newspack-colors@1.2.0) (2026-12-07)
 
 
