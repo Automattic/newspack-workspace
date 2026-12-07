@@ -58,7 +58,7 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 										'datetime' => [],
 										'title'    => [],
 									],
-								] 
+								]
 							);
 						} else {
 							echo esc_html( My_Account_Donations::format_subscription_date( $subscription, $date_type ) );

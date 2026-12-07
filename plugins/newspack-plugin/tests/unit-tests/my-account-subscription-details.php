@@ -10,7 +10,8 @@ use Newspack\Group_Subscription;
 use Newspack\My_Account_UI_V1;
 
 /**
- * Dates read as calendar dates, as they do on the subscription cards, even when they fall within a week.
+ * Dates read as calendar dates, as they do on the subscription cards, except Latest and Next payment,
+ * which read relative within 30 days and carry the calendar date as their title.
  *
  * @group my-account-subscription-details
  */

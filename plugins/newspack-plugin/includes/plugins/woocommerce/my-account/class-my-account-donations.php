@@ -739,9 +739,9 @@ class My_Account_Donations {
 	public static function format_subscription_date( \WC_Subscription $subscription, string $date_type ): string {
 		$timestamp = (int) $subscription->get_time( $date_type );
 		if ( $timestamp > 0 && ( 'next_payment' !== $date_type || $subscription->has_status( 'active' ) ) ) {
-			return \apply_filters( 'woocommerce_subscription_date_to_display', self::format_timestamp( $timestamp ), $date_type, $subscription );
+			return (string) \apply_filters( 'woocommerce_subscription_date_to_display', self::format_timestamp( $timestamp ), $date_type, $subscription );
 		}
-		return $subscription->get_date_to_display( $date_type );
+		return (string) $subscription->get_date_to_display( $date_type );
 	}
 
 	/**

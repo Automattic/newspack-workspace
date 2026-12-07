@@ -3379,12 +3379,6 @@ function newspack_test_remove_export_files() {
 	// phpcs:enable WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
 }
 
-if ( ! function_exists( 'wcs_get_users_change_status_link' ) ) {
-	function wcs_get_users_change_status_link( $subscription_id, $status ) {
-		return home_url( '/?change_subscription_to=' . $status . '&subscription_id=' . $subscription_id );
-	}
-}
-
 function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';

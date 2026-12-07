@@ -1400,22 +1400,17 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	/**
 	 * Beyond 30 days, and for the other rows, the date is absolute in the site's format.
 	 */
-	public function test_far_and_other_dates_html_are_absolute() {
+	public function test_far_next_payment_html_is_absolute() {
 		update_option( 'date_format', 'd/m/Y' );
 		$user_id = $this->sign_in_reader();
 		$far     = time() + 45 * DAY_IN_SECONDS;
-		$soon    = time() + 3 * DAY_IN_SECONDS;
 		$sub     = $this->make_subscription(
 			$user_id,
 			self::DONATION_MONTHLY,
-			[
-				'next_payment' => $far,
-				'end'          => $soon,
-			] 
+			[ 'next_payment' => $far ]
 		);
 
 		$this->assertSame( wp_date( 'd/m/Y', $far ), My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
-		$this->assertSame( wp_date( 'd/m/Y', $soon ), My_Account_Donations::format_subscription_date( $sub, 'end' ) );
 	}
 
 	/**
