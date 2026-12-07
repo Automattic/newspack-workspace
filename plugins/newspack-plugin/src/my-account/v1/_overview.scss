@@ -22,12 +22,7 @@
 	}
 
 	&__actions {
-		margin-inline-start: calc(var(--newspack-ui-spacer-2) * -1);
 		row-gap: 0;
-
-		.newspack-ui__button {
-			--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-2);
-		}
 	}
 }
 
@@ -42,6 +37,10 @@
 		&.newspack-ui__stack {
 			gap: 0;
 		}
+	}
+
+	.newspack-my-account__row-link > svg {
+		display: none;
 	}
 }
 

@@ -68,7 +68,7 @@
 			padding-inline: 0 var(--newspack-ui-spacer-6);
 			position: relative;
 
-			&:has(> .newspack-ui__stack > .newspack-ui__button:focus-visible) {
+			&:has(> .newspack-ui__stack > :is(.newspack-ui__button, .newspack-my-account__row-link):focus-visible) {
 				@include mixins.focus-edge;
 			}
 
@@ -84,7 +84,7 @@
 				font-weight: var(--newspack-ui-font-weight-medium);
 			}
 
-			> .newspack-ui__stack > .newspack-ui__button {
+			> .newspack-ui__stack > :is(.newspack-ui__button, .newspack-my-account__row-link) {
 				background: none;
 				font-size: 0;
 				min-height: 0;

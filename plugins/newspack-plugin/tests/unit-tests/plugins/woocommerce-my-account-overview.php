@@ -340,8 +340,8 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 	/**
 	 * The links of the Overview's grid cards that are built as subscription card rows: a
-	 * button straight inside a stack straight inside the card, which the Subscriptions
-	 * page styles as a whole-row link with a chevron on mobile.
+	 * text link straight inside a stack straight inside the card, which the subscription
+	 * card styles turn into a whole-row link with a chevron on mobile.
 	 *
 	 * @param string $html The Overview's markup.
 	 * @return string[] Each link's text, which names where it goes.
@@ -351,7 +351,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		libxml_use_internal_errors( true );
 		$document->loadHTML( '<?xml encoding="utf-8"?>' . $html );
 		libxml_clear_errors();
-		$query = "//div[contains(@class,'newspack-my-account__overview-grid')]/div[contains(concat(' ',@class,' '),' newspack-my-account__subscription-card ')]/div[contains(@class,'newspack-ui__stack')]/a[contains(@class,'newspack-ui__button')]";
+		$query = "//div[contains(@class,'newspack-my-account__overview-grid')]/div[contains(concat(' ',@class,' '),' newspack-my-account__subscription-card ')]/div[contains(@class,'newspack-ui__stack')]/a[contains(concat(' ',@class,' '),' newspack-ui__link ') and contains(concat(' ',@class,' '),' newspack-my-account__row-link ') and not(contains(@class,'newspack-ui__button'))]";
 		$links = [];
 		foreach ( ( new DOMXPath( $document ) )->query( $query ) as $link ) {
 			$links[] = trim( $link->textContent ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode's own property.
@@ -537,7 +537,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame(
 			[ 'Choose newsletters', 'Edit account settings' ],
 			self::row_links( $html ),
-			'Newsletters and Account use the subscription card rows, whose link opens the whole row on mobile.'
+			'Newsletters and Account are text links that open the whole row on mobile, as the subscription card rows do.'
 		);
 	}
 

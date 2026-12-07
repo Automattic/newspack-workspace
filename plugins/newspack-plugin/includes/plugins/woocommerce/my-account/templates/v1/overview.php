@@ -59,7 +59,7 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 					<?php if ( ! empty( $card['actions'] ) ) : ?>
 						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-3 newspack-my-account__overview-card__actions">
 							<?php foreach ( $card['actions'] as $card_action ) : ?>
-								<a href="<?php echo esc_url( $card_action['url'] ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">
+								<a href="<?php echo esc_url( $card_action['url'] ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__row-link">
 									<?php echo esc_html( $card_action['label'] ); ?>
 									<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 								</a>
