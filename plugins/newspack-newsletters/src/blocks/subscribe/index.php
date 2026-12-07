@@ -810,7 +810,7 @@ function process_form() {
 	// The "true" email address field is called `npe` due to the honeypot strategy.
 	// The browser accepts addresses WordPress does not, such as one without a dot
 	// in the domain, so the sanitized address is what must be valid.
-	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( $_REQUEST['npe'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	if ( ! \is_email( $email ) ) {
 		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
 	}
