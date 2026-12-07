@@ -18,8 +18,6 @@ const LIST_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__list-te
 
 const ALERT_SELECTOR = '.newspack-reader-account-drawer__alert';
 
-const MENU_ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__menu-alert-template';
-
 const ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__alert-template';
 
 const PAYMENT_NOTICE_SELECTOR = '.newspack-ui__snackbar__item[data-notice-group="payment-needed"]';
@@ -41,7 +39,6 @@ interface AccountItem {
 	endpoint: string;
 	label: string;
 	url: string;
-	alert?: string | null;
 }
 
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
@@ -80,40 +77,16 @@ function isDrawerReady( drawer: HTMLElement ): boolean {
 }
 
 /**
- * Fill a link with its label, and the warning line of a page that fixes a payment
- * problem, built from the template the page prints with the sidebar's markup.
- *
- * @param drawer The drawer element.
- * @param link   The link.
- * @param label  The page's label.
- * @param alert  The warning line, if any.
- */
-function fillLink( drawer: HTMLElement, link: HTMLAnchorElement, label: string, alert?: string | null ) {
-	const template = alert ? drawer.querySelector< HTMLTemplateElement >( MENU_ALERT_TEMPLATE_SELECTOR ) : null;
-	const line = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
-	const lineLabel = line?.querySelector( '.newspack-my-account__nav-alert-label' );
-	if ( ! alert || ! line || ! lineLabel ) {
-		link.textContent = label;
-		return;
-	}
-	const text = document.createElement( 'span' );
-	text.className = 'newspack-my-account__nav-label';
-	text.textContent = label;
-	lineLabel.textContent = alert;
-	link.replaceChildren( text, line );
-}
-
-/**
  * A list of links built from the template the page prints with the My Account
  * sidebar's list markup, so the shared styles give both the same look.
  *
  * @param drawer The drawer element.
- * @param links  The links' labels and URLs, and their endpoints and warning lines when known.
+ * @param links  The links' labels and URLs, and their endpoints when known.
  * @return The list element, or null when the page has no template.
  */
 function createList(
 	drawer: HTMLElement,
-	links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' | 'alert' > > >
+	links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' > > >
 ): HTMLElement | null {
 	const template = drawer.querySelector< HTMLTemplateElement >( LIST_TEMPLATE_SELECTOR );
 	const list = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
@@ -122,7 +95,7 @@ function createList(
 		return null;
 	}
 	prototype.remove();
-	links.forEach( ( { endpoint, label, url, alert } ) => {
+	links.forEach( ( { endpoint, label, url } ) => {
 		const item = prototype.cloneNode( true ) as HTMLElement;
 		const link = item.querySelector( 'a' );
 		if ( ! link ) {
@@ -132,7 +105,7 @@ function createList(
 			item.classList.add( `woocommerce-MyAccount-navigation-link--${ endpoint }` );
 		}
 		link.href = url;
-		fillLink( drawer, link, label, alert );
+		link.textContent = label;
 		list.appendChild( item );
 	} );
 	return list;

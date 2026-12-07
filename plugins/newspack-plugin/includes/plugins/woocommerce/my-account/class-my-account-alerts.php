@@ -1,7 +1,7 @@
 <?php
 /**
  * My Account alerts: a notice at the top of each My Account page and of the My Account
- * drawer when a payment needs the reader, and a warning line on the menu item that fixes it.
+ * drawer when a payment needs the reader.
  *
  * @package Newspack
  */
@@ -101,8 +101,6 @@ final class My_Account_Alerts {
 	 *     @type string            $message         What the notice says.
 	 *     @type array             $button          The button that fixes it, as My_Account_Subscriptions::print_notice() takes it.
 	 *                                              Its `action` class and `attributes` open the checkout modal, so only My Account uses them.
-	 *     @type string            $nav_label       The warning line on the menu item that fixes it.
-	 *     @type string[]          $endpoints       The menu items that fix it, in order of preference.
 	 * }
 	 */
 	public static function get_alerts(): array {
@@ -174,8 +172,6 @@ final class My_Account_Alerts {
 					'data-subscription-id' => (string) $subscription->get_id(),
 				],
 			],
-			'nav_label'    => My_Account_UI_V1::get_subscription_status_label( $subscription, true ),
-			'endpoints'    => self::get_subscription_endpoints( $subscription ),
 		];
 	}
 
@@ -203,8 +199,6 @@ final class My_Account_Alerts {
 				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [],
 			],
-			'nav_label'    => Card_Expiry_Warning::is_card_expired( $card ) ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expires soon', 'newspack-plugin' ),
-			'endpoints'    => array_merge( [ 'payment-methods' ], self::get_subscription_endpoints( $subscription ) ),
 		];
 	}
 
@@ -217,41 +211,6 @@ final class My_Account_Alerts {
 	 */
 	private static function get_subscription_title( \WC_Subscription $subscription ): string {
 		return My_Account_Donations::is_donation_subscription( $subscription ) ? My_Account_Donations::get_frequency_label( $subscription ) : My_Account_Subscriptions::get_name( $subscription );
-	}
-
-	/**
-	 * The menu items that lead to a subscription: the Donations page for a donation,
-	 * then the Subscriptions page.
-	 *
-	 * @param \WC_Subscription $subscription Subscription.
-	 * @return string[]
-	 */
-	private static function get_subscription_endpoints( \WC_Subscription $subscription ): array {
-		if ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
-			return array_values( array_unique( [ My_Account_Donations::get_host_endpoint(), My_Account_Donations::ENDPOINT, 'subscriptions' ] ) );
-		}
-		return [ 'subscriptions' ];
-	}
-
-	/**
-	 * The warning line for each menu item that fixes one of the alerts, keyed by endpoint.
-	 * Each alert marks the first of its menu items the menu has.
-	 *
-	 * @param array[]  $alerts    Alerts, from get_alerts().
-	 * @param string[] $endpoints The menu's endpoints.
-	 * @return array<string, string>
-	 */
-	public static function get_menu_labels( array $alerts, array $endpoints ): array {
-		$labels = [];
-		foreach ( $alerts as $alert ) {
-			foreach ( $alert['endpoints'] as $endpoint ) {
-				if ( in_array( $endpoint, $endpoints, true ) ) {
-					$labels[ $endpoint ] = $labels[ $endpoint ] ?? $alert['nav_label'];
-					break;
-				}
-			}
-		}
-		return $labels;
 	}
 
 	/**
@@ -359,17 +318,6 @@ final class My_Account_Alerts {
 			</template>
 			<?php
 		}
-	}
-
-	/**
-	 * Print a menu item's warning line.
-	 *
-	 * @param string $label The line's text.
-	 */
-	public static function print_menu_label( string $label ): void {
-		?>
-		<span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( Newspack_UI::get_notice_icons()['warning'] ); ?><span class="newspack-my-account__nav-alert-label"><?php echo \esc_html( $label ); ?></span></span></span>
-		<?php
 	}
 }
 My_Account_Alerts::init();

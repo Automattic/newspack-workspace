@@ -274,7 +274,6 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'role="status"', $drawer );
 		$this->assertStringNotContainsString( 'data-', preg_replace( '/data-type="[a-z]+"/', '', $drawer ), 'Off My Account, the button is a plain link.' );
 		$this->assertStringNotContainsString( ' pay"', $drawer );
-		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
 	}
 
 	/**
@@ -294,37 +293,31 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
 		$this->assertStringContainsString( '>Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'href="https://example.com/my-account"', $html );
-		$this->assertSame( [ 'payment-methods' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions', 'payment-methods' ] ) );
 	}
 
 	/**
-	 * Problems, with the menu the reader has, and the alert and menu line each makes.
+	 * Problems, and the kind of alert each makes.
 	 *
 	 * @return array[]
 	 */
 	public function problem_provider(): array {
 		return [
-			'payment due'                               => [ 'due', [ 'subscriptions' ], 'payment', 'Payment due', 'subscriptions' ],
-			'failed donation'                           => [ 'failed-donation', [ 'donations', 'subscriptions' ], 'payment', 'Payment failed', 'donations' ],
-			'failed donation without a Donations page'  => [ 'failed-donation', [ 'subscriptions' ], 'payment', 'Payment failed', 'subscriptions' ],
-			'expired card on a donation'                => [ 'expired-donation-card', [ 'donations', 'payment-methods' ], 'card', 'Card expired', 'payment-methods' ],
-			'expiring card on a donation'               => [ 'expiring-donation-card', [ 'donations', 'payment-methods' ], 'card', 'Card expires soon', 'payment-methods' ],
-			'expiring card without Payment information' => [ 'expiring-donation-card', [ 'donations' ], 'card', 'Card expires soon', 'donations' ],
+			'payment due'                 => [ 'due', 'payment' ],
+			'failed donation'             => [ 'failed-donation', 'payment' ],
+			'expired card on a donation'  => [ 'expired-donation-card', 'card' ],
+			'expiring card on a donation' => [ 'expiring-donation-card', 'card' ],
 		];
 	}
 
 	/**
-	 * Each problem makes its kind of alert, and marks the page that fixes it with its line.
+	 * Each problem makes one alert of its kind.
 	 *
 	 * @dataProvider problem_provider
 	 *
-	 * @param string   $problem   The problem to set up.
-	 * @param string[] $menu      The reader's menu.
-	 * @param string   $kind      Expected alert kind.
-	 * @param string   $nav_label Expected menu line.
-	 * @param string   $endpoint  Expected page to carry it.
+	 * @param string $problem The problem to set up.
+	 * @param string $kind    Expected alert kind.
 	 */
-	public function test_each_problem_marks_the_page_that_fixes_it( string $problem, array $menu, string $kind, string $nav_label, string $endpoint ) {
+	public function test_each_problem_makes_its_kind_of_alert( string $problem, string $kind ) {
 		$user_id = $this->sign_in_reader();
 		match ( $problem ) {
 			'due'                    => $this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' ),
@@ -337,7 +330,6 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( $kind, $alerts[0]['kind'] );
-		$this->assertSame( [ $endpoint => $nav_label ], My_Account_Alerts::get_menu_labels( $alerts, $menu ) );
 	}
 
 	/**
@@ -354,17 +346,10 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertSame( [ 'payment', 'card' ], array_column( $alerts, 'kind' ) );
 		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__alert' ) );
 		$this->assertStringContainsString( 'Pay $250.00', $html );
-		$this->assertSame(
-			[
-				'donations'       => 'Payment failed',
-				'payment-methods' => 'Card expires soon',
-			],
-			My_Account_Alerts::get_menu_labels( $alerts, [ 'donations', 'subscriptions', 'payment-methods' ] )
-		);
 	}
 
 	/**
-	 * No problem, no alert and no menu line.
+	 * No problem, no alert.
 	 */
 	public function test_nothing_when_payments_are_fine() {
 		$user_id = $this->sign_in_reader();
@@ -517,7 +502,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The sidebar carries no alert, only the menu line on the page that fixes the problem.
+	 * The sidebar carries no alert and no warning on its menu items.
 	 */
 	public function test_sidebar_has_no_alert() {
 		$user_id = $this->sign_in_reader();
@@ -537,42 +522,13 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		remove_filter( 'newspack_test_wc_account_menu_items', $menu );
 
-		$this->assertStringContainsString( '>Payment failed</span>', $html );
+		$this->assertMatchesRegularExpression( '#>\s*Subscriptions\s*</a>#', $html );
+		$this->assertStringNotContainsString( 'Payment failed', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
 	}
 
 	/**
-	 * The sidebar list renders the menu line under the item's label.
-	 */
-	public function test_navigation_list_renders_the_menu_line() {
-		$nav_items = [
-			[
-				'url'        => 'https://example.com/my-account/subscriptions/',
-				'label'      => 'Subscriptions',
-				'classes'    => 'woocommerce-MyAccount-navigation-link',
-				'is_current' => false,
-				'alert'      => 'Payment failed',
-			],
-			[
-				'url'        => 'https://example.com/my-account/edit-account/',
-				'label'      => 'Account settings',
-				'classes'    => 'woocommerce-MyAccount-navigation-link',
-				'is_current' => false,
-			],
-		];
-		ob_start();
-		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
-		$html = ob_get_clean();
-
-		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__nav-alert"' ) );
-		$this->assertStringContainsString( '<span class="newspack-my-account__nav-label">Subscriptions</span>', $html );
-		$this->assertStringContainsString( 'newspack-ui__status--warning', $html );
-		$this->assertStringContainsString( '>Payment failed</span>', $html );
-	}
-
-	/**
-	 * Native account tabs with the pages that fix payment problems, and an account
-	 * page for their URLs.
+	 * Native account tabs, and an account page for their URLs.
 	 *
 	 * @return object With a `count` of how many times the tabs were built.
 	 */
@@ -604,15 +560,14 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer's route carries the alert and the menu line on the page that fixes it.
+	 * The drawer's route carries the alert, and its pages carry no warning of their own.
 	 */
-	public function test_drawer_route_carries_the_alert_and_menu_line() {
+	public function test_drawer_route_carries_the_alert() {
 		$user_id = $this->sign_in_reader();
 		$this->use_account_tabs();
 		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
 
-		$data  = $this->request_drawer();
-		$lines = array_combine( wp_list_pluck( $data['items'], 'endpoint' ), wp_list_pluck( $data['items'], 'alert' ) );
+		$data = $this->request_drawer();
 
 		$this->assertSame(
 			[
@@ -625,14 +580,9 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 			],
 			$data['alert']
 		);
-		$this->assertSame(
-			[
-				'edit-account'    => null,
-				'subscriptions'   => 'Payment failed',
-				'payment-methods' => null,
-			],
-			$lines
-		);
+		foreach ( $data['items'] as $item ) {
+			$this->assertSame( [ 'endpoint', 'label', 'url' ], array_keys( $item ), $item['endpoint'] );
+		}
 	}
 
 	/**
@@ -651,7 +601,6 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$off = $this->request_drawer();
 		$this->assertNull( $off['alert'] );
-		$this->assertSame( [ null, null, null ], wp_list_pluck( $off['items'], 'alert' ) );
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, true );
 		$this->assertNotNull( $this->request_drawer()['alert'] );
 		$this->assertSame( 3, $builds->count );

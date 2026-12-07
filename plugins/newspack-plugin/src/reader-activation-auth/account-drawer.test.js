@@ -68,7 +68,6 @@ function renderLazyPage() {
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
 				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--primary" href=""></a></div></div></div></template>
-				<template class="newspack-reader-account-drawer__menu-alert-template"><span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><svg></svg><span class="newspack-my-account__nav-alert-label"></span></span></span></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
 				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
 			</div>
@@ -316,15 +315,15 @@ describe( 'account pages', () => {
 		expect( global.fetch ).toHaveBeenCalledTimes( expectedCalls );
 	} );
 
-	it( 'show the alert the drawer leads with, and the warning line on the page that fixes it', async () => {
+	it( 'show the alert the drawer leads with above plain page links', async () => {
 		renderLazyPage();
 		const request = deferFetch();
 		initAccountDrawer( ACCOUNT_URL );
 		click( document.querySelector( '.newspack-reader__account-link' ) );
 		request.resolve( {
 			items: [
-				{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/`, alert: null },
-				{ endpoint: 'subscriptions', label: 'Subscriptions', url: `${ ACCOUNT_URL }subscriptions/`, alert: 'Payment failed' },
+				{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/` },
+				{ endpoint: 'subscriptions', label: 'Subscriptions', url: `${ ACCOUNT_URL }subscriptions/` },
 			],
 			alert: {
 				kind: 'payment',
@@ -347,12 +346,7 @@ describe( 'account pages', () => {
 		expect( button.textContent ).toBe( 'Pay $12.00 Digital Subscription' );
 		expect( button.querySelector( '.screen-reader-text' ).textContent ).toBe( 'Digital Subscription' );
 		expect( getDrawer().dataset.alertKind ).toBe( 'payment' );
-		const [ settings, subscriptions ] = getNavLinks();
-		expect( settings.textContent ).toBe( 'Account settings' );
-		expect( settings.querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
-		expect( subscriptions.querySelector( '.newspack-my-account__nav-label' ).textContent ).toBe( 'Subscriptions' );
-		expect( subscriptions.querySelector( '.newspack-ui__status--warning svg' ) ).not.toBeNull();
-		expect( subscriptions.querySelector( '.newspack-my-account__nav-alert-label' ).textContent ).toBe( 'Payment failed' );
+		expect( getNavLinks().map( link => link.innerHTML ) ).toEqual( [ 'Account settings', 'Subscriptions' ] );
 	} );
 
 	it.each( [
@@ -373,7 +367,6 @@ describe( 'account pages', () => {
 		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
 		expect( alert.hidden ).toBe( true );
 		expect( alert.innerHTML ).toBe( '' );
-		expect( getDrawer().querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
 	} );
 
 	it.each( [

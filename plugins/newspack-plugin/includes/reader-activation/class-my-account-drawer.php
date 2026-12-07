@@ -92,8 +92,7 @@ final class My_Account_Drawer {
 	 * List the signed-in reader's My Account pages, the Sign out label the My Account
 	 * sidebar shows them (null when it shows none), and the alert the drawer leads with
 	 * (null when nothing needs the reader), which the drawer's script fills into a
-	 * notice. A page that fixes an alert carries its warning line. Never cached by a
-	 * proxy or the browser, as it is one reader's own data.
+	 * notice. Never cached by a proxy or the browser, as it is one reader's own data.
 	 *
 	 * @return \WP_REST_Response
 	 */
@@ -109,7 +108,6 @@ final class My_Account_Drawer {
 				'endpoint' => (string) $endpoint,
 				'label'    => $item['label'],
 				'url'      => $url,
-				'alert'    => $menu['alert_labels'][ $endpoint ] ?? null,
 			];
 		}
 		$response = new \WP_REST_Response(
@@ -141,7 +139,7 @@ final class My_Account_Drawer {
 	 * subscription or a card coming within reach of its expiry, show after that. Only
 	 * ever for the signed-in user, as the account menu filters read the current user.
 	 *
-	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: ?array, alert_labels: array<string, string>}
+	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: ?array}
 	 */
 	private static function get_cached_account_menu(): array {
 		$user_id = \get_current_user_id();
@@ -158,14 +156,11 @@ final class My_Account_Drawer {
 			&& array_key_exists( 'sign_out', $cached['menu'] )
 			&& array_key_exists( 'alert', $cached['menu'] )
 			&& ( null === $cached['menu']['alert'] || is_array( $cached['menu']['alert'] ) )
-			&& is_array( $cached['menu']['alert_labels'] ?? null )
 		) {
 			return $cached['menu'];
 		}
-		$menu                 = self::get_account_menu();
-		$reader_alerts        = My_Account_Alerts::get_alerts();
-		$menu['alert']        = My_Account_Alerts::get_drawer_alert();
-		$menu['alert_labels'] = My_Account_Alerts::get_menu_labels( $reader_alerts, array_map( 'strval', array_keys( $menu['items'] ) ) );
+		$menu          = self::get_account_menu();
+		$menu['alert'] = My_Account_Alerts::get_drawer_alert();
 		\wp_cache_set(
 			self::get_cache_key( $user_id ),
 			[
@@ -367,9 +362,6 @@ final class My_Account_Drawer {
 						];
 						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
 						?>
-					</template>
-					<template class="newspack-reader-account-drawer__menu-alert-template">
-						<?php My_Account_Alerts::print_menu_label( '' ); ?>
 					</template>
 					<?php My_Account_Alerts::print_drawer_templates(); ?>
 				</section>
