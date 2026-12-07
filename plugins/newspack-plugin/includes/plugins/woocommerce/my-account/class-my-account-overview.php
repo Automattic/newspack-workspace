@@ -524,27 +524,24 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * Since when the reader has subscribed, given, or had an account, from data the page
-	 * already loads.
+	 * Since when the reader has paid for a subscription, given, or had an account.
 	 *
 	 * @param int $user_id The reader.
 	 * @return string Plain text, or an empty string.
 	 */
 	private static function get_since_line( int $user_id ): string {
-		$started = array_filter(
-			array_map(
-				fn( $subscription ) => (int) $subscription->get_time( 'start' ),
-				array_values( My_Account_Donations::get_user_subscriptions( $user_id )['subscriptions'] )
-			)
-		);
-		if ( $started ) {
-			/* translators: %s: month and year the reader first subscribed. */
-			return sprintf( __( 'Subscriber since %s', 'newspack-plugin' ), \wp_date( 'F Y', min( $started ) ) );
+		/* translators: Date format for when a reader started, as a month and year. See https://www.php.net/manual/datetime.format.php */
+		$format     = _x( 'F Y', 'month and year', 'newspack-plugin' );
+		$subscribed = self::get_first_subscription_payment( $user_id );
+		if ( $subscribed ) {
+			/* translators: %s: month and year the reader first paid for a subscription. */
+			return sprintf( __( 'Subscriber since %s', 'newspack-plugin' ), \wp_date( $format, $subscribed ) );
 		}
-		$summary = My_Account_Invoices::is_available() ? My_Account_Invoices::get_giving_summary( $user_id ) : null;
-		if ( $summary ) {
+		$donations = My_Account_Invoices::get_statement_orders( $user_id );
+		$first     = $donations ? My_Account_Invoices::get_payment_date( end( $donations ) ) : null;
+		if ( $first ) {
 			/* translators: %s: month and year of the reader's first donation. */
-			return sprintf( __( 'Donor since %s', 'newspack-plugin' ), \wp_date( 'F Y', (int) $summary['since'] ) );
+			return sprintf( __( 'Donor since %s', 'newspack-plugin' ), \wp_date( $format, $first->getTimestamp() ) );
 		}
 		$user       = \get_userdata( $user_id );
 		$registered = $user ? strtotime( $user->user_registered . ' UTC' ) : false;
@@ -552,7 +549,33 @@ final class My_Account_Overview {
 			return '';
 		}
 		/* translators: %s: month and year the reader created their account. */
-		return sprintf( __( 'Reader since %s', 'newspack-plugin' ), \wp_date( 'F Y', $registered ) );
+		return sprintf( __( 'Reader since %s', 'newspack-plugin' ), \wp_date( $format, $registered ) );
+	}
+
+	/**
+	 * When the reader first paid for a subscription of their own. Subscriptions someone
+	 * else pays for, such as a group's or a gift, and checkouts never paid don't count.
+	 *
+	 * @param int $user_id The reader.
+	 * @return int Timestamp, or 0.
+	 */
+	private static function get_first_subscription_payment( int $user_id ): int {
+		$first = 0;
+		foreach ( My_Account_Donations::get_user_subscriptions( $user_id )['subscriptions'] as $subscription ) {
+			if ( (int) $subscription->get_customer_id() !== $user_id || My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
+				continue;
+			}
+			foreach ( $subscription->get_related_orders( 'all', [ 'parent', 'renewal', 'switch' ] ) as $order ) {
+				if ( ! $order instanceof \WC_Order || ! $order->has_status( \wc_get_is_paid_statuses() ) ) {
+					continue;
+				}
+				$paid = My_Account_Invoices::get_payment_date( $order );
+				if ( $paid && ( ! $first || $paid->getTimestamp() < $first ) ) {
+					$first = $paid->getTimestamp();
+				}
+			}
+		}
+		return $first;
 	}
 
 	/**

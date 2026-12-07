@@ -206,6 +206,18 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 						'start'        => strtotime( '2026-09-14 12:00:00 UTC' ),
 						'next_payment' => $next_payment,
 					],
+					'related_orders'          => [
+						'parent' => [
+							new WC_Order(
+								[
+									'status'       => 'completed',
+									'total'        => 12,
+									'date_created' => '2026-09-14 12:00:00',
+									'date_paid'    => '2026-09-14 12:00:00',
+								]
+							),
+						],
+					],
 					'items'                   => [
 						new WC_Order_Item_Product(
 							[
@@ -752,5 +764,50 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame( [], $cards[0]['lines'] );
 		$this->assertSame( [ 'Ends: February 1, 2027' ], $cards[1]['lines'] );
 		WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * "Subscriber since" counts only subscriptions the reader paid for, and "Donor since"
+	 * reads the first donation whatever the giving summary setting.
+	 */
+	public function test_since_line_counts_only_what_the_reader_paid() {
+		$this->set_overview( true );
+		$since = fn( int $user_id ) => array_values( array_filter( $this->cards( $user_id ), fn( $card ) => 'account' === $card['key'] ) )[0]['lines'][1];
+
+		$unpaid = $this->sign_in_reader();
+		$this->make_subscription( $unpaid, self::DIGITAL, 'pending', [ 'related_orders' => [ 'parent' => [ new WC_Order( [ 'status' => 'pending' ] ) ] ] ] );
+		$this->assertSame( 'Reader since June 2025', $since( $unpaid ), 'An abandoned checkout.' );
+
+		$owner  = $this->sign_in_reader( true, 'owner@yourgroovydomain.com' );
+		$member = $this->sign_in_reader( true, 'member@yourgroovydomain.com' );
+		$group  = $this->make_subscription( $owner, self::DIGITAL );
+		add_filter(
+			'wcs_get_users_subscriptions',
+			function ( $subscriptions, $user_id ) use ( $member, $group ) {
+				if ( $user_id === $member ) {
+					$subscriptions[ $group->get_id() ] = $group;
+				}
+				return $subscriptions;
+			},
+			10,
+			2
+		);
+		$this->assertSame( 'Reader since June 2025', $since( $member ), "Someone else's subscription." );
+		$this->assertSame( 'Subscriber since September 2026', $since( $owner ) );
+
+		update_option( 'newspack_my_account_giving_summary', 0 );
+		$donor = $this->sign_in_reader( true, 'giver@yourgroovydomain.com' );
+		new WC_Order(
+			[
+				'customer_id'  => $donor,
+				'status'       => 'completed',
+				'total'        => 10,
+				'date_created' => '2025-03-04 12:00:00',
+				'date_paid'    => '2025-03-04 12:00:00',
+				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
+			]
+		);
+		$this->assertSame( 'Donor since March 2025', $since( $donor ), 'With the giving summary off.' );
+		delete_option( 'newspack_my_account_giving_summary' );
 	}
 }
