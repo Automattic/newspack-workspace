@@ -29,7 +29,7 @@
 			}
 		}
 
-		td {
+		td:not(:first-child) {
 			overflow-wrap: anywhere;
 		}
 
