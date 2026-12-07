@@ -525,6 +525,22 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed donation's card carries the notice, and its Pay button names the card
+	 * for screen reader users.
+	 */
+	public function test_failed_donation_card_names_its_pay_button() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal_subscription( $user_id, self::DONATION_MONTHLY );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( 1 );
+		$page = ob_get_clean();
+
+		$this->assertStringContainsString( 'newspack-my-account__subscription-card__notice', $page );
+		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">$12.00</span></a>', $page );
+	}
+
+	/**
 	 * The billing history drops its Pay now link for the order the notice offers to pay.
 	 */
 	public function test_billing_history_leaves_payment_to_the_notice() {
@@ -680,7 +696,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
 		$this->assertStringContainsString( 'This subscription ended on December 7, 2026 because the payment didn&#039;t go through.', $output );
-		$this->assertStringContainsString( '>Subscribe again</a>', $output );
+		$this->assertStringContainsString( '>Subscribe again <span class="screen-reader-text">Digital Subscription</span></a>', $output );
 		$this->assertStringContainsString( 'woocommerce-orders-table__row--status-expired', $output );
 		$this->assertSame( 1, substr_count( $output, 'woocommerce-orders-table__row ' ) );
 		$this->assertStringContainsString( 'May 11, 2026', $output );
@@ -715,7 +731,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'wcs_view_subscription_actions', $resubscribe );
 
 		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
-		$this->assertStringContainsString( '>Subscribe again</a>', $output );
+		$this->assertStringContainsString( '>Subscribe again <span class="screen-reader-text">Digital Subscription</span></a>', $output );
 		$this->assertStringNotContainsString( '<table', $output );
 		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
 	}

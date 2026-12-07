@@ -61,7 +61,7 @@ if ( $lead_ended ) {
 					'meta'         => $meta,
 					'action_label' => __( 'Manage subscription', 'newspack-plugin' ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription ) ),
 				]
 			);
 		endforeach;
@@ -94,7 +94,7 @@ if ( $has_institutions ) {
 					'meta'         => My_Account_Subscriptions::hides_billing( $lead_ended, $user_id ) ? [] : [ $lead_ended->get_formatted_order_total() ],
 					'action_label' => __( 'View subscription', 'newspack-plugin' ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, My_Account_Subscriptions::get_name( $lead_ended ) ),
 				]
 			);
 			?>

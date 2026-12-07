@@ -301,14 +301,15 @@ class My_Account_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
+	 * @param string           $card_title   The card's title as plain text, which tells screen reader users which card a button acts on.
 	 * @return string Notice markup, escaped, or an empty string.
 	 */
-	public static function get_card_notice( \WC_Subscription $subscription, int $user_id ): string {
+	public static function get_card_notice( \WC_Subscription $subscription, int $user_id, string $card_title = '' ): string {
 		ob_start();
 		if ( self::get_failed_payment( $subscription, $user_id ) ) {
-			self::render_payment_failed_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
+			self::render_payment_failed_notice( $subscription, self::get_actions( $subscription, $user_id ), true, $card_title );
 		} elseif ( self::shows_ended_notice( $subscription, $user_id ) ) {
-			self::render_ended_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
+			self::render_ended_notice( $subscription, self::get_actions( $subscription, $user_id ), true, $card_title );
 		}
 		return trim( (string) ob_get_clean() );
 	}
@@ -357,7 +358,7 @@ class My_Account_Subscriptions {
 	 *
 	 * @param string $type    Notice type: success, warning, error, or info for a neutral notice.
 	 * @param string $message Message, unescaped.
-	 * @param array  $buttons Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up), and optional `primary` and `attributes`.
+	 * @param array  $buttons Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
 	 * @param bool   $in_card Whether the notice sits on a subscription's card.
 	 */
 	private static function print_notice( string $type, string $message, array $buttons = [], bool $in_card = false ): void {
@@ -385,8 +386,9 @@ class My_Account_Subscriptions {
 							foreach ( (array) ( $button['attributes'] ?? [] ) as $name => $value ) {
 								$attributes .= sprintf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
 							}
+							$context = empty( $button['context'] ) ? '' : ' <span class="screen-reader-text">' . \esc_html( $button['context'] ) . '</span>';
 							?>
-							<a class="<?php echo \esc_attr( implode( ' ', $button_classes ) ); ?>" href="<?php echo \esc_url( $button['url'] ); ?>"<?php echo $attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>><?php echo \esc_html( $button['label'] ); ?></a>
+							<a class="<?php echo \esc_attr( implode( ' ', $button_classes ) ); ?>" href="<?php echo \esc_url( $button['url'] ); ?>"<?php echo $attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>><?php echo \esc_html( $button['label'] ); ?><?php echo $context; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?></a>
 						<?php endforeach; ?>
 					</div>
 				<?php endif; ?>
@@ -404,8 +406,9 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
 	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
 	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 * @param string                $card_title   The card's title as plain text, for screen reader users.
 	 */
-	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false ): void {
+	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
 		if ( ! $subscription instanceof \WC_Subscription ) {
 			return;
 		}
@@ -449,6 +452,7 @@ class My_Account_Subscriptions {
 				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $amount ),
 				'action'     => 'pay',
 				'primary'    => true,
+				'context'    => $card_title,
 				'attributes' => [
 					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
 					'data-subscription-id' => $subscription->get_id(),
@@ -465,8 +469,9 @@ class My_Account_Subscriptions {
 	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
 	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
 	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 * @param string                $card_title   The card's title as plain text, for screen reader users.
 	 */
-	public static function render_ended_notice( $subscription, $actions = [], bool $in_card = false ): void {
+	public static function render_ended_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription, \get_current_user_id() ) ) {
 			return;
 		}
@@ -485,6 +490,7 @@ class My_Account_Subscriptions {
 				'label'      => $label,
 				'action'     => 'resubscribe',
 				'primary'    => true,
+				'context'    => $card_title,
 				'attributes' => [ 'data-title' => $label ],
 			];
 		}

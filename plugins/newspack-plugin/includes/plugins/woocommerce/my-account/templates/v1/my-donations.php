@@ -44,13 +44,14 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 				/* translators: %s: date the canceled subscription ends */
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
 			}
+			$card_title = $hide_billing ? esc_html( My_Account_Donations::get_frequency_label( $subscription ) ) : $subscription->get_formatted_order_total();
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $subscription,
-					'title'        => $hide_billing ? esc_html( My_Account_Donations::get_frequency_label( $subscription ) ) : $subscription->get_formatted_order_total(),
+					'title'        => $card_title,
 					'meta'         => $meta,
 					'action_label' => __( 'Manage donation', 'newspack-plugin' ),
-					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, get_current_user_id() ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, get_current_user_id(), html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
 				]
 			);
 		endforeach;
