@@ -1,3 +1,27 @@
+# newspack-story-budget [1.5.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.4.1...newspack-story-budget@1.5.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* follow the site's date and time settings in lists (DSGNEWS-281) ([#1543](https://github.com/Automattic/newspack-workspace/issues/1543)) ([6d9048d](https://github.com/Automattic/newspack-workspace/commit/6d9048dfd1822565ebd7f7bfe03cc73c88ac85a9))
+* **icons:** update @wordpress/icons to 20 (DSGNEWS-286) ([#1583](https://github.com/Automattic/newspack-workspace/issues/1583)) ([26d53ce](https://github.com/Automattic/newspack-workspace/commit/26d53cee56e517dd1a25b235b09407b87a180744))
+* polish Audience, Campaigns and Story Budget lists (DSGNEWS-283) ([#1558](https://github.com/Automattic/newspack-workspace/issues/1558)) ([33a8bb4](https://github.com/Automattic/newspack-workspace/commit/33a8bb4c9b0b1da033fbb6f92fe45a7c2bddce4a))
+* polish Audience, Newsletters and Story Budget lists (DSGNEWS-281) ([#1547](https://github.com/Automattic/newspack-workspace/issues/1547)) ([369defc](https://github.com/Automattic/newspack-workspace/commit/369defc86fdc24ae00ae4763b5d54ecdccf7c4a8))
+* tidy list counts, columns and Story Budget (DSGNEWS-281) ([#1546](https://github.com/Automattic/newspack-workspace/issues/1546)) ([6f096d8](https://github.com/Automattic/newspack-workspace/commit/6f096d832e730b462240e2f82b55938b4d85c402))
+
+
+### Features
+
+* **components:** color-coded statuses and consistent admin list layouts ([#1517](https://github.com/Automattic/newspack-workspace/issues/1517)) ([8bc4be8](https://github.com/Automattic/newspack-workspace/commit/8bc4be82b7e3879e2cd232f85dc6f7d82a2a6e60))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* show list filters as inline chips (DSGNEWS-253) ([#1519](https://github.com/Automattic/newspack-workspace/issues/1519)) ([caf42c1](https://github.com/Automattic/newspack-workspace/commit/caf42c1b3109324886460b0deb39fdb8298f4227))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## newspack-story-budget [1.4.1](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.4.0...newspack-story-budget@1.4.1) (2026-12-03)
 
 

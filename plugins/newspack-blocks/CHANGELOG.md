@@ -1,3 +1,43 @@
+# @automattic/newspack-blocks [4.37.0](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.14...newspack-blocks@4.37.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* align the remaining front-end states with newspack-ui ([#1483](https://github.com/Automattic/newspack-workspace/issues/1483)) ([5dcd2fc](https://github.com/Automattic/newspack-workspace/commit/5dcd2fccc5da8389d286dbc2de69eec22396611b))
+* **author-profile:** honor Hide default avatar in the editor ([#1429](https://github.com/Automattic/newspack-workspace/issues/1429)) ([e16128f](https://github.com/Automattic/newspack-workspace/commit/e16128ff8afa9391710a20fbcbff0523205dce5b))
+* **blocks:** calmer carousel, steadier donate slider (DSGNEWS-263) ([#1474](https://github.com/Automattic/newspack-workspace/issues/1474)) ([42e8c9a](https://github.com/Automattic/newspack-workspace/commit/42e8c9aa385eeb1e540a95536843f1c15554269a))
+* **blocks:** hold donate button text to the AA floor (DSGNEWS-269) ([#1484](https://github.com/Automattic/newspack-workspace/issues/1484)) ([72ff14d](https://github.com/Automattic/newspack-workspace/commit/72ff14d102a37f15c95f2aca8ae33d4b93f2becd))
+* **blocks:** match Homepage Posts image sizes to thumbnail layouts (NPPM-3848, [#1606](https://github.com/Automattic/newspack-workspace/issues/1606)) ([6bedfe4](https://github.com/Automattic/newspack-workspace/commit/6bedfe43576ae98b836c05b44a1d76071de94cd8))
+* **checkout-button:** honour Custom price for NYP products ([#1575](https://github.com/Automattic/newspack-workspace/issues/1575)) ([a78d829](https://github.com/Automattic/newspack-workspace/commit/a78d8295b56c66cb174977d7708f363d11a29458))
+* **donate:** align the Modern style's tabs and card in narrow areas ([#1622](https://github.com/Automattic/newspack-workspace/issues/1622)) ([98c67dd](https://github.com/Automattic/newspack-workspace/commit/98c67dd910e5365774f5a8be2db7fb7524c15dbb))
+* finish the shared interaction states (DSGNEWS-268) ([#1480](https://github.com/Automattic/newspack-workspace/issues/1480)) ([5d02939](https://github.com/Automattic/newspack-workspace/commit/5d02939d11f6c823e1f107677b6dca32c7608d43))
+* **icons:** use the WordPress icons that Newspack duplicated ([#1673](https://github.com/Automattic/newspack-workspace/issues/1673)) ([2edcc5a](https://github.com/Automattic/newspack-workspace/commit/2edcc5ab74c2fdf98cdfe1c15372e3ca1ab37a42))
+* **modal-checkout:** count purchases once, after payment ([#1420](https://github.com/Automattic/newspack-workspace/issues/1420)) ([2d33c13](https://github.com/Automattic/newspack-workspace/commit/2d33c1369fadf3e0ee37ba27b5effb87c9546522))
+* **modal-checkout:** give Stripe a background colour it can read ([#1576](https://github.com/Automattic/newspack-workspace/issues/1576)) ([d671855](https://github.com/Automattic/newspack-workspace/commit/d6718559bc4cd87cf1ad301a8f76d940f2c33816))
+* **modal-checkout:** say new readers can create an account at sign-in (NPPM-3931, [#1618](https://github.com/Automattic/newspack-workspace/issues/1618)) ([098e4a2](https://github.com/Automattic/newspack-workspace/commit/098e4a22e825a4547618bb6351adadda2b3bd228))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+* **tag-labels:** handle linkless labels and render nothing when none show ([#1210](https://github.com/Automattic/newspack-workspace/issues/1210)) ([f56b158](https://github.com/Automattic/newspack-workspace/commit/f56b1581d67ed16ac4633c3320c6bcbb5d718a81))
+
+
+### Features
+
+* **i18n:** add formal German (de_DE_formal) translations (Part of NPPD-1873, [#1571](https://github.com/Automattic/newspack-workspace/issues/1571)) ([35cdbfa](https://github.com/Automattic/newspack-workspace/commit/35cdbfa7da47ac3cb1588ae6cabdb4f90c062ac0))
+* **icons:** add appearance, redraw feather, drop WordPress duplicates ([#1671](https://github.com/Automattic/newspack-workspace/issues/1671)) ([e4ec6c0](https://github.com/Automattic/newspack-workspace/commit/e4ec6c0b4736c17c76ef74c86c34ac2e6bde83e5))
+* **icons:** redraw logout, aspect and collections to match WordPress ([#1683](https://github.com/Automattic/newspack-workspace/issues/1683)) ([f531c32](https://github.com/Automattic/newspack-workspace/commit/f531c32eb4564155eb136d7c7074fcaf54e20b50))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+* **newspack-ui:** use one focus style across every control ([#1450](https://github.com/Automattic/newspack-workspace/issues/1450)) ([2960d04](https://github.com/Automattic/newspack-workspace/commit/2960d049105c0d5a6f1c23a2388649f3b25ce684))
+
+
+### Dependencies
+
+* **newspack-colors:** upgraded to 1.2.1
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## @automattic/newspack-blocks [4.36.14](https://github.com/Automattic/newspack-workspace/compare/newspack-blocks@4.36.13...newspack-blocks@4.36.14) (2026-12-01)
 
 
