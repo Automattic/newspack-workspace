@@ -67,6 +67,7 @@ function renderLazyPage() {
 				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
+				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--primary" href=""></a></div></div></div></template>
 				<template class="newspack-reader-account-drawer__menu-alert-template"><span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><svg></svg><span class="newspack-my-account__nav-alert-label"></span></span></span></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
 				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
@@ -325,13 +326,27 @@ describe( 'account pages', () => {
 				{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/`, alert: null },
 				{ endpoint: 'subscriptions', label: 'Subscriptions', url: `${ ACCOUNT_URL }subscriptions/`, alert: 'Payment failed' },
 			],
-			alert: '<div class="newspack-ui__notice newspack-ui__notice--warning" role="status"><p>Pay it</p><a href="https://example.test/pay/">Pay $12.00</a></div>',
+			alert: {
+				kind: 'payment',
+				type: 'warning',
+				message: 'We couldn’t take your <b>$12.00</b> payment.',
+				url: 'https://example.test/pay/',
+				label: 'Pay $12.00',
+				context: 'Digital Subscription',
+			},
 		} );
 		await loadAccountItems( getDrawer() );
 
 		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
 		expect( alert.hidden ).toBe( false );
-		expect( alert.querySelector( 'a' ).textContent ).toBe( 'Pay $12.00' );
+		expect( alert.querySelector( '.newspack-ui__notice--warning' ) ).not.toBeNull();
+		expect( alert.querySelector( 'p' ).textContent ).toBe( 'We couldn’t take your <b>$12.00</b> payment.' );
+		expect( alert.querySelector( 'p b' ) ).toBeNull();
+		const button = alert.querySelector( 'a' );
+		expect( button.getAttribute( 'href' ) ).toBe( 'https://example.test/pay/' );
+		expect( button.textContent ).toBe( 'Pay $12.00 Digital Subscription' );
+		expect( button.querySelector( '.screen-reader-text' ).textContent ).toBe( 'Digital Subscription' );
+		expect( getDrawer().dataset.alertKind ).toBe( 'payment' );
 		const [ settings, subscriptions ] = getNavLinks();
 		expect( settings.textContent ).toBe( 'Account settings' );
 		expect( settings.querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
@@ -341,8 +356,12 @@ describe( 'account pages', () => {
 	} );
 
 	it.each( [
-		[ 'there is no problem', { alert: '' } ],
+		[ 'there is no problem', { alert: null } ],
 		[ 'the response has no alert', {} ],
+		[
+			'the page has no notice for its type',
+			{ alert: { kind: 'card', type: 'error', message: 'x', url: 'https://example.test/', label: 'Fix' } },
+		],
 	] )( 'keep the alert hidden when %s', async ( _, extra ) => {
 		renderLazyPage();
 		const request = deferFetch();

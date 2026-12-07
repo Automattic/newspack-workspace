@@ -20,6 +20,11 @@ final class My_Account_Alerts {
 	const SETTING = 'my_account_alerts';
 
 	/**
+	 * The notice types an alert can take, after its subscription's status badge.
+	 */
+	const NOTICE_TYPES = [ 'warning', 'error', 'success', 'info' ];
+
+	/**
 	 * Per-request memo of the current reader's alerts.
 	 *
 	 * @var array<int, array[]>
@@ -291,18 +296,51 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * The drawer's alert, as markup, or an empty string when nothing needs the reader.
+	 * The alert the drawer leads with, as the drawer's script fills it into the notice
+	 * the page prints for its type, or null when nothing needs the reader.
 	 *
-	 * @return string
+	 * @return array{kind: string, type: string, message: string, url: string, label: string, context: string}|null
 	 */
-	public static function get_drawer_html(): string {
+	public static function get_drawer_alert(): ?array {
 		$alert = self::get_alerts()[0] ?? null;
 		if ( ! $alert ) {
-			return '';
+			return null;
 		}
-		ob_start();
-		self::render( $alert );
-		return trim( (string) ob_get_clean() );
+		return [
+			'kind'    => $alert['kind'],
+			'type'    => in_array( $alert['type'], self::NOTICE_TYPES, true ) ? $alert['type'] : 'info',
+			'message' => $alert['message'],
+			'url'     => \esc_url_raw( $alert['button']['url'] ),
+			'label'   => $alert['button']['label'],
+			'context' => (string) ( $alert['button']['context'] ?? '' ),
+		];
+	}
+
+	/**
+	 * Print the notice the drawer fills with an alert of each type, empty.
+	 */
+	public static function print_drawer_templates(): void {
+		foreach ( self::NOTICE_TYPES as $type ) {
+			?>
+			<template class="newspack-reader-account-drawer__alert-template" data-type="<?php echo \esc_attr( $type ); ?>">
+				<?php
+				My_Account_Subscriptions::print_notice(
+					$type,
+					'',
+					[
+						[
+							'url'     => '',
+							'label'   => '',
+							'action'  => '',
+							'primary' => true,
+						],
+					],
+					'navigation'
+				);
+				?>
+			</template>
+			<?php
+		}
 	}
 
 	/**

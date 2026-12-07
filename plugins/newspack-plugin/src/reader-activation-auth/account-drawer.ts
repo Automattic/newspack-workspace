@@ -20,7 +20,19 @@ const ALERT_SELECTOR = '.newspack-reader-account-drawer__alert';
 
 const MENU_ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__menu-alert-template';
 
+const ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__alert-template';
+
 const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .newspack-my-account__sign-out-link';
+
+/** The payment problem the drawer leads with. */
+interface AccountAlert {
+	kind: string;
+	type: string;
+	message: string;
+	url: string;
+	label: string;
+	context?: string;
+}
 
 /** One of the reader's My Account pages. */
 interface AccountItem {
@@ -142,18 +154,41 @@ function applySignOut( drawer: HTMLElement, signOut: string | null ) {
 }
 
 /**
- * Show the alert the drawer leads with, or none.
+ * Show the alert the drawer leads with, built from the notice the page prints for its
+ * type, or none.
  *
  * @param drawer The drawer element.
- * @param html   The alert's markup, rendered and escaped by the server, or an empty string.
+ * @param alert  The alert, or null when nothing needs the reader.
  */
-function renderAlert( drawer: HTMLElement, html: string ) {
+function renderAlert( drawer: HTMLElement, alert: AccountAlert | null ) {
 	const container = drawer.querySelector< HTMLElement >( ALERT_SELECTOR );
 	if ( ! container ) {
 		return;
 	}
-	container.innerHTML = html;
-	container.hidden = '' === html;
+	const template = alert
+		? [ ...drawer.querySelectorAll< HTMLTemplateElement >( ALERT_TEMPLATE_SELECTOR ) ].find( item => item.dataset.type === alert.type )
+		: undefined;
+	const notice = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
+	const message = notice?.querySelector( 'p' );
+	const button = notice?.querySelector( 'a' );
+	if ( ! alert || ! notice || ! message || ! button ) {
+		container.replaceChildren();
+		container.hidden = true;
+		delete drawer.dataset.alertKind;
+		return;
+	}
+	message.textContent = alert.message;
+	button.href = alert.url;
+	button.textContent = alert.label;
+	if ( alert.context ) {
+		const context = document.createElement( 'span' );
+		context.className = 'screen-reader-text';
+		context.textContent = alert.context;
+		button.append( ' ', context );
+	}
+	container.replaceChildren( notice );
+	container.hidden = false;
+	drawer.dataset.alertKind = alert.kind;
 }
 
 /**
@@ -200,10 +235,10 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			if ( ! response.ok ) {
 				throw new Error( String( response.status ) );
 			}
-			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null; alert?: string } >;
+			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null; alert?: AccountAlert | null } >;
 		} )
 		.then( data => {
-			renderAlert( drawer, typeof data?.alert === 'string' ? data.alert : '' );
+			renderAlert( drawer, data?.alert && typeof data.alert === 'object' ? data.alert : null );
 			renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null );
 			if ( data && 'sign_out' in data ) {
 				applySignOut( drawer, data.sign_out ?? null );

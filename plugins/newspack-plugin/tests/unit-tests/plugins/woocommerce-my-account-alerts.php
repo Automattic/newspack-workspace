@@ -526,13 +526,22 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	public function test_drawer_route_carries_the_alert_and_menu_line() {
 		$user_id = $this->sign_in_reader();
 		$this->use_account_tabs();
-		$this->make_failed_renewal( $user_id, self::DIGITAL );
+		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
 
 		$data  = $this->request_drawer();
 		$lines = array_combine( wp_list_pluck( $data['items'], 'endpoint' ), wp_list_pluck( $data['items'], 'alert' ) );
 
-		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $data['alert'] );
-		$this->assertStringNotContainsString( 'data-action', $data['alert'], 'Off the account page, the button is a plain link.' );
+		$this->assertSame(
+			[
+				'kind'    => 'payment',
+				'type'    => 'warning',
+				'message' => "We couldn't take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.",
+				'url'     => esc_url_raw( $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url() ),
+				'label'   => 'Pay $250.00',
+				'context' => 'Digital Subscription',
+			],
+			$data['alert']
+		);
 		$this->assertSame(
 			[
 				'edit-account'    => null,
@@ -552,16 +561,16 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$builds  = $this->use_account_tabs();
 		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
 
-		$this->assertStringContainsString( 'Update payment method', $this->request_drawer()['alert'] );
+		$this->assertSame( 'Update payment method', $this->request_drawer()['alert']['label'] );
 		$this->request_drawer();
 		$this->assertSame( 1, $builds->count, 'Served from the cache.' );
 
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$off = $this->request_drawer();
-		$this->assertSame( '', $off['alert'] );
+		$this->assertNull( $off['alert'] );
 		$this->assertSame( [ null, null, null ], wp_list_pluck( $off['items'], 'alert' ) );
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, true );
-		$this->assertNotSame( '', $this->request_drawer()['alert'] );
+		$this->assertNotNull( $this->request_drawer()['alert'] );
 		$this->assertSame( 3, $builds->count );
 
 		$card = new WC_Payment_Token_CC();
