@@ -534,6 +534,38 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only the reader who paid is told the subscription ended over a failed payment;
+	 * a gift recipient sees no notice.
+	 */
+	public function test_ended_notice_only_for_the_paying_reader() {
+		$buyer        = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient    = $this->sign_in_reader();
+		$failed       = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 250,
+			]
+		);
+		$subscription = $this->make_subscription( $buyer, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-12-07 10:00:00 UTC' ) ], [ 'related_orders' => [ 'renewal' => [ $failed ] ] ] );
+		WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient;
+		$resubscribe = [
+			'resubscribe' => [
+				'url'  => 'https://example.test/?resubscribe=1',
+				'name' => 'Resubscribe',
+			],
+		];
+
+		ob_start();
+		My_Account_Subscriptions::render_ended_notice( $subscription, $resubscribe );
+		$recipient_notice = ob_get_clean();
+
+		$this->assertFalse( My_Account_Subscriptions::shows_ended_notice( $subscription, $recipient ) );
+		$this->assertSame( '', $recipient_notice );
+		$this->assertSame( '', My_Account_Subscriptions::get_card_notice( $subscription, $recipient ) );
+		$this->assertTrue( My_Account_Subscriptions::shows_ended_notice( $subscription, $buyer ) );
+	}
+
+	/**
 	 * With no current subscription, the page leads with the one that ended after a
 	 * failed payment, as a card with Subscribe again, and leaves it out of the table.
 	 */

@@ -57,7 +57,7 @@ $shows_cancellation_notice = My_Account_Subscriptions::shows_cancellation_notice
 if ( $shows_cancellation_notice ) {
 	unset( $dropdown_actions['reactivate'] );
 }
-if ( My_Account_Subscriptions::shows_ended_notice( $subscription ) ) {
+if ( My_Account_Subscriptions::shows_ended_notice( $subscription, get_current_user_id() ) ) {
 	unset( $dropdown_actions['resubscribe'] );
 }
 

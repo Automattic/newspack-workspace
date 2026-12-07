@@ -249,12 +249,18 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Whether a subscription's page says it ended because a renewal payment didn't go through.
+	 * Whether a subscription's page says it ended because a renewal payment didn't go
+	 * through. Only the reader who paid for it is told, so a group member or a gift
+	 * recipient never learns how the buyer's payments went.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
 	 * @return bool
 	 */
-	public static function shows_ended_notice( \WC_Subscription $subscription ): bool {
+	public static function shows_ended_notice( \WC_Subscription $subscription, int $user_id ): bool {
+		if ( ! $user_id || (int) $subscription->get_customer_id() !== $user_id || self::hides_billing( $subscription, $user_id ) ) {
+			return false;
+		}
 		return self::ended_after_failed_payment( $subscription ) && self::get_end_timestamp( $subscription ) > 0;
 	}
 
@@ -280,7 +286,7 @@ class My_Account_Subscriptions {
 		ob_start();
 		if ( self::get_failed_payment( $subscription, $user_id ) ) {
 			self::render_payment_failed_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
-		} elseif ( self::shows_ended_notice( $subscription ) ) {
+		} elseif ( self::shows_ended_notice( $subscription, $user_id ) ) {
 			self::render_ended_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
 		}
 		return trim( (string) ob_get_clean() );
@@ -297,7 +303,7 @@ class My_Account_Subscriptions {
 	 */
 	public static function get_lead_ended_subscription( array $previous, int $user_id ): ?\WC_Subscription {
 		$subscription = reset( $previous );
-		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription ) ) {
+		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription, $user_id ) ) {
 			return null;
 		}
 		return empty( self::get_actions( $subscription, $user_id )['resubscribe']['url'] ) ? null : $subscription;
@@ -429,7 +435,7 @@ class My_Account_Subscriptions {
 	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
 	 */
 	public static function render_ended_notice( $subscription, $actions = [], bool $in_card = false ): void {
-		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription ) ) {
+		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription, \get_current_user_id() ) ) {
 			return;
 		}
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
