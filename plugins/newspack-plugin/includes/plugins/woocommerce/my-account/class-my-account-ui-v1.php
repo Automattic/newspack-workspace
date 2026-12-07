@@ -1833,7 +1833,8 @@ class My_Account_UI_V1 {
 	 * Render the order number cell of the Orders and Billing history tables, with the
 	 * chevron the stacked phone layout shows at the end of each row. A paid donation or
 	 * subscription payment opens its invoice in a new tab, and an unpaid one has nothing
-	 * to open, so its number is plain text beside "Pay now" in the status cell. Any other
+	 * to open, so its number is plain text; the status cell offers "Pay now", except for
+	 * a failed renewal whose subscription's notice carries the Pay button. Any other
 	 * order opens its order page.
 	 *
 	 * @param \WC_Order $order Order.

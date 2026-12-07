@@ -335,16 +335,17 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Where the reader subscribes again to a subscription that ended: WooCommerce
+	 * Where the ended notice's button sends the reader to subscribe again: WooCommerce
 	 * Subscriptions' resubscribe action, unless they already hold access that replaces
-	 * it, so they aren't invited to buy it twice.
+	 * it, so the notice doesn't urge them to buy it twice. When this is empty the header
+	 * keeps resubscribe in its menu, so the reader can still choose it.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
 	 * @param array            $actions      The reader's actions on the subscription, keyed by action.
 	 * @return string The URL, or an empty string.
 	 */
-	private static function get_resubscribe_url( \WC_Subscription $subscription, int $user_id, $actions ): string {
+	public static function get_resubscribe_url( \WC_Subscription $subscription, int $user_id, $actions ): string {
 		if ( ! is_array( $actions ) || empty( $actions['resubscribe']['url'] ) ) {
 			return '';
 		}

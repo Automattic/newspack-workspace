@@ -732,6 +732,38 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When replacement access hides Subscribe again from the ended notice, the header's
+	 * menu keeps resubscribe so the reader can still choose it; otherwise the notice
+	 * carries it and the menu leaves it out.
+	 */
+	public function test_header_keeps_resubscribe_when_the_notice_has_no_button() {
+		$user_id     = $this->sign_in_reader();
+		$failed      = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 250,
+			]
+		);
+		$ended       = $this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-12-07 10:00:00 UTC' ) ], [ 'related_orders' => [ 'renewal' => [ $failed ] ] ] );
+		$resubscribe = [
+			'resubscribe' => [
+				'url'  => 'https://example.test/?resubscribe=1',
+				'name' => 'Resubscribe',
+			],
+		];
+
+		$alone = $this->render_header( $ended, $resubscribe );
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		My_Account_Donations::reset_cache();
+		$replaced = $this->render_header( $ended, $resubscribe );
+
+		$this->assertStringContainsString( '>Subscribe again</a>', $alone );
+		$this->assertStringNotContainsString( '>Resubscribe</a>', $alone );
+		$this->assertStringNotContainsString( '>Subscribe again</a>', $replaced );
+		$this->assertStringContainsString( '>Resubscribe</a>', $replaced );
+	}
+
+	/**
 	 * Only the reader who paid is told the subscription ended over a failed payment;
 	 * a gift recipient sees no notice.
 	 */
