@@ -36,6 +36,16 @@
 	z-index: 1;
 }
 
+.newspack-my-account__overview .newspack-my-account__subscription-card__actions {
+	@include mixins.media-below( mobile ) {
+		align-self: flex-start;
+
+		.newspack-ui__button {
+			margin-inline-start: calc(var(--newspack-ui-button-padding-inline) * -1);
+		}
+	}
+}
+
 .newspack-my-account__overview .wp-block-newspack-blocks-checkout-button .newspack-ui__button > span > span {
 	align-items: center;
 	display: inline-flex;
