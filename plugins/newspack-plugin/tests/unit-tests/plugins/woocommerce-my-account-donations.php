@@ -826,6 +826,8 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<h3', $own_page );
 		$this->assertStringContainsString( '<h3 class="newspack-ui__font--m">Previous donations</h3>', $host_page );
 		$this->assertStringNotContainsString( '<h2', $host_page );
+		$this->assertStringContainsString( 'newspack-my-account__donations--hosted', $host_page );
+		$this->assertStringNotContainsString( 'newspack-my-account__donations--hosted', $own_page );
 	}
 
 	/**
