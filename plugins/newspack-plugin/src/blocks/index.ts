@@ -96,7 +96,11 @@ const blockThemeBlocks = [
 	'newspack/responsive-container',
 	'newspack/responsive-container-breakpoint',
 ];
-const siteEditorOnlyBlocks = [ 'newspack/responsive-container', 'newspack/responsive-container-breakpoint' ];
+/**
+ * Template layout blocks: registered everywhere so templates shown around post
+ * content still render, but kept out of the inserter in post, page and CPT editors.
+ */
+const templateOnlyInserterBlocks = [ 'newspack/responsive-container' ];
 
 /**
  * Function to register an individual block.
@@ -131,12 +135,15 @@ const registerBlock = ( block: BlockModule ) => {
 	if ( blockThemeBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
 		return;
 	}
-	/** Do not register Site Editor-only blocks outside the Site Editor. */
-	if ( siteEditorOnlyBlocks.includes( name ) && window.pagenow !== 'site-editor' ) {
-		return;
-	}
 
-	registerBlockType( blockMetadata as BlockConfiguration, settings as Partial< BlockConfiguration > );
+	// Set in settings, not metadata: the server-side definition from block.json
+	// takes precedence over metadata passed here, while settings override it.
+	const blockSettings =
+		templateOnlyInserterBlocks.includes( name ) && newspack_blocks.is_post_editor
+			? { ...settings, supports: { ...( metadata?.supports as Record< string, unknown > ), inserter: false } }
+			: settings;
+
+	registerBlockType( blockMetadata as BlockConfiguration, blockSettings as Partial< BlockConfiguration > );
 };
 
 for ( const block of blocks ) {

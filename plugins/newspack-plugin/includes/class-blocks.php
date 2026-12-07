@@ -131,6 +131,7 @@ final class Blocks {
 			Newspack::asset_version( 'blocks' ),
 			true
 		);
+		$screen      = function_exists( 'get_current_screen' ) ? \get_current_screen() : null;
 		$script_data = [
 			'has_newsletters'                  => class_exists( 'Newspack_Newsletters_Subscription' ),
 			'has_reader_activation'            => Reader_Activation::is_enabled(),
@@ -142,6 +143,8 @@ final class Blocks {
 			'has_recaptcha'                    => Recaptcha::can_use_captcha(),
 			'recaptcha_url'                    => admin_url( 'admin.php?page=newspack-settings' ),
 			'is_block_theme'                   => wp_is_block_theme(),
+			// The post, page and CPT editors all share the 'post' screen base.
+			'is_post_editor'                   => $screen && 'post' === $screen->base,
 			'corrections_enabled'              => wp_is_block_theme() && class_exists( 'Newspack\Corrections' ),
 			'collections_enabled'              => Collections::is_module_active(),
 			'has_memberships'                  => Memberships::is_active(),
