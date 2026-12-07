@@ -42,7 +42,7 @@
 		}
 
 		&[data-password-motion] {
-			--newspack-my-account-password-duration: var(--newspack-ui-duration-modal);
+			--newspack-my-account-password-duration: var(--newspack-ui-duration-reveal);
 
 			clip-path: inset(0 -100vw var(--newspack-my-account-password-collapse));
 			margin-bottom: calc(var(--newspack-my-account-password-collapse) * -1);

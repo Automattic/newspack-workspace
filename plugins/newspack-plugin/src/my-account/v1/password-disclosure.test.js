@@ -1,7 +1,7 @@
 /**
  * External dependencies
  */
-import { travelDuration } from 'newspack-motion';
+import { DURATION_REVEAL, travelDuration } from 'newspack-motion';
 
 /**
  * Internal dependencies
@@ -175,7 +175,7 @@ describe( 'setupPasswordDisclosure', () => {
 			click( toggle );
 			const start = FULL - ( HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE );
 			expect( values( COLLAPSE ) ).toEqual( [ `${ start }px`, '0px' ] );
-			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start ) }ms` );
+			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start, DURATION_REVEAL ) }ms` );
 			expect( form.dataset.passwordMotion ).toBe( 'open' );
 			expect( form.hasAttribute( 'inert' ) ).toBe( false );
 			expect( document.activeElement.id ).toBe( 'current_password' );
@@ -217,7 +217,7 @@ describe( 'setupPasswordDisclosure', () => {
 			const shown = FULL - stillClosed;
 			const start = FULL - ( HEADER_WITHOUT_TOGGLE + shown - HEADER_WITH_TOGGLE );
 			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, `${ FULL }px` ] );
-			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( FULL - start ) }ms` );
+			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( FULL - start, DURATION_REVEAL ) }ms` );
 			expect( form.dataset.passwordMotion ).toBe( 'closed' );
 			expect( document.activeElement ).toBe( toggle );
 		} );

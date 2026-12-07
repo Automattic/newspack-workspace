@@ -8,7 +8,7 @@
 /**
  * External dependencies
  */
-import { prefersReducedMotion, travelDuration } from 'newspack-motion';
+import { DURATION_REVEAL, prefersReducedMotion, travelDuration } from 'newspack-motion';
 
 /**
  * Internal dependencies
@@ -123,7 +123,7 @@ const createSpaceMotion = ( form: HTMLFormElement, toggle: HTMLElement ) => {
 			form.style.setProperty( COLLAPSE, `${ start }px` );
 			void form.offsetHeight;
 			form.dataset.passwordMotion = opening ? 'open' : 'closed';
-			form.style.setProperty( DURATION, start === target ? '0s' : `${ travelDuration( Math.abs( target - start ) ) }ms` );
+			form.style.setProperty( DURATION, start === target ? '0s' : `${ travelDuration( Math.abs( target - start ), DURATION_REVEAL ) }ms` );
 			form.style.setProperty( COLLAPSE, `${ target }px` );
 			settleTimer = window.setTimeout( settle, getTransitionTime( form ) );
 		},
