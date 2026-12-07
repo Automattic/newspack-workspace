@@ -283,6 +283,8 @@ class My_Account_UI_V1 {
 	 */
 	public static function wc_get_template( $template, $template_name, $args = [] ) {
 		switch ( $template_name ) {
+			case 'myaccount/dashboard.php':
+				return My_Account_Overview::is_shown_to_current_reader() ? __DIR__ . '/templates/v1/overview.php' : $template;
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
 			case 'myaccount/form-edit-account.php':
@@ -441,7 +443,41 @@ class My_Account_UI_V1 {
 			}
 		}
 
+		if ( isset( $items['dashboard'] ) && My_Account_Overview::is_enabled() ) {
+			return self::order_overview_menu( $items );
+		}
 		return self::position_donations_menu_item( $items );
+	}
+
+	/**
+	 * The menu order with the Overview: the Overview first, then what the reader has
+	 * (subscriptions with their group page, donations and newsletters), then the
+	 * records and billing behind them, and Account settings last.
+	 *
+	 * @param array $items Menu items.
+	 * @return array Menu items.
+	 */
+	private static function order_overview_menu( array $items ): array {
+		$order = [
+			'dashboard',
+			'subscriptions',
+			'group',
+			My_Account_Donations::get_host_endpoint(),
+			'newsletters',
+			'orders',
+			'payment-methods',
+		];
+		$ordered = [];
+		foreach ( $order as $key ) {
+			if ( isset( $items[ $key ] ) ) {
+				$ordered[ $key ] = $items[ $key ];
+			}
+		}
+		$ordered += array_diff_key( $items, [ 'edit-account' => true ] );
+		if ( isset( $items['edit-account'] ) ) {
+			$ordered['edit-account'] = $items['edit-account'];
+		}
+		return $ordered;
 	}
 
 	/**
@@ -1455,9 +1491,13 @@ class My_Account_UI_V1 {
 	 * This is necessary because of the highly customized grid layout.
 	 */
 	public static function render_content_around_shortcode() {
-		// Only allow custom content under the dashboard (root) or edit-account (default redirect) pages.
+		// Custom content goes on the page readers land on: the Overview, or Account settings when the root redirects there.
 		global $wp;
-		if ( ! isset( $wp->query_vars['page'] ) && ! empty( $wp->query_vars ) && ! isset( $wp->query_vars['edit-account'] ) ) {
+		$lands_here = My_Account_Overview::is_root();
+		if ( ! $lands_here && ! My_Account_Overview::is_shown_to_current_reader() ) {
+			$lands_here = isset( $wp->query_vars['edit-account'] );
+		}
+		if ( ! $lands_here ) {
 			return;
 		}
 

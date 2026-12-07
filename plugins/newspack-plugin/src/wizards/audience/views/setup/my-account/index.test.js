@@ -245,6 +245,35 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByRole( 'checkbox', { name: 'Show Alerts' } ) ).not.toBeChecked();
 	} );
 
+	it.each( [
+		[ 'block', true ],
+		[ 'classic', false ],
+	] )( 'leaves the Overview off by default on a %s theme, and saves turning it on behind Save', async ( _, isBlockTheme ) => {
+		setGlobals( { is_block_theme: isBlockTheme } );
+		const { wizardApiFetch, mergeConfig } = renderTab();
+		const overview = await screen.findByRole( 'checkbox', { name: 'Show Overview' } );
+		expect( overview ).not.toBeChecked();
+		expect( overview ).toHaveAccessibleDescription(
+			'My Account opens on a summary of each reader’s subscriptions, donations and newsletters. Account settings move to the end of the menu. The Overview shows payment problems even when Show Alerts is off.'
+		);
+
+		fireEvent.click( overview );
+		expect( overview ).toBeChecked();
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_overview: true } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_overview: true } );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the Overview as saved on', async () => {
+		renderTab( { config: { enabled: true, my_account_overview: true } } );
+		expect( await screen.findByRole( 'checkbox', { name: 'Show Overview' } ) ).toBeChecked();
+	} );
+
 	it( 'turns the giving summary off with the tab’s single save', async () => {
 		const { wizardApiFetch } = renderTab();
 		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Giving Summary' } );

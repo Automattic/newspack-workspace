@@ -133,8 +133,8 @@ final class My_Account_Drawer {
 
 	/**
 	 * The signed-in reader's My Account pages and alerts, from the object cache when they
-	 * were built for this reader in this language and sign-in session, with alerts on or
-	 * off as now, within the last five minutes. The session matters because an alert's
+	 * were built for this reader in this language and sign-in session, with alerts and the
+	 * Overview on or off as now, within the last five minutes. The session matters because an alert's
 	 * button can carry a nonce that only works in the session that built it. Changes the busting hooks don't catch, like joining a group
 	 * subscription or a card coming within reach of its expiry, show after that. Only
 	 * ever for the signed-in user, as the account menu filters read the current user.
@@ -144,7 +144,8 @@ final class My_Account_Drawer {
 	private static function get_cached_account_menu(): array {
 		$user_id = \get_current_user_id();
 		$locale  = \determine_locale();
-		$alerts  = My_Account_Alerts::is_enabled();
+		$alerts   = My_Account_Alerts::is_enabled();
+		$overview = My_Account_Overview::is_enabled();
 		$session = \wp_hash( \wp_get_session_token() );
 		$cached  = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
 		if (
@@ -152,6 +153,7 @@ final class My_Account_Drawer {
 			&& ( $cached['locale'] ?? '' ) === $locale
 			&& ( $cached['session'] ?? '' ) === $session
 			&& ( $cached['alerts'] ?? null ) === $alerts
+			&& ( $cached['overview'] ?? null ) === $overview
 			&& is_array( $cached['menu']['items'] ?? null )
 			&& array_key_exists( 'sign_out', $cached['menu'] )
 			&& array_key_exists( 'alert', $cached['menu'] )
@@ -164,10 +166,11 @@ final class My_Account_Drawer {
 		\wp_cache_set(
 			self::get_cache_key( $user_id ),
 			[
-				'locale'  => $locale,
-				'session' => $session,
-				'alerts'  => $alerts,
-				'menu'    => $menu,
+				'locale'   => $locale,
+				'session'  => $session,
+				'alerts'   => $alerts,
+				'overview' => $overview,
+				'menu'     => $menu,
 			],
 			self::CACHE_GROUP,
 			5 * MINUTE_IN_SECONDS
