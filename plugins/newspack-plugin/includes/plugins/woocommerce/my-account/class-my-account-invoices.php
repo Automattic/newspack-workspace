@@ -275,13 +275,21 @@ class My_Account_Invoices {
 	 * @return bool
 	 */
 	public static function opens_invoice( \WC_Order $order ): bool {
-		if ( 'shop_order' !== $order->get_type() ) {
-			return false;
-		}
-		if ( Donations::is_donation_order( $order ) ) {
-			return true;
-		}
-		return function_exists( 'wcs_order_contains_subscription' ) && \wcs_order_contains_subscription( $order, [ 'parent', 'renewal', 'resubscribe', 'switch' ] );
+		$opens_invoice = 'shop_order' === $order->get_type()
+			&& (
+				Donations::is_donation_order( $order )
+				|| ( function_exists( 'wcs_order_contains_subscription' ) && \wcs_order_contains_subscription( $order, [ 'parent', 'renewal', 'resubscribe', 'switch' ] ) )
+			);
+
+		/**
+		 * Filters whether an order opens its invoice in My Account in place of its order page.
+		 * Return false to keep the order page for an order a plugin adds its own details
+		 * or actions to.
+		 *
+		 * @param bool      $opens_invoice Whether the order is a donation or a subscription payment.
+		 * @param \WC_Order $order         The order.
+		 */
+		return (bool) \apply_filters( 'newspack_my_account_order_opens_invoice', $opens_invoice, $order );
 	}
 
 	/**

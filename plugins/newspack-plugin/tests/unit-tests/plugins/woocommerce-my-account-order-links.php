@@ -350,6 +350,22 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A plugin can keep the order page for a payment it adds its own details to, as
+	 * Newspack Listings does for a listing subscription.
+	 */
+	public function test_filter_keeps_the_order_page() {
+		add_filter( 'woocommerce_get_view_order_url', [ My_Account_Invoices::class, 'filter_view_order_url' ], 10, 2 );
+		add_filter( 'newspack_my_account_order_opens_invoice', '__return_false' );
+		$renewal = $this->create_renewal( 'completed' );
+
+		$this->assertFalse( My_Account_Invoices::opens_invoice( $renewal ) );
+		$this->assertSame( 'https://example.test/my-account/view-order/' . $renewal->get_id(), $renewal->get_view_order_url() );
+		$this->assertNull( $this->follow_view_order( $renewal->get_id() ) );
+		$this->assertFalse( is_404() );
+		$this->assertStringContainsString( 'aria-label="View order number ' . $renewal->get_order_number() . '"', self::render_number( $renewal ) );
+	}
+
+	/**
 	 * Someone else's donation answers with a 404 and no redirect, so nothing about it leaks,
 	 * even for a visitor WooCommerce lets view it, as it does a group member.
 	 */
