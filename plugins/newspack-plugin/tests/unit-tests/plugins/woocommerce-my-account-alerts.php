@@ -377,7 +377,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 					new WC_Order_Item_Product(
 						[
 							'product_id' => self::PRINT,
-							'name'       => 'Print Edition',
+							'name'       => 'News &amp; Views',
 						]
 					),
 				],
@@ -385,10 +385,16 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		);
 
 		$alerts = My_Account_Alerts::get_alerts();
+		$drawer = $this->request_drawer()['alert'];
+		$html   = $this->alert_html();
 
 		$this->assertCount( 1, $alerts );
-		$this->assertSame( "We couldn't take the $250.00 payment for Print Edition on December 7, 2026. Pay it to restart that subscription.", $alerts[0]['message'] );
-		$this->assertSame( "We couldn't take the $250.00 payment for Print Edition on December 7, 2026. Pay it to restart that subscription.", $this->request_drawer()['alert']['message'] );
+		$this->assertSame( "We couldn't take the $250.00 payment for News & Views on December 7, 2026. Pay it to restart that subscription.", $alerts[0]['message'] );
+		$this->assertStringContainsString( 'News & Views', $drawer['message'], 'The drawer fills the message as text, so it gets the name decoded.' );
+		$this->assertSame( 'News & Views', $drawer['context'] );
+		$this->assertSame( 1, substr_count( $html, 'payment for News &amp; Views on' ) );
+		$this->assertStringContainsString( '<span class="screen-reader-text">News &amp; Views</span>', $html );
+		$this->assertStringNotContainsString( '&amp;amp;', $html );
 	}
 
 	/**

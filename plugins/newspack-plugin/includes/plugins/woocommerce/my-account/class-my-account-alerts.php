@@ -212,7 +212,7 @@ final class My_Account_Alerts {
 		$amount = $payment['amount'];
 		$date   = My_Account_Donations::format_timestamp( $payment['date'] );
 		if ( ! My_Account_Donations::is_donation_subscription( $subscription ) ) {
-			$name = My_Account_Subscriptions::get_name( $subscription );
+			$name = self::get_name( $subscription );
 			return $payment['attempted']
 				/* translators: 1: the amount due, 2: the subscription's name, 3: the date the payment was due. */
 				? sprintf( __( "We couldn't take the %1\$s payment for %2\$s on %3\$s. Pay it to restart that subscription.", 'newspack-plugin' ), $amount, $name, $date )
@@ -254,7 +254,7 @@ final class My_Account_Alerts {
 	private static function get_card_message( \WC_Subscription $subscription, $card ): string {
 		$expired = Card_Expiry_Warning::is_card_expired( $card );
 		if ( ! My_Account_Donations::is_donation_subscription( $subscription ) ) {
-			$name = My_Account_Subscriptions::get_name( $subscription );
+			$name = self::get_name( $subscription );
 			return $expired
 				/* translators: %s: the subscription's name. */
 				? sprintf( __( 'The card for %s has expired.', 'newspack-plugin' ), $name )
@@ -288,7 +288,18 @@ final class My_Account_Alerts {
 	 * @return string
 	 */
 	private static function get_subscription_title( \WC_Subscription $subscription ): string {
-		return My_Account_Donations::is_donation_subscription( $subscription ) ? My_Account_Donations::get_frequency_label( $subscription ) : My_Account_Subscriptions::get_name( $subscription );
+		return My_Account_Donations::is_donation_subscription( $subscription ) ? My_Account_Donations::get_frequency_label( $subscription ) : self::get_name( $subscription );
+	}
+
+	/**
+	 * A subscription's name as plain text. A name can be stored with entities, and the
+	 * drawer fills the alert as text, so it would show them; the page escapes it again.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string
+	 */
+	private static function get_name( \WC_Subscription $subscription ): string {
+		return html_entity_decode( My_Account_Subscriptions::get_name( $subscription ), ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**
