@@ -535,9 +535,20 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 
 		$retried = $subscription->get_last_order( 'all', [ 'renewal' ] );
 		WCS_Retry_Manager::$mock_retry_counts[ $retried->get_id() ] = 1;
-		$after_retry = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+		$retries   = 'no';
+		$set_retry = function () use ( &$retries ) {
+			return $retries;
+		};
+		add_filter( 'option_woocommerce_subscriptions_enable_retry', $set_retry, PHP_INT_MAX );
+		add_filter( 'default_option_woocommerce_subscriptions_enable_retry', $set_retry, PHP_INT_MAX );
+		$retries_off = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+		$retries     = 'yes';
+		$retries_on  = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+		remove_filter( 'option_woocommerce_subscriptions_enable_retry', $set_retry, PHP_INT_MAX );
+		remove_filter( 'default_option_woocommerce_subscriptions_enable_retry', $set_retry, PHP_INT_MAX );
 		WCS_Retry_Manager::$mock_retry_counts = [];
-		$this->assertTrue( $after_retry['attempted'], 'A pending renewal with a scheduled retry had its charge declined.' );
+		$this->assertFalse( $retries_off['attempted'], 'With retries off, the retry store is not read.' );
+		$this->assertTrue( $retries_on['attempted'], 'A pending renewal with a scheduled retry had its charge declined.' );
 	}
 
 	/**

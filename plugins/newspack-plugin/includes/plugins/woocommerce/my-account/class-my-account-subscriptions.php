@@ -199,7 +199,8 @@ class My_Account_Subscriptions {
 	 * Whether a charge for a renewal order was tried and declined: the order failed, or
 	 * WooCommerce Subscriptions has a payment retry for it, which it only schedules after
 	 * a declined charge and which puts the order back to pending. A pending order without
-	 * one was never charged, as with a manual renewal.
+	 * one was never charged, as with a manual renewal. With retries off the retry table
+	 * may not exist, so it isn't read.
 	 *
 	 * @param \WC_Order $order Renewal order.
 	 * @return bool
@@ -208,7 +209,7 @@ class My_Account_Subscriptions {
 		if ( $order->has_status( 'failed' ) ) {
 			return true;
 		}
-		if ( ! class_exists( 'WCS_Retry_Manager' ) || ! method_exists( 'WCS_Retry_Manager', 'store' ) ) {
+		if ( ! class_exists( 'WCS_Retry_Manager' ) || ! \WCS_Retry_Manager::is_retry_enabled() ) {
 			return false;
 		}
 		return (int) \WCS_Retry_Manager::store()->get_retry_count_for_order( $order->get_id() ) > 0;
