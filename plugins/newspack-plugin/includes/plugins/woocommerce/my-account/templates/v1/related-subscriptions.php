@@ -26,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
 	</thead>
 	<tbody>
 		<?php foreach ( $subscriptions as $subscription_id => $subscription ) : ?>
-			<?php $next_payment = My_Account_Donations::format_subscription_date( $subscription, 'next_payment' ); ?>
+			<?php $next_payment = $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0 ? My_Account_Donations::format_subscription_date( $subscription, 'next_payment' ) : '—'; ?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
 				<td class="subscription-id order-number woocommerce-orders-table__cell woocommerce-orders-table__cell-subscription-id woocommerce-orders-table__cell-order-number" data-title="<?php esc_attr_e( 'Subscription', 'woocommerce-subscriptions' ); ?>">
 					<?php // translators: placeholder is a subscription number. ?>

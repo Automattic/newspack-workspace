@@ -439,8 +439,7 @@ class Subscriptions_Tiers {
 	 * and is in one of the statuses we treat as owned:
 	 * {@see WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES} (`active` or
 	 * `pending-cancel`). This must stay in sync with the status set used to
-	 * decide switch eligibility in
-	 * {@see WooCommerce_Subscriptions::get_user_subscription()}. If the two
+	 * decide switch eligibility in {@see self::get_owned_subscription()}. If the two
 	 * diverge, a switch can be offered for a subscription that is never flagged
 	 * as "current" — which drops the "Current" badge and the front-end guard
 	 * that stops a reader switching to the subscription they already own
@@ -1047,9 +1046,8 @@ class Subscriptions_Tiers {
 	 * The active subscription the user owns to the product, or to one of its children
 	 * when it has them.
 	 *
-	 * Unlike {@see WooCommerce_Subscriptions::get_user_subscription()}, this skips the
-	 * group subscriptions `wcs_get_users_subscriptions` lists for a group member: they
-	 * belong to the group's owner, so the member can't switch them.
+	 * Leaves out the group subscriptions `wcs_get_users_subscriptions` lists for a group
+	 * member: they belong to the group's owner, so the member can't switch them.
 	 *
 	 * @param \WC_Product $product Product.
 	 * @param int|null    $user_id Optional user ID. Defaults to the current user.

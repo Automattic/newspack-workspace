@@ -3,9 +3,10 @@
  * Stand-in for the Simple Local Avatars plugin, which is not part of the test
  * environment. Like the real plugin, it serves an avatar from the user's
  * `simple_local_avatar` meta through `pre_get_avatar_data` at priority 10,
- * resolving a numeric ID to a user whatever `user_type` the caller passed. With
- * its "Local Avatars Only" option on, it sets its default avatar as the URL for
- * every user without one.
+ * resolving a numeric ID to a user whatever `user_type` the caller passed, and
+ * skipping an avatar rated above the site's avatar rating. With its "Local
+ * Avatars Only" option on, it sets its default avatar as the URL for every user
+ * without an avatar it can serve.
  *
  * @package Newspack\Tests
  */
@@ -66,7 +67,7 @@ class Simple_Local_Avatars {
 			$user_id = $user ? $user->ID : 0;
 		}
 		$meta = $user_id ? $this->get_user_local_avatar( $user_id ) : [];
-		if ( ! empty( $meta['full'] ) ) {
+		if ( ! empty( $meta['full'] ) && $this->is_rating_allowed( $user_id ) ) {
 			$args['url'] = $meta['full'];
 		} elseif ( ! empty( $this->options['only'] ) ) {
 			$args['url'] = $this->get_default_avatar_url( $args['size'] );
@@ -75,6 +76,24 @@ class Simple_Local_Avatars {
 			$args['found_avatar'] = true;
 		}
 		return $args;
+	}
+
+	/**
+	 * Whether the site's avatar rating allows the user's avatar.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return bool
+	 */
+	private function is_rating_allowed( $user_id ) {
+		$ratings       = [ 'G', 'PG', 'R', 'X' ];
+		$avatar_rating = get_user_meta( $user_id, 'simple_local_avatar_rating', true );
+		$site_rating   = get_option( 'avatar_rating' );
+		if ( empty( $avatar_rating ) || 'G' === $avatar_rating || ! $site_rating ) {
+			return true;
+		}
+		$avatar_weight = array_search( $avatar_rating, $ratings, true );
+		return false === $avatar_weight || $avatar_weight <= array_search( $site_rating, $ratings, true );
 	}
 
 	/**

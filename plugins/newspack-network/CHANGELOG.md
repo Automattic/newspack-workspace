@@ -1,3 +1,10 @@
+## newspack-network [2.23.1](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.23.0...newspack-network@2.23.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **network:** keep synced sidebar fields read-only on WordPress 7.2 ([#1690](https://github.com/Automattic/newspack-workspace/issues/1690)) ([562ed7f](https://github.com/Automattic/newspack-workspace/commit/562ed7f8ea5fb37fbac9a447a59cbf2d196a67f8))
+
 # newspack-network [2.23.0](https://github.com/Automattic/newspack-workspace/compare/newspack-network@2.22.15...newspack-network@2.23.0) (2026-11-23)
 
 

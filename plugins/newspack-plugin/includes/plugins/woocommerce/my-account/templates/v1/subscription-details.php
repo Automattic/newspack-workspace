@@ -42,13 +42,13 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			);
 			foreach ( $dates_to_display as $date_type => $date_title ) :
 				?>
-				<?php $date = $subscription->get_date( $date_type ); ?>
-				<?php if ( ! empty( $date ) || $date_type === 'next_payment' ) : ?>
+				<?php $time = ( 'next_payment' === $date_type && ! $subscription->has_status( 'active' ) ) ? 0 : (int) $subscription->get_time( $date_type ); ?>
+				<?php if ( $time > 0 || 'next_payment' === $date_type ) : ?>
 				<tr>
 					<td><?php echo esc_html( $date_title ); ?></td>
 					<td>
 						<?php
-						if ( empty( $date ) ) {
+						if ( $time <= 0 ) {
 							echo '—';
 						} elseif ( in_array( $date_type, [ 'last_order_date_created', 'next_payment' ], true ) ) {
 							echo wp_kses(

@@ -2132,6 +2132,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$new_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
 		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
 		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		// WCS saves the new recipient before it fires the hook.
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
 
 		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
 
@@ -2345,6 +2347,68 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		do_action( 'woocommerce_process_shop_order_meta', $subscription->get_id(), $subscription );
 
 		$this->assertSame( [], $this->get_queued_user_ids(), 'A save that keeps the recipient queues no one.' );
+	}
+
+	/**
+	 * A gift's former recipient who is also a member of its group keeps the access they
+	 * had, so a check that could add lists would only re-add ones they left.
+	 */
+	public function test_former_recipient_in_the_group_gets_a_remove_only_check() {
+		$purchaser_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id = $this->create_group_member();
+		$new_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		Group_Subscription::update_members( $subscription, [ $old_recipient_id ] );
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $old_recipient_id ) );
+	}
+
+	/**
+	 * Turning a group on gives its members a check that can add lists, as joining it
+	 * does. Turning it off gives them one that can only take lists away, and so does
+	 * turning it on for a gift's recipient, whose access it doesn't change.
+	 *
+	 * @dataProvider data_group_toggles
+	 *
+	 * @param string $enabled         The group's enabled setting after the toggle.
+	 * @param string $expected_source The source the member is queued with.
+	 * @param bool   $is_recipient    Whether the member is also the gift's recipient.
+	 */
+	public function test_group_toggle_queues_members_by_whether_the_group_is_on( $enabled, $expected_source, $is_recipient = false ) {
+		$owner_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$member_id    = $this->create_group_member();
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_group_subscription( $owner_id, [ 100 ] );
+		Group_Subscription::update_members( $subscription, [ $member_id ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', $enabled );
+		if ( $is_recipient ) {
+			\WCS_Gifting::$recipients[ $subscription->get_id() ] = $member_id;
+		}
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+
+		do_action( 'newspack_subscription_readers_changed', [ $member_id ], $subscription, true );
+
+		$this->assertSame( [ $member_id ], $this->get_queued_user_ids() );
+		$this->assertSame( $expected_source, $this->get_queued_source( $member_id ) );
+	}
+
+	/**
+	 * Data provider for test_group_toggle_queues_members_by_whether_the_group_is_on().
+	 *
+	 * @return array[]
+	 */
+	public function data_group_toggles() {
+		return [
+			'turned on'                    => [ 'yes', Premium_Newsletters::SOURCE_GROUP_MEMBERSHIP ],
+			'turned off'                   => [ 'no', Premium_Newsletters::SOURCE_GIFT_REMOVED ],
+			'turned on, for the recipient' => [ 'yes', Premium_Newsletters::SOURCE_GIFT_REMOVED, true ],
+		];
 	}
 
 	// =========================================================================

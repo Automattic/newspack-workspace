@@ -1085,8 +1085,8 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Render a printable page, in the Neutral newspack-ui style whatever the theme's
-	 * colors, since it is printed and filed. Its title is the saved PDF's default file
+	 * Render a printable page in the Neutral newspack-ui style rather than the theme's
+	 * styles, since it is printed and filed. Its title is the saved PDF's default file
 	 * name, so it takes precedence over SEO plugins' titles.
 	 *
 	 * @param string $template Body template, in templates/v1.

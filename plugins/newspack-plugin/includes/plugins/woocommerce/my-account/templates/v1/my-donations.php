@@ -92,7 +92,10 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 					if ( $is_subscription ) {
 						My_Account_UI_V1::render_subscription_status( $donation );
 					} else {
-						My_Account_UI_V1::render_order_status( $donation, My_Account_UI_V1::get_order_status_label( $donation ), My_Account_UI_V1::order_can_be_paid( $donation ) );
+						My_Account_UI_V1::render_state_badge( $donation->get_status(), My_Account_UI_V1::get_order_status_label( $donation ) );
+						if ( My_Account_UI_V1::order_can_be_paid( $donation ) ) {
+							My_Account_UI_V1::render_order_pay_link( $donation );
+						}
 					}
 					?>
 				</td>

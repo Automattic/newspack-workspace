@@ -8,6 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 use Newspack\Newsletters\Subscription_List;
+use Newspack\Newsletters\Subscription_List_Sections;
 use Newspack\Newsletters\Subscription_Lists;
 use Newspack\Newsletters\Reader_Activation;
 
@@ -276,7 +277,7 @@ class Newspack_Newsletters_Subscription {
 	 */
 	private static function get_list_display_args() {
 		return [
-			'image_id'  => [
+			'image_id'   => [
 				'type'              => 'integer',
 				'required'          => false,
 				'minimum'           => 0,
@@ -288,15 +289,15 @@ class Newspack_Newsletters_Subscription {
 					return 0 === (int) $value || wp_attachment_is_image( (int) $value );
 				},
 			],
-			'frequency' => [
+			'frequency'  => [
 				'type'              => 'string',
 				'required'          => false,
 				'sanitize_callback' => 'sanitize_text_field',
 			],
-			'section'   => [
-				'type'              => 'string',
-				'required'          => false,
-				'sanitize_callback' => 'sanitize_text_field',
+			'section_id' => [
+				'type'     => 'integer',
+				'required' => false,
+				'minimum'  => 0,
 			],
 		];
 	}
@@ -313,7 +314,7 @@ class Newspack_Newsletters_Subscription {
 		$fields = [];
 		foreach ( array_keys( self::get_list_display_args() ) as $key ) {
 			if ( null !== $request->get_param( $key ) ) {
-				$fields[ $key ] = 'image_id' === $key ? absint( $request->get_param( $key ) ) : (string) $request->get_param( $key );
+				$fields[ $key ] = in_array( $key, [ 'image_id', 'section_id' ], true ) ? absint( $request->get_param( $key ) ) : (string) $request->get_param( $key );
 			}
 		}
 		return empty( $fields ) ? false : $list->update( $fields );
@@ -659,6 +660,22 @@ class Newspack_Newsletters_Subscription {
 			foreach ( Subscription_Lists::get_locals_for_current_provider() as $local_list ) {
 				$return_lists[] = $local_list->to_array();
 			}
+			$positions = array_flip(
+				array_map(
+					function ( $list ) {
+						return $list->get_id();
+					},
+					Subscription_Lists::get_all()
+				)
+			);
+			usort(
+				$return_lists,
+				function ( $a, $b ) use ( $positions ) {
+					$a_position = $positions[ $a['db_id'] ] ?? PHP_INT_MAX;
+					$b_position = $positions[ $b['db_id'] ] ?? PHP_INT_MAX;
+					return $a_position <=> $b_position;
+				}
+			);
 			set_transient( $cache_key, $return_lists, self::get_lists_cache_ttl() );
 			return $return_lists;
 		} catch ( \Exception $e ) {
@@ -1945,34 +1962,44 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
-	 * Group lists by their section, keeping the lists without a section first.
+	 * Group lists by their section: the lists without a section first, then the
+	 * sections in the order the publisher set. Lists keep the order they come in.
 	 *
 	 * @param array $lists Associative array with list configuration keyed by list ID.
 	 *
-	 * @return array[] Groups in display order, each with a `title` ('' for the lists without a section) and its `lists`.
+	 * @return array[] Groups in display order, each with a `title` and `description`
+	 *                 ('' for the lists without a section) and its `lists`.
 	 */
 	public static function group_lists_by_section( $lists ) {
-		$groups = [ '' => [] ];
-		foreach ( $lists as $list_id => $list ) {
-			$section = isset( $list['section'] ) && is_string( $list['section'] ) ? trim( $list['section'] ) : '';
-			$key     = '' === $section ? '' : 'section:' . mb_strtolower( $section );
-			if ( ! isset( $groups[ $key ] ) ) {
-				$groups[ $key ] = [];
-			}
-			$groups[ $key ][ $list_id ] = $list;
-		}
-		$result = [];
-		foreach ( $groups as $key => $group_lists ) {
-			if ( empty( $group_lists ) ) {
-				continue;
-			}
-			$first    = reset( $group_lists );
-			$result[] = [
-				'title' => '' === $key ? '' : trim( $first['section'] ),
-				'lists' => $group_lists,
+		$groups = [
+			'' => [
+				'title'       => '',
+				'description' => '',
+				'lists'       => [],
+			],
+		];
+		foreach ( Subscription_List_Sections::get_sections() as $section ) {
+			$groups[ 'id:' . $section['id'] ] = [
+				'title'       => $section['name'],
+				'description' => $section['description'],
+				'lists'       => [],
 			];
 		}
-		return $result;
+		foreach ( $lists as $list_id => $list ) {
+			$key = ! empty( $list['section_id'] ) ? 'id:' . (int) $list['section_id'] : '';
+			if ( ! isset( $groups[ $key ] ) ) {
+				$key = '';
+			}
+			$groups[ $key ]['lists'][ $list_id ] = $list;
+		}
+		return array_values(
+			array_filter(
+				$groups,
+				function ( $group ) {
+					return ! empty( $group['lists'] );
+				}
+			)
+		);
 	}
 
 	/**
@@ -2035,11 +2062,16 @@ class Newspack_Newsletters_Subscription {
 		$on_premium = false;
 
 		foreach ( self::group_lists_by_section( $lists ) as $index => $group ) :
-			$heading_id = sprintf( 'newspack-newsletters-section-%d', $index );
+			$heading_id      = sprintf( 'newspack-newsletters-section-%d', $index );
+			$description_id  = $heading_id . '-description';
+			$has_description = '' !== $group['title'] && '' !== trim( $group['description'] );
 			?>
-			<section class="newspack-newsletters__manage-section"<?php echo '' !== $group['title'] ? ' aria-labelledby="' . esc_attr( $heading_id ) . '"' : ''; ?>>
+			<section class="newspack-newsletters__manage-section"<?php echo '' !== $group['title'] ? ' aria-labelledby="' . esc_attr( $heading_id ) . '"' : ''; ?><?php echo $has_description ? ' aria-describedby="' . esc_attr( $description_id ) . '"' : ''; ?>>
 				<?php if ( '' !== $group['title'] ) : ?>
 					<h2 id="<?php echo esc_attr( $heading_id ); ?>" class="newspack-ui__font--m"><?php echo esc_html( $group['title'] ); ?></h2>
+					<?php if ( $has_description ) : ?>
+						<p id="<?php echo esc_attr( $description_id ); ?>" class="newspack-newsletters__manage-section-description"><?php echo nl2br( esc_html( trim( $group['description'] ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></p>
+					<?php endif; ?>
 				<?php endif; ?>
 				<?php
 				if ( ! $cta_shown && ! empty( array_intersect_key( $locked, array_flip( array_map( 'strval', array_keys( $group['lists'] ) ) ) ) ) ) {
@@ -2412,7 +2444,7 @@ class Newspack_Newsletters_Subscription {
 				<input type="hidden" name="<?php echo esc_attr( self::LIST_ACTION_FIELD ); ?>" value="<?php echo esc_attr( $action ); ?>" />
 				<button
 					type="submit"
-					class="newspack-ui__button newspack-ui__button--wide-on-mobile <?php echo $subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--primary'; ?>"
+					class="newspack-ui__button newspack-ui__button--small newspack-ui__button--wide-on-mobile <?php echo $subscribed ? 'newspack-ui__button--secondary' : 'newspack-ui__button--outline'; ?>"
 					aria-label="<?php echo esc_attr( $names[ $action ] ); ?>"
 					data-subscribe-label="<?php echo esc_attr( $labels['subscribe'] ); ?>"
 					data-subscribe-name="<?php echo esc_attr( $names['subscribe'] ); ?>"
@@ -2439,7 +2471,7 @@ class Newspack_Newsletters_Subscription {
 		<div class="newspack-newsletters__manage-list-locked"<?php echo $hidden ? ' hidden' : ''; ?>>
 			<button
 				type="button"
-				class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide-on-mobile"
+				class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--wide-on-mobile"
 				aria-disabled="true"
 				aria-label="<?php echo esc_attr( $name ); ?>"
 				aria-describedby="<?php echo esc_attr( trim( $badge_id . ' ' . self::PREMIUM_CTA_MESSAGE_ID ) ); ?>"

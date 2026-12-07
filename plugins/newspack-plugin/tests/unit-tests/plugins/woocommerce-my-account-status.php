@@ -97,6 +97,23 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A state badge uses the status mapping, falling back to secondary, and escapes its label.
+	 */
+	public function test_render_state_badge() {
+		ob_start();
+		My_Account_UI_V1::render_state_badge( 'expired', 'Expired <b>now</b>' );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--error"', $html );
+		$this->assertStringContainsString( 'Expired &lt;b&gt;now&lt;/b&gt;', $html );
+
+		ob_start();
+		My_Account_UI_V1::render_state_badge( 'pending-cancel', 'Pending cancellation' );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--secondary"', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
+	}
+
+	/**
 	 * A status prints a hidden icon before its escaped label, with the modifier for its state.
 	 */
 	public function test_render_status() {
@@ -181,9 +198,9 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ), $renewal_status );
 
 			$html = $this->render_subscription_status( $subscription );
-			$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--warning"', $html, $renewal_status );
-			$this->assertStringContainsString( 'newspack-ui__svg-icon--error"', $html, $renewal_status );
-			$this->assertMatchesRegularExpression( '/<\/svg>Payment failed<\/span>/', $html, $renewal_status );
+			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html, $renewal_status );
+			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $renewal_status );
+			$this->assertMatchesRegularExpression( '/>Payment failed<\/span>/', $html, $renewal_status );
 		}
 	}
 
@@ -199,8 +216,8 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
 
 			$html = $this->render_subscription_status( $subscription );
-			$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--warning"', $html );
-			$this->assertStringContainsString( 'newspack-ui__svg-icon--pending"', $html );
+			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html );
+			$this->assertStringNotContainsString( 'newspack-ui__status', $html );
 		}
 	}
 
@@ -260,6 +277,25 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Pay now', $html );
+	}
+
+	/**
+	 * The "Pay now" link prints on its own, so a donation's badge can carry it.
+	 */
+	public function test_render_order_pay_link_without_status() {
+		$order = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 15,
+			]
+		);
+
+		ob_start();
+		My_Account_UI_V1::render_order_pay_link( $order );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '>Pay now</a>', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__status', $html );
 	}
 
 	/**
