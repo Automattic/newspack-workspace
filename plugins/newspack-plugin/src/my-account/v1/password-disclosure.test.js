@@ -8,6 +8,13 @@ import { DURATION_REVEAL, travelDuration } from 'newspack-motion';
  */
 import { setupPasswordDisclosure } from './password-disclosure';
 
+const TRANSITION_TIME = 300;
+
+jest.mock( '../../newspack-ui/js/utils', () => ( {
+	...jest.requireActual( '../../newspack-ui/js/utils' ),
+	getTransitionTime: () => TRANSITION_TIME,
+} ) );
+
 const render = ( { open = false } = {} ) => {
 	document.body.innerHTML = `
 		<section id="account-password">
@@ -236,6 +243,39 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( document.activeElement ).toBe( toggle );
 		} );
 
+		it( 'keeps a close that interrupts an open from being cut short by the open finishing', () => {
+			const { toggle, form, cancel } = renderWithLayout();
+			click( toggle );
+			jest.advanceTimersByTime( TRANSITION_TIME - 100 );
+			click( cancel );
+			jest.advanceTimersByTime( 150 );
+			expect( form.dataset.passwordMotion ).toBe( 'closed' );
+			expect( form.hasAttribute( 'inert' ) ).toBe( true );
+			expect( jest.getTimerCount() ).toBe( 1 );
+
+			jest.runAllTimers();
+			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+		} );
+
+		it( 'reopens from where the space is when the toggle comes back partway through closing', () => {
+			const { toggle, form, cancel, values } = renderWithLayout();
+			click( toggle );
+			jest.runAllTimers();
+			click( cancel );
+			const stillOpen = FULL - 300;
+			form.style.marginBottom = '-300px';
+
+			click( toggle );
+			const start = FULL - ( HEADER_WITH_TOGGLE + stillOpen - HEADER_WITHOUT_TOGGLE );
+			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, '0px' ] );
+			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start, DURATION_REVEAL ) }ms` );
+			expect( form.dataset.passwordMotion ).toBe( 'open' );
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+			expect( document.activeElement.id ).toBe( 'current_password' );
+			expect( jest.getTimerCount() ).toBe( 1 );
+		} );
+
 		it( 'keeps only the fades under reduced motion: the form closes at once and the toggle still fades in', async () => {
 			mockReducedMotion( true );
 			const { toggle, form, cancel, values } = renderWithLayout();
@@ -259,11 +299,16 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( toggle.dataset.passwordMotion ).toBeUndefined();
 		} );
 
-		it( 'leaves a form the server rendered open as it is on load', () => {
-			const { form, calls } = renderWithLayout( { open: true } );
+		it( 'leaves a form the server rendered open still on load, and closes it from its full space', () => {
+			const { form, cancel, calls, values } = renderWithLayout( { open: true } );
 			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
 			expect( calls ).toEqual( [] );
 			expect( jest.getTimerCount() ).toBe( 0 );
+
+			click( cancel );
+			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL }px` ] );
+			expect( form.dataset.passwordMotion ).toBe( 'closed' );
 		} );
 	} );
 } );
