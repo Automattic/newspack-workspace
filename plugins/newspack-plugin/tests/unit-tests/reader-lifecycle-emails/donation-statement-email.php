@@ -109,14 +109,14 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	 * A donor gets one email with the year's total and a link to that year's statement.
 	 */
 	public function test_donor_gets_one_statement_email() {
-		$reader = $this->create_reader( 'donor@example.com' );
+		$reader = $this->create_reader( 'donor@example.test' );
 		$this->create_paid_order( $reader, $this->donation_product, 100, '2025-03-01 12:00:00' );
 		$this->create_paid_order( $reader, $this->donation_product, 25, '2025-11-01 12:00:00' );
 		$this->create_paid_order( $reader, $this->donation_product, 50, '2024-06-01 12:00:00' );
 
 		$this->assertTrue( Donation_Statement_Email::send_to_reader( $reader, 2025 ) );
 		$sent = $this->last_sent();
-		$this->assertSame( 'donor@example.com', $sent->to[0][0] );
+		$this->assertSame( 'donor@example.test', $sent->to[0][0] );
 		$this->assertSame( 'Your 2025 donation statement', $sent->subject );
 		$this->assertStringContainsString( '125.00', $sent->body );
 		$this->assertStringContainsString( esc_url( Donation_Statement_Email::get_statement_url( 2025 ) ), $sent->body );
@@ -131,7 +131,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	 * Last year's marker doesn't stop this year's email.
 	 */
 	public function test_previous_years_marker_allows_this_year() {
-		$reader = $this->create_reader( 'returning@example.com' );
+		$reader = $this->create_reader( 'returning@example.test' );
 		update_user_meta( $reader, Donation_Statement_Email::SENT_META, 2024 );
 		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-03-01 12:00:00' );
 		$this->assertTrue( Donation_Statement_Email::send_to_reader( $reader, 2025 ) );
@@ -141,9 +141,9 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	 * Readers with no donations that year get nothing.
 	 */
 	public function test_readers_without_donations_that_year_are_skipped() {
-		$buyer = $this->create_reader( 'buyer@example.com' );
+		$buyer = $this->create_reader( 'buyer@example.test' );
 		$this->create_paid_order( $buyer, $this->other_product, 40, '2025-03-01 12:00:00' );
-		$lapsed = $this->create_reader( 'lapsed@example.com' );
+		$lapsed = $this->create_reader( 'lapsed@example.test' );
 		$this->create_paid_order( $lapsed, $this->donation_product, 40, '2024-03-01 12:00:00' );
 
 		$this->assertFalse( Donation_Statement_Email::send_to_reader( $buyer, 2025 ) );
@@ -200,9 +200,9 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 				return 2;
 			}
 		);
-		$first  = $this->create_reader( 'first@example.com' );
-		$second = $this->create_reader( 'second@example.com' );
-		$buyer  = $this->create_reader( 'buyer@example.com' );
+		$first  = $this->create_reader( 'first@example.test' );
+		$second = $this->create_reader( 'second@example.test' );
+		$buyer  = $this->create_reader( 'buyer@example.test' );
 		$this->create_paid_order( $first, $this->donation_product, 10, '2025-02-01 12:00:00' );
 		$last_of_first_batch = $this->create_paid_order( $first, $this->donation_product, 10, '2025-03-01 12:00:00' );
 		$this->create_paid_order( $second, $this->donation_product, 10, '2025-04-01 12:00:00' );
@@ -225,7 +225,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	 * Each batch is queued a filterable delay after the one before.
 	 */
 	public function test_next_batch_is_delayed() {
-		$reader = $this->create_reader( 'donor@example.com' );
+		$reader = $this->create_reader( 'donor@example.test' );
 		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
 
 		$before = time();
@@ -251,13 +251,13 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	 * date by the date it was placed, as on the statement.
 	 */
 	public function test_orders_count_by_payment_date() {
-		$paid_late = $this->create_reader( 'late@example.com' );
+		$paid_late = $this->create_reader( 'late@example.test' );
 		$order     = $this->create_paid_order( $paid_late, $this->donation_product, 10, '2025-06-01 12:00:00' );
 		$order->data['date_created'] = '2024-11-01 12:00:00';
-		$undated = $this->create_reader( 'undated@example.com' );
+		$undated = $this->create_reader( 'undated@example.test' );
 		$order   = $this->create_paid_order( $undated, $this->donation_product, 10, '2025-06-01 12:00:00' );
 		$order->data['date_paid'] = null;
-		$next_year = $this->create_reader( 'next@example.com' );
+		$next_year = $this->create_reader( 'next@example.test' );
 		$order     = $this->create_paid_order( $next_year, $this->donation_product, 10, '2026-01-05 12:00:00' );
 		$order->data['date_created'] = '2025-12-30 12:00:00';
 
@@ -287,19 +287,19 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		add_filter(
 			'wp_mail',
 			function ( $atts ) {
-				if ( 'broken@example.com' === $atts['to'] ) {
+				if ( 'broken@example.test' === $atts['to'] ) {
 					throw new RuntimeException( 'Mail server down' );
 				}
 				return $atts;
 			}
 		);
-		$broken = $this->create_reader( 'broken@example.com' );
-		$fine   = $this->create_reader( 'fine@example.com' );
+		$broken = $this->create_reader( 'broken@example.test' );
+		$fine   = $this->create_reader( 'fine@example.test' );
 		$this->create_paid_order( $broken, $this->donation_product, 10, '2025-02-01 12:00:00' );
 		$last = $this->create_paid_order( $fine, $this->donation_product, 10, '2025-03-01 12:00:00' );
 
 		$this->assertSame( 1, Donation_Statement_Email::process_batch( 2025 ) );
-		$this->assertSame( 'fine@example.com', $this->last_sent()->to[0][0] );
+		$this->assertSame( 'fine@example.test', $this->last_sent()->to[0][0] );
 		$this->assertEmpty( get_user_meta( $broken, Donation_Statement_Email::SENT_META, true ), 'The failed reader can get theirs on a rerun.' );
 		$this->assertSame( [ 2025, $last->get_id(), Donation_Statement_Email::BY_DATE_PAID ], $this->queued_batch( 2025 ) );
 	}
@@ -316,7 +316,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 				]
 			);
 		}
-		$reader = $this->create_reader( 'donor@example.com' );
+		$reader = $this->create_reader( 'donor@example.test' );
 		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
 		$this->assertFalse( Donation_Statement_Email::run( 2025 ) );
 		$this->assertSame( 0, Donation_Statement_Email::process_batch( 2025 ) );

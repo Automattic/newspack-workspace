@@ -84,7 +84,7 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 		$this->create_email_post( self::TYPE, 'Your *RECURRING_TYPE* will continue', '<p>*RECURRING_TYPE*</p>' );
 		Emails::send_email(
 			self::TYPE,
-			'reader@example.com',
+			'reader@example.test',
 			[
 				[
 					'template' => '*RECURRING_TYPE*',
@@ -104,7 +104,7 @@ class Newspack_Test_Reader_Lifecycle_Emails extends WP_UnitTestCase {
 		$called = false;
 		$sent   = Reader_Lifecycle_Emails::send(
 			self::TYPE,
-			'reader@example.com',
+			'reader@example.test',
 			function () use ( &$called ) {
 				$called = true;
 				return [];

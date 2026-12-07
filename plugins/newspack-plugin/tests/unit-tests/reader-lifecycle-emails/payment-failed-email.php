@@ -110,7 +110,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertTrue( Payment_Failed_Email::handle_payment_failed( $subscription, $order ) );
 		$this->assertSame( 1, $this->sent_count() );
 		$sent = $this->last_sent();
-		$this->assertSame( 'reader@example.com', $sent->to[0][0] );
+		$this->assertSame( 'reader@example.test', $sent->to[0][0] );
 		$this->assertSame( "Your payment didn\u{2019}t go through", $sent->subject );
 		$this->assertStringContainsString( 'donation|', $sent->body );
 		$this->assertStringContainsString( '12.00', $sent->body );

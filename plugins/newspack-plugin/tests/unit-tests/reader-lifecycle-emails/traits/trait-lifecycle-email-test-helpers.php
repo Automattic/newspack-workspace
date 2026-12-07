@@ -131,7 +131,7 @@ trait Lifecycle_Email_Test_Helpers {
 				[
 					'status'             => 'active',
 					'customer_id'        => self::factory()->user->create( [ 'role' => 'subscriber' ] ),
-					'billing_email'      => 'reader@example.com',
+					'billing_email'      => 'reader@example.test',
 					'billing_first_name' => 'Sam',
 					'items'              => [ new WC_Order_Item_Product( [ 'product_id' => $this->create_product( $donation ) ] ) ],
 				],

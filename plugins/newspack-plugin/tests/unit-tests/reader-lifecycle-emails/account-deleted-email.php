@@ -45,14 +45,14 @@ class Newspack_Test_Account_Deleted_Email extends WP_UnitTestCase {
 		$reader = self::factory()->user->create(
 			[
 				'role'       => 'subscriber',
-				'user_email' => 'leaving@example.com',
+				'user_email' => 'leaving@example.test',
 			]
 		);
 		wp_delete_user( $reader );
 		do_action( 'newspack_after_delete_account', $reader );
 
 		$this->assertSame( 1, $this->sent_count() );
-		$this->assertSame( 'leaving@example.com', $this->last_sent()->to[0][0] );
+		$this->assertSame( 'leaving@example.test', $this->last_sent()->to[0][0] );
 		$this->assertSame( 'Your account has been deleted', $this->last_sent()->subject );
 
 		do_action( 'newspack_after_delete_account', $reader );
