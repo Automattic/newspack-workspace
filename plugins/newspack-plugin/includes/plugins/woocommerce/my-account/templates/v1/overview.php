@@ -31,6 +31,7 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 						'subscription' => $card['subscription'] ?? null,
 						'url'          => $main_action['url'] ?? '',
 						'title'        => $card['title'],
+						'title_tag'    => 'h2',
 						'badge'        => $card['badge'] ?? '',
 						'meta'         => (array) ( $card['lines'] ?? [] ),
 						'action_label' => $main_action['label'] ?? '',

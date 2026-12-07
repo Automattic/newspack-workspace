@@ -10,6 +10,7 @@
  *     @type string           $status_label Label for that status.
  *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
+ *     @type string           $title_tag    Element for the title: `strong` by default, or `h2` where the card is a section of the page.
  *     @type string           $badge        Optional badge label, such as the group label.
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link, when there is one.
@@ -28,6 +29,7 @@ defined( 'ABSPATH' ) || exit;
 $subscription   = $args['subscription'] ?? null;
 $card_url       = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
 $card_title     = (string) $args['title'];
+$title_is_h2    = 'h2' === ( $args['title_tag'] ?? 'strong' );
 $badge          = (string) ( $args['badge'] ?? '' );
 $meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
 $notice         = (string) ( $args['notice'] ?? '' );
@@ -51,7 +53,11 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
-				<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></strong>
+				<?php if ( $title_is_h2 ) : ?>
+					<h2 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></h2>
+				<?php else : ?>
+					<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></strong>
+				<?php endif; ?>
 				<?php if ( $badge ) : ?>
 					<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php echo esc_html( $badge ); ?></span>
 				<?php endif; ?>

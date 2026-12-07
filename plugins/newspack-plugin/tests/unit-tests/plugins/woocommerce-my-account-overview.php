@@ -332,7 +332,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$xpath  = new DOMXPath( $document );
 		$titles = fn( string $query ) => array_map( fn( $node ) => trim( $node->textContent ), iterator_to_array( $xpath->query( $query ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode's own property.
 		return [
-			'wide'   => $titles( "//div[contains(@class,'newspack-my-account__subscription-list')]/div[contains(@class,'newspack-my-account__subscription-card')]//strong[contains(@class,'__title')]" ),
+			'wide'   => $titles( "//div[contains(@class,'newspack-my-account__subscription-list')]/div[contains(@class,'newspack-my-account__subscription-card')]//h2" ),
 			'grid'   => $titles( "//div[contains(@class,'newspack-my-account__overview-grid')]/div[contains(@class,'newspack-my-account__overview-card')]//h2" ),
 			'single' => 1 === $xpath->query( "//div[contains(@class,'newspack-my-account__overview-grid--single')]" )->length,
 		];
@@ -963,6 +963,31 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 			]
 		);
 		$this->assertSame( 'Subscriber since October 2026', $since( $renewed ), 'The parent was never paid.' );
+	}
+
+	/**
+	 * Every card on the Overview is titled with an h2, so heading navigation reaches the
+	 * subscription and donation cards too, while the Subscriptions page keeps its titles.
+	 */
+	public function test_every_overview_card_has_a_heading() {
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_subscription( $user_id, self::DIGITAL );
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->set_overview( true );
+
+		$html = $this->overview_html( $user_id );
+		preg_match_all( '#<h2[^>]*>(.*?)</h2>#s', $html, $headings );
+		$this->assertSame( [ 'Digital Subscription', '$12.00', 'Newsletters', 'Account' ], array_map( 'wp_strip_all_tags', $headings[1] ) );
+
+		ob_start();
+		My_Account_Subscriptions::render_card(
+			[
+				'subscription' => $subscription,
+				'title'        => 'Digital Subscription',
+				'action_label' => 'Manage subscription',
+			]
+		);
+		$this->assertStringContainsString( '<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title">Digital Subscription</strong>', (string) ob_get_clean() );
 	}
 
 	/**
