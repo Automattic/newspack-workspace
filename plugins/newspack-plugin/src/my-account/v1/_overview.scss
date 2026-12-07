@@ -43,3 +43,30 @@
 .newspack-my-account__overview-email {
 	overflow-wrap: anywhere;
 }
+
+@include mixins.media-below( mobile ) {
+	.newspack-my-account__overview.newspack-ui__stack {
+		gap: 0;
+	}
+
+	.newspack-my-account__overview-grid.newspack-ui__grid {
+		gap: 0;
+	}
+
+	.newspack-my-account__overview > .newspack-my-account__overview-grid:first-child {
+		border-top: 1px solid var(--newspack-ui-color-border);
+	}
+
+	.newspack-ui__box.newspack-my-account__overview-card {
+		border: 0;
+		border-bottom: 1px solid var(--newspack-ui-color-border);
+		border-radius: 0;
+		gap: var(--newspack-ui-spacer-1);
+		padding-block: calc(var(--newspack-ui-spacer-1) * 1.75);
+		padding-inline: 0;
+	}
+
+	.newspack-my-account__overview-card__title.newspack-ui__font--bold {
+		font-weight: var(--newspack-ui-font-weight-medium);
+	}
+}
