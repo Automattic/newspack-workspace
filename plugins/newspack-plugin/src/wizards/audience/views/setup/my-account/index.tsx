@@ -36,6 +36,7 @@ type MembershipsValues = {
 type BillingValues = {
 	footer: string;
 	cancel_message: string;
+	giving_summary: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -50,6 +51,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_alerts: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
+	giving_summary: 'donations',
 	footer: 'invoices',
 };
 
@@ -124,7 +126,11 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
 	const applyBilling = ( data: AudienceBillingData ) => {
-		setBillingSaved( { footer: data.footer || '', cancel_message: data.cancel_message || '' } );
+		setBillingSaved( {
+			footer: data.footer || '',
+			cancel_message: data.cancel_message || '',
+			giving_summary: data.giving_summary !== false,
+		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
 
@@ -410,11 +416,22 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Donations', 'newspack-plugin' ) }
 							description={ __(
-								'Readers see a thank-you message before they cancel a recurring donation. Replace the default with your own.',
+								'Show donors what they’ve given, and choose how you thank them before they cancel a recurring donation.',
 								'newspack-plugin'
 							) }
 						/>
 						<SplitSection.Content>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
+								help={ __(
+									'Shows donors their total giving at the top of the Donations page, with a link to their latest yearly statement for their records.',
+									'newspack-plugin'
+								) }
+								checked={ billing.giving_summary }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
 							<TextareaControl
 								__nextHasNoMarginBottom
 								label={ __( 'Cancellation Message', 'newspack-plugin' ) }

@@ -222,8 +222,8 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift recipient sees the gifted subscription without the buyer's price and
-	 * payment method, which the buyer still sees on their own card.
+	 * A gift recipient sees the gifted subscription without the buyer's price, which the
+	 * buyer still sees on their own card. Neither sees a payment method on the card.
 	 */
 	public function test_gift_recipient_does_not_see_buyer_billing() {
 		$buyer     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
@@ -259,7 +259,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Visa ending in 4242', $recipient_page );
 		$this->assertStringNotContainsString( 'Next payment:', $recipient_page );
 		$this->assertStringContainsString( '$45.00', $buyer_page );
-		$this->assertStringContainsString( 'Visa ending in 4242', $buyer_page );
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $buyer_page );
 		$this->assertStringContainsString( 'Next payment: January 15, 2030', $buyer_page );
 	}
 
@@ -895,5 +895,39 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Keep subscription', $with_action );
 		$this->assertStringContainsString( 'It stays active until March 16, 2030.', $without_action );
 		$this->assertStringNotContainsString( '<a ', $without_action );
+	}
+
+	/**
+	 * A donation's page is titled by how often it renews, not by its product name; any
+	 * other subscription keeps its product name.
+	 */
+	public function test_donation_header_title_is_its_frequency() {
+		$user_id  = $this->sign_in_reader();
+		$monthly  = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$yearly   = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active', [], [ 'billing_period' => 'year' ] );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
+
+		$monthly_header = $this->render_header( $monthly, [] );
+		$yearly_header  = $this->render_header( $yearly, [] );
+		$digital_header = $this->render_header( $digital, [] );
+
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Monthly donation\s*</h1>#', $monthly_header );
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Yearly donation\s*</h1>#', $yearly_header );
+		$this->assertStringNotContainsString( 'Product ' . self::DONATION_MONTHLY, $monthly_header );
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Product ' . self::DIGITAL . '\s*</h1>#', $digital_header );
+		$this->assertSame( 'Monthly donation', My_Account_Subscriptions::get_name( $monthly ) );
+		$this->assertSame( 'Digital Subscription', My_Account_Subscriptions::get_name( $digital ) );
+	}
+
+	/**
+	 * A manual-renewal donation says the reader gives each time; other subscriptions say they pay each renewal.
+	 */
+	public function test_manual_renewal_wording_follows_donation_or_subscription() {
+		$user_id  = $this->sign_in_reader();
+		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
+
+		$this->assertSame( 'We email you when each donation is due', My_Account_Subscriptions::get_payment_method_label( $donation, $user_id ) );
+		$this->assertSame( 'We email you when each payment is due', My_Account_Subscriptions::get_payment_method_label( $digital, $user_id ) );
 	}
 }

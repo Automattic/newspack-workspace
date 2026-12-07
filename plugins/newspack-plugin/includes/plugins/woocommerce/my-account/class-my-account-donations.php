@@ -693,11 +693,15 @@ class My_Account_Donations {
 	 * first paid one, so a long-running donor costs a few loads, not one per payment.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
-	 * @return int Timestamp, or 0 when no order was ever paid.
+	 * @param bool             $kept_only    Whether to skip refunded and zero-total orders, which took no money.
+	 * @return int Timestamp, or 0 when no order was ever paid, or none kept money when `$kept_only`.
 	 */
-	private static function get_last_payment_timestamp( $subscription ): int {
+	public static function get_last_payment_timestamp( $subscription, bool $kept_only = false ): int {
 		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
 			$order = \wc_get_order( $order_id );
+			if ( $order && $kept_only && ( $order->has_status( 'refunded' ) || (float) $order->get_total() <= 0 ) ) {
+				continue;
+			}
 			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
 				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
 				return $paid_on ? $paid_on->getTimestamp() : 0;
@@ -821,21 +825,23 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Render the Donations page: live recurring donations, then previous donations, paginated.
+	 * Render the Donations page: the giving summary on its first page, live recurring
+	 * donations, then previous donations, paginated.
 	 *
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
-		self::render_donations( $current_page, 2 );
+		self::render_donations( $current_page, 2, true );
 	}
 
 	/**
 	 * Render a page of the reader's donations.
 	 *
-	 * @param int|string $current_page  Page number, from the endpoint's value.
-	 * @param int        $heading_level Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param int|string $current_page        Page number, from the endpoint's value.
+	 * @param int        $heading_level       Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param bool       $with_giving_summary Whether the first page opens with the giving summary.
 	 */
-	private static function render_donations( $current_page, int $heading_level ) {
+	private static function render_donations( $current_page, int $heading_level, bool $with_giving_summary = false ) {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
@@ -845,6 +851,7 @@ class My_Account_Donations {
 		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
 		$recurring     = 1 === $current_page ? $recurring : [];
 		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
+		$giving_summary = $with_giving_summary && 1 === $current_page ? My_Account_Invoices::get_giving_summary( $user_id ) : null;
 
 		\wc_get_template(
 			'myaccount/my-donations.php',
@@ -854,6 +861,7 @@ class My_Account_Donations {
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
 				'heading_level'       => $heading_level,
+				'giving_summary'      => $giving_summary,
 			]
 		);
 	}

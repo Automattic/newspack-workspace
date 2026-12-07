@@ -82,7 +82,7 @@ if ( My_Account_Subscriptions::shows_ended_notice( $subscription, get_current_us
 				</a>
 			<?php endif; ?>
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
-				<?php echo \esc_html( $product->get_name() ); ?>
+				<?php echo \esc_html( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ); ?>
 			</h1>
 			<?php
 			if ( $is_group_subscription ) :

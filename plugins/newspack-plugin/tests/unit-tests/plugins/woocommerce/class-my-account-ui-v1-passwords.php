@@ -26,6 +26,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$_POST = [];
+		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ], $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -121,5 +122,76 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_current_password( [ 'Example&Password1' ] );
 		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
 		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * Adding the reset parameter to the URL doesn't skip the current password check.
+	 */
+	public function test_reset_parameter_without_a_valid_nonce_still_needs_the_current_password() {
+		$user = $this->create_reader( 'Example&Password1' );
+
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = '1';
+		$this->submit_current_password( '' );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes() );
+
+		$this->submit_current_password( 'Wrong-Password1' );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'invalid_current_password' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * Follow the emailed link: the reader's own reset key passed, so the flow is open and
+	 * the URL carries its nonce.
+	 */
+	private function start_reset_flow() {
+		update_user_meta( get_current_user_id(), My_Account_UI_V1_Passwords::RESET_FLOW_META, time() );
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = wp_create_nonce( 'newspack_my_account_reset_password' );
+	}
+
+	/**
+	 * The emailed reset flow doesn't ask for the current password.
+	 */
+	public function test_reset_flow_skips_the_current_password() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->start_reset_flow();
+		$this->submit_current_password( '' );
+
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+
+		$this->assertFalse( $errors->has_errors(), 'Unexpected errors: ' . implode( ', ', $errors->get_error_codes() ) );
+	}
+
+	/**
+	 * The nonce alone, from browser history after the flow closed or expired, doesn't
+	 * skip the current password.
+	 */
+	public function test_reset_nonce_without_an_open_flow_needs_the_current_password() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->start_reset_flow();
+		$this->submit_current_password( '' );
+
+		My_Account_UI_V1_Passwords::end_reset_flow( $user );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes(), 'Closed after a reset.' );
+
+		update_user_meta( $user->ID, My_Account_UI_V1_Passwords::RESET_FLOW_META, time() - My_Account_UI_V1_Passwords::RESET_FLOW_TTL );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes(), 'Expired.' );
+	}
+
+	/**
+	 * A valid reset key for another account doesn't open the flow for the signed-in reader.
+	 */
+	public function test_reset_key_must_belong_to_the_signed_in_reader() {
+		$other_id  = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$other_key = get_password_reset_key( get_userdata( $other_id ) );
+		$user      = $this->create_reader( 'Example&Password1' );
+
+		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $other_id . ':' . $other_key; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->assertFalse( My_Account_UI_V1_Passwords::check_password_reset_key() );
+
+		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $user->ID . ':' . get_password_reset_key( $user ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->assertTrue( My_Account_UI_V1_Passwords::check_password_reset_key() );
 	}
 }

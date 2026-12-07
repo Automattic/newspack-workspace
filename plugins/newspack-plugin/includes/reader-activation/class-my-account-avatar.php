@@ -760,7 +760,7 @@ final class My_Account_Avatar {
 			);
 			?>
 			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
 					<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
 					<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
 				</div>

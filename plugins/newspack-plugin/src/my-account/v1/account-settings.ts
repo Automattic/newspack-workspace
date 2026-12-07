@@ -3,8 +3,14 @@
  */
 
 import { domReady } from '../../utils';
+import { setupPasswordDisclosure } from './password-disclosure';
 
 domReady( function () {
+	const passwordSection = document.getElementById( 'account-password' );
+	if ( passwordSection ) {
+		setupPasswordDisclosure( passwordSection );
+	}
+
 	// Reset password modal.
 	const resetPasswordButton = document.getElementById( 'newspack-my-account__reset-password' );
 	if ( resetPasswordButton ) {

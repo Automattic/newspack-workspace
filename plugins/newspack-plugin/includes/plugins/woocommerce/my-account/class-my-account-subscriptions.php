@@ -149,12 +149,51 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * The name a subscription goes by: its first item's name, else its number.
+	 * What the Payment method row shows for a subscription, or an empty string when the
+	 * row has nothing to say: the reader does not see the payer's billing, the
+	 * subscription has ended or is ending, so no further payment will be taken, or no
+	 * method is on file.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return string
+	 */
+	public static function get_payment_method_label( \WC_Subscription $subscription, int $user_id ): string {
+		if ( self::hides_billing( $subscription, $user_id ) || $subscription->has_status( [ 'cancelled', 'expired', 'switched', 'pending-cancel' ] ) ) {
+			return '';
+		}
+		if ( $subscription->is_manual() ) {
+			if ( ! $subscription->has_status( [ 'active', 'on-hold' ] ) ) {
+				return '';
+			}
+			return WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription )
+				? __( 'We email you when each donation is due', 'newspack-plugin' )
+				: __( 'We email you when each payment is due', 'newspack-plugin' );
+		}
+		$title = trim( (string) $subscription->get_payment_method_title() );
+		if ( '' === (string) $subscription->get_payment_method() && '' === $title ) {
+			return '';
+		}
+		$label = trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
+		// Stripe replaces the whole label with its placeholder when it can't find the card, and
+		// a gateway that's been turned off leaves WooCommerce Subscriptions' bare "Via" prefix.
+		if ( in_array( $label, [ __( 'N/A', 'woocommerce-gateway-stripe' ), trim( sprintf( __( 'Via %s', 'woocommerce-subscriptions' ), '' ) ) ], true ) ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.MissingTranslatorsComment -- matches the gateways' own strings.
+			return '';
+		}
+		return $label;
+	}
+
+	/**
+	 * The name a subscription goes by: a donation's frequency, such as "Monthly donation",
+	 * else its first item's name, else its number.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string
 	 */
 	public static function get_name( \WC_Subscription $subscription ): string {
+		if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			return My_Account_Donations::get_frequency_label( $subscription );
+		}
 		$items = $subscription->get_items();
 		$item  = reset( $items );
 		if ( $item ) {

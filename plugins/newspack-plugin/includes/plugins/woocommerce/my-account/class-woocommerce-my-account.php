@@ -988,10 +988,10 @@ class WooCommerce_My_Account {
 	 * @param array                                               $handler  Route handler used for the request.
 	 * @param \WP_REST_Request                                    $request  Request used to generate the response.
 	 *
-	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email would change.
+	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email or password would change.
 	 */
 	public static function rest_prevent_email_update( $response, $handler, $request ) {
-		if ( \is_wp_error( $response ) || ! isset( $request['email'] ) ) {
+		if ( \is_wp_error( $response ) || ( ! isset( $request['email'] ) && ! isset( $request['password'] ) ) ) {
 			return $response;
 		}
 		$callback = $handler['callback'] ?? null;
@@ -1009,6 +1009,15 @@ class WooCommerce_My_Account {
 		}
 		if ( \current_user_can( 'edit_others_posts' ) ) {
 			return $response;
+		}
+		// A signed-in session alone must not set a new password: My Account asks for the
+		// current one, or for the reader's own emailed reset link.
+		if ( isset( $request['password'] ) ) {
+			return new \WP_Error(
+				'newspack_rest_password_update_not_allowed',
+				__( 'Your password cannot be changed here.', 'newspack-plugin' ),
+				[ 'status' => 403 ]
+			);
 		}
 		$user = \get_userdata( $user_id );
 		if ( ! $user || $user->user_email === $request['email'] ) {
