@@ -119,6 +119,7 @@ class My_Account_UI_V1 {
 		}
 		$script_data = [
 			'myAccountUrl' => wc_get_account_endpoint_url( 'dashboard' ),
+			'donationsUrl' => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			'labels'       => [
 				'resubscribe_title'           => __( 'Renew subscription', 'newspack-plugin' ),
 				'renewal_early_title'         => __( 'Renew subscription early', 'newspack-plugin' ),
@@ -1631,7 +1632,7 @@ class My_Account_UI_V1 {
 	/**
 	 * Whether a subscription is on hold because a renewal payment failed: its latest
 	 * renewal order is failed or pending payment, and the reader can pay it, so the
-	 * label agrees with the Pay action that order's page offers.
+	 * label agrees with the "Pay now" link on that order's Billing history row.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return bool
@@ -1829,15 +1830,34 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render the order number cell in the Orders table: WooCommerce's link, plus the
-	 * chevron the stacked phone layout shows at the end of each row.
+	 * Render the order number cell of the Orders and Billing history tables, with the
+	 * chevron the stacked phone layout shows at the end of each row. A paid donation or
+	 * subscription payment opens its invoice in a new tab, and an unpaid one has nothing
+	 * to open, so its number is plain text beside "Pay now" in the status cell. Any other
+	 * order opens its order page.
 	 *
 	 * @param \WC_Order $order Order.
 	 */
 	public static function render_order_number_column( $order ): void {
+		/* translators: %s: the order number. */
+		$number      = sprintf( _x( '#%s', 'hash before order number', 'newspack-plugin' ), $order->get_order_number() );
+		$invoice_url = My_Account_Invoices::get_row_invoice_url( $order );
+		if ( ! $invoice_url && My_Account_Invoices::opens_invoice( $order ) ) {
+			echo \esc_html( $number );
+			return;
+		}
+		if ( $invoice_url ) {
+			$url = $invoice_url;
+			/* translators: %s: the order number. */
+			$label = sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() );
+		} else {
+			$url = $order->get_view_order_url();
+			/* translators: %s: the order number. */
+			$label = sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() );
+		}
 		?>
-		<a href="<?php echo \esc_url( $order->get_view_order_url() ); ?>" aria-label="<?php /* translators: %s: the order number. */ echo \esc_attr( sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() ) ); ?>">
-			<?php echo \esc_html( _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number() ); ?>
+		<a href="<?php echo \esc_url( $url ); ?>"<?php echo $invoice_url ? ' target="_blank" rel="noopener"' : ''; ?> aria-label="<?php echo \esc_attr( $label ); ?>">
+			<?php echo \esc_html( $number ); ?>
 			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 		</a>
 		<?php

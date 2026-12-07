@@ -514,7 +514,7 @@ class My_Account_Donations {
 	 * @param \WC_Order $order Order.
 	 * @return bool
 	 */
-	private static function is_donation_only_order( $order ): bool {
+	public static function is_donation_only_order( $order ): bool {
 		$items = $order->get_items();
 		if ( empty( $items ) ) {
 			return false;

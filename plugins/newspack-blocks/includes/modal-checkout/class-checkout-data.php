@@ -348,10 +348,8 @@ final class Checkout_Data {
 			// instead (NPPD-2170).
 			//
 			// The two identities stay separate on purpose. A subscription is not an
-			// order, and reporting its ID as an order ID sends the modal to a
-			// view-order URL built from a subscription ID: a page nothing links to,
-			// which renders the read-only receipt from WooCommerce Subscriptions
-			// rather than anything the reader can act on.
+			// order, and reporting its ID as an order ID would send the modal to a
+			// view-order URL built from a subscription ID: a page nothing links to.
 			if ( $source instanceof \WC_Subscription ) {
 				$subscription = $source;
 				$parent       = $source->get_parent();
