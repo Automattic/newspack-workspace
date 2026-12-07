@@ -927,7 +927,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
 		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
 
-		$this->assertSame( 'You make each donation yourself', My_Account_Subscriptions::get_payment_method_label( $donation, $user_id ) );
-		$this->assertSame( 'You pay each renewal yourself', My_Account_Subscriptions::get_payment_method_label( $digital, $user_id ) );
+		$this->assertSame( 'We email you when each donation is due', My_Account_Subscriptions::get_payment_method_label( $donation, $user_id ) );
+		$this->assertSame( 'We email you when each payment is due', My_Account_Subscriptions::get_payment_method_label( $digital, $user_id ) );
 	}
 }

@@ -167,8 +167,8 @@ class My_Account_Subscriptions {
 				return '';
 			}
 			return WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription )
-				? __( 'You make each donation yourself', 'newspack-plugin' )
-				: __( 'You pay each renewal yourself', 'newspack-plugin' );
+				? __( 'We email you when each donation is due', 'newspack-plugin' )
+				: __( 'We email you when each payment is due', 'newspack-plugin' );
 		}
 		$title = trim( (string) $subscription->get_payment_method_title() );
 		if ( '' === (string) $subscription->get_payment_method() && '' === $title ) {

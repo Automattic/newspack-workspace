@@ -242,7 +242,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertStringContainsString( 'You pay each renewal yourself', $html );
+		$this->assertStringContainsString( 'We email you when each payment is due', $html );
 		$this->assertStringNotContainsString( 'Manual Renewal', $html );
 	}
 
@@ -280,7 +280,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Payment method', $html );
 		$this->assertStringNotContainsString( 'Manual Renewal', $html );
-		$this->assertStringNotContainsString( 'You pay each renewal yourself', $html );
+		$this->assertStringNotContainsString( 'We email you when each payment is due', $html );
 	}
 
 	/**
