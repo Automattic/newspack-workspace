@@ -1,3 +1,12 @@
+## newspack-components [4.14.1](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.14.0...newspack-components@4.14.1) (2026-12-07)
+
+
+### Dependencies
+
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
 # newspack-components [4.14.0](https://github.com/Automattic/newspack-workspace/compare/newspack-components@4.13.0...newspack-components@4.14.0) (2026-12-07)
 
 
