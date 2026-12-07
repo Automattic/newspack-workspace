@@ -414,40 +414,28 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * The failed-payment notice names the amount, the date and what paying restores,
-	 * with a button to pay, and one to change the card when the reader can. It takes
-	 * the same severity as the "Payment failed" badge.
+	 * with a button to pay. It takes the same severity as the "Payment failed" badge.
 	 */
 	public function test_payment_failed_notice() {
 		$user_id      = $this->sign_in_reader();
 		$subscription = $this->make_failed_renewal_subscription( $user_id, self::DIGITAL );
 		$pay_url      = esc_url( $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url() );
-		$change       = [
-			'change_payment_method' => [
-				'url'  => 'https://example.test/?change_payment_method=1',
-				'name' => 'Change payment',
-			],
-		];
 
 		ob_start();
-		My_Account_Subscriptions::render_payment_failed_notice( $subscription, $change );
-		$with_change = ob_get_clean();
-		ob_start();
 		My_Account_Subscriptions::render_payment_failed_notice( $subscription, [] );
-		$without_change = ob_get_clean();
+		$notice = ob_get_clean();
 		ob_start();
 		My_Account_Subscriptions::render_payment_failed_notice( $this->make_failed_renewal_subscription( $user_id, self::DONATION_MONTHLY ), [] );
 		$donation = ob_get_clean();
 
 		$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
-		$this->assertStringContainsString( 'newspack-ui__notice--warning', $with_change );
-		$this->assertStringNotContainsString( 'newspack-ui__notice--error', $with_change );
-		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $with_change );
-		$this->assertStringContainsString( 'href="' . $pay_url . '"', $with_change );
-		$this->assertStringContainsString( 'data-action="subscription_renewal"', $with_change );
-		$this->assertStringContainsString( '>Pay $250.00</a>', $with_change );
-		$this->assertStringContainsString( 'href="https://example.test/?change_payment_method=1"', $with_change );
-		$this->assertStringContainsString( '>Use a different card</a>', $with_change );
-		$this->assertStringNotContainsString( 'Use a different card', $without_change );
+		$this->assertStringContainsString( 'newspack-ui__notice--warning', $notice );
+		$this->assertStringNotContainsString( 'newspack-ui__notice--error', $notice );
+		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $notice );
+		$this->assertStringContainsString( 'href="' . $pay_url . '"', $notice );
+		$this->assertStringContainsString( 'data-action="subscription_renewal"', $notice );
+		$this->assertStringContainsString( '>Pay $250.00</a>', $notice );
+		$this->assertSame( 1, substr_count( $notice, '<a ' ) );
 		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 donation on December 7, 2026. Pay it to restart your monthly donation.', $donation );
 		$this->assertStringContainsString( 'data-action="donation_renewal"', $donation );
 	}

@@ -370,8 +370,9 @@ class My_Account_Subscriptions {
 
 	/**
 	 * Render the notice on a subscription on hold because a renewal payment failed:
-	 * the amount and date of that payment, a button to pay it, and one to change the
-	 * card when the reader can.
+	 * the amount and date of that payment, and a button to pay it. The payment page
+	 * takes a new card, and WooCommerce Subscriptions offers no card change while a
+	 * subscription is on hold.
 	 *
 	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
 	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
@@ -416,13 +417,6 @@ class My_Account_Subscriptions {
 				],
 			],
 		];
-		if ( is_array( $actions ) && ! empty( $actions['change_payment_method']['url'] ) ) {
-			$buttons[] = [
-				'url'    => $actions['change_payment_method']['url'],
-				'label'  => __( 'Use a different card', 'newspack-plugin' ),
-				'action' => 'change_payment_method',
-			];
-		}
 		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
 	}
 
