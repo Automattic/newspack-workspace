@@ -336,11 +336,7 @@ final class Donation_Statement_Email {
 	 * @return string
 	 */
 	public static function get_statement_url( int $year ): string {
-		return add_query_arg(
-			My_Account_Invoices::PERIOD_PARAM,
-			$year,
-			wc_get_endpoint_url( My_Account_Invoices::STATEMENT_ENDPOINT, '', wc_get_page_permalink( 'myaccount' ) )
-		);
+		return My_Account_Invoices::get_statement_url( (string) $year );
 	}
 
 	/**
