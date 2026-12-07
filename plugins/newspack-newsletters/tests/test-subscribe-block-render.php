@@ -58,6 +58,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		remove_filter( 'newspack_newsletters_subscription_list_gates', [ $this, 'report_premium_lists' ] );
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
+		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'] );
 		parent::tear_down();
 	}
 
@@ -841,5 +842,51 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( 'has-background-color', $both );
 		$this->assertStringContainsString( 'has-text-color', $both );
+	}
+
+	/**
+	 * Error codes a no-JS submit can redirect back with, and what the reader sees.
+	 *
+	 * @return array
+	 */
+	public function no_js_error_provider() {
+		return [
+			'invalid email'      => [ 'invalid_email', 'You must enter a valid email address.' ],
+			'no list'            => [ 'no_lists', 'You must select a list.' ],
+			'provider error'     => [ 'newspack_newsletters_mailchimp_error', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+			'text from the link' => [ 'Your subscription has been cancelled', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+		];
+	}
+
+	/**
+	 * After a no-JS submit fails, the block shows a message for the error code,
+	 * never the code or any other text taken from the URL.
+	 *
+	 * @dataProvider no_js_error_provider
+	 *
+	 * @param string $code     The `message` query value.
+	 * @param string $expected The message the reader should see.
+	 */
+	public function test_no_js_error_shows_a_message_for_the_code( $code, $expected ) {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = $code;
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( '>' . $expected . '</p>', $html );
+		$this->assertStringNotContainsString( '>' . $code . '</p>', $html );
+	}
+
+	/**
+	 * A no-JS invalid email marks the field invalid, as the JS path does.
+	 */
+	public function test_no_js_invalid_email_marks_the_field() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-invalid="true"/s', $html );
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-describedby="([^"]+)".*<p id="\\1"/s', $html );
 	}
 }
