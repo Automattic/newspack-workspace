@@ -1717,17 +1717,39 @@ class WC_Subscription {
 	public function get_date( $type ) {
 		return $this->data['dates'][ $type ] ?? 0;
 	}
-	public function get_time( $type ) {
+	public function get_time( $type, $timezone = 'gmt' ) {
+		unset( $timezone );
 		return $this->data['times'][ $type ] ?? 0;
 	}
 
 	public function get_date_to_display( $type ) {
 		$timestamp = $this->get_time( $type );
-		if ( $timestamp > 0 && abs( $timestamp - time() ) < WEEK_IN_SECONDS ) {
-			return ( $timestamp > time() ? 'In ' : '' ) . human_time_diff( time(), $timestamp ) . ( $timestamp > time() ? '' : ' ago' );
+		if ( 'next_payment' === $type && ! $this->has_status( 'active' ) ) {
+			$timestamp = 0;
 		}
-		return $timestamp > 0 ? gmdate( 'Y-m-d', $timestamp ) : '—';
+		if ( $timestamp > 0 ) {
+			$time_diff = $timestamp - time();
+			if ( $time_diff > 0 && $time_diff < WEEK_IN_SECONDS ) {
+				$display = 'In ' . human_time_diff( time(), $timestamp );
+			} elseif ( $time_diff < 0 && abs( $time_diff ) < WEEK_IN_SECONDS ) {
+				$display = human_time_diff( time(), $timestamp ) . ' ago';
+			} else {
+				$display = date_i18n( wc_date_format(), $timestamp );
+			}
+		} else {
+			$placeholders = [
+				'end'       => 'Not yet ended',
+				'cancelled' => 'Not cancelled',
+			];
+			$display      = $placeholders[ $type ] ?? '-';
+		}
+		return apply_filters( 'woocommerce_subscription_date_to_display', $display, $type, $this );
 	}
+
+	public function is_one_payment() {
+		return ! empty( $this->data['is_one_payment'] );
+	}
+
 	public function calculate_date() {
 		$start    = strtotime( $this->get_date( 'start' ) );
 		$interval = $this->get_billing_interval();
@@ -3283,6 +3305,12 @@ function newspack_test_remove_export_files() {
 		unlink( $file );
 	}
 	// phpcs:enable WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+}
+
+if ( ! function_exists( 'wcs_get_users_change_status_link' ) ) {
+	function wcs_get_users_change_status_link( $subscription_id, $status ) {
+		return home_url( '/?change_subscription_to=' . $status . '&subscription_id=' . $subscription_id );
+	}
 }
 
 function wc_get_template( $template_name, $args = [] ) {
