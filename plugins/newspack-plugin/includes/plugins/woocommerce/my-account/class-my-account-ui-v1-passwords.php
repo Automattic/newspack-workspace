@@ -39,9 +39,9 @@ class My_Account_UI_V1_Passwords {
 	const PASSWORD_FIELDS = [ 'current_password', 'password_1', 'password_2' ];
 
 	/**
-	 * Errors from this request's change password submission, keyed by input ID.
+	 * Errors from this request's change password submission: messages keyed by input ID.
 	 *
-	 * @var string[]
+	 * @var string[][]
 	 */
 	private static $field_errors = [];
 
@@ -323,15 +323,15 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Record a field's error and the notice it replaces. A field shows its first error only.
+	 * Record a field's error and the notice it replaces.
 	 *
 	 * @param string $field   Input ID.
 	 * @param string $message Message shown under the field.
 	 * @param string $notice  Notice the message replaces.
 	 */
 	private static function add_field_error( string $field, string $message, string $notice ) {
-		if ( ! isset( self::$field_errors[ $field ] ) ) {
-			self::$field_errors[ $field ] = $message;
+		if ( ! in_array( $message, self::$field_errors[ $field ] ?? [], true ) ) {
+			self::$field_errors[ $field ][] = $message;
 		}
 		self::$replaced_notices[] = $notice;
 	}
@@ -386,16 +386,31 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Errors from this request's change password submission, keyed by input ID in form order.
+	 * Errors from this request's change password submission: messages keyed by input ID, in form order.
 	 *
-	 * @return string[]
+	 * @return string[][]
 	 */
 	public static function get_field_errors(): array {
 		return self::$field_errors;
 	}
 
 	/**
-	 * Print the attributes that tie a change password input to its error, if it has one.
+	 * IDs of a change password input's error messages.
+	 *
+	 * @param string $field Input ID.
+	 *
+	 * @return string[]
+	 */
+	private static function get_field_error_ids( string $field ): array {
+		$ids = [];
+		foreach ( array_keys( self::$field_errors[ $field ] ?? [] ) as $index ) {
+			$ids[] = $field . '-error' . ( $index ? '-' . ( $index + 1 ) : '' );
+		}
+		return $ids;
+	}
+
+	/**
+	 * Print the attributes that tie a change password input to its errors, if it has any.
 	 * The first input with an error takes focus, so the page opens on it.
 	 *
 	 * @param string $field Input ID.
@@ -404,14 +419,14 @@ class My_Account_UI_V1_Passwords {
 		if ( ! isset( self::$field_errors[ $field ] ) ) {
 			return;
 		}
-		printf( 'aria-invalid="true" aria-describedby="%s"', \esc_attr( $field . '-error' ) );
+		printf( 'aria-invalid="true" aria-describedby="%s"', \esc_attr( implode( ' ', self::get_field_error_ids( $field ) ) ) );
 		if ( array_key_first( self::$field_errors ) === $field ) {
 			echo ' autofocus';
 		}
 	}
 
 	/**
-	 * Print a change password input's error message, if it has one.
+	 * Print a change password input's error messages, if it has any.
 	 *
 	 * @param string $field Input ID.
 	 */
@@ -419,9 +434,11 @@ class My_Account_UI_V1_Passwords {
 		if ( ! isset( self::$field_errors[ $field ] ) ) {
 			return;
 		}
-		?>
-		<span id="<?php echo \esc_attr( $field . '-error' ); ?>" class="newspack-ui__inline-error" data-password-field-error><?php Newspack_UI::print_notice_icon( 'error' ); ?><?php echo \esc_html( self::$field_errors[ $field ] ); ?></span>
-		<?php
+		foreach ( self::get_field_error_ids( $field ) as $index => $id ) {
+			?>
+			<span id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__inline-error" data-password-field-error><?php Newspack_UI::print_notice_icon( 'error' ); ?><?php echo \esc_html( self::$field_errors[ $field ][ $index ] ); ?></span>
+			<?php
+		}
 	}
 
 	/**

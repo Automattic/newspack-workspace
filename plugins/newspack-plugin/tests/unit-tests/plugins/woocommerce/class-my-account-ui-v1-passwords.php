@@ -285,7 +285,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 		$this->assertSame( [], $this->process_submission( $user ) );
 		$this->assertSame(
-			[ 'current_password' => "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+			[ 'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ] ],
 			My_Account_UI_V1_Passwords::get_field_errors()
 		);
 	}
@@ -299,7 +299,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 		$this->assertSame( [], $this->process_submission( $user ) );
 		$this->assertSame(
-			[ 'current_password' => "Enter your current password to confirm it's you." ],
+			[ 'current_password' => [ "Enter your current password to confirm it's you." ] ],
 			My_Account_UI_V1_Passwords::get_field_errors()
 		);
 	}
@@ -312,7 +312,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', '', '' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_1' => 'Enter a new password.' ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_1' => [ 'Enter a new password.' ] ], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 
 	/**
@@ -323,7 +323,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_2' => "This doesn't match your new password. Type it again." ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 
 	/**
@@ -349,7 +349,25 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', 'Short1', 'Short1' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_1' => 'Use at least 12 characters.' ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_1' => [ 'Use at least 12 characters.' ] ], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * A field with two problems shows both, so neither disappears from the page.
+	 */
+	public function test_every_error_on_a_field_shows() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'password_too_short', 'Use at least 12 characters.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', '', '' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame(
+			[ 'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ] ],
+			My_Account_UI_V1_Passwords::get_field_errors()
+		);
 	}
 
 	/**

@@ -282,8 +282,8 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		];
 		$this->set_field_errors(
 			[
-				'current_password' => "That password didn't work. Try again, or use Forgot password if you can't remember it.",
-				'password_2'       => "This doesn't match your new password. Type it again.",
+				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+				'password_2'       => [ "This doesn't match your new password. Type it again." ],
 			]
 		);
 		$html = $this->render_template( $user );
@@ -312,6 +312,27 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		preg_match( '/<section id="account-profile".*?<\/section>/s', $html, $profile );
 		$this->assertStringNotContainsString( 'newspack-ui__inline-error', $profile[0] );
 		$this->assertStringNotContainsString( 'aria-invalid', $profile[0] );
+	}
+
+	/**
+	 * Every message for a field renders, each with its own ID, and the input is
+	 * described by all of them.
+	 */
+	public function test_every_password_error_on_a_field_renders() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ] ] );
+		$html = $this->render_template( $user );
+
+		$new = $this->tag( '/<input[^>]*id="password_1"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-describedby="password_1-error password_1-error-2"', $new );
+		$this->assertMatchesRegularExpression(
+			'/<\/div><span id="password_1-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Enter a new password\.<\/span><span id="password_1-error-2" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Use at least 12 characters\.<\/span>/',
+			$html
+		);
 	}
 
 	/**
