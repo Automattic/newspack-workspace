@@ -50,7 +50,7 @@ if ( $lead_ended ) {
 				}
 			}
 			if ( $subscription->has_status( 'pending-cancel' ) && $subscription->get_time( 'end' ) > 0 ) {
-				/* translators: %s: date the canceled subscription ends */
+				/* translators: %s: date the canceled subscription or donation ends */
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
 			}
 			$card_title = $hide_billing ? esc_html( My_Account_Donations::get_frequency_label( $subscription ) ) : $subscription->get_formatted_order_total();

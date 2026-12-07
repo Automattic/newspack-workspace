@@ -10,7 +10,9 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Lists a reader's subscriptions other than recurring donations in My Account.
+ * Lists a reader's subscriptions other than recurring donations in My Account, and
+ * renders the notices on subscription and recurring donation pages and cards: a payment
+ * to make, why one ended, and when a canceled one ends.
  */
 class My_Account_Subscriptions {
 	/**
@@ -419,7 +421,7 @@ class My_Account_Subscriptions {
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
 		$amount      = $payment['amount'];
 		$date        = My_Account_Donations::format_timestamp( $payment['date'] );
-		$period      = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+		$period      = My_Account_Donations::get_single_period( $subscription );
 		if ( ! $is_donation && $payment['attempted'] ) {
 			/* translators: 1: the amount due, 2: the date the payment was due. */
 			$message = sprintf( __( "We couldn't take your %1\$s payment on %2\$s. Pay it to restart your subscription.", 'newspack-plugin' ), $amount, $date );
@@ -510,7 +512,7 @@ class My_Account_Subscriptions {
 		}
 		$end = My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) );
 		if ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
-			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			$period = My_Account_Donations::get_single_period( $subscription );
 			if ( 'month' === $period ) {
 				/* translators: %s: the date the canceled donation ends. */
 				$message = sprintf( __( "Your monthly donation ends on %s. We won't take any more payments.", 'newspack-plugin' ), $end );

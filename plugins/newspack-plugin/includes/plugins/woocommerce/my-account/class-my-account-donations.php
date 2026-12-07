@@ -565,7 +565,7 @@ class My_Account_Donations {
 	 * @return string
 	 */
 	public static function get_frequency_label( $subscription ): string {
-		$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+		$period = self::get_single_period( $subscription );
 		switch ( $period ) {
 			case 'day':
 				return __( 'Daily donation', 'newspack-plugin' );
@@ -578,6 +578,17 @@ class My_Account_Donations {
 			default:
 				return __( 'Recurring donation', 'newspack-plugin' );
 		}
+	}
+
+	/**
+	 * The period a subscription renews over when it renews every single period, such as
+	 * `month` for monthly; an empty string for every two months, say, or longer.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string
+	 */
+	public static function get_single_period( $subscription ): string {
+		return 1 === (int) $subscription->get_billing_interval() ? (string) $subscription->get_billing_period() : '';
 	}
 
 	/**

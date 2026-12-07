@@ -50,7 +50,7 @@ if ( $lead_ended ) {
 				}
 			}
 			if ( $ends_on ) {
-				/* translators: %s: date the canceled subscription ends */
+				/* translators: %s: date the canceled subscription or donation ends */
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $ends_on ) ) );
 			}
 			My_Account_Subscriptions::render_card(

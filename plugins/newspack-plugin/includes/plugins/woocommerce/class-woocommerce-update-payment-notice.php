@@ -373,7 +373,7 @@ class WooCommerce_Update_Payment_Notice {
 			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
 		}
 		if ( $subscription && self::is_donation_subscription( $subscription ) ) {
-			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			$period = My_Account_Donations::get_single_period( $subscription );
 			if ( 'month' === $period ) {
 				/* translators: %s: the amount due. */
 				$message = sprintf( __( 'Pay %s to restart your monthly donation.', 'newspack-plugin' ), $amount );

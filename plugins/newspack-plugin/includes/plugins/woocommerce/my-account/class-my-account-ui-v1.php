@@ -1720,7 +1720,7 @@ class My_Account_UI_V1 {
 	 */
 	public static function get_subscription_reference( $subscription ): string {
 		if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
-			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			$period = My_Account_Donations::get_single_period( $subscription );
 			switch ( $period ) {
 				case 'day':
 					return __( 'your daily donation', 'newspack-plugin' );
