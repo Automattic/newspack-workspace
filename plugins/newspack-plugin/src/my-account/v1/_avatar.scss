@@ -15,8 +15,8 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		flex: 1;
-		min-width: 0;
+		flex: 1 0 auto;
+		max-width: 100%;
 	}
 
 	.newspack-my-account__avatar-input {
