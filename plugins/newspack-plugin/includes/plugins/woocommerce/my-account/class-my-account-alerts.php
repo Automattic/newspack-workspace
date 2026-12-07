@@ -252,17 +252,18 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * The alert the My Account sidebar leads with: the most urgent one, unless the page
-	 * already shows the same notice on the subscription's own page or card.
+	 * The alert the My Account sidebar leads with: the most urgent one the page doesn't
+	 * already show on the subscription's own page or card.
 	 *
 	 * @return array|null
 	 */
 	public static function get_sidebar_alert(): ?array {
-		$alert = self::get_alerts()[0] ?? null;
-		if ( ! $alert || My_Account_Subscriptions::shows_subscription_on_current_page( $alert['subscription'] ) ) {
-			return null;
+		foreach ( self::get_alerts() as $alert ) {
+			if ( ! My_Account_Subscriptions::shows_subscription_on_current_page( $alert['subscription'] ) ) {
+				return $alert;
+			}
 		}
-		return $alert;
+		return null;
 	}
 
 	/**

@@ -459,6 +459,28 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the page already shows the lead alert's subscription, the sidebar leads with
+	 * the next alert the page doesn't show.
+	 */
+	public function test_sidebar_alert_falls_through_to_one_the_page_does_not_show() {
+		global $wp;
+		$user_id = $this->sign_in_reader();
+		$failed  = $this->make_failed_renewal( $user_id, self::DIGITAL );
+		$expiry  = $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+
+		$wp->query_vars = [ 'view-subscription' => (string) $failed->get_id() ];
+		$this->reset_caches();
+		$alert = My_Account_Alerts::get_sidebar_alert();
+		$this->assertSame( 'card', $alert['kind'] );
+		$this->assertSame( $expiry->get_id(), $alert['subscription']->get_id() );
+
+		$wp->query_vars = [ 'subscriptions' => '' ];
+		$this->reset_caches();
+		$this->assertSame( 'card', My_Account_Alerts::get_sidebar_alert()['kind'], 'The Subscriptions page has no card for the donation.' );
+	}
+
+	/**
 	 * The sidebar list renders the menu line under the item's label.
 	 */
 	public function test_navigation_list_renders_the_menu_line() {
