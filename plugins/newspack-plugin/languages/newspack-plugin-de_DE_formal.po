@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack 6.56.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-07T20:10:54+00:00\n"
+"POT-Creation-Date: 2026-12-07T20:52:19+00:00\n"
 "PO-Revision-Date: 2026-11-12 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: German (Formal)\n"
@@ -16,7 +16,7 @@ msgstr ""
 "X-Domain: newspack-plugin\n"
 
 #. Plugin Name of the plugin
-#: newspack.php includes/class-plugin-manager.php:178
+#: newspack.php includes/class-plugin-manager.php:187
 #: dist/audience-wizards.954b114fa49853368915.js:427
 #: dist/audience-wizards.954b114fa49853368915.js:436
 #: dist/form-capture-editor.js:1
@@ -34,12 +34,13 @@ msgid ""
 msgstr ""
 
 #. Author of the plugin
-#: newspack.php includes/class-plugin-manager.php:58
-#: includes/class-plugin-manager.php:94 includes/class-plugin-manager.php:103
-#: includes/class-plugin-manager.php:111 includes/class-plugin-manager.php:119
+#: newspack.php includes/class-plugin-manager.php:59
+#: includes/class-plugin-manager.php:95 includes/class-plugin-manager.php:104
+#: includes/class-plugin-manager.php:112 includes/class-plugin-manager.php:120
 #: includes/class-plugin-manager.php:128 includes/class-plugin-manager.php:137
-#: includes/class-plugin-manager.php:146 includes/class-plugin-manager.php:154
-#: includes/class-plugin-manager.php:162 includes/class-plugin-manager.php:170
+#: includes/class-plugin-manager.php:146 includes/class-plugin-manager.php:155
+#: includes/class-plugin-manager.php:163 includes/class-plugin-manager.php:171
+#: includes/class-plugin-manager.php:179
 msgid "Automattic"
 msgstr ""
 
@@ -774,268 +775,277 @@ msgstr ""
 msgid "Patterns Count"
 msgstr ""
 
-#: includes/class-plugin-manager.php:56
+#: includes/class-plugin-manager.php:57
 msgid "Akismet Anti-Spam"
 msgstr ""
 
-#: includes/class-plugin-manager.php:57
+#: includes/class-plugin-manager.php:58
 msgid ""
 "Used by millions, Akismet is quite possibly the best way in the world to "
 "protect your blog from spam. It keeps your site protected even while you "
 "sleep."
 msgstr ""
 
-#: includes/class-plugin-manager.php:64
+#: includes/class-plugin-manager.php:65
 msgid "Co-Authors Plus"
 msgstr ""
 
-#: includes/class-plugin-manager.php:65
+#: includes/class-plugin-manager.php:66
 msgid "Allows multiple authors and guest authors to be assigned to a post."
 msgstr ""
 
-#: includes/class-plugin-manager.php:66
+#: includes/class-plugin-manager.php:67
 msgid "Mohammad Jangda, Daniel Bachhuber, Automattic, Weston Ruter"
 msgstr ""
 
-#: includes/class-plugin-manager.php:72
+#: includes/class-plugin-manager.php:73
 #: includes/wizards/newspack/class-newspack-dashboard.php:324
 msgid "Google Site Kit"
 msgstr ""
 
-#: includes/class-plugin-manager.php:73
+#: includes/class-plugin-manager.php:74
 msgid ""
 "Site Kit is is a one-stop solution for WordPress users to use everything "
 "Google has to offer to make them successful on the web."
 msgstr ""
 
-#: includes/class-plugin-manager.php:74 dist/billboard.js:1
+#: includes/class-plugin-manager.php:75 dist/billboard.js:1
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:55
 msgid "Google"
 msgstr ""
 
-#: includes/class-plugin-manager.php:85
+#: includes/class-plugin-manager.php:86
 #: includes/reader-activation/integrations/class-gravity-forms.php:79
 #: includes/reader-activation/integrations/class-gravity-forms.php:170
 msgid "Gravity Forms"
 msgstr ""
 
-#: includes/class-plugin-manager.php:86
+#: includes/class-plugin-manager.php:87
 msgid ""
 "Create custom web forms to capture leads, collect payments, automate your "
 "workflows, and build your business online."
 msgstr ""
 
-#: includes/class-plugin-manager.php:87
+#: includes/class-plugin-manager.php:88
 msgid "Rocketgenius"
 msgstr ""
 
-#: includes/class-plugin-manager.php:92
+#: includes/class-plugin-manager.php:93
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:35
 msgid "Jetpack"
 msgstr ""
 
-#: includes/class-plugin-manager.php:93
+#: includes/class-plugin-manager.php:94
 msgid ""
 "Bring the power of the WordPress.com cloud to your self-hosted WordPress. "
 "Jetpack enables you to connect your blog to a WordPress.com account to use "
 "the powerful features normally only available to WordPress.com users."
 msgstr ""
 
-#: includes/class-plugin-manager.php:101
+#: includes/class-plugin-manager.php:102
 #: includes/wizards/newspack/class-newspack-dashboard.php:313
 msgid "Newspack Ads"
 msgstr ""
 
-#: includes/class-plugin-manager.php:102
+#: includes/class-plugin-manager.php:103
 msgid "Ads integration."
 msgstr ""
 
-#: includes/class-plugin-manager.php:109
+#: includes/class-plugin-manager.php:110
 msgid "Newspack Blocks"
 msgstr ""
 
-#: includes/class-plugin-manager.php:110
+#: includes/class-plugin-manager.php:111
 msgid "A collection of blocks for news publishers."
 msgstr ""
 
-#: includes/class-plugin-manager.php:117
-msgid "Newspack Content Converter"
-msgstr ""
-
 #: includes/class-plugin-manager.php:118
-msgid "Batch conversion of Classic->Gutenberg post conversion."
+#, fuzzy
+msgid "Newspack Content Blocks"
+msgstr "Newspack-E-Mails"
+
+#: includes/class-plugin-manager.php:119
+msgid "Content Loop and Carousel blocks."
 msgstr ""
 
 #: includes/class-plugin-manager.php:126
-msgid "Newspack Multibranded Site"
+msgid "Newspack Content Converter"
 msgstr ""
 
 #: includes/class-plugin-manager.php:127
+msgid "Batch conversion of Classic->Gutenberg post conversion."
+msgstr ""
+
+#: includes/class-plugin-manager.php:135
+msgid "Newspack Multibranded Site"
+msgstr ""
+
+#: includes/class-plugin-manager.php:136
 msgid ""
 "Brand different content and sections of your site with unique colors and "
 "navigation."
 msgstr ""
 
-#: includes/class-plugin-manager.php:135
+#: includes/class-plugin-manager.php:144
 msgid "Newspack Network"
 msgstr ""
 
-#: includes/class-plugin-manager.php:136
+#: includes/class-plugin-manager.php:145
 msgid "Distribute content across a network of Newspack sites."
 msgstr ""
 
-#: includes/class-plugin-manager.php:144
+#: includes/class-plugin-manager.php:153
 #: includes/reader-activation/integrations/class-esp.php:166
 #: dist/audience-wizards.954b114fa49853368915.js:441
 msgid "Newspack Newsletters"
 msgstr ""
 
-#: includes/class-plugin-manager.php:145
+#: includes/class-plugin-manager.php:154
 msgid "Newsletter authoring using the Gutenberg editor."
 msgstr ""
 
-#: includes/class-plugin-manager.php:152
+#: includes/class-plugin-manager.php:161
 msgid "Newspack Campaigns"
 msgstr ""
 
-#: includes/class-plugin-manager.php:153
+#: includes/class-plugin-manager.php:162
 msgid ""
 "Build persuasive call-to-action prompts from scratch and display them as "
 "overlays, inline with the story, or above the site header."
 msgstr ""
 
-#: includes/class-plugin-manager.php:160
+#: includes/class-plugin-manager.php:169
 msgid "Newspack Sponsors"
 msgstr ""
 
-#: includes/class-plugin-manager.php:161
+#: includes/class-plugin-manager.php:170
 msgid "Sponsored and underwritten content for Newspack sites."
 msgstr ""
 
-#: includes/class-plugin-manager.php:168
+#: includes/class-plugin-manager.php:177
 #: includes/wizards/class-listings-wizard.php:122
 msgid "Newspack Listings"
 msgstr ""
 
-#: includes/class-plugin-manager.php:169
+#: includes/class-plugin-manager.php:178
 msgid "Create reusable content in list form using the Gutenberg editor."
 msgstr ""
 
-#: includes/class-plugin-manager.php:176
+#: includes/class-plugin-manager.php:185
 msgid "Newspack Theme"
 msgstr ""
 
-#: includes/class-plugin-manager.php:177
+#: includes/class-plugin-manager.php:186
 msgid "The Newspack theme."
 msgstr ""
 
-#: includes/class-plugin-manager.php:181
+#: includes/class-plugin-manager.php:190
 msgid "Parse.ly"
 msgstr ""
 
-#: includes/class-plugin-manager.php:182
+#: includes/class-plugin-manager.php:191
 msgid ""
 "This plugin makes it a snap to add Parse.ly tracking code to your WordPress "
 "blog."
 msgstr ""
 
-#: includes/class-plugin-manager.php:183
+#: includes/class-plugin-manager.php:192
 msgid "Mike Sukmanowsky ( mike@parsely.com )"
 msgstr ""
 
-#: includes/class-plugin-manager.php:189
+#: includes/class-plugin-manager.php:198
 msgid "Password Protected"
 msgstr ""
 
-#: includes/class-plugin-manager.php:190
+#: includes/class-plugin-manager.php:199
 msgid ""
 "A very simple way to quickly password protect your WordPress site with a "
 "single password. Please note: This plugin does not restrict access to "
 "uploaded files and images and does not work with some caching setups."
 msgstr ""
 
-#: includes/class-plugin-manager.php:191
+#: includes/class-plugin-manager.php:200
 msgid "Ben Huson"
 msgstr ""
 
-#: includes/class-plugin-manager.php:198
+#: includes/class-plugin-manager.php:207
 msgid "Perfmatters"
 msgstr ""
 
-#: includes/class-plugin-manager.php:199
+#: includes/class-plugin-manager.php:208
 msgid ""
 "Perfmatters is a lightweight performance plugin developed to speed up your "
 "WordPress site."
 msgstr ""
 
-#: includes/class-plugin-manager.php:200
+#: includes/class-plugin-manager.php:209
 msgid "forgemedia"
 msgstr ""
 
-#: includes/class-plugin-manager.php:205
+#: includes/class-plugin-manager.php:214
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:58
 msgid "Publish to Apple News"
 msgstr ""
 
-#: includes/class-plugin-manager.php:206
+#: includes/class-plugin-manager.php:215
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:58
 msgid "Export and synchronize posts to Apple format."
 msgstr ""
 
-#: includes/class-plugin-manager.php:207
+#: includes/class-plugin-manager.php:216
 msgid "Alley Interactive"
 msgstr ""
 
-#: includes/class-plugin-manager.php:218
+#: includes/class-plugin-manager.php:227
 msgid "Redirection"
 msgstr ""
 
-#: includes/class-plugin-manager.php:219
+#: includes/class-plugin-manager.php:228
 msgid "Manage all your 301 redirects and monitor 404 errors."
 msgstr ""
 
-#: includes/class-plugin-manager.php:220
+#: includes/class-plugin-manager.php:229
 msgid "John Godley"
 msgstr ""
 
-#: includes/class-plugin-manager.php:226 includes/class-plugin-manager.php:237
-#: includes/class-plugin-manager.php:246 includes/class-plugin-manager.php:255
-#: includes/class-plugin-manager.php:271
+#: includes/class-plugin-manager.php:235 includes/class-plugin-manager.php:246
+#: includes/class-plugin-manager.php:255 includes/class-plugin-manager.php:264
+#: includes/class-plugin-manager.php:280
 #: includes/wizards/newspack/class-newspack-dashboard.php:298
 #: dist/subscribers.js:170
 #: src/wizards/subscribers/flows/SubscriptionDetailsDrawer.jsx:94
 msgid "WooCommerce"
 msgstr ""
 
-#: includes/class-plugin-manager.php:227
+#: includes/class-plugin-manager.php:236
 msgid "An eCommerce toolkit that helps you sell anything. Beautifully."
 msgstr ""
 
-#: includes/class-plugin-manager.php:228
+#: includes/class-plugin-manager.php:237
 msgid "WordPress.com VIP, XWP, Google, and contributors"
 msgstr ""
 
-#: includes/class-plugin-manager.php:235
+#: includes/class-plugin-manager.php:244
 msgid "WooCommerce Stripe Gateway"
 msgstr ""
 
-#: includes/class-plugin-manager.php:236
+#: includes/class-plugin-manager.php:245
 msgid "Take credit card payments on your store using Stripe."
 msgstr ""
 
-#: includes/class-plugin-manager.php:244
+#: includes/class-plugin-manager.php:253
 msgid "WooPayments"
 msgstr ""
 
-#: includes/class-plugin-manager.php:245
+#: includes/class-plugin-manager.php:254
 msgid "Accept payments via credit card. Manage transactions within WordPress."
 msgstr ""
 
-#: includes/class-plugin-manager.php:253
+#: includes/class-plugin-manager.php:262
 msgid "WooCommerce PayPal Payments"
 msgstr ""
 
-#: includes/class-plugin-manager.php:254
+#: includes/class-plugin-manager.php:263
 msgid ""
 "PayPal's latest complete payments processing solution. Accept PayPal, Pay "
 "Later, credit/debit cards, alternative digital wallets local payment types "
@@ -1044,48 +1054,48 @@ msgid ""
 "country coverage."
 msgstr ""
 
-#: includes/class-plugin-manager.php:262
+#: includes/class-plugin-manager.php:271
 msgid "WooCommerce Name Your Price"
 msgstr ""
 
-#: includes/class-plugin-manager.php:263
+#: includes/class-plugin-manager.php:272
 msgid ""
 "WooCommerce Name Your Price allows customers to set their own price for "
 "products or donations."
 msgstr ""
 
-#: includes/class-plugin-manager.php:264
+#: includes/class-plugin-manager.php:273
 msgid "Kathy Darling"
 msgstr ""
 
-#: includes/class-plugin-manager.php:269
+#: includes/class-plugin-manager.php:278
 msgid "WooCommerce Subscriptions"
 msgstr ""
 
-#: includes/class-plugin-manager.php:270
+#: includes/class-plugin-manager.php:279
 msgid ""
 "Sell products and services with recurring payments in your WooCommerce Store."
 msgstr ""
 
-#: includes/class-plugin-manager.php:276
+#: includes/class-plugin-manager.php:285
 msgid "Yoast SEO"
 msgstr ""
 
-#: includes/class-plugin-manager.php:277
+#: includes/class-plugin-manager.php:286
 msgid ""
 "The first true all-in-one SEO solution for WordPress, including on-page "
 "content analysis, XML sitemaps and much more."
 msgstr ""
 
-#: includes/class-plugin-manager.php:278
+#: includes/class-plugin-manager.php:287
 msgid "Team Yoast"
 msgstr ""
 
-#: includes/class-plugin-manager.php:284
+#: includes/class-plugin-manager.php:293
 msgid "Complianz - GDPR/CCPA Cookie Consent"
 msgstr ""
 
-#: includes/class-plugin-manager.php:285
+#: includes/class-plugin-manager.php:294
 msgid ""
 "Complianz is a GDPR/CCPA Cookie Consent plugin that supports GDPR, ePrivacy, "
 "DSGVO, TTDSG, LGPD, POPIA, APA, RGPD, CCPA/CPRA and PIPEDA with a "
@@ -1093,31 +1103,31 @@ msgid ""
 "of the built-in Cookie Scan."
 msgstr ""
 
-#: includes/class-plugin-manager.php:286
+#: includes/class-plugin-manager.php:295
 msgid "Really Simple Plugins"
 msgstr ""
 
-#: includes/class-plugin-manager.php:292
+#: includes/class-plugin-manager.php:301
 msgid "Simple Local Avatars"
 msgstr ""
 
-#: includes/class-plugin-manager.php:293
+#: includes/class-plugin-manager.php:302
 msgid ""
 "Adds an avatar upload field to user profiles if the current user has media "
 "permissions. Generates requested sizes on demand just like Gravatar! Simple "
 "and lightweight."
 msgstr ""
 
-#: includes/class-plugin-manager.php:294
+#: includes/class-plugin-manager.php:303
 msgid "Jake Goldman, 10up"
 msgstr ""
 
-#: includes/class-plugin-manager.php:300
+#: includes/class-plugin-manager.php:309
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:58
 msgid "Distributor"
 msgstr ""
 
-#: includes/class-plugin-manager.php:301
+#: includes/class-plugin-manager.php:310
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:58
 msgid ""
 "Distributor is a WordPress plugin that makes it easy to syndicate and reuse "
@@ -1125,114 +1135,114 @@ msgid ""
 "web."
 msgstr ""
 
-#: includes/class-plugin-manager.php:308
+#: includes/class-plugin-manager.php:317
 msgid "Super Cool Ad Inserter Plugin"
 msgstr ""
 
-#: includes/class-plugin-manager.php:309
+#: includes/class-plugin-manager.php:318
 msgid "Display ads within your article content."
 msgstr ""
 
-#: includes/class-plugin-manager.php:310
+#: includes/class-plugin-manager.php:319
 msgid "INN Labs, Automattic"
 msgstr ""
 
-#: includes/class-plugin-manager.php:316 dist/billboard.js:20
+#: includes/class-plugin-manager.php:325 dist/billboard.js:20
 #: src/wizards/advertising/components/ad-refresh-control/index.js:129
 msgid "Ad Refresh Control"
 msgstr ""
 
-#: includes/class-plugin-manager.php:317 dist/billboard.js:20
+#: includes/class-plugin-manager.php:326 dist/billboard.js:20
 #: src/wizards/advertising/components/ad-refresh-control/index.js:130
 msgid ""
 "Enable Active View refresh for Google Ad Manager ads without needing to "
 "modify any code."
 msgstr ""
 
-#: includes/class-plugin-manager.php:318
+#: includes/class-plugin-manager.php:327
 msgid "Gary Thayer, David Green, 10up"
 msgstr ""
 
-#: includes/class-plugin-manager.php:324
+#: includes/class-plugin-manager.php:333
 msgid "Ads.txt Manager"
 msgstr ""
 
-#: includes/class-plugin-manager.php:325
+#: includes/class-plugin-manager.php:334
 msgid ""
 "Create, manage, and validate your ads.txt and app-ads.txt from within "
 "WordPress, just like any other content asset."
 msgstr ""
 
-#: includes/class-plugin-manager.php:326
+#: includes/class-plugin-manager.php:335
 msgid "10up"
 msgstr ""
 
-#: includes/class-plugin-manager.php:333
+#: includes/class-plugin-manager.php:342
 msgid "Broadstreet"
 msgstr ""
 
-#: includes/class-plugin-manager.php:334
+#: includes/class-plugin-manager.php:343
 msgid ""
 "Integrate Broadstreet’s business directory and ad-serving features into your "
 "site."
 msgstr ""
 
-#: includes/class-plugin-manager.php:341
+#: includes/class-plugin-manager.php:350
 #: dist/newspack-wizards.6e11f457f17cf2c30a67.js:35
 msgid "Everlit"
 msgstr ""
 
-#: includes/class-plugin-manager.php:342
+#: includes/class-plugin-manager.php:351
 msgid ""
 "Using a new generation of ultra realistic, AI-driven speech synthesis, we "
 "are bringing a backlog of human interest stories, fiction, and knowledge to "
 "the present day."
 msgstr ""
 
-#: includes/class-plugin-manager.php:555
+#: includes/class-plugin-manager.php:564
 msgid "Invalid plugin."
 msgstr ""
 
-#: includes/class-plugin-manager.php:609 includes/class-plugin-manager.php:738
+#: includes/class-plugin-manager.php:618 includes/class-plugin-manager.php:747
 msgid "The plugin is not installed."
 msgstr ""
 
-#: includes/class-plugin-manager.php:619
+#: includes/class-plugin-manager.php:628
 msgid "The plugin is not active."
 msgstr ""
 
-#: includes/class-plugin-manager.php:624
+#: includes/class-plugin-manager.php:633
 msgid "Failed to deactivate plugin."
 msgstr ""
 
-#: includes/class-plugin-manager.php:708
+#: includes/class-plugin-manager.php:717
 msgid "Plugins cannot be installed."
 msgstr ""
 
-#: includes/class-plugin-manager.php:726
+#: includes/class-plugin-manager.php:735
 msgid "Plugins cannot be uninstalled."
 msgstr ""
 
-#: includes/class-plugin-manager.php:762
+#: includes/class-plugin-manager.php:771
 msgid "The plugin could not be uninstalled."
 msgstr ""
 
-#: includes/class-plugin-manager.php:775
+#: includes/class-plugin-manager.php:784
 msgid "The plugin directory already exists."
 msgstr ""
 
-#: includes/class-plugin-manager.php:782
+#: includes/class-plugin-manager.php:791
 msgid "Plugin not found."
 msgstr ""
 
-#: includes/class-plugin-manager.php:788
+#: includes/class-plugin-manager.php:797
 msgid ""
 "Newspack cannot install this plugin. You will need to get it from the "
 "plugin's site and install it manually."
 msgstr ""
 
 #. translators: %s: plugin URL
-#: includes/class-plugin-manager.php:791
+#: includes/class-plugin-manager.php:800
 #, php-format
 msgid ""
 "Newspack cannot install this plugin. You will need to get it from <a "
