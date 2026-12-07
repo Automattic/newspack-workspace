@@ -396,7 +396,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Donations', 'newspack-plugin' ) }
 							description={ __(
-								'Readers see a thank-you message before they cancel a recurring donation. Replace the default with your own.',
+								'Show donors what they’ve given, and choose how you thank them before they cancel a recurring donation.',
 								'newspack-plugin'
 							) }
 						/>
