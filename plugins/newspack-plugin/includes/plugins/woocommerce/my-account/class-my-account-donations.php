@@ -674,24 +674,30 @@ class My_Account_Donations {
 		if ( ! $timestamp ) {
 			return '';
 		}
-		return \wp_date( \wc_date_format() . ' ' . \wc_time_format(), $timestamp );
+		return sprintf(
+			/* translators: 1: date, 2: time. */
+			_x( '%1$s at %2$s', 'date and time', 'newspack-plugin' ),
+			\wp_date( \wc_date_format(), $timestamp ),
+			\wp_date( \wc_time_format(), $timestamp )
+		);
 	}
 
 	/**
-	 * A note's date and time in the site's formats. Note dates are stored in the site's timezone.
+	 * A note's date and time in the site's formats and timezone.
 	 *
-	 * @param string $local_date MySQL date in the site's timezone.
-	 * @return string Empty when the date cannot be parsed.
+	 * @param string $gmt_date MySQL date in UTC, as in a note's comment_date_gmt.
+	 * @return string Empty when there is no date or it cannot be parsed.
 	 */
-	public static function format_note_date( string $local_date ): string {
-		$date = \date_create_immutable( $local_date, \wp_timezone() );
-		return $date ? self::format_timestamp_with_time( $date->getTimestamp() ) : '';
+	public static function format_note_date( string $gmt_date ): string {
+		$timestamp = $gmt_date ? strtotime( $gmt_date . ' UTC' ) : false;
+		return $timestamp ? self::format_timestamp_with_time( $timestamp ) : '';
 	}
 
 	/**
 	 * A subscription date as an absolute date in the site's format, never as relative wording.
 	 *
 	 * Dates a subscription does not have fall back to WooCommerce Subscriptions' own text for them.
+	 * So does the next payment of a subscription that is not active, as in WooCommerce Subscriptions.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param string           $date_type    Date type, such as 'next_payment' or 'end'.
@@ -700,7 +706,7 @@ class My_Account_Donations {
 	public static function format_subscription_date( \WC_Subscription $subscription, string $date_type ): string {
 		$timestamp = (int) $subscription->get_time( $date_type );
 		if ( $timestamp > 0 && ( 'next_payment' !== $date_type || $subscription->has_status( 'active' ) ) ) {
-			return self::format_timestamp( $timestamp );
+			return \apply_filters( 'woocommerce_subscription_date_to_display', self::format_timestamp( $timestamp ), $date_type, $subscription );
 		}
 		return $subscription->get_date_to_display( $date_type );
 	}
