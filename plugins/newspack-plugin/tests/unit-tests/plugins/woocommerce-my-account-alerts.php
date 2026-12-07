@@ -248,6 +248,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
 		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile', $html );
+		$this->assertStringNotContainsString( '<svg', $html, 'The navigation is too narrow for the notice icon.' );
 		$this->assertStringNotContainsString( 'role="status"', $html );
 		$this->assertStringNotContainsString( 'data-action', $html, 'Off My Account, the button is a plain link.' );
 		$this->assertStringNotContainsString( ' pay"', $html );
