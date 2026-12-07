@@ -164,7 +164,8 @@ class My_Account_Subscriptions {
 
 	/**
 	 * The renewal payment a reader can still make on a subscription that is on hold
-	 * because that payment failed. Only the reader who pays for the subscription gets it.
+	 * because that payment failed. Only the reader who pays for the subscription gets it,
+	 * and not when they already hold access that replaces it.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
@@ -174,7 +175,7 @@ class My_Account_Subscriptions {
 		if ( ! $user_id || (int) $subscription->get_customer_id() !== $user_id || self::hides_billing( $subscription, $user_id ) ) {
 			return null;
 		}
-		if ( ! My_Account_UI_V1::subscription_payment_failed( $subscription ) ) {
+		if ( ! My_Account_UI_V1::subscription_payment_failed( $subscription ) || WooCommerce_Update_Payment_Notice::has_replacement_access( $subscription, $user_id ) ) {
 			return null;
 		}
 		$order   = $subscription->get_last_order( 'all', [ 'renewal' ] );

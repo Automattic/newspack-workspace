@@ -417,6 +417,24 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who already holds another active subscription of the product isn't
+	 * asked to pay for the one on hold.
+	 */
+	public function test_no_failed_payment_with_replacement_access() {
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_failed_renewal_subscription( $user_id, self::DIGITAL );
+		$this->assertNotNull( My_Account_Subscriptions::get_failed_payment( $subscription, $user_id ) );
+
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		My_Account_Donations::reset_cache();
+
+		$this->assertNull( My_Account_Subscriptions::get_failed_payment( $subscription, $user_id ) );
+		ob_start();
+		My_Account_Subscriptions::render_payment_failed_notice( $subscription, [] );
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	/**
 	 * The failed-payment notice names the amount, the date and what paying restores,
 	 * with a button to pay, and one to change the card when the reader can. It takes
 	 * the same severity as the "Payment failed" badge.
