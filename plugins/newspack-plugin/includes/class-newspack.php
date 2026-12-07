@@ -94,6 +94,8 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/util.php';
 		include_once NEWSPACK_ABSPATH . 'includes/emails/class-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/emails/class-idempotent-send.php';
+		include_once NEWSPACK_ABSPATH . 'includes/emails/class-email-template.php';
+		include_once NEWSPACK_ABSPATH . 'includes/emails/class-reader-lifecycle-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-plugin-manager.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-theme-manager.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-admin-plugins-screen.php';
@@ -101,6 +103,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-registration.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation-emails.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-account-deleted-email.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data-trust.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-newsletter-signup-detection.php';
@@ -142,6 +145,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-institution-access.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-allowance.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-invoices.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-donation-statement-email.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/class-reader-revenue-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth-transients.php';

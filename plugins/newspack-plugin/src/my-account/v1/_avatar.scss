@@ -4,6 +4,7 @@
 .newspack-my-account {
 	.newspack-my-account__avatar-form {
 		margin: 0 0 var(--newspack-ui-spacer-5);
+		row-gap: var(--newspack-ui-spacer-3);
 	}
 
 	.newspack-my-account__avatar-preview {
@@ -17,8 +18,12 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		flex: 1;
-		min-width: 0;
+		flex: 1 0 auto;
+		max-width: 100%;
+
+		> .newspack-ui__inline-error {
+			contain: inline-size;
+		}
 	}
 
 	.newspack-my-account__avatar-input {

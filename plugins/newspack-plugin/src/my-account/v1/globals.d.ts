@@ -7,6 +7,7 @@
 /** Data localized as `newspackMyAccountV1` for the My Account v1 scripts. */
 declare const newspackMyAccountV1: {
 	myAccountUrl: string;
+	donationsUrl: string;
 	labels: {
 		resubscribe_title: string;
 		renewal_early_title: string;
@@ -43,6 +44,7 @@ declare const newspackUI: Window[ 'newspackUI' ];
 interface NewspackModalCheckoutOrderDetails {
 	order_id?: number;
 	product_id?: number;
+	product_type?: string;
 	subscription_ids?: number[];
 	/** Subscription ID when the checkout was a subscription renewal. */
 	subscription_renewal?: number;

@@ -23,7 +23,12 @@ const CONTENT_GATING = '/newspack/v1/wizard/newspack-audience/content-gating';
 const BILLING = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS = '/newspack/v1/wizard/newspack-newsletters/settings';
 
-const BILLING_SETTINGS = { footer: 'Tax ID 123', cancel_message: '', cancel_message_default: 'Thanks for your support.' };
+const BILLING_SETTINGS = {
+	footer: 'Tax ID 123',
+	cancel_message: '',
+	cancel_message_default: 'Thanks for your support.',
+	giving_summary: true,
+};
 const NEWSLETTERS_SETTINGS = {
 	settings: {
 		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
@@ -211,6 +216,22 @@ describe( 'Audience > My Account tab', () => {
 			} )
 		);
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'turns the giving summary off with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Giving Summary' } );
+		await waitFor( () => expect( checkbox ).toBeChecked() );
+
+		fireEvent.click( checkbox );
+		expect( checkbox ).not.toBeChecked();
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { giving_summary: false } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).not.toBeChecked();
 	} );
 
 	it( 'leaves untouched sources alone', async () => {
