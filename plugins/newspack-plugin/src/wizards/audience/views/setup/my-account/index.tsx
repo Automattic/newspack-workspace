@@ -26,6 +26,7 @@ type ReaderActivationValues = {
 	my_account_drawer: boolean;
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
+	my_account_alerts: boolean;
 };
 
 type MembershipsValues = {
@@ -46,6 +47,7 @@ const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 's
 const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_drawer: 'navigation',
 	my_account_links_menu: 'navigation',
+	my_account_alerts: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
 	footer: 'invoices',
@@ -63,6 +65,7 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_drawer: Boolean( config.my_account_drawer ),
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
+	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -259,8 +262,14 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						title={ __( 'Navigation', 'newspack-plugin' ) }
 						description={
 							isBlockTheme
-								? __( 'Add your own links to the My Account menu.', 'newspack-plugin' )
-								: __( 'How readers open My Account, and the extra links it shows.', 'newspack-plugin' )
+								? __(
+										'Add your own links to the My Account menu, and choose whether it warns readers about payment problems.',
+										'newspack-plugin'
+								  )
+								: __(
+										'How readers open My Account, the extra links it shows, and whether it warns them about payment problems.',
+										'newspack-plugin'
+								  )
 						}
 					/>
 					<SplitSection.Content>
@@ -289,6 +298,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							}
 							options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...linksMenus ] }
 							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_links_menu: value } ) ) }
+							disabled={ isBusy }
+						/>
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Alerts', 'newspack-plugin' ) }
+							help={ __(
+								'Readers see a notice above the My Account menu when a payment fails or is due, or their card is about to expire, with a button to fix it.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_alerts }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_alerts: value } ) ) }
 							disabled={ isBusy }
 						/>
 					</SplitSection.Content>

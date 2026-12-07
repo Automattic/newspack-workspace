@@ -213,6 +213,30 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
+	it( 'shows alerts by default on both kinds of theme, and saves turning them off behind Save', async () => {
+		setGlobals( { is_block_theme: true } );
+		const { wizardApiFetch, mergeConfig } = renderTab();
+		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
+		expect( alerts ).toBeChecked();
+		expect( alerts ).toHaveAccessibleDescription(
+			'Readers see a notice above the My Account menu when a payment fails or is due, or their card is about to expire, with a button to fix it.'
+		);
+
+		fireEvent.click( alerts );
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_alerts: false } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_alerts: false } );
+	} );
+
+	it( 'shows alerts as saved off', async () => {
+		renderTab( { config: { enabled: true, my_account_alerts: false } } );
+		expect( await screen.findByRole( 'checkbox', { name: 'Show Alerts' } ) ).not.toBeChecked();
+	} );
+
 	it( 'leaves untouched sources alone', async () => {
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
