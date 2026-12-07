@@ -46,7 +46,7 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 				<?php if ( ! empty( $date ) || $date_type === 'next_payment' ) : ?>
 				<tr>
 					<td><?php echo esc_html( $date_title ); ?></td>
-					<td><?php echo esc_html( empty( $date ) ? '—' : $subscription->get_date_to_display( $date_type ) ); ?></td>
+					<td><?php echo esc_html( empty( $date ) ? '—' : My_Account_Donations::format_subscription_date( $subscription, $date_type ) ); ?></td>
 				</tr>
 			<?php endif; ?>
 			<?php endforeach; ?>
@@ -110,7 +110,7 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 				?>
 				<tr>
 					<td><?php esc_html_e( 'Member since', 'newspack-plugin' ); ?></td>
-					<td><?php echo esc_html( wp_date( get_option( 'date_format' ), $joined_at ) ); ?></td>
+					<td><?php echo esc_html( My_Account_Donations::format_timestamp( (int) $joined_at ) ); ?></td>
 				</tr>
 				<?php
 			endif;
@@ -140,7 +140,7 @@ if ( $notes ) :
 		<li class="woocommerce-OrderUpdate comment note">
 			<div class="woocommerce-OrderUpdate-inner comment_container">
 				<div class="woocommerce-OrderUpdate-text comment-text">
-					<p class="woocommerce-OrderUpdate-meta meta"><?php echo esc_html( date_i18n( _x( 'l jS \o\f F Y, h:ia', 'date on subscription updates list. Will be localized', 'newspack-plugin' ), wcs_date_to_time( $note->comment_date ) ) ); ?></p>
+					<p class="woocommerce-OrderUpdate-meta meta"><?php echo esc_html( My_Account_Donations::format_note_date( $note->comment_date ) ); ?></p>
 					<div class="woocommerce-OrderUpdate-description description">
 						<?php echo wp_kses_post( wpautop( wptexturize( $note->comment_content ) ) ); ?>
 					</div>

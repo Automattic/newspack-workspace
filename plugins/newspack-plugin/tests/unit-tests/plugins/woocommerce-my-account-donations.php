@@ -1222,4 +1222,75 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$donation->data['billing_interval'] = 3;
 		$this->assertSame( 'Recurring donation', My_Account_Donations::get_frequency_label( $donation ) );
 	}
+
+	/**
+	 * A next payment inside a week shows as an absolute date, not as "In 3 days".
+	 */
+	public function test_near_next_payment_is_an_absolute_date() {
+		update_option( 'date_format', 'F j, Y' );
+		$user_id = $this->sign_in_reader();
+		$next    = time() + 3 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		$this->assertStringStartsWith( 'In ', $sub->get_date_to_display( 'next_payment' ) );
+		$this->assertSame( wp_date( 'F j, Y', $next ), My_Account_Donations::format_subscription_date( $sub, 'next_payment' ) );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$this->assertStringContainsString( 'Next donation: ' . wp_date( 'F j, Y', $next ), ob_get_clean() );
+	}
+
+	/**
+	 * Past dates inside a week are absolute too, not "X days ago".
+	 */
+	public function test_recent_past_date_is_an_absolute_date() {
+		update_option( 'date_format', 'F j, Y' );
+		$user_id = $this->sign_in_reader();
+		$latest  = time() - 2 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'last_order_date_created' => $latest ] );
+
+		$this->assertSame( wp_date( 'F j, Y', $latest ), My_Account_Donations::format_subscription_date( $sub, 'last_order_date_created' ) );
+	}
+
+	/**
+	 * A custom date format from Settings is followed.
+	 */
+	public function test_custom_date_format_is_respected() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$next    = time() + 3 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		$this->assertSame( wp_date( 'd/m/Y', $next ), My_Account_Donations::format_subscription_date( $sub, 'next_payment' ) );
+		$this->assertSame( wp_date( 'd/m/Y', $next ), My_Account_Donations::format_timestamp( $next ) );
+		delete_option( 'date_format' );
+	}
+
+	/**
+	 * Dates a subscription lacks keep WooCommerce Subscriptions' own placeholder.
+	 */
+	public function test_missing_subscription_date_keeps_the_placeholder() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+
+		$this->assertSame( '—', My_Account_Donations::format_subscription_date( $sub, 'end' ) );
+	}
+
+	/**
+	 * Note dates use the site's date and time formats in the site's timezone.
+	 */
+	public function test_note_date_uses_site_date_and_time_formats() {
+		update_option( 'date_format', 'd/m/Y' );
+		update_option( 'time_format', 'H:i' );
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$this->assertSame( '05/12/2026 18:30', My_Account_Donations::format_note_date( '2026-12-05 18:30:00' ) );
+
+		update_option( 'time_format', 'g:i a' );
+		$this->assertSame( '05/12/2026 6:30 pm', My_Account_Donations::format_note_date( '2026-12-05 18:30:00' ) );
+
+		delete_option( 'date_format' );
+		delete_option( 'time_format' );
+		delete_option( 'timezone_string' );
+	}
 }

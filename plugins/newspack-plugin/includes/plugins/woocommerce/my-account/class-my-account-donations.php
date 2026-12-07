@@ -665,6 +665,47 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * A timestamp as an absolute date and time in the site's formats and timezone.
+	 *
+	 * @param int $timestamp Timestamp.
+	 * @return string Empty when there is no timestamp.
+	 */
+	public static function format_timestamp_with_time( int $timestamp ): string {
+		if ( ! $timestamp ) {
+			return '';
+		}
+		return \wp_date( \wc_date_format() . ' ' . \wc_time_format(), $timestamp );
+	}
+
+	/**
+	 * A note's date and time in the site's formats. Note dates are stored in the site's timezone.
+	 *
+	 * @param string $local_date MySQL date in the site's timezone.
+	 * @return string Empty when the date cannot be parsed.
+	 */
+	public static function format_note_date( string $local_date ): string {
+		$date = \date_create_immutable( $local_date, \wp_timezone() );
+		return $date ? self::format_timestamp_with_time( $date->getTimestamp() ) : '';
+	}
+
+	/**
+	 * A subscription date as an absolute date in the site's format, never as relative wording.
+	 *
+	 * Dates a subscription does not have fall back to WooCommerce Subscriptions' own text for them.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param string           $date_type    Date type, such as 'next_payment' or 'end'.
+	 * @return string
+	 */
+	public static function format_subscription_date( \WC_Subscription $subscription, string $date_type ): string {
+		$timestamp = (int) $subscription->get_time( $date_type );
+		if ( $timestamp > 0 && ( 'next_payment' !== $date_type || $subscription->has_status( 'active' ) ) ) {
+			return self::format_timestamp( $timestamp );
+		}
+		return $subscription->get_date_to_display( $date_type );
+	}
+
+	/**
 	 * How often a past donation recurs, for the Frequency column.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
