@@ -151,21 +151,33 @@ class My_Account_Subscriptions {
 	/**
 	 * What the Payment method row shows for a subscription, or an empty string when the
 	 * row has nothing to say: the reader does not see the payer's billing, the
-	 * subscription has ended or is about to, or no method is on file.
+	 * subscription has ended or is ending, so no further payment will be taken, or no
+	 * method is on file.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
 	 * @return string
 	 */
 	public static function get_payment_method_label( \WC_Subscription $subscription, int $user_id ): string {
-		if ( self::hides_billing( $subscription, $user_id ) || $subscription->has_status( [ 'cancelled', 'expired', 'switched' ] ) ) {
+		if ( self::hides_billing( $subscription, $user_id ) || $subscription->has_status( [ 'cancelled', 'expired', 'switched', 'pending-cancel' ] ) ) {
 			return '';
 		}
 		if ( $subscription->is_manual() ) {
-			return $subscription->has_status( [ 'active', 'on-hold' ] ) ? __( 'You pay each renewal yourself', 'newspack-plugin' ) : '';
+			if ( ! $subscription->has_status( [ 'active', 'on-hold' ] ) ) {
+				return '';
+			}
+			return WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription )
+				? __( 'You make each donation yourself', 'newspack-plugin' )
+				: __( 'You pay each renewal yourself', 'newspack-plugin' );
 		}
-		$label = trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
-		return in_array( strtolower( $label ), [ '', 'via', 'n/a', 'via n/a' ], true ) ? '' : $label;
+		$title = trim( (string) $subscription->get_payment_method_title() );
+		if ( '' === (string) $subscription->get_payment_method() && '' === $title ) {
+			return '';
+		}
+		if ( __( 'N/A', 'woocommerce-gateway-stripe' ) === $title ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches the Stripe gateway's own placeholder.
+			return '';
+		}
+		return trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
 	}
 
 	/**

@@ -2,7 +2,8 @@
 /**
  * Custom subscription details table template.
  * - Always show "next payment" date, even if it's empty.
- * - Show "payment method" even if no next payment date, unless the subscription has ended or the reader does not pay for it.
+ * - Show "payment method" even if no next payment date, unless the subscription has ended or is ending, or the reader does not pay for it.
+ * - Leave out "next payment" once the subscription has ended.
  *
  * @author   Newspack
  * @category WooCommerce Subscriptions/Templates
@@ -43,7 +44,7 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			foreach ( $dates_to_display as $date_type => $date_title ) :
 				?>
 				<?php $time = ( 'next_payment' === $date_type && ! $subscription->has_status( 'active' ) ) ? 0 : (int) $subscription->get_time( $date_type ); ?>
-				<?php if ( $time > 0 || 'next_payment' === $date_type ) : ?>
+				<?php if ( $time > 0 || ( 'next_payment' === $date_type && ! $subscription->has_status( [ 'cancelled', 'expired', 'switched' ] ) ) ) : ?>
 				<tr>
 					<td><?php echo esc_html( $date_title ); ?></td>
 					<td>

@@ -920,25 +920,14 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A subscription card does not show how the reader pays, whatever the method.
+	 * A manual-renewal donation says the reader gives each time; other subscriptions say they pay each renewal.
 	 */
-	public function test_subscription_card_leaves_out_the_payment_method() {
-		$user_id = $this->sign_in_reader();
-		$this->make_subscription(
-			$user_id,
-			self::DIGITAL,
-			'active',
-			[ 'next_payment' => strtotime( '+10 days' ) ],
-			[
-				'requires_manual_renewal' => false,
-				'payment_method_title'    => 'Visa ending in 4242',
-			]
-		);
+	public function test_manual_renewal_wording_follows_donation_or_subscription() {
+		$user_id  = $this->sign_in_reader();
+		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
 
-		$page = $this->render_page_as( $user_id );
-
-		$this->assertStringContainsString( 'Next payment:', $page );
-		$this->assertStringNotContainsString( 'Visa ending in 4242', $page );
-		$this->assertStringNotContainsString( 'Manual Renewal', $page );
+		$this->assertSame( 'You make each donation yourself', My_Account_Subscriptions::get_payment_method_label( $donation, $user_id ) );
+		$this->assertSame( 'You pay each renewal yourself', My_Account_Subscriptions::get_payment_method_label( $digital, $user_id ) );
 	}
 }

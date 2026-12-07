@@ -295,6 +295,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 			'cancelled manual'      => [ 'cancelled', true ],
 			'expired manual'        => [ 'expired', true ],
 			'pending cancel manual' => [ 'pending-cancel', true ],
+			'pending cancel card'   => [ 'pending-cancel', false ],
 		];
 	}
 
@@ -304,11 +305,13 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	public function test_card_method_stays_and_a_missing_method_has_no_row() {
 		$card = $this->render_details( $this->paid_subscription( 'active', strtotime( '+20 days' ), [ 'payment_method_title' => 'Visa ending in 4242' ] ) );
 		$none = $this->render_details( $this->paid_subscription( 'active', strtotime( '+20 days' ), [ 'payment_method_title' => 'N/A' ] ) );
+		$bare = $this->render_details( $this->paid_subscription( 'active', strtotime( '+20 days' ) ) );
 
 		$this->assertStringContainsString( 'Visa ending in 4242', $card );
 		$this->assertStringContainsString( 'Payment method', $card );
 		$this->assertStringNotContainsString( 'Payment method', $none );
 		$this->assertStringNotContainsString( 'N/A', $none );
+		$this->assertStringNotContainsString( 'Payment method', $bare );
 	}
 
 	/**
@@ -323,7 +326,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 			[
 				'customer_id'          => $buyer,
 				'payment_method_title' => 'Visa ending in 4242',
-			] 
+			]
 		);
 		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient;
 
@@ -335,5 +338,30 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'Visa ending in 4242', $recipient_html );
 		$this->assertStringContainsString( 'Visa ending in 4242', $buyer_html );
+	}
+
+	/**
+	 * An ended subscription has no next payment row.
+	 *
+	 * @dataProvider ended_statuses
+	 *
+	 * @param string $status Subscription status.
+	 */
+	public function test_ended_subscription_has_no_next_payment_row( $status ) {
+		$html = $this->render_details( $this->paid_subscription( $status, strtotime( '+20 days' ) ) );
+
+		$this->assertStringNotContainsString( 'Next payment', $html );
+	}
+
+	/**
+	 * Statuses of subscriptions that have ended.
+	 *
+	 * @return array
+	 */
+	public function ended_statuses() {
+		return [
+			'cancelled' => [ 'cancelled' ],
+			'expired'   => [ 'expired' ],
+		];
 	}
 }
