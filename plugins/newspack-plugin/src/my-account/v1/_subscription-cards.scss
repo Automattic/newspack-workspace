@@ -151,6 +151,6 @@
 	padding-top: 0;
 }
 
-.newspack-my-account .woocommerce-MyAccount-content > h1.newspack-my-account__page-title + .newspack-my-account__donations--hosted {
+.newspack-my-account .woocommerce-MyAccount-content > :is(h1.newspack-my-account__page-title, h1.newspack-my-account__page-title + .newspack-ui__notice, .woocommerce-notices-wrapper) + .newspack-my-account__donations--hosted {
 	margin-top: 0;
 }
