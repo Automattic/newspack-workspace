@@ -947,4 +947,29 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 			array_keys( $this->menu() )
 		);
 	}
+
+	/**
+	 * Only the root URL asks whether the reader sees the Overview, so other pages don't
+	 * build the account menu just to redirect nothing.
+	 */
+	public function test_redirect_builds_the_menu_only_on_the_root() {
+		global $wp;
+		$this->sign_in_reader();
+		$this->set_overview( true );
+		$builds = 0;
+		add_filter(
+			'newspack_test_wc_account_menu_items',
+			function ( $items ) use ( &$builds ) {
+				$builds++;
+				return $items;
+			}
+		);
+
+		$wp->request = 'my-account/edit-account';
+		WooCommerce_My_Account::redirect_to_account_details();
+		$this->assertSame( 0, $builds, 'Another page.' );
+
+		$this->assertNull( $this->root_redirect() );
+		$this->assertSame( 1, $builds, 'The root.' );
+	}
 }

@@ -776,14 +776,13 @@ class WooCommerce_My_Account {
 			! $is_renewal_request &&
 			! $is_cancel_membership_request &&
 			! $is_checkout_request &&
-			! self::is_myaccount_url() &&
-			! My_Account_Overview::is_shown_to_current_reader()
+			! self::is_myaccount_url()
 		) {
 			global $wp;
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
-			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) ) {
+			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
 				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
 				exit;
 			}
