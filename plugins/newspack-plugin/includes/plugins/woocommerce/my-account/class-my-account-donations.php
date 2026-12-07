@@ -695,7 +695,7 @@ class My_Account_Donations {
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return int Timestamp, or 0 when no order was ever paid.
 	 */
-	private static function get_last_payment_timestamp( $subscription ): int {
+	public static function get_last_payment_timestamp( $subscription ): int {
 		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
 			$order = \wc_get_order( $order_id );
 			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {

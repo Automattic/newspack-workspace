@@ -1408,8 +1408,54 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_UI_V1::cancel_subscription_modal( $sub );
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'continue until <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>', $html );
+		$this->assertStringContainsString( 'No more payments will be taken, including the one due on <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>.', $html );
+		$this->assertStringNotContainsString( 'continue until', $html );
 		$this->assertStringNotContainsString( 'In 3 days', $html );
+	}
+
+	/**
+	 * A donation subscription staged with paid orders, or with none.
+	 *
+	 * @param int  $user_id Customer.
+	 * @param bool $paid    Whether it has a paid order.
+	 * @return WC_Subscription
+	 */
+	private function make_dated_donation( int $user_id, bool $paid ): WC_Subscription {
+		$parent = $this->make_dated_order( $user_id, $paid ? 'completed' : 'failed', '2026-11-05 10:00:00', self::DONATION_MONTHLY );
+		return wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'active',
+				'parent_id'        => $parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'times'            => [ 'next_payment' => time() + 3 * DAY_IN_SECONDS ],
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $parent ] ],
+			]
+		);
+	}
+
+	/**
+	 * The cancel confirmation of a donation names the date of its last paid donation in the site's format, and
+	 * leaves the sentence out when nothing was ever paid.
+	 */
+	public function test_cancel_modal_names_the_last_donation_only_when_paid() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+
+		ob_start();
+		My_Account_UI_V1::cancel_subscription_modal( $this->make_dated_donation( $user_id, true ) );
+		$paid = ob_get_clean();
+		ob_start();
+		My_Account_UI_V1::cancel_subscription_modal( $this->make_dated_donation( $user_id, false ) );
+		$unpaid = ob_get_clean();
+
+		$this->assertStringContainsString( 'Your last donation was on 05/11/2026.', $paid );
+		$this->assertStringNotContainsString( 'Your last donation', $unpaid );
+		$this->assertStringContainsString( 'No more payments will be taken', $unpaid );
 	}
 
 	/**
