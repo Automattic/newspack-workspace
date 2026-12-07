@@ -7,6 +7,7 @@
 /** Data localized as `newspackMyAccountV1` for the My Account v1 scripts. */
 declare const newspackMyAccountV1: {
 	myAccountUrl: string;
+	donationsUrl: string;
 	labels: {
 		resubscribe_title: string;
 		renewal_early_title: string;

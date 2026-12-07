@@ -119,6 +119,7 @@ class My_Account_UI_V1 {
 		}
 		$script_data = [
 			'myAccountUrl' => wc_get_account_endpoint_url( 'dashboard' ),
+			'donationsUrl' => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			'labels'       => [
 				'resubscribe_title'           => __( 'Renew subscription', 'newspack-plugin' ),
 				'renewal_early_title'         => __( 'Renew subscription early', 'newspack-plugin' ),
