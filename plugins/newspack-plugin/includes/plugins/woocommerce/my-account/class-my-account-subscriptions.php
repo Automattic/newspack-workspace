@@ -205,7 +205,7 @@ class My_Account_Subscriptions {
 	 * @param \WC_Order $order Renewal order.
 	 * @return bool
 	 */
-	private static function was_charge_attempted( $order ): bool {
+	public static function was_charge_attempted( $order ): bool {
 		if ( $order->has_status( 'failed' ) ) {
 			return true;
 		}

@@ -528,6 +528,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$donation_notice = ob_get_clean();
 
 		$this->assertFalse( My_Account_Subscriptions::get_failed_payment( $subscription, $user_id )['attempted'] );
+		$this->assertSame( 'Payment due', My_Account_UI_V1::get_subscription_status_label( $subscription ) );
 		$this->assertStringContainsString( 'Your $250.00 payment was due on December 7, 2026. Pay it to restart your subscription.', $notice );
 		$this->assertStringNotContainsString( 'couldn&#039;t take', $notice );
 		$this->assertStringContainsString( '>Pay $250.00</a>', $notice );

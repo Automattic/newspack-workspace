@@ -1678,7 +1678,8 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * The status label for a subscription, naming a failed renewal payment as such.
+	 * The status label for a subscription, naming an unpaid renewal as such: failed when a
+	 * charge was declined, due when none was tried, as the payment notice words it.
 	 *
 	 * @param \WC_Subscription $subscription   The subscription.
 	 * @param bool|null        $payment_failed Whether its renewal payment failed, when the caller already knows.
@@ -1686,6 +1687,10 @@ class My_Account_UI_V1 {
 	 */
 	public static function get_subscription_status_label( $subscription, ?bool $payment_failed = null ): string {
 		if ( $payment_failed ?? self::subscription_payment_failed( $subscription ) ) {
+			$last_renewal = $subscription->get_last_order( 'all', [ 'renewal' ] );
+			if ( is_a( $last_renewal, 'WC_Order' ) && ! My_Account_Subscriptions::was_charge_attempted( $last_renewal ) ) {
+				return __( 'Payment due', 'newspack-plugin' );
+			}
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
 		return \wcs_get_subscription_status_name( $subscription->get_status() );
