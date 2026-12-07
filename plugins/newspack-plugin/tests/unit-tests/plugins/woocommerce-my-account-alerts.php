@@ -274,7 +274,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"', $html );
 		$this->assertStringContainsString( '<svg', $html, 'A page notice carries its icon, as the others in the content column do.' );
 		$this->assertStringNotContainsString( 'role="status"', $html );
-		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $html );
+		$this->assertStringContainsString( 'newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile pay"', $html, 'The alert button is outline, so it sits lightly in the notice.' );
 		$this->assertStringContainsString( 'data-action="subscription_renewal"', $html );
 		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $html );
 
