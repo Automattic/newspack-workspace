@@ -260,18 +260,25 @@ class My_Account_Subscriptions {
 	 * the list whose cards include it. A donor whose Subscriptions page sends them to
 	 * their donations sees the card there, so the queued notice would follow them.
 	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function shows_payment_notice_on_current_page( \WC_Subscription $subscription ): bool {
+		return self::shows_subscription_on_current_page( $subscription ) && null !== self::get_failed_payment( $subscription, \get_current_user_id() );
+	}
+
+	/**
+	 * Whether the current My Account page shows a subscription with its notices: the
+	 * subscription's own page, and the first page of the list whose cards include it.
+	 *
 	 * Reads `$wp->query_vars`, as WooCommerce does for endpoints: an endpoint with no
 	 * value is set to an empty string, which `get_query_var()` can't tell from unset.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
-	public static function shows_payment_notice_on_current_page( \WC_Subscription $subscription ): bool {
+	public static function shows_subscription_on_current_page( \WC_Subscription $subscription ): bool {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
-			return false;
-		}
-		$user_id = \get_current_user_id();
-		if ( ! self::get_failed_payment( $subscription, $user_id ) ) {
 			return false;
 		}
 		global $wp;
@@ -284,7 +291,7 @@ class My_Account_Subscriptions {
 			if ( ! $is_donation ) {
 				return \absint( $query_vars['subscriptions'] ) <= 1;
 			}
-			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( $user_id );
+			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( \get_current_user_id() );
 		}
 		$host = My_Account_Donations::get_host_endpoint();
 		return $is_donation && isset( $query_vars[ $host ] ) && \absint( $query_vars[ $host ] ) <= 1;
@@ -414,20 +421,28 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Print a notice under a subscription's header, or on its card, with its buttons.
+	 * Print a notice under a subscription's header, on its card, above a My Account page's
+	 * title, or at the top of the My Account drawer, with its buttons. Only the notice under
+	 * a header announces itself, and the drawer hides its icon where the drawer is narrow.
 	 *
-	 * @param string $type    Notice type: success, warning, error, or info for a neutral notice.
-	 * @param string $message Message, unescaped.
-	 * @param array  $buttons Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
-	 * @param bool   $in_card Whether the notice sits on a subscription's card.
+	 * @param string $type      Notice type: success, warning, error, or info for a neutral notice.
+	 * @param string $message   Message, unescaped.
+	 * @param array  $buttons   Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up, or an empty string), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
+	 * @param string $placement Where the notice sits: `page`, `card`, `content` (above a page's title) or `navigation` (the drawer).
 	 */
-	private static function print_notice( string $type, string $message, array $buttons = [], bool $in_card = false ): void {
-		$classes = [ 'newspack-ui__notice', $in_card ? 'newspack-my-account__subscription-card__notice' : 'newspack-my-account__subscription-notice' ];
+	public static function print_notice( string $type, string $message, array $buttons = [], string $placement = 'page' ): void {
+		$placement_classes = [
+			'page'       => 'newspack-my-account__subscription-notice',
+			'card'       => 'newspack-my-account__subscription-card__notice',
+			'content'    => 'newspack-my-account__alert',
+			'navigation' => 'newspack-my-account__alert',
+		];
+		$classes           = [ 'newspack-ui__notice', $placement_classes[ $placement ] ?? $placement_classes['page'] ];
 		if ( 'info' !== $type ) {
 			$classes[] = 'newspack-ui__notice--' . $type;
 		}
 		?>
-		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo $in_card ? '' : ' role="status"'; ?>>
+		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo 'page' === $placement ? ' role="status"' : ''; ?>>
 			<?php Newspack_UI::print_notice_icon( $type ); ?>
 			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
 				<p><?php echo \esc_html( $message ); ?></p>
@@ -435,13 +450,15 @@ class My_Account_Subscriptions {
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 						<?php foreach ( $buttons as $button ) : ?>
 							<?php
-							$button_classes = [
-								'newspack-ui__button',
-								! empty( $button['primary'] ) ? 'newspack-ui__button--primary' : 'newspack-ui__button--outline',
-								'newspack-ui__button--small',
-								'newspack-ui__button--medium-on-mobile',
-								\sanitize_html_class( $button['action'] ),
-							];
+							$button_classes = array_filter(
+								[
+									'newspack-ui__button',
+									! empty( $button['primary'] ) ? 'newspack-ui__button--primary' : 'newspack-ui__button--outline',
+									'newspack-ui__button--small',
+									'newspack-ui__button--medium-on-mobile',
+									\sanitize_html_class( $button['action'] ),
+								]
+							);
 							$attributes     = '';
 							foreach ( (array) ( $button['attributes'] ?? [] ) as $name => $value ) {
 								$attributes .= sprintf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
@@ -458,24 +475,14 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Render the notice on a subscription on hold because a renewal payment failed:
-	 * the amount and date of that payment, and a button to pay it. The payment page
-	 * takes a new card, and WooCommerce Subscriptions offers no card change while a
-	 * subscription is on hold.
+	 * What the notice on a failed or due renewal payment says: the amount and date of
+	 * that payment, and what paying it restarts, in donation wording for a donation.
 	 *
-	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
-	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
-	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
-	 * @param string                $card_title   The card's title as plain text, for screen reader users.
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array            $payment      The payment, from get_failed_payment().
+	 * @return string
 	 */
-	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
-		if ( ! $subscription instanceof \WC_Subscription ) {
-			return;
-		}
-		$payment = self::get_failed_payment( $subscription, \get_current_user_id() );
-		if ( ! $payment ) {
-			return;
-		}
+	public static function get_payment_failed_message( \WC_Subscription $subscription, array $payment ): string {
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
 		$amount      = $payment['amount'];
 		$date        = My_Account_Donations::format_timestamp( $payment['date'] );
@@ -505,6 +512,31 @@ class My_Account_Subscriptions {
 			/* translators: 1: the amount due, 2: the date the donation was due. */
 			$message = sprintf( __( 'Your %1$s donation was due on %2$s. Pay it to restart your recurring donation.', 'newspack-plugin' ), $amount, $date );
 		}
+		return $message;
+	}
+
+	/**
+	 * Render the notice on a subscription on hold because a renewal payment failed:
+	 * the amount and date of that payment, and a button to pay it. The payment page
+	 * takes a new card, and WooCommerce Subscriptions offers no card change while a
+	 * subscription is on hold.
+	 *
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
+	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 * @param string                $card_title   The card's title as plain text, for screen reader users.
+	 */
+	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return;
+		}
+		$payment = self::get_failed_payment( $subscription, \get_current_user_id() );
+		if ( ! $payment ) {
+			return;
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		$amount      = $payment['amount'];
+		$message     = self::get_payment_failed_message( $subscription, $payment );
 		$buttons = [
 			[
 				'url'        => $payment['pay_url'],
@@ -519,7 +551,7 @@ class My_Account_Subscriptions {
 				],
 			],
 		];
-		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card ? 'card' : 'page' );
 	}
 
 	/**
@@ -555,7 +587,7 @@ class My_Account_Subscriptions {
 				'attributes' => [ 'data-title' => $label ],
 			];
 		}
-		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card ? 'card' : 'page' );
 	}
 
 	/**

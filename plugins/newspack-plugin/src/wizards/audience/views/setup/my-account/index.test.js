@@ -218,6 +218,33 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
+	it.each( [
+		[ 'block', true ],
+		[ 'classic', false ],
+	] )( 'shows alerts by default on a %s theme, and saves turning them off behind Save', async ( _, isBlockTheme ) => {
+		setGlobals( { is_block_theme: isBlockTheme } );
+		const { wizardApiFetch, mergeConfig } = renderTab();
+		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
+		expect( alerts ).toBeChecked();
+		expect( alerts ).toHaveAccessibleDescription(
+			'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.'
+		);
+
+		fireEvent.click( alerts );
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_alerts: false } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_alerts: false } );
+	} );
+
+	it( 'shows alerts as saved off', async () => {
+		renderTab( { config: { enabled: true, my_account_alerts: false } } );
+		expect( await screen.findByRole( 'checkbox', { name: 'Show Alerts' } ) ).not.toBeChecked();
+	} );
+
 	it( 'turns the giving summary off with the tab’s single save', async () => {
 		const { wizardApiFetch } = renderTab();
 		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Giving Summary' } );

@@ -52,4 +52,24 @@ class Newspack_Test_UI_Notices extends WP_UnitTestCase {
 		$this->assertSame( 2, substr_count( $html, 'data-autohide="false"' ) );
 		$this->assertSame( 2, substr_count( $html, 'newspack-ui__snackbar__close' ) );
 	}
+
+	/**
+	 * A notice given a group carries it, so scripts can find that kind of notice; one
+	 * without a group carries none.
+	 */
+	public function test_group_is_printed_only_when_given(): void {
+		Newspack_UI::add_notice(
+			'Your subscription is not active.',
+			[
+				'type'  => 'warning',
+				'group' => 'payment-needed',
+			]
+		);
+		Newspack_UI::add_notice( 'Saved.' );
+
+		$html = $this->print_notices();
+
+		$this->assertSame( 1, substr_count( $html, 'data-notice-group=' ) );
+		$this->assertStringContainsString( 'data-notice-group="payment-needed"', $html );
+	}
 }

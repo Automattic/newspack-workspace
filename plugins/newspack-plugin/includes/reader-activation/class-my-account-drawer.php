@@ -46,6 +46,7 @@ final class My_Account_Drawer {
 		\add_action( 'rest_api_init', [ __CLASS__, 'register_routes' ] );
 		\add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'bust_for_order' ], 10, 4 );
 		\add_action( 'woocommerce_subscription_status_updated', [ __CLASS__, 'bust_for_owner' ] );
+		\add_action( 'woocommerce_subscription_payment_method_updated', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'wc_memberships_user_membership_status_changed', [ __CLASS__, 'bust_for_owner' ] );
 		\add_action( 'newspack_reader_verified', [ __CLASS__, 'bust_for_user' ] );
 		\add_action( 'woocommerce_customer_save_address', [ __CLASS__, 'bust_cache' ] );
@@ -88,9 +89,10 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * List the signed-in reader's My Account pages, and the Sign out label the My
-	 * Account sidebar shows them (null when it shows none). Never cached by a proxy
-	 * or the browser, as it is one reader's own data.
+	 * List the signed-in reader's My Account pages, the Sign out label the My Account
+	 * sidebar shows them (null when it shows none), and the alert the drawer leads with
+	 * (null when nothing needs the reader), which the drawer's script fills into a
+	 * notice. Never cached by a proxy or the browser, as it is one reader's own data.
 	 *
 	 * @return \WP_REST_Response
 	 */
@@ -112,6 +114,7 @@ final class My_Account_Drawer {
 			[
 				'items'    => $items,
 				'sign_out' => $menu['sign_out'],
+				'alert'    => $menu['alert'],
 			]
 		);
 		$response->header( 'Cache-Control', 'no-store, private' );
@@ -129,26 +132,42 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The signed-in reader's My Account pages, from the object cache when they were
-	 * built for this reader in this language within the last five minutes. Changes the
-	 * busting hooks don't catch, like joining a group subscription, show after that.
-	 * Only ever for the signed-in user, as the account menu filters read the current user.
+	 * The signed-in reader's My Account pages and alerts, from the object cache when they
+	 * were built for this reader in this language and sign-in session, with alerts on or
+	 * off as now, within the last five minutes. The session matters because an alert's
+	 * button can carry a nonce that only works in the session that built it. Changes the busting hooks don't catch, like joining a group
+	 * subscription or a card coming within reach of its expiry, show after that. Only
+	 * ever for the signed-in user, as the account menu filters read the current user.
 	 *
-	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string}
+	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: ?array}
 	 */
 	private static function get_cached_account_menu(): array {
 		$user_id = \get_current_user_id();
 		$locale  = \determine_locale();
+		$alerts  = My_Account_Alerts::is_enabled();
+		$session = \wp_hash( \wp_get_session_token() );
 		$cached  = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
-		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && is_array( $cached['menu']['items'] ?? null ) && array_key_exists( 'sign_out', $cached['menu'] ) ) {
+		if (
+			is_array( $cached )
+			&& ( $cached['locale'] ?? '' ) === $locale
+			&& ( $cached['session'] ?? '' ) === $session
+			&& ( $cached['alerts'] ?? null ) === $alerts
+			&& is_array( $cached['menu']['items'] ?? null )
+			&& array_key_exists( 'sign_out', $cached['menu'] )
+			&& array_key_exists( 'alert', $cached['menu'] )
+			&& ( null === $cached['menu']['alert'] || is_array( $cached['menu']['alert'] ) )
+		) {
 			return $cached['menu'];
 		}
-		$menu = self::get_account_menu();
+		$menu          = self::get_account_menu();
+		$menu['alert'] = My_Account_Alerts::get_drawer_alert();
 		\wp_cache_set(
 			self::get_cache_key( $user_id ),
 			[
-				'locale' => $locale,
-				'menu'   => $menu,
+				'locale'  => $locale,
+				'session' => $session,
+				'alerts'  => $alerts,
+				'menu'    => $menu,
 			],
 			self::CACHE_GROUP,
 			5 * MINUTE_IN_SECONDS
@@ -186,7 +205,8 @@ final class My_Account_Drawer {
 
 	/**
 	 * Forget the cached pages of the reader who owns a subscription or membership
-	 * whose status changed.
+	 * whose status changed, or a subscription whose payment method changed, which
+	 * can clear a card alert.
 	 *
 	 * @param mixed $owned The subscription or user membership.
 	 */
@@ -316,6 +336,7 @@ final class My_Account_Drawer {
 					</button>
 				</header>
 				<section class="newspack-ui__modal__content">
+					<div class="newspack-reader-account-drawer__alert" hidden></div>
 					<nav
 						class="newspack-reader-account-drawer__nav"
 						aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
@@ -342,6 +363,7 @@ final class My_Account_Drawer {
 						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
 						?>
 					</template>
+					<?php My_Account_Alerts::print_drawer_templates(); ?>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php
