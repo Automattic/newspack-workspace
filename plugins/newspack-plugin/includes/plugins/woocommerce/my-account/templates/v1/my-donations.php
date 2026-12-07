@@ -15,7 +15,16 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-$heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
+$heading_level          = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
+$recurring_donations    = (array) ( $recurring_donations ?? [] );
+$previous_donations     = (array) ( $previous_donations ?? [] );
+$user_id                = get_current_user_id();
+$previous_subscriptions = array_values( array_filter( $previous_donations, fn( $donation ) => is_a( $donation, 'WC_Subscription' ) ) );
+$can_lead_with_ended    = 1 === (int) ( $current_page ?? 1 ) && empty( $recurring_donations );
+$lead_ended             = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $previous_subscriptions, $user_id ) : null;
+if ( $lead_ended ) {
+	$previous_donations = array_values( array_filter( $previous_donations, fn( $donation ) => $donation !== $lead_ended ) );
+}
 ?>
 <?php if ( ! empty( $recurring_donations ) ) : ?>
 <section class="newspack-my-account__donations newspack-my-account__donations--recurring">
@@ -30,7 +39,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 		<?php
 		foreach ( $recurring_donations as $subscription ) :
-			$hide_billing     = My_Account_Subscriptions::hides_billing( $subscription, get_current_user_id() );
+			$hide_billing     = My_Account_Subscriptions::hides_billing( $subscription, $user_id );
 			$has_next_payment = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0;
 			$meta             = [];
 			if ( $has_next_payment ) {
@@ -51,7 +60,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 					'title'        => $card_title,
 					'meta'         => $meta,
 					'action_label' => __( 'Manage donation', 'newspack-plugin' ),
-					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, get_current_user_id(), html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
 				]
 			);
 		endforeach;
@@ -60,7 +69,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 </section>
 <?php endif; ?>
 
-<?php if ( ! empty( $previous_donations ) ) : ?>
+<?php if ( ! empty( $previous_donations ) || $lead_ended ) : ?>
 <section class="newspack-my-account__donations newspack-my-account__donations--previous">
 	<?php
 	printf(
@@ -69,7 +78,25 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 		3 === $heading_level ? ' class="newspack-ui__font--m"' : '',
 		esc_html__( 'Previous donations', 'newspack-plugin' )
 	);
-	?>
+	if ( $lead_ended ) :
+		$card_title = My_Account_Subscriptions::hides_billing( $lead_ended, $user_id ) ? esc_html( My_Account_Donations::get_frequency_label( $lead_ended ) ) : $lead_ended->get_formatted_order_total();
+		?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
+			<?php
+			My_Account_Subscriptions::render_card(
+				[
+					'subscription' => $lead_ended,
+					'title'        => $card_title,
+					'action_label' => __( 'View donation', 'newspack-plugin' ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, html_entity_decode( wp_strip_all_tags( $card_title ), ENT_QUOTES, 'UTF-8' ) ),
+				]
+			);
+			?>
+		</div>
+		<?php
+	endif;
+	if ( ! empty( $previous_donations ) ) :
+		?>
 	<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--donations">
 		<thead>
 			<tr>
@@ -84,7 +111,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 			foreach ( $previous_donations as $donation ) :
 				$is_subscription = is_a( $donation, 'WC_Subscription' );
 				$date_label      = My_Account_Donations::get_history_date_label( $donation );
-				$hide_billing    = $is_subscription && My_Account_Subscriptions::hides_billing( $donation, get_current_user_id() );
+				$hide_billing    = $is_subscription && My_Account_Subscriptions::hides_billing( $donation, $user_id );
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $donation->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
@@ -120,6 +147,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 			<?php endforeach; ?>
 		</tbody>
 	</table>
+	<?php endif; ?>
 	<?php if ( 1 < $max_num_pages ) : ?>
 		<div class="woocommerce-pagination woocommerce-pagination--without-numbers woocommerce-Pagination">
 			<?php if ( 1 !== $current_page ) : ?>
@@ -133,7 +161,7 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $recurring_donations ) && empty( $previous_donations ) ) : ?>
+<?php if ( empty( $recurring_donations ) && empty( $previous_donations ) && ! $lead_ended ) : ?>
 <p class="woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 	<?php
 	printf(

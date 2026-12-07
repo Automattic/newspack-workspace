@@ -315,11 +315,11 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * The previous subscription the Subscriptions page leads with when the reader has
-	 * no current one: the most recently ended, when it ended because a renewal payment
+	 * The previous subscription the Subscriptions or Donations page leads with when the
+	 * reader has no current one: the most recent, when it ended because a renewal payment
 	 * didn't go through and the reader can subscribe again.
 	 *
-	 * @param \WC_Subscription[] $previous Previous subscriptions, most recently ended first.
+	 * @param \WC_Subscription[] $previous Previous subscriptions, most recent first.
 	 * @param int                $user_id  User ID.
 	 * @return \WC_Subscription|null
 	 */

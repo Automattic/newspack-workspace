@@ -633,6 +633,41 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A donor whose only recurring donation ended after a failed payment sees it as a
+	 * card with Restart donation, not the empty state.
+	 */
+	public function test_donations_page_leads_with_donation_ended_after_failed_payment() {
+		$user_id     = $this->sign_in_reader();
+		$failed      = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 12,
+			]
+		);
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY, 'expired', [ 'end' => strtotime( '2026-12-07 10:00:00 UTC' ) ], [ 'related_orders' => [ 'renewal' => [ $failed ] ] ] );
+		$resubscribe = function ( $actions ) {
+			$actions['resubscribe'] = [
+				'url'  => 'https://example.test/?resubscribe=1',
+				'name' => 'Resubscribe',
+			];
+			return $actions;
+		};
+		add_filter( 'wcs_view_subscription_actions', $resubscribe );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( 1 );
+		$page = ob_get_clean();
+		remove_filter( 'wcs_view_subscription_actions', $resubscribe );
+
+		$this->assertSame( 1, substr_count( $page, 'newspack-my-account__subscription-card"' ) );
+		$this->assertStringContainsString( 'This donation ended on December 7, 2026 because the payment didn&#039;t go through.', $page );
+		$this->assertStringContainsString( '>Restart donation <span class="screen-reader-text">$12.00</span></a>', $page );
+		$this->assertStringContainsString( 'View donation', $page );
+		$this->assertStringNotContainsString( '<table', $page );
+		$this->assertStringNotContainsString( 'You have reached the end of your donations', $page );
+	}
+
+	/**
 	 * Only the reader who paid is told the subscription ended over a failed payment;
 	 * a gift recipient sees no notice.
 	 */
