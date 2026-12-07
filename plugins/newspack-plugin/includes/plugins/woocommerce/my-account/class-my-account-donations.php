@@ -821,21 +821,24 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Render the Donations page: live recurring donations, then previous donations, paginated.
+	 * Render the Donations page: the giving summary on its first page, live recurring
+	 * donations, then previous donations, paginated.
 	 *
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
-		self::render_donations( $current_page, 2 );
+		$giving_summary = 1 === max( 1, \absint( $current_page ) ) ? My_Account_Invoices::get_giving_summary( \get_current_user_id() ) : null;
+		self::render_donations( $current_page, 2, $giving_summary );
 	}
 
 	/**
 	 * Render a page of the reader's donations.
 	 *
-	 * @param int|string $current_page  Page number, from the endpoint's value.
-	 * @param int        $heading_level Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param int|string $current_page   Page number, from the endpoint's value.
+	 * @param int        $heading_level  Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param array|null $giving_summary The giving summary to open the page with, from My_Account_Invoices::get_giving_summary(), or null for none.
 	 */
-	private static function render_donations( $current_page, int $heading_level ) {
+	private static function render_donations( $current_page, int $heading_level, ?array $giving_summary = null ) {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
@@ -854,6 +857,7 @@ class My_Account_Donations {
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
 				'heading_level'       => $heading_level,
+				'giving_summary'      => $giving_summary,
 			]
 		);
 	}

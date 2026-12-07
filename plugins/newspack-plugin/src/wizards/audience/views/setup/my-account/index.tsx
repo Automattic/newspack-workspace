@@ -35,6 +35,7 @@ type MembershipsValues = {
 type BillingValues = {
 	footer: string;
 	cancel_message: string;
+	giving_summary: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -48,6 +49,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_links_menu: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
+	giving_summary: 'donations',
 	footer: 'invoices',
 };
 
@@ -121,7 +123,11 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
 	const applyBilling = ( data: AudienceBillingData ) => {
-		setBillingSaved( { footer: data.footer || '', cancel_message: data.cancel_message || '' } );
+		setBillingSaved( {
+			footer: data.footer || '',
+			cancel_message: data.cancel_message || '',
+			giving_summary: data.giving_summary !== false,
+		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
 
@@ -395,6 +401,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							) }
 						/>
 						<SplitSection.Content>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
+								help={ __(
+									'Shows donors their total giving at the top of the Donations page, with a link to their latest yearly statement for their records.',
+									'newspack-plugin'
+								) }
+								checked={ billing.giving_summary }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
 							<TextareaControl
 								__nextHasNoMarginBottom
 								label={ __( 'Cancellation Message', 'newspack-plugin' ) }
