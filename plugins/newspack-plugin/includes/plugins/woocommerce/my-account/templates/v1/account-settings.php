@@ -188,7 +188,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 <?php if ( $is_reader ) : ?>
 <section id="account-password">
 	<h2><?php \esc_html_e( 'Password', 'newspack-plugin' ); ?></h2>
-	<?php if ( $without_password || ! empty( filter_input( INPUT_GET, My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ) ) : ?>
+	<?php if ( $without_password || My_Account_UI_V1_Passwords::is_reset_flow() ) : ?>
 	<p>
 		<?php echo \esc_html( $without_password ? __( 'Create a password to secure your account.', 'newspack-plugin' ) : __( 'Reset your account password.', 'newspack-plugin' ) ); ?>
 	</p>
