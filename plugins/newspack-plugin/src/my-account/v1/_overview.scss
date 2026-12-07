@@ -1,0 +1,30 @@
+.newspack-my-account__overview {
+	&--lead > :first-child {
+		grid-column: 1 / -1;
+	}
+}
+
+.newspack-my-account__overview-card {
+	&__details {
+		flex: 1;
+	}
+
+	&__title {
+		margin: 0;
+	}
+
+	&__actions {
+		margin-inline-start: calc(var(--newspack-ui-spacer-2) * -1);
+		row-gap: 0;
+
+		.newspack-ui__button > span {
+			align-items: center;
+			display: inline-flex;
+			gap: inherit;
+		}
+	}
+}
+
+.newspack-my-account__overview-email {
+	overflow-wrap: anywhere;
+}

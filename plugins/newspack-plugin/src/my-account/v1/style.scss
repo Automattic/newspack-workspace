@@ -17,6 +17,7 @@
 @use "subscription-cards";
 @use "donations";
 @use "invoices";
+@use "overview";
 
 .newspack-my-account {
 	&--logged-in {

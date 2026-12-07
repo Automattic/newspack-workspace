@@ -104,8 +104,17 @@ final class My_Account_Alerts {
 	 * }
 	 */
 	public static function get_alerts(): array {
+		return self::is_enabled() ? self::find_alerts() : [];
+	}
+
+	/**
+	 * The signed-in reader's payment problems, as get_alerts() returns them, whatever the setting.
+	 *
+	 * @return array[]
+	 */
+	private static function find_alerts(): array {
 		$user_id = \get_current_user_id();
-		if ( ! $user_id || ! self::is_enabled() || ! self::is_available() ) {
+		if ( ! $user_id || ! self::is_available() ) {
 			return [];
 		}
 		if ( isset( self::$alerts_cache[ $user_id ] ) ) {
@@ -303,14 +312,16 @@ final class My_Account_Alerts {
 	/**
 	 * The alert a My Account page leads with: the most urgent one the page doesn't
 	 * already show, on the subscription's own page or card, or in the header of the
-	 * renewal order to pay.
+	 * renewal order to pay. The Overview leads with it even while the setting is off,
+	 * since it is the reader's summary of their account.
 	 *
 	 * @return array|null
 	 */
 	public static function get_page_alert(): ?array {
 		global $wp;
 		$viewed_order = \absint( $wp->query_vars['view-order'] ?? 0 );
-		foreach ( self::get_alerts() as $alert ) {
+		$alerts       = My_Account_Overview::is_current_page() ? self::find_alerts() : self::get_alerts();
+		foreach ( $alerts as $alert ) {
 			if ( $viewed_order && $alert['order_id'] === $viewed_order ) {
 				continue;
 			}
