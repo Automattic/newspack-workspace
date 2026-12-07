@@ -46,6 +46,9 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
 		My_Account_Donations::reset_cache();
+		$this->set_field_errors( [] );
+		$_POST = [];
+		$_GET  = [];
 		parent::tear_down();
 	}
 
@@ -253,6 +256,164 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$_POST = [];
 		$_GET  = [ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM => '1' ];
 		$this->assertDoesNotMatchRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $this->render_template( $user ) );
+	}
+
+	/**
+	 * Set the change password form's field errors, as a failed submission leaves them.
+	 *
+	 * @param string[] $errors Messages keyed by input ID.
+	 */
+	private function set_field_errors( array $errors ) {
+		$property = new ReflectionProperty( My_Account_UI_V1_Passwords::class, 'field_errors' );
+		$property->setAccessible( true );
+		$property->setValue( null, $errors );
+	}
+
+	/**
+	 * A failed submission's field errors render under their fields: the form stays
+	 * open, each errored input is marked invalid and described by its message, and
+	 * the first one takes focus. The profile card carries none of it.
+	 */
+	public function test_password_errors_render_under_their_fields() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors(
+			[
+				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$html = $this->render_template( $user );
+
+		$this->assertDoesNotMatchRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $html );
+
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-invalid="true"', $current );
+		$this->assertStringContainsString( 'aria-describedby="current_password-error"', $current );
+		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $current );
+		$this->assertMatchesRegularExpression(
+			'/<\/div><span id="current_password-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>That password didn\x27t work\. Try again, or use Forgot password if you can\x27t remember it\.<\/span>/',
+			$html
+		);
+
+		$new = $this->tag( '/<input[^>]*id="password_1"[^>]*>/', $html );
+		$this->assertStringNotContainsString( 'aria-invalid', $new );
+		$this->assertStringNotContainsString( 'aria-describedby', $new );
+
+		$confirm = $this->tag( '/<input[^>]*id="password_2"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-invalid="true"', $confirm );
+		$this->assertStringContainsString( 'aria-describedby="password_2-error"', $confirm );
+		$this->assertStringNotContainsString( 'autofocus', $confirm );
+		$this->assertStringContainsString( 'id="password_2-error"', $html );
+
+		preg_match( '/<section id="account-profile".*?<\/section>/s', $html, $profile );
+		$this->assertStringNotContainsString( 'newspack-ui__inline-error', $profile[0] );
+		$this->assertStringNotContainsString( 'aria-invalid', $profile[0] );
+	}
+
+	/**
+	 * The fields come back empty, so focus starts at Current password whichever
+	 * field has the error.
+	 */
+	public function test_password_errors_focus_the_first_field() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ] );
+		$html = $this->render_template( $user );
+
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $html );
+		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $current );
+		$this->assertStringNotContainsString( 'aria-invalid', $current );
+		$confirm = $this->tag( '/<input[^>]*id="password_2"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-invalid="true"', $confirm );
+		$this->assertStringNotContainsString( 'autofocus', $confirm );
+		$this->assertSame( 1, substr_count( $html, 'autofocus' ) );
+	}
+
+	/**
+	 * When the errors are all on the new password fields, Current password takes
+	 * focus described by them, so a screen reader announces them on arrival. It
+	 * still doesn't look invalid.
+	 */
+	public function test_focused_field_announces_the_other_fields_errors() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors(
+			[
+				'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ],
+				'password_2' => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->render_template( $user ) );
+		$this->assertStringContainsString( 'aria-describedby="password_1-error password_1-error-2 password_2-error"', $current );
+		$this->assertStringNotContainsString( 'aria-invalid', $current );
+
+		$this->set_field_errors(
+			[
+				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->render_template( $user ) );
+		$this->assertStringContainsString( 'aria-describedby="current_password-error"', $current );
+	}
+
+	/**
+	 * Every message for a field renders, each with its own ID, and the input is
+	 * described by all of them.
+	 */
+	public function test_every_password_error_on_a_field_renders() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ] ] );
+		$html = $this->render_template( $user );
+
+		$new = $this->tag( '/<input[^>]*id="password_1"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-describedby="password_1-error password_1-error-2"', $new );
+		$this->assertMatchesRegularExpression(
+			'/<\/div><span id="password_1-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Enter a new password\.<\/span><span id="password_1-error-2" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Use at least 12 characters\.<\/span>/',
+			$html
+		);
+	}
+
+	/**
+	 * Another plugin's message keeps the markup a notice would allow, such as a
+	 * link to its rules, and loses anything a notice would not.
+	 */
+	public function test_password_error_markup_matches_notices() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_1' => [ '<strong>Error:</strong> Read the <a href="https://yourgroovydomain.com/password-rules">password rules</a>.<script>alert(1)</script>' ] ] );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '</svg><strong>Error:</strong>Read the<a href="https://yourgroovydomain.com/password-rules">password rules</a>.alert(1)</span>', $html );
+		$this->assertStringNotContainsString( '<script>', $html );
+	}
+
+	/**
+	 * Without errors, no field is marked invalid or takes focus.
+	 */
+	public function test_password_fields_start_without_errors() {
+		$html = $this->render_template( $this->sign_in_reader() );
+
+		$this->assertStringNotContainsString( 'aria-invalid', $html );
+		$this->assertStringNotContainsString( 'autofocus', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__inline-error', $html );
 	}
 
 	/**

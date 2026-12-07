@@ -237,11 +237,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 					class="woocommerce-Input--text input-text"
 					name="current_password"
 					id="current_password"
+					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'current_password' ); ?>
 					required
 					aria-required="true"
 				/>
 				<?php Newspack_UI::print_password_toggle(); ?>
 			</div>
+			<?php My_Account_UI_V1_Passwords::print_field_error( 'current_password' ); ?>
 		</div>
 		<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
 			<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
@@ -252,11 +254,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 					name="password_1"
 					id="password_1"
 					autocomplete="new-password"
+					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_1' ); ?>
 					required
 					aria-required="true"
 				/>
 				<?php Newspack_UI::print_password_toggle(); ?>
 			</div>
+			<?php My_Account_UI_V1_Passwords::print_field_error( 'password_1' ); ?>
 		</div>
 		<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
 			<label for="password_2"><?php esc_html_e( 'Re-enter new password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
@@ -267,11 +271,13 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 					name="password_2"
 					id="password_2"
 					autocomplete="new-password"
+					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_2' ); ?>
 					required
 					aria-required="true"
 				/>
 				<?php Newspack_UI::print_password_toggle(); ?>
 			</div>
+			<?php My_Account_UI_V1_Passwords::print_field_error( 'password_2' ); ?>
 		</div>
 
 		<?php do_action( 'newspack_woocommerce_resetpassword_form' ); ?>
