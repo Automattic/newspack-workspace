@@ -20,6 +20,10 @@
 	.newspack-my-account__avatar-control {
 		flex: 1 0 auto;
 		max-width: 100%;
+
+		> .newspack-ui__inline-error {
+			contain: inline-size;
+		}
 	}
 
 	.newspack-my-account__avatar-input {
