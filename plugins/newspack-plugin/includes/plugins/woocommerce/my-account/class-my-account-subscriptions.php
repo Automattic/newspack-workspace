@@ -211,7 +211,7 @@ class My_Account_Subscriptions {
 		if ( ! class_exists( 'WCS_Retry_Manager' ) || ! method_exists( 'WCS_Retry_Manager', 'store' ) ) {
 			return false;
 		}
-		return (bool) \WCS_Retry_Manager::store()->get_last_retry_for_order( $order->get_id() );
+		return (int) \WCS_Retry_Manager::store()->get_retry_count_for_order( $order->get_id() ) > 0;
 	}
 
 	/**

@@ -532,6 +532,12 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'couldn&#039;t take', $notice );
 		$this->assertStringContainsString( '>Pay $250.00</a>', $notice );
 		$this->assertStringContainsString( 'Your $250.00 donation was due on December 7, 2026. Pay it to restart your monthly donation.', $donation_notice );
+
+		$retried = $subscription->get_last_order( 'all', [ 'renewal' ] );
+		WCS_Retry_Manager::$mock_retry_counts[ $retried->get_id() ] = 1;
+		$after_retry = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+		WCS_Retry_Manager::$mock_retry_counts = [];
+		$this->assertTrue( $after_retry['attempted'], 'A pending renewal with a scheduled retry had its charge declined.' );
 	}
 
 	/**
