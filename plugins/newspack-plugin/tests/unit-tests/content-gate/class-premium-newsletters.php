@@ -3504,7 +3504,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		$this->assertStringContainsString( 'target="newspack_modal_checkout_iframe"', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="product_id" value="541" />', $html );
 		$this->assertStringContainsString( '<input type="hidden" name="modal_checkout" value="1" />', $html );
-		$this->assertStringContainsString( '<button type="submit" class="newspack-ui__link">Become a <span>member<svg></svg></span></button>', $html );
+		$this->assertStringContainsString( '<button type="submit" class="newspack-ui__link"><span>Become a <span>member<svg></svg></span></span></button>', $html );
 		$this->assertStringContainsString( 'data-checkout="' . esc_attr( wp_json_encode( [ 'product_id' => 541 ] ) ) . '"', $html );
 		$this->assertStringContainsString( '>&lt;b&gt;Join&lt;/b&gt;</button>', Content_Gate::render_modal_checkout_button( 541, [], '<b>Join</b>', 'button' ), 'Without an icon, the label is escaped and left whole.' );
 	}
