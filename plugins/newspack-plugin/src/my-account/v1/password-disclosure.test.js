@@ -41,8 +41,8 @@ const click = element => {
 	return event;
 };
 
-const pressSpace = element => {
-	const event = new KeyboardEvent( 'keydown', { key: ' ', bubbles: true, cancelable: true } );
+const pressSpace = ( element, repeat = false ) => {
+	const event = new KeyboardEvent( 'keydown', { key: ' ', repeat, bubbles: true, cancelable: true } );
 	element.dispatchEvent( event );
 	return event;
 };
@@ -113,6 +113,14 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
 		expect( other.getAttribute( 'aria-invalid' ) ).toBe( 'true' );
 		expect( other.getAttribute( 'aria-describedby' ) ).toBe( 'newsletter-error' );
+	} );
+
+	it( 'ignores a held Space key, so holding it on Cancel does not reopen the form', () => {
+		const { toggle, form, cancel } = render( { open: true } );
+		pressSpace( cancel );
+		pressSpace( toggle, true );
+		expect( form.hidden ).toBe( true );
+		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 	} );
 
 	it( 'closes with the Space key on Cancel, as a button does', () => {

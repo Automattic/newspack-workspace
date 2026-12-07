@@ -31,6 +31,9 @@ const onActivate = ( element: HTMLElement, action: () => void ) => {
 		action();
 	} );
 	element.addEventListener( 'keydown', event => {
+		if ( event.repeat ) {
+			return;
+		}
 		if ( ' ' === event.key ) {
 			event.preventDefault();
 			action();
