@@ -720,4 +720,37 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->make_subscription( $subscriber, self::DIGITAL );
 		$this->assertNotContains( 'free', array_column( $this->cards( $subscriber ), 'key' ) );
 	}
+
+	/**
+	 * A gift recipient sees the subscription's status and, once it's canceled, when it
+	 * ends, but not the buyer's price or payments.
+	 */
+	public function test_gift_recipient_card_leaves_out_billing() {
+		$buyer     = $this->sign_in_reader( true, 'buyer@yourgroovydomain.com' );
+		$recipient = $this->sign_in_reader();
+		$active    = $this->make_subscription( $buyer, self::DIGITAL );
+		$ending    = $this->make_subscription( $buyer, self::DIGITAL, 'pending-cancel', [ 'times' => [ 'end' => strtotime( '2027-02-01 12:00:00 UTC' ) ] ] );
+		WCS_Gifting::$recipients[ $active->get_id() ] = $recipient;
+		WCS_Gifting::$recipients[ $ending->get_id() ] = $recipient;
+		add_filter(
+			'wcs_get_users_subscriptions',
+			function ( $subscriptions, $user_id ) use ( $recipient, $active, $ending ) {
+				if ( $user_id === $recipient ) {
+					$subscriptions[ $active->get_id() ] = $active;
+					$subscriptions[ $ending->get_id() ] = $ending;
+				}
+				return $subscriptions;
+			},
+			10,
+			2
+		);
+		$this->set_overview( true );
+
+		$cards = array_values( array_filter( $this->cards( $recipient ), fn( $card ) => 'subscription' === $card['key'] ) );
+		$this->assertCount( 2, $cards );
+		$this->assertSame( 'Active', $cards[0]['status']['label'] );
+		$this->assertSame( [], $cards[0]['lines'] );
+		$this->assertSame( [ 'Ends: February 1, 2027' ], $cards[1]['lines'] );
+		WCS_Gifting::$recipients = [];
+	}
 }

@@ -302,7 +302,8 @@ final class My_Account_Overview {
 
 	/**
 	 * What a subscription or recurring donation costs and when it next charges, ends or
-	 * fell due. Readers who don't pay for it see neither its price nor its payments.
+	 * fell due. Readers who don't pay for it see neither its price nor its payments, only
+	 * when it ends.
 	 *
 	 * @param \WC_Subscription $subscription      The subscription.
 	 * @param int              $user_id           The reader.
@@ -310,17 +311,18 @@ final class My_Account_Overview {
 	 * @return string[] Escaped lines.
 	 */
 	private static function get_billing_lines( \WC_Subscription $subscription, int $user_id, string $next_payment_text ): array {
-		if ( My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
-			return [];
+		$lines = [];
+		if ( ! My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
+			$lines[] = \wp_kses_post( $subscription->get_formatted_order_total() );
+			$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+			if ( $payment ) {
+				/* translators: %s: date the unpaid renewal payment was due. */
+				$lines[] = \esc_html( sprintf( __( 'Payment due: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $payment['date'] ) ) );
+			} elseif ( $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0 ) {
+				$lines[] = \esc_html( sprintf( $next_payment_text, My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) ) ) );
+			}
 		}
-		$lines   = [ \wp_kses_post( $subscription->get_formatted_order_total() ) ];
-		$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
-		if ( $payment ) {
-			/* translators: %s: date the unpaid renewal payment was due. */
-			$lines[] = \esc_html( sprintf( __( 'Payment due: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $payment['date'] ) ) );
-		} elseif ( $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0 ) {
-			$lines[] = \esc_html( sprintf( $next_payment_text, My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) ) ) );
-		} elseif ( $subscription->has_status( 'pending-cancel' ) && $subscription->get_time( 'end' ) > 0 ) {
+		if ( $subscription->has_status( 'pending-cancel' ) && $subscription->get_time( 'end' ) > 0 ) {
 			/* translators: %s: date the canceled subscription or donation ends */
 			$lines[] = \esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
 		}
