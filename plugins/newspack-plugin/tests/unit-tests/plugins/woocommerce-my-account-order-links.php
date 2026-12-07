@@ -204,7 +204,6 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		);
 	}
 
-
 	/**
 	 * Create a one-off donation.
 	 *

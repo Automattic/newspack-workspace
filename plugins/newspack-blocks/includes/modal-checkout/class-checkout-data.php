@@ -349,8 +349,7 @@ final class Checkout_Data {
 			//
 			// The two identities stay separate on purpose. A subscription is not an
 			// order, and reporting its ID as an order ID would send the modal to a
-			// view-order URL built from a subscription ID: a page nothing links to,
-			// instead of the page where the reader manages that subscription.
+			// view-order URL built from a subscription ID: a page nothing links to.
 			if ( $source instanceof \WC_Subscription ) {
 				$subscription = $source;
 				$parent       = $source->get_parent();

@@ -632,7 +632,7 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 
 		// The subscription must identify itself as a subscription. Reporting its ID
 		// as order_id would send the modal to /view-order/<subscription id>, which
-		// nothing links to, rather than to the subscription's own page.
+		// nothing links to.
 		$this->assertArrayNotHasKey( 'order_id', $data );
 		$this->assertSame( [ 901 ], $data['subscription_ids'] );
 	}
