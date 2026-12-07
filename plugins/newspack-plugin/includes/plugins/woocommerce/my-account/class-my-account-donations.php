@@ -693,11 +693,15 @@ class My_Account_Donations {
 	 * first paid one, so a long-running donor costs a few loads, not one per payment.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
+	 * @param bool             $kept_only    Whether to skip refunded and zero-total orders, which took no money.
 	 * @return int Timestamp, or 0 when no order was ever paid.
 	 */
-	public static function get_last_payment_timestamp( $subscription ): int {
+	public static function get_last_payment_timestamp( $subscription, bool $kept_only = false ): int {
 		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
 			$order = \wc_get_order( $order_id );
+			if ( $order && $kept_only && ( $order->has_status( 'refunded' ) || (float) $order->get_total() <= 0 ) ) {
+				continue;
+			}
 			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
 				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
 				return $paid_on ? $paid_on->getTimestamp() : 0;

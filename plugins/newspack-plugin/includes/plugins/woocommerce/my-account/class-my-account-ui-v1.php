@@ -822,7 +822,7 @@ class My_Account_UI_V1 {
 		) {
 			$next_payment_date = $next_payment && $subscription->has_status( 'active' ) ? My_Account_Donations::format_subscription_date( $subscription, 'next_payment' ) : null;
 			$is_donation       = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
-			$last_donation     = $is_donation ? My_Account_Donations::format_timestamp( My_Account_Donations::get_last_payment_timestamp( $subscription ) ) : '';
+			$last_donation     = $is_donation ? My_Account_Donations::format_timestamp( My_Account_Donations::get_last_payment_timestamp( $subscription, true ) ) : '';
 			ob_start();
 			if ( $is_donation ) :
 				?>

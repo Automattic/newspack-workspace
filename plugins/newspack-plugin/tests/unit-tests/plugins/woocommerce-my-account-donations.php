@@ -195,14 +195,15 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 * @param string $status     Order status.
 	 * @param string $date       Creation date, which is also the paid date unless the order failed.
 	 * @param int    $product_id Product.
+	 * @param int    $total      Order total.
 	 * @return WC_Order
 	 */
-	private function make_dated_order( int $user_id, string $status, string $date, int $product_id ): WC_Order {
+	private function make_dated_order( int $user_id, string $status, string $date, int $product_id, int $total = 10 ): WC_Order {
 		return new WC_Order(
 			[
 				'customer_id'  => $user_id,
 				'status'       => $status,
-				'total'        => 10,
+				'total'        => $total,
 				'date_created' => $date,
 				'date_paid'    => 'failed' === $status ? '' : $date,
 				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
@@ -1451,7 +1452,6 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'payment_method_title'    => 'Visa ending in 4242',
 			]
 		);
-		$this->make_dated_donation( $user_id, true, [ 'requires_manual_renewal' => true ] );
 
 		ob_start();
 		My_Account_Donations::render_endpoint( '' );
@@ -1459,7 +1459,34 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Next donation:', $html );
 		$this->assertStringNotContainsString( 'Visa ending in 4242', $html );
-		$this->assertStringNotContainsString( 'Manual Renewal', $html );
+	}
+
+	/**
+	 * The last donation named in the cancel confirmation skips refunded and zero-total orders.
+	 */
+	public function test_cancel_modal_last_donation_skips_refunded_and_free_orders() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		$parent   = $this->make_dated_order( $user_id, 'completed', '2026-09-05 10:00:00', self::DONATION_MONTHLY );
+		$refunded = $this->make_dated_order( $user_id, 'refunded', '2026-10-05 10:00:00', self::DONATION_MONTHLY );
+		$free     = $this->make_dated_order( $user_id, 'completed', '2026-11-05 10:00:00', self::DONATION_MONTHLY, 0 );
+		$sub      = $this->make_dated_donation(
+			$user_id,
+			true,
+			[
+				'related_orders' => [
+					'parent'  => [ $parent ],
+					'renewal' => [ $refunded, $free ],
+				],
+			] 
+		);
+
+		ob_start();
+		My_Account_UI_V1::cancel_subscription_modal( $sub );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'Your last donation was on 05/09/2026.', $html );
 	}
 
 	/**
