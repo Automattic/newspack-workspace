@@ -47,7 +47,7 @@ if ( ! function_exists( 'is_account_page' ) ) {
 
 /**
  * A failed or due payment, or a card that expires before the next payment, shows as
- * one alert and a warning line on the menu item that fixes it.
+ * one alert with the button that fixes it.
  *
  * @group My_Account_Alerts
  */
@@ -242,7 +242,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 
 	/**
 	 * A failed renewal payment leads with its subscription notice's wording and Pay
-	 * button, as a warning, and marks the Subscriptions menu item.
+	 * button, as a warning.
 	 */
 	public function test_failed_payment_alert() {
 		$user_id      = $this->sign_in_reader();
@@ -277,8 +277,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A card that expires before the next payment asks the reader to update it, and
-	 * marks the Payment information menu item.
+	 * A card that expires before the next payment asks the reader to update it.
 	 */
 	public function test_expiring_card_alert() {
 		$user_id = $this->sign_in_reader();
@@ -393,7 +392,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Turning the setting off hides the alert and the menu lines. It's on by default.
+	 * Turning the setting off hides the alert everywhere. It's on by default.
 	 */
 	public function test_setting_turns_alerts_off() {
 		$user_id = $this->sign_in_reader();

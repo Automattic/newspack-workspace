@@ -264,7 +264,7 @@ final class My_Account_Alerts {
 
 	/**
 	 * Render an alert as the notice above a My Account page's title, with the printer the
-	 * subscription cards use. Its button opens the checkout modal.
+	 * subscription cards use, keeping what its button needs to open the checkout modal.
 	 *
 	 * @param array $alert The alert, from get_alerts().
 	 */
