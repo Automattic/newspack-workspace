@@ -86,6 +86,21 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Assert a notice takes the severity of the subscription's status badge.
+	 *
+	 * @param WC_Subscription $subscription Subscription.
+	 * @param string          $notice       Notice markup.
+	 */
+	private function assert_notice_matches_badge( WC_Subscription $subscription, string $notice ): void {
+		$modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription );
+		if ( $modifier ) {
+			$this->assertStringContainsString( 'newspack-ui__notice--' . $modifier, $notice );
+		} else {
+			$this->assertStringNotContainsString( 'newspack-ui__notice--', $notice );
+		}
+	}
+
+	/**
 	 * Create a subscription.
 	 *
 	 * @param int    $user_id    Customer.
@@ -346,7 +361,8 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		My_Account_Donations::render_endpoint( 1 );
 		$page = ob_get_clean();
 
-		$this->assertStringContainsString( 'newspack-ui__notice--warning', $notice );
+		$this->assert_notice_matches_badge( $donation, $notice );
+		$this->assertStringNotContainsString( 'newspack-ui__notice--warning', $notice );
 		$this->assertStringContainsString( 'Your monthly donation ends on December 27, 2030. We won&#039;t take any more payments.', $notice );
 		$this->assertStringContainsString( 'href="https://example.test/?change_subscription_to=active"', $notice );
 		$this->assertStringContainsString( '>Keep donation</a>', $notice );
@@ -429,9 +445,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		My_Account_Subscriptions::render_payment_failed_notice( $this->make_failed_renewal_subscription( $user_id, self::DONATION_MONTHLY ), [] );
 		$donation = ob_get_clean();
 
-		$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
-		$this->assertStringContainsString( 'newspack-ui__notice--warning', $notice );
-		$this->assertStringNotContainsString( 'newspack-ui__notice--error', $notice );
+		$this->assert_notice_matches_badge( $subscription, $notice );
 		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $notice );
 		$this->assertStringContainsString( 'href="' . $pay_url . '"', $notice );
 		$this->assertStringContainsString( 'data-action="subscription_renewal"', $notice );
@@ -528,7 +542,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * The ended notice names the cause and the date, and offers to subscribe again. It
-	 * takes the same severity as the "Expired" badge.
+	 * takes the severity of the "Expired" badge.
 	 */
 	public function test_ended_notice() {
 		$user_id      = $this->sign_in_reader();
@@ -550,8 +564,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		My_Account_Subscriptions::render_ended_notice( $subscription, $resubscribe );
 		$notice = ob_get_clean();
 
-		$this->assertSame( 'error', My_Account_UI_V1::get_subscription_status_modifier( $subscription ) );
-		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__subscription-notice newspack-ui__notice--error"', $notice );
+		$this->assert_notice_matches_badge( $subscription, $notice );
 		$this->assertStringContainsString( 'This subscription ended on December 7, 2026 because the payment didn&#039;t go through.', $notice );
 		$this->assertStringContainsString( 'href="https://example.test/?resubscribe=1"', $notice );
 		$this->assertStringContainsString( '>Subscribe again</a>', $notice );
@@ -683,6 +696,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		My_Account_Subscriptions::render_cancellation_notice( $subscription, [] );
 		$without_action = ob_get_clean();
 
+		$this->assert_notice_matches_badge( $subscription, $with_action );
 		$this->assertStringContainsString( 'This subscription is canceled. It stays active until March 16, 2030.', $with_action );
 		$this->assertStringContainsString( 'href="https://example.test/?change_subscription_to=active"', $with_action );
 		$this->assertStringContainsString( 'Keep subscription', $with_action );

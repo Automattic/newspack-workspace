@@ -341,8 +341,8 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * The notice type for a subscription's payment notices: the same severity as its
-	 * status badge, so the two never disagree, or a neutral notice when the badge is neutral.
+	 * The notice type for a subscription's notices: the same severity as its status
+	 * badge, so the two never disagree, or a neutral notice when the badge is neutral.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string Notice type: success, warning, error, or info.
@@ -530,7 +530,7 @@ class My_Account_Subscriptions {
 				'primary' => true,
 			];
 		}
-		self::print_notice( 'warning', $message, $buttons );
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons );
 	}
 
 	/**
