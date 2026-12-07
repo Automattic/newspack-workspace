@@ -430,6 +430,29 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A value such as "false" written to the setting outside the wizard, as from the
+	 * command line, turns the summary off rather than reading as a truthy string.
+	 */
+	public function test_setting_written_as_text_reads_as_a_boolean() {
+		$this->create_order( [] );
+
+		update_option( My_Account_Invoices::GIVING_SUMMARY_OPTION, 'false' );
+		$this->assertSame( '0', (string) get_option( My_Account_Invoices::GIVING_SUMMARY_OPTION ) );
+		$this->assertFalse( My_Account_Invoices::shows_giving_summary() );
+		$this->assertNull( My_Account_Invoices::get_giving_summary( $this->reader_id ) );
+
+		update_option( My_Account_Invoices::GIVING_SUMMARY_OPTION, 'yes' );
+		$this->assertTrue( My_Account_Invoices::shows_giving_summary() );
+
+		$stored_text = function() {
+			return 'false';
+		};
+		add_filter( 'pre_option_' . My_Account_Invoices::GIVING_SUMMARY_OPTION, $stored_text );
+		$this->assertFalse( My_Account_Invoices::shows_giving_summary() );
+		remove_filter( 'pre_option_' . My_Account_Invoices::GIVING_SUMMARY_OPTION, $stored_text );
+	}
+
+	/**
 	 * Statement periods cached before the summary existed carry no first payment, so
 	 * they are worked out again rather than dating the summary to nothing.
 	 */

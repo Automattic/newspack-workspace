@@ -96,6 +96,7 @@ class My_Account_Invoices {
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
 		\add_filter( 'sanitize_option_' . self::CANCEL_MESSAGE_OPTION, [ __CLASS__, 'sanitize_cancel_message' ] );
+		\add_filter( 'sanitize_option_' . self::GIVING_SUMMARY_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -876,7 +877,18 @@ class My_Account_Invoices {
 	 * @return bool
 	 */
 	public static function shows_giving_summary(): bool {
-		return (bool) \get_option( self::GIVING_SUMMARY_OPTION, true );
+		return \wp_validate_boolean( \get_option( self::GIVING_SUMMARY_OPTION, true ) );
+	}
+
+	/**
+	 * Sanitize the giving summary setting to 1 or 0, so a value such as "false" saved
+	 * from the command line turns it off.
+	 *
+	 * @param mixed $value Setting.
+	 * @return int
+	 */
+	public static function sanitize_giving_summary( $value ): int {
+		return \rest_sanitize_boolean( $value ) ? 1 : 0;
 	}
 
 	/**
@@ -1323,7 +1335,7 @@ class My_Account_Invoices {
 			\update_option( self::CANCEL_MESSAGE_OPTION, self::sanitize_cancel_message( $settings['cancel_message'] ), false );
 		}
 		if ( array_key_exists( 'giving_summary', $settings ) ) {
-			\update_option( self::GIVING_SUMMARY_OPTION, \rest_sanitize_boolean( $settings['giving_summary'] ) ? 1 : 0, false );
+			\update_option( self::GIVING_SUMMARY_OPTION, self::sanitize_giving_summary( $settings['giving_summary'] ), false );
 		}
 		return self::get_settings();
 	}
