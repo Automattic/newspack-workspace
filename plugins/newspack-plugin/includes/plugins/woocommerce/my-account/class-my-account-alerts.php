@@ -299,23 +299,18 @@ final class My_Account_Alerts {
 		}
 		$alert = self::get_page_alert();
 		if ( $alert ) {
-			self::render( $alert, true );
+			self::render( $alert );
 		}
 	}
 
 	/**
-	 * Render an alert as a notice, with the printer the subscription cards use.
+	 * Render an alert as the notice above a My Account page's title, with the printer the
+	 * subscription cards use. Its button opens the checkout modal.
 	 *
-	 * @param array $alert         The alert, from get_alerts().
-	 * @param bool  $on_my_account Whether it leads a My Account page, where its button opens the checkout modal.
+	 * @param array $alert The alert, from get_alerts().
 	 */
-	public static function render( array $alert, bool $on_my_account = false ): void {
-		$button = $alert['button'];
-		if ( ! $on_my_account ) {
-			$button['action']     = '';
-			$button['attributes'] = [];
-		}
-		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $button ], $on_my_account ? 'content' : 'navigation' );
+	public static function render( array $alert ): void {
+		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $alert['button'] ], 'content' );
 	}
 
 	/**

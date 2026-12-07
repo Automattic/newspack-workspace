@@ -212,19 +212,18 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lead alert's markup, as the drawer or a My Account page shows it.
+	 * The lead alert's markup, as a My Account page shows it.
 	 *
-	 * @param bool $on_my_account Whether it leads a My Account page.
 	 * @return string Empty when there is no alert.
 	 */
-	private function alert_html( bool $on_my_account = false ): string {
+	private function alert_html(): string {
 		$this->reset_caches();
 		$alert = My_Account_Alerts::get_alerts()[0] ?? null;
 		if ( ! $alert ) {
 			return '';
 		}
 		ob_start();
-		My_Account_Alerts::render( $alert, $on_my_account );
+		My_Account_Alerts::render( $alert );
 		return (string) ob_get_clean();
 	}
 
@@ -247,19 +246,21 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
 		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
-		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile', $html );
-		$this->assertStringNotContainsString( '<svg', $html, 'The drawer is too narrow for the notice icon.' );
+		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"', $html );
+		$this->assertStringContainsString( '<svg', $html, 'A page notice carries its icon, as the others in the content column do.' );
 		$this->assertStringNotContainsString( 'role="status"', $html );
-		$this->assertStringNotContainsString( 'data-action', $html, 'Off My Account, the button is a plain link.' );
-		$this->assertStringNotContainsString( ' pay"', $html );
+		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $html );
+		$this->assertStringContainsString( 'data-action="subscription_renewal"', $html );
+		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $html );
 
-		$page = $this->alert_html( true );
-		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"', $page );
-		$this->assertStringContainsString( '<svg', $page, 'A page notice carries its icon, as the others in the content column do.' );
-		$this->assertStringNotContainsString( 'role="status"', $page );
-		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $page );
-		$this->assertStringContainsString( 'data-action="subscription_renewal"', $page );
-		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $page );
+		ob_start();
+		My_Account_Alerts::print_drawer_templates();
+		$drawer = ob_get_clean();
+		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile"', $drawer );
+		$this->assertStringNotContainsString( '<svg', $drawer, 'The drawer is too narrow for the notice icon.' );
+		$this->assertStringNotContainsString( 'role="status"', $drawer );
+		$this->assertStringNotContainsString( 'data-', preg_replace( '/data-type="[a-z]+"/', '', $drawer ), 'Off My Account, the button is a plain link.' );
+		$this->assertStringNotContainsString( ' pay"', $drawer );
 		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
 	}
 
