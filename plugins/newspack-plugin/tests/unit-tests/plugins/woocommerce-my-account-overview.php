@@ -761,10 +761,11 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * When an integration's page hosts donations, its menu item shows for every reader,
-	 * so only a reader who has donated gets a donation card.
+	 * When an integration's page hosts donations, a reader who may have given only
+	 * through it gets a card leading to its page, with no amounts, and a reader with
+	 * WooCommerce donations keeps their donation card.
 	 */
-	public function test_integration_hosted_donations_card_only_for_donors() {
+	public function test_integration_hosted_donations_card() {
 		require_once __DIR__ . '/../integrations/class-sample-integration.php';
 		$integration                       = new Sample_Integration( 'donations-host', 'Donations host' );
 		$integration->my_account_menu_item = [
@@ -779,11 +780,18 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 		$reader = $this->sign_in_reader();
 		$this->assertArrayHasKey( 'partner-donations', $this->menu() );
-		$this->assertSame( [ 'newsletters', 'account' ], array_column( $this->cards( $reader ), 'key' ) );
+		$cards = $this->cards( $reader );
+		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
+		$this->assertSame( 'Donations', $cards[0]['title'] );
+		$this->assertSame( [], $cards[0]['lines'] );
+		$this->assertSame( wc_get_account_endpoint_url( 'partner-donations' ), $cards[0]['actions'][0]['url'] );
+		$this->assertSame( [ 'Donations' ], self::layout( $this->overview_html( $reader ) )['wide'] );
 
 		$donor = $this->sign_in_reader( true, 'donor@yourgroovydomain.com' );
 		$this->make_subscription( $donor, self::DONATION_MONTHLY );
-		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $this->cards( $donor ), 'key' ) );
+		$cards = $this->cards( $donor );
+		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
+		$this->assertSame( '$12.00', $cards[0]['title'] );
 	}
 
 	/**

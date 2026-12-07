@@ -135,7 +135,7 @@ final class My_Account_Overview {
 			$cards = array_merge( $cards, self::get_subscription_cards( $user_id, (string) $menu['subscriptions'] ) );
 		}
 		$donations_endpoint = My_Account_Donations::get_host_endpoint();
-		if ( isset( $menu[ $donations_endpoint ] ) && My_Account_Donations::user_has_donations( $user_id ) ) {
+		if ( isset( $menu[ $donations_endpoint ] ) && ( My_Account_Donations::user_has_donations( $user_id ) || My_Account_Donations::is_hosted_by_integration() ) ) {
 			$cards = array_merge( $cards, self::get_donation_cards( $user_id, $donations_endpoint, (string) $menu[ $donations_endpoint ] ) );
 		}
 		if ( isset( $menu['newsletters'] ) ) {
@@ -230,7 +230,9 @@ final class My_Account_Overview {
 	/**
 	 * A card for each recurring donation in progress, as the Donations page shows it, the
 	 * first with what the reader gave this year and a link to their statement. A reader
-	 * with no recurring donation gets one card for their donations.
+	 * with no recurring donation gets one card for their donations. Where an integration's
+	 * page hosts donations, that card shows for every reader with the page in their menu,
+	 * since they may have given through the integration.
 	 *
 	 * @param int    $user_id    The reader.
 	 * @param string $endpoint   The endpoint of the page that lists donations.
