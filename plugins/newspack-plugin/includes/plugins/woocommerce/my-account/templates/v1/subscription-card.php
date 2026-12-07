@@ -14,7 +14,9 @@
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link, when there is one.
  *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
+ *     @type string           $actions_html Optional buttons when there is no subscription, escaped.
  *     @type string           $notice       Optional notice at the top of the card, escaped.
+ *     @type bool             $card_expiry  Whether the card warns when its card expires before the next payment. Defaults to true.
  * }
  *
  * @package Newspack
@@ -30,8 +32,10 @@ $card_title     = (string) $args['title'];
 $badge          = (string) ( $args['badge'] ?? '' );
 $meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
 $notice         = (string) ( $args['notice'] ?? '' );
-$card_to_update = $subscription ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
-$more_actions   = '';
+$card_expiry    = $subscription && ( $args['card_expiry'] ?? true );
+$card_to_update = $card_expiry ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
+$status_label   = (string) ( $args['status_label'] ?? '' );
+$more_actions   = $subscription ? '' : trim( (string) ( $args['actions_html'] ?? '' ) );
 if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	ob_start();
 	do_action( 'woocommerce_my_subscriptions_actions', $subscription );
@@ -40,7 +44,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 ?>
 <div class="newspack-ui__box newspack-ui__box--border newspack-my-account__subscription-card">
 	<?php
-	if ( $subscription ) {
+	if ( $card_expiry ) {
 		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription, $card_to_update, wp_strip_all_tags( $card_title ) );
 	}
 	echo $notice; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Notice markup, escaped as it was built.
@@ -52,15 +56,17 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<?php if ( $badge ) : ?>
 					<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php echo esc_html( $badge ); ?></span>
 				<?php endif; ?>
-				<span class="newspack-ui__font--xs">
-					<?php
-					if ( $subscription ) {
-						My_Account_UI_V1::render_subscription_status( $subscription );
-					} else {
-						My_Account_UI_V1::render_state_badge( (string) $args['status'], (string) $args['status_label'] );
-					}
-					?>
-				</span>
+				<?php if ( $subscription || '' !== $status_label ) : ?>
+					<span class="newspack-ui__font--xs">
+						<?php
+						if ( $subscription ) {
+							My_Account_UI_V1::render_subscription_status( $subscription );
+						} else {
+							My_Account_UI_V1::render_state_badge( (string) $args['status'], $status_label );
+						}
+						?>
+					</span>
+				<?php endif; ?>
 			</div>
 			<?php foreach ( $meta as $line ) : ?>
 				<span class="newspack-ui__font--xs newspack-my-account__subscription-card__meta"><?php echo wp_kses_post( $line ); ?></span>
@@ -75,7 +81,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 		<?php endif; ?>
 		<?php if ( $more_actions ) : ?>
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1 newspack-ui__stack--align-center newspack-my-account__subscription-card__actions">
-				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, which its callbacks escape. ?>
+				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, whose callbacks escape it, or the caller's escaped buttons. ?>
 			</div>
 		<?php endif; ?>
 	</div>

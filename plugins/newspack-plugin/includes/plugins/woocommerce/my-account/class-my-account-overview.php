@@ -114,17 +114,19 @@ final class My_Account_Overview {
 	/**
 	 * The Overview's cards for a reader: their subscriptions, then their donations, a card
 	 * for their free account when they have no subscription, donation or access in
-	 * progress, then newsletters and the account. Each card also follows the reader's
-	 * menu, so it never leads to a page they can't open.
+	 * progress, all across the page, then newsletters and the account side by side. Each
+	 * card also follows the reader's menu, so it never leads to a page they can't open.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array[] {
-	 *     @type string   $key     What the card is for: `subscription`, `donation`, `free`, `newsletters` or `account`.
-	 *     @type string   $title   Card title, escaped.
+	 *     @type string           $key          What the card is for: `subscription`, `donation`, `free`, `newsletters` or `account`.
+	 *     @type bool             $wide         Whether the card goes across the page, as the Subscriptions and Donations pages show them.
+	 *     @type \WC_Subscription $subscription The subscription or recurring donation a wide card is for, if any.
+	 *     @type string           $title        Card title, escaped.
 	 *     @type string   $badge   Optional badge label, such as the group label.
 	 *     @type array    $status  Optional status badge: `modifier` and `label`.
 	 *     @type string[] $lines   Lines under the title, escaped.
-	 *     @type array[]  $actions Links, each with `url`, `label`, and optional `context` (screen reader text naming what it acts on) and `new_tab`; or `html`, escaped markup.
+	 *     @type array[]  $actions Links, each with `url`, `label`, and optional `context` (screen reader text naming what it acts on); or `html`, escaped markup.
 	 * }
 	 */
 	public static function get_cards( int $user_id ): array {
@@ -145,8 +147,11 @@ final class My_Account_Overview {
 				'key'     => 'newsletters',
 				'title'   => \esc_html( $menu['newsletters'] ),
 				'lines'   => [
-					/* translators: %s: the site's name. */
-					\esc_html( sprintf( __( 'Add or remove emails from %s.', 'newspack-plugin' ), \wp_specialchars_decode( \get_bloginfo( 'name' ), ENT_QUOTES ) ) ),
+					sprintf(
+						/* translators: %s: the site's name. */
+						\esc_html__( 'Add or remove emails from %s.', 'newspack-plugin' ),
+						'<span class="newspack-my-account__overview-nowrap">' . \esc_html( \wp_specialchars_decode( \get_bloginfo( 'name' ), ENT_QUOTES ) ) . '</span>'
+					),
 				],
 				'actions' => [
 					[
@@ -196,6 +201,7 @@ final class My_Account_Overview {
 			return [
 				[
 					'key'     => 'subscription',
+					'wide'    => true,
 					'title'   => \esc_html( $menu_label ),
 					'lines'   => [],
 					'actions' => [
@@ -223,12 +229,14 @@ final class My_Account_Overview {
 				$gifts_listed = true;
 			}
 			$cards[] = [
-				'key'     => 'subscription',
-				'title'   => \esc_html( $name ),
-				'badge'   => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
-				'status'  => self::get_status( $subscription ),
-				'lines'   => $lines,
-				'actions' => [
+				'key'          => 'subscription',
+				'wide'         => true,
+				'subscription' => $subscription,
+				'title'        => \esc_html( $name ),
+				'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
+				'status'       => self::get_status( $subscription ),
+				'lines'        => $lines,
+				'actions'      => [
 					[
 						'url'     => $subscription->get_view_order_url(),
 						'label'   => __( 'Manage subscription', 'newspack-plugin' ),
@@ -241,9 +249,9 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * A card for each recurring donation in progress, the first with what the reader gave
-	 * this year and a link to their statement. A reader with no recurring donation gets
-	 * one card for their donations.
+	 * A card for each recurring donation in progress, as the Donations page shows it, the
+	 * first with what the reader gave this year and a link to their statement. A reader
+	 * with no recurring donation gets one card for their donations.
 	 *
 	 * @param int    $user_id    The reader.
 	 * @param string $endpoint   The endpoint of the page that lists donations.
@@ -253,67 +261,50 @@ final class My_Account_Overview {
 	private static function get_donation_cards( int $user_id, string $endpoint, string $menu_label ): array {
 		$recurring = My_Account_Donations::get_listed_donations( $user_id )['recurring'];
 		$summary   = My_Account_Invoices::is_available() ? My_Account_Invoices::get_giving_summary( $user_id ) : null;
-		$total     = self::get_giving_line( $summary, ! empty( $recurring ) );
-		$statement = null;
-		if ( $summary ) {
-			$year      = (string) $summary['statement_year'];
-			$statement = [
-				'url'     => My_Account_Invoices::get_statement_url( $year ),
-				/* translators: %s: a year. */
-				'label'   => sprintf( __( 'View your %s statement', 'newspack-plugin' ), $year ),
-				'new_tab' => true,
-			];
-		}
+		$giving    = self::get_giving_line( $summary, ! empty( $recurring ) );
 		if ( empty( $recurring ) ) {
 			return [
 				[
 					'key'     => 'donation',
+					'wide'    => true,
 					'title'   => \esc_html( $menu_label ),
-					'lines'   => array_filter( [ $total ] ),
-					'actions' => array_values(
-						array_filter(
-							[
-								[
-									'url'   => \wc_get_account_endpoint_url( $endpoint ),
-									'label' => __( 'View donations', 'newspack-plugin' ),
-								],
-								$statement,
-							]
-						)
-					),
+					'lines'   => array_filter( [ $giving ] ),
+					'actions' => [
+						[
+							'url'   => \wc_get_account_endpoint_url( $endpoint ),
+							'label' => __( 'View donations', 'newspack-plugin' ),
+						],
+					],
 				],
 			];
 		}
 		$cards = [];
 		foreach ( array_values( $recurring ) as $index => $subscription ) {
-			$title   = My_Account_Donations::get_frequency_label( $subscription );
-			$lines   = self::get_billing_lines(
+			$title = My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ? My_Account_Donations::get_frequency_label( $subscription ) : $subscription->get_formatted_order_total();
+			$lines = self::get_billing_lines(
 				$subscription,
 				$user_id,
 				/* translators: %s: date of the next donation */
-				__( 'Next donation: %s', 'newspack-plugin' )
+				__( 'Next donation: %s', 'newspack-plugin' ),
+				false
 			);
-			$actions = [
-				[
-					'url'     => $subscription->get_view_order_url(),
-					'label'   => __( 'Manage donation', 'newspack-plugin' ),
-					'context' => $title,
-				],
-			];
-			if ( 0 === $index ) {
-				if ( $total ) {
-					$lines[] = $total;
-				}
-				if ( $statement ) {
-					$actions[] = $statement;
-				}
+			if ( 0 === $index && $giving ) {
+				$lines[] = $giving;
 			}
 			$cards[] = [
-				'key'     => 'donation',
-				'title'   => \esc_html( $title ),
-				'status'  => self::get_status( $subscription ),
-				'lines'   => $lines,
-				'actions' => $actions,
+				'key'          => 'donation',
+				'wide'         => true,
+				'subscription' => $subscription,
+				'title'        => \wp_kses_post( $title ),
+				'status'       => self::get_status( $subscription ),
+				'lines'        => $lines,
+				'actions'      => [
+					[
+						'url'     => $subscription->get_view_order_url(),
+						'label'   => __( 'Manage donation', 'newspack-plugin' ),
+						'context' => \wp_strip_all_tags( $title ),
+					],
+				],
 			];
 		}
 		return $cards;
@@ -341,12 +332,15 @@ final class My_Account_Overview {
 	 * @param \WC_Subscription $subscription      The subscription.
 	 * @param int              $user_id           The reader.
 	 * @param string           $next_payment_text Wording of the next payment line, with `%s` for its date.
+	 * @param bool             $with_price        Whether to start with the price, which a donation card has as its title.
 	 * @return string[] Escaped lines.
 	 */
-	private static function get_billing_lines( \WC_Subscription $subscription, int $user_id, string $next_payment_text ): array {
+	private static function get_billing_lines( \WC_Subscription $subscription, int $user_id, string $next_payment_text, bool $with_price = true ): array {
 		$lines = [];
 		if ( ! My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
-			$lines[] = \wp_kses_post( $subscription->get_formatted_order_total() );
+			if ( $with_price ) {
+				$lines[] = \wp_kses_post( $subscription->get_formatted_order_total() );
+			}
 			$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
 			if ( $payment ) {
 				/* translators: %s: date the unpaid renewal payment was due. */
@@ -389,8 +383,9 @@ final class My_Account_Overview {
 
 	/**
 	 * What the reader gave this year, from the giving summary, so it matches their
-	 * statement. Without a recurring donation, a reader who gave nothing this year sees
-	 * what they gave in all.
+	 * statement, with a link to their latest statement as the Donations page has it.
+	 * Without a recurring donation, a reader who gave nothing this year sees what they
+	 * gave in all.
 	 *
 	 * @param array|null $summary       The giving summary, from My_Account_Invoices::get_giving_summary().
 	 * @param bool       $has_recurring Whether the reader has a recurring donation in progress.
@@ -400,6 +395,27 @@ final class My_Account_Overview {
 		if ( ! $summary ) {
 			return '';
 		}
+		$total = self::get_giving_total( $summary, $has_recurring );
+		$year  = (string) $summary['statement_year'];
+		$link  = sprintf(
+			'<a href="%1$s" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">%2$s <span class="screen-reader-text">%3$s</span></a>',
+			\esc_url( My_Account_Invoices::get_statement_url( $year ) ),
+			/* translators: %s: a year. */
+			\esc_html( sprintf( __( 'View your %s statement', 'newspack-plugin' ), $year ) ),
+			\esc_html__( '(opens in a new tab)', 'newspack-plugin' )
+		);
+		return $total ? $total . ' <span aria-hidden="true">&middot;</span> ' . $link : $link;
+	}
+
+	/**
+	 * What the reader gave this year, or in all when they have no recurring donation and
+	 * gave nothing this year.
+	 *
+	 * @param array $summary       The giving summary, from My_Account_Invoices::get_giving_summary().
+	 * @param bool  $has_recurring Whether the reader has a recurring donation in progress.
+	 * @return string Escaped text, or an empty string.
+	 */
+	private static function get_giving_total( array $summary, bool $has_recurring ): string {
 		$this_year = $summary['this_year'];
 		if ( empty( $this_year ) && (int) \wp_date( 'Y' ) === (int) $summary['statement_year'] ) {
 			$this_year = $summary['all'];
@@ -477,6 +493,7 @@ final class My_Account_Overview {
 		}
 		return [
 			'key'     => 'free',
+			'wide'    => true,
 			'title'   => \esc_html__( 'Free account', 'newspack-plugin' ),
 			'lines'   => $lines,
 			'actions' => $actions,

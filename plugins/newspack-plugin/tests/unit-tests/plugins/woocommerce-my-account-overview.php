@@ -316,6 +316,27 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Overview's layout: the titles of the cards across the page, the titles of the
+	 * cards in the grid, and whether a lone grid card spans the row.
+	 *
+	 * @param string $html The Overview's markup.
+	 * @return array{wide: string[], grid: string[], single: bool}
+	 */
+	private static function layout( string $html ): array {
+		$document = new DOMDocument();
+		libxml_use_internal_errors( true );
+		$document->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+		libxml_clear_errors();
+		$xpath  = new DOMXPath( $document );
+		$titles = fn( string $query ) => array_map( fn( $node ) => trim( $node->textContent ), iterator_to_array( $xpath->query( $query ) ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode's own property.
+		return [
+			'wide'   => $titles( "//div[contains(@class,'newspack-my-account__subscription-list')]/div[contains(@class,'newspack-my-account__subscription-card')]//strong[contains(@class,'__title')]" ),
+			'grid'   => $titles( "//div[contains(@class,'newspack-my-account__overview-grid')]/div[contains(@class,'newspack-my-account__overview-card')]//h2" ),
+			'single' => 1 === $xpath->query( "//div[contains(@class,'newspack-my-account__overview-grid--single')]" )->length,
+		];
+	}
+
+	/**
 	 * Where redirect_to_account_details() sends a request for the root URL.
 	 *
 	 * @return string|null Redirect target, or null when there is no redirect.
@@ -466,7 +487,15 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame( 'Subscriber since September 2026', self::text( $cards[2]['lines'][1] ) );
 
 		$html = $this->overview_html( $user_id );
-		$this->assertStringContainsString( 'newspack-my-account__overview--lead', $html, 'Three cards: the first spans the row.' );
+		$this->assertSame(
+			[
+				'wide'   => [ 'Digital Subscription' ],
+				'grid'   => [ 'Newsletters', 'Account' ],
+				'single' => false,
+			],
+			self::layout( $html ),
+			'The subscription goes across the page as the Subscriptions page shows it; the rest pair up.'
+		);
 		$this->assertStringContainsString( '<span class="newspack-ui__badge newspack-ui__badge--success">Active</span>', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
 	}
@@ -494,11 +523,11 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 		$cards = $this->cards( $user_id );
 		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
-		$this->assertSame( 'Monthly donation', $cards[0]['title'] );
-		$this->assertSame( 'Next donation: January 14, 2027', $cards[0]['lines'][1] );
-		$this->assertSame( 'You have given $15.00 this year.', self::text( $cards[0]['lines'][2] ) );
-		$this->assertSame( [ 'Manage donation', 'View your ' . $year . ' statement' ], array_column( $cards[0]['actions'], 'label' ) );
-		$this->assertTrue( $cards[0]['actions'][1]['new_tab'] );
+		$this->assertSame( '$12.00', $cards[0]['title'], 'Titled by its amount, as the Donations page titles it.' );
+		$this->assertSame( 'Next donation: January 14, 2027', $cards[0]['lines'][0] );
+		$this->assertSame( 'You have given $15.00 this year. · View your ' . $year . ' statement (opens in a new tab)', self::text( $cards[0]['lines'][1] ) );
+		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_statement_url( (string) $year ) ) . '"', $cards[0]['lines'][1] );
+		$this->assertSame( [ 'Manage donation' ], array_column( $cards[0]['actions'], 'label' ) );
 		$this->assertSame( 'Donor since January ' . $year, $cards[2]['lines'][1] );
 	}
 
@@ -512,7 +541,9 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 
 		$this->assertSame( [ 'subscription', 'donation', 'newsletters', 'account' ], array_column( $this->cards( $user_id ), 'key' ) );
-		$this->assertStringNotContainsString( 'newspack-my-account__overview--lead', $this->overview_html( $user_id ) );
+		$layout = self::layout( $this->overview_html( $user_id ) );
+		$this->assertSame( [ 'Digital Subscription', '$12.00' ], $layout['wide'] );
+		$this->assertSame( [ 'Newsletters', 'Account' ], $layout['grid'] );
 	}
 
 	/**
@@ -843,5 +874,30 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		My_Account_Overview::reset_cache();
 		$this->assertSame( wc_get_account_endpoint_url( 'edit-account' ), $this->root_redirect() );
 		$this->assertFalse( My_Account_Overview::is_shown_to_current_reader() );
+	}
+
+	/**
+	 * A registered reader's free account card goes across the page, and a lone card
+	 * below it spans the row.
+	 */
+	public function test_free_account_card_goes_across_and_a_lone_card_spans() {
+		$user_id = $this->sign_in_reader();
+		$this->set_overview( true );
+		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
+		$without_newsletters = function ( $items ) {
+			unset( $items['newsletters'] );
+			return $items;
+		};
+		add_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
+
+		$this->assertSame(
+			[
+				'wide'   => [ 'Free account' ],
+				'grid'   => [ 'Account' ],
+				'single' => true,
+			],
+			self::layout( $this->overview_html( $user_id ) )
+		);
+		remove_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
 	}
 }

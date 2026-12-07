@@ -1,5 +1,13 @@
-.newspack-my-account__overview {
-	&--lead > :first-child {
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account__overview-grid {
+	&.newspack-ui__grid {
+		@include mixins.media-below( desktop ) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	&--single > * {
 		grid-column: 1 / -1;
 	}
 }
@@ -17,12 +25,25 @@
 		margin-inline-start: calc(var(--newspack-ui-spacer-2) * -1);
 		row-gap: 0;
 
-		.newspack-ui__button > span {
-			align-items: center;
-			display: inline-flex;
-			gap: inherit;
+		.newspack-ui__button {
+			--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-2);
 		}
 	}
+}
+
+.newspack-my-account__overview .newspack-my-account__subscription-card__meta a {
+	position: relative;
+	z-index: 1;
+}
+
+.newspack-my-account__overview .wp-block-newspack-blocks-checkout-button .newspack-ui__button > span {
+	align-items: center;
+	display: inline-flex;
+	gap: inherit;
+}
+
+.newspack-my-account__overview-nowrap {
+	white-space: nowrap;
 }
 
 .newspack-my-account__overview-email {
