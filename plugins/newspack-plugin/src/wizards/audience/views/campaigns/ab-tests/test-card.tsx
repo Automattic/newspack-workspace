@@ -44,7 +44,8 @@ const SETTLE_MS = 2 * 24 * 60 * 60 * 1000;
 
 // How old cached results must be before a refresh asks the stats source again:
 // the server's MIN_REFRESH_AGE. A refresh sooner gets the cached results back,
-// and the card says when the next one will fetch new counts.
+// and the card says when the next one will fetch new counts. The spoken
+// message names the value as 15 minutes too.
 const MIN_REFRESH_AGE_MS = 15 * 60 * 1000;
 
 /**
@@ -206,7 +207,9 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 						return;
 					}
 					setStats( response );
-					const isHeldBack = refresh && !! response.source?.cached;
+					// Final counts come back cached on every request, however old,
+					// so they never mean the 15-minute window held a refresh back.
+					const isHeldBack = refresh && !! response.source?.cached && ! response.source?.final;
 					setHeldBack( isHeldBack );
 					if ( isHeldBack ) {
 						speak( __( 'These results are less than 15 minutes old, so they weren’t refreshed.', 'newspack-plugin' ) );
