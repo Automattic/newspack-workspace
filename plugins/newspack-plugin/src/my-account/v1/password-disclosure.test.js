@@ -90,6 +90,23 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( input.hasAttribute( 'aria-describedby' ) ).toBe( false );
 	} );
 
+	it( 'leaves other descriptions and fields alone on Cancel', () => {
+		const { cancel } = render( { open: true } );
+		const input = document.getElementById( 'password_1' );
+		input.setAttribute( 'aria-invalid', 'true' );
+		input.setAttribute( 'aria-describedby', 'password-hint password_1-error password_1-error-2' );
+		const other = document.createElement( 'input' );
+		other.id = 'newsletter';
+		other.setAttribute( 'aria-invalid', 'true' );
+		other.setAttribute( 'aria-describedby', 'newsletter-error' );
+		input.form.appendChild( other );
+		click( cancel );
+		expect( input.getAttribute( 'aria-describedby' ) ).toBe( 'password-hint' );
+		expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
+		expect( other.getAttribute( 'aria-invalid' ) ).toBe( 'true' );
+		expect( other.getAttribute( 'aria-describedby' ) ).toBe( 'newsletter-error' );
+	} );
+
 	it( 'closes with the Space key on Cancel, as a button does', () => {
 		const { toggle, form, cancel } = render( { open: true } );
 		expect( pressSpace( cancel ).defaultPrevented ).toBe( true );
