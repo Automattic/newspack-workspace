@@ -378,6 +378,12 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function render_header( WC_Subscription $subscription, array $actions ): string {
+		// The tiers modal registry is static, so a switch link printed here would leave a modal behind for other tests.
+		$cache_switch_link = [ Newspack\Subscriptions_Tiers::class, 'cache_switch_subscription_link_data' ];
+		$priority          = has_filter( 'woocommerce_subscriptions_switch_link_text', $cache_switch_link );
+		if ( false !== $priority ) {
+			remove_filter( 'woocommerce_subscriptions_switch_link_text', $cache_switch_link, $priority );
+		}
 		ob_start();
 		load_template(
 			dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/subscription-header.php',
@@ -387,7 +393,11 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 				'subscription' => $subscription,
 			]
 		);
-		return ob_get_clean();
+		$html = ob_get_clean();
+		if ( false !== $priority ) {
+			add_filter( 'woocommerce_subscriptions_switch_link_text', $cache_switch_link, $priority, 4 );
+		}
+		return $html;
 	}
 
 	/**
