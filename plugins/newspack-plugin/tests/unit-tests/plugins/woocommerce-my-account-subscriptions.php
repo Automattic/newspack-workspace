@@ -371,6 +371,52 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render a subscription's header with the reader's actions.
+	 *
+	 * @param WC_Subscription $subscription Subscription.
+	 * @param array           $actions      Actions, keyed by action.
+	 * @return string
+	 */
+	private function render_header( WC_Subscription $subscription, array $actions ): string {
+		ob_start();
+		load_template(
+			dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/subscription-header.php',
+			false,
+			[
+				'actions'      => $actions,
+				'subscription' => $subscription,
+			]
+		);
+		return ob_get_clean();
+	}
+
+	/**
+	 * A canceled donation's header offers no edit, which would also restart it, and
+	 * leaves out the actions wrapper once Keep donation moves into the notice; an active
+	 * donation keeps its edit control.
+	 */
+	public function test_pending_cancel_donation_header_has_no_edit_and_no_empty_actions() {
+		$user_id    = $this->sign_in_reader();
+		$reactivate = [
+			'reactivate' => [
+				'url'  => 'https://example.test/?change_subscription_to=active',
+				'name' => 'Reactivate',
+			],
+		];
+		$canceled   = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'pending-cancel', [ 'end' => strtotime( '2030-12-27 10:00:00 UTC' ) ] );
+		$active     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+
+		$canceled_header = $this->render_header( $canceled, $reactivate );
+		$active_header   = $this->render_header( $active, [] );
+
+		$this->assertStringNotContainsString( 'wcs-switch-link', $canceled_header );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--actions', $canceled_header );
+		$this->assertStringContainsString( '>Keep donation</a>', $canceled_header );
+		$this->assertStringContainsString( 'wcs-switch-link', $active_header );
+		$this->assertStringContainsString( 'newspack-my-account__subscription--actions', $active_header );
+	}
+
+	/**
 	 * An on-hold subscription whose renewal payment failed.
 	 *
 	 * @param int    $user_id        Customer.

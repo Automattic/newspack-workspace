@@ -2028,6 +2028,23 @@ if ( ! class_exists( 'WC_Subscriptions_Switcher' ) ) {
 			return $wcs_mock_item_switchable ?? true;
 		}
 
+		/**
+		 * Print a switch link the way WooCommerce Subscriptions does: only for an item the
+		 * user can switch, with the filterable classes and text.
+		 *
+		 * @param int                   $item_id      Line item ID.
+		 * @param WC_Order_Item_Product $item         Line item.
+		 * @param WC_Subscription       $subscription Subscription the item belongs to.
+		 */
+		public static function print_switch_link( $item_id, $item, $subscription ) {
+			if ( ! self::can_item_be_switched_by_user( $item, $subscription ) ) {
+				return;
+			}
+			$classes = apply_filters( 'woocommerce_subscriptions_switch_link_classes', [ 'wcs-switch-link', 'button' ], $item_id, $item, $subscription );
+			$text    = apply_filters( 'woocommerce_subscriptions_switch_link_text', 'Upgrade or downgrade', $item_id, $item, $subscription );
+			printf( '<a href="%s" class="%s">%s</a>', esc_url( self::get_switch_url( $item_id, $item, $subscription ) ), esc_attr( implode( ' ', (array) $classes ) ), esc_html( $text ) );
+		}
+
 		public static function calculate_total_paid_since_last_order( $subscription, $subscription_item, $include_sign_up_fees = 'include_sign_up_fees', $orders_to_include = [] ) {
 			global $wcs_mock_total_paid_including_signup_fee, $wcs_mock_last_calculate_total_paid_args;
 			$wcs_mock_last_calculate_total_paid_args = [
