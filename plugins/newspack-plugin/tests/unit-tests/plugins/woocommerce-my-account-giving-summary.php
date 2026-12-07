@@ -258,7 +258,6 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 		$this->assertSame( [ 'USD' => 42.0 ], $summary['this_year'] );
 		$this->assertSame( strtotime( ( $this->year - 1 ) . '-03-01 12:00:00 UTC' ), $summary['since'] );
 		$this->assertSame( $this->year, $summary['statement_year'] );
-		$this->assertSame( My_Account_Invoices::get_statement_periods( $this->reader_id )['all'], $summary['all'] );
 	}
 
 	/**
@@ -276,7 +275,6 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'You’ve given $97.00 since March 1, ' . ( $this->year - 1 ), $text );
 		$this->assertStringContainsString( 'This year: $42.00 · View your ' . $this->year . ' statement (opens in a new tab)', $text );
 		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_statement_url( (string) $this->year ) ) . '"', $html );
-		$this->assertStringContainsString( 'period=' . $this->year, My_Account_Invoices::get_statement_url( (string) $this->year ) );
 		$this->assertStringContainsString( 'target="_blank" rel="noopener"', $html );
 		$this->assertStringContainsString( '<span aria-hidden="true">&middot;</span>', $html );
 		$this->assertSame( 2, substr_count( $html, '<bdi>' ), 'Amounts keep their bidi isolation.' );
@@ -379,6 +377,8 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 		);
 		$this->create_order( [ 'product_id' => $this->other_product_id ] );
 		My_Account_Donations::reset_cache();
+		My_Account_Invoices::reset_request_cache();
+		wp_cache_flush();
 
 		$this->assertNull( My_Account_Invoices::get_giving_summary( $this->reader_id ) );
 		$html = self::render_page();

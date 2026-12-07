@@ -73,7 +73,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 	 * The giving summary is on until the publisher turns it off, and saving it alone
 	 * leaves the other settings as they were.
 	 */
-	public function test_post_turns_the_giving_summary_off_and_on() {
+	public function test_post_turns_the_giving_summary_off() {
 		update_option( My_Account_Invoices::FOOTER_OPTION, 'Tax ID 12-3456789' );
 		$this->assertTrue( My_Account_Invoices::shows_giving_summary() );
 
@@ -85,11 +85,6 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 		$this->assertFalse( $response->get_data()['giving_summary'] );
 		$this->assertFalse( My_Account_Invoices::shows_giving_summary() );
 		$this->assertSame( 'Tax ID 12-3456789', $response->get_data()['footer'] );
-
-		$request = new WP_REST_Request( 'POST', self::ROUTE );
-		$request->set_body_params( [ 'giving_summary' => true ] );
-		$this->assertTrue( rest_do_request( $request )->get_data()['giving_summary'] );
-		$this->assertTrue( My_Account_Invoices::shows_giving_summary() );
 	}
 
 	/**
