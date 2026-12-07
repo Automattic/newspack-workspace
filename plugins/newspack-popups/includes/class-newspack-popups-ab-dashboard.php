@@ -141,6 +141,7 @@ final class Newspack_Popups_AB_Dashboard {
 	 * A stats source can have an hourly quota shared with other tools on the
 	 * site (Google Analytics shares one with Site Kit's dashboard), and a fetch
 	 * over a test that has run for months costs more of it than a short one.
+	 * The A/B tab's refresh message says "15 minutes" and mirrors this value.
 	 */
 	const MIN_REFRESH_AGE = 15 * MINUTE_IN_SECONDS;
 
