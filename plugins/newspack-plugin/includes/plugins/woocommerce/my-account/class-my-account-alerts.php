@@ -96,6 +96,7 @@ final class My_Account_Alerts {
 	 * @return array[] {
 	 *     @type string            $kind            `payment` or `card`.
 	 *     @type \WC_Subscription  $subscription    The subscription the problem is on.
+	 *     @type int               $order_id        The renewal order to pay, for a payment alert; 0 for a card.
 	 *     @type string            $type            Notice type: the subscription's badge severity for a payment, warning for a card.
 	 *     @type string            $message         What the notice says.
 	 *     @type array             $button          The button that fixes it, as My_Account_Subscriptions::print_notice() takes it.
@@ -158,6 +159,7 @@ final class My_Account_Alerts {
 		return [
 			'kind'         => 'payment',
 			'subscription' => $subscription,
+			'order_id'     => (int) $payment['order_id'],
 			'type'         => My_Account_Subscriptions::get_notice_type( $subscription ),
 			'message'      => My_Account_Subscriptions::get_payment_failed_message( $subscription, $payment ),
 			'button'       => [
@@ -190,6 +192,7 @@ final class My_Account_Alerts {
 		return [
 			'kind'         => 'card',
 			'subscription' => $subscription,
+			'order_id'     => 0,
 			'type'         => 'warning',
 			'message'      => My_Account_Subscriptions::get_card_expiry_short_message( $subscription, $card ),
 			'button'       => [
@@ -253,12 +256,18 @@ final class My_Account_Alerts {
 
 	/**
 	 * The alert a My Account page leads with: the most urgent one the page doesn't
-	 * already show on the subscription's own page or card.
+	 * already show, on the subscription's own page or card, or in the header of the
+	 * renewal order to pay.
 	 *
 	 * @return array|null
 	 */
 	public static function get_page_alert(): ?array {
+		global $wp;
+		$viewed_order = \absint( $wp->query_vars['view-order'] ?? 0 );
 		foreach ( self::get_alerts() as $alert ) {
+			if ( $viewed_order && $alert['order_id'] === $viewed_order ) {
+				continue;
+			}
 			if ( ! My_Account_Subscriptions::shows_subscription_on_current_page( $alert['subscription'] ) ) {
 				return $alert;
 			}
