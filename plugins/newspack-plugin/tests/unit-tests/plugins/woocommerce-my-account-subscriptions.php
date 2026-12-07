@@ -585,6 +585,40 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'woocommerce-orders-table__row--status-expired', $output );
 		$this->assertSame( 1, substr_count( $output, 'woocommerce-orders-table__row ' ) );
 		$this->assertStringContainsString( 'May 11, 2026', $output );
+		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
+	}
+
+	/**
+	 * A reader whose only subscription ended after a failed payment sees its card, not
+	 * the empty state.
+	 */
+	public function test_lead_card_alone_replaces_the_empty_state() {
+		$user_id     = $this->sign_in_reader();
+		$failed      = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 250,
+			]
+		);
+		$this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-12-07 10:00:00 UTC' ) ], [ 'related_orders' => [ 'renewal' => [ $failed ] ] ] );
+		$resubscribe = function ( $actions ) {
+			$actions['resubscribe'] = [
+				'url'  => 'https://example.test/?resubscribe=1',
+				'name' => 'Resubscribe',
+			];
+			return $actions;
+		};
+		add_filter( 'wcs_view_subscription_actions', $resubscribe );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+		remove_filter( 'wcs_view_subscription_actions', $resubscribe );
+
+		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
+		$this->assertStringContainsString( '>Subscribe again</a>', $output );
+		$this->assertStringNotContainsString( '<table', $output );
+		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
 	}
 
 	/**

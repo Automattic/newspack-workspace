@@ -258,7 +258,7 @@ class My_Account_Subscriptions {
 	 * @param int                $user_id  User ID.
 	 * @return \WC_Subscription|null
 	 */
-	public static function get_lead_ended_subscription( array $previous, int $user_id ) {
+	public static function get_lead_ended_subscription( array $previous, int $user_id ): ?\WC_Subscription {
 		$subscription = reset( $previous );
 		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription ) ) {
 			return null;
