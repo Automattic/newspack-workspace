@@ -213,8 +213,11 @@ describe( 'Audience > My Account tab', () => {
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 	} );
 
-	it( 'shows alerts by default on both kinds of theme, and saves turning them off behind Save', async () => {
-		setGlobals( { is_block_theme: true } );
+	it.each( [
+		[ 'block', true ],
+		[ 'classic', false ],
+	] )( 'shows alerts by default on a %s theme, and saves turning them off behind Save', async ( _, isBlockTheme ) => {
+		setGlobals( { is_block_theme: isBlockTheme } );
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
 		expect( alerts ).toBeChecked();

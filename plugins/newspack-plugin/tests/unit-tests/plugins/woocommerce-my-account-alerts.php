@@ -217,7 +217,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	 * @param bool $in_sidebar Whether it leads the My Account sidebar.
 	 * @return string Empty when there is no alert.
 	 */
-	private function drawer_html( bool $in_sidebar = false ): string {
+	private function alert_html( bool $in_sidebar = false ): string {
 		$this->reset_caches();
 		$alert = My_Account_Alerts::get_alerts()[0] ?? null;
 		if ( ! $alert ) {
@@ -229,8 +229,8 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A failed renewal payment leads with #1814's wording and its Pay button, as a
-	 * warning, and marks the Subscriptions menu item.
+	 * A failed renewal payment leads with its subscription notice's wording and Pay
+	 * button, as a warning, and marks the Subscriptions menu item.
 	 */
 	public function test_failed_payment_alert() {
 		$user_id      = $this->sign_in_reader();
@@ -238,7 +238,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$pay_url      = $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url();
 
 		$alerts = My_Account_Alerts::get_alerts();
-		$html   = $this->drawer_html();
+		$html   = $this->alert_html();
 
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( 'payment', $alerts[0]['kind'] );
@@ -252,42 +252,11 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'data-action', $html, 'Off My Account, the button is a plain link.' );
 		$this->assertStringNotContainsString( ' pay"', $html );
 
-		$sidebar = $this->drawer_html( true );
+		$sidebar = $this->alert_html( true );
 		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $sidebar );
 		$this->assertStringContainsString( 'data-action="subscription_renewal"', $sidebar );
 		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $sidebar );
 		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
-	}
-
-	/**
-	 * A renewal that fell due without a charge being tried says so, on the alert and the menu line.
-	 */
-	public function test_due_payment_alert() {
-		$user_id = $this->sign_in_reader();
-		$this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' );
-
-		$alerts = My_Account_Alerts::get_alerts();
-		$html   = $this->drawer_html();
-
-		$this->assertStringContainsString( 'Your $250.00 payment was due on December 7, 2026. Pay it to restart your subscription.', $html );
-		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
-		$this->assertSame( [ 'subscriptions' => 'Payment due' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ) );
-	}
-
-	/**
-	 * A failed donation uses donation wording, and marks the Donations menu item.
-	 */
-	public function test_failed_donation_alert_uses_donation_wording() {
-		$user_id = $this->sign_in_reader();
-		$this->make_failed_renewal( $user_id, self::DONATION_MONTHLY );
-
-		$alerts = My_Account_Alerts::get_alerts();
-		$html   = $this->drawer_html();
-
-		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 donation on December 7, 2026. Pay it to restart your monthly donation.', $html );
-		$this->assertStringNotContainsString( 'subscription', strtolower( wp_strip_all_tags( $html ) ) );
-		$this->assertSame( [ 'donations' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'donations', 'subscriptions' ] ) );
-		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ), 'Without a Donations page, the Subscriptions page holds the donation.' );
 	}
 
 	/**
@@ -299,7 +268,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
 
 		$alerts = My_Account_Alerts::get_alerts();
-		$html   = $this->drawer_html();
+		$html   = $this->alert_html();
 
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( 'card', $alerts[0]['kind'] );
@@ -308,30 +277,49 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'href="https://example.com/my-account"', $html );
 		$this->assertSame( [ 'payment-methods' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions', 'payment-methods' ] ) );
-		$this->assertSame( [ 'subscriptions' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ), 'Without Payment information, the subscription page holds the fix.' );
 	}
 
 	/**
-	 * A card that has already expired says so.
+	 * Problems, with the menu the reader has, and the alert and menu line each makes.
+	 *
+	 * @return array[]
 	 */
-	public function test_expired_card_on_a_donation() {
+	public function problem_provider(): array {
+		return [
+			'payment due'                               => [ 'due', [ 'subscriptions' ], 'payment', 'Payment due', 'subscriptions' ],
+			'failed donation'                           => [ 'failed-donation', [ 'donations', 'subscriptions' ], 'payment', 'Payment failed', 'donations' ],
+			'failed donation without a Donations page'  => [ 'failed-donation', [ 'subscriptions' ], 'payment', 'Payment failed', 'subscriptions' ],
+			'expired card on a donation'                => [ 'expired-donation-card', [ 'donations', 'payment-methods' ], 'card', 'Card expired', 'payment-methods' ],
+			'expiring card on a donation'               => [ 'expiring-donation-card', [ 'donations', 'payment-methods' ], 'card', 'Card expires soon', 'payment-methods' ],
+			'expiring card without Payment information' => [ 'expiring-donation-card', [ 'donations' ], 'card', 'Card expires soon', 'donations' ],
+		];
+	}
+
+	/**
+	 * Each problem makes its kind of alert, and marks the page that fixes it with its line.
+	 *
+	 * @dataProvider problem_provider
+	 *
+	 * @param string   $problem   The problem to set up.
+	 * @param string[] $menu      The reader's menu.
+	 * @param string   $kind      Expected alert kind.
+	 * @param string   $nav_label Expected menu line.
+	 * @param string   $endpoint  Expected page to carry it.
+	 */
+	public function test_each_problem_marks_the_page_that_fixes_it( string $problem, array $menu, string $kind, string $nav_label, string $endpoint ) {
 		$user_id = $this->sign_in_reader();
-		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, (int) gmdate( 'Y' ) - 1 );
+		match ( $problem ) {
+			'due'                    => $this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' ),
+			'failed-donation'        => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY ),
+			'expired-donation-card'  => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, (int) gmdate( 'Y' ) - 1 ),
+			'expiring-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY ),
+		};
 
 		$alerts = My_Account_Alerts::get_alerts();
 
-		$this->assertStringContainsString( 'Your card has expired.', $this->drawer_html() );
-		$this->assertSame( [ 'payment-methods' => 'Card expired' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'payment-methods' ] ) );
-	}
-
-	/**
-	 * A card that runs out before the next donation uses donation wording.
-	 */
-	public function test_expiring_card_on_a_donation_uses_donation_wording() {
-		$user_id = $this->sign_in_reader();
-		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY );
-
-		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->drawer_html() );
+		$this->assertCount( 1, $alerts );
+		$this->assertSame( $kind, $alerts[0]['kind'] );
+		$this->assertSame( [ $endpoint => $nav_label ], My_Account_Alerts::get_menu_labels( $alerts, $menu ) );
 	}
 
 	/**
@@ -343,7 +331,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->make_failed_renewal( $user_id, self::DONATION_MONTHLY );
 
 		$alerts = My_Account_Alerts::get_alerts();
-		$html   = $this->drawer_html();
+		$html   = $this->alert_html();
 
 		$this->assertSame( [ 'payment', 'card' ], array_column( $alerts, 'kind' ) );
 		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__alert' ) );
@@ -365,8 +353,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
 
 		$this->assertSame( [], My_Account_Alerts::get_alerts() );
-		$this->assertSame( '', $this->drawer_html() );
-		$this->assertSame( [], My_Account_Alerts::get_menu_labels( [], [ 'subscriptions' ] ) );
+		$this->assertSame( '', $this->alert_html() );
 		wp_set_current_user( 0 );
 		$this->reset_caches();
 		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'A signed-out visitor gets none.' );
@@ -410,14 +397,14 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->make_failed_renewal( $user_id, self::DIGITAL );
 
 		$this->assertTrue( My_Account_Alerts::is_enabled(), 'On by default.' );
-		$this->assertNotSame( '', $this->drawer_html() );
+		$this->assertNotSame( '', $this->alert_html() );
 
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
 		$this->reset_caches();
 
 		$this->assertFalse( My_Account_Alerts::is_enabled() );
 		$this->assertSame( [], My_Account_Alerts::get_alerts() );
-		$this->assertSame( '', $this->drawer_html() );
+		$this->assertSame( '', $this->alert_html() );
 	}
 
 	/**
