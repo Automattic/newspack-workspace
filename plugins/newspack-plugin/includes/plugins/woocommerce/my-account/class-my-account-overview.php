@@ -76,12 +76,16 @@ final class My_Account_Overview {
 
 	/**
 	 * Whether the signed-in reader opens My Account on the Overview. Readers who haven't
-	 * verified their account only see Account settings, so they never do.
+	 * verified their account only see Account settings, so they never do, and neither
+	 * does anyone on a site that took the Overview out of the menu.
 	 *
 	 * @return bool
 	 */
 	public static function is_shown_to_current_reader(): bool {
-		return self::is_enabled() && \is_user_logged_in() && WooCommerce_My_Account::is_user_verified();
+		return self::is_enabled()
+			&& \is_user_logged_in()
+			&& WooCommerce_My_Account::is_user_verified()
+			&& isset( self::get_menu()['dashboard'] );
 	}
 
 	/**

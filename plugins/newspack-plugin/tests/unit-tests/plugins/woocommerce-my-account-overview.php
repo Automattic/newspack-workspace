@@ -828,4 +828,20 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$lines = array_merge( ...array_column( array_filter( $this->cards( $user_id ), fn( $card ) => 'subscription' === $card['key'] ), 'lines' ) );
 		$this->assertSame( [ '10 gift articles left this month' ], array_values( preg_grep( '/gift article/', $lines ) ) );
 	}
+
+	/**
+	 * A site that takes the dashboard out of the menu keeps My Account opening on
+	 * Account settings, so the Overview never shows without its menu item.
+	 */
+	public function test_root_redirects_when_a_site_disables_the_dashboard() {
+		$this->sign_in_reader();
+		$this->set_overview( true );
+		add_filter( 'newspack_test_wc_account_menu_items', fn() => $this->menu() );
+		$this->assertNull( $this->root_redirect() );
+
+		add_filter( 'newspack_my_account_disabled_pages', fn( $pages ) => array_merge( $pages, [ 'dashboard' ] ) );
+		My_Account_Overview::reset_cache();
+		$this->assertSame( wc_get_account_endpoint_url( 'edit-account' ), $this->root_redirect() );
+		$this->assertFalse( My_Account_Overview::is_shown_to_current_reader() );
+	}
 }
