@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the payment alerts at the top of the My Account sidebar and drawer.
+ * Tests for the payment alerts at the top of My Account pages and the My Account drawer.
  *
  * @package Newspack\Tests
  */
@@ -212,19 +212,19 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The lead alert's markup, as the drawer or the sidebar shows it.
+	 * The lead alert's markup, as the drawer or a My Account page shows it.
 	 *
-	 * @param bool $in_sidebar Whether it leads the My Account sidebar.
+	 * @param bool $on_my_account Whether it leads a My Account page.
 	 * @return string Empty when there is no alert.
 	 */
-	private function alert_html( bool $in_sidebar = false ): string {
+	private function alert_html( bool $on_my_account = false ): string {
 		$this->reset_caches();
 		$alert = My_Account_Alerts::get_alerts()[0] ?? null;
 		if ( ! $alert ) {
 			return '';
 		}
 		ob_start();
-		My_Account_Alerts::render( $alert, $in_sidebar );
+		My_Account_Alerts::render( $alert, $on_my_account );
 		return (string) ob_get_clean();
 	}
 
@@ -248,15 +248,18 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
 		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile', $html );
-		$this->assertStringNotContainsString( '<svg', $html, 'The navigation is too narrow for the notice icon.' );
+		$this->assertStringNotContainsString( '<svg', $html, 'The drawer is too narrow for the notice icon.' );
 		$this->assertStringNotContainsString( 'role="status"', $html );
 		$this->assertStringNotContainsString( 'data-action', $html, 'Off My Account, the button is a plain link.' );
 		$this->assertStringNotContainsString( ' pay"', $html );
 
-		$sidebar = $this->alert_html( true );
-		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $sidebar );
-		$this->assertStringContainsString( 'data-action="subscription_renewal"', $sidebar );
-		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $sidebar );
+		$page = $this->alert_html( true );
+		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"', $page );
+		$this->assertStringContainsString( '<svg', $page, 'A page notice carries its icon, as the others in the content column do.' );
+		$this->assertStringNotContainsString( 'role="status"', $page );
+		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $page );
+		$this->assertStringContainsString( 'data-action="subscription_renewal"', $page );
+		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $page );
 		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
 	}
 
@@ -418,39 +421,50 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The sidebar leads with the alert, except on a page that already shows the
-	 * subscription with its notice, and then the page's urgent notice steps aside.
+	 * Print the alert a My Account page leads with.
+	 *
+	 * @param array $query_vars The page's query vars.
+	 * @return string
 	 */
-	public function test_sidebar_alert_skips_the_page_that_shows_the_subscription() {
+	private function page_alert_html( array $query_vars ): string {
 		global $wp;
+		$wp->query_vars = $query_vars;
+		$this->reset_caches();
+		ob_start();
+		My_Account_Alerts::render_page_alert();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Every My Account page leads with the alert, above its title, except a page that
+	 * already shows the subscription with its notice, and then the page's urgent notice
+	 * steps aside. Off My Account, nothing prints.
+	 */
+	public function test_page_alert_leads_every_page_but_the_one_that_shows_it() {
 		$user_id      = $this->sign_in_reader();
 		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
 		$GLOBALS['newspack_test_is_account_page'] = true;
 
-		$wp->query_vars = [ 'edit-account' => '' ];
-		$this->reset_caches();
-		$this->assertSame( 'payment', My_Account_Alerts::get_sidebar_alert()['kind'] );
-		$this->assertTrue( My_Account_Alerts::sidebar_shows_payment( $subscription ), 'The page leaves the payment to the sidebar.' );
+		$this->assertSame( 0, has_action( 'woocommerce_account_content', [ My_Account_Alerts::class, 'render_page_alert' ] ) );
+		foreach ( [ 'edit-account', 'orders', 'payment-methods', 'newsletters', 'donations' ] as $endpoint ) {
+			$this->assertStringContainsString( '>Pay $250.00 <span', $this->page_alert_html( [ $endpoint => '' ] ), $endpoint );
+		}
+		$this->assertTrue( My_Account_Alerts::page_shows_payment( $subscription ), 'The page notice leaves the payment to the alert.' );
 
-		$wp->query_vars = [ 'view-subscription' => (string) $subscription->get_id() ];
-		$this->reset_caches();
-		$this->assertNull( My_Account_Alerts::get_sidebar_alert() );
-		$this->assertFalse( My_Account_Alerts::sidebar_shows_payment( $subscription ) );
-
-		$wp->query_vars = [ 'subscriptions' => '' ];
-		$this->reset_caches();
-		$this->assertNull( My_Account_Alerts::get_sidebar_alert(), 'The subscription card carries the notice.' );
+		$this->assertSame( '', $this->page_alert_html( [ 'view-subscription' => (string) $subscription->get_id() ] ) );
+		$this->assertFalse( My_Account_Alerts::page_shows_payment( $subscription ) );
+		$this->assertSame( '', $this->page_alert_html( [ 'subscriptions' => '' ] ), 'The subscription card carries the notice.' );
 
 		$GLOBALS['newspack_test_is_account_page'] = false;
-		$this->reset_caches();
-		$this->assertFalse( My_Account_Alerts::sidebar_shows_payment( $subscription ), 'Off the account page, there is no sidebar.' );
+		$this->assertSame( '', $this->page_alert_html( [ 'edit-account' => '' ] ) );
+		$this->assertFalse( My_Account_Alerts::page_shows_payment( $subscription ), 'Off My Account, there is no page alert.' );
 	}
 
 	/**
-	 * When the page already shows the lead alert's subscription, the sidebar leads with
-	 * the next alert the page doesn't show.
+	 * When the page already shows the lead alert's subscription, the page leads with the
+	 * next alert it doesn't show.
 	 */
-	public function test_sidebar_alert_falls_through_to_one_the_page_does_not_show() {
+	public function test_page_alert_falls_through_to_one_the_page_does_not_show() {
 		global $wp;
 		$user_id = $this->sign_in_reader();
 		$failed  = $this->make_failed_renewal( $user_id, self::DIGITAL );
@@ -459,20 +473,32 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 
 		$wp->query_vars = [ 'view-subscription' => (string) $failed->get_id() ];
 		$this->reset_caches();
-		$alert = My_Account_Alerts::get_sidebar_alert();
+		$alert = My_Account_Alerts::get_page_alert();
 		$this->assertSame( 'card', $alert['kind'] );
 		$this->assertSame( $expiry->get_id(), $alert['subscription']->get_id() );
+		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->page_alert_html( [ 'view-subscription' => (string) $failed->get_id() ] ) );
 
 		$wp->query_vars = [ 'subscriptions' => '' ];
 		$this->reset_caches();
-		$this->assertSame( 'card', My_Account_Alerts::get_sidebar_alert()['kind'], 'The Subscriptions page has no card for the donation.' );
+		$this->assertSame( 'card', My_Account_Alerts::get_page_alert()['kind'], 'The Subscriptions page has no card for the donation.' );
 	}
 
 	/**
-	 * The sidebar prints its alert just before the Account pages landmark, not inside it,
-	 * and without announcing it on page load.
+	 * With alerts off, no page leads with one.
 	 */
-	public function test_sidebar_prints_the_alert_before_the_account_pages() {
+	public function test_page_alert_follows_the_setting() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal( $user_id, self::DIGITAL );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+
+		$this->assertSame( '', $this->page_alert_html( [ 'edit-account' => '' ] ) );
+	}
+
+	/**
+	 * The sidebar carries no alert, only the menu line.
+	 */
+	public function test_sidebar_has_no_alert() {
 		$user_id = $this->sign_in_reader();
 		$this->make_failed_renewal( $user_id, self::DIGITAL );
 		$back_link      = [
@@ -482,19 +508,12 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$nav_items      = [];
 		$sign_out_url   = '';
 		$sign_out_label = 'Sign out';
-		$nav_alert      = My_Account_Alerts::get_alerts()[0];
 
 		ob_start();
 		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-menu.php';
 		$html = ob_get_clean();
 
-		$alert = strpos( $html, 'newspack-my-account__navigation-alert' );
-		$nav   = strpos( $html, '<nav class="newspack-my-account__navigation-pages"' );
-		$this->assertNotFalse( $alert );
-		$this->assertNotFalse( $nav );
-		$this->assertLessThan( $nav, $alert );
-		$this->assertStringNotContainsString( 'navigation-alert', substr( $html, $nav, strpos( $html, '</nav>', $nav ) - $nav ) );
-		$this->assertStringNotContainsString( 'role="status"', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
 	}
 
 	/**

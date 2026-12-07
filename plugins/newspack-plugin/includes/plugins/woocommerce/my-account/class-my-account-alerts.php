@@ -1,7 +1,7 @@
 <?php
 /**
- * My Account alerts: a notice at the top of the My Account sidebar and drawer when a
- * payment needs the reader, and a warning line on the menu item that fixes it.
+ * My Account alerts: a notice at the top of each My Account page and of the My Account
+ * drawer when a payment needs the reader, and a warning line on the menu item that fixes it.
  *
  * @package Newspack
  */
@@ -11,7 +11,7 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Finds the reader's payment problems and renders them for My Account's navigation.
+ * Finds the reader's payment problems and renders them for My Account and its drawer.
  */
 final class My_Account_Alerts {
 	/**
@@ -42,6 +42,7 @@ final class My_Account_Alerts {
 		\add_action( 'woocommerce_payment_token_updated', [ __CLASS__, 'bust_for_token' ], 10, 2 );
 		\add_action( 'woocommerce_payment_token_deleted', [ __CLASS__, 'bust_for_token' ], 10, 2 );
 		\add_action( 'woocommerce_payment_token_set_default', [ __CLASS__, 'bust_for_token' ], 10, 2 );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_alert' ], 0 );
 	}
 
 	/**
@@ -251,12 +252,12 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * The alert the My Account sidebar leads with: the most urgent one the page doesn't
+	 * The alert a My Account page leads with: the most urgent one the page doesn't
 	 * already show on the subscription's own page or card.
 	 *
 	 * @return array|null
 	 */
-	public static function get_sidebar_alert(): ?array {
+	public static function get_page_alert(): ?array {
 		foreach ( self::get_alerts() as $alert ) {
 			if ( ! My_Account_Subscriptions::shows_subscription_on_current_page( $alert['subscription'] ) ) {
 				return $alert;
@@ -266,33 +267,46 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * Whether the My Account sidebar asks the reader to pay a subscription's renewal, so
-	 * the page needn't repeat it.
+	 * Whether the current My Account page leads with an alert asking the reader to pay a
+	 * subscription's renewal, so no other notice needs to repeat it.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
-	public static function sidebar_shows_payment( \WC_Subscription $subscription ): bool {
+	public static function page_shows_payment( \WC_Subscription $subscription ): bool {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return false;
 		}
-		$alert = self::get_sidebar_alert();
+		$alert = self::get_page_alert();
 		return $alert && 'payment' === $alert['kind'] && (int) $alert['subscription']->get_id() === (int) $subscription->get_id();
+	}
+
+	/**
+	 * Print the alert a My Account page leads with, above its title.
+	 */
+	public static function render_page_alert(): void {
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		$alert = self::get_page_alert();
+		if ( $alert ) {
+			self::render( $alert, true );
+		}
 	}
 
 	/**
 	 * Render an alert as a notice, with the printer the subscription cards use.
 	 *
-	 * @param array $alert      The alert, from get_alerts().
-	 * @param bool  $in_sidebar Whether it leads the My Account sidebar, where its button opens the checkout modal.
+	 * @param array $alert         The alert, from get_alerts().
+	 * @param bool  $on_my_account Whether it leads a My Account page, where its button opens the checkout modal.
 	 */
-	public static function render( array $alert, bool $in_sidebar = false ): void {
+	public static function render( array $alert, bool $on_my_account = false ): void {
 		$button = $alert['button'];
-		if ( ! $in_sidebar ) {
+		if ( ! $on_my_account ) {
 			$button['action']     = '';
 			$button['attributes'] = [];
 		}
-		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $button ], 'navigation' );
+		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $button ], $on_my_account ? 'content' : 'navigation' );
 	}
 
 	/**

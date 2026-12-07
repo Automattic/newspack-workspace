@@ -1133,8 +1133,8 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 	/**
 	 * A failed renewal's own page and the first page of the Subscriptions list show the
-	 * payment inline, so the queued notice stays away there and, with the sidebar's
-	 * alerts off, shows everywhere else.
+	 * payment inline, so the queued notice stays away there and, with alerts off,
+	 * shows everywhere else.
 	 */
 	public function test_failed_subscription_notice_stays_off_the_pages_that_show_it_inline() {
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
@@ -1196,10 +1196,10 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With the sidebar's alerts on, the sidebar asks for the payment, so the queued
-	 * notice never repeats it, and the pages that show it inline keep doing so.
+	 * With alerts on, the alert above each My Account page's title asks for the payment,
+	 * so the queued notice never repeats it, and the pages that show it inline keep doing so.
 	 */
-	public function test_sidebar_alert_replaces_the_queued_notice() {
+	public function test_page_alert_replaces_the_queued_notice() {
 		$customer_id  = $this->make_current_customer();
 		$product      = wc_create_mock_product(
 			[
@@ -1214,6 +1214,6 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 		}
 
 		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ), 'Without the sidebar alert, the page asks.' );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ), 'Without the page alert, the queued notice asks.' );
 	}
 }

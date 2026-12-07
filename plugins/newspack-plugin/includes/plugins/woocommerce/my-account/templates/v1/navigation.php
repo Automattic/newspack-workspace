@@ -58,7 +58,6 @@ if ( $team ) {
 		];
 	}
 }
-$nav_alert = My_Account_Alerts::get_sidebar_alert();
 $sign_out_url   = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
 $sign_out_label = __( 'Sign out', 'newspack-plugin' );
 

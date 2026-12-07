@@ -192,7 +192,7 @@ class WooCommerce_Update_Payment_Notice {
 			if ( ! $subscription->needs_payment() ) {
 				continue;
 			}
-			if ( My_Account_Subscriptions::shows_payment_notice_on_current_page( $subscription ) || My_Account_Alerts::sidebar_shows_payment( $subscription ) ) {
+			if ( My_Account_Subscriptions::shows_payment_notice_on_current_page( $subscription ) || My_Account_Alerts::page_shows_payment( $subscription ) ) {
 				continue;
 			}
 
