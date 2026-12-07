@@ -39,10 +39,13 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Leave no gifts behind for later classes.
+	 * Leave no gifts, subscriptions or cached lists behind for later classes.
 	 */
 	public function tear_down() {
+		global $subscriptions_database;
+		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
+		My_Account_Donations::reset_cache();
 		parent::tear_down();
 	}
 
@@ -298,6 +301,8 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	 * Create the subscription and donation products the Delete account tests use.
 	 */
 	private function create_products() {
+		global $products_database;
+		$products_database = [];
 		foreach ( [ self::DIGITAL, self::DONATION_MONTHLY ] as $product_id ) {
 			wc_create_mock_product(
 				[
