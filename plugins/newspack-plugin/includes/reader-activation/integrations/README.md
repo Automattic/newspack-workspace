@@ -703,6 +703,8 @@ Newspack then adds no Donations tab of its own, lists the reader's WooCommerce d
 
 `donations` is the only section (`Integrations::MY_ACCOUNT_SECTIONS`). An unknown section is ignored with a `_doing_it_wrong()` notice, and so is a section declared under the `donations` slug or a WooCommerce account endpoint's slug, such as `subscriptions`, since the page would then host itself.
 
+A host can leave the appended donations off for a request by returning `false` from the `newspack_my_account_append_donations` filter (`$append`, `$endpoint`, `$user_id`), such as while its page asks the reader to confirm their email. `appends_donations_to()` then returns `false` too.
+
 The appended donations are paginated, so the host's `render_my_account_page( $value )` also receives Newspack's page number, such as `2` on `/partner-donations/2/`. A host that doesn't paginate can ignore it.
 
 The page should read as one list of donations, whichever system took them. Before printing an empty state, check whether Newspack will list donations below it:

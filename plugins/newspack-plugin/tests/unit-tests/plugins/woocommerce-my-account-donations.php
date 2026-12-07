@@ -1102,6 +1102,35 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A host can hold back the appended donations: nothing renders and the host is told so.
+	 */
+	public function test_host_can_hold_back_appended_donations() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$host = $this->host_donations_on_integration();
+		My_Account_Donations::register_host_endpoint_hooks();
+		$hold_back = '__return_false';
+		add_filter( 'newspack_my_account_append_donations', $hold_back );
+
+		ob_start();
+		My_Account_Donations::render_host_endpoint( '' );
+		$html = ob_get_clean();
+		$held = My_Account_Donations::appends_donations_to( $host, $user_id );
+
+		remove_filter( 'newspack_my_account_append_donations', $hold_back );
+		ob_start();
+		My_Account_Donations::render_host_endpoint( '' );
+		$listed = ob_get_clean();
+		$lists  = My_Account_Donations::appends_donations_to( $host, $user_id );
+		remove_action( 'woocommerce_account_' . $host . '_endpoint', [ My_Account_Donations::class, 'render_host_endpoint' ], 20 );
+
+		$this->assertSame( '', $html );
+		$this->assertFalse( $held );
+		$this->assertStringContainsString( 'Previous donations', $listed );
+		$this->assertTrue( $lists );
+	}
+
+	/**
 	 * A host learns whether its page lists the reader's WooCommerce donations: only on
 	 * the hosting page, while they are appended there, for a reader who has made one.
 	 */
