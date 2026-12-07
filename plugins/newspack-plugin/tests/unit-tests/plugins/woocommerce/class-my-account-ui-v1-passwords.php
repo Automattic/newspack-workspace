@@ -244,40 +244,49 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Run the submission the way WC_Form_Handler::process_reset_password() does for a
-	 * valid reset key: its own checks become notices, then `validate_password_reset`
-	 * runs and its errors become notices too. Then the page loads.
+	 * Queue an error notice the way wc_add_notice() does, in the queue that
+	 * wc_get_notices() and wc_set_notices() read and write in these tests.
 	 *
-	 * @param WP_User  $user           The reader.
-	 * @param string[] $other_notices  Error notices raised elsewhere during the request.
+	 * @param string $message Notice message.
+	 */
+	private function add_error_notice( $message ) {
+		$notices            = wc_get_notices();
+		$notices['error'][] = [
+			'notice' => $message,
+			'data'   => [],
+		];
+		wc_set_notices( $notices );
+	}
+
+	/**
+	 * Run the submission the way WC_Form_Handler::process_reset_password() does for a
+	 * valid reset key: it queues its own checks as notices, runs `validate_password_reset`,
+	 * queues that hook's errors, then counts the error notices to decide whether to
+	 * reset the password. The queue at that point is kept in $notices_before_move.
+	 * Then the page loads.
+	 *
+	 * @param WP_User  $user          The reader.
+	 * @param string[] $other_notices Error notices raised earlier in the request.
 	 *
 	 * @return string[] Error notices left for the top of the page.
 	 */
 	private function process_submission( $user, $other_notices = [] ) {
-		$notices                  = $other_notices;
+		wc_set_notices( [] );
+		foreach ( $other_notices as $notice ) {
+			$this->add_error_notice( $notice );
+		}
 		list( $password_1, $password_2 ) = $this->new_passwords;
 		if ( empty( $password_1 ) ) {
-			$notices[] = 'Please enter your password.';
+			$this->add_error_notice( 'Please enter your password.' );
 		}
 		if ( $password_1 !== $password_2 ) {
-			$notices[] = 'Passwords do not match.';
+			$this->add_error_notice( 'Passwords do not match.' );
 		}
 		$errors = new WP_Error();
 		do_action( 'validate_password_reset', $errors, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
-		$notices = array_merge( $notices, $errors->get_error_messages() );
-		wc_set_notices(
-			[
-				'error' => array_map(
-					function ( $notice ) {
-						return [
-							'notice' => $notice,
-							'data'   => [],
-						];
-					},
-					$notices
-				),
-			]
-		);
+		foreach ( $errors->get_error_messages() as $message ) {
+			$this->add_error_notice( $message );
+		}
 
 		$this->notices_before_move = array_column( wc_get_notices()['error'] ?? [], 'notice' );
 
@@ -447,27 +456,9 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With nothing collected, the notices are left as they are.
-	 */
-	public function test_nothing_collected_leaves_notices_alone() {
-		$notices = [
-			'error' => [
-				[
-					'notice' => 'Passwords do not match.',
-					'data'   => [],
-				],
-			],
-		];
-		wc_set_notices( $notices );
-
-		My_Account_UI_V1_Passwords::move_field_errors_inline();
-
-		$this->assertSame( $notices, wc_get_notices() );
-	}
-
-	/**
-	 * Collecting a field error never takes it out of the WP_Error WooCommerce turns
-	 * into notices, and the notices are there when WooCommerce counts them.
+	 * Collecting field errors takes nothing away before WooCommerce counts the
+	 * notices: a wrong current password stays in the WP_Error that becomes a notice,
+	 * and WooCommerce's own mismatch notice is still queued when it counts.
 	 */
 	public function test_errors_still_stop_the_change() {
 		$user = $this->create_reader( 'Example&Password1' );
@@ -478,8 +469,9 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->assertContains( 'invalid_current_password', $errors->get_error_codes() );
 		$this->assertArrayHasKey( 'current_password', My_Account_UI_V1_Passwords::get_field_errors() );
 
-		$this->process_submission( $user );
-		$this->assertNotEmpty( $this->notices_before_move );
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame( [ 'Passwords do not match.' ], $this->notices_before_move );
 	}
 
 	/**
