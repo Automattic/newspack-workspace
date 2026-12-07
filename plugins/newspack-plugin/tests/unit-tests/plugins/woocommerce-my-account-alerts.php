@@ -11,6 +11,8 @@ use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Drawer;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Subscriptions;
+use Newspack\Newspack_UI;
+use Newspack\Newspack_UI_Icons;
 use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Products;
 
@@ -280,7 +282,13 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		My_Account_Alerts::print_drawer_templates();
 		$drawer = ob_get_clean();
 		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile"', $drawer );
-		$this->assertStringNotContainsString( '<svg', $drawer, 'The drawer is too narrow for the notice icon.' );
+		foreach ( My_Account_Alerts::NOTICE_TYPES as $type ) {
+			$this->assertMatchesRegularExpression(
+				'#data-type="' . $type . '">\s*<div class="newspack-ui__notice[^"]*">\s*' . preg_quote( wp_kses( Newspack_UI_Icons::get_svg( Newspack_UI::get_notice_icons()[ $type ] ), Newspack_UI_Icons::sanitize_svgs() ), '#' ) . '#',
+				$drawer,
+				"The drawer's $type notice carries the page notice's icon, which its stylesheet hides where the drawer is narrow."
+			);
+		}
 		$this->assertStringNotContainsString( 'role="status"', $drawer );
 		$this->assertStringNotContainsString( 'data-', preg_replace( '/data-type="[a-z]+"/', '', $drawer ), 'Off My Account, the button is a plain link.' );
 		$this->assertStringNotContainsString( ' pay"', $drawer );

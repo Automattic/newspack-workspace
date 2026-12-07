@@ -384,7 +384,7 @@ class My_Account_Subscriptions {
 	/**
 	 * Print a notice under a subscription's header, on its card, above a My Account page's
 	 * title, or at the top of the My Account drawer, with its buttons. Only the notice under
-	 * a header announces itself, and the one in the narrow drawer has no icon.
+	 * a header announces itself, and the drawer hides its icon where the drawer is narrow.
 	 *
 	 * @param string $type      Notice type: success, warning, error, or info for a neutral notice.
 	 * @param string $message   Message, unescaped.
@@ -404,11 +404,7 @@ class My_Account_Subscriptions {
 		}
 		?>
 		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo 'page' === $placement ? ' role="status"' : ''; ?>>
-			<?php
-			if ( 'navigation' !== $placement ) {
-				Newspack_UI::print_notice_icon( $type );
-			}
-			?>
+			<?php Newspack_UI::print_notice_icon( $type ); ?>
 			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
 				<p><?php echo \esc_html( $message ); ?></p>
 				<?php if ( ! empty( $buttons ) ) : ?>
