@@ -964,4 +964,49 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'Subscriber since October 2026', $since( $renewed ), 'The parent was never paid.' );
 	}
+
+	/**
+	 * A card that expires before the next payment is the page alert's to raise on the
+	 * Overview, so the subscription's card there leaves out its own warning, which the
+	 * Subscriptions page card keeps.
+	 */
+	public function test_card_expiry_warning_stays_off_the_overview_card() {
+		$user_id = $this->sign_in_reader();
+		$card    = new WC_Payment_Token_CC();
+		$card->set_token( 'pm_card' );
+		$card->set_gateway_id( 'stripe' );
+		$card->set_card_type( 'visa' );
+		$card->set_last4( '4242' );
+		$card->set_expiry_month( gmdate( 'm' ) );
+		$card->set_expiry_year( gmdate( 'Y' ) );
+		$card->set_user_id( $user_id );
+		$card->save();
+		$next_payment = gmmktime( 12, 0, 0, (int) gmdate( 'n' ) + 2, 1, (int) gmdate( 'Y' ) );
+		$subscription = $this->make_subscription(
+			$user_id,
+			self::DIGITAL,
+			'active',
+			[
+				'payment_method'          => 'stripe',
+				'requires_manual_renewal' => false,
+				'meta'                    => [
+					'_stripe_customer_id' => 'cus_reader',
+					'_stripe_source_id'   => 'pm_card',
+				],
+				'times'                   => [ 'next_payment' => $next_payment ],
+			]
+		);
+		$this->set_overview( true );
+
+		ob_start();
+		My_Account_Subscriptions::render_card(
+			[
+				'subscription' => $subscription,
+				'title'        => 'Digital Subscription',
+				'action_label' => 'Manage subscription',
+			]
+		);
+		$this->assertStringContainsString( 'newspack-my-account__subscription-card__notice', (string) ob_get_clean(), 'The Subscriptions page card warns.' );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription-card__notice', $this->overview_html( $user_id ) );
+	}
 }
