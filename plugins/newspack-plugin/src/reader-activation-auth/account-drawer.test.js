@@ -375,4 +375,36 @@ describe( 'account pages', () => {
 		expect( alert.innerHTML ).toBe( '' );
 		expect( getDrawer().querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
 	} );
+
+	it.each( [
+		[ 'payment', true ],
+		[ 'card', false ],
+	] )( 'hide the payment snackbar only while the open drawer leads with a %s alert asking for it', async ( kind, hides ) => {
+		renderLazyPage();
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<div class="newspack-ui__snackbar"><div class="newspack-ui__snackbar__item" data-notice-group="payment-needed"></div><div class="newspack-ui__snackbar__item" id="other-notice"></div></div>'
+		);
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( {
+			items: ITEMS,
+			alert: { kind, type: 'warning', message: 'Pay it.', url: 'https://example.test/pay/', label: 'Pay $12.00' },
+		} );
+		await loadAccountItems( getDrawer() );
+
+		const payment = document.querySelector( '[data-notice-group="payment-needed"]' );
+		const other = document.getElementById( 'other-notice' );
+		expect( payment.style.display ).toBe( hides ? 'none' : '' );
+		expect( other.style.display ).toBe( '' );
+
+		getDrawer().setAttribute( 'data-state', 'closed' );
+		await Promise.resolve();
+		expect( payment.style.display ).toBe( '' );
+
+		getDrawer().setAttribute( 'data-state', 'open' );
+		await Promise.resolve();
+		expect( payment.style.display ).toBe( hides ? 'none' : '' );
+	} );
 } );

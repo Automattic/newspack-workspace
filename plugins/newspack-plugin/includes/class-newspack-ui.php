@@ -326,6 +326,7 @@ class Newspack_UI {
 				'id'             => uniqid(),
 				'autohide'       => true, // If false, the notice will have a close button. Errors never hide on their own.
 				'active_on_load' => true, // Whether the notice should be visible on page load.
+				'group'          => '', // Optional. Names the kind of notice, so scripts can find it.
 			]
 		);
 		if ( 'error' === $notice['type'] ) {
@@ -354,6 +355,9 @@ class Newspack_UI {
 						data-nonce="<?php echo esc_attr( wp_create_nonce( 'newspack_ui_notice_dismissed' ) ); ?>"
 						data-autohide="<?php echo $notice['autohide'] ? 'true' : 'false'; ?>"
 						data-active-on-load="<?php echo $notice['active_on_load'] ? 'true' : 'false'; ?>"
+						<?php if ( ! empty( $notice['group'] ) ) : ?>
+							data-notice-group="<?php echo esc_attr( $notice['group'] ); ?>"
+						<?php endif; ?>
 					>
 						<?php $type_icons = self::get_type_icons(); ?>
 						<?php if ( isset( $type_icons[ $notice['type'] ] ) ) : ?>

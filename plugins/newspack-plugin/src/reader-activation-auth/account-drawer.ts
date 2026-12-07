@@ -22,6 +22,8 @@ const MENU_ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__m
 
 const ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__alert-template';
 
+const PAYMENT_NOTICE_SELECTOR = '.newspack-ui__snackbar__item[data-notice-group="payment-needed"]';
+
 const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .newspack-my-account__sign-out-link';
 
 /** The payment problem the drawer leads with. */
@@ -43,6 +45,8 @@ interface AccountItem {
 }
 
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
+
+const stateObservers = new WeakMap< HTMLElement, MutationObserver >();
 
 /**
  * The My Account drawer, if this page has one.
@@ -154,6 +158,24 @@ function applySignOut( drawer: HTMLElement, signOut: string | null ) {
 }
 
 /**
+ * Hide the snackbar that asks for a payment while the open drawer asks for one too, and
+ * bring it back once the drawer closes. It is never dismissed, so readers who don't
+ * open the drawer still see it.
+ *
+ * @param drawer The drawer element.
+ */
+export function syncPaymentNotices( drawer: HTMLElement ) {
+	const hide = 'open' === drawer.dataset.state && 'payment' === drawer.dataset.alertKind;
+	document.querySelectorAll< HTMLElement >( PAYMENT_NOTICE_SELECTOR ).forEach( notice => {
+		if ( hide ) {
+			notice.style.setProperty( 'display', 'none' );
+		} else {
+			notice.style.removeProperty( 'display' );
+		}
+	} );
+}
+
+/**
  * Show the alert the drawer leads with, built from the notice the page prints for its
  * type, or none.
  *
@@ -175,6 +197,7 @@ function renderAlert( drawer: HTMLElement, alert: AccountAlert | null ) {
 		container.replaceChildren();
 		container.hidden = true;
 		delete drawer.dataset.alertKind;
+		syncPaymentNotices( drawer );
 		return;
 	}
 	message.textContent = alert.message;
@@ -189,6 +212,7 @@ function renderAlert( drawer: HTMLElement, alert: AccountAlert | null ) {
 	container.replaceChildren( notice );
 	container.hidden = false;
 	drawer.dataset.alertKind = alert.kind;
+	syncPaymentNotices( drawer );
 }
 
 /**
@@ -287,6 +311,11 @@ export function initAccountDrawer( accountUrl?: string ) {
 	const drawer = getAccountDrawer();
 	if ( ! drawer ) {
 		return;
+	}
+	if ( ! stateObservers.has( drawer ) ) {
+		const observer = new MutationObserver( () => syncPaymentNotices( drawer ) );
+		observer.observe( drawer, { attributes: true, attributeFilter: [ 'data-state' ] } );
+		stateObservers.set( drawer, observer );
 	}
 	const selector = accountUrl ? `${ TRIGGER_SELECTOR }, a[href="${ accountUrl.replace( /["\\]/g, '\\$&' ) }"]` : TRIGGER_SELECTOR;
 	document.querySelectorAll< HTMLElement >( selector ).forEach( trigger => {
