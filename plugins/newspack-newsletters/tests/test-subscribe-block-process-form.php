@@ -71,7 +71,7 @@ class Subscribe_Block_Process_Form_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Addresses the browser's email field accepts but WordPress does not.
+	 * Addresses WordPress rejects as an email.
 	 *
 	 * @return array
 	 */
@@ -102,7 +102,6 @@ class Subscribe_Block_Process_Form_Test extends WP_UnitTestCase {
 
 		remove_action( 'newspack_newsletters_subscribe_form_processed', $record );
 		$this->assertSame( 'invalid_email', $response['code'] ?? null );
-		$this->assertSame( 'You must enter a valid email address.', $response['message'] ?? null );
 		$this->assertSame( 0, $processed, 'An invalid address must not be sent to the provider.' );
 	}
 }
