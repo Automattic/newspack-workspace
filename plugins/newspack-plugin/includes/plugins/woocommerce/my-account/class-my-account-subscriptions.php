@@ -169,7 +169,8 @@ class My_Account_Subscriptions {
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param int              $user_id      User ID.
-	 * @return array{order_id: int, amount: string, date: int, pay_url: string}|null Null when there is no payment to make.
+	 * @return array{order_id: int, amount: string, date: int, pay_url: string, attempted: bool}|null Null when there is no payment to make.
+	 *         `attempted` says whether a charge was tried and declined, rather than the payment just falling due.
 	 */
 	public static function get_failed_payment( \WC_Subscription $subscription, int $user_id ): ?array {
 		if ( ! $user_id || (int) $subscription->get_customer_id() !== $user_id || self::hides_billing( $subscription, $user_id ) ) {
@@ -184,11 +185,31 @@ class My_Account_Subscriptions {
 			return null;
 		}
 		return [
-			'order_id' => (int) $order->get_id(),
-			'amount'   => html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' ),
-			'date'     => $created->getTimestamp(),
-			'pay_url'  => $order->get_checkout_payment_url(),
+			'order_id'  => (int) $order->get_id(),
+			'amount'    => html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' ),
+			'date'      => $created->getTimestamp(),
+			'pay_url'   => $order->get_checkout_payment_url(),
+			'attempted' => self::was_charge_attempted( $order ),
 		];
+	}
+
+	/**
+	 * Whether a charge for a renewal order was tried and declined: the order failed, or
+	 * WooCommerce Subscriptions has a payment retry for it, which it only schedules after
+	 * a declined charge and which puts the order back to pending. A pending order without
+	 * one was never charged, as with a manual renewal.
+	 *
+	 * @param \WC_Order $order Renewal order.
+	 * @return bool
+	 */
+	private static function was_charge_attempted( $order ): bool {
+		if ( $order->has_status( 'failed' ) ) {
+			return true;
+		}
+		if ( ! class_exists( 'WCS_Retry_Manager' ) || ! method_exists( 'WCS_Retry_Manager', 'store' ) ) {
+			return false;
+		}
+		return (bool) \WCS_Retry_Manager::store()->get_last_retry_for_order( $order->get_id() );
 	}
 
 	/**
@@ -393,28 +414,39 @@ class My_Account_Subscriptions {
 			return;
 		}
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		$amount      = $payment['amount'];
 		$date        = My_Account_Donations::format_timestamp( $payment['date'] );
-		if ( ! $is_donation ) {
+		$period      = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+		if ( ! $is_donation && $payment['attempted'] ) {
 			/* translators: 1: the amount due, 2: the date the payment was due. */
-			$message = sprintf( __( "We couldn't take your %1\$s payment on %2\$s. Pay it to restart your subscription.", 'newspack-plugin' ), $payment['amount'], $date );
+			$message = sprintf( __( "We couldn't take your %1\$s payment on %2\$s. Pay it to restart your subscription.", 'newspack-plugin' ), $amount, $date );
+		} elseif ( ! $is_donation ) {
+			/* translators: 1: the amount due, 2: the date the payment was due. */
+			$message = sprintf( __( 'Your %1$s payment was due on %2$s. Pay it to restart your subscription.', 'newspack-plugin' ), $amount, $date );
+		} elseif ( $payment['attempted'] && 'month' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your monthly donation.", 'newspack-plugin' ), $amount, $date );
+		} elseif ( $payment['attempted'] && 'year' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your yearly donation.", 'newspack-plugin' ), $amount, $date );
+		} elseif ( $payment['attempted'] ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your recurring donation.", 'newspack-plugin' ), $amount, $date );
+		} elseif ( 'month' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( 'Your %1$s donation was due on %2$s. Pay it to restart your monthly donation.', 'newspack-plugin' ), $amount, $date );
+		} elseif ( 'year' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( 'Your %1$s donation was due on %2$s. Pay it to restart your yearly donation.', 'newspack-plugin' ), $amount, $date );
 		} else {
-			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
-			if ( 'month' === $period ) {
-				/* translators: 1: the amount due, 2: the date the donation was due. */
-				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your monthly donation.", 'newspack-plugin' ), $payment['amount'], $date );
-			} elseif ( 'year' === $period ) {
-				/* translators: 1: the amount due, 2: the date the donation was due. */
-				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your yearly donation.", 'newspack-plugin' ), $payment['amount'], $date );
-			} else {
-				/* translators: 1: the amount due, 2: the date the donation was due. */
-				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your recurring donation.", 'newspack-plugin' ), $payment['amount'], $date );
-			}
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			$message = sprintf( __( 'Your %1$s donation was due on %2$s. Pay it to restart your recurring donation.', 'newspack-plugin' ), $amount, $date );
 		}
 		$buttons = [
 			[
 				'url'        => $payment['pay_url'],
 				/* translators: %s: the amount due. */
-				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $payment['amount'] ),
+				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $amount ),
 				'action'     => 'pay',
 				'primary'    => true,
 				'attributes' => [

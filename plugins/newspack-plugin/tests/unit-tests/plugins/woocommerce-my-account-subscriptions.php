@@ -389,6 +389,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( '$250.00', $payment['amount'] );
 		$this->assertSame( strtotime( '2026-12-07 15:00:00 UTC' ), $payment['date'] );
 		$this->assertSame( $renewal->get_checkout_payment_url(), $payment['pay_url'] );
+		$this->assertTrue( $payment['attempted'] );
 		$this->assertNull( My_Account_Subscriptions::get_failed_payment( $subscription, $this->factory->user->create() ) );
 		$this->assertNull( My_Account_Subscriptions::get_failed_payment( $this->make_failed_renewal_subscription( $user_id, self::DIGITAL, 'completed' ), $user_id ) );
 		$this->assertNull( My_Account_Subscriptions::get_failed_payment( $this->make_subscription( $user_id, self::DIGITAL, 'active' ), $user_id ) );
@@ -438,6 +439,29 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $notice, '<a ' ) );
 		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 donation on December 7, 2026. Pay it to restart your monthly donation.', $donation );
 		$this->assertStringContainsString( 'data-action="donation_renewal"', $donation );
+	}
+
+	/**
+	 * A renewal that falls due without a charge being tried, as with a manual renewal,
+	 * says the payment was due rather than that it couldn't be taken.
+	 */
+	public function test_payment_due_notice_without_a_declined_charge() {
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_failed_renewal_subscription( $user_id, self::DIGITAL, 'pending' );
+		$donation     = $this->make_failed_renewal_subscription( $user_id, self::DONATION_MONTHLY, 'pending' );
+
+		ob_start();
+		My_Account_Subscriptions::render_payment_failed_notice( $subscription, [] );
+		$notice = ob_get_clean();
+		ob_start();
+		My_Account_Subscriptions::render_payment_failed_notice( $donation, [] );
+		$donation_notice = ob_get_clean();
+
+		$this->assertFalse( My_Account_Subscriptions::get_failed_payment( $subscription, $user_id )['attempted'] );
+		$this->assertStringContainsString( 'Your $250.00 payment was due on December 7, 2026. Pay it to restart your subscription.', $notice );
+		$this->assertStringNotContainsString( 'couldn&#039;t take', $notice );
+		$this->assertStringContainsString( '>Pay $250.00</a>', $notice );
+		$this->assertStringContainsString( 'Your $250.00 donation was due on December 7, 2026. Pay it to restart your monthly donation.', $donation_notice );
 	}
 
 	/**
