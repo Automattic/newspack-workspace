@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Newspack Listings plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Listings 3.7.14\n"
+"Project-Id-Version: Newspack Listings 3.7.15\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-listings\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-23T14:31:26+00:00\n"
+"POT-Creation-Date: 2026-12-07T17:13:02+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-listings\n"
@@ -864,7 +864,7 @@ msgstr ""
 
 #: includes/products/class-products-ui.php:297
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:315
+#: src/blocks/curated-list/edit.js:332
 #: src/blocks/listing/edit.js:171
 msgid "Edit this listing"
 msgstr ""
@@ -1292,200 +1292,200 @@ msgstr ""
 
 #. translators: label for small size option
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:341
+#: src/blocks/curated-list/edit.js:358
 msgid "Small"
 msgstr ""
 
 #. translators: abbreviation for small size
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:342
+#: src/blocks/curated-list/edit.js:359
 msgid "S"
 msgstr ""
 
 #. translators: label for medium size option
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:346
+#: src/blocks/curated-list/edit.js:363
 msgid "Medium"
 msgstr ""
 
 #. translators: abbreviation for medium size
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:347
+#: src/blocks/curated-list/edit.js:364
 msgid "M"
 msgstr ""
 
 #. translators: label for large size option
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:351
+#: src/blocks/curated-list/edit.js:368
 msgid "Large"
 msgstr ""
 
 #. translators: abbreviation for large size
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:352
+#: src/blocks/curated-list/edit.js:369
 msgid "L"
 msgstr ""
 
 #. translators: label for extra large size option
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:356
+#: src/blocks/curated-list/edit.js:373
 msgid "Extra Large"
 msgstr ""
 
 #. translators: abbreviation for extra large size
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:357
+#: src/blocks/curated-list/edit.js:374
 msgid "XL"
 msgstr ""
 
 #: dist/editor.js:30
 #: dist/editor.js:48
-#: src/blocks/curated-list/edit.js:367
-#: src/blocks/curated-list/edit.js:381
+#: src/blocks/curated-list/edit.js:384
+#: src/blocks/curated-list/edit.js:398
 #: src/blocks/curated-list/index.js:20
 msgid "Curated List"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:398
+#: src/blocks/curated-list/edit.js:415
 msgid "Query"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:403
+#: src/blocks/curated-list/edit.js:420
 msgid "Specific Listings"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:417
+#: src/blocks/curated-list/edit.js:434
 msgid "Query Settings"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:428
+#: src/blocks/curated-list/edit.js:445
 msgid "List Settings"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:431
+#: src/blocks/curated-list/edit.js:448
 msgid "Show list item numbers"
 msgstr ""
 
 #: dist/editor.js:30
-#: src/blocks/curated-list/edit.js:440
+#: src/blocks/curated-list/edit.js:457
 msgid "Show map"
 msgstr ""
 
 #. translators: %d: maximum number of items to display on the map.
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:443
+#: src/blocks/curated-list/edit.js:460
 #, js-format
 msgid "The map will display locations for up to %d items in the list, regardless of the current number of items shown."
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:456
+#: src/blocks/curated-list/edit.js:473
 msgid "Show sort UI"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:462
+#: src/blocks/curated-list/edit.js:479
 msgid "Featured Image Settings"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:465
+#: src/blocks/curated-list/edit.js:482
 msgid "Show Featured Image"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:475
+#: src/blocks/curated-list/edit.js:492
 msgid "Show Featured Image Caption"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:481
+#: src/blocks/curated-list/edit.js:498
 msgid "Featured Image Position"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:485
+#: src/blocks/curated-list/edit.js:502
 msgid "Top"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:486
+#: src/blocks/curated-list/edit.js:503
 msgid "Left"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:487
+#: src/blocks/curated-list/edit.js:504
 msgid "Right"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:495
-#: src/blocks/curated-list/edit.js:497
+#: src/blocks/curated-list/edit.js:512
+#: src/blocks/curated-list/edit.js:514
 msgid "Featured Image Size"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:521
+#: src/blocks/curated-list/edit.js:538
 msgid "Minimum height"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:522
+#: src/blocks/curated-list/edit.js:539
 msgid "Sets a minimum height for the block, using a percentage of the screen's current height."
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:534
+#: src/blocks/curated-list/edit.js:551
 msgid "Post Control Settings"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:537
+#: src/blocks/curated-list/edit.js:554
 msgid "Show Excerpt"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:544
+#: src/blocks/curated-list/edit.js:561
 msgid "Type Scale"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:553
+#: src/blocks/curated-list/edit.js:570
 msgid "Color Settings"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:559
+#: src/blocks/curated-list/edit.js:576
 msgid "Text Color"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:564
+#: src/blocks/curated-list/edit.js:581
 msgid "Background Color"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:568
+#: src/blocks/curated-list/edit.js:585
 msgid "Meta Settings"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:571
+#: src/blocks/curated-list/edit.js:588
 msgid "Show Author"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:578
+#: src/blocks/curated-list/edit.js:595
 msgid "Show Category"
 msgstr ""
 
 #: dist/editor.js:33
-#: src/blocks/curated-list/edit.js:585
+#: src/blocks/curated-list/edit.js:602
 msgid "Show Tags"
 msgstr ""
 
