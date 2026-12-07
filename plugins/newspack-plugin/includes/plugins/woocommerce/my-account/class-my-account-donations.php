@@ -694,7 +694,7 @@ class My_Account_Donations {
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param bool             $kept_only    Whether to skip refunded and zero-total orders, which took no money.
-	 * @return int Timestamp, or 0 when no order was ever paid.
+	 * @return int Timestamp, or 0 when no order was ever paid, or none kept money when `$kept_only`.
 	 */
 	public static function get_last_payment_timestamp( $subscription, bool $kept_only = false ): int {
 		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {

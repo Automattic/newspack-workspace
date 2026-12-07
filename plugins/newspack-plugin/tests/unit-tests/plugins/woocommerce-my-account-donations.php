@@ -1479,7 +1479,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 					'parent'  => [ $parent ],
 					'renewal' => [ $refunded, $free ],
 				],
-			] 
+			]
 		);
 
 		ob_start();
