@@ -123,9 +123,8 @@ final class My_Account_Overview {
 	 *     @type \WC_Subscription $subscription The subscription or recurring donation a wide card is for, if any.
 	 *     @type string           $title        Card title, escaped.
 	 *     @type string   $badge   Optional badge label, such as the group label.
-	 *     @type array    $status  Optional status badge: `modifier` and `label`.
 	 *     @type string[] $lines   Lines under the title, escaped.
-	 *     @type array[]  $actions Links, each with `url`, `label`, and optional `context`: screen reader text naming what it acts on.
+	 *     @type array[]  $actions Links, each with `url` and `label`.
 	 * }
 	 */
 	public static function get_cards( int $user_id ): array {
@@ -158,12 +157,7 @@ final class My_Account_Overview {
 			];
 		}
 		$cards[] = self::get_account_card( $user_id );
-		return array_values(
-			array_filter(
-				$cards,
-				fn( $card ) => ! empty( $card['lines'] ) || ! empty( $card['actions'] )
-			)
-		);
+		return $cards;
 	}
 
 	/**
@@ -213,13 +207,11 @@ final class My_Account_Overview {
 				'subscription' => $subscription,
 				'title'        => \esc_html( $name ),
 				'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
-				'status'       => self::get_status( $subscription ),
 				'lines'        => $lines,
 				'actions'      => [
 					[
-						'url'     => $subscription->get_view_order_url(),
-						'label'   => __( 'Manage subscription', 'newspack-plugin' ),
-						'context' => $name,
+						'url'   => $subscription->get_view_order_url(),
+						'label' => __( 'Manage subscription', 'newspack-plugin' ),
 					],
 				],
 			];
@@ -277,32 +269,16 @@ final class My_Account_Overview {
 				'wide'         => true,
 				'subscription' => $subscription,
 				'title'        => \wp_kses( $title, My_Account_Subscriptions::get_allowed_html() ),
-				'status'       => self::get_status( $subscription ),
 				'lines'        => $lines,
 				'actions'      => [
 					[
-						'url'     => $subscription->get_view_order_url(),
-						'label'   => __( 'Manage donation', 'newspack-plugin' ),
-						'context' => \wp_strip_all_tags( $title ),
+						'url'   => $subscription->get_view_order_url(),
+						'label' => __( 'Manage donation', 'newspack-plugin' ),
 					],
 				],
 			];
 		}
 		return $cards;
-	}
-
-	/**
-	 * The status badge of a subscription or recurring donation, as its card on the
-	 * Subscriptions or Donations page shows it, so it always matches the payment alert.
-	 *
-	 * @param \WC_Subscription $subscription The subscription.
-	 * @return array{modifier: string, label: string}
-	 */
-	private static function get_status( \WC_Subscription $subscription ): array {
-		return [
-			'modifier' => My_Account_UI_V1::get_subscription_status_modifier( $subscription ),
-			'label'    => My_Account_UI_V1::get_subscription_status_label( $subscription ),
-		];
 	}
 
 	/**

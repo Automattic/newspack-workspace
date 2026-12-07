@@ -339,6 +339,26 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The status badges the Overview's cards across the page show, each as its severity
+	 * class and label.
+	 *
+	 * @param string $html The Overview's markup.
+	 * @return string[]
+	 */
+	private static function badges( string $html ): array {
+		$document = new DOMDocument();
+		libxml_use_internal_errors( true );
+		$document->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+		libxml_clear_errors();
+		$badges = [];
+		foreach ( ( new DOMXPath( $document ) )->query( "//div[contains(@class,'newspack-my-account__subscription-card')]//span[contains(@class,'newspack-ui__badge')]" ) as $badge ) {
+			preg_match( '/newspack-ui__badge--[a-z]+/', $badge->getAttribute( 'class' ), $severity );
+			$badges[] = $severity[0] . ' ' . trim( $badge->textContent ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode's own property.
+		}
+		return $badges;
+	}
+
+	/**
 	 * Where redirect_to_account_details() sends a request for the root URL.
 	 *
 	 * @return string|null Redirect target, or null when there is no redirect.
@@ -476,13 +496,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$cards = $this->cards( $user_id );
 		$this->assertSame( [ 'subscription', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
 		$this->assertSame( 'Digital Subscription', $cards[0]['title'] );
-		$this->assertSame(
-			[
-				'modifier' => 'success',
-				'label'    => 'Active',
-			],
-			$cards[0]['status'] 
-		);
 		$this->assertSame( [ '$12.00', 'Next payment: January 14, 2027' ], $cards[0]['lines'] );
 		$this->assertSame( $subscription->get_view_order_url(), $cards[0]['actions'][0]['url'] );
 		$this->assertSame( 'Manage subscription', $cards[0]['actions'][0]['label'] );
@@ -611,10 +624,10 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 
 		$card = $this->cards( $user_id )[0];
-		$this->assertSame( 'Payment failed', $card['status']['label'] );
-		$this->assertSame( My_Account_Subscriptions::get_notice_type( $subscription ), $card['status']['modifier'] );
 		$this->assertSame( 'Payment due: December 1, 2026', $card['lines'][1] );
-		$this->assertStringNotContainsString( 'newspack-ui__notice', $this->overview_html( $user_id ) );
+		$html = $this->overview_html( $user_id );
+		$this->assertSame( [ 'newspack-ui__badge--' . My_Account_Subscriptions::get_notice_type( $subscription ) . ' Payment failed' ], self::badges( $html ) );
+		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
 	}
 
 	/**
@@ -767,7 +780,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 		$cards = array_values( array_filter( $this->cards( $recipient ), fn( $card ) => 'subscription' === $card['key'] ) );
 		$this->assertCount( 2, $cards );
-		$this->assertSame( 'Active', $cards[0]['status']['label'] );
+		$this->assertSame( 'newspack-ui__badge--success Active', self::badges( $this->overview_html( $recipient ) )[0] );
 		$this->assertSame( [], $cards[0]['lines'] );
 		$this->assertSame( [ 'Ends: February 1, 2027' ], $cards[1]['lines'] );
 		WCS_Gifting::$recipients = [];
