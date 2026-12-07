@@ -822,6 +822,7 @@ class My_Account_UI_V1 {
 		) {
 			$next_payment_date = $next_payment && $subscription->has_status( 'active' ) ? My_Account_Donations::format_subscription_date( $subscription, 'next_payment' ) : null;
 			$is_donation       = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
+			$last_donation     = $is_donation ? My_Account_Donations::format_timestamp( My_Account_Donations::get_last_payment_timestamp( $subscription, true ) ) : '';
 			ob_start();
 			if ( $is_donation ) :
 				?>
@@ -834,7 +835,7 @@ class My_Account_UI_V1 {
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the next payment date.
-							__( 'If you cancel now, your donation will continue until %s.', 'newspack-plugin' ),
+							__( 'No more payments will be taken, including the one due on %s.', 'newspack-plugin' ),
 							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
 						)
 					);
@@ -843,9 +844,17 @@ class My_Account_UI_V1 {
 				}
 				?>
 			</p>
-				<?php if ( $next_payment_date ) : ?>
+				<?php if ( $last_donation ) : ?>
 			<p class="newspack-ui__color-text-gray">
-					<?php esc_html_e( 'After that, no further payments will be taken.', 'newspack-plugin' ); ?>
+					<?php
+					echo esc_html(
+						sprintf(
+							// Translators: %s is the date of the donor's last payment.
+							__( 'Your last donation was on %s.', 'newspack-plugin' ),
+							$last_donation
+						)
+					);
+					?>
 			</p>
 					<?php
 			endif;

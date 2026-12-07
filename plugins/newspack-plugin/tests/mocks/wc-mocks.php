@@ -1461,7 +1461,8 @@ class WC_Subscription {
 		return $this->data['payment_method_title'] ?? '';
 	}
 	public function get_payment_method_to_display( $context = 'view' ) {
-		return $this->get_payment_method_title();
+		$label = $this->get_payment_method_title();
+		return 'customer' === $context ? apply_filters( 'woocommerce_my_subscriptions_payment_method', $label, $this ) : $label;
 	}
 	public function get_payment_tokens() {
 		return $this->data['payment_tokens'] ?? [];

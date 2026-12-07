@@ -47,9 +47,6 @@ if ( $lead_ended ) {
 			if ( $has_next_payment ) {
 				/* translators: %s: date of the next donation */
 				$meta[] = esc_html( sprintf( __( 'Next donation: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'next_payment' ) ) ) );
-				if ( ! $subscription->is_manual() ) {
-					$meta[] = esc_html( $subscription->get_payment_method_to_display( 'customer' ) );
-				}
 			}
 			if ( $subscription->has_status( 'pending-cancel' ) && $subscription->get_time( 'end' ) > 0 ) {
 				/* translators: %s: date the canceled subscription or donation ends */
