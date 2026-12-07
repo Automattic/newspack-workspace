@@ -315,6 +315,28 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The fields come back empty, so focus starts at Current password whichever
+	 * field has the error.
+	 */
+	public function test_password_errors_focus_the_first_field() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ] );
+		$html = $this->render_template( $user );
+
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $html );
+		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $current );
+		$this->assertStringNotContainsString( 'aria-invalid', $current );
+		$confirm = $this->tag( '/<input[^>]*id="password_2"[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-invalid="true"', $confirm );
+		$this->assertStringNotContainsString( 'autofocus', $confirm );
+		$this->assertSame( 1, substr_count( $html, 'autofocus' ) );
+	}
+
+	/**
 	 * Every message for a field renders, each with its own ID, and the input is
 	 * described by all of them.
 	 */
