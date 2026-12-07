@@ -67,7 +67,7 @@ function renderLazyPage() {
 				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
-				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--primary" href=""></a></div></div></div></template>
+				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--outline" href=""></a></div></div></div></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
 				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
 			</div>

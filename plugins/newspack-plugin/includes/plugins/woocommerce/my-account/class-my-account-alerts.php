@@ -164,7 +164,6 @@ final class My_Account_Alerts {
 				/* translators: %s: the amount due. */
 				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $payment['amount'] ),
 				'action'     => 'pay',
-				'primary'    => true,
 				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [
 					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
@@ -193,7 +192,6 @@ final class My_Account_Alerts {
 				'url'        => $link['url'],
 				'label'      => __( 'Update payment method', 'newspack-plugin' ),
 				'action'     => $link['opens_modal'] ? 'change_payment_method' : '',
-				'primary'    => true,
 				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [],
 			],
@@ -395,10 +393,9 @@ final class My_Account_Alerts {
 					'',
 					[
 						[
-							'url'     => '',
-							'label'   => '',
-							'action'  => '',
-							'primary' => true,
+							'url'    => '',
+							'label'  => '',
+							'action' => '',
 						],
 					],
 					'navigation'
