@@ -37,8 +37,41 @@
 	.woocommerce-MyAccount-content .lost_reset_password.newspack-my-account__password-form {
 		margin-top: var(--newspack-ui-spacer-5);
 
-		&[hidden] {
+		&[hidden]:not([data-password-motion]) {
 			display: none;
 		}
+
+		&[data-password-motion] {
+			--newspack-my-account-password-duration: var(--newspack-ui-duration-modal);
+
+			clip-path: inset(0 -100vw var(--newspack-my-account-password-collapse));
+			margin-bottom: calc(var(--newspack-my-account-password-collapse) * -1);
+			transition:
+				margin-bottom var(--newspack-my-account-password-duration) var(--newspack-ui-ease-out),
+				clip-path var(--newspack-my-account-password-duration) var(--newspack-ui-ease-out),
+				opacity var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
+		}
+
+		&[data-password-motion="closed"] {
+			opacity: 0;
+			transition-duration:
+				var(--newspack-my-account-password-duration),
+				var(--newspack-my-account-password-duration),
+				var(--newspack-ui-duration-exit);
+
+			@include mixins.media-below( mobile ) {
+				transition-property: margin-bottom, clip-path;
+			}
+		}
+	}
+
+	.newspack-my-account__settings-row:has(> .newspack-my-account__password-form[data-password-motion="closed"]) [data-password-toggle] {
+		animation: newspack-my-account-password-toggle-enter var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
+	}
+}
+
+@keyframes newspack-my-account-password-toggle-enter {
+	from {
+		opacity: 0;
 	}
 }

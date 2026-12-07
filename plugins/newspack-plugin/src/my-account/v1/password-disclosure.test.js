@@ -1,4 +1,9 @@
 /**
+ * External dependencies
+ */
+import { travelDuration } from 'newspack-motion';
+
+/**
  * Internal dependencies
  */
 import { setupPasswordDisclosure } from './password-disclosure';
@@ -115,5 +120,129 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( pressSpace( cancel ).defaultPrevented ).toBe( true );
 		expect( form.hidden ).toBe( true );
 		expect( document.activeElement ).toBe( toggle );
+	} );
+
+	describe( 'motion', () => {
+		const COLLAPSE = '--newspack-my-account-password-collapse';
+		const DURATION = '--newspack-my-account-password-duration';
+		const HEADER_WITH_TOGGLE = 104;
+		const HEADER_WITHOUT_TOGGLE = 52;
+		const FORM_HEIGHT = 433;
+		const FORM_MARGIN = 24;
+		const FULL = FORM_HEIGHT + FORM_MARGIN;
+
+		/**
+		 * Render the row with a phone-width layout, where the toggle sits below the
+		 * heading, and record what the script sets on the form.
+		 *
+		 * @param {Object} options Render options.
+		 */
+		const renderWithLayout = options => {
+			const elements = render( options );
+			const { toggle, form } = elements;
+			const header = toggle.parentElement;
+			header.getClientRects = () => [ {} ];
+			header.getBoundingClientRect = () => ( { height: toggle.hidden ? HEADER_WITHOUT_TOGGLE : HEADER_WITH_TOGGLE } );
+			form.getClientRects = () => ( form.hidden && ! form.dataset.passwordMotion ? [] : [ {} ] );
+			form.getBoundingClientRect = () => ( { height: FORM_HEIGHT } );
+			form.style.marginTop = `${ FORM_MARGIN }px`;
+			const calls = [];
+			const setProperty = form.style.setProperty.bind( form.style );
+			form.style.setProperty = ( name, value ) => {
+				calls.push( [ name, value ] );
+				setProperty( name, value );
+			};
+			const values = name => calls.filter( ( [ property ] ) => property === name ).map( ( [ , value ] ) => value );
+			return { ...elements, calls, values };
+		};
+
+		const mockReducedMotion = matches => {
+			window.matchMedia = jest.fn().mockImplementation( query => ( { matches, media: query } ) );
+		};
+
+		beforeEach( () => {
+			jest.useFakeTimers();
+			mockReducedMotion( false );
+		} );
+
+		afterEach( () => {
+			jest.useRealTimers();
+			delete window.matchMedia;
+		} );
+
+		it( 'opens the space from where the toggle sat, over the travel duration for the distance', () => {
+			const { toggle, form, values } = renderWithLayout();
+			click( toggle );
+			const start = FULL - ( HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE );
+			expect( values( COLLAPSE ) ).toEqual( [ `${ start }px`, '0px' ] );
+			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start ) }ms` );
+			expect( form.dataset.passwordMotion ).toBe( 'open' );
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+			expect( document.activeElement.id ).toBe( 'current_password' );
+
+			jest.runAllTimers();
+			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( form.style.getPropertyValue( COLLAPSE ) ).toBe( '' );
+			expect( form.style.getPropertyValue( DURATION ) ).toBe( '' );
+		} );
+
+		it( 'closes the space over the same duration, keeping the form out of reach until it has closed', () => {
+			const { toggle, form, cancel, values } = renderWithLayout();
+			click( toggle );
+			jest.runAllTimers();
+			const opened = values( DURATION ).pop();
+
+			click( cancel );
+			const start = HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE;
+			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, `${ FULL }px` ] );
+			expect( values( DURATION ).pop() ).toBe( opened );
+			expect( form.hidden ).toBe( true );
+			expect( form.dataset.passwordMotion ).toBe( 'closed' );
+			expect( form.hasAttribute( 'inert' ) ).toBe( true );
+			expect( document.activeElement ).toBe( toggle );
+
+			jest.runAllTimers();
+			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+			expect( form.hidden ).toBe( true );
+		} );
+
+		it( 'reverses from where the space is when Cancel comes partway through opening', () => {
+			const { toggle, form, cancel, values } = renderWithLayout();
+			click( toggle );
+			const stillClosed = 200;
+			form.style.marginBottom = `-${ stillClosed }px`;
+
+			click( cancel );
+			const shown = FULL - stillClosed;
+			const start = FULL - ( HEADER_WITHOUT_TOGGLE + shown - HEADER_WITH_TOGGLE );
+			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, `${ FULL }px` ] );
+			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( FULL - start ) }ms` );
+			expect( form.dataset.passwordMotion ).toBe( 'closed' );
+			expect( document.activeElement ).toBe( toggle );
+		} );
+
+		it( 'only fades the fields in under reduced motion, and closes at once', () => {
+			mockReducedMotion( true );
+			const { toggle, form, cancel, values } = renderWithLayout();
+			click( toggle );
+			expect( values( COLLAPSE ) ).toEqual( [ '0px', '0px' ] );
+			expect( values( DURATION ).pop() ).toBe( '0s' );
+			expect( form.dataset.passwordMotion ).toBe( 'open' );
+			jest.runAllTimers();
+
+			click( cancel );
+			expect( form.hidden ).toBe( true );
+			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+			expect( document.activeElement ).toBe( toggle );
+		} );
+
+		it( 'leaves a form the server rendered open as it is on load', () => {
+			const { form, calls } = renderWithLayout( { open: true } );
+			expect( form.dataset.passwordMotion ).toBeUndefined();
+			expect( calls ).toEqual( [] );
+			expect( jest.getTimerCount() ).toBe( 0 );
+		} );
 	} );
 } );
