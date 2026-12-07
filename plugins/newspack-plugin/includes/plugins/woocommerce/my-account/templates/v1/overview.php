@@ -25,15 +25,7 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 			<?php
 			foreach ( $wide as $card ) {
-				$main_action  = null;
-				$actions_html = '';
-				foreach ( (array) ( $card['actions'] ?? [] ) as $card_action ) {
-					if ( isset( $card_action['html'] ) ) {
-						$actions_html .= $card_action['html'];
-					} elseif ( ! $main_action ) {
-						$main_action = $card_action;
-					}
-				}
+				$main_action = $card['actions'][0] ?? null;
 				My_Account_Subscriptions::render_card(
 					[
 						'subscription' => $card['subscription'] ?? null,
@@ -42,7 +34,6 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 						'badge'        => $card['badge'] ?? '',
 						'meta'         => (array) ( $card['lines'] ?? [] ),
 						'action_label' => $main_action['label'] ?? '',
-						'actions_html' => $actions_html,
 						'card_expiry'  => false,
 					]
 				);
@@ -67,12 +58,6 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 					<?php if ( ! empty( $card['actions'] ) ) : ?>
 						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-3 newspack-my-account__overview-card__actions">
 							<?php foreach ( $card['actions'] as $card_action ) : ?>
-								<?php
-								if ( isset( $card_action['html'] ) ) {
-									echo $card_action['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Checkout button markup, escaped as it was built.
-									continue;
-								}
-								?>
 								<a href="<?php echo esc_url( $card_action['url'] ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">
 									<?php echo esc_html( $card_action['label'] ); ?>
 									<?php if ( ! empty( $card_action['context'] ) ) : ?>

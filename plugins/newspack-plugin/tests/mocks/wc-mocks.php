@@ -775,9 +775,6 @@ class WC_Product {
 	public function get_status() {
 		return $this->data['status'] ?? 'publish';
 	}
-	public function is_purchasable() {
-		return $this->data['purchasable'] ?? true;
-	}
 	public function get_type() {
 		return $this->data['type'] ?? 'simple';
 	}

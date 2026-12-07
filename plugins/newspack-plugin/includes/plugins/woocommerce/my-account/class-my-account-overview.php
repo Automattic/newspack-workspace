@@ -112,21 +112,20 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * The Overview's cards for a reader: their subscriptions, then their donations, a card
-	 * for their free account when they have no subscription, donation or access in
-	 * progress, all across the page, then newsletters and the account side by side. Each
-	 * card also follows the reader's menu, so it never leads to a page they can't open.
+	 * The Overview's cards for a reader: their subscriptions, then their donations, across
+	 * the page, then newsletters and the account side by side. Each card follows the
+	 * reader's menu, so it never leads to a page they can't open.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array[] {
-	 *     @type string           $key          What the card is for: `subscription`, `donation`, `free`, `newsletters` or `account`.
+	 *     @type string           $key          What the card is for: `subscription`, `donation`, `newsletters` or `account`.
 	 *     @type bool             $wide         Whether the card goes across the page, as the Subscriptions and Donations pages show them.
 	 *     @type \WC_Subscription $subscription The subscription or recurring donation a wide card is for, if any.
 	 *     @type string           $title        Card title, escaped.
 	 *     @type string   $badge   Optional badge label, such as the group label.
 	 *     @type array    $status  Optional status badge: `modifier` and `label`.
 	 *     @type string[] $lines   Lines under the title, escaped.
-	 *     @type array[]  $actions Links, each with `url`, `label`, and optional `context` (screen reader text naming what it acts on); or `html`, escaped markup.
+	 *     @type array[]  $actions Links, each with `url`, `label`, and optional `context`: screen reader text naming what it acts on.
 	 * }
 	 */
 	public static function get_cards( int $user_id ): array {
@@ -138,9 +137,6 @@ final class My_Account_Overview {
 		$donations_endpoint = My_Account_Donations::get_host_endpoint();
 		if ( isset( $menu[ $donations_endpoint ] ) && My_Account_Donations::user_has_donations( $user_id ) ) {
 			$cards = array_merge( $cards, self::get_donation_cards( $user_id, $donations_endpoint, (string) $menu[ $donations_endpoint ] ) );
-		}
-		if ( ! self::has_access_in_progress( $user_id ) ) {
-			$cards[] = self::get_free_account_card( $user_id );
 		}
 		if ( isset( $menu['newsletters'] ) ) {
 			$cards[] = [
@@ -168,23 +164,6 @@ final class My_Account_Overview {
 				fn( $card ) => ! empty( $card['lines'] ) || ! empty( $card['actions'] )
 			)
 		);
-	}
-
-	/**
-	 * Whether the reader has a subscription or recurring donation in progress, or access
-	 * from a one-time purchase or an institution.
-	 *
-	 * @param int $user_id The reader.
-	 * @return bool
-	 */
-	private static function has_access_in_progress( int $user_id ): bool {
-		$subscriptions = My_Account_Donations::get_user_subscriptions( $user_id );
-		foreach ( array_merge( array_values( $subscriptions['subscriptions'] ), array_values( $subscriptions['donations'] ) ) as $subscription ) {
-			if ( $subscription instanceof \WC_Subscription && $subscription->has_status( My_Account_Donations::LIVE_STATUSES ) ) {
-				return true;
-			}
-		}
-		return My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id );
 	}
 
 	/**
@@ -440,110 +419,6 @@ final class My_Account_Overview {
 			),
 			$allowed
 		);
-	}
-
-	/**
-	 * The card for a registered reader with nothing paid: the free articles they have
-	 * left, when the site meters articles, and the way to subscribe.
-	 *
-	 * @param int $user_id The reader.
-	 * @return array
-	 */
-	private static function get_free_account_card( int $user_id ): array {
-		$lines = [];
-		$free  = self::get_free_articles_left( $user_id );
-		if ( $free ) {
-			$text = match ( $free['period'] ) {
-				/* translators: %s: number of articles the reader can still read for free today. */
-				'day'   => _n( '%s free article left today', '%s free articles left today', $free['remaining'], 'newspack-plugin' ),
-				/* translators: %s: number of articles the reader can still read for free this week. */
-				'week'  => _n( '%s free article left this week', '%s free articles left this week', $free['remaining'], 'newspack-plugin' ),
-				/* translators: %s: number of articles the reader can still read for free this month. */
-				default => _n( '%s free article left this month', '%s free articles left this month', $free['remaining'], 'newspack-plugin' ),
-			};
-			$lines[] = \esc_html( sprintf( $text, \number_format_i18n( $free['remaining'] ) ) );
-		}
-		$label   = __( 'See subscription options', 'newspack-plugin' );
-		$actions = [];
-		$product = self::get_subscribe_product();
-		$button  = ! $product ? '' : Content_Gate::get_modal_checkout_button(
-			$product,
-			$label,
-			'newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small',
-			Newspack_UI_Icons::get_svg( 'chevronRight' )
-		);
-		if ( $button ) {
-			$actions[] = [ 'html' => $button ];
-		} else {
-			/**
-			 * Filters where the Overview sends a registered reader with nothing paid to see
-			 * the ways to subscribe, when the site has no primary subscription product a
-			 * reader can buy.
-			 *
-			 * @param string $url     The URL, or an empty string to leave the link out.
-			 * @param int    $user_id The reader.
-			 */
-			$url = (string) \apply_filters( 'newspack_my_account_overview_subscribe_url', '', $user_id );
-			if ( $url ) {
-				$actions[] = [
-					'url'   => $url,
-					'label' => $label,
-				];
-			}
-		}
-		return [
-			'key'     => 'free',
-			'wide'    => true,
-			'title'   => \esc_html__( 'Free account', 'newspack-plugin' ),
-			'lines'   => $lines,
-			'actions' => $actions,
-		];
-	}
-
-	/**
-	 * The primary subscription product, when a reader can buy it: it still exists, is
-	 * published and is purchasable.
-	 *
-	 * @return \WC_Product|null
-	 */
-	public static function get_subscribe_product(): ?\WC_Product {
-		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
-		if ( ! $product instanceof \WC_Product || 'publish' !== $product->get_status() || ! $product->is_purchasable() ) {
-			return null;
-		}
-		return $product;
-	}
-
-	/**
-	 * How many articles a registered reader can still read for free, when one site-wide
-	 * allowance meters signed-in readers on a published gate.
-	 *
-	 * @param int $user_id The reader.
-	 * @return array{remaining: int, period: string}|null
-	 */
-	public static function get_free_articles_left( int $user_id ): ?array {
-		if ( ! Content_Gate::is_gating_active() || Memberships::is_active() || ! Site_Meter::has_adopted() ) {
-			return null;
-		}
-		$shared_key = Site_Meter::get_shared_meter_key();
-		$metered    = false;
-		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
-			$gate_id = (int) ( $gate['id'] ?? 0 );
-			if ( $gate_id && Metering::offers_metering( $gate_id, true ) && Metering::get_meter_key( $gate_id, true ) === $shared_key ) {
-				$metered = true;
-				break;
-			}
-		}
-		if ( ! $metered ) {
-			return null;
-		}
-		$settings = Site_Meter::get_settings();
-		$data     = \get_user_meta( $user_id, Metering::METERING_META_KEY . '_' . $shared_key, true );
-		$used     = is_array( $data ) && is_array( $data['content'] ?? null ) && (int) ( $data['expiration'] ?? 0 ) > time() ? count( $data['content'] ) : 0;
-		return [
-			'remaining' => max( 0, (int) $settings['registered_count'] - $used ),
-			'period'    => (string) $settings['period'],
-		];
 	}
 
 	/**

@@ -342,6 +342,55 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Meter signed-in readers with one site-wide allowance on a published gate, and
+	 * record two metered views for a reader.
+	 *
+	 * @param int $user_id The reader.
+	 */
+	private function meter_signed_in_readers( int $user_id ): void {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		update_option( Site_Meter::ADOPTED_OPTION, 1 );
+		update_option( Site_Meter::OPTION_PREFIX . 'registered_count', 5 );
+		$gate_id = $this->factory->post->create(
+			[
+				'post_type'   => Content_Gate::GATE_CPT,
+				'post_status' => 'publish',
+			]
+		);
+		update_post_meta(
+			$gate_id,
+			'custom_access',
+			[
+				'active'       => true,
+				'access_rules' => [
+					[
+						[
+							'slug'  => 'email_domain',
+							'value' => 'nobody.example',
+						],
+					],
+				],
+				'metering'     => [
+					'enabled' => true,
+					'count'   => 5,
+					'period'  => 'month',
+					'scope'   => Site_Meter::SCOPE_SITE,
+				],
+			]
+		);
+		update_user_meta(
+			$user_id,
+			Metering::METERING_META_KEY . '_' . Site_Meter::get_shared_meter_key(),
+			[
+				'content'    => [ 11, 12 ],
+				'expiration' => time() + DAY_IN_SECONDS,
+			]
+		);
+	}
+
+	/**
 	 * Where redirect_to_account_details() sends a request for the root URL.
 	 *
 	 * @return string|null Redirect target, or null when there is no redirect.
@@ -553,9 +602,10 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A one-time donor's card leads to their donations.
+	 * A one-time donor gets a card leading to their donations, then Newsletters and
+	 * Account, and nothing else, even on a site that meters signed-in readers.
 	 */
-	public function test_one_time_donor_card_links_to_donations() {
+	public function test_one_time_donor_gets_only_the_donations_card() {
 		$user_id = $this->sign_in_reader();
 		new WC_Order(
 			[
@@ -565,36 +615,44 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
 			]
 		);
+		$this->meter_signed_in_readers( $user_id );
 		$this->set_overview( true );
 
 		$cards = $this->cards( $user_id );
-		$this->assertSame( 'donation', $cards[0]['key'] );
+		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
 		$this->assertSame( 'Donations', $cards[0]['title'] );
 		$this->assertSame( wc_get_account_endpoint_url( 'donations' ), $cards[0]['actions'][0]['url'] );
 	}
 
 	/**
-	 * A registered reader with nothing paid gets a free account card only when there is
-	 * something to put on it, and their account with when they joined.
+	 * A registered reader with nothing paid sees Newsletters and Account only, even on a
+	 * site that meters signed-in readers, and a lone card spans the row.
 	 */
 	public function test_registered_reader_cards() {
 		$user_id = $this->sign_in_reader();
+		$this->meter_signed_in_readers( $user_id );
 		$this->set_overview( true );
 
 		$cards = $this->cards( $user_id );
-		$this->assertSame( [ 'newsletters', 'account' ], array_column( $cards, 'key' ), 'No subscription options and no meter: no free account card.' );
+		$this->assertSame( [ 'newsletters', 'account' ], array_column( $cards, 'key' ) );
 		$this->assertSame( 'reader@yourgroovydomain.com', self::text( $cards[1]['lines'][0] ) );
 		$this->assertSame( 'Reader since June 2025', $cards[1]['lines'][1] );
 		$this->assertSame( wc_get_account_endpoint_url( 'edit-account' ), $cards[1]['actions'][0]['url'] );
 
-		$url = fn() => 'https://example.com/subscribe/';
-		add_filter( 'newspack_my_account_overview_subscribe_url', $url );
-		$cards = $this->cards( $user_id );
-		remove_filter( 'newspack_my_account_overview_subscribe_url', $url );
-		$this->assertSame( [ 'free', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
-		$this->assertSame( 'Free account', $cards[0]['title'] );
-		$this->assertSame( 'See subscription options', $cards[0]['actions'][0]['label'] );
-		$this->assertSame( 'https://example.com/subscribe/', $cards[0]['actions'][0]['url'] );
+		$without_newsletters = function ( $items ) {
+			unset( $items['newsletters'] );
+			return $items;
+		};
+		add_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
+		$this->assertSame(
+			[
+				'wide'   => [],
+				'grid'   => [ 'Account' ],
+				'single' => true,
+			],
+			self::layout( $this->overview_html( $user_id ) )
+		);
+		remove_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
 	}
 
 	/**
@@ -703,34 +761,8 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A primary product that was deleted, unpublished or can't be bought leaves the free
-	 * account card to the subscribe URL filter rather than breaking the page.
-	 */
-	public function test_free_account_card_skips_a_primary_product_readers_cannot_buy() {
-		$user_id = $this->sign_in_reader();
-		$this->set_overview( true );
-		$url = fn() => 'https://example.com/subscribe/';
-		add_filter( 'newspack_my_account_overview_subscribe_url', $url );
-
-		update_option( 'newspack_subscriptions_primary_subscription_tier_product', 424242 );
-		$this->assertNull( My_Account_Overview::get_subscribe_product(), 'Deleted.' );
-		$this->assertSame( 'https://example.com/subscribe/', $this->cards( $user_id )[0]['actions'][0]['url'] );
-
-		foreach ( [ [ 'status' => 'draft' ], [ 'purchasable' => false ] ] as $state ) {
-			wc_create_mock_product( array_merge( [ 'id' => 9804 ], $state ) );
-			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 9804 );
-			$this->assertNull( My_Account_Overview::get_subscribe_product(), wp_json_encode( $state ) );
-		}
-
-		wc_create_mock_product( [ 'id' => 9804 ] );
-		$this->assertSame( 9804, My_Account_Overview::get_subscribe_product()->get_id() );
-		delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
-	}
-
-	/**
 	 * When an integration's page hosts donations, its menu item shows for every reader,
-	 * so only a reader who has donated gets a donation card, and one who hasn't gets
-	 * their free account card.
+	 * so only a reader who has donated gets a donation card.
 	 */
 	public function test_integration_hosted_donations_card_only_for_donors() {
 		require_once __DIR__ . '/../integrations/class-sample-integration.php';
@@ -744,32 +776,14 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		Integrations::enable( 'donations-host' );
 		Integrations::register_my_account_endpoints();
 		$this->set_overview( true );
-		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
 
 		$reader = $this->sign_in_reader();
 		$this->assertArrayHasKey( 'partner-donations', $this->menu() );
-		$this->assertSame( [ 'free', 'newsletters', 'account' ], array_column( $this->cards( $reader ), 'key' ) );
+		$this->assertSame( [ 'newsletters', 'account' ], array_column( $this->cards( $reader ), 'key' ) );
 
 		$donor = $this->sign_in_reader( true, 'donor@yourgroovydomain.com' );
 		$this->make_subscription( $donor, self::DONATION_MONTHLY );
 		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $this->cards( $donor ), 'key' ) );
-	}
-
-	/**
-	 * A reader whose subscription has ended gets their free account card next to the
-	 * link to past subscriptions, while a subscriber doesn't.
-	 */
-	public function test_free_account_card_follows_access_in_progress() {
-		$this->set_overview( true );
-		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
-
-		$lapsed = $this->sign_in_reader();
-		$this->make_subscription( $lapsed, self::DIGITAL, 'expired' );
-		$this->assertSame( [ 'subscription', 'free', 'newsletters', 'account' ], array_column( $this->cards( $lapsed ), 'key' ) );
-
-		$subscriber = $this->sign_in_reader( true, 'subscriber@yourgroovydomain.com' );
-		$this->make_subscription( $subscriber, self::DIGITAL );
-		$this->assertNotContains( 'free', array_column( $this->cards( $subscriber ), 'key' ) );
 	}
 
 	/**
@@ -883,31 +897,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A registered reader's free account card goes across the page, and a lone card
-	 * below it spans the row.
-	 */
-	public function test_free_account_card_goes_across_and_a_lone_card_spans() {
-		$user_id = $this->sign_in_reader();
-		$this->set_overview( true );
-		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
-		$without_newsletters = function ( $items ) {
-			unset( $items['newsletters'] );
-			return $items;
-		};
-		add_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
-
-		$this->assertSame(
-			[
-				'wide'   => [ 'Free account' ],
-				'grid'   => [ 'Account' ],
-				'single' => true,
-			],
-			self::layout( $this->overview_html( $user_id ) )
-		);
-		remove_filter( 'woocommerce_account_menu_items', $without_newsletters, 2000 );
-	}
-
-	/**
 	 * WooCommerce's dashboard template gives way to the Overview only while it's on and
 	 * for a verified reader, and the Overview still fires the dashboard action.
 	 */
@@ -949,66 +938,5 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 			[ 'dashboard', 'subscriptions', 'group', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
 			array_keys( $this->menu() )
 		);
-	}
-
-	/**
-	 * With one site-wide allowance metering signed-in readers on a published gate, the
-	 * free account card says how many articles the reader has left this period.
-	 */
-	public function test_free_articles_left_with_a_metered_gate() {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-		$user_id = $this->sign_in_reader();
-		$this->set_overview( true );
-		$this->assertNull( My_Account_Overview::get_free_articles_left( $user_id ), 'No gate meters anyone yet.' );
-
-		update_option( Site_Meter::ADOPTED_OPTION, 1 );
-		update_option( Site_Meter::OPTION_PREFIX . 'registered_count', 5 );
-		update_option( Site_Meter::OPTION_PREFIX . 'period', 'month' );
-		$gate_id = $this->factory->post->create(
-			[
-				'post_type'   => Content_Gate::GATE_CPT,
-				'post_status' => 'publish',
-			]
-		);
-		update_post_meta(
-			$gate_id,
-			'custom_access',
-			[
-				'active'       => true,
-				'access_rules' => [
-					[
-						[
-							'slug'  => 'email_domain',
-							'value' => 'nobody.example',
-						],
-					],
-				],
-				'metering'     => [
-					'enabled' => true,
-					'count'   => 5,
-					'period'  => 'month',
-					'scope'   => Site_Meter::SCOPE_SITE,
-				],
-			]
-		);
-		update_user_meta(
-			$user_id,
-			Metering::METERING_META_KEY . '_' . Site_Meter::get_shared_meter_key(),
-			[
-				'content'    => [ 11, 12 ],
-				'expiration' => time() + DAY_IN_SECONDS,
-			]
-		);
-
-		$this->assertSame(
-			[
-				'remaining' => 3,
-				'period'    => 'month',
-			],
-			My_Account_Overview::get_free_articles_left( $user_id )
-		);
-		$this->assertSame( [ '3 free articles left this month' ], $this->cards( $user_id )[0]['lines'] );
 	}
 }

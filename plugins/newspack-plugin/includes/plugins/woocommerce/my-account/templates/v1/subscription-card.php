@@ -14,7 +14,6 @@
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link, when there is one.
  *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
- *     @type string           $actions_html Optional buttons when there is no subscription, escaped.
  *     @type string           $notice       Optional notice at the top of the card, escaped.
  *     @type bool             $card_expiry  Whether the card warns when its card expires before the next payment. Defaults to true.
  * }
@@ -35,7 +34,7 @@ $notice         = (string) ( $args['notice'] ?? '' );
 $card_expiry    = $subscription && ( $args['card_expiry'] ?? true );
 $card_to_update = $card_expiry ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
 $status_label   = (string) ( $args['status_label'] ?? '' );
-$more_actions   = $subscription ? '' : trim( (string) ( $args['actions_html'] ?? '' ) );
+$more_actions   = '';
 if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	ob_start();
 	do_action( 'woocommerce_my_subscriptions_actions', $subscription );
@@ -81,7 +80,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 		<?php endif; ?>
 		<?php if ( $more_actions ) : ?>
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1 newspack-ui__stack--align-center newspack-my-account__subscription-card__actions">
-				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, whose callbacks escape it, or the caller's escaped buttons. ?>
+				<?php echo $more_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup from the woocommerce_my_subscriptions_actions hook, which its callbacks escape. ?>
 			</div>
 		<?php endif; ?>
 	</div>
