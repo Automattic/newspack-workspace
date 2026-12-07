@@ -144,8 +144,13 @@
 }
 
 .newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations + :is(.newspack-my-account__donations, .newspack-my-account__billing-history),
+.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations--hosted,
 .newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__subscriptions + .newspack-my-account__subscriptions {
 	border-top: 0;
 	margin-top: var(--newspack-ui-spacer-9);
 	padding-top: 0;
+}
+
+.newspack-my-account .woocommerce-MyAccount-content > h1.newspack-my-account__page-title + .newspack-my-account__donations--hosted {
+	margin-top: 0;
 }
