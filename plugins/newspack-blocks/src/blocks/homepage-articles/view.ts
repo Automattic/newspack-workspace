@@ -85,7 +85,7 @@ function buildLoadMoreHandler( blockWrapperEl: HTMLElement ) {
 		// and fetching another is itself a way to drift past the check.
 		const resolvedNextUrl = resolveUrl( btnEl.getAttribute( 'data-next' ) );
 
-		if ( ! isNextUrlTrusted( resolvedNextUrl ) ) {
+		if ( ! resolvedNextUrl || ! isNextUrlTrusted( resolvedNextUrl ) ) {
 			// This instance never joined the shared fetch queue for this
 			// attempt, so failing here must not touch the lock or queue
 			// another block's in-progress fetch is relying on.
@@ -351,7 +351,7 @@ function hasOwnProp( obj: unknown, prop: string ) {
  * checking one resolution and fetching another is itself a way for a value
  * to pass validation while requesting something else.
  *
- * @param {string} url candidate URL
+ * @param {string|null} url candidate URL
  */
 function resolveUrl( url: string | null ): URL | null {
 	if ( null === url ) {
@@ -399,7 +399,7 @@ const SAFE_QUERY_KEY = /^[A-Za-z0-9_-]+(\[[A-Za-z0-9_-]*\])*$/;
  *
  * @param {URL|null} parsed a URL already resolved with resolveUrl()
  */
-function isNextUrlTrusted( parsed: URL | null ): parsed is URL {
+function isNextUrlTrusted( parsed: URL | null ): boolean {
 	const articlesUrl = getTrustedArticlesUrl();
 
 	// Paths are matched exactly, not by suffix, since an ordinary page's
