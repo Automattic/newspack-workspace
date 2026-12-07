@@ -263,7 +263,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						description={
 							isBlockTheme
 								? __(
-										'Add your own links to the My Account menu, and choose whether it warns readers about payment problems.',
+										'Add your own links to the My Account menu, and choose whether readers are warned about payment problems.',
 										'newspack-plugin'
 								  )
 								: __(
@@ -304,7 +304,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							__nextHasNoMarginBottom
 							label={ __( 'Show Alerts', 'newspack-plugin' ) }
 							help={ __(
-								'Readers see a notice at the top of My Account pages and the account drawer when a payment fails or is due, or their card is about to expire, with a button to fix it.',
+								'Readers see a notice at the top of My Account pages and the My Account side panel when a payment fails or is due, or their card is about to expire, with a button to fix it.',
 								'newspack-plugin'
 							) }
 							checked={ readerActivation.my_account_alerts }
