@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\WooCommerce_Products;
@@ -12,6 +13,7 @@ use Newspack\WooCommerce_Products;
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
 
 if ( ! function_exists( 'is_account_page' ) ) {
 	/**
@@ -48,18 +50,6 @@ if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_endpoint_url().
-	 *
-	 * @param string $endpoint Endpoint.
-	 * @return string
-	 */
-	function wc_get_account_endpoint_url( $endpoint ) {
-		return 'https://example.test/my-account/' . $endpoint . '/';
-	}
-}
-
 if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_order_status_name().
@@ -73,8 +63,9 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 }
 
 /**
- * A paid order opens its invoice; WooCommerce's order page sends its owner on to the
- * invoice, the page to pay, or the subscription or section the order belongs to.
+ * A donation or subscription payment opens its invoice, and its order page sends its
+ * owner on to the invoice, the page to pay, or the subscription or section it belongs
+ * to. Any other order, such as a shop product, keeps its order page.
  *
  * Runs in separate processes so the WooCommerce stubs stay out of other suites.
  *
@@ -113,7 +104,8 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 
 	/**
 	 * Set up readers and products, grant view_order to an order's or subscription's owner
-	 * as WooCommerce does, and let redirects reach the stubbed hosts.
+	 * as WooCommerce does, give each account endpoint its own URL, and let redirects
+	 * reach the stubbed hosts.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -140,6 +132,14 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 			},
 			10,
 			4
+		);
+		add_filter(
+			'newspack_test_wc_account_url',
+			function( $url, $endpoint ) {
+				return $url . '/' . $endpoint . '/';
+			},
+			10,
+			2
 		);
 		add_filter(
 			'allowed_redirect_hosts',
@@ -200,17 +200,52 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		);
 	}
 
+
 	/**
-	 * Request an order's page as the reader and return where it redirects.
+	 * Create a one-off donation.
 	 *
-	 * @param WC_Order $order Order.
+	 * @param array $data Order data, as create_order() takes it.
+	 * @return WC_Order
+	 */
+	private function create_donation( array $data = [] ): WC_Order {
+		return $this->create_order( array_merge( [ 'product_id' => $this->donation_product_id ], $data ) );
+	}
+
+	/**
+	 * Create a renewal payment for a reader's subscription.
+	 *
+	 * @param string $status    Order status.
+	 * @param string $date_paid Payment date, or an empty string when unpaid.
+	 * @return WC_Order
+	 */
+	private function create_renewal( string $status, string $date_paid = '2025-06-01 12:00:00' ): WC_Order {
+		$subscription = wcs_create_subscription(
+			[
+				'id'             => 5000,
+				'customer_id'    => $this->reader_id,
+				'status'         => 'active',
+				'view_order_url' => 'https://example.test/my-account/view-subscription/5000/',
+			]
+		);
+		$renewal = wcs_create_renewal_order( $subscription );
+		$renewal->data['status']    = $status;
+		$renewal->data['total']     = 10;
+		$renewal->data['date_paid'] = $date_paid;
+		return $renewal;
+	}
+
+	/**
+	 * Request an order's page as a reader and return where it redirects.
+	 *
+	 * @param int      $order_id Order ID.
+	 * @param int|null $user_id  Reader, the order's owner by default.
 	 * @return string|null The redirect's location, or null when there is none.
 	 */
-	private function follow_view_order( WC_Order $order ): ?string {
+	private function follow_view_order( int $order_id, ?int $user_id = null ): ?string {
 		global $wp;
 		$GLOBALS['newspack_test_is_account_page'] = true;
-		$wp->query_vars                           = [ 'view-order' => (string) $order->get_id() ];
-		wp_set_current_user( $this->reader_id );
+		$wp->query_vars                           = [ 'view-order' => (string) $order_id ];
+		wp_set_current_user( $user_id ?? $this->reader_id );
 		try {
 			My_Account_Invoices::redirect_view_order();
 		} catch ( RuntimeException $redirect ) {
@@ -232,98 +267,134 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Links to a paid order's page lead to its invoice, whoever is signed in, as when an
-	 * email is sent; links to an order with no invoice keep the order page's URL.
+	 * Links to a paid donation's or subscription payment's page lead to its invoice,
+	 * whoever is signed in, as when an email is sent. Links to an unpaid one, and to any
+	 * other order, keep the order page's URL.
 	 */
-	public function test_view_order_url_points_paid_orders_at_their_invoice() {
+	public function test_view_order_url_points_paid_donations_and_subscription_payments_at_their_invoice() {
 		add_filter( 'woocommerce_get_view_order_url', [ My_Account_Invoices::class, 'filter_view_order_url' ], 10, 2 );
 		wp_set_current_user( 0 );
 
 		foreach ( [ 'completed', 'processing', 'refunded' ] as $status ) {
-			$order = $this->create_order( [ 'status' => $status ] );
-			$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), $order->get_view_order_url(), $status );
+			$donation = $this->create_donation( [ 'status' => $status ] );
+			$this->assertSame( My_Account_Invoices::get_invoice_url( $donation ), $donation->get_view_order_url(), $status );
 		}
-		foreach ( [ 'pending', 'failed', 'on-hold', 'cancelled', 'refunded' ] as $status ) {
-			$order = $this->create_order(
-				[
-					'status'    => $status,
-					'date_paid' => '',
-				]
-			);
-			$this->assertSame( 'https://example.test/my-account/view-order/' . $order->get_id(), $order->get_view_order_url(), $status );
-		}
-	}
+		$renewal = $this->create_renewal( 'completed' );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $renewal ), $renewal->get_view_order_url() );
 
-	/**
-	 * A reader's paid order's page redirects to its invoice.
-	 */
-	public function test_own_paid_order_redirects_to_its_invoice() {
-		$order = $this->create_order();
-		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), $this->follow_view_order( $order ) );
-	}
-
-	/**
-	 * An order awaiting payment redirects to the page to pay for it.
-	 */
-	public function test_unpaid_order_needing_payment_redirects_to_pay() {
-		foreach ( [ 'failed', 'pending' ] as $status ) {
-			$order = $this->create_order(
-				[
-					'status'    => $status,
-					'date_paid' => '',
-				]
-			);
-			$this->assertSame( $order->get_checkout_payment_url(), $this->follow_view_order( $order ), $status );
-		}
-	}
-
-	/**
-	 * An order with nothing to open or pay redirects to its subscription's page, or to the
-	 * section that lists it when it has no subscription.
-	 */
-	public function test_order_without_invoice_or_payment_redirects_to_where_it_belongs() {
-		$subscription = wcs_create_subscription(
+		$unpaid = $this->create_donation(
 			[
-				'id'             => 5000,
-				'customer_id'    => $this->reader_id,
-				'status'         => 'active',
-				'view_order_url' => 'https://example.test/my-account/view-subscription/5000/',
+				'status'    => 'failed',
+				'date_paid' => '',
 			]
 		);
-		$renewal = wcs_create_renewal_order( $subscription );
-		$renewal->data['status']    = 'cancelled';
-		$renewal->data['date_paid'] = '';
-		$this->assertSame( $subscription->get_view_order_url(), $this->follow_view_order( $renewal ) );
+		$this->assertSame( 'https://example.test/my-account/view-order/' . $unpaid->get_id(), $unpaid->get_view_order_url() );
 
-		$plain = $this->create_order(
+		$product_order = $this->create_order();
+		$this->assertSame( 'https://example.test/my-account/view-order/' . $product_order->get_id(), $product_order->get_view_order_url() );
+	}
+
+	/**
+	 * A reader's paid donation or subscription payment's page redirects to its invoice.
+	 */
+	public function test_own_paid_donation_and_renewal_redirect_to_their_invoice() {
+		$donation = $this->create_donation();
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $donation ), $this->follow_view_order( $donation->get_id() ) );
+
+		$renewal = $this->create_renewal( 'completed' );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $renewal ), $this->follow_view_order( $renewal->get_id() ) );
+	}
+
+	/**
+	 * A donation or subscription payment awaiting payment redirects to the page to pay for it.
+	 */
+	public function test_unpaid_payment_needing_payment_redirects_to_pay() {
+		$donation = $this->create_donation(
+			[
+				'status'    => 'pending',
+				'date_paid' => '',
+			]
+		);
+		$this->assertSame( $donation->get_checkout_payment_url(), $this->follow_view_order( $donation->get_id() ) );
+
+		$renewal = $this->create_renewal( 'failed', '' );
+		$this->assertSame( $renewal->get_checkout_payment_url(), $this->follow_view_order( $renewal->get_id() ) );
+	}
+
+	/**
+	 * A payment with nothing to open or pay redirects to its subscription's page, or to the
+	 * Donations page when it has no subscription.
+	 */
+	public function test_payment_without_invoice_or_amount_due_redirects_to_where_it_belongs() {
+		$renewal = $this->create_renewal( 'cancelled', '' );
+		$this->assertSame( 'https://example.test/my-account/view-subscription/5000/', $this->follow_view_order( $renewal->get_id() ) );
+
+		$donation = $this->create_donation(
 			[
 				'status'    => 'cancelled',
 				'date_paid' => '',
 			]
 		);
-		$this->assertSame( wc_get_account_endpoint_url( 'orders' ), $this->follow_view_order( $plain ) );
+		$this->assertSame( 'https://example.com/my-account/' . My_Account_Donations::get_host_endpoint() . '/', $this->follow_view_order( $donation->get_id() ) );
 	}
 
 	/**
-	 * Another reader's order answers with a 404 and no redirect, so nothing about it leaks.
+	 * Any other order, such as a shop product, keeps WooCommerce's order page.
 	 */
-	public function test_other_readers_order_is_not_found() {
-		$order = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
-		$this->assertNull( $this->follow_view_order( $order ) );
+	public function test_other_orders_keep_their_order_page() {
+		foreach ( [ 'completed', 'pending', 'cancelled' ] as $status ) {
+			$product_order = $this->create_order( [ 'status' => $status ] );
+			$this->assertNull( $this->follow_view_order( $product_order->get_id() ), $status );
+			$this->assertFalse( is_404(), $status );
+		}
+	}
+
+	/**
+	 * Someone else's donation answers with a 404 and no redirect, so nothing about it leaks,
+	 * even for a visitor WooCommerce lets view it, as it does a group member.
+	 */
+	public function test_someone_elses_payment_is_not_found() {
+		$donation = $this->create_donation( [ 'customer_id' => $this->other_reader_id ] );
+		$this->assertNull( $this->follow_view_order( $donation->get_id() ) );
+		$this->assertTrue( is_404() );
+
+		$GLOBALS['wp_query']->init();
+		add_filter(
+			'map_meta_cap',
+			function( $caps, $cap, $user_id, $args ) use ( $donation ) {
+				return 'view_order' === $cap && (int) ( $args[0] ?? 0 ) === $donation->get_id() && (int) $user_id === $this->reader_id ? [ 'read' ] : $caps;
+			},
+			20,
+			4
+		);
+		wp_set_current_user( $this->reader_id );
+		$this->assertTrue( current_user_can( 'view_order', $donation->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
+		$this->assertNull( $this->follow_view_order( $donation->get_id() ) );
 		$this->assertTrue( is_404() );
 	}
 
 	/**
-	 * A signed-out visitor gets WooCommerce's sign-in form, and the redirect leaves the
-	 * request alone without the My Account UI invoices build on.
+	 * A reader's own subscription opened through the order page goes to the subscription's page.
+	 */
+	public function test_own_subscription_redirects_to_its_page() {
+		$subscription = wcs_create_subscription(
+			[
+				'id'             => 5001,
+				'customer_id'    => $this->reader_id,
+				'status'         => 'active',
+				'view_order_url' => 'https://example.test/my-account/view-subscription/5001/',
+			]
+		);
+		$this->assertSame( 'https://example.test/my-account/view-subscription/5001/', $this->follow_view_order( $subscription->get_id() ) );
+	}
+
+	/**
+	 * A signed-out visitor gets WooCommerce's sign-in form, and nothing changes without
+	 * the My Account UI invoices build on.
 	 */
 	public function test_signed_out_and_core_my_account_are_left_alone() {
-		global $wp;
-		$order                                    = $this->create_order();
-		$GLOBALS['newspack_test_is_account_page'] = true;
-		$wp->query_vars                           = [ 'view-order' => (string) $order->get_id() ];
-		wp_set_current_user( 0 );
-		My_Account_Invoices::redirect_view_order();
+		$donation = $this->create_donation();
+		$this->assertNull( $this->follow_view_order( $donation->get_id(), 0 ) );
 		$this->assertFalse( is_404() );
 
 		add_filter(
@@ -332,23 +403,23 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 				return '0.0.0';
 			}
 		);
-		wp_set_current_user( $this->reader_id );
-		My_Account_Invoices::redirect_view_order();
+		$this->assertNull( $this->follow_view_order( $donation->get_id() ) );
 		$this->assertFalse( is_404() );
 	}
 
 	/**
-	 * A paid order's number opens its invoice in a new tab and says so; any other order's
-	 * number is plain text, leaving "Pay now" as the row's one link.
+	 * A paid payment's number opens its invoice in a new tab and says so, and an unpaid
+	 * one's is plain text, leaving "Pay now" as the row's one link. Any other order's
+	 * number opens its order page.
 	 */
-	public function test_order_number_opens_the_invoice_only_when_there_is_one() {
+	public function test_order_number_opens_the_invoice_only_for_paid_payments() {
 		wp_set_current_user( $this->reader_id );
-		$paid = $this->create_order();
-		$html = self::render_number( $paid );
-		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $paid ) . '" target="_blank" rel="noopener"', $html );
-		$this->assertStringContainsString( 'aria-label="View invoice for order number ' . $paid->get_order_number() . ' (opens in a new tab)"', $html );
+		$renewal = $this->create_renewal( 'completed' );
+		$html    = self::render_number( $renewal );
+		$this->assertStringContainsString( 'href="' . My_Account_Invoices::get_invoice_url( $renewal ) . '" target="_blank" rel="noopener"', $html );
+		$this->assertStringContainsString( 'aria-label="View invoice for order number ' . $renewal->get_order_number() . ' (opens in a new tab)"', $html );
 
-		$failed = $this->create_order(
+		$failed = $this->create_donation(
 			[
 				'status'    => 'failed',
 				'date_paid' => '',
@@ -356,8 +427,10 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		);
 		$this->assertSame( '#' . $failed->get_order_number(), trim( self::render_number( $failed ) ) );
 
-		$others = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
-		$this->assertStringNotContainsString( '<a', self::render_number( $others ) );
+		$product_order = $this->create_order();
+		$html          = self::render_number( $product_order );
+		$this->assertStringContainsString( 'href="' . $product_order->get_view_order_url() . '" aria-label="View order number ' . $product_order->get_order_number() . '"', $html );
+		$this->assertStringNotContainsString( 'target=', $html );
 	}
 
 	/**
@@ -366,12 +439,11 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 	 */
 	public function test_one_off_donation_rows_open_the_invoice() {
 		wp_set_current_user( $this->reader_id );
-		$paid   = $this->create_order( [ 'product_id' => $this->donation_product_id ] );
-		$failed = $this->create_order(
+		$paid   = $this->create_donation();
+		$failed = $this->create_donation(
 			[
-				'product_id' => $this->donation_product_id,
-				'status'     => 'failed',
-				'date_paid'  => '',
+				'status'    => 'failed',
+				'date_paid' => '',
 			]
 		);
 

@@ -291,9 +291,8 @@ class My_Account_One_Time_Access {
 							'status'       => $entry['is_active'] ? 'active' : 'expired',
 							'status_label' => $entry['is_active'] ? __( 'Active', 'newspack-plugin' ) : __( 'Ended', 'newspack-plugin' ),
 							'meta'         => [ esc_html( $meta ) ],
-							'url'          => My_Account_Invoices::get_viewable_order( $entry['order']->get_id() ) ? My_Account_Invoices::get_invoice_url( $entry['order'] ) : '',
-							'new_tab'      => true,
-							'action_label' => __( 'View invoice', 'newspack-plugin' ),
+							'url'          => $entry['order']->get_view_order_url(),
+							'action_label' => __( 'View order', 'newspack-plugin' ),
 						]
 					);
 				endforeach;

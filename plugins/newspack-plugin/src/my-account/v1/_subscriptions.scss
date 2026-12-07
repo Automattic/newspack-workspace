@@ -60,6 +60,15 @@
 		}
 	}
 
+	.woocommerce-customer-details {
+		border-top: 0;
+		padding-top: 0;
+
+		.woocommerce-column__title {
+			margin: 0 0 var(--newspack-ui-spacer-4);
+		}
+	}
+
 	.woocommerce-MyAccount-content > header:has(+ #woocommerce-subscriptions-related-orders-table) {
 		margin-top: var(--newspack-ui-spacer-8);
 	}
@@ -80,8 +89,8 @@
 				margin-top: 0;
 			}
 
-			& + h2,
-			& + .newspack-ui__notice + h2 {
+			&:not(.newspack-my-account__order-header) + h2,
+			&:not(.newspack-my-account__order-header) + .newspack-ui__notice + h2 {
 				display: none;
 			}
 		}
@@ -155,5 +164,21 @@
 
 	.newspack-my-account__gift-allowance {
 		margin-top: var(--newspack-ui-spacer-8);
+	}
+
+	.newspack-my-account__order-heading {
+		min-width: 0;
+	}
+
+	.newspack-my-account__order-date,
+	.newspack-my-account__order-subscription {
+		color: var(--newspack-ui-color-text-muted);
+	}
+
+	.newspack-my-account__order-subscription .newspack-ui__link {
+		color: inherit;
+		font-size: inherit;
+		font-weight: inherit;
+		line-height: inherit;
 	}
 }

@@ -803,6 +803,80 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Build a renewal order of a subscription to the given product, billed every month.
+	 *
+	 * @param int    $product_id Product ID.
+	 * @param string $status     Order status.
+	 * @return WC_Order
+	 */
+	private function make_renewal_order( $product_id, $status ) {
+		require_once __DIR__ . '/../../mocks/on-hold-duration-mocks.php';
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->make_current_customer(),
+				'status'           => 'on-hold',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'total'            => 15,
+				'items'            => [ $this->make_line_item( $product_id ) ],
+			]
+		);
+		$GLOBALS['teams_mock_subscriptions'] = [ $subscription ];
+		$order                               = wcs_create_renewal_order( $subscription );
+		$order->data['status']               = $status;
+		return $order;
+	}
+
+	/**
+	 * A failed monthly donation renewal says the payment failed and what paying restarts.
+	 */
+	public function test_order_payment_message_for_a_failed_donation_renewal() {
+		$product = wc_create_mock_product( [ 'id' => 4242 ] );
+		update_post_meta( $product->get_id(), \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		$order = $this->make_renewal_order( $product->get_id(), 'failed' );
+
+		$this->assertSame(
+			"This payment didn't go through. Pay $15.00 to restart your monthly donation.",
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$15.00' )
+		);
+	}
+
+	/**
+	 * A subscription renewal asks to reactivate the subscription.
+	 */
+	public function test_order_payment_message_for_a_subscription_renewal() {
+		$product = wc_create_mock_product( [ 'id' => 4243 ] );
+		$order   = $this->make_renewal_order( $product->get_id(), 'pending' );
+
+		$this->assertSame(
+			'Pay $15.00 to reactivate your subscription.',
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$15.00' )
+		);
+	}
+
+	/**
+	 * A plain order asks to complete the order, after the failed payment when there was one.
+	 */
+	public function test_order_payment_message_for_a_plain_order() {
+		$order = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 20,
+			]
+		);
+		$this->assertSame(
+			"This payment didn't go through. Pay $20.00 to complete your order.",
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$20.00' )
+		);
+
+		$order->data['status'] = 'pending';
+		$this->assertSame(
+			'Pay $20.00 to complete your order.',
+			WooCommerce_Update_Payment_Notice::get_order_payment_message( $order, '$20.00' )
+		);
+	}
+
+	/**
 	 * Whether the notice shows on the My Account page for the given endpoint.
 	 *
 	 * @param string $endpoint Endpoint query var, or an empty string for the dashboard.

@@ -402,6 +402,10 @@
 		}
 	}
 
+	&.woocommerce-view-order .woocommerce-table--order-details tr:has(> .order-actions--heading) {
+		display: none;
+	}
+
 	table.woocommerce-orders-table--subscriptions {
 		@include mixins.media-below( tablet ) {
 			tbody .woocommerce-orders-table__cell-order-total {

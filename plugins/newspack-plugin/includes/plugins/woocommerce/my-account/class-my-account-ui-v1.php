@@ -31,7 +31,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'page_template', [ __CLASS__, 'page_template' ], 11 );
 		\add_filter( 'body_class', [ __CLASS__, 'add_body_class' ] );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
-		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 2 );
+		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
@@ -62,6 +62,7 @@ class My_Account_UI_V1 {
 		\add_action( 'woocommerce_my_account_my_orders_column_order-status', [ __CLASS__, 'render_order_status_column' ] );
 		\add_action( 'woocommerce_my_account_my_orders_column_order-number', [ __CLASS__, 'render_order_number_column' ] );
 		\add_filter( 'woocommerce_account_orders_columns', [ __CLASS__, 'orders_columns' ] );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'cancel_order_modal' ], 20 );
 	}
 
 	/**
@@ -277,8 +278,9 @@ class My_Account_UI_V1 {
 	 *
 	 * @param string $template      Template path.
 	 * @param string $template_name Template name.
+	 * @param array  $args          Template arguments.
 	 */
-	public static function wc_get_template( $template, $template_name ) {
+	public static function wc_get_template( $template, $template_name, $args = [] ) {
 		switch ( $template_name ) {
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
@@ -292,6 +294,8 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/my-subscriptions.php';
 			case 'myaccount/my-donations.php':
 				return __DIR__ . '/templates/v1/my-donations.php';
+			case 'myaccount/view-order.php':
+				return __DIR__ . '/templates/v1/view-order.php';
 			case 'myaccount/view-subscription.php':
 				return __DIR__ . '/templates/v1/view-subscription.php';
 			case 'myaccount/subscription-details.php':
@@ -310,9 +314,34 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/group-subscription-members.php';
 			case 'order/order-again.php':
 				return __DIR__ . '/templates/v1/order-again.php';
+			case 'order/order-details-customer.php':
+				if ( ! function_exists( 'is_wc_endpoint_url' ) || ! \is_wc_endpoint_url( 'view-order' ) ) {
+					return $template;
+				}
+				if ( self::is_gift_address_withheld( $args['order'] ?? null ) ) {
+					return $template;
+				}
+				return __DIR__ . '/templates/v1/order-details-customer.php';
 			default:
 				return $template;
 		}
+	}
+
+	/**
+	 * Whether the order's shipping address belongs to a gift recipient and is
+	 * withheld from the purchaser viewing it (WooCommerce Subscriptions 9.4+).
+	 * Gifting swaps in its own template for these on the same hook and
+	 * priority, so ours must not replace it, or the purchaser sees the
+	 * recipient's address.
+	 *
+	 * @param \WC_Order|null $order The order being viewed.
+	 * @return bool
+	 */
+	private static function is_gift_address_withheld( $order ) {
+		return is_a( $order, 'WC_Order' )
+			&& class_exists( 'WCSG_Recipient_Addresses' )
+			&& method_exists( 'WCSG_Recipient_Addresses', 'is_shipping_address_withheld' )
+			&& \WCSG_Recipient_Addresses::is_shipping_address_withheld( $order, \get_current_user_id() );
 	}
 
 	/**
@@ -1470,6 +1499,9 @@ class My_Account_UI_V1 {
 	 * Render the page title at the top of the account content.
 	 */
 	public static function render_page_title(): void {
+		if ( self::render_order_header() ) {
+			return;
+		}
 		$page_title = self::get_page_title();
 		if ( empty( $page_title ) ) {
 			return;
@@ -1479,6 +1511,33 @@ class My_Account_UI_V1 {
 			$classes[] = 'newspack-my-account__page-title--matches-nav';
 		}
 		printf( '<h1 class="%s">%s</h1>', esc_attr( implode( ' ', $classes ) ), wp_kses_post( $page_title['title'] ) );
+	}
+
+	/**
+	 * Render the order page header: the title, the order's status and its actions.
+	 *
+	 * @return bool Whether the header was rendered.
+	 */
+	private static function render_order_header(): bool {
+		if ( 'view-order' !== \WC()->query->get_current_endpoint() ) {
+			return false;
+		}
+		$order_id = \absint( \get_query_var( 'view-order' ) );
+		$order    = $order_id ? \wc_get_order( $order_id ) : false;
+		if ( ! $order || ! \current_user_can( 'view_order', $order_id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
+			return false;
+		}
+		\remove_action( 'woocommerce_order_details_after_order_table', 'woocommerce_order_again_button' );
+		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
+		\load_template(
+			__DIR__ . '/templates/v1/order-header.php',
+			false,
+			[
+				'order'   => $order,
+				'actions' => self::get_order_actions( $order ),
+			]
+		);
+		return true;
 	}
 
 	/**
@@ -1572,7 +1631,7 @@ class My_Account_UI_V1 {
 	/**
 	 * Whether a subscription is on hold because a renewal payment failed: its latest
 	 * renewal order is failed or pending payment, and the reader can pay it, so the
-	 * label agrees with the Pay action that order's page offers.
+	 * label agrees with the "Pay now" link on that order's Billing history row.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @return bool
@@ -1653,6 +1712,72 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * How the order header names a subscription, led by "your": a donation by how
+	 * often it renews, anything else by its product.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return string
+	 */
+	public static function get_subscription_reference( $subscription ): string {
+		if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			switch ( $period ) {
+				case 'day':
+					return __( 'your daily donation', 'newspack-plugin' );
+				case 'week':
+					return __( 'your weekly donation', 'newspack-plugin' );
+				case 'month':
+					return __( 'your monthly donation', 'newspack-plugin' );
+				case 'year':
+					return __( 'your yearly donation', 'newspack-plugin' );
+				default:
+					return __( 'your recurring donation', 'newspack-plugin' );
+			}
+		}
+		$items   = array_values( $subscription->get_items() );
+		$product = empty( $items ) ? null : $items[0]->get_product();
+		if ( $product ) {
+			/* translators: %s: the subscription's product name, such as "Digital Subscription". */
+			return sprintf( __( 'your %s', 'newspack-plugin' ), $product->get_name() );
+		}
+		return __( 'your subscription', 'newspack-plugin' );
+	}
+
+	/**
+	 * The lines the order header adds under the order date, one per subscription the
+	 * order pays for: what the payment was for, linking to that subscription's page.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return string[] Each line's markup, escaped.
+	 */
+	public static function get_order_subscription_lines( $order ): array {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return [];
+		}
+		$is_renewal = function_exists( 'wcs_order_contains_renewal' ) && \wcs_order_contains_renewal( $order );
+		$lines      = [];
+		foreach ( \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch' ] ] ) as $subscription ) {
+			if ( (int) $subscription->get_parent_id() === (int) $order->get_id() ) {
+				/* translators: %s: a link to the subscription, such as "your monthly donation" or "your Premium Subscription". */
+				$format = __( 'First payment for %s', 'newspack-plugin' );
+			} elseif ( $is_renewal ) {
+				/* translators: %s: a link to the subscription, such as "your monthly donation" or "your Premium Subscription". */
+				$format = __( 'Renewal for %s', 'newspack-plugin' );
+			} else {
+				/* translators: %s: a link to the subscription, such as "your monthly donation" or "your Premium Subscription". */
+				$format = __( 'Payment for %s', 'newspack-plugin' );
+			}
+			$link    = sprintf(
+				'<a class="newspack-ui__link" href="%1$s">%2$s</a>',
+				\esc_url( $subscription->get_view_order_url() ),
+				\esc_html( self::get_subscription_reference( $subscription ) )
+			);
+			$lines[] = sprintf( \esc_html( $format ), $link );
+		}
+		return $lines;
+	}
+
+	/**
 	 * Whether the reader can pay for an order from My Account: WooCommerce's own
 	 * Pay condition, after plugins have filtered the order actions.
 	 *
@@ -1699,21 +1824,33 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render the order number cell of the Orders and Billing history tables. A paid order's
-	 * number opens its invoice in a new tab, with the chevron the stacked phone layout shows
-	 * at the end of each row; any other order's number is plain text, since the row has
-	 * nothing to open, and an order awaiting payment carries "Pay now" in its status cell.
+	 * Render the order number cell of the Orders and Billing history tables, with the
+	 * chevron the stacked phone layout shows at the end of each row. A paid donation or
+	 * subscription payment opens its invoice in a new tab, and an unpaid one has nothing
+	 * to open, so its number is plain text beside "Pay now" in the status cell. Any other
+	 * order opens its order page.
 	 *
 	 * @param \WC_Order $order Order.
 	 */
 	public static function render_order_number_column( $order ): void {
-		$number = _x( '#', 'hash before order number', 'newspack-plugin' ) . $order->get_order_number();
-		if ( ! My_Account_Invoices::get_viewable_order( $order->get_id() ) ) {
+		/* translators: %s: the order number. */
+		$number      = sprintf( _x( '#%s', 'hash before order number', 'newspack-plugin' ), $order->get_order_number() );
+		$invoice_url = My_Account_Invoices::get_row_invoice_url( $order );
+		if ( ! $invoice_url && My_Account_Invoices::opens_invoice( $order ) ) {
 			echo \esc_html( $number );
 			return;
 		}
+		if ( $invoice_url ) {
+			$url = $invoice_url;
+			/* translators: %s: the order number. */
+			$label = sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() );
+		} else {
+			$url = $order->get_view_order_url();
+			/* translators: %s: the order number. */
+			$label = sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() );
+		}
 		?>
-		<a href="<?php echo \esc_url( My_Account_Invoices::get_invoice_url( $order ) ); ?>" target="_blank" rel="noopener" aria-label="<?php /* translators: %s: the order number. */ echo \esc_attr( sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() ) ); ?>">
+		<a href="<?php echo \esc_url( $url ); ?>"<?php echo $invoice_url ? ' target="_blank" rel="noopener"' : ''; ?> aria-label="<?php echo \esc_attr( $label ); ?>">
 			<?php echo \esc_html( $number ); ?>
 			<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 		</a>
@@ -1721,8 +1858,55 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Drop the actions column from the Orders table. The order number opens a paid
-	 * order's invoice, and "Pay now" sits in the status cell.
+	 * An order's actions for the order page header, as plugins have filtered them, without
+	 * View, which would link to the page itself. Cancel reads "Cancel order" and comes last.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array[] Actions keyed by slug, each with a `url` and a `name`.
+	 */
+	public static function get_order_actions( $order ): array {
+		$actions = array_diff_key( \wc_get_account_orders_actions( $order ), [ 'view' => true ] );
+		if ( ! empty( $actions['cancel'] ) ) {
+			$cancel_action         = $actions['cancel'];
+			$cancel_action['name'] = __( 'Cancel order', 'newspack-plugin' );
+			unset( $actions['cancel'] );
+			$actions['cancel'] = $cancel_action;
+		}
+		return $actions;
+	}
+
+	/**
+	 * Render the modal that confirms cancelling an order on the order page. Its confirm
+	 * button gets the "Cancel order" link's URL from the my-account script.
+	 */
+	public static function cancel_order_modal(): void {
+		if ( ! \is_user_logged_in() || 'view-order' !== \WC()->query->get_current_endpoint() ) {
+			return;
+		}
+		Newspack_UI::generate_modal(
+			[
+				'id'      => 'confirm-order-cancellation',
+				'title'   => __( 'Cancel order', 'newspack-plugin' ),
+				'content' => '<p>' . \esc_html__( 'The order will be cancelled and can no longer be paid. This cannot be undone.', 'newspack-plugin' ) . '</p>',
+				'actions' => [
+					'confirm' => [
+						'label' => __( 'Cancel order', 'newspack-plugin' ),
+						'type'  => 'destructive',
+						'url'   => '#',
+					],
+					'cancel'  => [
+						'label'  => __( 'Keep order', 'newspack-plugin' ),
+						'type'   => 'outline',
+						'action' => 'close',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Drop the actions column from the Orders table. The order number links to the
+	 * order, whose page lists the order's actions; "Pay now" sits in the status cell.
 	 *
 	 * @param array $columns Orders table columns.
 	 * @return array Orders table columns.

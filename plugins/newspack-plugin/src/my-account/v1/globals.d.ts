@@ -43,6 +43,7 @@ declare const newspackUI: Window[ 'newspackUI' ];
 interface NewspackModalCheckoutOrderDetails {
 	order_id?: number;
 	product_id?: number;
+	product_type?: string;
 	subscription_ids?: number[];
 	/** Subscription ID when the checkout was a subscription renewal. */
 	subscription_renewal?: number;

@@ -316,6 +316,45 @@ class WooCommerce_Update_Payment_Notice {
 	}
 
 	/**
+	 * The message asking a reader to pay a payable order, on that order's page: what
+	 * the payment restores, after a word on the failed payment when there was one.
+	 *
+	 * @param \WC_Order $order  The order.
+	 * @param string    $amount The amount due, formatted.
+	 *
+	 * @return string The message.
+	 */
+	public static function get_order_payment_message( $order, $amount ) {
+		/* translators: %s: the amount due. */
+		$message      = sprintf( __( 'Pay %s to complete your order.', 'newspack-plugin' ), $amount );
+		$subscription = null;
+		if ( function_exists( 'wcs_order_contains_renewal' ) && function_exists( 'wcs_get_subscriptions_for_renewal_order' ) && \wcs_order_contains_renewal( $order ) ) {
+			$subscriptions = \wcs_get_subscriptions_for_renewal_order( $order );
+			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
+		}
+		if ( $subscription && self::is_donation_subscription( $subscription ) ) {
+			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			if ( 'month' === $period ) {
+				/* translators: %s: the amount due. */
+				$message = sprintf( __( 'Pay %s to restart your monthly donation.', 'newspack-plugin' ), $amount );
+			} elseif ( 'year' === $period ) {
+				/* translators: %s: the amount due. */
+				$message = sprintf( __( 'Pay %s to restart your yearly donation.', 'newspack-plugin' ), $amount );
+			} else {
+				/* translators: %s: the amount due. */
+				$message = sprintf( __( 'Pay %s to restart your recurring donation.', 'newspack-plugin' ), $amount );
+			}
+		} elseif ( $subscription ) {
+			/* translators: %s: the amount due. */
+			$message = sprintf( __( 'Pay %s to reactivate your subscription.', 'newspack-plugin' ), $amount );
+		}
+		if ( $order->has_status( 'failed' ) ) {
+			$message = __( "This payment didn't go through.", 'newspack-plugin' ) . ' ' . $message;
+		}
+		return $message;
+	}
+
+	/**
 	 * Get the notice message given a subscription.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
