@@ -737,7 +737,7 @@ final class My_Account_Avatar {
 		);
 		?>
 		<form
-			class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-start newspack-ui__stack--gap-4"
+			class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-start newspack-ui__stack--gap-4"
 			method="post"
 			action=""
 			enctype="multipart/form-data"
