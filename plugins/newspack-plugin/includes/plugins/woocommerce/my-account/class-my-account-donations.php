@@ -368,7 +368,8 @@ class My_Account_Donations {
 	 * section, while this class lists donations there, for a reader who has a donation to list.
 	 *
 	 * A host can check it to leave out its own empty state, so the page reads as one
-	 * list of donations.
+	 * list of donations. A host can also hold its donations back with the
+	 * `newspack_my_account_append_donations` filter, which makes this false.
 	 *
 	 * @param string $endpoint The integration page's endpoint slug.
 	 * @param int    $user_id  User ID.
@@ -378,7 +379,27 @@ class My_Account_Donations {
 		return self::is_hosted_by_integration()
 			&& self::get_host_endpoint() === $endpoint
 			&& false !== \has_action( 'woocommerce_account_' . $endpoint . '_endpoint', [ __CLASS__, 'render_host_endpoint' ] )
+			&& ! self::host_holds_back_donations( $user_id )
 			&& self::user_has_donations( $user_id );
+	}
+
+	/**
+	 * Whether the integration page that hosts donations asks for the reader's WooCommerce
+	 * donations to be left off it, such as while it asks the reader to confirm their email.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	private static function host_holds_back_donations( int $user_id ): bool {
+		/**
+		 * Filters whether the reader's WooCommerce donations are listed after the content of
+		 * the integration page that hosts them.
+		 *
+		 * @param bool   $append   Whether to list them. Default true.
+		 * @param string $endpoint The hosting page's endpoint slug.
+		 * @param int    $user_id  User ID.
+		 */
+		return ! \apply_filters( 'newspack_my_account_append_donations', true, self::get_host_endpoint(), $user_id );
 	}
 
 	/**
@@ -833,7 +854,11 @@ class My_Account_Donations {
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_host_endpoint( $current_page = 1 ) {
-		if ( self::user_has_donations( \get_current_user_id() ) ) {
+		$user_id = \get_current_user_id();
+		if ( self::host_holds_back_donations( $user_id ) ) {
+			return;
+		}
+		if ( self::user_has_donations( $user_id ) ) {
 			self::render_donations( $current_page, 3 );
 		}
 	}
