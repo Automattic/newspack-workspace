@@ -807,7 +807,11 @@ function process_form() {
 		}
 	}
 
-	if ( ! isset( $_REQUEST['npe'] ) || empty( $_REQUEST['npe'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// The "true" email address field is called `npe` due to the honeypot strategy.
+	// The browser accepts addresses WordPress does not, such as one without a dot
+	// in the domain, so the sanitized address is what must be valid.
+	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! \is_email( $email ) ) {
 		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
 	}
 
@@ -815,7 +819,6 @@ function process_form() {
 		return send_form_response( new \WP_Error( 'no_lists', __( 'You must select a list.', 'newspack-newsletters' ) ) );
 	}
 
-	// The "true" email address field is called `npe` due to the honeypot strategy.
 	$last_name = isset( $_REQUEST['last_name'] ) ? \sanitize_text_field( $_REQUEST['last_name'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$name      = trim(
 		sprintf(
@@ -824,7 +827,6 @@ function process_form() {
 			$last_name
 		)
 	);
-	$email     = \sanitize_email( $_REQUEST['npe'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$lists     = array_map( 'sanitize_text_field', $_REQUEST['lists'] ); // phpcs:ignore
 	$popup_id  = isset( $_REQUEST['newspack_popup_id'] ) ? (int) $_REQUEST['newspack_popup_id'] : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$gate_post_id = isset( $_REQUEST['gate_post_id'] ) ? (int) $_REQUEST['gate_post_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See METADATA_KEYS.
