@@ -221,18 +221,25 @@ class My_Account_Subscriptions {
 	 * the list whose cards include it. A donor whose Subscriptions page sends them to
 	 * their donations sees the card there, so the queued notice would follow them.
 	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function shows_payment_notice_on_current_page( \WC_Subscription $subscription ): bool {
+		return self::shows_subscription_on_current_page( $subscription ) && null !== self::get_failed_payment( $subscription, \get_current_user_id() );
+	}
+
+	/**
+	 * Whether the current My Account page shows a subscription with its notices: the
+	 * subscription's own page, and the first page of the list whose cards include it.
+	 *
 	 * Reads `$wp->query_vars`, as WooCommerce does for endpoints: an endpoint with no
 	 * value is set to an empty string, which `get_query_var()` can't tell from unset.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
-	public static function shows_payment_notice_on_current_page( \WC_Subscription $subscription ): bool {
+	public static function shows_subscription_on_current_page( \WC_Subscription $subscription ): bool {
 		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
-			return false;
-		}
-		$user_id = \get_current_user_id();
-		if ( ! self::get_failed_payment( $subscription, $user_id ) ) {
 			return false;
 		}
 		global $wp;
@@ -245,7 +252,7 @@ class My_Account_Subscriptions {
 			if ( ! $is_donation ) {
 				return \absint( $query_vars['subscriptions'] ) <= 1;
 			}
-			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( $user_id );
+			return '' === (string) $query_vars['subscriptions'] && My_Account_Donations::sends_subscriptions_to_donations( \get_current_user_id() );
 		}
 		$host = My_Account_Donations::get_host_endpoint();
 		return $is_donation && isset( $query_vars[ $host ] ) && \absint( $query_vars[ $host ] ) <= 1;
@@ -419,24 +426,14 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Render the notice on a subscription on hold because a renewal payment failed:
-	 * the amount and date of that payment, and a button to pay it. The payment page
-	 * takes a new card, and WooCommerce Subscriptions offers no card change while a
-	 * subscription is on hold.
+	 * What the notice on a failed or due renewal payment says: the amount and date of
+	 * that payment, and what paying it restarts, in donation wording for a donation.
 	 *
-	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
-	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
-	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
-	 * @param string                $card_title   The card's title as plain text, for screen reader users.
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array            $payment      The payment, from get_failed_payment().
+	 * @return string
 	 */
-	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
-		if ( ! $subscription instanceof \WC_Subscription ) {
-			return;
-		}
-		$payment = self::get_failed_payment( $subscription, \get_current_user_id() );
-		if ( ! $payment ) {
-			return;
-		}
+	public static function get_payment_failed_message( \WC_Subscription $subscription, array $payment ): string {
 		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
 		$amount      = $payment['amount'];
 		$date        = My_Account_Donations::format_timestamp( $payment['date'] );
@@ -466,6 +463,31 @@ class My_Account_Subscriptions {
 			/* translators: 1: the amount due, 2: the date the donation was due. */
 			$message = sprintf( __( 'Your %1$s donation was due on %2$s. Pay it to restart your recurring donation.', 'newspack-plugin' ), $amount, $date );
 		}
+		return $message;
+	}
+
+	/**
+	 * Render the notice on a subscription on hold because a renewal payment failed:
+	 * the amount and date of that payment, and a button to pay it. The payment page
+	 * takes a new card, and WooCommerce Subscriptions offers no card change while a
+	 * subscription is on hold.
+	 *
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
+	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 * @param string                $card_title   The card's title as plain text, for screen reader users.
+	 */
+	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false, string $card_title = '' ): void {
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return;
+		}
+		$payment = self::get_failed_payment( $subscription, \get_current_user_id() );
+		if ( ! $payment ) {
+			return;
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		$amount      = $payment['amount'];
+		$message     = self::get_payment_failed_message( $subscription, $payment );
 		$buttons = [
 			[
 				'url'        => $payment['pay_url'],
