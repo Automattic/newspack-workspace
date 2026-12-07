@@ -36,7 +36,7 @@
 		"@wordpress/block-library": "^9.48.0",
 		"@wordpress/blocks": "^15.21.0",
 		"@wordpress/commands": "1.48.0",
-		"@wordpress/components": "^30.6.0",
+		"@wordpress/components": "^45.1.0",
 		"@wordpress/compose": "^7.33.0",
 		"@wordpress/core-data": "^7.48.0",
 		"@wordpress/data": "^10.48.0",
