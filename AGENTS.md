@@ -168,6 +168,7 @@ n env down|destroy <name>
 n env list [--porcelain]
 n env which [name] [--porcelain]   # Env serving the current worktree
 n env cleanup                 # Interactive bulk cleanup
+n env cleanup --stale[=DAYS] [--yes]   # Only stopped envs: worktrees gone, PR merged, or unused; deletes only merged branches
 ```
 
 - Reachable at `https://<name>.test` (mkcert HTTPS). One proxy container (`newspack_proxy`) listens on ports 80 and 443 for every site and routes by hostname, passing TLS through to the env, so any number of envs run next to the main site. An env needs only an `/etc/hosts` entry pointing at `127.0.0.1`; `./bin/setup-networking.sh` lets `n` add it without a password prompt.
