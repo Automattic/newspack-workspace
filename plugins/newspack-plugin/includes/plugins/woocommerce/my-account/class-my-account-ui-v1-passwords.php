@@ -290,7 +290,7 @@ class My_Account_UI_V1_Passwords {
 		self::$field_errors     = [];
 		self::$replaced_notices = [];
 
-		if ( ! $errors instanceof \WP_Error || ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) ) {
+		if ( ! $errors instanceof \WP_Error || ! \is_user_logged_in() || ! Reader_Activation::is_user_reader( $user ) || Reader_Activation::is_reader_without_password( $user ) ) {
 			return;
 		}
 		$action = filter_input( INPUT_POST, 'action', FILTER_SANITIZE_FULL_SPECIAL_CHARS );

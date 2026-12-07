@@ -411,6 +411,19 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader without a password gets no change password form, so its errors stay
+	 * at the top of the page.
+	 */
+	public function test_reader_without_password_keeps_page_notices() {
+		$user = $this->create_reader( 'Example&Password1' );
+		update_user_meta( $user->ID, Reader_Activation::WITHOUT_PASSWORD, true );
+		$this->submit_password_form( '', 'New-Password1', 'New-Password2' );
+
+		$this->assertSame( [ 'Passwords do not match.' ], $this->process_submission( $user ) );
+		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
 	 * The emailed reset flow's modal keeps its notices: it has no inline errors.
 	 */
 	public function test_reset_flow_keeps_page_notices() {
