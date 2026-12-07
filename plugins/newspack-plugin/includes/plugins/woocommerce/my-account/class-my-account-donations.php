@@ -712,6 +712,37 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * A subscription date as escaped HTML, relative within 30 days of now and absolute beyond.
+	 *
+	 * A relative date is a time element carrying the full date in the site's format as its title.
+	 * Dates a subscription does not have, and the next payment of one that is not active, fall back as in format_subscription_date().
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param string           $date_type    Date type, such as 'next_payment' or 'last_order_date_created'.
+	 * @return string
+	 */
+	public static function format_subscription_date_html( \WC_Subscription $subscription, string $date_type ): string {
+		$timestamp = (int) $subscription->get_time( $date_type );
+		$now       = time();
+		if ( $timestamp <= 0 || ( 'next_payment' === $date_type && ! $subscription->has_status( 'active' ) ) || abs( $timestamp - $now ) >= 30 * DAY_IN_SECONDS ) {
+			return \esc_html( self::format_subscription_date( $subscription, $date_type ) );
+		}
+		$difference = \human_time_diff( $now, $timestamp );
+		$relative   = $timestamp > $now
+			/* translators: %s: human time difference, such as "3 days". */
+			? sprintf( __( 'In %s', 'woocommerce-subscriptions' ), $difference )
+			/* translators: %s: human time difference, such as "3 days". */
+			: sprintf( __( '%s ago', 'woocommerce-subscriptions' ), $difference );
+		$relative = \apply_filters( 'woocommerce_subscription_date_to_display', $relative, $date_type, $subscription );
+		return sprintf(
+			'<time datetime="%1$s" title="%2$s">%3$s</time>',
+			\esc_attr( \wp_date( 'c', $timestamp ) ),
+			\esc_attr( self::format_timestamp( $timestamp ) ),
+			\esc_html( $relative )
+		);
+	}
+
+	/**
 	 * How often a past donation recurs, for the Frequency column.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.

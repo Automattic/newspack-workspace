@@ -1370,4 +1370,62 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'continue until', $html );
 		$this->assertStringContainsString( 'no further payments will be taken', $html );
 	}
+
+	/**
+	 * A next payment inside 30 days reads relative, with the full date in the site's format as the title.
+	 */
+	public function test_near_next_payment_html_is_relative_with_the_full_date_in_the_title() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$next    = time() + 3 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		$this->assertSame(
+			sprintf( '<time datetime="%s" title="%s">In 3 days</time>', wp_date( 'c', $next ), wp_date( 'd/m/Y', $next ) ),
+			My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' )
+		);
+	}
+
+	/**
+	 * A latest payment from an hour ago reads relative.
+	 */
+	public function test_recent_latest_payment_html_is_relative() {
+		$user_id = $this->sign_in_reader();
+		$latest  = time() - HOUR_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'last_order_date_created' => $latest ] );
+
+		$this->assertStringContainsString( '>1 hour ago</time>', My_Account_Donations::format_subscription_date_html( $sub, 'last_order_date_created' ) );
+	}
+
+	/**
+	 * Beyond 30 days, and for the other rows, the date is absolute in the site's format.
+	 */
+	public function test_far_and_other_dates_html_are_absolute() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$far     = time() + 45 * DAY_IN_SECONDS;
+		$soon    = time() + 3 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription(
+			$user_id,
+			self::DONATION_MONTHLY,
+			[
+				'next_payment' => $far,
+				'end'          => $soon,
+			] 
+		);
+
+		$this->assertSame( wp_date( 'd/m/Y', $far ), My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
+		$this->assertSame( wp_date( 'd/m/Y', $soon ), My_Account_Donations::format_subscription_date( $sub, 'end' ) );
+	}
+
+	/**
+	 * An on-hold subscription's next payment falls back to the WooCommerce Subscriptions text, not a relative date.
+	 */
+	public function test_on_hold_next_payment_html_falls_back() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => time() + 3 * DAY_IN_SECONDS ] );
+		$sub->update_status( 'on-hold' );
+
+		$this->assertSame( '-', My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
+	}
 }

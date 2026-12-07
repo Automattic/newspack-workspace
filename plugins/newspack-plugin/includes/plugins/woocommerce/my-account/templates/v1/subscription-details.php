@@ -46,7 +46,25 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 				<?php if ( ! empty( $date ) || $date_type === 'next_payment' ) : ?>
 				<tr>
 					<td><?php echo esc_html( $date_title ); ?></td>
-					<td><?php echo esc_html( empty( $date ) ? '—' : My_Account_Donations::format_subscription_date( $subscription, $date_type ) ); ?></td>
+					<td>
+						<?php
+						if ( empty( $date ) ) {
+							echo '—';
+						} elseif ( in_array( $date_type, [ 'last_order_date_created', 'next_payment' ], true ) ) {
+							echo wp_kses(
+								My_Account_Donations::format_subscription_date_html( $subscription, $date_type ),
+								[
+									'time' => [
+										'datetime' => [],
+										'title'    => [],
+									],
+								] 
+							);
+						} else {
+							echo esc_html( My_Account_Donations::format_subscription_date( $subscription, $date_type ) );
+						}
+						?>
+					</td>
 				</tr>
 			<?php endif; ?>
 			<?php endforeach; ?>
