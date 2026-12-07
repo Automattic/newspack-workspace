@@ -174,10 +174,12 @@ class My_Account_Subscriptions {
 		if ( '' === (string) $subscription->get_payment_method() && '' === $title ) {
 			return '';
 		}
-		if ( __( 'N/A', 'woocommerce-gateway-stripe' ) === $title ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches the Stripe gateway's own placeholder.
+		$label = trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
+		// Stripe replaces the whole label with its placeholder when it can't find the card.
+		if ( __( 'N/A', 'woocommerce-gateway-stripe' ) === $label ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches the Stripe gateway's own placeholder.
 			return '';
 		}
-		return trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
+		return $label;
 	}
 
 	/**

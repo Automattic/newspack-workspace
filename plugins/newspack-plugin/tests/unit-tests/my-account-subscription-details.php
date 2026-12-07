@@ -315,6 +315,31 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The Stripe gateway replaces the label with "N/A" when it can't find the card, while the
+	 * method title stays the gateway's name. The row is left out rather than showing it.
+	 */
+	public function test_stripe_placeholder_label_has_no_row() {
+		$stripe_placeholder = function () {
+			return 'N/A';
+		};
+		add_filter( 'woocommerce_my_subscriptions_payment_method', $stripe_placeholder );
+		$html = $this->render_details(
+			$this->paid_subscription(
+				'active',
+				strtotime( '+20 days' ),
+				[
+					'payment_method'       => 'stripe',
+					'payment_method_title' => 'Credit / Debit Card',
+				]
+			)
+		);
+		remove_filter( 'woocommerce_my_subscriptions_payment_method', $stripe_placeholder );
+
+		$this->assertStringNotContainsString( 'Payment method', $html );
+		$this->assertStringNotContainsString( 'N/A', $html );
+	}
+
+	/**
 	 * A gift recipient does not see the buyer's payment method.
 	 */
 	public function test_gift_recipient_does_not_see_the_buyers_payment_method() {
