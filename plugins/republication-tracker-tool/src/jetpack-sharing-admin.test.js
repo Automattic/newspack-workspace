@@ -45,11 +45,12 @@ const logoOf = name =>
 const flushMutations = () => new Promise( resolve => setTimeout( resolve ) );
 
 describe( 'Republish icon on the Jetpack sharing settings screen', () => {
-	it( 'gives the Republish button its icon, with and without its label', () => {
+	it( "gives the Republish button its icon, with and without its label, keeping Jetpack's drawing for React", () => {
 		loadScript( button( 'Republish' ) + button( 'Republish', { iconOnly: true } ) );
 
 		document.querySelectorAll( 'button' ).forEach( el => {
 			expect( el.querySelectorAll( 'svg.social-logo > svg.republish-icon' ) ).toHaveLength( 1 );
+			expect( el.querySelector( 'svg.social-logo > g' ) ).not.toBeNull();
 		} );
 	} );
 
@@ -69,11 +70,5 @@ describe( 'Republish icon on the Jetpack sharing settings screen', () => {
 		await flushMutations();
 
 		expect( logoOf( 'Republish' ).querySelectorAll( '.republish-icon' ) ).toHaveLength( 1 );
-	} );
-
-	it( "keeps Jetpack's own drawing in place for React", () => {
-		loadScript( button( 'Republish' ) );
-
-		expect( logoOf( 'Republish' ).querySelector( 'g' ) ).not.toBeNull();
 	} );
 } );

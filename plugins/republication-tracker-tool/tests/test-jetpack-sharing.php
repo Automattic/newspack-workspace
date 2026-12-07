@@ -282,8 +282,8 @@ class JetpackSharingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The settings screen's icon template names the service as Jetpack lists it,
-	 * since the newer screen only tells the button apart by its name.
+	 * The settings screen's icon template carries the service's name, which the
+	 * script matches against the button Jetpack renders for the service.
 	 */
 	public function test_settings_icon_template_names_the_service() {
 		ob_start();
