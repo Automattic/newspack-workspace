@@ -883,7 +883,8 @@ class My_Account_Invoices {
 
 	/**
 	 * What the giving summary at the top of the Donations page shows a reader. It counts
-	 * what their statements count, so its totals always match them.
+	 * what their statements count, so its totals always match them, and it follows the
+	 * `newspack_my_account_statement_include_order` filter as they do.
 	 *
 	 * Null when the publisher turned it off, when an integration's page hosts donations,
 	 * since a total of the WooCommerce donations alone would leave out the integration's,
