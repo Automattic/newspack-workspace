@@ -810,16 +810,6 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * When a reader's first payment a statement lists was made.
-	 *
-	 * @param int $user_id The reader.
-	 * @return int Timestamp, or 0 when the reader has no payments to list.
-	 */
-	public static function get_first_payment_timestamp( int $user_id ): int {
-		return self::get_statement_overview( $user_id )['first_paid'];
-	}
-
-	/**
 	 * A reader's statement periods and the time of their first payment, from the object
 	 * cache when it holds them; see get_statement_periods() for when an entry expires.
 	 *
