@@ -15,6 +15,7 @@ use Newspack\My_Account_Overview;
 use Newspack\My_Account_Subscriptions;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Activation\Integrations;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
@@ -162,14 +163,15 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	/**
 	 * A verified reader, signed in.
 	 *
-	 * @param bool $verified Whether the reader verified their account.
+	 * @param bool   $verified Whether the reader verified their account.
+	 * @param string $email    Email address, when the test signs in more than one reader.
 	 * @return int User ID.
 	 */
-	private function sign_in_reader( bool $verified = true ): int {
+	private function sign_in_reader( bool $verified = true, string $email = '' ): int {
 		$user_id = $this->factory->user->create(
 			[
 				'role'            => 'subscriber',
-				'user_email'      => $verified ? 'reader@yourgroovydomain.com' : 'unverified@yourgroovydomain.com',
+				'user_email'      => $email ? $email : ( $verified ? 'reader@yourgroovydomain.com' : 'unverified@yourgroovydomain.com' ),
 				'user_registered' => '2025-06-10 12:00:00',
 			]
 		);
@@ -672,5 +674,50 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		wc_create_mock_product( [ 'id' => 9804 ] );
 		$this->assertSame( 9804, My_Account_Overview::get_subscribe_product()->get_id() );
 		delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+	}
+
+	/**
+	 * When an integration's page hosts donations, its menu item shows for every reader,
+	 * so only a reader who has donated gets a donation card, and one who hasn't gets
+	 * their free account card.
+	 */
+	public function test_integration_hosted_donations_card_only_for_donors() {
+		require_once __DIR__ . '/../integrations/class-sample-integration.php';
+		$integration                       = new Sample_Integration( 'donations-host', 'Donations host' );
+		$integration->my_account_menu_item = [
+			'slug'    => 'partner-donations',
+			'label'   => 'Donations',
+			'section' => 'donations',
+		];
+		Integrations::register( $integration );
+		Integrations::enable( 'donations-host' );
+		Integrations::register_my_account_endpoints();
+		$this->set_overview( true );
+		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
+
+		$reader = $this->sign_in_reader();
+		$this->assertArrayHasKey( 'partner-donations', $this->menu() );
+		$this->assertSame( [ 'free', 'newsletters', 'account' ], array_column( $this->cards( $reader ), 'key' ) );
+
+		$donor = $this->sign_in_reader( true, 'donor@yourgroovydomain.com' );
+		$this->make_subscription( $donor, self::DONATION_MONTHLY );
+		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $this->cards( $donor ), 'key' ) );
+	}
+
+	/**
+	 * A reader whose subscription has ended gets their free account card next to the
+	 * link to past subscriptions, while a subscriber doesn't.
+	 */
+	public function test_free_account_card_follows_access_in_progress() {
+		$this->set_overview( true );
+		add_filter( 'newspack_my_account_overview_subscribe_url', fn() => 'https://example.com/subscribe/' );
+
+		$lapsed = $this->sign_in_reader();
+		$this->make_subscription( $lapsed, self::DIGITAL, 'expired' );
+		$this->assertSame( [ 'subscription', 'free', 'newsletters', 'account' ], array_column( $this->cards( $lapsed ), 'key' ) );
+
+		$subscriber = $this->sign_in_reader( true, 'subscriber@yourgroovydomain.com' );
+		$this->make_subscription( $subscriber, self::DIGITAL );
+		$this->assertNotContains( 'free', array_column( $this->cards( $subscriber ), 'key' ) );
 	}
 }

@@ -81,9 +81,10 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * The Overview's cards for a reader: their subscriptions, then their donations, or a
-	 * card for their free account when they have neither, then newsletters and the account.
-	 * Each section follows the reader's menu, so a card never leads to a page they can't open.
+	 * The Overview's cards for a reader: their subscriptions, then their donations, a card
+	 * for their free account when they have no subscription, donation or access in
+	 * progress, then newsletters and the account. Each card also follows the reader's
+	 * menu, so it never leads to a page they can't open.
 	 *
 	 * @param int $user_id The reader.
 	 * @return array[] {
@@ -102,10 +103,10 @@ final class My_Account_Overview {
 			$cards = array_merge( $cards, self::get_subscription_cards( $user_id, (string) $menu['subscriptions'] ) );
 		}
 		$donations_endpoint = My_Account_Donations::get_host_endpoint();
-		if ( isset( $menu[ $donations_endpoint ] ) ) {
+		if ( isset( $menu[ $donations_endpoint ] ) && My_Account_Donations::user_has_donations( $user_id ) ) {
 			$cards = array_merge( $cards, self::get_donation_cards( $user_id, $donations_endpoint, (string) $menu[ $donations_endpoint ] ) );
 		}
-		if ( empty( $cards ) ) {
+		if ( ! self::has_access_in_progress( $user_id ) ) {
 			$cards[] = self::get_free_account_card( $user_id );
 		}
 		if ( isset( $menu['newsletters'] ) ) {
@@ -131,6 +132,23 @@ final class My_Account_Overview {
 				fn( $card ) => ! empty( $card['lines'] ) || ! empty( $card['actions'] )
 			)
 		);
+	}
+
+	/**
+	 * Whether the reader has a subscription or recurring donation in progress, or access
+	 * from a one-time purchase or an institution.
+	 *
+	 * @param int $user_id The reader.
+	 * @return bool
+	 */
+	private static function has_access_in_progress( int $user_id ): bool {
+		$subscriptions = My_Account_Donations::get_user_subscriptions( $user_id );
+		foreach ( array_merge( array_values( $subscriptions['subscriptions'] ), array_values( $subscriptions['donations'] ) ) as $subscription ) {
+			if ( $subscription instanceof \WC_Subscription && $subscription->has_status( My_Account_Donations::LIVE_STATUSES ) ) {
+				return true;
+			}
+		}
+		return My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id );
 	}
 
 	/**
