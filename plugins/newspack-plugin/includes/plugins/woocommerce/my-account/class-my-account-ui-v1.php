@@ -573,10 +573,12 @@ class My_Account_UI_V1 {
 
 	/**
 	 * Whether the reader is the customer on a subscription that is active, set to
-	 * cancel at the end of its term, or on hold.
+	 * cancel at the end of its term, or on hold, and that deleting their account
+	 * cancels.
 	 *
-	 * A gift stays its buyer's subscription, so a buyer counts here. A group member
-	 * or a gift's recipient does not, because neither is billed for it.
+	 * A gift the reader bought is left out: deleting the buyer's account doesn't
+	 * cancel it. A group member or a gift's recipient doesn't count either, because
+	 * neither is billed for it.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -590,10 +592,15 @@ class My_Account_UI_V1 {
 			[
 				'customer_id'            => $user_id,
 				'subscription_status'    => self::get_billing_subscription_statuses(),
-				'subscriptions_per_page' => 1,
+				'subscriptions_per_page' => -1,
 			]
 		);
-		return ! empty( $subscriptions );
+		foreach ( $subscriptions as $subscription ) {
+			if ( ! ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -652,11 +659,10 @@ class My_Account_UI_V1 {
 			return;
 		}
 
-		// Warn about what the reader pays for, not the `active_subscriptions` item, which
-		// lists what they hold. A gift's buyer pays for it but holds nothing, so their
-		// item is empty. Deleting their account still changes the gift, because
-		// WooCommerce Subscriptions removes its recipient. A group member holds a
-		// product but pays for none.
+		// Warn about what deleting cancels, from what the reader pays for rather than the
+		// `active_subscriptions` item, which lists what they hold. A group member holds a
+		// product but pays for none. A gift's buyer pays for it, but deleting their
+		// account doesn't cancel the gift, so it doesn't count.
 		$pays_for_subscription    = self::pays_for_subscription( $user->ID );
 		$active_donations         = Reader_Data::get_bool( $user->ID, 'is_donor' );
 		$newsletter_subscriptions = Reader_Data::get_data( $user->ID, 'newsletter_subscribed_lists' );
