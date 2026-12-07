@@ -30,6 +30,13 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	private $new_passwords = [ '', '' ];
 
 	/**
+	 * Error notices queued when WooCommerce counted them, in the last simulated submission.
+	 *
+	 * @var string[]
+	 */
+	private $notices_before_move = [];
+
+	/**
 	 * Tear down the test: clear the simulated form submission and current user.
 	 */
 	public function tear_down() {
@@ -206,12 +213,14 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Forget the field errors a test left behind.
+	 * Forget the field errors and replaced notices a test left behind.
 	 */
 	private function clear_field_errors() {
-		$property = new ReflectionProperty( My_Account_UI_V1_Passwords::class, 'field_errors' );
-		$property->setAccessible( true );
-		$property->setValue( null, [] );
+		foreach ( [ 'field_errors', 'replaced_notices' ] as $name ) {
+			$property = new ReflectionProperty( My_Account_UI_V1_Passwords::class, $name );
+			$property->setAccessible( true );
+			$property->setValue( null, [] );
+		}
 	}
 
 	/**
@@ -269,6 +278,8 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 				),
 			]
 		);
+
+		$this->notices_before_move = array_column( wc_get_notices()['error'] ?? [], 'notice' );
 
 		My_Account_UI_V1_Passwords::move_field_errors_inline();
 
@@ -421,6 +432,55 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 		$this->assertSame( [ 'Passwords do not match.' ], $this->process_submission( $user ) );
 		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * Notices leave the queue only after WooCommerce has counted them to stop the
+	 * change: WC_Form_Handler::init() hooks process_reset_password() on `wp_loaded`
+	 * at 20, and resets the password when it finds no error notice.
+	 */
+	public function test_notices_leave_only_after_woocommerce_counts_them() {
+		$woocommerce_priority = has_action( 'wp_loaded', [ 'WC_Form_Handler', 'process_reset_password' ] );
+		$this->assertGreaterThan(
+			false === $woocommerce_priority ? 20 : $woocommerce_priority,
+			has_action( 'wp_loaded', [ My_Account_UI_V1_Passwords::class, 'move_field_errors_inline' ] )
+		);
+	}
+
+	/**
+	 * With nothing collected, the notices are left as they are.
+	 */
+	public function test_nothing_collected_leaves_notices_alone() {
+		$notices = [
+			'error' => [
+				[
+					'notice' => 'Passwords do not match.',
+					'data'   => [],
+				],
+			],
+		];
+		wc_set_notices( $notices );
+
+		My_Account_UI_V1_Passwords::move_field_errors_inline();
+
+		$this->assertSame( $notices, wc_get_notices() );
+	}
+
+	/**
+	 * Collecting a field error never takes it out of the WP_Error WooCommerce turns
+	 * into notices, and the notices are there when WooCommerce counts them.
+	 */
+	public function test_errors_still_stop_the_change() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( 'Wrong-Password1', 'New-Password1', 'New-Password1' );
+
+		$errors = new WP_Error();
+		do_action( 'validate_password_reset', $errors, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->assertContains( 'invalid_current_password', $errors->get_error_codes() );
+		$this->assertArrayHasKey( 'current_password', My_Account_UI_V1_Passwords::get_field_errors() );
+
+		$this->process_submission( $user );
+		$this->assertNotEmpty( $this->notices_before_move );
 	}
 
 	/**
