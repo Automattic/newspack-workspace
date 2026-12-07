@@ -1463,6 +1463,9 @@ class WC_Subscription {
 	public function get_payment_method_to_display( $context = 'view' ) {
 		return $this->get_payment_method_title();
 	}
+	public function get_payment_tokens() {
+		return $this->data['payment_tokens'] ?? [];
+	}
 	/**
 	 * Stageable stand-in for WC_Subscription::payment_method_supports(): pass a
 	 * `payment_method_supports` array of supported features to restrict them;
