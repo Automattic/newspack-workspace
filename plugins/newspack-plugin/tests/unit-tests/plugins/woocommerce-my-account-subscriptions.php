@@ -684,6 +684,42 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who already holds another active subscription of the product is told why
+	 * the old one ended, but isn't offered to subscribe again or led to it.
+	 */
+	public function test_no_subscribe_again_with_replacement_access() {
+		$user_id     = $this->sign_in_reader();
+		$failed      = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 250,
+			]
+		);
+		$ended       = $this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-12-07 10:00:00 UTC' ) ], [ 'related_orders' => [ 'renewal' => [ $failed ] ] ] );
+		$resubscribe = [
+			'resubscribe' => [
+				'url'  => 'https://example.test/?resubscribe=1',
+				'name' => 'Resubscribe',
+			],
+		];
+		$offer       = fn( $actions ) => $actions + $resubscribe;
+		add_filter( 'wcs_view_subscription_actions', $offer );
+		$this->assertSame( $ended, My_Account_Subscriptions::get_lead_ended_subscription( [ $ended ], $user_id ) );
+
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		My_Account_Donations::reset_cache();
+		ob_start();
+		My_Account_Subscriptions::render_ended_notice( $ended, $resubscribe );
+		$notice = ob_get_clean();
+		$lead   = My_Account_Subscriptions::get_lead_ended_subscription( [ $ended ], $user_id );
+		remove_filter( 'wcs_view_subscription_actions', $offer );
+
+		$this->assertStringContainsString( 'This subscription ended on December 7, 2026 because the payment didn&#039;t go through.', $notice );
+		$this->assertStringNotContainsString( 'Subscribe again', $notice );
+		$this->assertNull( $lead );
+	}
+
+	/**
 	 * Only the reader who paid is told the subscription ended over a failed payment;
 	 * a gift recipient sees no notice.
 	 */

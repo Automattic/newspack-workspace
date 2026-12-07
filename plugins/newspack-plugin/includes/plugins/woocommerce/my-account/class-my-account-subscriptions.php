@@ -330,7 +330,24 @@ class My_Account_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription, $user_id ) ) {
 			return null;
 		}
-		return empty( self::get_actions( $subscription, $user_id )['resubscribe']['url'] ) ? null : $subscription;
+		return '' === self::get_resubscribe_url( $subscription, $user_id, self::get_actions( $subscription, $user_id ) ) ? null : $subscription;
+	}
+
+	/**
+	 * Where the reader subscribes again to a subscription that ended: WooCommerce
+	 * Subscriptions' resubscribe action, unless they already hold access that replaces
+	 * it, so they aren't invited to buy it twice.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @param array            $actions      The reader's actions on the subscription, keyed by action.
+	 * @return string The URL, or an empty string.
+	 */
+	private static function get_resubscribe_url( \WC_Subscription $subscription, int $user_id, $actions ): string {
+		if ( ! is_array( $actions ) || empty( $actions['resubscribe']['url'] ) ) {
+			return '';
+		}
+		return WooCommerce_Update_Payment_Notice::has_replacement_access( $subscription, $user_id ) ? '' : (string) $actions['resubscribe']['url'];
 	}
 
 	/**
@@ -484,11 +501,12 @@ class My_Account_Subscriptions {
 			? sprintf( __( "This donation ended on %s because the payment didn't go through.", 'newspack-plugin' ), $date )
 			/* translators: %s: the date the subscription ended. */
 			: sprintf( __( "This subscription ended on %s because the payment didn't go through.", 'newspack-plugin' ), $date );
-		$buttons = [];
-		if ( is_array( $actions ) && ! empty( $actions['resubscribe']['url'] ) ) {
+		$buttons         = [];
+		$resubscribe_url = self::get_resubscribe_url( $subscription, \get_current_user_id(), $actions );
+		if ( '' !== $resubscribe_url ) {
 			$label     = $is_donation ? __( 'Restart donation', 'newspack-plugin' ) : __( 'Subscribe again', 'newspack-plugin' );
 			$buttons[] = [
-				'url'        => $actions['resubscribe']['url'],
+				'url'        => $resubscribe_url,
 				'label'      => $label,
 				'action'     => 'resubscribe',
 				'primary'    => true,
