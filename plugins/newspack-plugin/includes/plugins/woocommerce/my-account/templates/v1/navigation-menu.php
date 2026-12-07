@@ -8,10 +8,12 @@
  * @var array[]                          $nav_items        Items with `url`, `label`, `classes` and `is_current`.
  * @var string                           $sign_out_url     Sign-out URL, or an empty string to leave sign-out out.
  * @var string                           $sign_out_label   Sign-out label.
+ * @var array|null                       $nav_alert        Optional. The alert the sidebar leads with, from My_Account_Alerts.
  *
  * @package Newspack
  */
 
+use Newspack\My_Account_Alerts;
 use Newspack\Newspack_UI_Icons;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -42,6 +44,12 @@ $site_name     = get_bloginfo( 'name' );
 				</a>
 				<?php endif; ?>
 			</div>
+
+			<?php if ( ! empty( $nav_alert ) ) : ?>
+				<div class="newspack-my-account__navigation-alert">
+					<?php My_Account_Alerts::render( $nav_alert, true ); ?>
+				</div>
+			<?php endif; ?>
 
 			<?php require __DIR__ . '/navigation-list.php'; ?>
 

@@ -31,6 +31,41 @@
 		}
 	}
 
+	.newspack-my-account__navigation-list .newspack-ui__button:has(.newspack-my-account__nav-alert) {
+		--newspack-ui-button-padding-block: calc(var(--newspack-ui-spacer-1) * 0.75);
+
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 0;
+	}
+
+	.newspack-my-account__nav-alert {
+		font-size: var(--newspack-ui-font-size-small);
+		font-weight: var(--newspack-ui-font-weight-regular);
+		line-height: var(--newspack-ui-line-height-small);
+
+		.newspack-ui__status {
+			white-space: normal;
+		}
+
+		svg {
+			fill: currentcolor;
+		}
+	}
+
+	.newspack-my-account__navigation-alert,
+	.newspack-reader-account-drawer__alert {
+		margin-bottom: var(--newspack-ui-spacer-5);
+
+		.newspack-ui__notice {
+			margin: 0;
+		}
+
+		.newspack-ui__notice a.newspack-ui__button {
+			margin: 0;
+		}
+	}
+
 	.newspack-my-account__navigation-footer {
 		.newspack-my-account__navigation-footer-item .newspack-ui__link {
 			display: inline-block;

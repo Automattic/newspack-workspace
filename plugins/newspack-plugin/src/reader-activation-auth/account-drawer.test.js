@@ -63,9 +63,11 @@ function renderLazyPage() {
 		<a id="menu-link" href="${ ACCOUNT_URL }">My account</a>
 		<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
 			<div class="newspack-ui__modal">
+				<div class="newspack-reader-account-drawer__alert" hidden></div>
 				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
+				<template class="newspack-reader-account-drawer__menu-alert-template"><span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><svg></svg><span class="newspack-my-account__nav-alert-label"></span></span></span></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
 				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
 			</div>
@@ -311,5 +313,47 @@ describe( 'account pages', () => {
 
 		trigger.dispatchEvent( new Event( 'pointerenter' ) );
 		expect( global.fetch ).toHaveBeenCalledTimes( expectedCalls );
+	} );
+
+	it( 'show the alert the drawer leads with, and the warning line on the page that fixes it', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( {
+			items: [
+				{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/`, alert: null },
+				{ endpoint: 'subscriptions', label: 'Subscriptions', url: `${ ACCOUNT_URL }subscriptions/`, alert: 'Payment failed' },
+			],
+			alert: '<div class="newspack-ui__notice newspack-ui__notice--warning" role="status"><p>Pay it</p><a href="https://example.test/pay/">Pay $12.00</a></div>',
+		} );
+		await loadAccountItems( getDrawer() );
+
+		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
+		expect( alert.hidden ).toBe( false );
+		expect( alert.querySelector( 'a' ).textContent ).toBe( 'Pay $12.00' );
+		const [ settings, subscriptions ] = getNavLinks();
+		expect( settings.textContent ).toBe( 'Account settings' );
+		expect( settings.querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
+		expect( subscriptions.querySelector( '.newspack-my-account__nav-label' ).textContent ).toBe( 'Subscriptions' );
+		expect( subscriptions.querySelector( '.newspack-ui__status--warning svg' ) ).not.toBeNull();
+		expect( subscriptions.querySelector( '.newspack-my-account__nav-alert-label' ).textContent ).toBe( 'Payment failed' );
+	} );
+
+	it.each( [
+		[ 'there is no problem', { alert: '' } ],
+		[ 'the response has no alert', {} ],
+	] )( 'keep the alert hidden when %s', async ( _, extra ) => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS, ...extra } );
+		await loadAccountItems( getDrawer() );
+
+		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
+		expect( alert.hidden ).toBe( true );
+		expect( alert.innerHTML ).toBe( '' );
+		expect( getDrawer().querySelector( '.newspack-my-account__nav-alert' ) ).toBeNull();
 	} );
 } );

@@ -1,0 +1,562 @@
+<?php
+/**
+ * Tests for the payment alerts at the top of the My Account sidebar and drawer.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Group_Subscription;
+use Newspack\My_Account;
+use Newspack\My_Account_Alerts;
+use Newspack\My_Account_Drawer;
+use Newspack\My_Account_Donations;
+use Newspack\My_Account_Subscriptions;
+use Newspack\Reader_Activation;
+use Newspack\WooCommerce_Products;
+
+// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes a WooCommerce stub with the test class.
+
+require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/payment-tokens-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
+require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
+
+if ( ! function_exists( 'is_account_page' ) ) {
+	/**
+	 * Stub for WooCommerce is_account_page().
+	 *
+	 * @return bool
+	 */
+	function is_account_page() {
+		return $GLOBALS['newspack_test_is_account_page'] ?? false;
+	}
+}
+
+/**
+ * A failed or due payment, or a card that expires before the next payment, shows as
+ * one alert and a warning line on the menu item that fixes it.
+ *
+ * @group My_Account_Alerts
+ */
+class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
+
+	/**
+	 * Monthly donation product ID.
+	 */
+	const DONATION_MONTHLY = 9301;
+
+	/**
+	 * Subscription product ID.
+	 */
+	const DIGITAL = 9302;
+
+	/**
+	 * Next mock subscription ID.
+	 *
+	 * @var int
+	 */
+	private $next_subscription_id = 9700;
+
+	/**
+	 * Products, a clean store and a known date format.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database, $orders_database, $products_database;
+		$subscriptions_database = [];
+		$orders_database        = [];
+		$products_database      = [];
+		foreach ( [ self::DONATION_MONTHLY, self::DIGITAL ] as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'name' => 'Product ' . $product_id,
+				]
+			);
+		}
+		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		update_option( 'date_format', 'F j, Y' );
+		WC_Payment_Tokens::$tokens = [];
+		WCS_Gifting::$recipients   = [];
+		Group_Subscription::reset_cache();
+		$this->reset_caches();
+	}
+
+	/**
+	 * Tear down.
+	 */
+	public function tear_down() {
+		global $wp;
+		WC_Payment_Tokens::$tokens = [];
+		WCS_Gifting::$recipients   = [];
+		$wp->query_vars            = [];
+		unset( $GLOBALS['newspack_test_is_account_page'] );
+		delete_option( Reader_Activation::OPTIONS_PREFIX . My_Account_Alerts::SETTING );
+		delete_option( My_Account::PAGE_ID_OPTION );
+		remove_all_filters( 'newspack_my_account_tabs' );
+		$this->reset_caches();
+		wp_set_current_user( 0 );
+		parent::tear_down();
+	}
+
+	/**
+	 * Forget what the request memoized.
+	 */
+	private function reset_caches(): void {
+		My_Account_Donations::reset_cache();
+		My_Account_Subscriptions::reset_cache();
+		My_Account_Alerts::reset_cache();
+	}
+
+	/**
+	 * A reader, signed in.
+	 *
+	 * @return int User ID.
+	 */
+	private function sign_in_reader(): int {
+		$user_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		wp_set_current_user( $user_id );
+		return $user_id;
+	}
+
+	/**
+	 * A subscription.
+	 *
+	 * @param int    $user_id    Customer.
+	 * @param int    $product_id Product.
+	 * @param string $status     Status.
+	 * @param array  $extra      More subscription data.
+	 * @return WC_Subscription
+	 */
+	private function make_subscription( int $user_id, int $product_id, string $status, array $extra = [] ): WC_Subscription {
+		return wcs_create_subscription(
+			array_replace_recursive(
+				[
+					'id'                      => $this->next_subscription_id++,
+					'customer_id'             => $user_id,
+					'status'                  => $status,
+					'total'                   => 12,
+					'billing_period'          => 'month',
+					'billing_interval'        => 1,
+					'requires_manual_renewal' => true,
+					'items'                   => [
+						new WC_Order_Item_Product(
+							[
+								'product_id' => $product_id,
+								'name'       => 'Digital Subscription',
+							]
+						),
+					],
+				],
+				$extra
+			)
+		);
+	}
+
+	/**
+	 * An on-hold subscription whose renewal payment failed, or fell due when the
+	 * renewal order is pending.
+	 *
+	 * @param int    $user_id        Customer.
+	 * @param int    $product_id     Product.
+	 * @param string $renewal_status Status of the renewal order.
+	 * @return WC_Subscription
+	 */
+	private function make_failed_renewal( int $user_id, int $product_id, string $renewal_status = 'failed' ): WC_Subscription {
+		$renewal = new WC_Order(
+			[
+				'status'       => $renewal_status,
+				'total'        => 250,
+				'currency'     => 'USD',
+				'date_created' => '2026-12-07 15:00:00',
+			]
+		);
+		return $this->make_subscription( $user_id, $product_id, 'on-hold', [ 'related_orders' => [ 'renewal' => [ $renewal ] ] ] );
+	}
+
+	/**
+	 * An active, automatically renewing subscription paid with a saved Stripe card
+	 * that expires this month, before the payment the month after next.
+	 *
+	 * @param int $user_id    Customer.
+	 * @param int $product_id Product.
+	 * @param int $card_year  The card's expiry year.
+	 * @return WC_Subscription
+	 */
+	private function make_expiring_card_subscription( int $user_id, int $product_id, int $card_year = 0 ): WC_Subscription {
+		$card = new WC_Payment_Token_CC();
+		$card->set_token( 'pm_card' );
+		$card->set_gateway_id( 'stripe' );
+		$card->set_card_type( 'visa' );
+		$card->set_last4( '4242' );
+		$card->set_expiry_month( $card_year ? '01' : gmdate( 'm' ) );
+		$card->set_expiry_year( (string) ( $card_year ? $card_year : gmdate( 'Y' ) ) );
+		$card->set_user_id( $user_id );
+		$card->save();
+		$next_payment = gmmktime( 12, 0, 0, (int) gmdate( 'n' ) + 2, 1, (int) gmdate( 'Y' ) );
+		return $this->make_subscription(
+			$user_id,
+			$product_id,
+			'active',
+			[
+				'payment_method'          => 'stripe',
+				'requires_manual_renewal' => false,
+				'meta'                    => [
+					'_stripe_customer_id' => 'cus_reader',
+					'_stripe_source_id'   => 'pm_card',
+				],
+				'dates'                   => [ 'next_payment' => gmdate( 'Y-m-d H:i:s', $next_payment ) ],
+				'times'                   => [ 'next_payment' => $next_payment ],
+			]
+		);
+	}
+
+	/**
+	 * The drawer's alert markup.
+	 *
+	 * @return string
+	 */
+	private function drawer_html(): string {
+		$this->reset_caches();
+		return My_Account_Alerts::get_drawer_html();
+	}
+
+	/**
+	 * A failed renewal payment leads with #1814's wording and its Pay button, as a
+	 * warning, and marks the Subscriptions menu item.
+	 */
+	public function test_failed_payment_alert() {
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
+		$pay_url      = $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url();
+
+		$alerts = My_Account_Alerts::get_alerts();
+		$html   = $this->drawer_html();
+
+		$this->assertCount( 1, $alerts );
+		$this->assertSame( 'payment', $alerts[0]['kind'] );
+		$this->assertSame( 'warning', $alerts[0]['type'] );
+		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
+		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $html );
+		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
+		$this->assertStringContainsString( '>Pay $250.00</a>', $html );
+		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
+	}
+
+	/**
+	 * A renewal that fell due without a charge being tried says so, on the alert and the menu line.
+	 */
+	public function test_due_payment_alert() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' );
+
+		$alerts = My_Account_Alerts::get_alerts();
+		$html   = $this->drawer_html();
+
+		$this->assertStringContainsString( 'Your $250.00 payment was due on December 7, 2026. Pay it to restart your subscription.', $html );
+		$this->assertStringContainsString( '>Pay $250.00</a>', $html );
+		$this->assertSame( [ 'subscriptions' => 'Payment due' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ) );
+	}
+
+	/**
+	 * A failed donation uses donation wording, and marks the Donations menu item.
+	 */
+	public function test_failed_donation_alert_uses_donation_wording() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal( $user_id, self::DONATION_MONTHLY );
+
+		$alerts = My_Account_Alerts::get_alerts();
+		$html   = $this->drawer_html();
+
+		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 donation on December 7, 2026. Pay it to restart your monthly donation.', $html );
+		$this->assertStringNotContainsString( 'subscription', strtolower( wp_strip_all_tags( $html ) ) );
+		$this->assertSame( [ 'donations' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'donations', 'subscriptions' ] ) );
+		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ), 'Without a Donations page, the Subscriptions page holds the donation.' );
+	}
+
+	/**
+	 * A card that expires before the next payment asks the reader to update it, and
+	 * marks the Payment information menu item.
+	 */
+	public function test_expiring_card_alert() {
+		$user_id = $this->sign_in_reader();
+		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
+
+		$alerts = My_Account_Alerts::get_alerts();
+		$html   = $this->drawer_html();
+
+		$this->assertCount( 1, $alerts );
+		$this->assertSame( 'card', $alerts[0]['kind'] );
+		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
+		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
+		$this->assertStringContainsString( '>Update payment method</a>', $html );
+		$this->assertStringContainsString( 'href="https://example.com/my-account"', $html );
+		$this->assertSame( [ 'payment-methods' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions', 'payment-methods' ] ) );
+		$this->assertSame( [ 'subscriptions' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ), 'Without Payment information, the subscription page holds the fix.' );
+	}
+
+	/**
+	 * A card that has already expired says so.
+	 */
+	public function test_expired_card_on_a_donation() {
+		$user_id = $this->sign_in_reader();
+		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, (int) gmdate( 'Y' ) - 1 );
+
+		$alerts = My_Account_Alerts::get_alerts();
+
+		$this->assertStringContainsString( 'Your card has expired.', $this->drawer_html() );
+		$this->assertSame( [ 'payment-methods' => 'Card expired' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'payment-methods' ] ) );
+	}
+
+	/**
+	 * A card that runs out before the next donation uses donation wording.
+	 */
+	public function test_expiring_card_on_a_donation_uses_donation_wording() {
+		$user_id = $this->sign_in_reader();
+		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY );
+
+		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->drawer_html() );
+	}
+
+	/**
+	 * A payment to make leads over a card to update, and the drawer shows only that one.
+	 */
+	public function test_payment_leads_and_only_one_alert_shows() {
+		$user_id = $this->sign_in_reader();
+		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
+		$this->make_failed_renewal( $user_id, self::DONATION_MONTHLY );
+
+		$alerts = My_Account_Alerts::get_alerts();
+		$html   = $this->drawer_html();
+
+		$this->assertSame( [ 'payment', 'card' ], array_column( $alerts, 'kind' ) );
+		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__alert' ) );
+		$this->assertStringContainsString( 'Pay $250.00', $html );
+		$this->assertSame(
+			[
+				'donations'       => 'Payment failed',
+				'payment-methods' => 'Card expires soon',
+			],
+			My_Account_Alerts::get_menu_labels( $alerts, [ 'donations', 'subscriptions', 'payment-methods' ] )
+		);
+	}
+
+	/**
+	 * No problem, no alert and no menu line.
+	 */
+	public function test_nothing_when_payments_are_fine() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+
+		$this->assertSame( [], My_Account_Alerts::get_alerts() );
+		$this->assertSame( '', $this->drawer_html() );
+		$this->assertSame( [], My_Account_Alerts::get_menu_labels( [], [ 'subscriptions' ] ) );
+		wp_set_current_user( 0 );
+		$this->reset_caches();
+		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'A signed-out visitor gets none.' );
+	}
+
+	/**
+	 * A gift recipient or a group member never sees the buyer's payment problems.
+	 */
+	public function test_only_the_paying_reader_sees_alerts() {
+		$buyer     = $this->factory->user->create();
+		$recipient = $this->sign_in_reader();
+		$failed    = $this->make_failed_renewal( $buyer, self::DIGITAL );
+		$card      = $this->make_expiring_card_subscription( $buyer, self::DIGITAL );
+		WCS_Gifting::$recipients[ $failed->get_id() ] = $recipient;
+		WCS_Gifting::$recipients[ $card->get_id() ]   = $recipient;
+		$list_gifts                                   = function ( $subscriptions, $user_id ) use ( $recipient, $failed, $card ) {
+			if ( $user_id === $recipient ) {
+				$subscriptions[ $failed->get_id() ] = $failed;
+				$subscriptions[ $card->get_id() ]   = $card;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $list_gifts, 10, 2 );
+
+		$recipient_alerts = My_Account_Alerts::get_alerts();
+		wp_set_current_user( $buyer );
+		$this->reset_caches();
+		$buyer_alerts = My_Account_Alerts::get_alerts();
+		remove_filter( 'wcs_get_users_subscriptions', $list_gifts, 10 );
+
+		$this->assertTrue( My_Account_Subscriptions::hides_billing( $failed, $recipient ) );
+		$this->assertSame( [], $recipient_alerts );
+		$this->assertSame( [ 'payment', 'card' ], array_column( $buyer_alerts, 'kind' ) );
+	}
+
+	/**
+	 * Turning the setting off hides the alert and the menu lines. It's on by default.
+	 */
+	public function test_setting_turns_alerts_off() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal( $user_id, self::DIGITAL );
+
+		$this->assertTrue( My_Account_Alerts::is_enabled(), 'On by default.' );
+		$this->assertNotSame( '', $this->drawer_html() );
+
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$this->reset_caches();
+
+		$this->assertFalse( My_Account_Alerts::is_enabled() );
+		$this->assertSame( [], My_Account_Alerts::get_alerts() );
+		$this->assertSame( '', $this->drawer_html() );
+	}
+
+	/**
+	 * The setting is stored as a flag.
+	 */
+	public function test_setting_is_sanitized_to_a_flag() {
+		$this->assertSame( 1, My_Account_Alerts::sanitize( 'yes' ) );
+		$this->assertSame( 0, My_Account_Alerts::sanitize( '' ) );
+		$this->assertSame( 0, My_Account_Alerts::sanitize( false ) );
+	}
+
+	/**
+	 * The sidebar leads with the alert, except on a page that already shows the
+	 * subscription with its notice, and then the page's urgent notice steps aside.
+	 */
+	public function test_sidebar_alert_skips_the_page_that_shows_the_subscription() {
+		global $wp;
+		$user_id      = $this->sign_in_reader();
+		$subscription = $this->make_failed_renewal( $user_id, self::DIGITAL );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+
+		$wp->query_vars = [ 'edit-account' => '' ];
+		$this->reset_caches();
+		$this->assertSame( 'payment', My_Account_Alerts::get_sidebar_alert()['kind'] );
+		$this->assertTrue( My_Account_Alerts::sidebar_shows_payment( $subscription ), 'The page leaves the payment to the sidebar.' );
+
+		$wp->query_vars = [ 'view-subscription' => (string) $subscription->get_id() ];
+		$this->reset_caches();
+		$this->assertNull( My_Account_Alerts::get_sidebar_alert() );
+		$this->assertFalse( My_Account_Alerts::sidebar_shows_payment( $subscription ) );
+
+		$wp->query_vars = [ 'subscriptions' => '' ];
+		$this->reset_caches();
+		$this->assertNull( My_Account_Alerts::get_sidebar_alert(), 'The subscription card carries the notice.' );
+
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		$this->reset_caches();
+		$this->assertFalse( My_Account_Alerts::sidebar_shows_payment( $subscription ), 'Off the account page, there is no sidebar.' );
+	}
+
+	/**
+	 * The sidebar list renders the menu line under the item's label.
+	 */
+	public function test_navigation_list_renders_the_menu_line() {
+		$nav_items = [
+			[
+				'url'        => 'https://example.com/my-account/subscriptions/',
+				'label'      => 'Subscriptions',
+				'classes'    => 'woocommerce-MyAccount-navigation-link',
+				'is_current' => false,
+				'alert'      => 'Payment failed',
+			],
+			[
+				'url'        => 'https://example.com/my-account/edit-account/',
+				'label'      => 'Account settings',
+				'classes'    => 'woocommerce-MyAccount-navigation-link',
+				'is_current' => false,
+			],
+		];
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
+		$html = ob_get_clean();
+
+		$this->assertSame( 1, substr_count( $html, 'newspack-my-account__nav-alert"' ) );
+		$this->assertStringContainsString( '<span class="newspack-my-account__nav-label">Subscriptions</span>', $html );
+		$this->assertStringContainsString( 'newspack-ui__status--warning', $html );
+		$this->assertStringContainsString( '>Payment failed</span>', $html );
+	}
+
+	/**
+	 * Native account tabs with the pages that fix payment problems, and an account
+	 * page for their URLs.
+	 *
+	 * @return object With a `count` of how many times the tabs were built.
+	 */
+	private function use_account_tabs() {
+		update_option( My_Account::PAGE_ID_OPTION, self::factory()->post->create( [ 'post_type' => 'page' ] ) );
+		$builds = (object) [ 'count' => 0 ];
+		add_filter(
+			'newspack_my_account_tabs',
+			function () use ( $builds ) {
+				$builds->count++;
+				return [
+					'edit-account'    => 'Account settings',
+					'subscriptions'   => 'Subscriptions',
+					'payment-methods' => 'Payment information',
+				];
+			}
+		);
+		return $builds;
+	}
+
+	/**
+	 * Request the drawer's route.
+	 *
+	 * @return array The response data.
+	 */
+	private function request_drawer(): array {
+		$this->reset_caches();
+		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::REST_ROUTE ) )->get_data();
+	}
+
+	/**
+	 * The drawer's route carries the alert and the menu line on the page that fixes it.
+	 */
+	public function test_drawer_route_carries_the_alert_and_menu_line() {
+		$user_id = $this->sign_in_reader();
+		$this->use_account_tabs();
+		$this->make_failed_renewal( $user_id, self::DIGITAL );
+
+		$data  = $this->request_drawer();
+		$lines = array_combine( wp_list_pluck( $data['items'], 'endpoint' ), wp_list_pluck( $data['items'], 'alert' ) );
+
+		$this->assertStringContainsString( '>Pay $250.00</a>', $data['alert'] );
+		$this->assertStringNotContainsString( 'data-action', $data['alert'], 'Off the account page, the button is a plain link.' );
+		$this->assertSame(
+			[
+				'edit-account'    => null,
+				'subscriptions'   => 'Payment failed',
+				'payment-methods' => null,
+			],
+			$lines
+		);
+	}
+
+	/**
+	 * The drawer's cached alert follows the setting at once, and a reader's card change
+	 * rebuilds it.
+	 */
+	public function test_drawer_cache_follows_the_setting_and_card_changes() {
+		$user_id = $this->sign_in_reader();
+		$builds  = $this->use_account_tabs();
+		$this->make_expiring_card_subscription( $user_id, self::DIGITAL );
+
+		$this->assertStringContainsString( 'Update payment method', $this->request_drawer()['alert'] );
+		$this->request_drawer();
+		$this->assertSame( 1, $builds->count, 'Served from the cache.' );
+
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
+		$off = $this->request_drawer();
+		$this->assertSame( '', $off['alert'] );
+		$this->assertSame( [ null, null, null ], wp_list_pluck( $off['items'], 'alert' ) );
+		Reader_Activation::update_setting( My_Account_Alerts::SETTING, true );
+		$this->assertNotSame( '', $this->request_drawer()['alert'] );
+		$this->assertSame( 3, $builds->count );
+
+		$card = new WC_Payment_Token_CC();
+		$card->set_user_id( $user_id );
+		foreach ( [ 'woocommerce_new_payment_token', 'woocommerce_payment_token_updated', 'woocommerce_payment_token_deleted', 'woocommerce_payment_token_set_default' ] as $hook ) {
+			$this->assertSame( 10, has_action( $hook, [ My_Account_Alerts::class, 'bust_for_token' ] ), $hook );
+		}
+		My_Account_Alerts::bust_for_token( 1, $card );
+		$this->request_drawer();
+		$this->assertSame( 4, $builds->count );
+
+		$this->assertSame( 10, has_action( 'woocommerce_subscription_payment_method_updated', [ My_Account_Drawer::class, 'bust_for_owner' ] ) );
+	}
+}

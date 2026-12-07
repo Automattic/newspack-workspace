@@ -16,6 +16,10 @@ const NAV_SELECTOR = '.newspack-reader-account-drawer__nav';
 
 const LIST_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__list-template';
 
+const ALERT_SELECTOR = '.newspack-reader-account-drawer__alert';
+
+const MENU_ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__menu-alert-template';
+
 const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .newspack-my-account__sign-out-link';
 
 /** One of the reader's My Account pages. */
@@ -23,6 +27,7 @@ interface AccountItem {
 	endpoint: string;
 	label: string;
 	url: string;
+	alert?: string | null;
 }
 
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
@@ -59,16 +64,40 @@ function isDrawerReady( drawer: HTMLElement ): boolean {
 }
 
 /**
+ * Fill a link with its label, and the warning line of a page that fixes a payment
+ * problem, built from the template the page prints with the sidebar's markup.
+ *
+ * @param drawer The drawer element.
+ * @param link   The link.
+ * @param label  The page's label.
+ * @param alert  The warning line, if any.
+ */
+function fillLink( drawer: HTMLElement, link: HTMLAnchorElement, label: string, alert?: string | null ) {
+	const template = alert ? drawer.querySelector< HTMLTemplateElement >( MENU_ALERT_TEMPLATE_SELECTOR ) : null;
+	const line = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
+	const lineLabel = line?.querySelector( '.newspack-my-account__nav-alert-label' );
+	if ( ! alert || ! line || ! lineLabel ) {
+		link.textContent = label;
+		return;
+	}
+	const text = document.createElement( 'span' );
+	text.className = 'newspack-my-account__nav-label';
+	text.textContent = label;
+	lineLabel.textContent = alert;
+	link.replaceChildren( text, line );
+}
+
+/**
  * A list of links built from the template the page prints with the My Account
  * sidebar's list markup, so the shared styles give both the same look.
  *
  * @param drawer The drawer element.
- * @param links  The links' labels and URLs, and their endpoints when known.
+ * @param links  The links' labels and URLs, and their endpoints and warning lines when known.
  * @return The list element, or null when the page has no template.
  */
 function createList(
 	drawer: HTMLElement,
-	links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' > > >
+	links: Array< Pick< AccountItem, 'label' | 'url' > & Partial< Pick< AccountItem, 'endpoint' | 'alert' > > >
 ): HTMLElement | null {
 	const template = drawer.querySelector< HTMLTemplateElement >( LIST_TEMPLATE_SELECTOR );
 	const list = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
@@ -77,7 +106,7 @@ function createList(
 		return null;
 	}
 	prototype.remove();
-	links.forEach( ( { endpoint, label, url } ) => {
+	links.forEach( ( { endpoint, label, url, alert } ) => {
 		const item = prototype.cloneNode( true ) as HTMLElement;
 		const link = item.querySelector( 'a' );
 		if ( ! link ) {
@@ -87,7 +116,7 @@ function createList(
 			item.classList.add( `woocommerce-MyAccount-navigation-link--${ endpoint }` );
 		}
 		link.href = url;
-		link.textContent = label;
+		fillLink( drawer, link, label, alert );
 		list.appendChild( item );
 	} );
 	return list;
@@ -110,6 +139,21 @@ function applySignOut( drawer: HTMLElement, signOut: string | null ) {
 	if ( label && signOut ) {
 		label.textContent = signOut;
 	}
+}
+
+/**
+ * Show the alert the drawer leads with, or none.
+ *
+ * @param drawer The drawer element.
+ * @param html   The alert's markup, rendered and escaped by the server, or an empty string.
+ */
+function renderAlert( drawer: HTMLElement, html: string ) {
+	const container = drawer.querySelector< HTMLElement >( ALERT_SELECTOR );
+	if ( ! container ) {
+		return;
+	}
+	container.innerHTML = html;
+	container.hidden = '' === html;
 }
 
 /**
@@ -156,9 +200,10 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			if ( ! response.ok ) {
 				throw new Error( String( response.status ) );
 			}
-			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null } >;
+			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null; alert?: string } >;
 		} )
 		.then( data => {
+			renderAlert( drawer, typeof data?.alert === 'string' ? data.alert : '' );
 			renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null );
 			if ( data && 'sign_out' in data ) {
 				applySignOut( drawer, data.sign_out ?? null );

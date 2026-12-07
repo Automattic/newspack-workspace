@@ -1,0 +1,324 @@
+<?php
+/**
+ * My Account alerts: a notice at the top of the My Account sidebar and drawer when a
+ * payment needs the reader, and a warning line on the menu item that fixes it.
+ *
+ * @package Newspack
+ */
+
+namespace Newspack;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Finds the reader's payment problems and renders them for My Account's navigation.
+ */
+final class My_Account_Alerts {
+	/**
+	 * The Reader Activation setting that turns the alerts on. On unless saved off.
+	 */
+	const SETTING = 'my_account_alerts';
+
+	/**
+	 * Per-request memo of the current reader's alerts.
+	 *
+	 * @var array<int, array[]>
+	 */
+	private static array $alerts_cache = [];
+
+	/**
+	 * Initialize hooks.
+	 *
+	 * @codeCoverageIgnore
+	 */
+	public static function init(): void {
+		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize' ] );
+		\add_action( 'woocommerce_new_payment_token', [ __CLASS__, 'bust_for_token' ], 10, 2 );
+		\add_action( 'woocommerce_payment_token_updated', [ __CLASS__, 'bust_for_token' ], 10, 2 );
+		\add_action( 'woocommerce_payment_token_deleted', [ __CLASS__, 'bust_for_token' ], 10, 2 );
+		\add_action( 'woocommerce_payment_token_set_default', [ __CLASS__, 'bust_for_token' ], 10, 2 );
+		\add_action( 'woocommerce_subscription_payment_method_updated', [ My_Account_Drawer::class, 'bust_for_owner' ] );
+	}
+
+	/**
+	 * Store the setting as 1 or 0.
+	 *
+	 * @param mixed $value Submitted value.
+	 * @return int
+	 */
+	public static function sanitize( mixed $value ): int {
+		return \rest_sanitize_boolean( $value ) ? 1 : 0;
+	}
+
+	/**
+	 * Whether the publisher shows alerts.
+	 *
+	 * @return bool
+	 */
+	public static function is_enabled(): bool {
+		return (bool) Reader_Activation::get_setting( self::SETTING );
+	}
+
+	/**
+	 * Forget the cached drawer of the reader whose saved card changed, so an updated
+	 * card clears its alert at once.
+	 *
+	 * @param mixed $token_id The token ID.
+	 * @param mixed $token    The token, when WooCommerce passes it.
+	 */
+	public static function bust_for_token( mixed $token_id, mixed $token = null ): void {
+		if ( ! is_object( $token ) && class_exists( 'WC_Payment_Tokens' ) ) {
+			$token = \WC_Payment_Tokens::get( $token_id );
+		}
+		if ( is_object( $token ) && method_exists( $token, 'get_user_id' ) ) {
+			My_Account_Drawer::bust_cache( (int) $token->get_user_id() );
+		}
+	}
+
+	/**
+	 * Clear the per-request memo.
+	 */
+	public static function reset_cache(): void {
+		self::$alerts_cache = [];
+	}
+
+	/**
+	 * The signed-in reader's payment problems, most urgent first: renewal payments that
+	 * failed or fell due, then cards that expire before the next payment. Only the reader
+	 * who pays for a subscription gets its alerts, so a gift recipient or a group member
+	 * never learns how the buyer's payments went. Empty while the setting is off.
+	 *
+	 * @return array[] {
+	 *     @type string            $kind            `payment` or `card`.
+	 *     @type \WC_Subscription  $subscription    The subscription the problem is on.
+	 *     @type string            $type            Notice type: the subscription's badge severity for a payment, warning for a card.
+	 *     @type array|null        $payment         The payment to make, for a payment alert.
+	 *     @type string            $message         What a card alert's notice says. A payment alert's is worded when it renders.
+	 *     @type array             $button          The button that fixes it, with `url`, `label`, `class` and `attributes`.
+	 *     @type string            $nav_label       The warning line on the menu item that fixes it.
+	 *     @type string[]          $endpoints       The menu items that fix it, in order of preference.
+	 * }
+	 */
+	public static function get_alerts(): array {
+		$user_id = \get_current_user_id();
+		if ( ! $user_id || ! self::is_enabled() || ! self::is_available() ) {
+			return [];
+		}
+		if ( isset( self::$alerts_cache[ $user_id ] ) ) {
+			return self::$alerts_cache[ $user_id ];
+		}
+		$subscriptions = My_Account_Donations::get_user_subscriptions( $user_id );
+		$live          = array_filter(
+			array_merge( array_values( $subscriptions['subscriptions'] ), array_values( $subscriptions['donations'] ) ),
+			fn( $subscription ) => $subscription instanceof \WC_Subscription && $subscription->has_status( My_Account_Donations::LIVE_STATUSES )
+		);
+		$payments = [];
+		$cards    = [];
+		foreach ( $live as $subscription ) {
+			$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
+			if ( $payment ) {
+				$payments[] = self::get_payment_alert( $subscription, $payment );
+				continue;
+			}
+			$card = My_Account_UI_V1::get_card_to_update( $subscription );
+			if ( $card ) {
+				$cards[] = self::get_card_alert( $subscription, $card );
+			}
+		}
+		self::$alerts_cache[ $user_id ] = array_merge( $payments, $cards );
+		return self::$alerts_cache[ $user_id ];
+	}
+
+	/**
+	 * Whether this site can have alerts: Newspack's My Account and WooCommerce Subscriptions.
+	 *
+	 * @return bool
+	 */
+	public static function is_available(): bool {
+		return function_exists( 'wcs_get_users_subscriptions' )
+			&& class_exists( 'WC_Subscription' )
+			&& version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+	}
+
+	/**
+	 * The alert for a renewal payment that failed or fell due, in the words of the
+	 * subscription's own notice and with its Pay button.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array            $payment      The payment, from My_Account_Subscriptions::get_failed_payment().
+	 * @return array
+	 */
+	private static function get_payment_alert( \WC_Subscription $subscription, array $payment ): array {
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		return [
+			'kind'         => 'payment',
+			'subscription' => $subscription,
+			'type'         => My_Account_Subscriptions::get_notice_type( $subscription ),
+			'payment'      => $payment,
+			'message'      => '',
+			'button'       => [
+				'url'        => $payment['pay_url'],
+				/* translators: %s: the amount due. */
+				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $payment['amount'] ),
+				'class'      => 'pay',
+				'attributes' => [
+					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
+					'data-subscription-id' => (string) $subscription->get_id(),
+				],
+			],
+			'nav_label'    => My_Account_UI_V1::get_subscription_status_label( $subscription, true ),
+			'endpoints'    => self::get_subscription_endpoints( $subscription ),
+		];
+	}
+
+	/**
+	 * The alert for a card that expires before the next payment, in the words of the
+	 * subscription card's notice and with a button to update it.
+	 *
+	 * @param \WC_Subscription     $subscription Subscription.
+	 * @param \WC_Payment_Token_CC $card         The card.
+	 * @return array
+	 */
+	private static function get_card_alert( \WC_Subscription $subscription, $card ): array {
+		$link = My_Account_Subscriptions::get_card_update_link( $subscription );
+		return [
+			'kind'         => 'card',
+			'subscription' => $subscription,
+			'type'         => 'warning',
+			'payment'      => null,
+			'message'      => My_Account_Subscriptions::get_card_expiry_short_message( $subscription, $card ),
+			'button'       => [
+				'url'        => $link['url'],
+				'label'      => __( 'Update payment method', 'newspack-plugin' ),
+				'class'      => $link['opens_modal'] ? 'change_payment_method' : '',
+				'attributes' => [],
+			],
+			'nav_label'    => Card_Expiry_Warning::is_card_expired( $card ) ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expires soon', 'newspack-plugin' ),
+			'endpoints'    => array_merge( [ 'payment-methods' ], self::get_subscription_endpoints( $subscription ) ),
+		];
+	}
+
+	/**
+	 * The menu items that lead to a subscription: the Donations page for a donation,
+	 * then the Subscriptions page.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string[]
+	 */
+	private static function get_subscription_endpoints( \WC_Subscription $subscription ): array {
+		if ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+			return array_values( array_unique( [ My_Account_Donations::get_host_endpoint(), My_Account_Donations::ENDPOINT, 'subscriptions' ] ) );
+		}
+		return [ 'subscriptions' ];
+	}
+
+	/**
+	 * The warning line for each menu item that fixes one of the alerts, keyed by endpoint.
+	 * Each alert marks the first of its menu items the menu has.
+	 *
+	 * @param array[]  $alerts    Alerts, from get_alerts().
+	 * @param string[] $endpoints The menu's endpoints.
+	 * @return array<string, string>
+	 */
+	public static function get_menu_labels( array $alerts, array $endpoints ): array {
+		$labels = [];
+		foreach ( $alerts as $alert ) {
+			foreach ( $alert['endpoints'] as $endpoint ) {
+				if ( in_array( $endpoint, $endpoints, true ) ) {
+					$labels[ $endpoint ] = $labels[ $endpoint ] ?? $alert['nav_label'];
+					break;
+				}
+			}
+		}
+		return $labels;
+	}
+
+	/**
+	 * The alert the My Account sidebar leads with: the most urgent one, unless the page
+	 * already shows the same notice on the subscription's own page or card.
+	 *
+	 * @return array|null
+	 */
+	public static function get_sidebar_alert(): ?array {
+		$alert = self::get_alerts()[0] ?? null;
+		if ( ! $alert || My_Account_Subscriptions::shows_subscription_on_current_page( $alert['subscription'] ) ) {
+			return null;
+		}
+		return $alert;
+	}
+
+	/**
+	 * Whether the My Account sidebar asks the reader to pay a subscription's renewal, so
+	 * the page needn't repeat it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function sidebar_shows_payment( \WC_Subscription $subscription ): bool {
+		if ( ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return false;
+		}
+		$alert = self::get_sidebar_alert();
+		return $alert && 'payment' === $alert['kind'] && (int) $alert['subscription']->get_id() === (int) $subscription->get_id();
+	}
+
+	/**
+	 * Render an alert as a notice.
+	 *
+	 * @param array $alert      The alert, from get_alerts().
+	 * @param bool  $in_sidebar Whether it leads the My Account sidebar, where its button opens the checkout modal.
+	 */
+	public static function render( array $alert, bool $in_sidebar = false ): void {
+		$button  = $alert['button'];
+		$classes = [ 'newspack-ui__button', 'newspack-ui__button--primary', 'newspack-ui__button--small' ];
+		if ( $in_sidebar && $button['class'] ) {
+			$classes[] = $button['class'];
+		}
+		$type    = in_array( $alert['type'], [ 'success', 'warning', 'error' ], true ) ? $alert['type'] : 'info';
+		$message = $alert['payment'] ? My_Account_Subscriptions::get_payment_failed_message( $alert['subscription'], $alert['payment'] ) : $alert['message'];
+		?>
+		<div class="newspack-ui__notice<?php echo 'info' === $type ? '' : ' newspack-ui__notice--' . \esc_attr( $type ); ?> newspack-my-account__alert" role="status">
+			<?php Newspack_UI::print_notice_icon( $type ); ?>
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
+				<p><?php echo \esc_html( $message ); ?></p>
+				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $button['url'] ); ?>"
+					<?php
+					if ( $in_sidebar ) {
+						foreach ( $button['attributes'] as $name => $value ) {
+							printf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
+						}
+					}
+					?>
+				><?php echo \esc_html( $button['label'] ); ?></a>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * The drawer's alert, as markup, or an empty string when nothing needs the reader.
+	 *
+	 * @return string
+	 */
+	public static function get_drawer_html(): string {
+		$alert = self::get_alerts()[0] ?? null;
+		if ( ! $alert ) {
+			return '';
+		}
+		ob_start();
+		self::render( $alert );
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
+	 * Print a menu item's warning line.
+	 *
+	 * @param string $label The line's text.
+	 */
+	public static function print_menu_label( string $label ): void {
+		?>
+		<span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( Newspack_UI::get_notice_icons()['warning'] ); ?><span class="newspack-my-account__nav-alert-label"><?php echo \esc_html( $label ); ?></span></span></span>
+		<?php
+	}
+}
+My_Account_Alerts::init();

@@ -7,6 +7,7 @@
  * @package  Newspack
  */
 
+use Newspack\My_Account_Alerts;
 use Newspack\My_Account_UI_V1;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -45,15 +46,19 @@ if ( $team ) {
 		];
 	}
 } else {
-	foreach ( wc_get_account_menu_items() as $endpoint => $label ) {
+	$menu_items   = wc_get_account_menu_items();
+	$alert_labels = My_Account_Alerts::get_menu_labels( My_Account_Alerts::get_alerts(), array_map( 'strval', array_keys( $menu_items ) ) );
+	foreach ( $menu_items as $endpoint => $label ) {
 		$nav_items[] = [
 			'url'        => \Newspack\My_Account::get_endpoint_url( $endpoint ),
 			'label'      => $label,
 			'classes'    => wc_get_account_menu_item_classes( $endpoint ),
 			'is_current' => My_Account_UI_V1::is_current_menu_item( $endpoint ),
+			'alert'      => $alert_labels[ $endpoint ] ?? '',
 		];
 	}
 }
+$nav_alert = My_Account_Alerts::get_sidebar_alert();
 $sign_out_url   = wp_logout_url( wc_get_account_endpoint_url( 'customer-logout' ) );
 $sign_out_label = __( 'Sign out', 'newspack-plugin' );
 

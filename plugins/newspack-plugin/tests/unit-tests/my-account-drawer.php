@@ -254,6 +254,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-account-url="' . esc_url( My_Account::get_endpoint_url() ) . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__spinner', $html );
 		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__list-template">\s*<ul class="newspack-my-account__navigation-list[^"]*">\s*<li class="woocommerce-MyAccount-navigation-link">\s*<a href=""\s+class="newspack-ui__button newspack-ui__button--ghost">/', $html );
+		$this->assertStringContainsString( '<div class="newspack-reader-account-drawer__alert" hidden></div>', $html );
+		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__menu-alert-template">\s*<span class="newspack-my-account__nav-alert"><span class="newspack-ui__status newspack-ui__status--warning"><svg.*<span class="newspack-my-account__nav-alert-label"><\/span>/s', $html );
 		$this->assertStringContainsString( 'class="newspack-my-account__navigation-footer"', $html );
 		$this->assertStringContainsString( 'class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"', $html );
 		$nav = substr( $html, strpos( $html, 'newspack-reader-account-drawer__nav' ) );

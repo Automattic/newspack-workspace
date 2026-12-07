@@ -88,9 +88,11 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * List the signed-in reader's My Account pages, and the Sign out label the My
-	 * Account sidebar shows them (null when it shows none). Never cached by a proxy
-	 * or the browser, as it is one reader's own data.
+	 * List the signed-in reader's My Account pages, the Sign out label the My Account
+	 * sidebar shows them (null when it shows none), and the alert the drawer leads with
+	 * (an empty string when nothing needs the reader). A page that fixes an alert
+	 * carries its warning line. Never cached by a proxy or the browser, as it is one
+	 * reader's own data.
 	 *
 	 * @return \WP_REST_Response
 	 */
@@ -106,12 +108,14 @@ final class My_Account_Drawer {
 				'endpoint' => (string) $endpoint,
 				'label'    => $item['label'],
 				'url'      => $url,
+				'alert'    => $menu['alert_labels'][ $endpoint ] ?? null,
 			];
 		}
 		$response = new \WP_REST_Response(
 			[
 				'items'    => $items,
 				'sign_out' => $menu['sign_out'],
+				'alert'    => $menu['alert'],
 			]
 		);
 		$response->header( 'Cache-Control', 'no-store, private' );
@@ -129,25 +133,39 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The signed-in reader's My Account pages, from the object cache when they were
-	 * built for this reader in this language within the last five minutes. Changes the
-	 * busting hooks don't catch, like joining a group subscription, show after that.
-	 * Only ever for the signed-in user, as the account menu filters read the current user.
+	 * The signed-in reader's My Account pages and alerts, from the object cache when they
+	 * were built for this reader in this language, with alerts on or off as now, within
+	 * the last five minutes. Changes the busting hooks don't catch, like joining a group
+	 * subscription or a card coming within reach of its expiry, show after that. Only
+	 * ever for the signed-in user, as the account menu filters read the current user.
 	 *
-	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string}
+	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: string, alert_labels: array<string, string>}
 	 */
 	private static function get_cached_account_menu(): array {
 		$user_id = \get_current_user_id();
 		$locale  = \determine_locale();
+		$alerts  = My_Account_Alerts::is_enabled();
 		$cached  = \wp_cache_get( self::get_cache_key( $user_id ), self::CACHE_GROUP );
-		if ( is_array( $cached ) && ( $cached['locale'] ?? '' ) === $locale && is_array( $cached['menu']['items'] ?? null ) && array_key_exists( 'sign_out', $cached['menu'] ) ) {
+		if (
+			is_array( $cached )
+			&& ( $cached['locale'] ?? '' ) === $locale
+			&& ( $cached['alerts'] ?? null ) === $alerts
+			&& is_array( $cached['menu']['items'] ?? null )
+			&& array_key_exists( 'sign_out', $cached['menu'] )
+			&& is_string( $cached['menu']['alert'] ?? null )
+			&& is_array( $cached['menu']['alert_labels'] ?? null )
+		) {
 			return $cached['menu'];
 		}
-		$menu = self::get_account_menu();
+		$menu                 = self::get_account_menu();
+		$reader_alerts        = My_Account_Alerts::get_alerts();
+		$menu['alert']        = My_Account_Alerts::get_drawer_html();
+		$menu['alert_labels'] = My_Account_Alerts::get_menu_labels( $reader_alerts, array_map( 'strval', array_keys( $menu['items'] ) ) );
 		\wp_cache_set(
 			self::get_cache_key( $user_id ),
 			[
 				'locale' => $locale,
+				'alerts' => $alerts,
 				'menu'   => $menu,
 			],
 			self::CACHE_GROUP,
@@ -316,6 +334,7 @@ final class My_Account_Drawer {
 					</button>
 				</header>
 				<section class="newspack-ui__modal__content">
+					<div class="newspack-reader-account-drawer__alert" hidden></div>
 					<nav
 						class="newspack-reader-account-drawer__nav"
 						aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
@@ -341,6 +360,9 @@ final class My_Account_Drawer {
 						];
 						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
 						?>
+					</template>
+					<template class="newspack-reader-account-drawer__menu-alert-template">
+						<?php My_Account_Alerts::print_menu_label( '' ); ?>
 					</template>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
