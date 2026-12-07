@@ -55,6 +55,10 @@
 			gap: 0;
 		}
 
+		&.woocommerce-account.newspack-ui .newspack-my-account__subscription-list + table.woocommerce-orders-table {
+			margin-top: 0;
+		}
+
 		.newspack-ui__box.newspack-my-account__subscription-card {
 			border: 0;
 			border-bottom: 1px solid var(--newspack-ui-color-border);
