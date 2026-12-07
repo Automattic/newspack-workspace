@@ -222,7 +222,7 @@ describe( 'Audience > My Account tab', () => {
 		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
 		expect( alerts ).toBeChecked();
 		expect( alerts ).toHaveAccessibleDescription(
-			'Readers see a notice at the top of My Account pages and the My Account side panel when a payment fails or is due, or their card is about to expire, with a button to fix it.'
+			'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.'
 		);
 
 		fireEvent.click( alerts );
