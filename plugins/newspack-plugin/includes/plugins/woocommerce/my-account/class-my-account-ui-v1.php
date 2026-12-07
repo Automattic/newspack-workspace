@@ -562,8 +562,18 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Whether the reader is the customer on a subscription that is active or set to
-	 * cancel at the end of its term.
+	 * Subscription statuses that still bill the reader, or will once a failed
+	 * payment is retried: active, set to cancel at the end of its term, or on hold.
+	 *
+	 * @return string[]
+	 */
+	private static function get_billing_subscription_statuses(): array {
+		return array_merge( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES, [ 'on-hold' ] );
+	}
+
+	/**
+	 * Whether the reader is the customer on a subscription that is active, set to
+	 * cancel at the end of its term, or on hold.
 	 *
 	 * A gift stays its buyer's subscription, so a buyer counts here. A group member
 	 * or a gift's recipient does not, because neither is billed for it.
@@ -579,7 +589,7 @@ class My_Account_UI_V1 {
 		$subscriptions = \wcs_get_subscriptions(
 			[
 				'customer_id'            => $user_id,
-				'subscription_status'    => WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES,
+				'subscription_status'    => self::get_billing_subscription_statuses(),
 				'subscriptions_per_page' => 1,
 			]
 		);
@@ -588,7 +598,8 @@ class My_Account_UI_V1 {
 
 	/**
 	 * What deleting the account does, for the Delete account row: which recurring
-	 * payments it cancels, counting only the subscriptions the reader pays for.
+	 * payments it cancels. Counts the subscriptions the reader is billed for, and
+	 * leaves out gifts they bought, which deleting the account does not cancel.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -599,7 +610,11 @@ class My_Account_UI_V1 {
 		$donations     = 0;
 		foreach ( My_Account_Donations::get_user_subscriptions( $user_id ) as $type => $items ) {
 			foreach ( $items as $subscription ) {
-				if ( $user_id !== (int) $subscription->get_customer_id() || ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+				if (
+					$user_id !== (int) $subscription->get_customer_id()
+					|| ! $subscription->has_status( self::get_billing_subscription_statuses() )
+					|| ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) )
+				) {
 					continue;
 				}
 				if ( 'donations' === $type ) {
@@ -611,23 +626,17 @@ class My_Account_UI_V1 {
 		}
 
 		if ( $subscriptions && $donations ) {
-			return __( "Cancels your subscriptions and recurring donations, and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+			return __( "Cancels your recurring payments and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
 		}
 		if ( $subscriptions ) {
-			return _n(
-				"Cancels your subscription and removes your profile and sign-in. You can't undo this.",
-				"Cancels your subscriptions and removes your profile and sign-in. You can't undo this.",
-				$subscriptions,
-				'newspack-plugin'
-			);
+			return 1 === $subscriptions
+				? __( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' )
+				: __( "Cancels your subscriptions and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
 		}
 		if ( $donations ) {
-			return _n(
-				"Cancels your recurring donation and removes your profile and sign-in. You can't undo this.",
-				"Cancels your recurring donations and removes your profile and sign-in. You can't undo this.",
-				$donations,
-				'newspack-plugin'
-			);
+			return 1 === $donations
+				? __( "Cancels your recurring donation and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' )
+				: __( "Cancels your recurring donations and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
 		}
 		return __( "Removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
 	}

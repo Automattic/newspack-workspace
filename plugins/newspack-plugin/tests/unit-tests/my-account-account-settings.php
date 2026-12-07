@@ -14,6 +14,7 @@ use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
 require_once __DIR__ . '/../mocks/wc-mocks.php';
+require_once __DIR__ . '/../mocks/wcs-gifting-mock.php';
 
 /**
  * Test the Account settings page.
@@ -30,16 +31,18 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	const DONATION_MONTHLY = 9201;
 
 	/**
-	 * Reset the request and the subscriptions each test reads.
+	 * Start each test without gifts; the stub's store is shared across classes.
+	 */
+	public function set_up() {
+		parent::set_up();
+		WCS_Gifting::$recipients = [];
+	}
+
+	/**
+	 * Leave no gifts behind for later classes.
 	 */
 	public function tear_down() {
-		$_GET  = [];
-		$_POST = [];
-		global $subscriptions_database;
-		$subscriptions_database = [];
-		My_Account_Donations::reset_cache();
-		remove_all_filters( 'newspack_magic_link_otp_enabled' );
-		wp_set_current_user( 0 );
+		WCS_Gifting::$recipients = [];
 		parent::tear_down();
 	}
 
@@ -285,12 +288,9 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The Delete account row names the recurring payments deleting cancels, from
-	 * the active subscriptions the reader pays for.
+	 * Create the subscription and donation products the Delete account tests use.
 	 */
-	public function test_delete_summary_names_recurring_payments() {
-		global $products_database;
-		$products_database = [];
+	private function create_products() {
 		foreach ( [ self::DIGITAL, self::DONATION_MONTHLY ] as $product_id ) {
 			wc_create_mock_product(
 				[
@@ -300,34 +300,106 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			);
 		}
 		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
-		$user_id  = $this->sign_in_reader()->ID;
-		$other_id = self::factory()->user->create();
-		$add      = function ( int $customer_id, int $product_id, string $status = 'active' ) {
-			global $subscriptions_database;
-			wcs_create_subscription(
-				[
-					'id'          => 9300 + count( $subscriptions_database ),
-					'customer_id' => $customer_id,
-					'status'      => $status,
-					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
-				]
-			);
-			My_Account_Donations::reset_cache();
-		};
+	}
 
-		$add( $user_id, self::DIGITAL, 'cancelled' );
-		$add( $other_id, self::DONATION_MONTHLY );
+	/**
+	 * Create a subscription.
+	 *
+	 * @param int    $customer_id Customer billed for it.
+	 * @param int    $product_id  Product.
+	 * @param string $status      Status.
+	 *
+	 * @return WC_Subscription
+	 */
+	private function add_subscription( int $customer_id, int $product_id, string $status = 'active' ): WC_Subscription {
+		global $subscriptions_database;
+		$subscription = wcs_create_subscription(
+			[
+				'id'          => 9300 + count( $subscriptions_database ),
+				'customer_id' => $customer_id,
+				'status'      => $status,
+				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+		return $subscription;
+	}
+
+	/**
+	 * The Delete account row names the recurring payments deleting cancels, and
+	 * says nothing about how many when the reader has both kinds.
+	 */
+	public function test_delete_summary_names_recurring_payments() {
+		$this->create_products();
+		$user_id  = $this->sign_in_reader()->ID;
+		$donor_id = self::factory()->user->create();
+
+		$this->add_subscription( $user_id, self::DIGITAL, 'cancelled' );
 		$this->assertSame( "Removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
 
-		$add( $user_id, self::DIGITAL );
+		$this->add_subscription( $user_id, self::DIGITAL );
 		$this->assertSame( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
 
-		$add( $user_id, self::DIGITAL, 'pending-cancel' );
+		$this->add_subscription( $user_id, self::DIGITAL, 'pending-cancel' );
 		$this->assertSame( "Cancels your subscriptions and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
 
-		$add( $user_id, self::DONATION_MONTHLY );
-		$this->assertSame( "Cancels your subscriptions and recurring donations, and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+		$this->add_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->assertSame( "Cancels your recurring payments and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
 
-		$this->assertSame( "Cancels your recurring donation and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $other_id ) );
+		$this->add_subscription( $donor_id, self::DONATION_MONTHLY );
+		$this->assertSame( "Cancels your recurring donation and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $donor_id ) );
+		$this->add_subscription( $donor_id, self::DONATION_MONTHLY );
+		$this->assertSame( "Cancels your recurring donations and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $donor_id ) );
+	}
+
+	/**
+	 * A subscription on hold after a failed payment still bills the reader once
+	 * the payment goes through, so deleting cancels it.
+	 */
+	public function test_delete_summary_counts_on_hold_subscriptions() {
+		$this->create_products();
+		$user_id = $this->sign_in_reader()->ID;
+		$this->add_subscription( $user_id, self::DIGITAL, 'on-hold' );
+
+		$this->assertSame( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+	}
+
+	/**
+	 * A gift the reader bought is not cancelled when they delete their account.
+	 */
+	public function test_delete_summary_leaves_out_gifts() {
+		$this->create_products();
+		$user_id      = $this->sign_in_reader()->ID;
+		$gift         = $this->add_subscription( $user_id, self::DIGITAL );
+		$recipient_id = self::factory()->user->create();
+
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
+		$this->assertSame( "Removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+	}
+
+	/**
+	 * A subscription another customer is billed for, such as a group the reader
+	 * belongs to, is not one deleting their account cancels.
+	 */
+	public function test_delete_summary_ignores_subscriptions_billed_to_others() {
+		$this->create_products();
+		$user_id   = $this->sign_in_reader()->ID;
+		$owner_id  = self::factory()->user->create();
+		$group_sub = $this->add_subscription( $owner_id, self::DIGITAL );
+		add_filter(
+			'wcs_get_users_subscriptions',
+			function ( $subscriptions, $customer_id ) use ( $user_id, $group_sub ) {
+				if ( $user_id === $customer_id ) {
+					$subscriptions[ $group_sub->get_id() ] = $group_sub;
+				}
+				return $subscriptions;
+			},
+			10,
+			2
+		);
+		My_Account_Donations::reset_cache();
+
+		$this->assertArrayHasKey( $group_sub->get_id(), My_Account_Donations::get_user_subscriptions( $user_id )['subscriptions'] );
+		$this->assertSame( "Removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
 	}
 }
