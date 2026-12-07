@@ -481,6 +481,35 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The sidebar prints its alert just before the Account pages landmark, not inside it,
+	 * and without announcing it on page load.
+	 */
+	public function test_sidebar_prints_the_alert_before_the_account_pages() {
+		$user_id = $this->sign_in_reader();
+		$this->make_failed_renewal( $user_id, self::DIGITAL );
+		$back_link      = [
+			'url'   => 'https://example.test/',
+			'label' => 'Back to homepage',
+		];
+		$nav_items      = [];
+		$sign_out_url   = '';
+		$sign_out_label = 'Sign out';
+		$nav_alert      = My_Account_Alerts::get_alerts()[0];
+
+		ob_start();
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-menu.php';
+		$html = ob_get_clean();
+
+		$alert = strpos( $html, 'newspack-my-account__navigation-alert' );
+		$nav   = strpos( $html, '<nav class="newspack-my-account__navigation-pages"' );
+		$this->assertNotFalse( $alert );
+		$this->assertNotFalse( $nav );
+		$this->assertLessThan( $nav, $alert );
+		$this->assertStringNotContainsString( 'navigation-alert', substr( $html, $nav, strpos( $html, '</nav>', $nav ) - $nav ) );
+		$this->assertStringNotContainsString( 'role="status"', $html );
+	}
+
+	/**
 	 * The sidebar list renders the menu line under the item's label.
 	 */
 	public function test_navigation_list_renders_the_menu_line() {
