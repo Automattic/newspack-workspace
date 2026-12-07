@@ -827,18 +827,17 @@ class My_Account_Donations {
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
-		$giving_summary = 1 === max( 1, \absint( $current_page ) ) ? My_Account_Invoices::get_giving_summary( \get_current_user_id() ) : null;
-		self::render_donations( $current_page, 2, $giving_summary );
+		self::render_donations( $current_page, 2, true );
 	}
 
 	/**
 	 * Render a page of the reader's donations.
 	 *
-	 * @param int|string $current_page   Page number, from the endpoint's value.
-	 * @param int        $heading_level  Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
-	 * @param array|null $giving_summary The giving summary to open the page with, from My_Account_Invoices::get_giving_summary(), or null for none.
+	 * @param int|string $current_page        Page number, from the endpoint's value.
+	 * @param int        $heading_level       Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param bool       $with_giving_summary Whether the first page opens with the giving summary.
 	 */
-	private static function render_donations( $current_page, int $heading_level, ?array $giving_summary = null ) {
+	private static function render_donations( $current_page, int $heading_level, bool $with_giving_summary = false ) {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
@@ -848,6 +847,7 @@ class My_Account_Donations {
 		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
 		$recurring     = 1 === $current_page ? $recurring : [];
 		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
+		$giving_summary = $with_giving_summary && 1 === $current_page ? My_Account_Invoices::get_giving_summary( $user_id ) : null;
 
 		\wc_get_template(
 			'myaccount/my-donations.php',
