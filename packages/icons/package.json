@@ -1,6 +1,6 @@
 {
 	"name": "newspack-icons",
-	"version": "1.4.0",
+	"version": "1.5.1",
 	"description": "A collection of custom SVG icons for Newspack projects",
 	"main": "index.js",
 	"module": "index.js",
