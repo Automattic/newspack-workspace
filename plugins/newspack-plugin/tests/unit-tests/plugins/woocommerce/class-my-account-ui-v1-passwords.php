@@ -436,15 +436,14 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 	/**
 	 * Notices leave the queue only after WooCommerce has counted them to stop the
-	 * change: WC_Form_Handler::init() hooks process_reset_password() on `wp_loaded`
-	 * at 20, and resets the password when it finds no error notice.
+	 * change. WC_Form_Handler::process_reset_password() runs on `wp_loaded` and
+	 * resets the password when it finds no error notice, so the move waits for
+	 * `template_redirect`, after every `wp_loaded` callback whatever its priority.
 	 */
 	public function test_notices_leave_only_after_woocommerce_counts_them() {
-		$woocommerce_priority = has_action( 'wp_loaded', [ 'WC_Form_Handler', 'process_reset_password' ] );
-		$this->assertGreaterThan(
-			false === $woocommerce_priority ? 20 : $woocommerce_priority,
-			has_action( 'wp_loaded', [ My_Account_UI_V1_Passwords::class, 'move_field_errors_inline' ] )
-		);
+		$callback = [ My_Account_UI_V1_Passwords::class, 'move_field_errors_inline' ];
+		$this->assertFalse( has_action( 'wp_loaded', $callback ) );
+		$this->assertNotFalse( has_action( 'template_redirect', $callback ) );
 	}
 
 	/**

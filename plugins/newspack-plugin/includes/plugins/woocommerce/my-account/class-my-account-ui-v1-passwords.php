@@ -63,7 +63,7 @@ class My_Account_UI_V1_Passwords {
 		\add_action( 'template_redirect', [ __CLASS__, 'redirect_reset_password_link' ], 11 );
 		\add_filter( 'validate_password_reset', [ __CLASS__, 'validate_password_reset' ], 10, 2 );
 		\add_action( 'validate_password_reset', [ __CLASS__, 'collect_field_errors' ], PHP_INT_MAX, 2 );
-		\add_action( 'wp_loaded', [ __CLASS__, 'move_field_errors_inline' ], 21 );
+		\add_action( 'template_redirect', [ __CLASS__, 'move_field_errors_inline' ], PHP_INT_MAX );
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_password_reset_success' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'add_reset_password_modal' ] );
 		\add_filter( 'woocommerce_lost_password_message', [ __CLASS__, 'lost_password_message' ] );
@@ -355,9 +355,10 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Remove the notices that now show under their fields. Runs after
-	 * WC_Form_Handler::process_reset_password(), which only reaches here when the
-	 * change failed, once its error count has already stopped the change.
+	 * Remove the notices that now show under their fields. Runs on `template_redirect`,
+	 * after every `wp_loaded` callback, so WC_Form_Handler::process_reset_password()
+	 * has already counted them to stop the change. Runs last there, so a redirect
+	 * earlier on the hook carries the notices to the next page instead of losing them.
 	 */
 	public static function move_field_errors_inline(): void {
 		if ( empty( self::$replaced_notices ) || ! function_exists( 'wc_get_notices' ) || ! function_exists( 'wc_set_notices' ) ) {
