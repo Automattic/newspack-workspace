@@ -52,7 +52,6 @@ interface NewspackBlocksScriptData {
 	has_recaptcha: boolean | string;
 	recaptcha_url: string;
 	is_block_theme: boolean | string;
-	is_post_editor: boolean | string;
 	corrections_enabled: boolean | string;
 	collections_enabled: boolean | string;
 	has_memberships: boolean | string;
