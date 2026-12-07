@@ -295,7 +295,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'aria-describedby="current_password-error"', $current );
 		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $current );
 		$this->assertMatchesRegularExpression(
-			'/<\/div><span id="current_password-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>That password didn&#039;t work\. Try again, or use Forgot password if you can&#039;t remember it\.<\/span>/',
+			'/<\/div><span id="current_password-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>That password didn\x27t work\. Try again, or use Forgot password if you can\x27t remember it\.<\/span>/',
 			$html
 		);
 
@@ -333,6 +333,23 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			'/<\/div><span id="password_1-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Enter a new password\.<\/span><span id="password_1-error-2" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>Use at least 12 characters\.<\/span>/',
 			$html
 		);
+	}
+
+	/**
+	 * Another plugin's message keeps the markup a notice would allow, such as a
+	 * link to its rules, and loses anything a notice would not.
+	 */
+	public function test_password_error_markup_matches_notices() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors( [ 'password_1' => [ '<strong>Error:</strong> Read the <a href="https://yourgroovydomain.com/password-rules">password rules</a>.<script>alert(1)</script>' ] ] );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '</svg><strong>Error:</strong>Read the<a href="https://yourgroovydomain.com/password-rules">password rules</a>.alert(1)</span>', $html );
+		$this->assertStringNotContainsString( '<script>', $html );
 	}
 
 	/**

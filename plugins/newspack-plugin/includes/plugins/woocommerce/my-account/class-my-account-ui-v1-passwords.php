@@ -423,7 +423,8 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Print a change password input's error messages, if it has any.
+	 * Print a change password input's error messages, if it has any, allowing
+	 * the markup a WooCommerce notice would.
 	 *
 	 * @param string $field Input ID.
 	 */
@@ -433,7 +434,7 @@ class My_Account_UI_V1_Passwords {
 		}
 		foreach ( self::get_field_error_ids( $field ) as $index => $id ) {
 			?>
-			<span id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__inline-error" data-password-field-error><?php Newspack_UI::print_notice_icon( 'error' ); ?><?php echo \esc_html( self::$field_errors[ $field ][ $index ] ); ?></span>
+			<span id="<?php echo \esc_attr( $id ); ?>" class="newspack-ui__inline-error" data-password-field-error><?php Newspack_UI::print_notice_icon( 'error' ); ?><?php echo function_exists( 'wc_kses_notice' ) ? \wc_kses_notice( self::$field_errors[ $field ][ $index ] ) : \wp_kses_post( self::$field_errors[ $field ][ $index ] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
 			<?php
 		}
 	}
