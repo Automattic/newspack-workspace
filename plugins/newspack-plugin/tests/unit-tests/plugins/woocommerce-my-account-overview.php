@@ -6,6 +6,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Content_Gifting;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Drawer;
@@ -809,5 +810,21 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'Donor since March 2025', $since( $donor ), 'With the giving summary off.' );
 		delete_option( 'newspack_my_account_giving_summary' );
+	}
+
+	/**
+	 * The gift allowance belongs to the reader, so with two subscriptions it shows once.
+	 */
+	public function test_gift_allowance_shows_once() {
+		Content_Gifting::set_enabled( true );
+		Content_Gifting::set_gifting_limit( 10 );
+		Content_Gifting::set_gifting_reset_interval( 'month' );
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL );
+		$this->make_subscription( $user_id, self::DIGITAL );
+		$this->set_overview( true );
+
+		$lines = array_merge( ...array_column( array_filter( $this->cards( $user_id ), fn( $card ) => 'subscription' === $card['key'] ), 'lines' ) );
+		$this->assertSame( [ '10 gift articles left this month' ], array_values( preg_grep( '/gift article/', $lines ) ) );
 	}
 }

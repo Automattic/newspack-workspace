@@ -176,7 +176,8 @@ final class My_Account_Overview {
 				],
 			];
 		}
-		$cards = [];
+		$cards        = [];
+		$gifts_listed = false;
 		foreach ( $current as $subscription ) {
 			$name  = My_Account_Subscriptions::get_name( $subscription );
 			$lines = self::get_billing_lines(
@@ -185,9 +186,10 @@ final class My_Account_Overview {
 				/* translators: %s: date of the next payment */
 				__( 'Next payment: %s', 'newspack-plugin' )
 			);
-			$gifts = self::get_gift_articles_line( $user_id, $subscription );
+			$gifts = $gifts_listed ? '' : self::get_gift_articles_line( $user_id, $subscription );
 			if ( $gifts ) {
-				$lines[] = \esc_html( $gifts );
+				$lines[]      = \esc_html( $gifts );
+				$gifts_listed = true;
 			}
 			$cards[] = [
 				'key'     => 'subscription',
@@ -330,7 +332,9 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * How many articles the reader can still gift with a subscription this period.
+	 * How many articles the reader can still gift this period, when the subscription
+	 * comes with gifting. The allowance is the reader's, not the subscription's, so the
+	 * Overview lists it once.
 	 *
 	 * @param int              $user_id      The reader.
 	 * @param \WC_Subscription $subscription The subscription.
