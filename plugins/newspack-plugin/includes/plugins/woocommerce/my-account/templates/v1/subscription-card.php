@@ -52,7 +52,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
-				<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses_post( $card_title ); ?></strong>
+				<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></strong>
 				<?php if ( $badge ) : ?>
 					<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php echo esc_html( $badge ); ?></span>
 				<?php endif; ?>
@@ -69,7 +69,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<?php endif; ?>
 			</div>
 			<?php foreach ( $meta as $line ) : ?>
-				<span class="newspack-ui__font--xs newspack-my-account__subscription-card__meta"><?php echo wp_kses_post( $line ); ?></span>
+				<span class="newspack-ui__font--xs newspack-my-account__subscription-card__meta"><?php echo wp_kses( $line, My_Account_Subscriptions::get_allowed_html() ); ?></span>
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $card_url ) : ?>

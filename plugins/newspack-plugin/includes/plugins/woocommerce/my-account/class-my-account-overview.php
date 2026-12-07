@@ -295,7 +295,7 @@ final class My_Account_Overview {
 				'key'          => 'donation',
 				'wide'         => true,
 				'subscription' => $subscription,
-				'title'        => \wp_kses_post( $title ),
+				'title'        => \wp_kses( $title, My_Account_Subscriptions::get_allowed_html() ),
 				'status'       => self::get_status( $subscription ),
 				'lines'        => $lines,
 				'actions'      => [
@@ -339,7 +339,7 @@ final class My_Account_Overview {
 		$lines = [];
 		if ( ! My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
 			if ( $with_price ) {
-				$lines[] = \wp_kses_post( $subscription->get_formatted_order_total() );
+				$lines[] = \wp_kses( $subscription->get_formatted_order_total(), My_Account_Subscriptions::get_allowed_html() );
 			}
 			$payment = My_Account_Subscriptions::get_failed_payment( $subscription, $user_id );
 			if ( $payment ) {
@@ -420,7 +420,7 @@ final class My_Account_Overview {
 		if ( empty( $this_year ) && (int) \wp_date( 'Y' ) === (int) $summary['statement_year'] ) {
 			$this_year = $summary['all'];
 		}
-		$allowed = array_merge( \wp_kses_allowed_html( 'post' ), [ 'bdi' => [] ] );
+		$allowed = My_Account_Subscriptions::get_allowed_html();
 		if ( ! empty( $this_year ) ) {
 			return \wp_kses(
 				/* translators: %s: the total given this year, one amount per currency. */

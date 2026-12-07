@@ -529,6 +529,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_statement_url( (string) $year ) ) . '"', $cards[0]['lines'][1] );
 		$this->assertSame( [ 'Manage donation' ], array_column( $cards[0]['actions'], 'label' ) );
 		$this->assertSame( 'Donor since January ' . $year, $cards[2]['lines'][1] );
+		$this->assertStringContainsString( 'You have given <span class="woocommerce-Price-amount amount"><bdi>', $this->overview_html( $user_id ), 'Amounts keep their bdi.' );
 	}
 
 	/**
