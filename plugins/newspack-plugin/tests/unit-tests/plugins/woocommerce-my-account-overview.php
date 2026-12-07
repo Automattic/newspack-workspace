@@ -149,6 +149,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		My_Account_Subscriptions::reset_cache();
 		My_Account_Alerts::reset_cache();
 		My_Account_Invoices::reset_request_cache();
+		My_Account_Overview::reset_cache();
 		wp_cache_flush();
 	}
 

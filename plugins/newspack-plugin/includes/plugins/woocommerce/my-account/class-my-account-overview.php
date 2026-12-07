@@ -19,12 +19,39 @@ final class My_Account_Overview {
 	const SETTING = 'my_account_overview';
 
 	/**
+	 * Per-request memo of the account menu, by reader.
+	 *
+	 * @var array<int, string[]>
+	 */
+	private static array $menu_cache = [];
+
+	/**
 	 * Initialize hooks.
 	 *
 	 * @codeCoverageIgnore
 	 */
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . Reader_Activation::OPTIONS_PREFIX . self::SETTING, [ __CLASS__, 'sanitize' ] );
+	}
+
+	/**
+	 * Clear the per-request memo.
+	 */
+	public static function reset_cache(): void {
+		self::$menu_cache = [];
+	}
+
+	/**
+	 * The signed-in reader's account menu, built once a request.
+	 *
+	 * @return string[] Labels, keyed by endpoint.
+	 */
+	private static function get_menu(): array {
+		$user_id = \get_current_user_id();
+		if ( ! isset( self::$menu_cache[ $user_id ] ) ) {
+			self::$menu_cache[ $user_id ] = (array) \wc_get_account_menu_items();
+		}
+		return self::$menu_cache[ $user_id ];
 	}
 
 	/**
@@ -97,7 +124,7 @@ final class My_Account_Overview {
 	 * }
 	 */
 	public static function get_cards( int $user_id ): array {
-		$menu  = \wc_get_account_menu_items();
+		$menu  = self::get_menu();
 		$cards = [];
 		if ( isset( $menu['subscriptions'] ) ) {
 			$cards = array_merge( $cards, self::get_subscription_cards( $user_id, (string) $menu['subscriptions'] ) );
@@ -580,18 +607,6 @@ final class My_Account_Overview {
 			}
 		}
 		return $first;
-	}
-
-	/**
-	 * Render the Overview: the reader's cards, the first across the full width when they
-	 * don't pair up evenly.
-	 */
-	public static function render(): void {
-		\load_template(
-			__DIR__ . '/templates/v1/overview.php',
-			false,
-			[ 'cards' => self::get_cards( \get_current_user_id() ) ]
-		);
 	}
 }
 My_Account_Overview::init();

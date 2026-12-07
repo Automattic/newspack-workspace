@@ -1493,8 +1493,11 @@ class My_Account_UI_V1 {
 	public static function render_content_around_shortcode() {
 		// Custom content goes on the page readers land on: the Overview, or Account settings when the root redirects there.
 		global $wp;
-		$is_root = isset( $wp->query_vars['page'] ) || empty( $wp->query_vars );
-		if ( My_Account_Overview::is_shown_to_current_reader() ? ! $is_root : ! $is_root && ! isset( $wp->query_vars['edit-account'] ) ) {
+		$lands_here = My_Account_Overview::is_root();
+		if ( ! $lands_here && ! My_Account_Overview::is_shown_to_current_reader() ) {
+			$lands_here = isset( $wp->query_vars['edit-account'] );
+		}
+		if ( ! $lands_here ) {
 			return;
 		}
 
