@@ -335,6 +335,10 @@ class Newspack_Test_Perfmatters extends WP_UnitTestCase {
 				$tag( 'sharedaddy-css', 'https://c0.wp.com/p/jetpack/16.2/modules/sharedaddy/sharing.css' ),
 				"Jetpack's share button CSS served from the Jetpack CDN",
 			],
+			'Republish share button'                     => [
+				$tag( 'republication-tracker-tool-jetpack-sharing-css', 'https://example.test/wp-content/plugins/republication-tracker-tool/assets/jetpack-sharing.css?ver=1796052217' ),
+				"Republication Tracker Tool's Republish share button CSS",
+			],
 		];
 	}
 
