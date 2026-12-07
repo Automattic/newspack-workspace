@@ -1,6 +1,6 @@
 <?php
 /**
- * My Account: the Subscriptions page's lists, and the notice on a canceled subscription's page.
+ * My Account: the Subscriptions page's lists, and the notices on a subscription's page.
  *
  * @package Newspack
  */
@@ -24,6 +24,8 @@ class My_Account_Subscriptions {
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
+		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_payment_failed_notice' ], 5, 2 );
+		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_ended_notice' ], 5, 2 );
 		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_cancellation_notice' ], 5, 2 );
 		\add_action( 'newspack_woocommerce_after_subscription_header', [ __CLASS__, 'render_card_expiry_notice' ], 5, 2 );
 	}
@@ -161,16 +163,263 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Whether a subscription's page says it was canceled and stays active until its
-	 * end date. Recurring donations are left out.
+	 * The renewal payment a reader can still make on a subscription that is on hold
+	 * because that payment failed. Only the reader who pays for the subscription gets it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return array{order_id: int, amount: string, date: int, pay_url: string}|null Null when there is no payment to make.
+	 */
+	public static function get_failed_payment( \WC_Subscription $subscription, int $user_id ): ?array {
+		if ( ! $user_id || (int) $subscription->get_customer_id() !== $user_id || self::hides_billing( $subscription, $user_id ) ) {
+			return null;
+		}
+		if ( ! My_Account_UI_V1::subscription_payment_failed( $subscription ) ) {
+			return null;
+		}
+		$order   = $subscription->get_last_order( 'all', [ 'renewal' ] );
+		$created = $order->get_date_created();
+		if ( ! $created ) {
+			return null;
+		}
+		return [
+			'order_id' => (int) $order->get_id(),
+			'amount'   => html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' ),
+			'date'     => $created->getTimestamp(),
+			'pay_url'  => $order->get_checkout_payment_url(),
+		];
+	}
+
+	/**
+	 * Whether a subscription ended because a renewal payment didn't go through: it
+	 * expired, and its newest order is a renewal that was never paid. Newspack expires
+	 * a subscription left on hold by a failed renewal; a cancellation is always the
+	 * reader's or the publisher's choice, so it never counts.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function ended_after_failed_payment( \WC_Subscription $subscription ): bool {
+		if ( ! $subscription->has_status( 'expired' ) ) {
+			return false;
+		}
+		$last_renewal = $subscription->get_last_order( 'all', [ 'renewal' ] );
+		if ( ! is_a( $last_renewal, 'WC_Order' ) || ! $last_renewal->has_status( [ 'failed', 'pending' ] ) ) {
+			return false;
+		}
+		$last_order = $subscription->get_last_order( 'all', 'any' );
+		return is_a( $last_order, 'WC_Order' ) && (int) $last_order->get_id() === (int) $last_renewal->get_id();
+	}
+
+	/**
+	 * Whether a subscription's page says it ended because a renewal payment didn't go through.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return bool
+	 */
+	public static function shows_ended_notice( \WC_Subscription $subscription ): bool {
+		return self::ended_after_failed_payment( $subscription ) && self::get_end_timestamp( $subscription ) > 0;
+	}
+
+	/**
+	 * The reader's actions on a subscription, keyed by action.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return array
+	 */
+	public static function get_actions( \WC_Subscription $subscription, int $user_id ): array {
+		return function_exists( 'wcs_get_all_user_actions_for_subscription' ) ? (array) \wcs_get_all_user_actions_for_subscription( $subscription, $user_id ) : [];
+	}
+
+	/**
+	 * The notice a subscription's card carries: the failed payment to make, or why it ended.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return string Notice markup, escaped, or an empty string.
+	 */
+	public static function get_card_notice( \WC_Subscription $subscription, int $user_id ): string {
+		ob_start();
+		if ( self::get_failed_payment( $subscription, $user_id ) ) {
+			self::render_payment_failed_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
+		} elseif ( self::shows_ended_notice( $subscription ) ) {
+			self::render_ended_notice( $subscription, self::get_actions( $subscription, $user_id ), true );
+		}
+		return trim( (string) ob_get_clean() );
+	}
+
+	/**
+	 * The previous subscription the Subscriptions page leads with when the reader has
+	 * no current one: the most recently ended, when it ended because a renewal payment
+	 * didn't go through and the reader can subscribe again.
+	 *
+	 * @param \WC_Subscription[] $previous Previous subscriptions, most recently ended first.
+	 * @param int                $user_id  User ID.
+	 * @return \WC_Subscription|null
+	 */
+	public static function get_lead_ended_subscription( array $previous, int $user_id ) {
+		$subscription = reset( $previous );
+		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription ) ) {
+			return null;
+		}
+		return empty( self::get_actions( $subscription, $user_id )['resubscribe']['url'] ) ? null : $subscription;
+	}
+
+	/**
+	 * Whether a subscription's page says it was canceled and stays active until its end date.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return bool
 	 */
 	public static function shows_cancellation_notice( \WC_Subscription $subscription ): bool {
-		return $subscription->has_status( 'pending-cancel' )
-			&& (int) $subscription->get_time( 'end' ) > time()
-			&& ! My_Account_Donations::is_donation_subscription( $subscription );
+		return $subscription->has_status( 'pending-cancel' ) && (int) $subscription->get_time( 'end' ) > time();
+	}
+
+	/**
+	 * The notice type for a subscription's payment notices: the same severity as its
+	 * status badge, so the two never disagree, or a neutral notice when the badge is neutral.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string Notice type: success, warning, error, or info.
+	 */
+	public static function get_notice_type( \WC_Subscription $subscription ): string {
+		$modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription );
+		return $modifier ? $modifier : 'info';
+	}
+
+	/**
+	 * Print a notice under a subscription's header, or on its card, with its buttons.
+	 *
+	 * @param string $type    Notice type: success, warning, error, or info for a neutral notice.
+	 * @param string $message Message, unescaped.
+	 * @param array  $buttons Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up), and optional `primary` and `attributes`.
+	 * @param bool   $in_card Whether the notice sits on a subscription's card.
+	 */
+	private static function print_notice( string $type, string $message, array $buttons = [], bool $in_card = false ): void {
+		$classes = [ 'newspack-ui__notice', $in_card ? 'newspack-my-account__subscription-card__notice' : 'newspack-my-account__subscription-notice' ];
+		if ( 'info' !== $type ) {
+			$classes[] = 'newspack-ui__notice--' . $type;
+		}
+		?>
+		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo $in_card ? '' : ' role="status"'; ?>>
+			<?php Newspack_UI::print_notice_icon( $type ); ?>
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
+				<p><?php echo \esc_html( $message ); ?></p>
+				<?php if ( ! empty( $buttons ) ) : ?>
+					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+						<?php foreach ( $buttons as $button ) : ?>
+							<?php
+							$button_classes = [
+								'newspack-ui__button',
+								! empty( $button['primary'] ) ? 'newspack-ui__button--primary' : 'newspack-ui__button--outline',
+								'newspack-ui__button--small',
+								'newspack-ui__button--medium-on-mobile',
+								\sanitize_html_class( $button['action'] ),
+							];
+							$attributes     = '';
+							foreach ( (array) ( $button['attributes'] ?? [] ) as $name => $value ) {
+								$attributes .= sprintf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
+							}
+							?>
+							<a class="<?php echo \esc_attr( implode( ' ', $button_classes ) ); ?>" href="<?php echo \esc_url( $button['url'] ); ?>"<?php echo $attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built. ?>><?php echo \esc_html( $button['label'] ); ?></a>
+						<?php endforeach; ?>
+					</div>
+				<?php endif; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render the notice on a subscription on hold because a renewal payment failed:
+	 * the amount and date of that payment, a button to pay it, and one to change the
+	 * card when the reader can.
+	 *
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
+	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 */
+	public static function render_payment_failed_notice( $subscription, $actions = [], bool $in_card = false ): void {
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return;
+		}
+		$payment = self::get_failed_payment( $subscription, \get_current_user_id() );
+		if ( ! $payment ) {
+			return;
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		$date        = My_Account_Donations::format_timestamp( $payment['date'] );
+		if ( ! $is_donation ) {
+			/* translators: 1: the amount due, 2: the date the payment was due. */
+			$message = sprintf( __( "We couldn't take your %1\$s payment on %2\$s. Pay it to restart your subscription.", 'newspack-plugin' ), $payment['amount'], $date );
+		} else {
+			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			if ( 'month' === $period ) {
+				/* translators: 1: the amount due, 2: the date the donation was due. */
+				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your monthly donation.", 'newspack-plugin' ), $payment['amount'], $date );
+			} elseif ( 'year' === $period ) {
+				/* translators: 1: the amount due, 2: the date the donation was due. */
+				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your yearly donation.", 'newspack-plugin' ), $payment['amount'], $date );
+			} else {
+				/* translators: 1: the amount due, 2: the date the donation was due. */
+				$message = sprintf( __( "We couldn't take your %1\$s donation on %2\$s. Pay it to restart your recurring donation.", 'newspack-plugin' ), $payment['amount'], $date );
+			}
+		}
+		$buttons = [
+			[
+				'url'        => $payment['pay_url'],
+				/* translators: %s: the amount due. */
+				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $payment['amount'] ),
+				'action'     => 'pay',
+				'primary'    => true,
+				'attributes' => [
+					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
+					'data-subscription-id' => $subscription->get_id(),
+				],
+			],
+		];
+		if ( is_array( $actions ) && ! empty( $actions['change_payment_method']['url'] ) ) {
+			$buttons[] = [
+				'url'    => $actions['change_payment_method']['url'],
+				'label'  => __( 'Use a different card', 'newspack-plugin' ),
+				'action' => 'change_payment_method',
+			];
+		}
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
+	}
+
+	/**
+	 * Render the notice on a subscription that ended because a renewal payment didn't
+	 * go through, with WooCommerce Subscriptions' resubscribe action when the reader can take it.
+	 *
+	 * @param \WC_Subscription|null $subscription Subscription, from the hook.
+	 * @param array                 $actions      The reader's actions on the subscription, keyed by action.
+	 * @param bool                  $in_card      Whether the notice sits on the subscription's card.
+	 */
+	public static function render_ended_notice( $subscription, $actions = [], bool $in_card = false ): void {
+		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription ) ) {
+			return;
+		}
+		$is_donation = My_Account_Donations::is_donation_subscription( $subscription );
+		$date        = My_Account_Donations::format_timestamp( self::get_end_timestamp( $subscription ) );
+		$message = $is_donation
+			/* translators: %s: the date the donation ended. */
+			? sprintf( __( "This donation ended on %s because the payment didn't go through.", 'newspack-plugin' ), $date )
+			/* translators: %s: the date the subscription ended. */
+			: sprintf( __( "This subscription ended on %s because the payment didn't go through.", 'newspack-plugin' ), $date );
+		$buttons = [];
+		if ( is_array( $actions ) && ! empty( $actions['resubscribe']['url'] ) ) {
+			$label     = $is_donation ? __( 'Restart donation', 'newspack-plugin' ) : __( 'Subscribe again', 'newspack-plugin' );
+			$buttons[] = [
+				'url'        => $actions['resubscribe']['url'],
+				'label'      => $label,
+				'action'     => 'resubscribe',
+				'primary'    => true,
+				'attributes' => [ 'data-title' => $label ],
+			];
+		}
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
 	}
 
 	/**
@@ -184,23 +433,35 @@ class My_Account_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_cancellation_notice( $subscription ) ) {
 			return;
 		}
-		$reactivate_url = is_array( $actions ) && ! empty( $actions['reactivate']['url'] ) ? $actions['reactivate']['url'] : '';
-		?>
-		<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__subscription-notice" role="status">
-			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
-				<p>
-					<?php
-					/* translators: %s: the date the canceled subscription ends. */
-					echo \esc_html( sprintf( __( 'This subscription is canceled. It stays active until %s.', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
-					?>
-				</p>
-				<?php if ( $reactivate_url ) : ?>
-					<a class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile reactivate" href="<?php echo \esc_url( $reactivate_url ); ?>"><?php esc_html_e( 'Keep subscription', 'newspack-plugin' ); ?></a>
-				<?php endif; ?>
-			</div>
-		</div>
-		<?php
+		$end = My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) );
+		if ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			if ( 'month' === $period ) {
+				/* translators: %s: the date the canceled donation ends. */
+				$message = sprintf( __( "Your monthly donation ends on %s. We won't take any more payments.", 'newspack-plugin' ), $end );
+			} elseif ( 'year' === $period ) {
+				/* translators: %s: the date the canceled donation ends. */
+				$message = sprintf( __( "Your yearly donation ends on %s. We won't take any more payments.", 'newspack-plugin' ), $end );
+			} else {
+				/* translators: %s: the date the canceled donation ends. */
+				$message = sprintf( __( "Your recurring donation ends on %s. We won't take any more payments.", 'newspack-plugin' ), $end );
+			}
+			$label = __( 'Keep donation', 'newspack-plugin' );
+		} else {
+			/* translators: %s: the date the canceled subscription ends. */
+			$message = sprintf( __( 'This subscription is canceled. It stays active until %s.', 'newspack-plugin' ), $end );
+			$label   = __( 'Keep subscription', 'newspack-plugin' );
+		}
+		$buttons = [];
+		if ( is_array( $actions ) && ! empty( $actions['reactivate']['url'] ) ) {
+			$buttons[] = [
+				'url'     => $actions['reactivate']['url'],
+				'label'   => $label,
+				'action'  => 'reactivate',
+				'primary' => true,
+			];
+		}
+		self::print_notice( 'warning', $message, $buttons );
 	}
 
 	/**

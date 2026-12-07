@@ -44,6 +44,10 @@
 	}
 }
 
+.woocommerce-account.newspack-my-account.newspack-ui .newspack-my-account__subscription-list + table.woocommerce-orders-table {
+	margin-top: var(--newspack-ui-spacer-5);
+}
+
 @include mixins.media-below( mobile ) {
 	.newspack-my-account {
 		.newspack-my-account__subscription-list {

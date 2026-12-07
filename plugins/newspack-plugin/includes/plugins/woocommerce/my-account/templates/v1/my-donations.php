@@ -40,12 +40,17 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 					$meta[] = esc_html( $subscription->get_payment_method_to_display( 'customer' ) );
 				}
 			}
+			if ( $subscription->has_status( 'pending-cancel' ) && $subscription->get_time( 'end' ) > 0 ) {
+				/* translators: %s: date the canceled subscription ends */
+				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( (int) $subscription->get_time( 'end' ) ) ) );
+			}
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $subscription,
 					'title'        => $hide_billing ? esc_html( My_Account_Donations::get_frequency_label( $subscription ) ) : $subscription->get_formatted_order_total(),
 					'meta'         => $meta,
 					'action_label' => __( 'Manage donation', 'newspack-plugin' ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, get_current_user_id() ),
 				]
 			);
 		endforeach;

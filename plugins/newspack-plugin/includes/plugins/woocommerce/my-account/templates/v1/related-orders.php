@@ -16,6 +16,8 @@ $is_group_member_subscription = Group_Subscription::is_group_subscription( $subs
 if ( $is_group_member_subscription ) {
 	return;
 }
+
+$failed_payment = My_Account_Subscriptions::get_failed_payment( $subscription, get_current_user_id() );
 ?>
 <header>
 	<h2><?php esc_html_e( 'Billing history', 'newspack-plugin' ); ?></h2>
@@ -58,7 +60,7 @@ if ( $is_group_member_subscription ) {
 			<time datetime="<?php echo esc_attr( $order_date->date( 'Y-m-d' ) ); ?>" title="<?php echo esc_attr( $order_date->getTimestamp() ); ?>"><?php echo wp_kses_post( $order_date->date_i18n( wc_date_format() ) ); ?></time>
 		</td>
 		<td class="order-status woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-			<?php My_Account_UI_V1::render_order_status( $order, My_Account_UI_V1::get_order_status_label( $order ), My_Account_UI_V1::order_can_be_paid( $order ) ); ?>
+			<?php My_Account_UI_V1::render_order_status( $order, My_Account_UI_V1::get_order_status_label( $order ), My_Account_UI_V1::order_can_be_paid( $order ) && ( ! $failed_payment || $failed_payment['order_id'] !== (int) $order->get_id() ) ); ?>
 		</td>
 		<td class="order-total woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'Used in data attribute. Escaped', 'newspack-plugin' ); ?>">
 			<?php echo wp_kses_post( $order->get_formatted_order_total() ); ?>

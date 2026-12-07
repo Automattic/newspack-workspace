@@ -53,8 +53,12 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 }
 
 $dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] );
-if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
+$shows_cancellation_notice = My_Account_Subscriptions::shows_cancellation_notice( $subscription );
+if ( $shows_cancellation_notice ) {
 	unset( $dropdown_actions['reactivate'] );
+}
+if ( My_Account_Subscriptions::shows_ended_notice( $subscription ) ) {
+	unset( $dropdown_actions['resubscribe'] );
 }
 
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
@@ -101,8 +105,9 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 	<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 		<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 		<?php
-		// Members get a view-only experience: no owner-only management controls.
-		$items = $is_group_member_subscription ? [] : $subscription->get_items();
+		// Members get a view-only experience: no owner-only management controls. A canceled
+		// donation offers Keep donation in its notice, since editing one would also reactivate it.
+		$items = $is_group_member_subscription || ( $shows_cancellation_notice && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) ? [] : $subscription->get_items();
 		if ( 1 < count( $items ) ) {
 			\add_filter(
 				'woocommerce_subscriptions_switch_link_classes',
