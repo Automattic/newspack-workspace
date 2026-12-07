@@ -278,6 +278,8 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_statement_url( (string) $this->year ) ) . '"', $html );
 		$this->assertStringContainsString( 'period=' . $this->year, My_Account_Invoices::get_statement_url( (string) $this->year ) );
 		$this->assertStringContainsString( 'target="_blank" rel="noopener"', $html );
+		$this->assertStringContainsString( '<span aria-hidden="true">&middot;</span>', $html );
+		$this->assertSame( 2, substr_count( $html, '<bdi>' ), 'Amounts keep their bidi isolation.' );
 	}
 
 	/**

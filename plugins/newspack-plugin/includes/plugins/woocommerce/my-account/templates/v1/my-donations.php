@@ -33,36 +33,39 @@ if ( $lead_ended ) {
 <?php
 if ( $giving_summary ) :
 	$statement_year = (string) $giving_summary['statement_year'];
+	$amount_html    = array_merge( wp_kses_allowed_html( 'post' ), [ 'bdi' => [] ] );
 	?>
 <section class="newspack-my-account__donations newspack-my-account__donations--summary">
 	<div class="newspack-ui__box newspack-ui__spacing-bottom--0">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-			<p class="newspack-ui__font--m newspack-ui__font--bold">
+			<p class="newspack-ui__font--m newspack-ui__font--bold newspack-my-account__giving-summary-total">
 				<?php
-				echo wp_kses_post(
+				echo wp_kses(
 					sprintf(
 						/* translators: 1: the total given, one amount per currency. 2: the date of the first donation. */
 						__( 'You’ve given %1$s since %2$s', 'newspack-plugin' ),
 						wp_sprintf( '%l', My_Account_Invoices::format_totals( $giving_summary['all'] ) ),
 						esc_html( My_Account_Donations::format_timestamp( (int) $giving_summary['since'] ) )
-					)
+					),
+					$amount_html
 				);
 				?>
 			</p>
 			<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
 				<?php
 				if ( ! empty( $giving_summary['this_year'] ) ) {
-					echo wp_kses_post(
+					echo wp_kses(
 						sprintf(
 							/* translators: %s: the total given this year, one amount per currency. */
 							__( 'This year: %s', 'newspack-plugin' ),
 							wp_sprintf( '%l', My_Account_Invoices::format_totals( $giving_summary['this_year'] ) )
-						)
+						),
+						$amount_html
 					);
-					echo ' · ';
+					echo ' <span aria-hidden="true">&middot;</span> ';
 				}
 				?>
-				<a href="<?php echo esc_url( My_Account_Invoices::get_statement_url( $statement_year ) ); ?>" class="newspack-ui__link" target="_blank" rel="noopener">
+				<a href="<?php echo esc_url( My_Account_Invoices::get_statement_url( $statement_year ) ); ?>" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">
 					<?php
 					/* translators: %s: a year. */
 					echo esc_html( sprintf( __( 'View your %s statement', 'newspack-plugin' ), $statement_year ) );
