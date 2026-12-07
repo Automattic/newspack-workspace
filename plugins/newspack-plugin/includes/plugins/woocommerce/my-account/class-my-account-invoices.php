@@ -30,6 +30,7 @@ class My_Account_Invoices {
 	const ALL_TIME                = 'all';
 	const FOOTER_OPTION           = 'newspack_reader_revenue_invoice_footer';
 	const CANCEL_MESSAGE_OPTION   = 'newspack_reader_revenue_cancel_donation_message';
+	const GIVING_SUMMARY_OPTION   = 'newspack_my_account_giving_summary';
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
@@ -95,6 +96,7 @@ class My_Account_Invoices {
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
 		\add_filter( 'sanitize_option_' . self::CANCEL_MESSAGE_OPTION, [ __CLASS__, 'sanitize_cancel_message' ] );
+		\add_filter( 'sanitize_option_' . self::GIVING_SUMMARY_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -250,6 +252,16 @@ class My_Account_Invoices {
 	 */
 	private static function get_statement_base_url(): string {
 		return \wc_get_endpoint_url( self::STATEMENT_ENDPOINT, '', \wc_get_page_permalink( 'myaccount' ) );
+	}
+
+	/**
+	 * The URL of a reader's statement for a period.
+	 *
+	 * @param string $period A year, or 'all' for all time.
+	 * @return string
+	 */
+	public static function get_statement_url( string $period ): string {
+		return \add_query_arg( self::PERIOD_PARAM, $period, self::get_statement_base_url() );
 	}
 
 	/**
@@ -794,35 +806,115 @@ class My_Account_Invoices {
 	 * }
 	 */
 	public static function get_statement_periods( int $user_id ): array {
+		return self::get_statement_overview( $user_id )['periods'];
+	}
+
+	/**
+	 * A reader's statement periods and the time of their first payment, from the object
+	 * cache when it holds them; see get_statement_periods() for when an entry expires.
+	 *
+	 * @param int $user_id The reader.
+	 * @return array {
+	 *     @type array $periods    Periods, as get_statement_periods() returns them.
+	 *     @type int   $first_paid Timestamp of the first payment, or 0.
+	 * }
+	 */
+	private static function get_statement_overview( int $user_id ): array {
 		$timezone  = \wp_timezone_string();
 		$cache_key = self::get_periods_cache_key( $user_id );
 		$cached    = \wp_cache_get( $cache_key, self::CACHE_GROUP );
-		if ( is_array( $cached ) && ( $cached['timezone'] ?? null ) === $timezone && is_array( $cached['periods'] ?? null ) ) {
-			return $cached['periods'];
+		if ( is_array( $cached ) && ( $cached['timezone'] ?? null ) === $timezone && is_array( $cached['periods'] ?? null ) && is_int( $cached['first_paid'] ?? null ) ) {
+			return [
+				'periods'    => $cached['periods'],
+				'first_paid' => $cached['first_paid'],
+			];
 		}
-		$periods = [];
-		$orders  = self::get_statement_orders( $user_id );
+		$periods    = [];
+		$first_paid = 0;
+		$orders     = self::get_statement_orders( $user_id );
 		if ( $orders ) {
 			$by_year = [];
 			foreach ( $orders as $order ) {
 				$by_year[ (int) self::get_payment_date( $order )->date( 'Y' ) ][] = $order;
 			}
 			krsort( $by_year );
-			$periods = [
+			$periods    = [
 				'all'   => self::get_totals( $orders ),
 				'years' => array_map( [ __CLASS__, 'get_totals' ], $by_year ),
 			];
+			$first_paid = self::get_payment_date( end( $orders ) )->getTimestamp();
 		}
 		\wp_cache_set(
 			$cache_key,
 			[
-				'timezone' => $timezone,
-				'periods'  => $periods,
+				'timezone'   => $timezone,
+				'periods'    => $periods,
+				'first_paid' => $first_paid,
 			],
 			self::CACHE_GROUP,
 			DAY_IN_SECONDS
 		);
-		return $periods;
+		return [
+			'periods'    => $periods,
+			'first_paid' => $first_paid,
+		];
+	}
+
+	/**
+	 * Whether the publisher shows readers a summary of their giving at the top of the
+	 * Donations page. On by default.
+	 *
+	 * @return bool
+	 */
+	public static function shows_giving_summary(): bool {
+		return \wp_validate_boolean( \get_option( self::GIVING_SUMMARY_OPTION, true ) );
+	}
+
+	/**
+	 * Sanitize the giving summary setting to 1 or 0, so a value such as "false" saved
+	 * from the command line turns it off.
+	 *
+	 * @param mixed $value Setting.
+	 * @return int
+	 */
+	public static function sanitize_giving_summary( $value ): int {
+		return \rest_sanitize_boolean( $value ) ? 1 : 0;
+	}
+
+	/**
+	 * What the giving summary at the top of the Donations page shows a reader. It counts
+	 * what their statements count, so its totals always match them, and it follows the
+	 * `newspack_my_account_statement_include_order` filter as they do.
+	 *
+	 * Null when the publisher turned it off, when an integration's page hosts donations,
+	 * since a total of the WooCommerce donations alone would leave out the integration's,
+	 * and for a reader with no paid donation.
+	 *
+	 * @param int $user_id The reader.
+	 * @return array|null {
+	 *     @type float[] $all            All-time totals by currency.
+	 *     @type float[] $this_year      This year's totals by currency; empty when there are
+	 *                                   none, or when they equal the all-time totals.
+	 *     @type int     $since          Timestamp of the first payment.
+	 *     @type int     $statement_year The latest year with a payment, whose statement it links to.
+	 * }
+	 */
+	public static function get_giving_summary( int $user_id ): ?array {
+		if ( ! $user_id || ! self::is_available() || ! self::shows_giving_summary() || My_Account_Donations::is_hosted_by_integration() ) {
+			return null;
+		}
+		$overview = self::get_statement_overview( $user_id );
+		$periods  = $overview['periods'];
+		if ( empty( $periods['all'] ) || empty( $periods['years'] ) || ! $overview['first_paid'] ) {
+			return null;
+		}
+		$this_year = $periods['years'][ (int) \wp_date( 'Y' ) ] ?? [];
+		return [
+			'all'            => $periods['all'],
+			'this_year'      => $this_year === $periods['all'] ? [] : $this_year,
+			'since'          => $overview['first_paid'],
+			'statement_year' => (int) array_key_first( $periods['years'] ),
+		];
 	}
 
 	/**
@@ -1208,6 +1300,7 @@ class My_Account_Invoices {
 	 *     @type string $footer         Footer HTML.
 	 *     @type string $cancel_message         Message shown when a reader cancels a recurring donation, empty for the default.
 	 *     @type string $cancel_message_default The default message.
+	 *     @type bool   $giving_summary         Whether the Donations page opens with a giving summary.
 	 * }
 	 */
 	public static function get_settings(): array {
@@ -1215,13 +1308,14 @@ class My_Account_Invoices {
 			'footer'                 => self::get_footer(),
 			'cancel_message'         => self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) ),
 			'cancel_message_default' => self::get_default_cancel_message(),
+			'giving_summary'         => self::shows_giving_summary(),
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML and `cancel_message` text.
+	 * @param array $settings Settings: `footer` HTML, `cancel_message` text and `giving_summary`.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
@@ -1230,6 +1324,9 @@ class My_Account_Invoices {
 		}
 		if ( array_key_exists( 'cancel_message', $settings ) ) {
 			\update_option( self::CANCEL_MESSAGE_OPTION, self::sanitize_cancel_message( $settings['cancel_message'] ), false );
+		}
+		if ( array_key_exists( 'giving_summary', $settings ) ) {
+			\update_option( self::GIVING_SUMMARY_OPTION, self::sanitize_giving_summary( $settings['giving_summary'] ), false );
 		}
 		return self::get_settings();
 	}
