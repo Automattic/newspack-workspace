@@ -156,6 +156,12 @@ describe( 'setupPasswordDisclosure', () => {
 			return { ...elements, calls, values };
 		};
 
+		const flushPromises = async () => {
+			for ( let i = 0; i < 5; i++ ) {
+				await Promise.resolve();
+			}
+		};
+
 		const mockReducedMotion = matches => {
 			window.matchMedia = jest.fn().mockImplementation( query => ( { matches, media: query } ) );
 		};
@@ -222,7 +228,7 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( document.activeElement ).toBe( toggle );
 		} );
 
-		it( 'only fades the fields in under reduced motion, and closes at once', () => {
+		it( 'keeps only the fades under reduced motion: the form closes at once and the toggle still fades in', async () => {
 			mockReducedMotion( true );
 			const { toggle, form, cancel, values } = renderWithLayout();
 			click( toggle );
@@ -231,11 +237,18 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( form.dataset.passwordMotion ).toBe( 'open' );
 			jest.runAllTimers();
 
+			let finishFade;
+			toggle.getAnimations = () => [ { animationName: 'fade', finished: new Promise( resolve => ( finishFade = resolve ) ) } ];
 			click( cancel );
 			expect( form.hidden ).toBe( true );
 			expect( form.dataset.passwordMotion ).toBeUndefined();
 			expect( form.hasAttribute( 'inert' ) ).toBe( false );
+			expect( toggle.dataset.passwordMotion ).toBe( 'enter' );
 			expect( document.activeElement ).toBe( toggle );
+
+			finishFade();
+			await flushPromises();
+			expect( toggle.dataset.passwordMotion ).toBeUndefined();
 		} );
 
 		it( 'leaves a form the server rendered open as it is on load', () => {

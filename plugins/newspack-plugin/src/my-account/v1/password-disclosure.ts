@@ -92,6 +92,18 @@ const spaceOf = ( element: HTMLElement | null ): number => {
  */
 const createSpaceMotion = ( form: HTMLFormElement, toggle: HTMLElement ) => {
 	let settleTimer: number | undefined;
+	let reveals = 0;
+
+	const revealToggle = () => {
+		const reveal = ++reveals;
+		toggle.dataset.passwordMotion = 'enter';
+		const fades = ( toggle.getAnimations?.() ?? [] ).filter( animation => 'animationName' in animation );
+		Promise.allSettled( fades.map( fade => fade.finished ) ).then( () => {
+			if ( reveal === reveals ) {
+				delete toggle.dataset.passwordMotion;
+			}
+		} );
+	};
 
 	const settle = () => {
 		window.clearTimeout( settleTimer );
@@ -112,6 +124,9 @@ const createSpaceMotion = ( form: HTMLFormElement, toggle: HTMLElement ) => {
 			const opening = ! form.hidden;
 			form.toggleAttribute( 'inert', ! opening );
 			const reduce = prefersReducedMotion();
+			if ( ! opening ) {
+				revealToggle();
+			}
 			if ( ! opening && reduce ) {
 				settle();
 				return;

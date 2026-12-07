@@ -65,7 +65,7 @@
 		}
 	}
 
-	.newspack-my-account__settings-row:has(> .newspack-my-account__password-form[data-password-motion="closed"]) [data-password-toggle] {
+	.newspack-my-account__settings-row-header > [data-password-toggle][data-password-motion="enter"] {
 		animation: newspack-my-account-password-toggle-enter var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
 	}
 }
