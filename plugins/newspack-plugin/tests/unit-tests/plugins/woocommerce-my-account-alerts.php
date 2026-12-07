@@ -20,6 +20,19 @@ require_once __DIR__ . '/../../mocks/wc-mocks.php';
 require_once __DIR__ . '/../../mocks/payment-tokens-mocks.php';
 require_once __DIR__ . '/../../mocks/wc-my-account.php';
 require_once __DIR__ . '/../../mocks/wcs-gifting-mock.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
+
+if ( ! function_exists( 'wc_get_account_menu_item_classes' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_menu_item_classes().
+	 *
+	 * @param string $endpoint Menu item endpoint.
+	 * @return string
+	 */
+	function wc_get_account_menu_item_classes( $endpoint ) {
+		return 'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--' . $endpoint;
+	}
+}
 
 if ( ! function_exists( 'is_account_page' ) ) {
 	/**
@@ -410,6 +423,8 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertFalse( My_Account_Alerts::is_enabled() );
 		$this->assertSame( [], My_Account_Alerts::get_alerts() );
 		$this->assertSame( '', $this->alert_html() );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$this->assertSame( '', $this->page_alert_html( [ 'edit-account' => '' ] ), 'No My Account page leads with one.' );
 	}
 
 	/**
@@ -502,35 +517,27 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With alerts off, no page leads with one.
-	 */
-	public function test_page_alert_follows_the_setting() {
-		$user_id = $this->sign_in_reader();
-		$this->make_failed_renewal( $user_id, self::DIGITAL );
-		$GLOBALS['newspack_test_is_account_page'] = true;
-		Reader_Activation::update_setting( My_Account_Alerts::SETTING, false );
-
-		$this->assertSame( '', $this->page_alert_html( [ 'edit-account' => '' ] ) );
-	}
-
-	/**
-	 * The sidebar carries no alert, only the menu line.
+	 * The sidebar carries no alert, only the menu line on the page that fixes the problem.
 	 */
 	public function test_sidebar_has_no_alert() {
 		$user_id = $this->sign_in_reader();
 		$this->make_failed_renewal( $user_id, self::DIGITAL );
-		$back_link      = [
-			'url'   => 'https://example.test/',
-			'label' => 'Back to homepage',
-		];
-		$nav_items      = [];
-		$sign_out_url   = '';
-		$sign_out_label = 'Sign out';
+		$menu = function () {
+			return [
+				'edit-account'    => 'Account settings',
+				'subscriptions'   => 'Subscriptions',
+				'customer-logout' => 'Sign out',
+			];
+		};
+		add_filter( 'newspack_test_wc_account_menu_items', $menu );
+		$this->reset_caches();
 
 		ob_start();
-		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-menu.php';
+		include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation.php';
 		$html = ob_get_clean();
+		remove_filter( 'newspack_test_wc_account_menu_items', $menu );
 
+		$this->assertStringContainsString( '>Payment failed</span>', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
 	}
 
