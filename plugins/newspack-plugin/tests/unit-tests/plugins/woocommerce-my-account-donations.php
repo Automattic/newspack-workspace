@@ -1416,14 +1416,15 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	/**
 	 * A donation subscription staged with paid orders, or with none.
 	 *
-	 * @param int  $user_id Customer.
-	 * @param bool $paid    Whether it has a paid order.
+	 * @param int   $user_id Customer.
+	 * @param bool  $paid    Whether it has a paid order.
+	 * @param array $extra   More subscription data.
 	 * @return WC_Subscription
 	 */
-	private function make_dated_donation( int $user_id, bool $paid ): WC_Subscription {
+	private function make_dated_donation( int $user_id, bool $paid, array $extra = [] ): WC_Subscription {
 		$parent = $this->make_dated_order( $user_id, $paid ? 'completed' : 'failed', '2026-11-05 10:00:00', self::DONATION_MONTHLY );
 		return wcs_create_subscription(
-			[
+			$extra + [
 				'id'               => $this->next_subscription_id++,
 				'customer_id'      => $user_id,
 				'status'           => 'active',
@@ -1435,6 +1436,30 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 				'related_orders'   => [ 'parent' => [ $parent ] ],
 			]
 		);
+	}
+
+	/**
+	 * A donation card does not show how the reader pays, whatever the method.
+	 */
+	public function test_donation_card_leaves_out_the_payment_method() {
+		$user_id = $this->sign_in_reader();
+		$this->make_dated_donation(
+			$user_id,
+			true,
+			[
+				'requires_manual_renewal' => false,
+				'payment_method_title'    => 'Visa ending in 4242',
+			]
+		);
+		$this->make_dated_donation( $user_id, true, [ 'requires_manual_renewal' => true ] );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'Next donation:', $html );
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $html );
+		$this->assertStringNotContainsString( 'Manual Renewal', $html );
 	}
 
 	/**

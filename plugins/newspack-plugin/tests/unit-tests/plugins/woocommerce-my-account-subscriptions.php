@@ -222,8 +222,8 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift recipient sees the gifted subscription without the buyer's price and
-	 * payment method, which the buyer still sees on their own card.
+	 * A gift recipient sees the gifted subscription without the buyer's price, which the
+	 * buyer still sees on their own card. Neither sees a payment method on the card.
 	 */
 	public function test_gift_recipient_does_not_see_buyer_billing() {
 		$buyer     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
@@ -259,7 +259,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Visa ending in 4242', $recipient_page );
 		$this->assertStringNotContainsString( 'Next payment:', $recipient_page );
 		$this->assertStringContainsString( '$45.00', $buyer_page );
-		$this->assertStringContainsString( 'Visa ending in 4242', $buyer_page );
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $buyer_page );
 		$this->assertStringContainsString( 'Next payment: January 15, 2030', $buyer_page );
 	}
 
@@ -917,5 +917,28 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Product ' . self::DIGITAL . '\s*</h1>#', $digital_header );
 		$this->assertSame( 'Monthly donation', My_Account_Subscriptions::get_name( $monthly ) );
 		$this->assertSame( 'Digital Subscription', My_Account_Subscriptions::get_name( $digital ) );
+	}
+
+	/**
+	 * A subscription card does not show how the reader pays, whatever the method.
+	 */
+	public function test_subscription_card_leaves_out_the_payment_method() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription(
+			$user_id,
+			self::DIGITAL,
+			'active',
+			[ 'next_payment' => strtotime( '+10 days' ) ],
+			[
+				'requires_manual_renewal' => false,
+				'payment_method_title'    => 'Visa ending in 4242',
+			]
+		);
+
+		$page = $this->render_page_as( $user_id );
+
+		$this->assertStringContainsString( 'Next payment:', $page );
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $page );
+		$this->assertStringNotContainsString( 'Manual Renewal', $page );
 	}
 }
