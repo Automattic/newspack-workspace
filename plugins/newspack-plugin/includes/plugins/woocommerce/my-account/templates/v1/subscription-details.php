@@ -2,7 +2,7 @@
 /**
  * Custom subscription details table template.
  * - Always show "next payment" date, even if it's empty.
- * - Always show "payment method", even if no next payment date.
+ * - Show "payment method" even if no next payment date, unless the subscription has ended or the reader does not pay for it.
  *
  * @author   Newspack
  * @category WooCommerce Subscriptions/Templates
@@ -135,12 +135,15 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			?>
 		<?php elseif ( ! $is_complimentary_subscription ) : ?>
 			<?php do_action( 'wcs_subscription_details_table_before_payment_method', $subscription ); ?>
+			<?php $payment_method = My_Account_Subscriptions::get_payment_method_label( $subscription, get_current_user_id() ); ?>
+			<?php if ( '' !== $payment_method ) : ?>
 		<tr>
 			<td><?php esc_html_e( 'Payment method', 'newspack-plugin' ); ?></td>
 			<td>
-				<span data-is_manual="<?php echo esc_attr( wc_bool_to_string( $subscription->is_manual() ) ); ?>" class="subscription-payment-method"><?php echo esc_html( $subscription->get_payment_method_to_display( 'customer' ) ); ?></span>
+				<span data-is_manual="<?php echo esc_attr( wc_bool_to_string( $subscription->is_manual() ) ); ?>" class="subscription-payment-method"><?php echo esc_html( $payment_method ); ?></span>
 			</td>
 		</tr>
+			<?php endif; ?>
 		<?php endif; ?>
 		<?php do_action( 'woocommerce_subscription_before_actions', $subscription ); ?>
 		<?php // Action buttons moved to Newspack's subscription-header.php template. ?>

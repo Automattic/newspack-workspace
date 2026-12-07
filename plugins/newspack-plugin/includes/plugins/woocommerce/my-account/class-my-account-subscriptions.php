@@ -149,6 +149,26 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * What the Payment method row shows for a subscription, or an empty string when the
+	 * row has nothing to say: the reader does not see the payer's billing, the
+	 * subscription has ended or is about to, or no method is on file.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return string
+	 */
+	public static function get_payment_method_label( \WC_Subscription $subscription, int $user_id ): string {
+		if ( self::hides_billing( $subscription, $user_id ) || $subscription->has_status( [ 'cancelled', 'expired', 'switched' ] ) ) {
+			return '';
+		}
+		if ( $subscription->is_manual() ) {
+			return $subscription->has_status( [ 'active', 'on-hold' ] ) ? __( 'You pay each renewal yourself', 'newspack-plugin' ) : '';
+		}
+		$label = trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
+		return in_array( strtolower( $label ), [ '', 'via', 'n/a', 'via n/a' ], true ) ? '' : $label;
+	}
+
+	/**
 	 * The name a subscription goes by: a donation's frequency, such as "Monthly donation",
 	 * else its first item's name, else its number.
 	 *

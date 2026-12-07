@@ -23,6 +23,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	public static function set_up_before_class() {
 		parent::set_up_before_class();
 		require_once dirname( __DIR__ ) . '/mocks/wc-mocks.php';
+		require_once dirname( __DIR__ ) . '/mocks/wcs-gifting-mock.php';
 	}
 
 	/**
@@ -85,11 +86,12 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	 *
 	 * @param string $status Subscription status.
 	 * @param int    $next   Next payment timestamp.
+	 * @param array  $extra  More subscription data, such as the payment method.
 	 * @return WC_Subscription
 	 */
-	private function paid_subscription( $status, $next ) {
+	private function paid_subscription( $status, $next, $extra = [] ) {
 		return new class(
-			[
+			$extra + [
 				'id'     => 9002,
 				'status' => $status,
 				'meta'   => [],
@@ -219,5 +221,119 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Cancel subscription', $html );
 		$this->assertStringContainsString( 'until the end of your current billing period', $html );
 		$this->assertStringNotContainsString( wp_date( wc_date_format(), $next ), $html );
+	}
+
+	/**
+	 * An active or on-hold manual-renewal subscription says the reader pays each renewal, not "Via Manual Renewal".
+	 *
+	 * @dataProvider manual_renewal_statuses
+	 *
+	 * @param string $status Subscription status.
+	 */
+	public function test_manual_renewal_reads_as_the_reader_paying_each_renewal( $status ) {
+		$html = $this->render_details(
+			$this->paid_subscription(
+				$status,
+				strtotime( '+20 days' ),
+				[
+					'requires_manual_renewal' => true,
+					'payment_method_title'    => 'Via Manual Renewal',
+				]
+			)
+		);
+
+		$this->assertStringContainsString( 'You pay each renewal yourself', $html );
+		$this->assertStringNotContainsString( 'Manual Renewal', $html );
+	}
+
+	/**
+	 * Statuses that still show the manual-renewal wording.
+	 *
+	 * @return array
+	 */
+	public function manual_renewal_statuses() {
+		return [
+			'active'  => [ 'active' ],
+			'on hold' => [ 'on-hold' ],
+		];
+	}
+
+	/**
+	 * Ended and ending subscriptions have no payment method row.
+	 *
+	 * @dataProvider payment_method_hidden_statuses
+	 *
+	 * @param string $status Subscription status.
+	 * @param bool   $manual Whether it renews manually.
+	 */
+	public function test_ended_subscription_has_no_payment_method_row( $status, $manual ) {
+		$html = $this->render_details(
+			$this->paid_subscription(
+				$status,
+				strtotime( '+20 days' ),
+				[
+					'requires_manual_renewal' => $manual,
+					'payment_method_title'    => 'Visa ending in 4242',
+				]
+			)
+		);
+
+		$this->assertStringNotContainsString( 'Payment method', $html );
+		$this->assertStringNotContainsString( 'Manual Renewal', $html );
+		$this->assertStringNotContainsString( 'You pay each renewal yourself', $html );
+	}
+
+	/**
+	 * Statuses whose Payment method row is left out.
+	 *
+	 * @return array
+	 */
+	public function payment_method_hidden_statuses() {
+		return [
+			'cancelled card'        => [ 'cancelled', false ],
+			'expired card'          => [ 'expired', false ],
+			'cancelled manual'      => [ 'cancelled', true ],
+			'expired manual'        => [ 'expired', true ],
+			'pending cancel manual' => [ 'pending-cancel', true ],
+		];
+	}
+
+	/**
+	 * A card stays as WooCommerce words it, and a subscription with no method on file has no row, not "N/A".
+	 */
+	public function test_card_method_stays_and_a_missing_method_has_no_row() {
+		$card = $this->render_details( $this->paid_subscription( 'active', strtotime( '+20 days' ), [ 'payment_method_title' => 'Visa ending in 4242' ] ) );
+		$none = $this->render_details( $this->paid_subscription( 'active', strtotime( '+20 days' ), [ 'payment_method_title' => 'N/A' ] ) );
+
+		$this->assertStringContainsString( 'Visa ending in 4242', $card );
+		$this->assertStringContainsString( 'Payment method', $card );
+		$this->assertStringNotContainsString( 'Payment method', $none );
+		$this->assertStringNotContainsString( 'N/A', $none );
+	}
+
+	/**
+	 * A gift recipient does not see the buyer's payment method.
+	 */
+	public function test_gift_recipient_does_not_see_the_buyers_payment_method() {
+		$buyer     = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$recipient = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$gift      = $this->paid_subscription(
+			'active',
+			strtotime( '+20 days' ),
+			[
+				'customer_id'          => $buyer,
+				'payment_method_title' => 'Visa ending in 4242',
+			] 
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient;
+
+		wp_set_current_user( $recipient );
+		$recipient_html = $this->render_details( $gift );
+		wp_set_current_user( $buyer );
+		$buyer_html = $this->render_details( $gift );
+		WCS_Gifting::$recipients = [];
+
+		$this->assertStringNotContainsString( 'Visa ending in 4242', $recipient_html );
+		$this->assertStringContainsString( 'Visa ending in 4242', $buyer_html );
 	}
 }
