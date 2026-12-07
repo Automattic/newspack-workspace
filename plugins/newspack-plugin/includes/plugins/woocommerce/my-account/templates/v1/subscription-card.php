@@ -14,6 +14,7 @@
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link, when there is one.
  *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
+ *     @type string           $notice       Optional notice at the top of the card, escaped.
  * }
  *
  * @package Newspack
@@ -28,6 +29,7 @@ $card_url       = $subscription ? $subscription->get_view_order_url() : (string)
 $card_title     = (string) $args['title'];
 $badge          = (string) ( $args['badge'] ?? '' );
 $meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
+$notice         = (string) ( $args['notice'] ?? '' );
 $card_to_update = $subscription ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
 $more_actions   = '';
 if ( $subscription && ! empty( $args['fire_actions'] ) ) {
@@ -41,6 +43,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	if ( $subscription ) {
 		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription, $card_to_update, wp_strip_all_tags( $card_title ) );
 	}
+	echo $notice; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Notice markup, escaped as it was built.
 	?>
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">

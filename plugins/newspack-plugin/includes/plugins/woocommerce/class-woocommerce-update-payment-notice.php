@@ -185,42 +185,18 @@ class WooCommerce_Update_Payment_Notice {
 			if ( ! $subscription->needs_payment() ) {
 				continue;
 			}
+			if ( My_Account_Subscriptions::shows_payment_notice_on_current_page( $subscription ) ) {
+				continue;
+			}
 
-			$line_items = $subscription->get_items();
-			if ( empty( $line_items ) ) {
+			$products = self::get_products( $subscription );
+			if ( ! $products ) {
 				continue;
 			}
-			$line_item  = reset( $line_items );
-			$product    = wc_get_product( $line_item->get_product_id() );
-			// Variation-accurate purchased product for membership-plan lookup;
-			// $product gets reassigned to the grouped/parent below for Layer 1.
-			$purchased_product = $line_item->get_product();
-			// If the product has a parent, use the parent product.
-			if ( $product->get_parent_id() ) {
-				$product = wc_get_product( $product->get_parent_id() );
-			}
-			// If the product belongs to a grouped product, use the grouped product.
-			if ( class_exists( 'WC_Subscriptions_Product' ) && method_exists( 'WC_Subscriptions_Product', 'get_visible_grouped_parent_product_ids' ) ) {
-				$parent = \WC_Subscriptions_Product::get_visible_grouped_parent_product_ids( $product );
-				if ( ! empty( $parent ) ) {
-					$product = wc_get_product( reset( $parent ) );
-				}
-			}
-			// Check if the reader holds another active subscription of the same grouped or
-			// variable product. A gift they gave away doesn't count: it gives them no access.
-			$children    = $product->get_children();
-			$product_ids = ! empty( $children ) ? $children : [ $product->get_id() ];
-			if ( ! empty( WooCommerce_Connection::get_active_subscriptions_for_user( wp_get_current_user()->ID, $product_ids ) ) ) {
+			if ( self::has_replacement_access( $subscription, wp_get_current_user()->ID ) ) {
 				continue;
 			}
-			// Also suppress when the reader holds equivalent active access (same
-			// membership plan via another active subscription, or active
-			// membership) bought through a different product. Pass this
-			// subscription's ID so an active membership derived from it is not
-			// mistaken for independent access. NPPM-2926.
-			if ( $purchased_product && Memberships::user_has_equivalent_active_access( $purchased_product, null, $subscription->get_id() ) ) {
-				continue;
-			}
+			$product = $products['product'];
 
 			$is_donation = Donations::is_donation_product( $product->get_id() );
 
@@ -268,6 +244,70 @@ class WooCommerce_Update_Payment_Notice {
 		}
 
 		return $notices;
+	}
+
+	/**
+	 * The products behind a subscription's first item: the product the reader bought,
+	 * variation-accurate, and the product it is sold as, which is the variable or
+	 * grouped parent when there is one.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return array{product: \WC_Product, purchased: \WC_Product|null}|null Null when the subscription has no product.
+	 */
+	private static function get_products( $subscription ): ?array {
+		$line_items = $subscription->get_items();
+		if ( empty( $line_items ) ) {
+			return null;
+		}
+		$line_item = reset( $line_items );
+		$product   = wc_get_product( $line_item->get_product_id() );
+		if ( ! $product ) {
+			return null;
+		}
+		$purchased = $line_item->get_product();
+		if ( $product->get_parent_id() ) {
+			$product = wc_get_product( $product->get_parent_id() );
+		}
+		if ( $product && class_exists( 'WC_Subscriptions_Product' ) && method_exists( 'WC_Subscriptions_Product', 'get_visible_grouped_parent_product_ids' ) ) {
+			$parent = \WC_Subscriptions_Product::get_visible_grouped_parent_product_ids( $product );
+			if ( ! empty( $parent ) ) {
+				$product = wc_get_product( reset( $parent ) );
+			}
+		}
+		if ( ! $product ) {
+			return null;
+		}
+		return [
+			'product'   => $product,
+			'purchased' => $purchased ? $purchased : null,
+		];
+	}
+
+	/**
+	 * Whether a reader already holds access that replaces a subscription awaiting
+	 * payment, so asking them to pay for it would charge them twice: another active
+	 * subscription of the same grouped or variable product, or the same membership
+	 * plans through a different product. A gift they gave away gives them no access,
+	 * so it doesn't count.
+	 *
+	 * @param \WC_Subscription $subscription The subscription awaiting payment.
+	 * @param int              $user_id      The reader.
+	 *
+	 * @return bool
+	 */
+	public static function has_replacement_access( $subscription, int $user_id ): bool {
+		$products = self::get_products( $subscription );
+		if ( ! $products || ! $user_id ) {
+			return false;
+		}
+		$children    = $products['product']->get_children();
+		$product_ids = ! empty( $children ) ? $children : [ $products['product']->get_id() ];
+		if ( ! empty( WooCommerce_Connection::get_active_subscriptions_for_user( $user_id, $product_ids ) ) ) {
+			return true;
+		}
+		// Passing this subscription keeps a membership that it keeps alive from counting as other access.
+		return $products['purchased'] && Memberships::user_has_equivalent_active_access( $products['purchased'], $user_id, $subscription->get_id() );
 	}
 
 	/**
@@ -333,7 +373,7 @@ class WooCommerce_Update_Payment_Notice {
 			$subscription  = $subscriptions ? reset( $subscriptions ) : null;
 		}
 		if ( $subscription && self::is_donation_subscription( $subscription ) ) {
-			$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+			$period = My_Account_Donations::get_single_period( $subscription );
 			if ( 'month' === $period ) {
 				/* translators: %s: the amount due. */
 				$message = sprintf( __( 'Pay %s to restart your monthly donation.', 'newspack-plugin' ), $amount );

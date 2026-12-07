@@ -23,6 +23,11 @@ $current_page     = $listed['current_page'];
 $max_num_pages    = $listed['max_num_pages'];
 $has_one_time     = 1 === $current_page && My_Account_One_Time_Access::user_has_entries( $user_id );
 $has_institutions = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
+$can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $has_one_time && ! $has_institutions;
+$lead_ended          = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $listed['previous'], $user_id ) : null;
+if ( $lead_ended ) {
+	array_shift( $listed['previous'] );
+}
 ?>
 <?php if ( ! empty( $listed['current'] ) ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--current">
@@ -40,12 +45,9 @@ $has_institutions = 1 === $current_page && My_Account_Institution_Access::user_h
 			if ( $next_payment ) {
 				/* translators: %s: date of the next payment */
 				$meta[] = esc_html( sprintf( __( 'Next payment: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $next_payment ) ) );
-				if ( ! $subscription->is_manual() ) {
-					$meta[] = esc_html( $subscription->get_payment_method_to_display( 'customer' ) );
-				}
 			}
 			if ( $ends_on ) {
-				/* translators: %s: date the canceled subscription ends */
+				/* translators: %s: date the canceled subscription or donation ends */
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $ends_on ) ) );
 			}
 			My_Account_Subscriptions::render_card(
@@ -56,6 +58,7 @@ $has_institutions = 1 === $current_page && My_Account_Institution_Access::user_h
 					'meta'         => $meta,
 					'action_label' => __( 'Manage subscription', 'newspack-plugin' ),
 					'fire_actions' => true,
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription ) ),
 				]
 			);
 		endforeach;
@@ -73,9 +76,30 @@ if ( $has_institutions ) {
 }
 ?>
 
-<?php if ( ! empty( $listed['previous'] ) ) : ?>
+<?php if ( ! empty( $listed['previous'] ) || $lead_ended ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--previous">
 	<h2><?php esc_html_e( 'Previous subscriptions', 'newspack-plugin' ); ?></h2>
+	<?php
+	if ( $lead_ended ) :
+		?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
+			<?php
+			My_Account_Subscriptions::render_card(
+				[
+					'subscription' => $lead_ended,
+					'title'        => esc_html( My_Account_Subscriptions::get_name( $lead_ended ) ),
+					'meta'         => My_Account_Subscriptions::hides_billing( $lead_ended, $user_id ) ? [] : [ $lead_ended->get_formatted_order_total() ],
+					'action_label' => __( 'View subscription', 'newspack-plugin' ),
+					'fire_actions' => true,
+					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, My_Account_Subscriptions::get_name( $lead_ended ) ),
+				]
+			);
+			?>
+		</div>
+		<?php
+	endif;
+	if ( ! empty( $listed['previous'] ) ) :
+		?>
 	<table class="my_account_subscriptions my_account_orders woocommerce-orders-table woocommerce-MyAccount-subscriptions shop_table shop_table_responsive woocommerce-orders-table--subscriptions">
 		<thead>
 			<tr>
@@ -115,6 +139,7 @@ if ( $has_institutions ) {
 			<?php endforeach; ?>
 		</tbody>
 	</table>
+	<?php endif; ?>
 	<?php if ( 1 < $max_num_pages ) : ?>
 		<div class="woocommerce-pagination woocommerce-pagination--without-numbers woocommerce-Pagination">
 			<?php if ( 1 !== $current_page ) : ?>
@@ -128,7 +153,7 @@ if ( $has_institutions ) {
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $has_one_time && ! $has_institutions ) : ?>
+<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $has_one_time && ! $has_institutions ) : ?>
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 		<?php

@@ -170,7 +170,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		$defaults               = ( new ReflectionClass( My_Account_Invoices::class ) )->getDefaultProperties();
-		foreach ( [ 'billing_history_printed', 'document_title', 'statement_orders', 'frequency_labels', 'statement_amounts', 'pending_readers' ] as $property ) {
+		foreach ( [ 'billing_history_printed', 'document_title', 'statement_orders', 'frequency_labels', 'statement_amounts', 'pending_readers', 'opens_invoice' ] as $property ) {
 			$reflection = new ReflectionProperty( My_Account_Invoices::class, $property );
 			$reflection->setAccessible( true );
 			$reflection->setValue( null, $defaults[ $property ] );

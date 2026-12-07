@@ -1,0 +1,44 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account {
+	.newspack-ui__box.newspack-my-account__profile-card {
+		margin-bottom: 0;
+
+		@include mixins.media-below( mobile ) {
+			border: 0;
+			border-radius: 0;
+			padding: 0;
+		}
+
+		> h2 {
+			margin: 0 0 var(--newspack-ui-spacer-4);
+		}
+	}
+
+	.woocommerce-MyAccount-content > .newspack-my-account__profile + .newspack-my-account__settings-row {
+		@include mixins.media( mobile ) {
+			border-top: 0;
+			padding-top: 0;
+		}
+	}
+
+	.newspack-my-account__settings-row-text {
+		min-width: 0;
+	}
+
+	.newspack-my-account__settings-row-header > .newspack-ui__button {
+		flex: none;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.woocommerce-MyAccount-content .lost_reset_password.newspack-my-account__password-form {
+		margin-top: var(--newspack-ui-spacer-5);
+
+		&[hidden] {
+			display: none;
+		}
+	}
+}

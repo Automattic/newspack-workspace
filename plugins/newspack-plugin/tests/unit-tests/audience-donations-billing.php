@@ -28,6 +28,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 	public function tear_down() {
 		delete_option( My_Account_Invoices::FOOTER_OPTION );
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
+		delete_option( My_Account_Invoices::GIVING_SUMMARY_OPTION );
 		parent::tear_down();
 	}
 
@@ -46,6 +47,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 				'footer'                 => 'Tax ID 12-3456789',
 				'cancel_message'         => 'Thanks for your support.',
 				'cancel_message_default' => My_Account_Invoices::get_default_cancel_message(),
+				'giving_summary'         => true,
 			],
 			$response->get_data()
 		);
@@ -64,6 +66,24 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( My_Account_Invoices::get_settings(), $response->get_data() );
 		$this->assertSame( 'Sorry to see you go.', $response->get_data()['cancel_message'] );
+		$this->assertSame( 'Tax ID 12-3456789', $response->get_data()['footer'] );
+	}
+
+	/**
+	 * The giving summary is on until the publisher turns it off, and saving it alone
+	 * leaves the other settings as they were.
+	 */
+	public function test_post_turns_the_giving_summary_off() {
+		update_option( My_Account_Invoices::FOOTER_OPTION, 'Tax ID 12-3456789' );
+		$this->assertTrue( My_Account_Invoices::shows_giving_summary() );
+
+		$request = new WP_REST_Request( 'POST', self::ROUTE );
+		$request->set_body_params( [ 'giving_summary' => false ] );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( $response->get_data()['giving_summary'] );
+		$this->assertFalse( My_Account_Invoices::shows_giving_summary() );
 		$this->assertSame( 'Tax ID 12-3456789', $response->get_data()['footer'] );
 	}
 

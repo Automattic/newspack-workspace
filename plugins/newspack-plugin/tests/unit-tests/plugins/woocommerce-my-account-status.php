@@ -56,26 +56,6 @@ if ( ! function_exists( 'wc_kses_notice' ) ) {
 	}
 }
 
-if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, then the same filter plugins use to drop it.
-	 *
-	 * @param WC_Order $order Order.
-	 * @return array[]
-	 */
-	function wc_get_account_orders_actions( $order ) {
-		$actions = [];
-		if ( $order->needs_payment() ) {
-			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
-				'name' => 'Pay',
-			];
-		}
-		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
-	}
-}
-
 /**
  * Test which status modifier each order and subscription status gets.
  */
@@ -187,20 +167,25 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An on-hold subscription whose renewal payment failed reads "Payment failed", as a warning.
+	 * An on-hold subscription whose renewal charge was declined reads "Payment failed",
+	 * and one whose renewal fell due without a charge reads "Payment due", both as warnings.
 	 */
 	public function test_subscription_on_hold_after_failed_renewal() {
-		foreach ( [ 'failed', 'pending' ] as $renewal_status ) {
+		$labels = [
+			'failed'  => 'Payment failed',
+			'pending' => 'Payment due',
+		];
+		foreach ( $labels as $renewal_status => $label ) {
 			$subscription = $this->make_on_hold_subscription( $renewal_status );
 
 			$this->assertTrue( My_Account_UI_V1::subscription_payment_failed( $subscription ), $renewal_status );
-			$this->assertSame( 'Payment failed', My_Account_UI_V1::get_subscription_status_label( $subscription ), $renewal_status );
+			$this->assertSame( $label, My_Account_UI_V1::get_subscription_status_label( $subscription ), $renewal_status );
 			$this->assertSame( 'warning', My_Account_UI_V1::get_subscription_status_modifier( $subscription ), $renewal_status );
 
 			$html = $this->render_subscription_status( $subscription );
 			$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--warning"', $html, $renewal_status );
 			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $renewal_status );
-			$this->assertMatchesRegularExpression( '/>Payment failed<\/span>/', $html, $renewal_status );
+			$this->assertMatchesRegularExpression( '/>' . $label . '<\/span>/', $html, $renewal_status );
 		}
 	}
 

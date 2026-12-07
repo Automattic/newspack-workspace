@@ -1354,7 +1354,7 @@ class WC_Order {
 		return '$' . number_format( (float) $this->get_total(), 2 );
 	}
 	public function get_view_order_url() {
-		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();
+		return apply_filters( 'woocommerce_get_view_order_url', $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id(), $this );
 	}
 	public function get_transaction_id() {
 		return $this->data['transaction_id'] ?? '';
@@ -1461,7 +1461,8 @@ class WC_Subscription {
 		return $this->data['payment_method_title'] ?? '';
 	}
 	public function get_payment_method_to_display( $context = 'view' ) {
-		return $this->get_payment_method_title();
+		$label = $this->get_payment_method_title();
+		return 'customer' === $context ? apply_filters( 'woocommerce_my_subscriptions_payment_method', $label, $this ) : $label;
 	}
 	public function get_payment_tokens() {
 		return $this->data['payment_tokens'] ?? [];
@@ -1734,9 +1735,39 @@ class WC_Subscription {
 	public function get_date( $type ) {
 		return $this->data['dates'][ $type ] ?? 0;
 	}
-	public function get_time( $type ) {
+	public function get_time( $type, $timezone = 'gmt' ) {
+		unset( $timezone );
 		return $this->data['times'][ $type ] ?? 0;
 	}
+
+	public function get_date_to_display( $type ) {
+		$timestamp = $this->get_time( $type );
+		if ( 'next_payment' === $type && ! $this->has_status( 'active' ) ) {
+			$timestamp = 0;
+		}
+		if ( $timestamp > 0 ) {
+			$time_diff = $timestamp - time();
+			if ( $time_diff > 0 && $time_diff < WEEK_IN_SECONDS ) {
+				$display = 'In ' . human_time_diff( time(), $timestamp );
+			} elseif ( $time_diff < 0 && abs( $time_diff ) < WEEK_IN_SECONDS ) {
+				$display = human_time_diff( time(), $timestamp ) . ' ago';
+			} else {
+				$display = date_i18n( wc_date_format(), $timestamp );
+			}
+		} else {
+			$placeholders = [
+				'end'       => 'Not yet ended',
+				'cancelled' => 'Not cancelled',
+			];
+			$display      = $placeholders[ $type ] ?? '-';
+		}
+		return apply_filters( 'woocommerce_subscription_date_to_display', $display, $type, $this );
+	}
+
+	public function is_one_payment() {
+		return ! empty( $this->data['is_one_payment'] );
+	}
+
 	public function calculate_date() {
 		$start    = strtotime( $this->get_date( 'start' ) );
 		$interval = $this->get_billing_interval();
@@ -2026,6 +2057,23 @@ if ( ! class_exists( 'WC_Subscriptions_Switcher' ) ) {
 			unset( $item, $subscription, $user_id );
 			global $wcs_mock_item_switchable;
 			return $wcs_mock_item_switchable ?? true;
+		}
+
+		/**
+		 * Print a switch link the way WooCommerce Subscriptions does: only for an item the
+		 * user can switch, with the filterable classes and text.
+		 *
+		 * @param int                   $item_id      Line item ID.
+		 * @param WC_Order_Item_Product $item         Line item.
+		 * @param WC_Subscription       $subscription Subscription the item belongs to.
+		 */
+		public static function print_switch_link( $item_id, $item, $subscription ) {
+			if ( ! self::can_item_be_switched_by_user( $item, $subscription ) ) {
+				return;
+			}
+			$classes = apply_filters( 'woocommerce_subscriptions_switch_link_classes', [ 'wcs-switch-link', 'button' ], $item_id, $item, $subscription );
+			$text    = apply_filters( 'woocommerce_subscriptions_switch_link_text', 'Upgrade or downgrade', $item_id, $item, $subscription );
+			printf( '<a href="%s" class="%s">%s</a>', esc_url( self::get_switch_url( $item_id, $item, $subscription ) ), esc_attr( implode( ' ', (array) $classes ) ), esc_html( $text ) );
 		}
 
 		public static function calculate_total_paid_since_last_order( $subscription, $subscription_item, $include_sign_up_fees = 'include_sign_up_fees', $orders_to_include = [] ) {
@@ -2354,6 +2402,17 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 		}
 	}
 	return array_values( $matches );
+}
+
+function wcs_is_order_last_renewal_of_subscription( $order, $subscription ) {
+	global $orders_database;
+	$last = 0;
+	foreach ( (array) $orders_database as $candidate ) {
+		if ( (int) $candidate->get_meta( '_subscription_renewal' ) === (int) $subscription->get_id() ) {
+			$last = max( $last, (int) $candidate->get_id() );
+		}
+	}
+	return $last === (int) $order->get_id();
 }
 
 function wcs_can_user_resubscribe_to( $subscription, $user_id = '' ) {
@@ -2714,6 +2773,13 @@ if ( ! function_exists( 'wc_date_format' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_time_format' ) ) {
+	function wc_time_format() {
+		$format = get_option( 'time_format' );
+		return apply_filters( 'woocommerce_time_format', $format ? $format : 'g:i a' );
+	}
+}
+
 /**
  * Real WC: order statuses considered "paid" (payment received).
  */
@@ -2848,11 +2914,49 @@ function wc_get_orders( $args ) {
 			}
 		);
 	}
+	if ( isset( $args['date_paid'] ) && is_string( $args['date_paid'] ) && str_contains( $args['date_paid'], '...' ) ) {
+		// Support the '{timestamp}...{timestamp}' range form. Real WC includes both ends.
+		[ $start, $end ] = array_map( 'intval', explode( '...', $args['date_paid'], 2 ) );
+		$orders          = array_filter(
+			$orders,
+			function( $order ) use ( $start, $end ) {
+				$date_paid = $order->get_date_paid();
+				return $date_paid && $date_paid->getTimestamp() >= $start && $date_paid->getTimestamp() <= $end;
+			}
+		);
+	}
+	if ( ! empty( $args['newspack_donation_statement_after'] ) ) {
+		// The custom-post-type store has no `field_query`; the caller narrows the query with a `posts_where` filter on this query var.
+		$after  = (int) $args['newspack_donation_statement_after'];
+		$orders = array_filter(
+			$orders,
+			function( $order ) use ( $after ) {
+				return (int) $order->get_id() > $after;
+			}
+		);
+	}
+	foreach ( (array) ( $args['field_query'] ?? [] ) as $clause ) {
+		// HPOS's `field_query`, here only for the order ID compared with '>'.
+		if ( is_array( $clause ) && 'id' === ( $clause['field'] ?? '' ) && '>' === ( $clause['compare'] ?? '' ) ) {
+			$after  = (int) $clause['value'];
+			$orders = array_filter(
+				$orders,
+				function( $order ) use ( $after ) {
+					return (int) $order->get_id() > $after;
+				}
+			);
+		}
+	}
 	// Real WC sorts by creation date, newest first unless `order` says ASC. The ID
 	// tie-breaker stands in for `'orderby' => 'date ID'`; with `date` alone real WC
-	// leaves orders created in the same second in no fixed order.
+	// leaves orders created in the same second in no fixed order. `'orderby' => 'ID'`
+	// sorts by ID alone.
 	$descending = 'ASC' !== strtoupper( (string) ( $args['order'] ?? '' ) );
-	$sort_key   = function( $order ) {
+	$by_id      = in_array( $args['orderby'] ?? '', [ 'ID', 'id' ], true );
+	$sort_key   = function( $order ) use ( $by_id ) {
+		if ( $by_id ) {
+			return [ $order->get_id() ];
+		}
 		$date_created = $order->get_date_created();
 		return [ $date_created ? $date_created->getTimestamp() : 0, $order->get_id() ];
 	};
@@ -3013,6 +3117,30 @@ function wc_set_notices( $notices ) {
 function wcs_get_subscription_status_name( $status ) {
 	return ucfirst( $status );
 }
+if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
+	 * payment, View for every order, then the filter plugins use to change them.
+	 *
+	 * @param WC_Order $order Order.
+	 * @return array[]
+	 */
+	function wc_get_account_orders_actions( $order ) {
+		$actions = [];
+		if ( $order->needs_payment() ) {
+			$actions['pay'] = [
+				'url'  => $order->get_checkout_payment_url(),
+				'name' => 'Pay',
+			];
+		}
+		$actions['view'] = [
+			'url'  => $order->get_view_order_url(),
+			'name' => 'View',
+		];
+		return apply_filters( 'woocommerce_my_account_my_orders_actions', $actions, $order );
+	}
+}
+
 function wcs_get_all_user_actions_for_subscription( $subscription, $user_id ) {
 	return apply_filters( 'wcs_view_subscription_actions', [], $subscription, $user_id );
 }
@@ -3244,6 +3372,47 @@ if ( ! class_exists( 'WCS_Customer_Store' ) ) {
 		}
 		public function get_users_subscription_ids( $user_id ) {
 			return self::$mock_user_subscription_ids[ $user_id ] ?? [];
+		}
+	}
+}
+
+if ( ! class_exists( 'WCS_Retry_Manager' ) ) {
+	/**
+	 * Mock of WCS_Retry_Manager. Retries are on when the real setting is 'yes'; drive
+	 * the store's retry counts via the static $mock_retry_counts map ( order_id => int ).
+	 */
+	class WCS_Retry_Manager {
+		public static $mock_retry_counts = [];
+		public static function is_retry_enabled() {
+			return 'yes' === get_option( 'woocommerce_subscriptions_enable_retry', 'no' );
+		}
+		public static function store() {
+			return new class() {
+				public function get_retry_count_for_order( $order_id ) {
+					return WCS_Retry_Manager::$mock_retry_counts[ $order_id ] ?? 0;
+				}
+			};
+		}
+	}
+}
+
+if ( ! class_exists( 'WCS_Retry_Rule' ) ) {
+	/**
+	 * Mock of WCS_Retry_Rule, read from the same raw rule data as the real class.
+	 */
+	class WCS_Retry_Rule {
+		protected $data;
+		public function __construct( $rule_data ) {
+			$this->data = $rule_data;
+		}
+		public function get_retry_interval() {
+			return $this->data['retry_after_interval'] ?? 0;
+		}
+		public function has_email_template( $recipient = 'customer' ) {
+			return ! empty( $this->data[ 'email_template_' . $recipient ] );
+		}
+		public function get_email_template( $recipient = 'customer' ) {
+			return $this->data[ 'email_template_' . $recipient ] ?? '';
 		}
 	}
 }

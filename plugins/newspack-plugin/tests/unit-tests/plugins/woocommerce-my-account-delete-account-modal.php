@@ -165,11 +165,11 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 	/**
 	 * A reader who bought a gift pays for it but doesn't hold it, which leaves
-	 * their `active_subscriptions` item empty. Deleting their account still
-	 * changes the gift, because WooCommerce Subscriptions removes its recipient,
-	 * so they are warned. The warning has to come from what the buyer pays for.
+	 * their `active_subscriptions` item empty. Deleting their account doesn't
+	 * cancel the gift, so they are not warned about recurring payments, matching
+	 * the Delete account row.
 	 */
-	public function test_gift_buyer_is_warned_about_recurring_payments() {
+	public function test_gift_buyer_is_not_warned_about_recurring_payments() {
 		$recipient_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		$gift         = $this->create_subscription( $this->reader_id );
 		\WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
@@ -189,8 +189,8 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$modal = $this->render_delete_account_modal();
 
-		$this->assertStringContainsString( 'recurring payments will be cancelled', $modal );
-		$this->assertStringContainsString( 'Manage subscriptions', $modal );
+		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
 	}
 
 	/**
@@ -331,5 +331,17 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		$modal = $this->render_delete_account_modal();
 		$this->assertStringNotContainsString( 'recurring payments will be cancelled', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
+	}
+
+	/**
+	 * A subscription on hold after a failed payment still bills the reader once
+	 * the payment goes through, so deleting cancels it and the reader is warned.
+	 */
+	public function test_on_hold_subscriber_is_warned_about_recurring_payments() {
+		$this->create_subscription( $this->reader_id, 'on-hold' );
+		$modal = $this->render_delete_account_modal();
+
+		$this->assertStringContainsString( 'recurring payments will be cancelled', $modal );
+		$this->assertStringContainsString( 'Manage subscriptions', $modal );
 	}
 }

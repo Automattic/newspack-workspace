@@ -16,8 +16,22 @@ defined( 'ABSPATH' ) || exit;
  * Newspack "My Account" customizations v1.x.x.
  */
 class My_Account_UI_V1_Passwords {
-	const RESET_PASSWORD_ACTION = 'newspack_my_account_reset_password';
-	const RESET_PASSWORD_URL_PARAM = 'newspack-reset-password';
+	const RESET_PASSWORD_ACTION     = 'newspack_my_account_reset_password';
+	const RESET_PASSWORD_URL_PARAM  = 'newspack-reset-password';
+	const CHANGE_PASSWORD_URL_PARAM = 'change-password';
+	const PASSWORD_SECTION_ID       = 'account-password';
+
+	/**
+	 * User meta holding when the reader arrived from their emailed reset link. The URL's
+	 * nonce alone can't prove that: it stays valid for a day, in browser history too.
+	 */
+	const RESET_FLOW_META = 'np_reset_password_flow';
+
+	/**
+	 * How long after following the emailed link the reader can set a new password
+	 * without the current one.
+	 */
+	const RESET_FLOW_TTL = HOUR_IN_SECONDS;
 
 	/**
 	 * Initialize.
@@ -31,6 +45,7 @@ class My_Account_UI_V1_Passwords {
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_password_reset_success' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'add_reset_password_modal' ] );
 		\add_filter( 'woocommerce_lost_password_message', [ __CLASS__, 'lost_password_message' ] );
+		\add_action( 'password_reset', [ __CLASS__, 'end_reset_flow' ] );
 	}
 
 	/**
@@ -51,6 +66,59 @@ class My_Account_UI_V1_Passwords {
 			return $message;
 		}
 		return $first . '<br />' . \esc_html__( 'You will receive a link to create a new password via email.', 'newspack-plugin' );
+	}
+
+	/**
+	 * URL of the Account settings page.
+	 *
+	 * @return string
+	 */
+	public static function get_account_settings_url(): string {
+		return My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT );
+	}
+
+	/**
+	 * URL of the Password row on the Account settings page.
+	 *
+	 * @param bool $open Whether the change password form renders open, for readers
+	 *                   whose browser does not run the page's scripts.
+	 *
+	 * @return string
+	 */
+	public static function get_password_section_url( bool $open = false ): string {
+		$url = self::get_account_settings_url();
+		if ( $open ) {
+			$url = \add_query_arg( self::CHANGE_PASSWORD_URL_PARAM, '1', $url );
+		}
+		return $url . '#' . self::PASSWORD_SECTION_ID;
+	}
+
+	/**
+	 * Whether the change password form renders open: when the reader asked for it
+	 * through the URL, or when their submission failed. A successful change
+	 * redirects, so a page rendered from the form's own POST carries its errors.
+	 *
+	 * @return bool
+	 */
+	public static function is_password_form_open(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a form renders open.
+		if ( ! empty( $_GET[ self::CHANGE_PASSWORD_URL_PARAM ] ) ) {
+			return true;
+		}
+		$action = isset( $_POST['action'] ) ? \sanitize_text_field( \wp_unslash( $_POST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified below.
+		$nonce  = isset( $_POST['woocommerce-reset-password-nonce'] ) ? \sanitize_text_field( \wp_unslash( $_POST['woocommerce-reset-password-nonce'] ) ) : '';
+		return self::RESET_PASSWORD_ACTION === $action && false !== \wp_verify_nonce( $nonce, 'reset_password' );
+	}
+
+	/**
+	 * Whether the reader can also sign in with a code sent to their email.
+	 *
+	 * @param \WP_User $user The reader.
+	 *
+	 * @return bool
+	 */
+	public static function can_sign_in_with_code( $user ): bool {
+		return $user instanceof \WP_User && Magic_Link::can_magic_link( $user->ID ) && Magic_Link::is_otp_enabled( $user );
 	}
 
 	/**
@@ -96,7 +164,8 @@ class My_Account_UI_V1_Passwords {
 			$rp_login               = $userdata ? $userdata->user_login : '';
 			$user                   = \check_password_reset_key( $rp_key, $rp_login );
 
-			if ( is_a( $user, 'WP_User' ) ) {
+			// The cookie is client input, so a valid key for any other account must not count.
+			if ( $user instanceof \WP_User && $user->ID === \get_current_user_id() ) {
 				return true;
 			}
 		}
@@ -127,11 +196,13 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
+		\update_user_meta( \get_current_user_id(), self::RESET_FLOW_META, time() );
+
 		\wp_safe_redirect(
 			\add_query_arg(
 				self::RESET_PASSWORD_URL_PARAM,
 				\wp_create_nonce( 'newspack_my_account_reset_password' ),
-				My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
+				self::get_account_settings_url()
 			)
 		);
 		exit;
@@ -157,9 +228,8 @@ class My_Account_UI_V1_Passwords {
 			return $errors;
 		}
 
-		// If resetting via the email-based flow, skip the password check.
-		$reset_password = filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( $reset_password ) {
+		// The emailed reset flow has no current password to give.
+		if ( self::is_reset_flow() ) {
 			return $errors;
 		}
 
@@ -187,6 +257,37 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
+	 * Whether this request continues the current reader's emailed password reset: the URL
+	 * carries the nonce redirect_reset_password_link() issued after checking the reader's
+	 * own reset key, within an hour of that check, and the password hasn't been set since.
+	 *
+	 * @return bool
+	 */
+	public static function is_reset_flow(): bool {
+		$user_id = \get_current_user_id();
+		if ( ! $user_id ) {
+			return false;
+		}
+		$reset_password = filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( ! $reset_password || ! \wp_verify_nonce( $reset_password, 'newspack_my_account_reset_password' ) ) {
+			return false;
+		}
+		$started = (int) \get_user_meta( $user_id, self::RESET_FLOW_META, true );
+		return $started > 0 && ( time() - $started ) < self::RESET_FLOW_TTL;
+	}
+
+	/**
+	 * Close the reset flow once the password changes, so its link can't be used again.
+	 *
+	 * @param \WP_User $user The user whose password was reset.
+	 */
+	public static function end_reset_flow( $user ) {
+		if ( $user instanceof \WP_User ) {
+			\delete_user_meta( $user->ID, self::RESET_FLOW_META );
+		}
+	}
+
+	/**
 	 * Display a success notice if the password was updated.
 	 */
 	public static function maybe_password_reset_success() {
@@ -205,8 +306,7 @@ class My_Account_UI_V1_Passwords {
 		}
 
 		// If the user has clicked the button from the reset password email, show the modal.
-		$reset_password = filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( ! $reset_password || ! \wp_verify_nonce( $reset_password, 'newspack_my_account_reset_password' ) ) {
+		if ( ! self::is_reset_flow() ) {
 			return;
 		}
 
