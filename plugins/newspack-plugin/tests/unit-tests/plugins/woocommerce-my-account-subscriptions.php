@@ -896,4 +896,26 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'It stays active until March 16, 2030.', $without_action );
 		$this->assertStringNotContainsString( '<a ', $without_action );
 	}
+
+	/**
+	 * A donation's page is titled by how often it renews, not by its product name; any
+	 * other subscription keeps its product name.
+	 */
+	public function test_donation_header_title_is_its_frequency() {
+		$user_id  = $this->sign_in_reader();
+		$monthly  = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$yearly   = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active', [], [ 'billing_period' => 'year' ] );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
+
+		$monthly_header = $this->render_header( $monthly, [] );
+		$yearly_header  = $this->render_header( $yearly, [] );
+		$digital_header = $this->render_header( $digital, [] );
+
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Monthly donation\s*</h1>#', $monthly_header );
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Yearly donation\s*</h1>#', $yearly_header );
+		$this->assertStringNotContainsString( 'Product ' . self::DONATION_MONTHLY, $monthly_header );
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>\s*Product ' . self::DIGITAL . '\s*</h1>#', $digital_header );
+		$this->assertSame( 'Monthly donation', My_Account_Subscriptions::get_name( $monthly ) );
+		$this->assertSame( 'Digital Subscription', My_Account_Subscriptions::get_name( $digital ) );
+	}
 }

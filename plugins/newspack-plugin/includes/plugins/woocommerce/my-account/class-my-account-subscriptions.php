@@ -149,12 +149,16 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * The name a subscription goes by: its first item's name, else its number.
+	 * The name a subscription goes by: a donation's frequency, such as "Monthly donation",
+	 * else its first item's name, else its number.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @return string
 	 */
 	public static function get_name( \WC_Subscription $subscription ): string {
+		if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			return My_Account_Donations::get_frequency_label( $subscription );
+		}
 		$items = $subscription->get_items();
 		$item  = reset( $items );
 		if ( $item ) {
