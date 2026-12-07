@@ -458,8 +458,9 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * When the reader first paid for a subscription of their own. Subscriptions someone
-	 * else pays for, such as a group's or a gift, and checkouts never paid don't count.
+	 * When the reader first paid for a subscription of their own: its paid parent order,
+	 * else its earliest paid renewal or switch. Subscriptions someone else pays for, such
+	 * as a group's or a gift, and checkouts never paid don't count.
 	 *
 	 * @param int $user_id The reader.
 	 * @return int Timestamp, or 0.
@@ -470,17 +471,35 @@ final class My_Account_Overview {
 			if ( (int) $subscription->get_customer_id() !== $user_id || My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
 				continue;
 			}
-			foreach ( $subscription->get_related_orders( 'all', [ 'parent', 'renewal', 'switch' ] ) as $order ) {
-				if ( ! $order instanceof \WC_Order || ! $order->has_status( \wc_get_is_paid_statuses() ) ) {
-					continue;
-				}
-				$paid = My_Account_Invoices::get_payment_date( $order );
-				if ( $paid && ( ! $first || $paid->getTimestamp() < $first ) ) {
-					$first = $paid->getTimestamp();
-				}
+			$paid = self::get_earliest_payment( $subscription->get_related_orders( 'all', 'parent' ) );
+			if ( ! $paid ) {
+				$paid = self::get_earliest_payment( $subscription->get_related_orders( 'all', [ 'renewal', 'switch' ] ) );
+			}
+			if ( $paid && ( ! $first || $paid < $first ) ) {
+				$first = $paid;
 			}
 		}
 		return $first;
+	}
+
+	/**
+	 * When the earliest of some orders was paid.
+	 *
+	 * @param array $orders Orders.
+	 * @return int Timestamp, or 0 when none was paid.
+	 */
+	private static function get_earliest_payment( array $orders ): int {
+		$earliest = 0;
+		foreach ( $orders as $order ) {
+			if ( ! $order instanceof \WC_Order || ! $order->has_status( \wc_get_is_paid_statuses() ) ) {
+				continue;
+			}
+			$paid = My_Account_Invoices::get_payment_date( $order );
+			if ( $paid && ( ! $earliest || $paid->getTimestamp() < $earliest ) ) {
+				$earliest = $paid->getTimestamp();
+			}
+		}
+		return $earliest;
 	}
 }
 My_Account_Overview::init();

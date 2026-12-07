@@ -931,4 +931,37 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertNull( $this->root_redirect() );
 		$this->assertSame( 1, $builds, 'The root.' );
 	}
+
+	/**
+	 * "Subscriber since" reads a subscription's paid parent order, and turns to its
+	 * renewals only when the parent wasn't paid.
+	 */
+	public function test_since_line_prefers_the_paid_parent_order() {
+		$this->set_overview( true );
+		$since    = fn( int $user_id ) => array_values( array_filter( $this->cards( $user_id ), fn( $card ) => 'account' === $card['key'] ) )[0]['lines'][1];
+		$paid_on  = fn( string $date ) => new WC_Order(
+			[
+				'status'       => 'completed',
+				'date_created' => $date,
+				'date_paid'    => $date,
+			]
+		);
+		$imported = $this->sign_in_reader();
+		$this->make_subscription( $imported, self::DIGITAL, 'active', [ 'related_orders' => [ 'renewal' => [ $paid_on( '2025-01-05 12:00:00' ) ] ] ] );
+		$this->assertSame( 'Subscriber since September 2026', $since( $imported ), 'The parent was paid.' );
+
+		$renewed = $this->sign_in_reader( true, 'renewed@yourgroovydomain.com' );
+		$this->make_subscription(
+			$renewed,
+			self::DIGITAL,
+			'active',
+			[
+				'related_orders' => [
+					'parent'  => [ new WC_Order( [ 'status' => 'failed' ] ) ],
+					'renewal' => [ $paid_on( '2026-10-14 12:00:00' ) ],
+				],
+			]
+		);
+		$this->assertSame( 'Subscriber since October 2026', $since( $renewed ), 'The parent was never paid.' );
+	}
 }
