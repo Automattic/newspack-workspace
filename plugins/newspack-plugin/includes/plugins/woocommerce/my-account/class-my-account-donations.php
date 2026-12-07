@@ -368,7 +368,8 @@ class My_Account_Donations {
 	 * section, while this class lists donations there, for a reader who has a donation to list.
 	 *
 	 * A host can check it to leave out its own empty state, so the page reads as one
-	 * list of donations.
+	 * list of donations. A host can also hold its donations back with the
+	 * `newspack_my_account_append_donations` filter, which makes this false.
 	 *
 	 * @param string $endpoint The integration page's endpoint slug.
 	 * @param int    $user_id  User ID.
