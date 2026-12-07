@@ -145,6 +145,7 @@ describe( 'setupPasswordDisclosure', () => {
 		const FORM_HEIGHT = 433;
 		const FORM_MARGIN = 24;
 		const FULL = FORM_HEIGHT + FORM_MARGIN;
+		const ERROR_HEIGHT = 40;
 
 		/**
 		 * Render the row with a phone-width layout, where the toggle sits below the
@@ -159,7 +160,9 @@ describe( 'setupPasswordDisclosure', () => {
 			header.getClientRects = () => [ {} ];
 			header.getBoundingClientRect = () => ( { height: toggle.hidden ? HEADER_WITHOUT_TOGGLE : HEADER_WITH_TOGGLE } );
 			form.getClientRects = () => ( form.hidden && ! form.dataset.passwordMotion ? [] : [ {} ] );
-			form.getBoundingClientRect = () => ( { height: FORM_HEIGHT } );
+			form.getBoundingClientRect = () => ( {
+				height: FORM_HEIGHT + ( form.querySelector( '[data-password-field-error]' ) ? ERROR_HEIGHT : 0 ),
+			} );
 			form.style.marginTop = `${ FORM_MARGIN }px`;
 			const calls = [];
 			const setProperty = form.style.setProperty.bind( form.style );
@@ -276,22 +279,36 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( jest.getTimerCount() ).toBe( 1 );
 		} );
 
-		it( 'keeps the errors of a failed save while the form closes, so nothing below moves, and clears them when it reopens', () => {
-			const { toggle, form, cancel, values } = renderWithLayout( { open: true } );
+		const failSave = () => {
 			const input = document.getElementById( 'current_password' );
 			input.setAttribute( 'aria-invalid', 'true' );
 			input.setAttribute( 'aria-describedby', 'current_password-error' );
 			input.insertAdjacentHTML( 'afterend', '<span id="current_password-error" data-password-field-error>That password didn’t work.</span>' );
+			return input;
+		};
+
+		it( 'keeps the errors of a failed save while the form closes, so nothing below moves', () => {
+			const { form, cancel, values } = renderWithLayout( { open: true } );
+			const input = failSave();
 
 			click( cancel );
 			expect( form.querySelector( '[data-password-field-error]' ) ).not.toBeNull();
 			expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
 			expect( input.hasAttribute( 'aria-describedby' ) ).toBe( false );
-			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL }px` ] );
+			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL + ERROR_HEIGHT }px` ] );
+		} );
 
-			jest.runAllTimers();
+		it( 'reopens from where the space is when the toggle comes back while a failed save is closing', () => {
+			const { toggle, form, cancel, values } = renderWithLayout( { open: true } );
+			failSave();
+			click( cancel );
+			const stillClosed = 300;
+			form.style.marginBottom = `-${ stillClosed }px`;
+
 			click( toggle );
-			expect( form.querySelector( '[data-password-field-error]' ) ).toBeNull();
+			const shown = FULL + ERROR_HEIGHT - stillClosed;
+			const start = FULL - ( HEADER_WITH_TOGGLE + shown - HEADER_WITHOUT_TOGGLE );
+			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, '0px' ] );
 		} );
 
 		it( 'keeps only the fades under reduced motion: the form closes at once and the toggle still fades in', async () => {
