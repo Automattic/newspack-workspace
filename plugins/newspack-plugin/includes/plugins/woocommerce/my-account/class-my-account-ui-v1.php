@@ -562,11 +562,23 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Whether the reader is the customer on a subscription that is active or set to
-	 * cancel at the end of its term.
+	 * Subscription statuses that still bill the reader, or will once a failed
+	 * payment is retried: active, set to cancel at the end of its term, or on hold.
 	 *
-	 * A gift stays its buyer's subscription, so a buyer counts here. A group member
-	 * or a gift's recipient does not, because neither is billed for it.
+	 * @return string[]
+	 */
+	private static function get_billing_subscription_statuses(): array {
+		return array_merge( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES, [ 'on-hold' ] );
+	}
+
+	/**
+	 * Whether the reader is the customer on a subscription that is active, set to
+	 * cancel at the end of its term, or on hold, and that deleting their account
+	 * cancels.
+	 *
+	 * A gift the reader bought is left out: deleting the buyer's account doesn't
+	 * cancel it. A group member or a gift's recipient doesn't count either, because
+	 * neither is billed for it.
 	 *
 	 * @param int $user_id User ID.
 	 *
@@ -579,11 +591,61 @@ class My_Account_UI_V1 {
 		$subscriptions = \wcs_get_subscriptions(
 			[
 				'customer_id'            => $user_id,
-				'subscription_status'    => WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES,
-				'subscriptions_per_page' => 1,
+				'subscription_status'    => self::get_billing_subscription_statuses(),
+				'subscriptions_per_page' => -1,
 			]
 		);
-		return ! empty( $subscriptions );
+		foreach ( $subscriptions as $subscription ) {
+			if ( ! ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * What deleting the account does, for the Delete account row: which recurring
+	 * payments it cancels. Counts the subscriptions the reader is billed for, and
+	 * leaves out gifts they bought, which deleting the account does not cancel.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string
+	 */
+	public static function get_delete_account_summary( int $user_id ): string {
+		$subscriptions = 0;
+		$donations     = 0;
+		foreach ( My_Account_Donations::get_user_subscriptions( $user_id ) as $type => $items ) {
+			foreach ( $items as $subscription ) {
+				if (
+					$user_id !== (int) $subscription->get_customer_id()
+					|| ! $subscription->has_status( self::get_billing_subscription_statuses() )
+					|| ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) )
+				) {
+					continue;
+				}
+				if ( 'donations' === $type ) {
+					++$donations;
+				} else {
+					++$subscriptions;
+				}
+			}
+		}
+
+		if ( $subscriptions && $donations ) {
+			return __( "Cancels your recurring payments and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+		}
+		if ( $subscriptions ) {
+			return 1 === $subscriptions
+				? __( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' )
+				: __( "Cancels your subscriptions and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+		}
+		if ( $donations ) {
+			return 1 === $donations
+				? __( "Cancels your recurring donation and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' )
+				: __( "Cancels your recurring donations and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+		}
+		return __( "Removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
 	}
 
 	/**
@@ -597,11 +659,10 @@ class My_Account_UI_V1 {
 			return;
 		}
 
-		// Warn about what the reader pays for, not the `active_subscriptions` item, which
-		// lists what they hold. A gift's buyer pays for it but holds nothing, so their
-		// item is empty. Deleting their account still changes the gift, because
-		// WooCommerce Subscriptions removes its recipient. A group member holds a
-		// product but pays for none.
+		// Warn about what deleting cancels, from what the reader pays for rather than the
+		// `active_subscriptions` item, which lists what they hold. A group member holds a
+		// product but pays for none. A gift's buyer pays for it, but deleting their
+		// account doesn't cancel the gift, so it doesn't count.
 		$pays_for_subscription    = self::pays_for_subscription( $user->ID );
 		$active_donations         = Reader_Data::get_bool( $user->ID, 'is_donor' );
 		$newsletter_subscriptions = Reader_Data::get_data( $user->ID, 'newsletter_subscribed_lists' );
