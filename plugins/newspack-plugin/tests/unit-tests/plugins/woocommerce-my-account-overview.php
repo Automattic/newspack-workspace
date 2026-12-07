@@ -6,11 +6,9 @@
  * @package Newspack\Tests
  */
 
-use Newspack\Content_Gate;
 use Newspack\Content_Gifting;
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
-use Newspack\Metering;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
 use Newspack\My_Account_Drawer;
@@ -21,7 +19,6 @@ use Newspack\My_Account_Subscriptions;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Activation\Integrations;
-use Newspack\Site_Meter;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
@@ -342,55 +339,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Meter signed-in readers with one site-wide allowance on a published gate, and
-	 * record two metered views for a reader.
-	 *
-	 * @param int $user_id The reader.
-	 */
-	private function meter_signed_in_readers( int $user_id ): void {
-		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
-			define( 'NEWSPACK_CONTENT_GATES', true );
-		}
-		update_option( Site_Meter::ADOPTED_OPTION, 1 );
-		update_option( Site_Meter::OPTION_PREFIX . 'registered_count', 5 );
-		$gate_id = $this->factory->post->create(
-			[
-				'post_type'   => Content_Gate::GATE_CPT,
-				'post_status' => 'publish',
-			]
-		);
-		update_post_meta(
-			$gate_id,
-			'custom_access',
-			[
-				'active'       => true,
-				'access_rules' => [
-					[
-						[
-							'slug'  => 'email_domain',
-							'value' => 'nobody.example',
-						],
-					],
-				],
-				'metering'     => [
-					'enabled' => true,
-					'count'   => 5,
-					'period'  => 'month',
-					'scope'   => Site_Meter::SCOPE_SITE,
-				],
-			]
-		);
-		update_user_meta(
-			$user_id,
-			Metering::METERING_META_KEY . '_' . Site_Meter::get_shared_meter_key(),
-			[
-				'content'    => [ 11, 12 ],
-				'expiration' => time() + DAY_IN_SECONDS,
-			]
-		);
-	}
-
-	/**
 	 * Where redirect_to_account_details() sends a request for the root URL.
 	 *
 	 * @return string|null Redirect target, or null when there is no redirect.
@@ -603,7 +551,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 	/**
 	 * A one-time donor gets a card leading to their donations, then Newsletters and
-	 * Account, and nothing else, even on a site that meters signed-in readers.
+	 * Account, and nothing else.
 	 */
 	public function test_one_time_donor_gets_only_the_donations_card() {
 		$user_id = $this->sign_in_reader();
@@ -615,7 +563,6 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 				'items'       => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_ONCE ] ) ],
 			]
 		);
-		$this->meter_signed_in_readers( $user_id );
 		$this->set_overview( true );
 
 		$cards = $this->cards( $user_id );
@@ -625,12 +572,11 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A registered reader with nothing paid sees Newsletters and Account only, even on a
-	 * site that meters signed-in readers, and a lone card spans the row.
+	 * A registered reader with nothing paid sees Newsletters and Account only, and a lone
+	 * card spans the row.
 	 */
 	public function test_registered_reader_cards() {
 		$user_id = $this->sign_in_reader();
-		$this->meter_signed_in_readers( $user_id );
 		$this->set_overview( true );
 
 		$cards = $this->cards( $user_id );

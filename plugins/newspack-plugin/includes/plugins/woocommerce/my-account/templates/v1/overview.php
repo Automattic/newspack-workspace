@@ -1,8 +1,8 @@
 <?php
 /**
- * The Overview on the My Account root URL: the reader's subscriptions, donations or free
- * account across the page, as the Subscriptions and Donations pages show them, then
- * newsletters and the account side by side. Fires WooCommerce's dashboard action after
+ * The Overview on the My Account root URL: the reader's subscriptions and donations
+ * across the page, as the Subscriptions and Donations pages show them, then newsletters
+ * and the account side by side. Fires WooCommerce's dashboard action after
  * them, as the template it replaces does.
  *
  * @var array $args {
