@@ -1398,7 +1398,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Beyond 30 days, and for the other rows, the date is absolute in the site's format.
+	 * Beyond 30 days, the next payment is an absolute date in the site's format.
 	 */
 	public function test_far_next_payment_html_is_absolute() {
 		update_option( 'date_format', 'd/m/Y' );
