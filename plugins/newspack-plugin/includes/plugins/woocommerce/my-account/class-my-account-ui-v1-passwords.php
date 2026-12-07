@@ -19,6 +19,7 @@ class My_Account_UI_V1_Passwords {
 	const RESET_PASSWORD_ACTION     = 'newspack_my_account_reset_password';
 	const RESET_PASSWORD_URL_PARAM  = 'newspack-reset-password';
 	const CHANGE_PASSWORD_URL_PARAM = 'change-password';
+	const PASSWORD_SECTION_ID       = 'account-password';
 
 	/**
 	 * Initialize.
@@ -59,18 +60,24 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @return string
 	 */
-	public static function get_account_settings_url() {
+	public static function get_account_settings_url(): string {
 		return My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT );
 	}
 
 	/**
-	 * URL of the Account settings page with the change password form open, for
-	 * readers whose browser does not run the page's scripts.
+	 * URL of the Password row on the Account settings page.
+	 *
+	 * @param bool $open Whether the change password form renders open, for readers
+	 *                   whose browser does not run the page's scripts.
 	 *
 	 * @return string
 	 */
-	public static function get_change_password_url() {
-		return \add_query_arg( self::CHANGE_PASSWORD_URL_PARAM, '1', self::get_account_settings_url() ) . '#account-password';
+	public static function get_password_section_url( bool $open = false ): string {
+		$url = self::get_account_settings_url();
+		if ( $open ) {
+			$url = \add_query_arg( self::CHANGE_PASSWORD_URL_PARAM, '1', $url );
+		}
+		return $url . '#' . self::PASSWORD_SECTION_ID;
 	}
 
 	/**
@@ -80,7 +87,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @return bool
 	 */
-	public static function is_password_form_open() {
+	public static function is_password_form_open(): bool {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a form renders open.
 		if ( ! empty( $_GET[ self::CHANGE_PASSWORD_URL_PARAM ] ) ) {
 			return true;
@@ -97,7 +104,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @return bool
 	 */
-	public static function can_sign_in_with_code( $user ) {
+	public static function can_sign_in_with_code( $user ): bool {
 		return $user instanceof \WP_User && Magic_Link::can_magic_link( $user->ID ) && Magic_Link::is_otp_enabled( $user );
 	}
 
@@ -179,7 +186,7 @@ class My_Account_UI_V1_Passwords {
 			\add_query_arg(
 				self::RESET_PASSWORD_URL_PARAM,
 				\wp_create_nonce( 'newspack_my_account_reset_password' ),
-				My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
+				self::get_account_settings_url()
 			)
 		);
 		exit;

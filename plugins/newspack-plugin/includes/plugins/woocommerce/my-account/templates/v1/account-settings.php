@@ -188,7 +188,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 </section>
 
 <?php if ( $is_reader ) : ?>
-<section id="account-password" class="newspack-my-account__settings-row">
+<section id="<?php echo \esc_attr( My_Account_UI_V1_Passwords::PASSWORD_SECTION_ID ); ?>" class="newspack-my-account__settings-row">
 	<?php
 	$is_reset_link_flow = ! empty( filter_input( INPUT_GET, My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS ) );
 	$has_password_form  = ! $without_password && ! $is_reset_link_flow;
@@ -213,7 +213,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 		<?php else : ?>
 		<a
 			class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
-			href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_change_password_url() ); ?>"
+			href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
 			role="button"
 			aria-expanded="<?php echo $is_password_open ? 'true' : 'false'; ?>"
 			aria-controls="newspack-my-account__password-form"
@@ -286,7 +286,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 			>
 				<?php esc_html_e( 'Save password', 'newspack-plugin' ); ?>
 			</button>
-			<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_account_settings_url() . '#account-password' ); ?>" data-password-cancel>
+			<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" data-password-cancel>
 				<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
 			</a>
 		</p>
