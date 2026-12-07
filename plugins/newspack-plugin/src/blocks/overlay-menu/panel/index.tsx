@@ -24,6 +24,7 @@ export const settings = {
 		src: icon,
 		foreground: colors[ 'primary-400' ],
 	},
+	template: [ [ 'core/navigation', { layout: { type: 'flex', orientation: 'vertical' } } ] ],
 	edit: Edit,
 	// Dynamic block — PHP renders the panel wrapper. Save persists a minimal wrapper div with InnerBlocks content.
 	save: () => (

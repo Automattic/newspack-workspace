@@ -116,6 +116,9 @@ body.toplevel_page_newspack-story-budget {
 			padding: 6px 12px;
 			margin: 0;
 		}
+		&__edit-icon {
+			display: none;
+		}
 		&__button {
 			white-space: normal !important;
 			line-height: inherit;
@@ -197,6 +200,70 @@ body.toplevel_page_newspack-story-budget {
 	}
 	&__post-status-info {
 		margin: 0;
+
+		// Match the WP 7.2 Summary panel rows; older versions keep the default button.
+		.editor-post-summary:has(.dataforms-layouts-panel__field-trigger) & .newspack-story-budget__field-row {
+			position: relative;
+
+			> *:first-child {
+				color: var(--wpds-color-foreground-content-neutral-weak, #707070);
+			}
+
+			.components-dropdown {
+				width: 100%;
+			}
+
+			// Read-only values line up with the editable ones and are greyed, like core's disabled rows.
+			.newspack-story-budget__field__value {
+				padding-inline: 0;
+				color: var(--wpds-color-foreground-content-neutral-weak, #707070);
+			}
+
+			.components-button.is-tertiary {
+				position: static;
+				display: flex;
+				width: 100%;
+				padding-inline: 0;
+				color: inherit;
+				font-weight: 600;
+
+				&:hover:not(:disabled, [aria-disabled="true"]) {
+					background: none;
+				}
+
+				// Stretches the click target over the whole row, as core's rows do.
+				&::after {
+					content: "";
+					position: absolute;
+					inset: 0;
+				}
+			}
+
+			// Pencil sits at the end of the row and shows on hover or focus, like core's.
+			.newspack-story-budget__field__edit-icon {
+				display: block;
+				flex-shrink: 0;
+				margin-inline-start: auto;
+				color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
+				opacity: 0;
+			}
+
+			// Only rows that can be edited right now react to hover, as core's disabled rows don't.
+			&:has(.components-button.is-tertiary:not(:disabled, [aria-disabled="true"])):hover {
+				> *:first-child,
+				.components-button.is-tertiary {
+					color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
+				}
+
+				.newspack-story-budget__field__edit-icon {
+					opacity: 1;
+				}
+			}
+
+			.components-button:focus-visible .newspack-story-budget__field__edit-icon {
+				opacity: 1;
+			}
+		}
 	}
 	&__control {
 		&__checkbox-option,

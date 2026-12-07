@@ -8,7 +8,9 @@ import intersection from 'lodash/intersection';
  */
 import apiFetch from '@wordpress/api-fetch';
 import { sprintf, __ } from '@wordpress/i18n';
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useLayoutEffect, useRef } from '@wordpress/element';
+import { useDispatch, useSelect } from '@wordpress/data';
+import { synchronizeBlocksWithTemplate } from '@wordpress/blocks';
 import { useBlockProps, RichText, InspectorControls, useInnerBlocksProps, InnerBlocks } from '@wordpress/block-editor';
 import { Spinner, Notice, TextControl, ToggleControl, PanelBody, Button } from '@wordpress/components';
 
@@ -51,11 +53,62 @@ const getListCheckboxId = ( listId: string ) => {
 	return 'newspack-reader-registration-list-checkbox-' + listId;
 };
 
+/**
+ * Fills the Registration Success view with a default message if it is empty when it is shown.
+ *
+ * This stands in for the InnerBlocks template prop, which WP 7.2 deprecates. A template in
+ * the block settings would fill every inserted block, including the ones in content gate
+ * patterns, and saved inner blocks replace the PHP fallback message, which links to My Account.
+ * Filling only when the view is shown keeps blocks that were never opened on that fallback.
+ *
+ * @param props          Props.
+ * @param props.clientId Block client ID.
+ *
+ * @return Renders nothing.
+ */
+function FillEmptySuccessView( { clientId }: { clientId: string } ) {
+	const hasChecked = useRef( false );
+	const isEmpty = useSelect(
+		// The string-keyed block-editor store is untyped; assert the selector we read at the boundary.
+		select => ! ( select( 'core/block-editor' ) as { getBlockCount: ( rootClientId: string ) => number } ).getBlockCount( clientId ),
+		[ clientId ]
+	);
+	const { replaceInnerBlocks, __unstableMarkNextChangeAsNotPersistent } = useDispatch( 'core/block-editor' );
+	useLayoutEffect( () => {
+		if ( hasChecked.current ) {
+			return;
+		}
+		hasChecked.current = true;
+		if ( ! isEmpty ) {
+			return;
+		}
+		__unstableMarkNextChangeAsNotPersistent( { history: 'ignore' } );
+		replaceInnerBlocks(
+			clientId,
+			synchronizeBlocksWithTemplate(
+				[],
+				[
+					[
+						'core/paragraph',
+						{
+							align: 'center',
+							content: __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
+						},
+					],
+				]
+			),
+			false
+		);
+	}, [ clientId, isEmpty, replaceInnerBlocks, __unstableMarkNextChangeAsNotPersistent ] );
+	return null;
+}
+
 const editedStateOptions = [
 	{ label: __( 'Initial', 'newspack-plugin' ), value: 'initial' },
 	{ label: __( 'Registration Success', 'newspack-plugin' ), value: 'registration' },
 ];
 export default function ReaderRegistrationEdit( {
+	clientId,
 	isSelected,
 	setAttributes,
 	attributes: {
@@ -73,6 +126,7 @@ export default function ReaderRegistrationEdit( {
 		hideOauth,
 	},
 }: {
+	clientId: string;
 	isSelected: boolean;
 	setAttributes: ( attributes: Partial< ReaderRegistrationAttributes > ) => void;
 	attributes: ReaderRegistrationAttributes;
@@ -93,17 +147,6 @@ export default function ReaderRegistrationEdit( {
 		{},
 		{
 			renderAppender: InnerBlocks.ButtonBlockAppender,
-			template: [
-				// Quirk: this will only get applied to the block (as inner blocks) if it's *rendered* in the editor.
-				// If the user never switches the state view, it will not be applied, so PHP code contains a fallback.
-				[
-					'core/paragraph',
-					{
-						align: 'center',
-						content: __( 'Success! Your account was created and you’re signed in.', 'newspack-plugin' ),
-					},
-				],
-			],
 		}
 	);
 	const [ inFlight, setInFlight ] = useState( false );
@@ -377,6 +420,7 @@ export default function ReaderRegistrationEdit( {
 				) }
 				{ editedState === 'registration' && (
 					<div className="newspack-registration newspack-ui">
+						<FillEmptySuccessView clientId={ clientId } />
 						<div className="newspack-ui__box newspack-ui__box--success newspack-ui__box--x-large newspack-ui__box--text-center">
 							<div { ...innerBlocksProps } />
 						</div>

@@ -231,6 +231,14 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	 * holds wherever the reader is; one matched only by reader data is named by that.
 	 */
 	public function test_names_the_match_that_holds_wherever_the_reader_is() {
+		// Reader-data rules match only keys the server writes, so `org` has to be one.
+		add_filter(
+			'newspack_reader_data_read_only_keys',
+			function ( $keys ) {
+				return array_merge( $keys, [ 'org' ] );
+			}
+		);
+		Newspack\Reader_Data_Trust::reset_cache();
 		update_post_meta( $this->university_id, Institution::META_PREFIX . 'reader_data', 'org=example' );
 		$library_id = Institution::create( 'Example Library', '', [ 'reader_data' => 'org=example' ] );
 		$this->create_gate( [ [ self::institution_rule( $library_id ) ] ] );

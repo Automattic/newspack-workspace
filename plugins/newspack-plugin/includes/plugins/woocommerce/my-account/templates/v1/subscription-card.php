@@ -6,7 +6,7 @@
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The subscription, when the card is for one.
- *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_status() takes it.
+ *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_state_badge() takes it.
  *     @type string           $status_label Label for that status.
  *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
@@ -23,12 +23,13 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-$subscription = $args['subscription'] ?? null;
-$card_url     = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
-$card_title   = (string) $args['title'];
-$badge        = (string) ( $args['badge'] ?? '' );
-$meta         = array_filter( (array) ( $args['meta'] ?? [] ) );
-$more_actions = '';
+$subscription   = $args['subscription'] ?? null;
+$card_url       = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
+$card_title     = (string) $args['title'];
+$badge          = (string) ( $args['badge'] ?? '' );
+$meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
+$card_to_update = $subscription ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
+$more_actions   = '';
 if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	ob_start();
 	do_action( 'woocommerce_my_subscriptions_actions', $subscription );
@@ -36,6 +37,11 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 }
 ?>
 <div class="newspack-ui__box newspack-ui__box--border newspack-my-account__subscription-card">
+	<?php
+	if ( $subscription ) {
+		My_Account_Subscriptions::render_card_expiry_card_notice( $subscription, $card_to_update, wp_strip_all_tags( $card_title ) );
+	}
+	?>
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">
 			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
@@ -48,7 +54,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 					if ( $subscription ) {
 						My_Account_UI_V1::render_subscription_status( $subscription );
 					} else {
-						My_Account_UI_V1::render_status( (string) $args['status'], (string) $args['status_label'] );
+						My_Account_UI_V1::render_state_badge( (string) $args['status'], (string) $args['status_label'] );
 					}
 					?>
 				</span>
@@ -58,7 +64,7 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $card_url ) : ?>
-			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost">
+			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">
 				<?php echo esc_html( $args['action_label'] ); ?>
 				<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
 				<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>

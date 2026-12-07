@@ -278,8 +278,9 @@ class My_Account_UI_V1 {
 	 *
 	 * @param string $template      Template path.
 	 * @param string $template_name Template name.
+	 * @param array  $args          Template arguments.
 	 */
-	public static function wc_get_template( $template, $template_name ) {
+	public static function wc_get_template( $template, $template_name, $args = [] ) {
 		switch ( $template_name ) {
 			case 'myaccount/navigation.php':
 				return __DIR__ . '/templates/v1/navigation.php';
@@ -317,10 +318,30 @@ class My_Account_UI_V1 {
 				if ( ! function_exists( 'is_wc_endpoint_url' ) || ! \is_wc_endpoint_url( 'view-order' ) ) {
 					return $template;
 				}
+				if ( self::is_gift_address_withheld( $args['order'] ?? null ) ) {
+					return $template;
+				}
 				return __DIR__ . '/templates/v1/order-details-customer.php';
 			default:
 				return $template;
 		}
+	}
+
+	/**
+	 * Whether the order's shipping address belongs to a gift recipient and is
+	 * withheld from the purchaser viewing it (WooCommerce Subscriptions 9.4+).
+	 * Gifting swaps in its own template for these on the same hook and
+	 * priority, so ours must not replace it, or the purchaser sees the
+	 * recipient's address.
+	 *
+	 * @param \WC_Order|null $order The order being viewed.
+	 * @return bool
+	 */
+	private static function is_gift_address_withheld( $order ) {
+		return is_a( $order, 'WC_Order' )
+			&& class_exists( 'WCSG_Recipient_Addresses' )
+			&& method_exists( 'WCSG_Recipient_Addresses', 'is_shipping_address_withheld' )
+			&& \WCSG_Recipient_Addresses::is_shipping_address_withheld( $order, \get_current_user_id() );
 	}
 
 	/**
@@ -1586,6 +1607,28 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Render the state of a subscription, donation or access as a badge.
+	 *
+	 * @param string $status Status, as `get_status_modifier()` takes it.
+	 * @param string $label  Label to show.
+	 */
+	public static function render_state_badge( string $status, string $label ): void {
+		self::print_badge( self::get_status_modifier( $status ), $label );
+	}
+
+	/**
+	 * Print a badge.
+	 *
+	 * @param string $modifier The `newspack-ui__badge` modifier, or an empty string for neutral.
+	 * @param string $label    Label to show.
+	 */
+	private static function print_badge( string $modifier, string $label ): void {
+		?>
+		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $modifier ? $modifier : 'secondary' ); ?>"><?php echo esc_html( $label ); ?></span>
+		<?php
+	}
+
+	/**
 	 * Whether a subscription is on hold because a renewal payment failed: its latest
 	 * renewal order is failed or pending payment, and the reader can pay it, so the
 	 * label agrees with the Pay action that order's page offers.
@@ -1601,6 +1644,26 @@ class My_Account_UI_V1 {
 		return is_a( $last_renewal, 'WC_Order' )
 			&& $last_renewal->has_status( [ 'failed', 'pending' ] )
 			&& self::order_can_be_paid( $last_renewal );
+	}
+
+	/**
+	 * The card the current reader's subscription will charge next, when it expires
+	 * before that payment. Only the customer can change the card, so readers who
+	 * don't pay for the subscription, such as group members and gift recipients,
+	 * never get one.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return \WC_Payment_Token_CC|null
+	 */
+	public static function get_card_to_update( $subscription ) {
+		if ( ! class_exists( __NAMESPACE__ . '\Card_Expiry_Warning' ) || ! $subscription instanceof \WC_Subscription ) {
+			return null;
+		}
+		$user_id = \get_current_user_id();
+		if ( (int) $subscription->get_customer_id() !== $user_id || My_Account_Subscriptions::hides_billing( $subscription, $user_id ) ) {
+			return null;
+		}
+		return Card_Expiry_Warning::get_card_expiring_before_renewal( $subscription );
 	}
 
 	/**
@@ -1629,14 +1692,12 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Render a subscription's status as an icon and its label.
+	 * Render a subscription's state as a badge.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 */
 	public static function render_subscription_status( $subscription ): void {
-		$payment_failed = self::subscription_payment_failed( $subscription );
-		$icon           = self::get_status_icon( $payment_failed ? 'failed' : $subscription->get_status() );
-		self::print_status( self::get_subscription_status_modifier( $subscription ), $icon, self::get_subscription_status_label( $subscription, $payment_failed ) );
+		self::print_badge( self::get_subscription_status_modifier( $subscription ), self::get_subscription_status_label( $subscription ) );
 	}
 
 	/**
@@ -1736,9 +1797,17 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_order_status( $order, string $label, bool $can_pay ): void {
 		self::render_status( $order->get_status(), $label );
-		if ( ! $can_pay ) {
-			return;
+		if ( $can_pay ) {
+			self::render_order_pay_link( $order );
 		}
+	}
+
+	/**
+	 * Render the "Pay now" link that follows an order's status.
+	 *
+	 * @param \WC_Order $order The order.
+	 */
+	public static function render_order_pay_link( $order ): void {
 		$amount = html_entity_decode( \wp_strip_all_tags( \wc_price( $order->get_total(), [ 'currency' => $order->get_currency() ] ) ), ENT_QUOTES, 'UTF-8' );
 		?>
 		<span class="newspack-my-account__order-pay"><span aria-hidden="true">&middot;</span> <a class="newspack-ui__link pay" href="<?php echo \esc_url( $order->get_checkout_payment_url() ); ?>" aria-label="<?php /* translators: 1: the amount due, 2: the order number. */ echo \esc_attr( sprintf( __( 'Pay now, %1$s for order #%2$s', 'newspack-plugin' ), $amount, $order->get_order_number() ) ); ?>"><?php \esc_html_e( 'Pay now', 'newspack-plugin' ); ?></a></span>
