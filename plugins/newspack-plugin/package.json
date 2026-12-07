@@ -1,6 +1,6 @@
 {
 	"name": "newspack",
-	"version": "6.59.2",
+	"version": "6.60.0",
 	"description": "The Newspack plugin. https://newspack.com",
 	"bugs": {
 		"url": "https://github.com/Automattic/newspack-plugin/issues"

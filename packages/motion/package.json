@@ -1,6 +1,6 @@
 {
 	"name": "newspack-motion",
-	"version": "0.0.0",
+	"version": "1.0.0",
 	"description": "Shared motion tokens for Newspack projects: easing curves, durations and reduced-motion helpers",
 	"main": "index.js",
 	"module": "index.js",
