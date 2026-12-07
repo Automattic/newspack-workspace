@@ -389,6 +389,28 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Codes that only contain "pass", such as a passcode, a passkey or a bypassed
+	 * check, aren't about a password field and stay at the top of the page.
+	 */
+	public function test_codes_that_are_not_about_a_password_stay_page_notices() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'invalid_passcode', 'Enter the code from your app.' );
+			$errors->add( 'captcha_bypass', 'Complete the security check.' );
+			$errors->add( 'passkey_required', 'Use your passkey to continue.' );
+			$errors->add( 'code_mismatch', 'That code has expired.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password1' );
+
+		$this->assertSame(
+			[ 'Enter the code from your app.', 'Complete the security check.', 'Use your passkey to continue.', 'That code has expired.' ],
+			$this->process_submission( $user )
+		);
+		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
 	 * The emailed reset flow's modal keeps its notices: it has no inline errors.
 	 */
 	public function test_reset_flow_keeps_page_notices() {

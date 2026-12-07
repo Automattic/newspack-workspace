@@ -338,7 +338,7 @@ class My_Account_UI_V1_Passwords {
 
 	/**
 	 * The change password input a `validate_password_reset` error is about, if any.
-	 * Other plugins' password rules go under New password.
+	 * Other plugins' password rules, whose codes name a password, go under New password.
 	 *
 	 * @param string $code Error code.
 	 *
@@ -348,13 +348,10 @@ class My_Account_UI_V1_Passwords {
 		if ( in_array( $code, [ 'missing_current_password', 'invalid_current_password' ], true ) ) {
 			return 'current_password';
 		}
-		if ( false !== strpos( $code, 'mismatch' ) ) {
-			return 'password_2';
+		if ( false === strpos( $code, 'password' ) ) {
+			return '';
 		}
-		if ( false !== strpos( $code, 'pass' ) ) {
-			return 'password_1';
-		}
-		return '';
+		return false !== strpos( $code, 'mismatch' ) ? 'password_2' : 'password_1';
 	}
 
 	/**
