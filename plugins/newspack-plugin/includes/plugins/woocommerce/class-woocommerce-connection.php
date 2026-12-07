@@ -26,6 +26,25 @@ class WooCommerce_Connection {
 	const FORMER_SUBSCRIBER_STATUSES = [ 'on-hold', 'cancelled', 'expired' ];
 
 	/**
+	 * Subscription meta marking that the customizable cancellation email was sent.
+	 */
+	const CANCELLATION_EMAIL_SENT_META = '_newspack_subscription_cancelled_email_sent';
+
+	/**
+	 * IDs of subscriptions being cancelled in this request to erase their personal data.
+	 *
+	 * @var int[]
+	 */
+	private static $subscriptions_being_erased = [];
+
+	/**
+	 * IDs of subscriptions the customizable cancellation email went to for the status change being dispatched.
+	 *
+	 * @var int[]
+	 */
+	private static $cancellation_emails_sent = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -71,7 +90,18 @@ class WooCommerce_Connection {
 		 */
 		\add_filter( 'woocommerce_order_status_completed_notification', [ __CLASS__, 'send_customizable_receipt_email' ], 5 );
 		\add_filter( 'woocommerce_email_enabled_customer_completed_order', [ __CLASS__, 'disable_duplicate_wc_completed_order_email' ], 10, 2 );
-		\add_action( 'cancelled_subscription_notification', [ __CLASS__, 'send_customizable_cancellation_email' ] );
+		/**
+		 * Priority 5, ahead of the Customer Cancelled Subscription email that
+		 * WooCommerce Subscriptions 9.4 hooks at 10, for the same reason as the
+		 * receipt above: disable_duplicate_wcs_cancelled_subscription_email()
+		 * stands down only for a subscription this call has already emailed.
+		 */
+		\add_action( 'cancelled_subscription_notification', [ __CLASS__, 'send_customizable_cancellation_email' ], 5 );
+		\add_filter( 'woocommerce_email_enabled_customer_cancelled_subscription', [ __CLASS__, 'disable_duplicate_wcs_cancelled_subscription_email' ], 10, 2 );
+		// Priority 11, after WooCommerce Subscriptions' email at 10 has read the list.
+		\add_action( 'cancelled_subscription_notification', [ __CLASS__, 'forget_cancellation_email_sent' ], 11 );
+		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'flag_subscription_being_erased' ] );
+		\add_action( 'woocommerce_subscription_status_pending-cancel_to_active', [ __CLASS__, 'clear_cancellation_email_sent_marker' ] );
 
 		// woocommerce-memberships-for-teams plugin.
 		\add_filter( 'wc_memberships_for_teams_product_team_user_input_fields', [ __CLASS__, 'wc_memberships_for_teams_product_team_user_input_fields' ] );
@@ -100,6 +130,26 @@ class WooCommerce_Connection {
 	public static function is_subscription_active( $status ) {
 		$status = str_replace( 'wc-', '', $status ); // Normalize status strings.
 		return in_array( $status, self::ACTIVE_SUBSCRIPTION_STATUSES, true );
+	}
+
+	/**
+	 * Whether a subscription's move from one status to another can change what its
+	 * readers are entitled to. Only a move between two statuses that both grant
+	 * access, such as Active to Pending cancel, leaves it as it was. A plan switch
+	 * keeps the status but may change the products, so the same status on both
+	 * sides counts as a change. On hold to Active after a retry counts too: the
+	 * status pair can't show payment recovery.
+	 *
+	 * @param string $before Status before the change.
+	 * @param string $after  Status after the change.
+	 *
+	 * @return bool
+	 */
+	public static function status_change_affects_access( string $before, string $after ): bool {
+		if ( $before === $after ) {
+			return true;
+		}
+		return ! ( self::is_subscription_active( $before ) && self::is_subscription_active( $after ) );
 	}
 
 	/**
@@ -649,11 +699,28 @@ class WooCommerce_Connection {
 	 * customer-facing title (e.g. "Credit / Debit Card"), since the card details
 	 * of a plain one-time payment are not stored locally at all.
 	 *
-	 * @param \WC_Order $order The order.
+	 * @param \WC_Order $order          The order.
+	 * @param bool      $prefer_current Whether to name the card the order charges now
+	 *                                  first: the saved card matching the gateway
+	 *                                  reference, then the newest attached token.
+	 *                                  Stripe only rewrites attached tokens when a new
+	 *                                  card is saved, so after switching back to an
+	 *                                  older card the first token can be a replaced one.
 	 *
 	 * @return string Payment method label.
 	 */
-	public static function get_payment_method_label( $order ) {
+	public static function get_payment_method_label( $order, $prefer_current = false ) {
+		if ( class_exists( 'WC_Payment_Tokens' ) && $prefer_current ) {
+			$label = self::get_gateway_reference_label( $order );
+			if ( $label ) {
+				return $label;
+			}
+			$token_ids = $order->get_payment_tokens();
+			$label     = empty( $token_ids ) ? false : self::get_card_token_label( \WC_Payment_Tokens::get( end( $token_ids ) ) );
+			if ( $label ) {
+				return $label;
+			}
+		}
 		if ( class_exists( 'WC_Payment_Tokens' ) ) {
 			// First attempt: tokens attached to the order itself, as WooPayments does.
 			foreach ( $order->get_payment_tokens() as $token_id ) {
@@ -668,18 +735,9 @@ class WooCommerce_Connection {
 			 * reference in meta. Match that reference to the customer's saved
 			 * tokens to recover the card.
 			 */
-			$source_id   = $order->get_meta( '_stripe_source_id' );
-			$customer_id = $order->get_customer_id();
-			if ( $source_id && $customer_id ) {
-				foreach ( \WC_Payment_Tokens::get_customer_tokens( $customer_id, $order->get_payment_method() ) as $customer_token ) {
-					if ( $customer_token->get_token() !== $source_id ) {
-						continue;
-					}
-					$label = self::get_card_token_label( $customer_token );
-					if ( $label ) {
-						return $label;
-					}
-				}
+			$label = self::get_gateway_reference_label( $order );
+			if ( $label ) {
+				return $label;
 			}
 		}
 		$title = $order->get_payment_method_title();
@@ -687,6 +745,32 @@ class WooCommerce_Connection {
 			return \wp_strip_all_tags( $title );
 		}
 		return __( 'Card', 'newspack-plugin' );
+	}
+
+	/**
+	 * Label the customer's saved card that matches the gateway payment method
+	 * reference in the order's meta.
+	 *
+	 * @param \WC_Order $order The order.
+	 *
+	 * @return string|false The label, or false when no saved card matches.
+	 */
+	private static function get_gateway_reference_label( $order ) {
+		$source_id   = $order->get_meta( '_stripe_source_id' );
+		$customer_id = $order->get_customer_id();
+		if ( ! $source_id || ! $customer_id ) {
+			return false;
+		}
+		foreach ( \WC_Payment_Tokens::get_customer_tokens( $customer_id, $order->get_payment_method() ) as $customer_token ) {
+			if ( $customer_token->get_token() !== $source_id ) {
+				continue;
+			}
+			$label = self::get_card_token_label( $customer_token );
+			if ( $label ) {
+				return $label;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -931,8 +1015,75 @@ class WooCommerce_Connection {
 	}
 
 	/**
+	 * Stop WooCommerce Subscriptions' Customer Cancelled Subscription email for
+	 * a subscription the customizable cancellation email has already covered.
+	 *
+	 * WooCommerce Subscriptions 9.4 added this email for the reader, off by
+	 * default. A site that turns it on would otherwise send the reader two
+	 * emails per cancellation. Only the status change the Newspack email went
+	 * out for is covered, so a failed Newspack send leaves the reader with
+	 * WooCommerce's email instead of none, and WooCommerce's later notice that
+	 * a pending cancellation ended early still reaches them. The store owner's
+	 * Cancelled Subscription email is a different email and is left alone.
+	 *
+	 * @param bool                  $enabled Whether the email is enabled.
+	 * @param \WC_Subscription|null $object  The subscription the email is being sent for, if any.
+	 *
+	 * @return bool
+	 */
+	public static function disable_duplicate_wcs_cancelled_subscription_email( $enabled, $object = null ) {
+		if ( ! $enabled || ! is_a( $object, 'WC_Subscription' ) ) {
+			return $enabled;
+		}
+
+		return ! in_array( $object->get_id(), self::$cancellation_emails_sent, true );
+	}
+
+	/**
+	 * Limit disable_duplicate_wcs_cancelled_subscription_email() to the status
+	 * change the Newspack email went out for, once WooCommerce Subscriptions'
+	 * own email has decided.
+	 *
+	 * @param \WC_Subscription $subscription The subscription whose status changed.
+	 */
+	public static function forget_cancellation_email_sent( $subscription ) {
+		if ( is_a( $subscription, 'WC_Subscription' ) ) {
+			self::$cancellation_emails_sent = array_values( array_diff( self::$cancellation_emails_sent, [ $subscription->get_id() ] ) );
+		}
+	}
+
+	/**
+	 * Let a reactivated subscription's next cancellation send the email again,
+	 * as WooCommerce Subscriptions does for its own sent flag.
+	 *
+	 * @param \WC_Subscription $subscription The reactivated subscription.
+	 */
+	public static function clear_cancellation_email_sent_marker( $subscription ) {
+		if ( ! is_a( $subscription, 'WC_Subscription' ) ) {
+			return;
+		}
+		$subscription->delete_meta_data( self::CANCELLATION_EMAIL_SENT_META );
+		$subscription->save_meta_data();
+	}
+
+	/**
+	 * Note a subscription that WooCommerce Subscriptions is about to cancel
+	 * while erasing the reader's personal data, so that the cancellation sends
+	 * the reader no email.
+	 *
+	 * @param \WC_Subscription $subscription The subscription being erased.
+	 */
+	public static function flag_subscription_being_erased( $subscription ) {
+		if ( is_a( $subscription, 'WC_Subscription' ) ) {
+			self::$subscriptions_being_erased[] = $subscription->get_id();
+		}
+	}
+
+	/**
 	 * Send the customizable cancellation email in addition to WooCommerce Subscription's default.
 	 * We still want to allow WCS to send its cancellation email since this targets the store admin.
+	 * WooCommerce Subscriptions 9.4's email for the reader is stopped by
+	 * disable_duplicate_wcs_cancelled_subscription_email().
 	 *
 	 * @param WC_Subscription $subscription  The order object for the cancellation email.
 	 *
@@ -948,8 +1099,14 @@ class WooCommerce_Connection {
 			return false;
 		}
 
-		$email_sent_meta = '_newspack_subscription_cancelled_email_sent';
-		if ( $subscription->get_meta( $email_sent_meta, true ) ) {
+		// The subscription is being cancelled to erase the reader's personal data.
+		$erased = array_search( $subscription->get_id(), self::$subscriptions_being_erased, true );
+		if ( false !== $erased ) {
+			unset( self::$subscriptions_being_erased[ $erased ] );
+			return false;
+		}
+
+		if ( $subscription->get_meta( self::CANCELLATION_EMAIL_SENT_META, true ) ) {
 			return false;
 		}
 
@@ -1012,11 +1169,15 @@ class WooCommerce_Connection {
 				$placeholders
 			);
 			if ( $sent ) {
-				$subscription->add_meta_data( $email_sent_meta, true, true );
-				return false;
+				$subscription->add_meta_data( self::CANCELLATION_EMAIL_SENT_META, true, true );
+				// Persist the marker: the status change has already saved the
+				// subscription by the time this hook fires.
+				$subscription->save_meta_data();
+				self::$cancellation_emails_sent[] = $subscription->get_id();
+				return true;
 			}
-			return true;
 		}
+		return false;
 	}
 
 	/**

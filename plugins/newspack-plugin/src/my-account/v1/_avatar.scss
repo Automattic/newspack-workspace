@@ -10,9 +10,11 @@
 	.newspack-my-account__avatar-preview {
 		border-radius: 50%;
 		flex: none;
-		height: var(--newspack-ui-spacer-11);
+		height: var(--newspack-ui-spacer-12);
 		object-fit: cover;
-		width: var(--newspack-ui-spacer-11);
+		outline: 1px solid var(--newspack-ui-color-border);
+		outline-offset: -1px;
+		width: var(--newspack-ui-spacer-12);
 	}
 
 	.newspack-my-account__avatar-control {

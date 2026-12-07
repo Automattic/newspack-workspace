@@ -1,6 +1,7 @@
 import apiFetch from '@wordpress/api-fetch';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 
+import { saveListOrder } from './sections-api';
 import type { SubscriptionListRow } from './types';
 
 const LISTS_PATH = '/newspack-newsletters/v1/lists';
@@ -11,6 +12,7 @@ interface UseListsData {
 	error: unknown;
 	reload: () => Promise< void >;
 	patchList: ( dbId: number, patch: Partial< SubscriptionListRow > ) => Promise< SubscriptionListRow >;
+	reorderLists: ( dbIds: number[] ) => Promise< void >;
 }
 
 export default function useListsData(): UseListsData {
@@ -80,5 +82,25 @@ export default function useListsData(): UseListsData {
 		return next;
 	}, [] );
 
-	return { lists, isLoading, error, reload: load, patchList };
+	const reorderLists = useCallback(
+		async ( dbIds: number[] ): Promise< void > => {
+			setLists( current => {
+				const slots = current.map( ( row, index ) => ( dbIds.includes( row.db_id ) ? index : -1 ) ).filter( index => index >= 0 );
+				const next = [ ...current ];
+				slots.forEach( ( slot, position ) => {
+					next[ slot ] = current.find( row => row.db_id === dbIds[ position ] ) as SubscriptionListRow;
+				} );
+				return next;
+			} );
+			try {
+				await saveListOrder( dbIds );
+			} catch ( err ) {
+				await load();
+				throw err;
+			}
+		},
+		[ load ]
+	);
+
+	return { lists, isLoading, error, reload: load, patchList, reorderLists };
 }

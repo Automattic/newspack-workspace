@@ -65,7 +65,7 @@ export function setListState( form: HTMLFormElement, subscribed: boolean ): void
 			lockedSignUp.hidden = subscribed;
 		}
 	}
-	button.classList.toggle( 'newspack-ui__button--primary', ! subscribed );
+	button.classList.toggle( 'newspack-ui__button--outline', ! subscribed );
 	button.classList.toggle( 'newspack-ui__button--secondary', subscribed );
 	const label = button.dataset[ `${ nextAction }Label` ] || '';
 	const name = button.dataset[ `${ nextAction }Name` ] || label;

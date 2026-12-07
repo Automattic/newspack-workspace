@@ -5,6 +5,7 @@
 
 import { domReady, isButtonLoading, setButtonLoading } from '../../utils';
 import { applyDrawerState, getFallbackTrigger, isDrawer, setupDrawer } from './drawers';
+import { setOpen } from './dropdowns';
 import { getFocusableElements, getInitialFocus, isProgrammaticFocus, isVisible } from './focus';
 import { getNoticeIcon } from './icons';
 import notices from './notices';
@@ -198,6 +199,13 @@ function openDialog( modal: NewspackDialogElement ) {
 	const active = modal.ownerDocument.activeElement as HTMLElement | null;
 	const fromModal = active?.closest?.< NewspackModalElement >( '.newspack-ui__modal-container' );
 	modal._opener = fromModal && fromModal !== modal && 'open' !== fromModal.dataset.state && fromModal._opener ? fromModal._opener : active;
+
+	// Open menus would stay open behind the dialog, and focus returning into one would land on hidden content.
+	const openerDropdown = modal._opener?.closest?.( '.newspack-ui__dropdown' );
+	if ( openerDropdown ) {
+		modal._opener = openerDropdown.querySelector< HTMLElement >( '.newspack-ui__dropdown__toggle' );
+	}
+	document.querySelectorAll< HTMLElement >( '.newspack-ui__dropdown.active' ).forEach( dropdown => setOpen( dropdown, false ) );
 
 	modal.showModal();
 	openDialogs.push( modal );

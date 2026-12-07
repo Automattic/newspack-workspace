@@ -34,6 +34,7 @@ export type IntegrationIncomingFieldOption = {
 	matching_function?: string;
 	has_options?: boolean;
 	value_type?: string;
+	is_access_rule?: boolean;
 };
 
 /**

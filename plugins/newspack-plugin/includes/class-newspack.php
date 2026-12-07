@@ -101,7 +101,9 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-registration.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation-emails.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data-trust.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-newsletter-signup-detection.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-active-subscriptions-reader-data.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/sync/class-sync.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/sync/class-metadata.php';
@@ -136,6 +138,9 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-donations.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-subscriptions.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-one-time-access.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-institution-access.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-allowance.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-invoices.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/class-reader-revenue-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth.php';
@@ -243,6 +248,18 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-image-credits.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-rss-add-image.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-capabilities.php';
+		if ( class_exists( 'WP_Ability' ) ) {
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-schema.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-actor.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-audit-log.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-approvals.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-ability.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-registry.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-order-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-subscription-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-reader-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-access-abilities.php';
+		}
 		include_once NEWSPACK_ABSPATH . 'includes/advanced-settings/class-accessibility-statement-page.php';
 
 		/* Integrations with other plugins. */

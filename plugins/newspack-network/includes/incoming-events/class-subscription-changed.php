@@ -106,12 +106,14 @@ class Subscription_Changed extends Woo_Item_Changed {
 		}
 
 		// The billing details let other sites show this subscription's dates and price
-		// without reaching back to this one.
+		// without reaching back to this one. The gift flag keeps a gift from granting its
+		// buyer access. An older node doesn't send it, so what is already recorded stays.
 		$current_value[ $this->get_site() ][ $this->get_id() ] = [
 			'id'       => $this->get_id(),
 			'status'   => $this->get_status_after(),
 			'products' => $this->get_products(),
 			'billing'  => $this->get_billing(),
+			'is_gift'  => (bool) ( $this->data->is_gift ?? $current_value[ $this->get_site() ][ $this->get_id() ]['is_gift'] ?? false ),
 		];
 
 		Debugger::log( sprintf( 'Adding meta for site %s and subscription id %d. Value: %s', $this->get_site(), $this->get_id(), wp_json_encode( $current_value, true ) ) );

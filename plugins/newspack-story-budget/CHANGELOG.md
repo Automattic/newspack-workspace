@@ -1,3 +1,10 @@
+## newspack-story-budget [1.4.1](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.4.0...newspack-story-budget@1.4.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **story-budget:** match the WordPress 7.2 Summary panel rows ([#1788](https://github.com/Automattic/newspack-workspace/issues/1788)) ([63e2b09](https://github.com/Automattic/newspack-workspace/commit/63e2b09db481f1b4d8745413a2d28d9c8cfbda15))
+
 # newspack-story-budget [1.4.0](https://github.com/Automattic/newspack-workspace/compare/newspack-story-budget@1.3.11...newspack-story-budget@1.4.0) (2026-11-23)
 
 

@@ -12,6 +12,10 @@ export type NewslettersBridgeEvents = {
 	OPEN_CONFIRM_DELETE: string;
 	LOCAL_LIST_SAVED: string;
 	LOCAL_LIST_DELETED: string;
+	OPEN_SECTION_MODAL: string;
+	OPEN_SECTION_CONFIRM_DELETE: string;
+	SECTION_SAVED: string;
+	SECTION_DELETED: string;
 };
 
 /**
@@ -26,6 +30,18 @@ export type SubscriptionList = {
 	type?: string;
 	type_label?: string;
 	edit_link?: string;
+	/** ID of the section the list appears under on the reader's Newsletters page, or 0 for none. */
+	section_id?: number;
+};
+
+/**
+ * A section grouping lists on the reader's Newsletters page in My Account.
+ */
+export type ListSection = {
+	id: number;
+	name: string;
+	description: string;
+	order: number;
 };
 
 /**
@@ -102,6 +118,8 @@ declare global {
 	// eslint-disable-next-line no-var
 	var newspack_newsletters_wizard: {
 		new_subscription_lists_url?: string;
+		/** Whether Audience Management is on, so the Audience wizard's My Account tab edits the `my_account` settings. */
+		is_audience_management_enabled?: boolean;
 	};
 
 	interface Window {

@@ -484,12 +484,64 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * On a classic theme photo uploads are off whatever the settings, while a
-	 * stored photo keeps showing and can still be removed.
+	 * Since `get_avatar()` asks on every call, the settings are read once and
+	 * read again only after a setting or the theme changes, while the enabled
+	 * filter still runs on every call.
 	 */
-	public function test_classic_theme_turns_uploads_off() {
+	public function test_enabled_check_reads_settings_once_until_they_change() {
+		$setting_reads = 0;
+		$count_reads   = function ( $value, $name ) use ( &$setting_reads ) {
+			if ( My_Account_Avatar::SETTING === $name ) {
+				++$setting_reads;
+			}
+			return $value;
+		};
+		add_filter( 'newspack_reader_activation_setting', $count_reads, 10, 2 );
+		My_Account_Avatar::reset_enabled_cache();
+
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+		$this->assertSame( 1, $setting_reads );
+
+		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertFalse( My_Account_Avatar::is_enabled() );
+		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertTrue( My_Account_Avatar::is_enabled() );
+
+		$option = \Newspack\Reader_Activation::OPTIONS_PREFIX . My_Account_Avatar::SETTING;
+		update_option( $option, 0 );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Setting updated' );
+		update_option( $option, 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Setting updated back' );
+		delete_option( $option );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Setting deleted' );
+		add_option( $option, 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Setting added' );
+		update_option( 'show_avatars', 0 );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Show Avatars off' );
+		update_option( 'show_avatars', 1 );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Show Avatars on' );
+
+		register_theme_directory( DIR_TESTDATA . '/themedir1' );
+		search_theme_directories( true );
+		switch_theme( 'theme1' );
+		$this->assertFalse( My_Account_Avatar::is_enabled(), 'Classic theme' );
+		switch_theme( 'twentytwentyfive' );
+		$this->assertTrue( My_Account_Avatar::is_enabled(), 'Block theme' );
+
+		remove_filter( 'newspack_reader_activation_setting', $count_reads, 10 );
+	}
+
+	/**
+	 * On a classic theme uploads are off whatever the settings: a stored photo is
+	 * kept but not shown, Account settings has no photo controls, and the photo
+	 * shows again on a block theme.
+	 */
+	public function test_classic_theme_hides_photos_and_controls() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
+		$photo_url     = wp_get_attachment_url( $attachment_id );
 
 		register_theme_directory( DIR_TESTDATA . '/themedir1' );
 		search_theme_directories( true );
@@ -502,37 +554,46 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'disabled', $result->get_error_code() );
 
-		$this->assertSame( wp_get_attachment_url( $attachment_id ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
-		ob_start();
-		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
-		$html = ob_get_clean();
-		$this->assertStringContainsString( 'value="remove"', $html );
-		$this->assertStringNotContainsString( 'type="file"', $html );
-
-		My_Account_Avatar::remove_avatar( $this->user_id );
+		$this->assertNotSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		$this->assertSame( $attachment_id, My_Account_Avatar::get_attachment_id( $this->user_id ), 'The photo is kept.' );
 		ob_start();
 		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
 		$this->assertSame( '', ob_get_clean() );
 
-		add_filter( 'newspack_my_account_avatar_enabled', '__return_true' );
-		$this->assertTrue( My_Account_Avatar::is_enabled() );
-		remove_filter( 'newspack_my_account_avatar_enabled', '__return_true' );
+		switch_theme( 'twentytwentyfive' );
+		$this->assertSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 	}
 
 	/**
-	 * Turning Reader Profile Photos off keeps stored photos showing and lets the
-	 * reader remove theirs.
+	 * Returning false from `newspack_my_account_avatar_enabled` hides stored
+	 * reader photos, not only the upload, and they show again once it stops.
 	 */
-	public function test_setting_off_keeps_photos_and_remove() {
+	public function test_enabled_filter_returning_false_hides_stored_photos() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$photo_url = wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) );
+
+		add_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertNotSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+		remove_filter( 'newspack_my_account_avatar_enabled', '__return_false' );
+		$this->assertSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
+	}
+
+	/**
+	 * Turning Reader Profile Photos off hides stored photos and the photo
+	 * controls; turning it back on shows the photos again.
+	 */
+	public function test_setting_off_hides_photos_until_turned_back_on() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$photo_url = wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) );
 		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, false );
 
-		$this->assertStringContainsString( basename( get_attached_file( My_Account_Avatar::get_attachment_id( $this->user_id ) ), '.' . $this->output_extension() ), get_avatar_url( $this->user_id ) );
+		$this->assertNotSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 		ob_start();
 		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
-		$html = ob_get_clean();
-		$this->assertStringContainsString( 'value="remove"', $html );
-		$this->assertStringNotContainsString( 'type="file"', $html );
+		$this->assertSame( '', ob_get_clean() );
+
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
+		$this->assertSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 	}
 
 	/**
@@ -556,18 +617,19 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With avatars turned off, a reader can still remove the photo they uploaded,
-	 * and the settings offer only that.
+	 * With "Show Avatars" off, the reader's photo isn't served and Account
+	 * settings has no photo controls. A remove request still works, while an
+	 * upload is refused.
 	 */
-	public function test_remove_allowed_while_avatars_are_off() {
+	public function test_show_avatars_off_hides_photos_and_controls() {
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$photo_url = wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) );
 		update_option( 'show_avatars', 0 );
 
+		$this->assertNotSame( $photo_url, get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 		ob_start();
 		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
-		$html = ob_get_clean();
-		$this->assertStringContainsString( 'value="remove"', $html );
-		$this->assertStringNotContainsString( 'type="file"', $html );
+		$this->assertSame( '', ob_get_clean() );
 
 		$_POST = [
 			'action'                        => My_Account_Avatar::ACTION,
@@ -579,10 +641,6 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$_POST[ My_Account_Avatar::SUBMIT_FIELD ] = 'remove';
 		$this->assertSame( 'success', My_Account_Avatar::process_request()['type'] );
 		$this->assertSame( 0, My_Account_Avatar::get_attachment_id( $this->user_id ) );
-
-		ob_start();
-		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
-		$this->assertSame( '', ob_get_clean() );
 	}
 
 	/**
@@ -737,6 +795,74 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A `pre_get_posts` filter, such as a translation plugin's language query,
+	 * runs even with `suppress_filters` and can hide the reader's photos from the
+	 * sweep, but Remove, the privacy eraser and account deletion still delete the
+	 * current photo.
+	 */
+	public function test_removal_deletes_current_photo_when_the_sweep_is_narrowed() {
+		$narrow_to_nothing = function ( $query ) {
+			$query->set( 'post__in', [ PHP_INT_MAX ] );
+		};
+		foreach ( [ 'remove', 'erase', 'delete' ] as $path ) {
+			$reader = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+			wp_set_current_user( $reader );
+			My_Account_Avatar::set_avatar( $reader, $this->create_image( 300, 300 ), 'a.jpg' );
+			$current = My_Account_Avatar::get_attachment_id( $reader );
+			$files   = $this->stored_files( $reader );
+
+			add_action( 'pre_get_posts', $narrow_to_nothing );
+			if ( 'remove' === $path ) {
+				$this->assertSame( 1, My_Account_Avatar::remove_avatar( $reader ) );
+			} elseif ( 'erase' === $path ) {
+				$this->assertTrue( My_Account_Avatar::erase_personal_data( get_userdata( $reader )->user_email )['items_removed'] );
+			} else {
+				wp_set_current_user( 0 );
+				wp_delete_user( $reader, $this->user_id );
+			}
+			remove_action( 'pre_get_posts', $narrow_to_nothing );
+
+			$this->assertNull( get_post( $current ), "$path: current photo" );
+			foreach ( $files as $file ) {
+				$this->assertFileDoesNotExist( $file, "$path: current photo file" );
+			}
+		}
+	}
+
+	/**
+	 * A `pre_get_posts` filter that widens the sweep, dropping its author and
+	 * reader photo constraints, does not make Remove delete anything other than
+	 * the reader's own photos.
+	 */
+	public function test_removal_deletes_only_reader_photos_when_the_sweep_is_widened() {
+		$other         = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$others_photo  = $this->create_leftover_photo( $other );
+		$library_image = $this->create_library_attachment( 200 );
+		wp_update_post(
+			[
+				'ID'          => $library_image,
+				'post_author' => $this->user_id,
+			]
+		);
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$leftover = $this->create_leftover_photo( $this->user_id );
+
+		$widen = function ( $query ) {
+			$query->set( 'author', '' );
+			$query->set( 'meta_key', '' );
+		};
+		add_action( 'pre_get_posts', $widen );
+		$removed = My_Account_Avatar::remove_avatar( $this->user_id );
+		remove_action( 'pre_get_posts', $widen );
+
+		$this->assertSame( 2, $removed );
+		$this->assertNull( get_post( $leftover ) );
+		$this->assertNotNull( get_post( $library_image ), "The reader's other upload is kept" );
+		$this->assertNotNull( get_post( $others_photo ), "Another reader's photo is kept" );
+		wp_delete_attachment( $library_image, true );
+	}
+
+	/**
 	 * An option pointing at an attachment that is not this reader's photo is never
 	 * served or deleted.
 	 */
@@ -768,6 +894,76 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		foreach ( $files as $path ) {
 			$this->assertFileDoesNotExist( $path );
 		}
+	}
+
+	/**
+	 * Removing a user from a site deletes their photos on it, even though the
+	 * removal keeps their other content.
+	 */
+	public function test_removing_user_from_site_deletes_their_photos() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$current  = My_Account_Avatar::get_attachment_id( $this->user_id );
+		$leftover = $this->create_leftover_photo( $this->user_id );
+
+		do_action( 'remove_user_from_blog', $this->user_id, get_current_blog_id(), 0 );
+
+		$this->assertNull( get_post( $current ) );
+		$this->assertNull( get_post( $leftover ) );
+	}
+
+	/**
+	 * A user leaving a site that has never stored a reader photo, as every member
+	 * does when the site is deleted, does not search it for photos.
+	 */
+	public function test_user_leaving_a_site_without_reader_photos_skips_the_search() {
+		delete_option( My_Account_Avatar::HAS_AVATARS_OPTION );
+		$photo_searches = 0;
+		$count_searches = function ( $query ) use ( &$photo_searches ) {
+			if ( 'attachment' === $query->get( 'post_type' ) ) {
+				++$photo_searches;
+			}
+		};
+		add_action( 'pre_get_posts', $count_searches );
+		do_action( 'remove_user_from_blog', $this->user_id, get_current_blog_id(), 0 );
+		remove_action( 'pre_get_posts', $count_searches );
+
+		$this->assertSame( 0, $photo_searches );
+	}
+
+	/**
+	 * On multisite, removing a reader from a site while attributing their content
+	 * to someone else deletes their photos on that site rather than handing them
+	 * over: from the site's Users screen, which goes through `wp_delete_user()`,
+	 * and from Network Admin, which calls `remove_user_from_blog()` directly. Runs
+	 * only with `WP_MULTISITE=1`.
+	 */
+	public function test_multisite_removal_with_content_reassigned_deletes_photos() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$site_users_photo = My_Account_Avatar::get_attachment_id( $this->user_id );
+		wp_set_current_user( 0 );
+		wp_delete_user( $this->user_id, $editor );
+		$this->assertNull( get_post( $site_users_photo ), 'Removed from Users with content reassigned' );
+
+		$reader     = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$other_site = self::factory()->blog->create();
+		add_user_to_blog( $other_site, $reader, 'subscriber' );
+		add_user_to_blog( $other_site, $editor, 'editor' );
+		switch_to_blog( $other_site );
+		update_option( My_Account_Avatar::HAS_AVATARS_OPTION, 1 );
+		$network_admin_photo = $this->create_leftover_photo( $reader );
+		update_user_option( $reader, My_Account_Avatar::META_KEY, $network_admin_photo );
+		restore_current_blog();
+
+		remove_user_from_blog( $reader, $other_site, $editor );
+
+		switch_to_blog( $other_site );
+		$this->assertNull( get_post( $network_admin_photo ), 'Removed in Network Admin with content reassigned' );
+		restore_current_blog();
 	}
 
 	/**
@@ -839,13 +1035,15 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	/**
 	 * With Simple Local Avatars set to local avatars only, its default avatar
 	 * does not hide a reader photo, while a staff member's own Simple Local
-	 * Avatars avatar and a URL set by another filter still win.
+	 * Avatars avatar wins over a reader photo of theirs, and a URL set by another
+	 * filter still wins.
 	 */
 	public function test_reader_photo_shows_with_simple_local_avatars_local_only() {
 		$simple_local_avatars = $this->activate_simple_local_avatars( [ 'only' => 1 ] );
 		$staff                = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$no_photo             = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_user_meta( $staff, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/staff.jpg' ] );
+		$this->assertTrue( My_Account_Avatar::set_avatar( $staff, $this->create_image( 300, 300 ), 'staff.jpg' ) );
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		$attachment_id = My_Account_Avatar::get_attachment_id( $this->user_id );
 
@@ -861,6 +1059,21 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		add_filter( 'pre_get_avatar_data', $other_filter, 15 );
 		$this->assertSame( 'https://cdn.example.test/avatar.png', get_avatar_url( $this->user_id ) );
 		remove_filter( 'pre_get_avatar_data', $other_filter, 15 );
+	}
+
+	/**
+	 * With Simple Local Avatars set to local avatars only, a user whose own
+	 * Simple Local Avatars avatar it will not serve, such as one rated above the
+	 * site's avatar rating, gets their reader photo rather than its default.
+	 */
+	public function test_reader_photo_shows_when_simple_local_avatars_skips_its_own_avatar() {
+		$this->activate_simple_local_avatars( [ 'only' => 1 ] );
+		update_option( 'avatar_rating', 'G' );
+		update_user_meta( $this->user_id, 'simple_local_avatar', [ 'full' => 'https://example.test/wp-content/uploads/rated.jpg' ] );
+		update_user_meta( $this->user_id, 'simple_local_avatar_rating', 'X' );
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+
+		$this->assertSame( wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) ), get_avatar_url( $this->user_id, [ 'size' => 256 ] ) );
 	}
 
 	/**
@@ -1149,6 +1362,44 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A photo form sent with fetch gets back the notice, whether the reader has a
+	 * photo, and their avatar URLs at each size the page shows, so the page can
+	 * update without reloading.
+	 */
+	public function test_json_response_reports_photo_and_avatar_urls() {
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$small_url = wp_get_attachment_image_url( My_Account_Avatar::get_attachment_id( $this->user_id ), My_Account_Avatar::IMAGE_SIZE );
+
+		$response = My_Account_Avatar::get_json_response(
+			[
+				'type'    => 'success',
+				'message' => 'Profile photo updated.',
+			],
+			$this->user_id
+		);
+		$this->assertTrue( $response['success'] );
+		$this->assertSame( 'Profile photo updated.', $response['message'] );
+		$this->assertTrue( $response['has_avatar'] );
+		$this->assertSame( [ 32, 64, 72, 144 ], array_keys( $response['avatar_urls'] ) );
+		$this->assertSame( $small_url, $response['avatar_urls'][32] );
+		$this->assertSame( $small_url, $response['avatar_urls'][72] );
+		$this->assertSame( wp_get_attachment_url( My_Account_Avatar::get_attachment_id( $this->user_id ) ), $response['avatar_urls'][144] );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		$response = My_Account_Avatar::get_json_response(
+			[
+				'type'    => 'error',
+				'message' => 'Profile photos are turned off on this site.',
+			],
+			$this->user_id
+		);
+		$this->assertFalse( $response['success'] );
+		$this->assertFalse( $response['has_avatar'] );
+		$this->assertSame( get_avatar_url( $this->user_id, [ 'size' => 64 ] ), $response['avatar_urls'][64] );
+		$this->assertNotSame( $small_url, $response['avatar_urls'][64] );
+	}
+
+	/**
 	 * The settings render only for the signed-in owner, with Remove only when
 	 * there is a photo to remove.
 	 */
@@ -1167,7 +1418,16 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '"', $html );
 		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
 		$this->assertStringContainsString( 'id="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
-		$this->assertStringNotContainsString( 'Remove photo', $html );
+		$this->assertMatchesRegularExpression( '/<img[^>]*newspack-my-account__avatar-preview[^>]*width=.72./', $html );
+		$this->assertStringContainsString( 'data-label-upload="Upload photo"', $html );
+		$this->assertStringContainsString( 'data-label-change="Change photo"', $html );
+		$this->assertStringContainsString( 'data-error-too-large="' . esc_attr( My_Account_Avatar::get_error_message( 'too_large' ) ) . '"', $html );
+		$this->assertMatchesRegularExpression( '/data-error-upload="[^"]+"/', $html );
+		$this->assertMatchesRegularExpression( '/data-error-remove="[^"]+"/', $html );
+		preg_match( '/<button[^>]*value="remove"[^>]*>/', $html, $remove_button );
+		$this->assertNotEmpty( $remove_button, 'Remove is printed, hidden, so it can be shown after an upload.' );
+		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $remove_button[0] );
+		$this->assertStringContainsString( ' hidden"', $remove_button[0] );
 
 		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
 		ob_start();
@@ -1178,6 +1438,11 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<button[^>]*value="upload"[^>]*>/', $html );
 		preg_match( '/<button[^>]*value="upload"[^>]*>/', $html, $upload_button );
 		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $upload_button[0] );
+		$this->assertStringContainsString( 'newspack-ui__button--outline', $upload_button[0] );
+		preg_match( '/<button[^>]*value="remove"[^>]*>/', $html, $remove_button );
+		$this->assertStringNotContainsString( 'destructive', $remove_button[0], 'Removing can be undone by uploading again.' );
+		$this->assertStringNotContainsString( 'hidden', $remove_button[0] );
+		$this->assertStringNotContainsString( 'newspack-ui--block-on-interaction', $remove_button[0] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		ob_start();

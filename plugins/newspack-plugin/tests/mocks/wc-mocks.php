@@ -193,8 +193,9 @@ class WC_Payment_Tokens {
 	}
 	/**
 	 * Faithful to WC_Payment_Tokens::get_customer_tokens(): customers below 1
-	 * (guests) get an empty array, and a non-empty $gateway_id restricts the
-	 * result to that gateway's tokens.
+	 * (guests) get an empty array, a non-empty $gateway_id restricts the result
+	 * to that gateway's tokens, and the result runs through the
+	 * woocommerce_get_customer_payment_tokens filter, which gateways hook.
 	 *
 	 * @param int    $customer_id Customer ID.
 	 * @param string $gateway_id  Optional gateway ID filter.
@@ -203,7 +204,7 @@ class WC_Payment_Tokens {
 		if ( $customer_id < 1 ) {
 			return [];
 		}
-		return array_filter(
+		$tokens = array_filter(
 			self::$tokens,
 			function ( $token ) use ( $customer_id, $gateway_id ) {
 				if ( ! method_exists( $token, 'get_user_id' ) || (int) $token->get_user_id() !== (int) $customer_id ) {
@@ -212,6 +213,7 @@ class WC_Payment_Tokens {
 				return '' === $gateway_id || $token->get_gateway_id() === $gateway_id;
 			}
 		);
+		return apply_filters( 'woocommerce_get_customer_payment_tokens', $tokens, $customer_id, $gateway_id );
 	}
 	/**
 	 * Faithful to WC_Payment_Tokens::set_users_default(): exactly one of the
@@ -393,6 +395,17 @@ class WC_Customer {
 	}
 	public function get_is_paying_customer() {
 		return false;
+	}
+	public function get_order_count() {
+		// Real WC counts the orders the customer placed; the mock counts its own order store.
+		global $orders_database;
+		$count = 0;
+		foreach ( (array) $orders_database as $order ) {
+			if ( (int) $order->get_customer_id() === (int) $this->get_id() ) {
+				++$count;
+			}
+		}
+		return $count;
 	}
 	public function save() {}
 }
@@ -976,7 +989,7 @@ function wc_create_mock_product( $data = [] ) {
  * Query the mock products database.
  *
  * Supports the arguments Newspack's callers actually pass: `type` (one type or a list of
- * them), `status`, `limit` and `return`. Registration order stands in for real
+ * them), `status`, `exclude`, `limit` and `return`. Registration order stands in for real
  * WooCommerce's ordering, which none of the callers depend on. Any other filtering
  * argument is fatal rather than ignored: this mock is defined unconditionally, so a
  * caller silently getting an unfiltered result is a test that passes for the wrong reason.
@@ -999,7 +1012,7 @@ function wc_get_products( $args = [] ) {
 	// Not every consumer of this file registers a product, and the mock is defined
 	// unconditionally, so the global may still be unset when a caller lands here.
 	$products_database = $products_database ?? [];
-	$supported         = [ 'type', 'status', 'limit', 'return' ];
+	$supported         = [ 'type', 'status', 'exclude', 'limit', 'return' ];
 	// Passed by Donations, discarded by WooCommerce.
 	$inert             = [ 'only_get_newspack_subscriptions' ];
 	$unknown           = array_diff( array_keys( $args ), $supported, $inert );
@@ -1010,14 +1023,15 @@ function wc_get_products( $args = [] ) {
 	}
 	$types    = isset( $args['type'] ) ? (array) $args['type'] : [];
 	$statuses = isset( $args['status'] ) ? (array) $args['status'] : WC_PRODUCT_QUERY_DEFAULT_STATUSES;
+	$exclude  = $args['exclude'] ?? [];
 	$products = array_values(
 		array_filter(
 			$products_database,
-			function ( $product ) use ( $types, $statuses ) {
+			function ( $product ) use ( $types, $statuses, $exclude ) {
 				if ( ! empty( $types ) && ! $product->is_type( $types ) ) {
 					return false;
 				}
-				return in_array( $product->get_status(), $statuses, true );
+				return in_array( $product->get_status(), $statuses, true ) && ! in_array( $product->get_id(), $exclude, true );
 			}
 		)
 	);
@@ -1449,6 +1463,9 @@ class WC_Subscription {
 	public function get_payment_method_to_display( $context = 'view' ) {
 		return $this->get_payment_method_title();
 	}
+	public function get_payment_tokens() {
+		return $this->data['payment_tokens'] ?? [];
+	}
 	/**
 	 * Stageable stand-in for WC_Subscription::payment_method_supports(): pass a
 	 * `payment_method_supports` array of supported features to restrict them;
@@ -1855,6 +1872,9 @@ class WC_Subscription {
 	public function get_view_order_url() {
 		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();
 	}
+	public function get_payment_tokens() {
+		return $this->data['payment_tokens'] ?? [];
+	}
 	/**
 	 * Append a product line item, recording the call like real add_product().
 	 *
@@ -1929,6 +1949,24 @@ class WC_Subscription {
 }
 
 class WC_Subscriptions {
+}
+
+if ( ! class_exists( 'WCS_My_Account_Auto_Renew_Toggle' ) ) {
+	class WCS_My_Account_Auto_Renew_Toggle {
+		public static function is_enabled() {
+			return false;
+		}
+
+		public static function can_user_toggle_auto_renewal( $subscription ) {
+			return false;
+		}
+	}
+}
+
+if ( ! function_exists( 'wcs_get_users_change_status_link' ) ) {
+	function wcs_get_users_change_status_link( $subscription_id, $status ) {
+		return 'https://example.test/?change_subscription_to=' . $status . '&subscription_id=' . $subscription_id;
+	}
 }
 
 if ( ! class_exists( 'WC_Subscriptions_Switcher' ) ) {
@@ -2321,9 +2359,6 @@ function wcs_get_subscriptions_for_order( $order, $args = [] ) {
 	return array_values( $matches );
 }
 
-function wcs_order_contains_subscription( $order, $order_type = [ 'parent', 'switch' ] ) {
-	return ! empty( wcs_get_subscriptions_for_order( $order, [ 'order_type' => $order_type ] ) );
-}
 function wcs_can_user_resubscribe_to( $subscription, $user_id = '' ) {
 	global $subscriptions_database;
 	if ( is_numeric( $subscription ) ) {
@@ -2419,6 +2454,46 @@ function wcs_order_contains_renewal( $order ) {
 		return false;
 	}
 	return (int) $order->get_meta( '_subscription_renewal' ) > 0;
+}
+/**
+ * Real WCS accepts a type or a list of types, with 'any' standing for all four.
+ * Renewal, resubscribe and switch orders are linked by the `_subscription_<type>`
+ * meta real WCS stores on them; a parent order is one a subscription names as
+ * its parent. Real WCS defaults to parent, resubscribe and switch.
+ *
+ * @param WC_Order|int $order      Order or order ID.
+ * @param string|array $order_type Relationship type(s).
+ *
+ * @return bool
+ */
+function wcs_order_contains_subscription( $order, $order_type = [ 'parent', 'resubscribe', 'switch' ] ) {
+	global $subscriptions_database;
+	if ( is_int( $order ) ) {
+		$order = wc_get_order( $order );
+	}
+	if ( ! $order instanceof \WC_Order ) {
+		return false;
+	}
+	$order_types = (array) $order_type;
+	$wants       = function( $type ) use ( $order_types ) {
+		return in_array( 'any', $order_types, true ) || in_array( $type, $order_types, true );
+	};
+	if ( $wants( 'renewal' ) && wcs_order_contains_renewal( $order ) ) {
+		return true;
+	}
+	foreach ( [ 'resubscribe', 'switch' ] as $type ) {
+		if ( $wants( $type ) && (int) $order->get_meta( '_subscription_' . $type ) > 0 ) {
+			return true;
+		}
+	}
+	if ( $wants( 'parent' ) ) {
+		foreach ( (array) $subscriptions_database as $subscription ) {
+			if ( (int) $subscription->get_parent_id() === (int) $order->get_id() ) {
+				return true;
+			}
+		}
+	}
+	return false;
 }
 function wcs_get_users_subscriptions( $user_id ) {
 	global $subscriptions_database;
@@ -3329,7 +3404,7 @@ function wc_get_webhook( $id ) {
 }
 
 /**
- * Mirror of the mock subscriptions into WooCommerce's HPOS order tables.
+ * Mirror of the mock subscriptions and orders into WooCommerce's HPOS order tables.
  *
  * Code that answers subscription questions in SQL (Subscribers_Index)
  * cannot see the in-memory $subscriptions_database. While $wcs_mock_hpos_enabled
@@ -3343,7 +3418,9 @@ function wc_mocks_create_order_tables() {
 	global $wpdb;
 	$charset = $wpdb->get_charset_collate();
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}wc_orders ( id bigint(20) unsigned NOT NULL, type varchar(20), status varchar(20), customer_id bigint(20) unsigned, date_created_gmt datetime, PRIMARY KEY (id) ) {$charset}" );
+	// A test database may hold the table from before a column was added.
+	$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}wc_orders" );
+	$wpdb->query( "CREATE TABLE {$wpdb->prefix}wc_orders ( id bigint(20) unsigned NOT NULL, type varchar(20), status varchar(20), customer_id bigint(20) unsigned, parent_order_id bigint(20) unsigned, date_created_gmt datetime, date_updated_gmt datetime, PRIMARY KEY (id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}wc_orders_meta ( id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_id bigint(20) unsigned, meta_key varchar(255), meta_value longtext, PRIMARY KEY (id), KEY order_id (order_id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}woocommerce_order_items ( order_item_id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_item_name text, order_item_type varchar(200), order_id bigint(20) unsigned, PRIMARY KEY (order_item_id), KEY order_id (order_id) ) {$charset}" );
 	$wpdb->query( "CREATE TABLE IF NOT EXISTS {$wpdb->prefix}woocommerce_order_itemmeta ( meta_id bigint(20) unsigned NOT NULL AUTO_INCREMENT, order_item_id bigint(20) unsigned, meta_key varchar(255), meta_value longtext, PRIMARY KEY (meta_id), KEY order_item_id (order_item_id) ) {$charset}" );
@@ -3351,17 +3428,24 @@ function wc_mocks_create_order_tables() {
 }
 
 /**
- * Rewrite the mirrored order tables from $subscriptions_database.
+ * Rewrite the mirrored order tables from $subscriptions_database and $orders_database.
  */
 function wc_mocks_sync_order_tables() {
-	global $wpdb, $subscriptions_database;
+	global $wpdb, $subscriptions_database, $orders_database;
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	// DELETE, not TRUNCATE: TRUNCATE commits the test's open transaction.
 	foreach ( [ 'wc_orders', 'wc_orders_meta', 'woocommerce_order_items', 'woocommerce_order_itemmeta' ] as $table ) {
 		$wpdb->query( "DELETE FROM {$wpdb->prefix}{$table}" );
 	}
-	foreach ( (array) $subscriptions_database as $id => $subscription ) {
-		if ( ! $subscription instanceof WC_Subscription ) {
+	// The mocks number orders and subscriptions apart. An order whose ID matches a subscription's is
+	// dropped, so fixtures needing both give the subscription its own ID.
+	$orders = (array) $subscriptions_database;
+	foreach ( (array) $orders_database as $order ) {
+		$orders += [ $order->get_id() => $order ];
+	}
+	foreach ( $orders as $id => $subscription ) {
+		$is_order = $subscription instanceof WC_Order;
+		if ( ! $is_order && ! $subscription instanceof WC_Subscription ) {
 			continue;
 		}
 		$created = $subscription->get_date_created();
@@ -3369,14 +3453,19 @@ function wc_mocks_sync_order_tables() {
 			$wpdb->prefix . 'wc_orders',
 			[
 				'id'               => (int) $id,
-				'type'             => 'shop_subscription',
+				'type'             => $is_order ? 'shop_order' : 'shop_subscription',
 				// Post statuses WooCommerce does not prefix, such as trash, keep their own name.
 				'status'           => in_array( $subscription->get_status(), [ 'trash', 'draft', 'auto-draft' ], true ) ? $subscription->get_status() : 'wc-' . $subscription->get_status(),
 				'customer_id'      => (int) $subscription->get_customer_id(),
+				'parent_order_id'  => $is_order ? 0 : (int) $subscription->get_parent_id(),
 				'date_created_gmt' => gmdate( 'Y-m-d H:i:s', $created ? $created->getTimestamp() : time() ),
+				'date_updated_gmt' => $subscription->data['date_modified'] ?? gmdate( 'Y-m-d H:i:s', $created ? $created->getTimestamp() : time() ),
 			]
 		);
 		$meta = $subscription->meta;
+		foreach ( $subscription->data['dates'] ?? [] as $type => $date ) {
+			$meta[ '_schedule_' . $type ] = $date;
+		}
 		// The gifting stub keeps recipients in a static map; real WCS stores them as this meta.
 		if ( class_exists( 'WCS_Gifting' ) && isset( WCS_Gifting::$recipients[ $id ] ) ) {
 			$meta['_recipient_user'] = WCS_Gifting::$recipients[ $id ];
@@ -3392,7 +3481,7 @@ function wc_mocks_sync_order_tables() {
 			);
 		}
 		foreach ( $subscription->get_items() as $item ) {
-			if ( ! method_exists( $item, 'get_product_id' ) ) {
+			if ( ! is_object( $item ) || ! method_exists( $item, 'get_product_id' ) ) {
 				continue;
 			}
 			$wpdb->insert(

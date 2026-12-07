@@ -5,7 +5,7 @@
  * Server-paginated: filtering, sorting, search and paging run against the REST
  * endpoint (via useSubscribers), not a client-side array, so the table scales to
  * large reader bases. Each row's group memberships arrive embedded on the item
- * (item.groups), so the Status/Subscription/Group-role columns resolve without a
+ * (item.groups), so the Plan status/Subscription/Group-role columns resolve without a
  * second lookup. Click targets follow the rule both tabs share: the row (and the
  * subscriber name in it) opens that person, while a plan name in the Subscription
  * column opens that subscription. The person now resolves in-wizard to their
@@ -39,38 +39,55 @@ import { useSubscribers } from '../data/use-subscribers';
 import { WIZARD_STORE_NAMESPACE } from '../../../../packages/components/src/wizard/store';
 import { GROUP_LABEL, ROLE_LABELS, groupRoleLabel } from '../labels';
 import { SubscriptionLink } from '../links';
-import { STATUS_INDICATORS, STATUS_LABELS, displayStatuses, statusRank } from '../status';
+import { STATUS_INDICATORS, STATUS_LABELS, SUPPORT_INDICATORS, SUPPORT_LABELS, displayStatuses, statusRank } from '../status';
 import type { MouseEvent } from 'react';
 import type { Field, View } from '../../../../packages/components/src/dataviews';
 import type { Operator } from '@wordpress/dataviews';
-import type { SubscriberRow } from '../types';
+import type { DonationRef, EndedRef, GroupMembershipRef, SubscriberRow } from '../types';
 
-const FIT_COLUMNS = [ 'status' ];
+const FIT_COLUMNS = [ 'support', 'status' ];
+
+// The columns a site can do without, and the setting that says so. Read at call time, so tests can change it.
+const COLUMN_SETTINGS: Record< string, 'hasPlans' | 'tracksDonations' > = { plans: 'hasPlans', donation: 'tracksDonations' };
+const hasColumn = ( id: string ): boolean => window.newspackSubscribers?.[ COLUMN_SETTINGS[ id ] ] !== false;
+
+// The `plans` filter value for readers who never had a plan. Matches Subscribers_Wizard::NEVER_SUBSCRIBED.
+const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
+
+const DONATION_LABELS: Record< string, string > = {
+	'one-time': __( 'One-time', 'newspack-plugin' ),
+	recurring: __( 'Recurring', 'newspack-plugin' ),
+	former: __( 'Former', 'newspack-plugin' ),
+	never: __( 'Never donated', 'newspack-plugin' ),
+};
 
 // A subscriber's group membership reshaped for the column helpers.
 interface GroupEntry {
-	group: { plan?: string; planName?: string; status?: string; editUrl?: string; isComplimentary?: boolean };
+	group: GroupMembershipRef;
 	role?: string;
 }
 
 // One plan entry in the Subscription column: a group cohort or an individual plan.
 interface PlanEntry {
+	id?: number | string;
 	plan?: string;
 	planName?: string;
 	status?: string;
+	ended?: EndedRef | null;
 	editUrl?: string;
 	isComplimentary?: boolean;
+	isDonation?: boolean;
 	role?: string | null;
 	site?: string | null;
 }
 
 // A subscriber's group memberships, in the shape the column helpers expect
 // ([{ group, role }]). The endpoint embeds them flat on the item as
-// item.groups = [{ id, plan, planName, status, role, editUrl, isComplimentary }]:
+// item.groups = [{ id, plan, planName, status, ended, role, editUrl, isComplimentary }]:
 // `plan` is the group's own name, `planName` the plan its members subscribe to.
 const groupEntriesOf = ( item: SubscriberRow ): GroupEntry[] =>
 	( item.groups || [] ).map( g => ( {
-		group: { plan: g.plan, planName: g.planName || g.plan, status: g.status, editUrl: g.editUrl, isComplimentary: !! g.isComplimentary },
+		group: { ...g, planName: g.planName || g.plan, isComplimentary: !! g.isComplimentary },
 		role: g.role,
 	} ) );
 
@@ -80,24 +97,34 @@ const groupEntriesOf = ( item: SubscriberRow ): GroupEntry[] =>
 // `groupEntries` is the subscriber's [{ group, role }] memberships.
 const planEntries = ( item: SubscriberRow, groupEntries: GroupEntry[] ): PlanEntry[] => {
 	const cohorts = ( groupEntries || [] ).map( ( { group, role } ) => ( {
+		id: group.id,
 		plan: group.planName,
 		planName: group.planName,
 		status: group.status,
+		ended: group.ended,
 		editUrl: group.editUrl,
 		isComplimentary: group.isComplimentary,
 		role,
 	} ) );
 	const individual = ( item.subscriptions || [] ).map( s => ( {
+		id: s.id,
 		plan: s.plan,
 		planName: s.planName || s.plan,
 		site: s.managedOn?.name || null,
 		status: s.status,
+		ended: s.ended,
 		editUrl: s.editUrl,
 		isComplimentary: !! s.isComplimentary,
+		isDonation: s.isDonation,
 		role: null,
 	} ) );
-	// Active subscriptions list first, then on-hold, then cancelled.
-	return [ ...cohorts, ...individual ].sort( ( a, b ) => statusRank( a.status ) - statusRank( b.status ) );
+	// By status, then newest first: by end date once ended, by ID until then.
+	return [ ...cohorts, ...individual ].sort(
+		( a, b ) =>
+			statusRank( a.status ) - statusRank( b.status ) ||
+			( b.ended?.date || '' ).localeCompare( a.ended?.date || '' ) ||
+			Number( b.id ) - Number( a.id )
+	);
 };
 
 // Plan entries to show in the Subscription column: a cancelled plan is dropped
@@ -106,8 +133,10 @@ const planEntries = ( item: SubscriberRow, groupEntries: GroupEntry[] ): PlanEnt
 // the four copies of that invariant — see the SOURCE OF TRUTH note on
 // displayStatuses in status.js before changing it.
 const visiblePlanEntries = ( entries: PlanEntry[] ): PlanEntry[] => {
-	const hasLive = entries.some( e => e.status !== 'cancelled' );
-	return hasLive ? entries.filter( e => e.status !== 'cancelled' ) : entries;
+	// Donations have their own column.
+	const plans = entries.filter( e => ! e.isDonation );
+	const hasLive = plans.some( e => e.status !== 'cancelled' );
+	return hasLive ? plans.filter( e => e.status !== 'cancelled' ) : plans;
 };
 
 // The status badge(s) a subscriber gets in the list: every distinct status
@@ -134,6 +163,55 @@ const managedOnValues = ( item: SubscriberRow ): string[] => {
 
 const { useHistory, useLocation } = Router;
 
+// The line under a plan's name: when it ended, or a live status other than Active.
+const PlanNote = ( { status, ended }: PlanEntry ) => {
+	let note = ended ? SUPPORT_LABELS[ ended.reason ] : STATUS_LABELS[ status as string ];
+	if ( ended?.date ) {
+		note =
+			'lapsed' === ended.reason
+				? /* translators: %s: the date a subscription expired. */
+				  sprintf( __( 'Lapsed %s', 'newspack-plugin' ), fmtDate( ended.date ) )
+				: /* translators: %s: the date a subscription was cancelled. */
+				  sprintf( __( 'Cancelled %s', 'newspack-plugin' ), fmtDate( ended.date ) );
+	}
+	return note && 'active' !== status ? <div className="newspack-subscribers__muted">{ note }</div> : null;
+};
+
+/**
+ * The Donation cell: the kind, linked to its order or subscription, over its date or "On hold".
+ */
+const DonationEntry = ( { kind, date, onHold, editUrl }: DonationRef ) => {
+	const day = fmtDate( date );
+	let label: string = __( 'Recurring donation, view subscription', 'newspack-plugin' );
+	let note = onHold ? STATUS_LABELS[ 'on-hold' ] : '';
+	if ( 'one-time' === kind ) {
+		label = __( 'One-time donation, view order', 'newspack-plugin' );
+		if ( day ) {
+			/* translators: %s: the date of the donation. */
+			label = sprintf( __( 'One-time donation, %s, view order', 'newspack-plugin' ), day );
+			note = day;
+		}
+	} else if ( 'former' === kind ) {
+		label = __( 'Former donation, view subscription', 'newspack-plugin' );
+		if ( day ) {
+			/* translators: %s: the date the donation ended. */
+			label = sprintf( __( 'Former donation, ended %s, view subscription', 'newspack-plugin' ), day );
+			/* translators: %s: the date the donation ended. */
+			note = sprintf( __( 'Ended %s', 'newspack-plugin' ), day );
+		}
+	}
+	return (
+		<div>
+			<div>
+				<SubscriptionLink href={ editUrl } label={ label }>
+					{ DONATION_LABELS[ kind ] }
+				</SubscriptionLink>
+			</div>
+			{ note && <div className="newspack-subscribers__muted">{ note }</div> }
+		</div>
+	);
+};
+
 /**
  * The Subscription cell: a subscriber's plans, the first two shown, with a
  * toggle for the rest.
@@ -154,9 +232,12 @@ const PlanEntries = ( { entries, expandedIds, id }: { entries: PlanEntry[]; expa
 	<CellList defaultExpanded={ expandedIds.has( id ) } onToggle={ isExpanded => ( isExpanded ? expandedIds.add( id ) : expandedIds.delete( id ) ) }>
 		{ entries.map( ( e, i ) => (
 			<div key={ i }>
-				<SubscriptionLink href={ e.editUrl }>{ e.planName || e.plan }</SubscriptionLink>
-				{ e.role && <>&nbsp;{ `(${ GROUP_LABEL })` }</> }
-				{ e.site && <>&nbsp;{ `(${ e.site })` }</> }
+				<div>
+					<SubscriptionLink href={ e.editUrl }>{ e.planName || e.plan }</SubscriptionLink>
+					{ e.role && <>&nbsp;{ `(${ GROUP_LABEL })` }</> }
+					{ e.site && <>&nbsp;{ `(${ e.site })` }</> }
+				</div>
+				<PlanNote { ...e } />
 			</div>
 		) ) }
 	</CellList>
@@ -168,7 +249,7 @@ const DEFAULT_VIEW: View = {
 	perPage: 20,
 	sort: { field: 'memberSince', direction: 'desc' },
 	search: '',
-	fields: [ 'status', 'plans', 'lastPayment', 'memberSince' ],
+	fields: [ 'support', 'plans', 'donation', 'lastPayment', 'memberSince' ],
 	filters: [],
 	layout: {},
 	titleField: 'name',
@@ -179,7 +260,9 @@ const DEFAULT_VIEW: View = {
 export default function SubscriberList() {
 	// Opening a profile unmounts the list; the saved view brings the reader back
 	// to the filters, search, sort and page they left.
-	const [ view, setView ] = useState< View >( () => ( getSavedListView() as View | null ) || DEFAULT_VIEW );
+	const [ view, setView ] = useState< View >(
+		() => ( getSavedListView() as View | null ) || { ...DEFAULT_VIEW, fields: DEFAULT_VIEW.fields?.filter( hasColumn ) }
+	);
 	const expandedPlans = useRef< Set< string | number > >( new Set() );
 	useEffect( () => {
 		saveListView( view );
@@ -232,10 +315,13 @@ export default function SubscriberList() {
 	// the plan list fails to load: DataViews drops a filter with no options, which
 	// would leave a restored filter applied with no chip to clear it.
 	const selectedPlans = view.filters?.find( f => 'plans' === f.field )?.value;
-	const planElements = useMemo(
-		() => [ ...new Set( [ ...plans, ...( selectedPlans || [] ) ] ) ].map( name => ( { value: name, label: name } ) ),
-		[ plans, selectedPlans ]
-	);
+	const planElements = useMemo( () => {
+		const names = new Set< string >( [ ...plans, ...( selectedPlans || [] ) ] );
+		// With no plan list the filter is unavailable, as the notice says, so "Never subscribed" stays only if selected.
+		const offersNever = names.delete( NEVER_SUBSCRIBED ) || ! plansFailed;
+		const elements = [ ...names ].map( name => ( { value: name, label: name } ) );
+		return offersNever ? [ ...elements, { value: NEVER_SUBSCRIBED, label: __( 'Never subscribed', 'newspack-plugin' ) } ] : elements;
+	}, [ plans, selectedPlans, plansFailed ] );
 
 	// Only a site on a network has anywhere else to manage a subscription. Sites the
 	// view already filters by stay options, for the same reason as the plans above.
@@ -308,8 +394,16 @@ export default function SubscriberList() {
 				  ]
 				: [] ),
 			{
+				id: 'support',
+				label: __( 'Support', 'newspack-plugin' ),
+				elements: Object.entries( SUPPORT_LABELS ).map( ( [ value, label ] ) => ( { value, label } ) ),
+				filterBy: { operators: [ 'isAny', 'isNone' ] as Operator[] },
+				enableSorting: false,
+				render: ( { item } ) => <StatusBadge status={ SUPPORT_INDICATORS[ item.support ] }>{ SUPPORT_LABELS[ item.support ] }</StatusBadge>,
+			},
+			{
 				id: 'status',
-				label: __( 'Status', 'newspack-plugin' ),
+				label: __( 'Plan status', 'newspack-plugin' ),
 				elements: Object.entries( STATUS_LABELS ).map( ( [ value, label ] ) => ( { value, label } ) ),
 				filterBy: { operators: [ 'isAny' ] as Operator[] },
 				enableSorting: false,
@@ -348,9 +442,9 @@ export default function SubscriberList() {
 				// Options come from the plans endpoint rather than the loaded rows:
 				// this list is server-paginated, so the plans on the current page are
 				// not the plans on the site. Filtering is server-side too — see
-				// viewToParams, which sends this field's value as the `plan` param.
+				// viewToParams, which sends this field's value as `plan` or `plan_exclude`.
 				elements: planElements,
-				filterBy: { operators: [ 'isAny' ] as Operator[] },
+				filterBy: { operators: [ 'isAny', 'isNone' ] as Operator[] },
 				getValue: ( { item } ) => visiblePlanEntries( planEntries( item, groupEntriesOf( item ) ) ).map( e => e.plan ),
 				enableSorting: false,
 				render: ( { item } ) => {
@@ -360,6 +454,14 @@ export default function SubscriberList() {
 					}
 					return <PlanEntries entries={ entries } expandedIds={ expandedPlans.current } id={ item.id } />;
 				},
+			},
+			{
+				id: 'donation',
+				label: __( 'Donation', 'newspack-plugin' ),
+				elements: Object.entries( DONATION_LABELS ).map( ( [ value, label ] ) => ( { value, label } ) ),
+				filterBy: { operators: [ 'isAny', 'isNone' ] as Operator[] },
+				enableSorting: false,
+				render: ( { item } ) => ( item.donation ? <DonationEntry { ...item.donation } /> : <span>—</span> ),
 			},
 			{
 				id: 'access',
@@ -441,7 +543,7 @@ export default function SubscriberList() {
 			},
 			{
 				id: 'memberSince',
-				label: __( 'Member since', 'newspack-plugin' ),
+				label: __( 'Registered', 'newspack-plugin' ),
 				enableSorting: true,
 				getValue: ( { item } ) => item.memberSince,
 				render: ( { item } ) =>
@@ -537,6 +639,7 @@ export default function SubscriberList() {
 		],
 		[ avatars, planElements, managedOnElements ]
 	);
+	const shownFields = useMemo( () => fields.filter( ( { id } ) => hasColumn( id ) ), [ fields ] );
 
 	// DataViews only makes the title cell and the avatar clickable; delegate
 	// clicks from the rest of the row to the same target, ignoring genuinely
@@ -652,7 +755,7 @@ export default function SubscriberList() {
 			     filters by a plan) and reads as a site that sells no plans. The
 			     table itself is unaffected, hence a warning beside it
 			     rather than the error notice that replaces the screen. */ }
-			{ plansFailed && (
+			{ plansFailed && hasColumn( 'plans' ) && (
 				<LoadFailureNotice
 					status="warning"
 					message={ __(
@@ -671,7 +774,7 @@ export default function SubscriberList() {
 					)
 				}
 				data={ items }
-				fields={ fields }
+				fields={ shownFields }
 				view={ view }
 				onChangeView={ setView }
 				isLoading={ subscribersLoading && ! isRefreshing }

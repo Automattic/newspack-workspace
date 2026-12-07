@@ -259,6 +259,7 @@ type AudienceSetupSharedProps = {
 	fetchConfig: () => Promise< void >;
 	updateConfig: ( key: string, value: unknown ) => void;
 	saveConfig: ( data: Partial< Config > ) => Promise< void >;
+	mergeConfig: ( values: Partial< Config > ) => void;
 	setInFlight: ( inFlight: boolean ) => void;
 	setError: ( error: false | WpFetchError ) => void;
 	getSharedProps: PrequisiteProps[ 'getSharedProps' ];

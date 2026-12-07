@@ -343,6 +343,48 @@ describe( 'newspack-ui modal dialogs', () => {
 		expect( document.activeElement ).toBe( trigger );
 	} );
 
+	it( 'closes every open dropdown and returns focus to the toggle of the one that opened it', async () => {
+		const { modal } = renderDialog(
+			'<input type="email" />',
+			`<div class="newspack-ui__dropdown active">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Manage</button>
+				<div class="newspack-ui__dropdown__content"><a id="item" href="#">Cancel</a></div>
+			</div>
+			<div class="newspack-ui__dropdown active" id="other">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="true">Other</button>
+			</div>`
+		);
+		const toggle = document.querySelector( '.newspack-ui__dropdown__toggle' );
+		document.getElementById( 'item' ).focus();
+		await open( modal );
+
+		expect( document.querySelector( '.newspack-ui__dropdown' ).classList.contains( 'active' ) ).toBe( false );
+		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+		expect( document.getElementById( 'other' ).classList.contains( 'active' ) ).toBe( false );
+		expect( document.querySelector( '#other .newspack-ui__dropdown__toggle' ).getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+
+		modal.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		await nextTask();
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
+	it( 'returns focus to the toggle of a dropdown that already closed before the dialog opened', async () => {
+		const { modal } = renderDialog(
+			'<input type="email" />',
+			`<div class="newspack-ui__dropdown">
+				<button class="newspack-ui__dropdown__toggle" aria-expanded="false">Manage</button>
+				<div class="newspack-ui__dropdown__content"><a id="item" href="#">Cancel</a></div>
+			</div>`
+		);
+		const toggle = document.querySelector( '.newspack-ui__dropdown__toggle' );
+		document.getElementById( 'item' ).focus();
+		await open( modal );
+
+		modal.dispatchEvent( new Event( 'cancel', { cancelable: true } ) );
+		await nextTask();
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
 	it( 'returns a drawer’s focus to another of its triggers when the one that opened it is gone', async () => {
 		document.body.innerHTML = `
 			<a id="hidden-trigger" href="https://example.test/my-account/" aria-controls="drawer">My Account</a>
