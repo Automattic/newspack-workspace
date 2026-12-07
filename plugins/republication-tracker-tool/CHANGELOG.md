@@ -1,3 +1,27 @@
+# republication-tracker-tool [2.10.0](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.9...republication-tracker-tool@2.10.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **icons:** use the WordPress icons that Newspack duplicated ([#1673](https://github.com/Automattic/newspack-workspace/issues/1673)) ([2edcc5a](https://github.com/Automattic/newspack-workspace/commit/2edcc5ab74c2fdf98cdfe1c15372e3ca1ab37a42))
+* **republication-tracker-tool:** copy the story from the republish page with plain text off ([#1505](https://github.com/Automattic/newspack-workspace/issues/1505)) ([086ed5e](https://github.com/Automattic/newspack-workspace/commit/086ed5e2c8bb71ec8c0d6b53e9744cf4770fd3c6))
+* **republication:** build the share button's modal from the shown post ([#1494](https://github.com/Automattic/newspack-workspace/issues/1494)) ([8dca352](https://github.com/Automattic/newspack-workspace/commit/8dca35225f1877512d9edfd9ffbdc58b5a9c6ac3))
+
+
+### Features
+
+* **block-theme:** add Republish and Gift share buttons (DSGNEWS-275) ([#1496](https://github.com/Automattic/newspack-workspace/issues/1496)) ([0bbe756](https://github.com/Automattic/newspack-workspace/commit/0bbe756e70fb8ace7cdd6ce5f4eb71a1034b83ae))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** redraw front-end icons as strokes (DSGNEWS-285) ([#1653](https://github.com/Automattic/newspack-workspace/issues/1653)) ([41dd839](https://github.com/Automattic/newspack-workspace/commit/41dd83993f5eee009c26d1e946561148ebd60233))
+* **republication-tracker-tool:** make block available for classic themes ([#1560](https://github.com/Automattic/newspack-workspace/issues/1560)) ([aa8537d](https://github.com/Automattic/newspack-workspace/commit/aa8537d09632f025b8fb150be9c7b9121f37e3d4))
+* **republication:** add Republish to Jetpack sharing buttons (DSGNEWS-171) ([#1492](https://github.com/Automattic/newspack-workspace/issues/1492)) ([09b6f13](https://github.com/Automattic/newspack-workspace/commit/09b6f13e5f9ac6f9e87b8ee955c22e407cfb3527))
+* **republication:** restyle the republish modal with newspack-ui ([#1395](https://github.com/Automattic/newspack-workspace/issues/1395)) ([5d44c6c](https://github.com/Automattic/newspack-workspace/commit/5d44c6cbc4cd26af8452494bc37b57c2992cc2e1))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## republication-tracker-tool [2.9.9](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.8...republication-tracker-tool@2.9.9) (2026-11-23)
 
 
