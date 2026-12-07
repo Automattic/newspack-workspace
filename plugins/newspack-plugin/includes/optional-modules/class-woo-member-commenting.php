@@ -113,9 +113,10 @@ class Woo_Member_Commenting {
 	 * Refuse a comment submitted through wp-comments-post.php or XML-RPC.
 	 *
 	 * Both reach wp_allow_comment(), which returns this error to the caller.
-	 * Cron and WP-CLI are not reader submissions and pass through. So do replies
-	 * from wp-admin's comment screens, which also reach this filter: core lets
-	 * anyone who can edit the post reply there, whatever their role.
+	 * Cron and WP-CLI are not reader submissions and pass through. So does anyone
+	 * who can edit the post, on any path. That covers replies from wp-admin's
+	 * comment screens, which reach this filter too and which core allows to any
+	 * role that can edit the post.
 	 *
 	 * @param int|string|\WP_Error $approved    Approval status.
 	 * @param array                $commentdata Comment data.
@@ -161,8 +162,9 @@ class Woo_Member_Commenting {
 	}
 
 	/**
-	 * Whether the current user can edit the post a comment is for. They comment
-	 * without a plan, as they do under the content gate's comment restriction.
+	 * Whether the current user can edit the post a comment is for. Their submissions
+	 * are accepted without a plan, as the content gate's comment restriction accepts
+	 * them; the comment form still follows the per-user check.
 	 *
 	 * @param mixed $post_id Post ID, as submitted.
 	 *
