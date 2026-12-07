@@ -229,6 +229,58 @@ class Newspack_Test_Woo_Member_Commenting extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Whoever can edit a post comments on it without a plan, including a role
+	 * without edit_posts replying from wp-admin. On a post they can't edit, the
+	 * requirement still applies to them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_users_who_can_edit_the_post_comment_without_the_plan() {
+		add_role( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.custom_role_add_role
+			'test_page_editor',
+			'Test page editor',
+			[
+				'read'                 => true,
+				'edit_pages'           => true,
+				'edit_others_pages'    => true,
+				'edit_published_pages' => true,
+			]
+		);
+		$page_editor = self::factory()->user->create( [ 'role' => 'test_page_editor' ] );
+		$page_id     = self::factory()->post->create(
+			[
+				'post_type'      => 'page',
+				'comment_status' => 'open',
+			]
+		);
+		wp_set_current_user( $page_editor );
+		$this->assertTrue( Woo_Member_Commenting::require_membership_to_comment_for_user(), 'The role is subject to the requirement.' );
+
+		// What wp-admin's reply handler passes to wp_new_comment().
+		$reply = wp_new_comment(
+			[
+				'comment_post_ID'      => $page_id,
+				'comment_content'      => 'A reply ' . wp_generate_password( 8, false ),
+				'comment_type'         => 'comment',
+				'user_id'              => $page_editor,
+				'comment_author'       => 'Page editor',
+				'comment_author_email' => 'page-editor@example.test',
+				'comment_author_url'   => '',
+			],
+			true
+		);
+		$this->assertIsInt( $reply, 'A reply on a page the user can edit is not refused.' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->set_param( 'post', $page_id );
+		$request->set_param( 'content', 'A comment ' . wp_generate_password( 8, false ) );
+		$this->assertSame( 201, rest_get_server()->dispatch( $request )->get_status() );
+
+		$this->assert_refused( $this->submit_comment_as( $page_editor ), 'A post the user cannot edit.' );
+	}
+
+	/**
 	 * Editors are outside the module's scope and comment without a plan.
 	 *
 	 * @runInSeparateProcess

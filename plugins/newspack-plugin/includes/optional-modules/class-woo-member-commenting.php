@@ -113,7 +113,9 @@ class Woo_Member_Commenting {
 	 * Refuse a comment submitted through wp-comments-post.php or XML-RPC.
 	 *
 	 * Both reach wp_allow_comment(), which returns this error to the caller.
-	 * Cron and WP-CLI are not reader submissions and pass through.
+	 * Cron and WP-CLI are not reader submissions and pass through. So do replies
+	 * from wp-admin's comment screens, which also reach this filter: core lets
+	 * anyone who can edit the post reply there, whatever their role.
 	 *
 	 * @param int|string|\WP_Error $approved    Approval status.
 	 * @param array                $commentdata Comment data.
@@ -124,7 +126,7 @@ class Woo_Member_Commenting {
 		if ( is_wp_error( $approved ) || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			return $approved;
 		}
-		if ( ! self::is_reader_comment_type( $commentdata['comment_type'] ?? '' ) || ! self::require_membership_to_comment_for_user() ) {
+		if ( ! self::is_reader_comment_type( $commentdata['comment_type'] ?? '' ) || self::can_edit_commented_post( $commentdata['comment_post_ID'] ?? 0 ) || ! self::require_membership_to_comment_for_user() ) {
 			return $approved;
 		}
 		// wp-comments-post.php reads the error data as the HTTP status.
@@ -152,10 +154,22 @@ class Woo_Member_Commenting {
 		if ( is_wp_error( $prepared_comment ) || ! empty( $request['id'] ) ) {
 			return $prepared_comment;
 		}
-		if ( ! self::is_reader_comment_type( $request['type'] ?? '' ) || ! self::require_membership_to_comment_for_user() ) {
+		if ( ! self::is_reader_comment_type( $request['type'] ?? '' ) || self::can_edit_commented_post( $request['post'] ?? 0 ) || ! self::require_membership_to_comment_for_user() ) {
 			return $prepared_comment;
 		}
 		return new \WP_Error( self::ERROR_CODE, __( 'Only Members may post a comment.', 'newspack-plugin' ), [ 'status' => 403 ] );
+	}
+
+	/**
+	 * Whether the current user can edit the post a comment is for. They comment
+	 * without a plan, as they do under the content gate's comment restriction.
+	 *
+	 * @param mixed $post_id Post ID, as submitted.
+	 *
+	 * @return bool
+	 */
+	private static function can_edit_commented_post( mixed $post_id ): bool {
+		return is_numeric( $post_id ) && (int) $post_id > 0 && current_user_can( 'edit_post', (int) $post_id );
 	}
 
 	/**
