@@ -394,8 +394,9 @@ final class My_Account_Overview {
 		}
 		$label   = __( 'See subscription options', 'newspack-plugin' );
 		$actions = [];
-		$button  = Content_Gate::get_modal_checkout_button(
-			Subscriptions_Tiers::get_primary_subscription_tier_product(),
+		$product = self::get_subscribe_product();
+		$button  = ! $product ? '' : Content_Gate::get_modal_checkout_button(
+			$product,
 			$label,
 			'newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small',
 			Newspack_UI_Icons::get_svg( 'chevronRight' )
@@ -405,7 +406,8 @@ final class My_Account_Overview {
 		} else {
 			/**
 			 * Filters where the Overview sends a registered reader with nothing paid to see
-			 * the ways to subscribe, when the site has no primary subscription product.
+			 * the ways to subscribe, when the site has no primary subscription product a
+			 * reader can buy.
 			 *
 			 * @param string $url     The URL, or an empty string to leave the link out.
 			 * @param int    $user_id The reader.
@@ -424,6 +426,20 @@ final class My_Account_Overview {
 			'lines'   => $lines,
 			'actions' => $actions,
 		];
+	}
+
+	/**
+	 * The primary subscription product, when a reader can buy it: it still exists, is
+	 * published and is purchasable.
+	 *
+	 * @return \WC_Product|null
+	 */
+	public static function get_subscribe_product(): ?\WC_Product {
+		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		if ( ! $product instanceof \WC_Product || 'publish' !== $product->get_status() || ! $product->is_purchasable() ) {
+			return null;
+		}
+		return $product;
 	}
 
 	/**

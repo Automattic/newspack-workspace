@@ -648,4 +648,29 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$request_drawer();
 		$this->assertSame( 2, $builds->count );
 	}
+
+	/**
+	 * A primary product that was deleted, unpublished or can't be bought leaves the free
+	 * account card to the subscribe URL filter rather than breaking the page.
+	 */
+	public function test_free_account_card_skips_a_primary_product_readers_cannot_buy() {
+		$user_id = $this->sign_in_reader();
+		$this->set_overview( true );
+		$url = fn() => 'https://example.com/subscribe/';
+		add_filter( 'newspack_my_account_overview_subscribe_url', $url );
+
+		update_option( 'newspack_subscriptions_primary_subscription_tier_product', 424242 );
+		$this->assertNull( My_Account_Overview::get_subscribe_product(), 'Deleted.' );
+		$this->assertSame( 'https://example.com/subscribe/', $this->cards( $user_id )[0]['actions'][0]['url'] );
+
+		foreach ( [ [ 'status' => 'draft' ], [ 'purchasable' => false ] ] as $state ) {
+			wc_create_mock_product( array_merge( [ 'id' => 9804 ], $state ) );
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 9804 );
+			$this->assertNull( My_Account_Overview::get_subscribe_product(), wp_json_encode( $state ) );
+		}
+
+		wc_create_mock_product( [ 'id' => 9804 ] );
+		$this->assertSame( 9804, My_Account_Overview::get_subscribe_product()->get_id() );
+		delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+	}
 }
