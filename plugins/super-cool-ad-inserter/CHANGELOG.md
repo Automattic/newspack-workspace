@@ -1,3 +1,10 @@
+## super-cool-ad-inserter [0.7.11](https://github.com/Automattic/newspack-workspace/compare/super-cool-ad-inserter@0.7.10...super-cool-ad-inserter@0.7.11) (2026-12-07)
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## super-cool-ad-inserter [0.7.10](https://github.com/Automattic/newspack-workspace/compare/super-cool-ad-inserter@0.7.9...super-cool-ad-inserter@0.7.10) (2026-11-23)
 
 
