@@ -27,6 +27,7 @@ type ReaderActivationValues = {
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
 	my_account_alerts: boolean;
+	my_account_overview: boolean;
 };
 
 type MembershipsValues = {
@@ -49,6 +50,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_drawer: 'navigation',
 	my_account_links_menu: 'navigation',
 	my_account_alerts: 'navigation',
+	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
@@ -68,6 +70,7 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
+	my_account_overview: Boolean( config.my_account_overview ),
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -269,11 +272,11 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						description={
 							isBlockTheme
 								? __(
-										'Add your own links to the My Account menu, and choose whether to warn readers about payment problems.',
+										'Set the page My Account opens on, add your own links to its menu, and choose whether to warn readers about payment problems.',
 										'newspack-plugin'
 								  )
 								: __(
-										'How readers open My Account, the extra links it shows, and whether it warns them about payment problems.',
+										'How readers open My Account and where they start, the extra links it shows, and whether it warns them about payment problems.',
 										'newspack-plugin'
 								  )
 						}
@@ -292,6 +295,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								disabled={ isBusy }
 							/>
 						) }
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Overview', 'newspack-plugin' ) }
+							help={ __(
+								'My Account opens on a summary of each reader’s subscriptions, donations and newsletters. Account settings move to the end of the menu. The Overview shows payment problems even when Show Alerts is off.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_overview }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_overview: value } ) ) }
+							disabled={ isBusy }
+						/>
 						<SelectControl
 							__next40pxDefaultSize
 							__nextHasNoMarginBottom
