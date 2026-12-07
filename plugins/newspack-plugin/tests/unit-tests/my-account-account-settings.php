@@ -210,7 +210,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		}
 		$this->assertStringContainsString( 'value="newspack_my_account_reset_password"', $html );
 		$this->assertStringContainsString( 'Save password</button>', $html );
-		$this->assertMatchesRegularExpression( '/<a[^>]*data-password-cancel>Cancel<\/a>/', $html );
+		$this->assertMatchesRegularExpression( '/<a[^>]*role="button" data-password-cancel>Cancel<\/a>/', $html );
 	}
 
 	/**

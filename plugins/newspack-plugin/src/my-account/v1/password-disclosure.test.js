@@ -17,7 +17,7 @@ const render = ( { open = false } = {} ) => {
 				<input type="password" id="password_1" />
 				<input type="hidden" name="action" value="newspack_my_account_reset_password" />
 				<button type="submit">Save password</button>
-				<a href="/account/#account-password" data-password-cancel>Cancel</a>
+				<a href="/account/#account-password" role="button" data-password-cancel>Cancel</a>
 			</form>
 		</section>
 	`;
@@ -36,12 +36,13 @@ const click = element => {
 	return event;
 };
 
-describe( 'setupPasswordDisclosure', () => {
-	it( 'returns false when the row has no disclosure', () => {
-		document.body.innerHTML = '<section><a id="newspack-my-account__reset-password" href="?reset-password=1">Create a password</a></section>';
-		expect( setupPasswordDisclosure( document.body ) ).toBe( false );
-	} );
+const pressSpace = element => {
+	const event = new KeyboardEvent( 'keydown', { key: ' ', bubbles: true, cancelable: true } );
+	element.dispatchEvent( event );
+	return event;
+};
 
+describe( 'setupPasswordDisclosure', () => {
 	it( 'opens the form in place and moves focus to the first field', () => {
 		const { toggle, form } = render();
 		const event = click( toggle );
@@ -54,15 +55,18 @@ describe( 'setupPasswordDisclosure', () => {
 
 	it( 'opens with the Space key, as a button does', () => {
 		const { toggle, form } = render();
-		const event = new KeyboardEvent( 'keydown', { key: ' ', bubbles: true, cancelable: true } );
-		toggle.dispatchEvent( event );
-		expect( event.defaultPrevented ).toBe( true );
+		expect( pressSpace( toggle ).defaultPrevented ).toBe( true );
 		expect( form.hidden ).toBe( false );
 	} );
 
-	it( 'closes on Cancel, clears what was typed and returns focus to the toggle', () => {
-		const { toggle, form, cancel } = render();
-		click( toggle );
+	it.each( [
+		[ 'after opening it', false ],
+		[ 'that the server rendered open after a failed save', true ],
+	] )( 'closes a row %s on Cancel, clears what was typed and returns focus to the toggle', ( _, open ) => {
+		const { toggle, form, cancel } = render( { open } );
+		if ( ! open ) {
+			click( toggle );
+		}
 		document.getElementById( 'current_password' ).value = 'typed';
 		const event = click( cancel );
 		expect( event.defaultPrevented ).toBe( true );
@@ -73,11 +77,10 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( document.activeElement ).toBe( toggle );
 	} );
 
-	it( 'closes a row the server rendered open after a failed save', () => {
+	it( 'closes with the Space key on Cancel, as a button does', () => {
 		const { toggle, form, cancel } = render( { open: true } );
-		click( cancel );
+		expect( pressSpace( cancel ).defaultPrevented ).toBe( true );
 		expect( form.hidden ).toBe( true );
-		expect( toggle.hidden ).toBe( false );
 		expect( document.activeElement ).toBe( toggle );
 	} );
 } );

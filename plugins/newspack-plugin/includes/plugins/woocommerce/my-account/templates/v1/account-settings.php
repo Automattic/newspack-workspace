@@ -286,7 +286,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 			>
 				<?php esc_html_e( 'Save password', 'newspack-plugin' ); ?>
 			</button>
-			<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" data-password-cancel>
+			<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" role="button" data-password-cancel>
 				<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
 			</a>
 		</p>
