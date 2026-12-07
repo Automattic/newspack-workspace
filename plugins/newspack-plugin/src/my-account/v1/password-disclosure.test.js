@@ -77,6 +77,19 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( document.activeElement ).toBe( toggle );
 	} );
 
+	it( 'clears the errors of a failed save on Cancel, so reopening starts clean', () => {
+		const { toggle, form, cancel } = render( { open: true } );
+		const input = document.getElementById( 'current_password' );
+		input.setAttribute( 'aria-invalid', 'true' );
+		input.setAttribute( 'aria-describedby', 'current_password-error' );
+		input.insertAdjacentHTML( 'afterend', '<span id="current_password-error" data-password-field-error>That password didn’t work.</span>' );
+		click( cancel );
+		click( toggle );
+		expect( form.querySelector( '[data-password-field-error]' ) ).toBeNull();
+		expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
+		expect( input.hasAttribute( 'aria-describedby' ) ).toBe( false );
+	} );
+
 	it( 'closes with the Space key on Cancel, as a button does', () => {
 		const { toggle, form, cancel } = render( { open: true } );
 		expect( pressSpace( cancel ).defaultPrevented ).toBe( true );

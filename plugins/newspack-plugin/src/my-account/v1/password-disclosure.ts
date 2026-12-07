@@ -49,6 +49,11 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 	if ( cancel ) {
 		onActivate( cancel, () => {
 			form.reset();
+			form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
+			form.querySelectorAll( '[aria-invalid="true"]' ).forEach( input => {
+				input.removeAttribute( 'aria-invalid' );
+				input.removeAttribute( 'aria-describedby' );
+			} );
 			form.hidden = true;
 			toggle.hidden = false;
 			toggle.setAttribute( 'aria-expanded', 'false' );

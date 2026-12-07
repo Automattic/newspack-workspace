@@ -11,6 +11,7 @@ use Newspack\Reader_Activation;
 // filter_input( INPUT_POST, ... ) is empty under PHPUnit, so route it through $_POST;
 // otherwise validate_password_reset() bails on the `action` check and every test passes vacuously.
 require_once dirname( __DIR__, 3 ) . '/mocks/filter-input-mock.php';
+require_once dirname( __DIR__, 3 ) . '/mocks/wc-mocks.php';
 
 // Only loaded on `init` when WooCommerce is active, which it isn't in the test env.
 require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php';
@@ -22,10 +23,19 @@ require_once dirname( __DIR__, 4 ) . '/includes/plugins/woocommerce/my-account/c
  */
 class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	/**
+	 * New password and its re-entry from the last simulated submission.
+	 *
+	 * @var string[]
+	 */
+	private $new_passwords = [ '', '' ];
+
+	/**
 	 * Tear down the test: clear the simulated form submission and current user.
 	 */
 	public function tear_down() {
 		$_POST = [];
+		unset( $GLOBALS['newspack_test_wc_notices'] );
+		$this->clear_field_errors();
 		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ], $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		parent::tear_down();
@@ -193,5 +203,182 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $user->ID . ':' . get_password_reset_key( $user ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$this->assertTrue( My_Account_UI_V1_Passwords::check_password_reset_key() );
+	}
+
+	/**
+	 * Forget the field errors a test left behind.
+	 */
+	private function clear_field_errors() {
+		$property = new ReflectionProperty( My_Account_UI_V1_Passwords::class, 'field_errors' );
+		$property->setAccessible( true );
+		$property->setValue( null, [] );
+	}
+
+	/**
+	 * Simulate submitting the change password form on Account settings.
+	 *
+	 * @param string $current_password Current password.
+	 * @param string $password_1       New password.
+	 * @param string $password_2       New password, re-entered.
+	 */
+	private function submit_password_form( $current_password, $password_1, $password_2 ) {
+		$this->new_passwords = [ $password_1, $password_2 ];
+		$_POST               = wp_slash(
+			[
+				'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+				'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+				'current_password'                 => $current_password,
+				'password_1'                       => $password_1,
+				'password_2'                       => $password_2,
+			]
+		);
+	}
+
+	/**
+	 * Run the submission the way WC_Form_Handler::process_reset_password() does for a
+	 * valid reset key: its own checks become notices, then `validate_password_reset`
+	 * runs and its errors become notices too. Then the page loads.
+	 *
+	 * @param WP_User  $user           The reader.
+	 * @param string[] $other_notices  Error notices raised elsewhere during the request.
+	 *
+	 * @return string[] Error notices left for the top of the page.
+	 */
+	private function process_submission( $user, $other_notices = [] ) {
+		$notices                  = $other_notices;
+		list( $password_1, $password_2 ) = $this->new_passwords;
+		if ( empty( $password_1 ) ) {
+			$notices[] = 'Please enter your password.';
+		}
+		if ( $password_1 !== $password_2 ) {
+			$notices[] = 'Passwords do not match.';
+		}
+		$errors = new WP_Error();
+		do_action( 'validate_password_reset', $errors, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$notices = array_merge( $notices, $errors->get_error_messages() );
+		wc_set_notices(
+			[
+				'error' => array_map(
+					function ( $notice ) {
+						return [
+							'notice' => $notice,
+							'data'   => [],
+						];
+					},
+					$notices
+				),
+			]
+		);
+
+		My_Account_UI_V1_Passwords::move_field_errors_inline();
+
+		return array_column( wc_get_notices()['error'] ?? [], 'notice' );
+	}
+
+	/**
+	 * A wrong current password is shown under that field, pointing to Forgot password,
+	 * and not at the top of the page.
+	 */
+	public function test_wrong_current_password_shows_under_its_field() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( 'Wrong-Password1', 'New-Password1', 'New-Password1' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame(
+			[ 'current_password' => "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+			My_Account_UI_V1_Passwords::get_field_errors()
+		);
+	}
+
+	/**
+	 * A missing current password is shown under that field.
+	 */
+	public function test_missing_current_password_shows_under_its_field() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( '', 'New-Password1', 'New-Password1' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame(
+			[ 'current_password' => "Enter your current password to confirm it's you." ],
+			My_Account_UI_V1_Passwords::get_field_errors()
+		);
+	}
+
+	/**
+	 * A missing new password is shown under New password, in our words.
+	 */
+	public function test_missing_new_password_shows_under_its_field() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( 'Example&Password1', '', '' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame( [ 'password_1' => 'Enter a new password.' ], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * Passwords that don't match are flagged on the re-entered one, in our words.
+	 */
+	public function test_mismatched_passwords_show_under_the_reentered_field() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame( [ 'password_2' => "This doesn't match your new password. Type it again." ], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * Every field with a problem gets its message, in form order.
+	 */
+	public function test_each_field_gets_its_own_error() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_form( 'Wrong-Password1', 'New-Password1', 'New-Password2' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame( [ 'current_password', 'password_2' ], array_keys( My_Account_UI_V1_Passwords::get_field_errors() ) );
+	}
+
+	/**
+	 * A password rule another plugin adds is shown under New password, as it wrote it.
+	 */
+	public function test_other_password_errors_show_under_new_password() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'password_too_short', 'Use at least 12 characters.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', 'Short1', 'Short1' );
+
+		$this->assertSame( [], $this->process_submission( $user ) );
+		$this->assertSame( [ 'password_1' => 'Use at least 12 characters.' ], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * Errors that aren't about a password field stay at the top of the page.
+	 */
+	public function test_other_errors_stay_page_notices() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'captcha_failed', 'Complete the security check.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Wrong-Password1', 'New-Password1', 'New-Password1' );
+
+		$this->assertSame(
+			[ 'This key is invalid.', 'Complete the security check.' ],
+			$this->process_submission( $user, [ 'This key is invalid.' ] )
+		);
+		$this->assertSame( [ 'current_password' ], array_keys( My_Account_UI_V1_Passwords::get_field_errors() ) );
+	}
+
+	/**
+	 * The emailed reset flow's modal keeps its notices: it has no inline errors.
+	 */
+	public function test_reset_flow_keeps_page_notices() {
+		$user = $this->create_reader( 'Example&Password1' );
+		$this->start_reset_flow();
+		$this->submit_password_form( '', 'New-Password1', 'New-Password2' );
+
+		$this->assertSame( [ 'Passwords do not match.' ], $this->process_submission( $user ) );
+		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 }
