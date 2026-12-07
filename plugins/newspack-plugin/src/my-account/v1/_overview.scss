@@ -58,15 +58,11 @@
 	}
 
 	.newspack-ui__box.newspack-my-account__overview-card {
-		border: 0;
-		border-bottom: 1px solid var(--newspack-ui-color-border);
-		border-radius: 0;
-		gap: var(--newspack-ui-spacer-1);
-		padding-block: calc(var(--newspack-ui-spacer-1) * 1.75);
-		padding-inline: 0;
+		gap: 0;
 	}
 
-	.newspack-my-account__overview-card__title.newspack-ui__font--bold {
-		font-weight: var(--newspack-ui-font-weight-medium);
+	.newspack-my-account .newspack-ui__box.newspack-my-account__overview-card > .newspack-my-account__overview-card__details.newspack-ui__stack,
+	.newspack-my-account__overview-card__details > .newspack-ui__stack {
+		gap: var(--newspack-ui-spacer-1);
 	}
 }

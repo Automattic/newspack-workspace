@@ -339,6 +339,27 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The links of the Overview's grid cards that are built as subscription card rows: a
+	 * button straight inside a stack straight inside the card, which the Subscriptions
+	 * page styles as a whole-row link with a chevron on mobile.
+	 *
+	 * @param string $html The Overview's markup.
+	 * @return string[] Each link's text, which names where it goes.
+	 */
+	private static function row_links( string $html ): array {
+		$document = new DOMDocument();
+		libxml_use_internal_errors( true );
+		$document->loadHTML( '<?xml encoding="utf-8"?>' . $html );
+		libxml_clear_errors();
+		$query = "//div[contains(@class,'newspack-my-account__overview-grid')]/div[contains(concat(' ',@class,' '),' newspack-my-account__subscription-card ')]/div[contains(@class,'newspack-ui__stack')]/a[contains(@class,'newspack-ui__button')]";
+		$links = [];
+		foreach ( ( new DOMXPath( $document ) )->query( $query ) as $link ) {
+			$links[] = trim( $link->textContent ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- DOMNode's own property.
+		}
+		return $links;
+	}
+
+	/**
 	 * The status badges the Overview's cards across the page show, each as its severity
 	 * class and label.
 	 *
@@ -513,6 +534,11 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		);
 		$this->assertStringContainsString( '<span class="newspack-ui__badge newspack-ui__badge--success">Active</span>', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__notice', $html );
+		$this->assertSame(
+			[ 'Choose newsletters', 'Edit account settings' ],
+			self::row_links( $html ),
+			'Newsletters and Account use the subscription card rows, whose link opens the whole row on mobile.'
+		);
 	}
 
 	/**

@@ -45,9 +45,9 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 	<?php if ( ! empty( $grid ) ) : ?>
 		<div class="newspack-ui__grid newspack-ui__grid--gap-3 newspack-my-account__overview-grid<?php echo 1 === count( $grid ) ? ' newspack-my-account__overview-grid--single' : ''; ?>">
 			<?php foreach ( $grid as $card ) : ?>
-				<div class="newspack-ui__box newspack-ui__box--border newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__overview-card newspack-my-account__overview-card--<?php echo esc_attr( $card['key'] ); ?>">
+				<div class="newspack-ui__box newspack-ui__box--border newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-card newspack-my-account__overview-card newspack-my-account__overview-card--<?php echo esc_attr( $card['key'] ); ?>">
 					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__overview-card__details">
-						<h2 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__overview-card__title"><?php echo wp_kses( $card['title'], My_Account_Subscriptions::get_allowed_html() ); ?></h2>
+						<h2 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__subscription-card__title newspack-my-account__overview-card__title"><?php echo wp_kses( $card['title'], My_Account_Subscriptions::get_allowed_html() ); ?></h2>
 						<?php if ( ! empty( $card['lines'] ) ) : ?>
 							<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
 								<?php foreach ( (array) $card['lines'] as $line ) : ?>
