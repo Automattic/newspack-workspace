@@ -1,3 +1,10 @@
+## newspack-listings [3.7.15](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.14...newspack-listings@3.7.15) (2026-12-07)
+
+
+### Bug Fixes
+
+* **newspack-listings:** move the Curated List template to block settings ([#1820](https://github.com/Automattic/newspack-workspace/issues/1820)) ([be209e1](https://github.com/Automattic/newspack-workspace/commit/be209e1bcfa52270c51b080ba40ae062baa6ddda))
+
 ## newspack-listings [3.7.14](https://github.com/Automattic/newspack-workspace/compare/newspack-listings@3.7.13...newspack-listings@3.7.14) (2026-11-24)
 
 
