@@ -337,6 +337,37 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
+	 * When the errors are all on the new password fields, Current password takes
+	 * focus described by them, so a screen reader announces them on arrival. It
+	 * still doesn't look invalid.
+	 */
+	public function test_focused_field_announces_the_other_fields_errors() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors(
+			[
+				'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ],
+				'password_2' => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->render_template( $user ) );
+		$this->assertStringContainsString( 'aria-describedby="password_1-error password_1-error-2 password_2-error"', $current );
+		$this->assertStringNotContainsString( 'aria-invalid', $current );
+
+		$this->set_field_errors(
+			[
+				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->render_template( $user ) );
+		$this->assertStringContainsString( 'aria-describedby="current_password-error"', $current );
+	}
+
+	/**
 	 * Every message for a field renders, each with its own ID, and the input is
 	 * described by all of them.
 	 */

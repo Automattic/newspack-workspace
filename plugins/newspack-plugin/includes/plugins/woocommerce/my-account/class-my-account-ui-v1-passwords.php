@@ -410,13 +410,19 @@ class My_Account_UI_V1_Passwords {
 	/**
 	 * Print the attributes that tie a change password input to its errors, if it has any.
 	 * After a failed change the page opens on the form's first input, since the
-	 * reload empties all of them.
+	 * reload empties all of them. When that input has no error of its own, it is
+	 * described by the others' errors, so they're announced when it takes focus.
 	 *
 	 * @param string $field Input ID.
 	 */
 	public static function print_field_error_attributes( string $field ): void {
 		if ( ! empty( self::$field_errors ) && self::PASSWORD_FIELDS[0] === $field ) {
 			echo 'autofocus ';
+			if ( ! isset( self::$field_errors[ $field ] ) ) {
+				$ids = array_merge( ...array_map( [ __CLASS__, 'get_field_error_ids' ], array_keys( self::$field_errors ) ) );
+				printf( 'aria-describedby="%s"', \esc_attr( implode( ' ', $ids ) ) );
+				return;
+			}
 		}
 		if ( ! isset( self::$field_errors[ $field ] ) ) {
 			return;

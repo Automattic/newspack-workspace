@@ -100,8 +100,11 @@ describe( 'setupPasswordDisclosure', () => {
 		other.setAttribute( 'aria-invalid', 'true' );
 		other.setAttribute( 'aria-describedby', 'newsletter-error' );
 		input.form.appendChild( other );
+		const current = document.getElementById( 'current_password' );
+		current.setAttribute( 'aria-describedby', 'password_1-error password_1-error-2' );
 		click( cancel );
 		expect( input.getAttribute( 'aria-describedby' ) ).toBe( 'password-hint' );
+		expect( current.hasAttribute( 'aria-describedby' ) ).toBe( false );
 		expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
 		expect( other.getAttribute( 'aria-invalid' ) ).toBe( 'true' );
 		expect( other.getAttribute( 'aria-describedby' ) ).toBe( 'newsletter-error' );
