@@ -311,18 +311,20 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	 */
 	public function problem_provider(): array {
 		return [
-			'payment due'                        => [ 'due', 'payment', 'The $250.00 payment for Digital Subscription was due on December 7, 2026. Pay it to restart that subscription.' ],
-			'expired card'                       => [ 'expired-card', 'card', 'The card for Digital Subscription has expired.' ],
-			'failed monthly donation'            => [ 'failed-donation', 'payment', "We couldn't take your $250.00 monthly donation on December 7, 2026. Pay it to restart your donation." ],
-			'failed yearly donation'             => [ 'failed-yearly-donation', 'payment', "We couldn't take your $250.00 yearly donation on December 7, 2026. Pay it to restart your donation." ],
-			'failed recurring donation'          => [ 'failed-recurring-donation', 'payment', "We couldn't take your $250.00 recurring donation on December 7, 2026. Pay it to restart your donation." ],
-			'monthly donation due'               => [ 'due-donation', 'payment', 'Your $250.00 monthly donation was due on December 7, 2026. Pay it to restart your donation.' ],
-			'yearly donation due'                => [ 'due-yearly-donation', 'payment', 'Your $250.00 yearly donation was due on December 7, 2026. Pay it to restart your donation.' ],
-			'recurring donation due'             => [ 'due-recurring-donation', 'payment', 'Your $250.00 recurring donation was due on December 7, 2026. Pay it to restart your donation.' ],
-			'expired card on a donation'         => [ 'expired-donation-card', 'card', 'The card for your monthly donation has expired.' ],
-			'expired card on a yearly donation'  => [ 'expired-yearly-donation-card', 'card', 'The card for your yearly donation has expired.' ],
-			'expiring card on a donation'        => [ 'expiring-donation-card', 'card', 'The card for your monthly donation expires before the next donation.' ],
-			'expiring card on a yearly donation' => [ 'expiring-yearly-donation-card', 'card', 'The card for your yearly donation expires before the next donation.' ],
+			'payment due'                           => [ 'due', 'payment', 'The $250.00 payment for Digital Subscription was due on December 7, 2026. Pay it to restart that subscription.' ],
+			'expired card'                          => [ 'expired-card', 'card', 'The card for Digital Subscription has expired.' ],
+			'failed monthly donation'               => [ 'failed-donation', 'payment', "We couldn't take your $250.00 monthly donation on December 7, 2026. Pay it to restart your donation." ],
+			'failed yearly donation'                => [ 'failed-yearly-donation', 'payment', "We couldn't take your $250.00 yearly donation on December 7, 2026. Pay it to restart your donation." ],
+			'failed recurring donation'             => [ 'failed-recurring-donation', 'payment', "We couldn't take your $250.00 recurring donation on December 7, 2026. Pay it to restart your donation." ],
+			'monthly donation due'                  => [ 'due-donation', 'payment', 'Your $250.00 monthly donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'yearly donation due'                   => [ 'due-yearly-donation', 'payment', 'Your $250.00 yearly donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'recurring donation due'                => [ 'due-recurring-donation', 'payment', 'Your $250.00 recurring donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'expired card on a donation'            => [ 'expired-donation-card', 'card', 'The card for your monthly donation has expired.' ],
+			'expired card on a yearly donation'     => [ 'expired-yearly-donation-card', 'card', 'The card for your yearly donation has expired.' ],
+			'expired card on a recurring donation'  => [ 'expired-recurring-donation-card', 'card', 'The card for your recurring donation has expired.' ],
+			'expiring card on a donation'           => [ 'expiring-donation-card', 'card', 'The card for your monthly donation expires before the next donation.' ],
+			'expiring card on a yearly donation'    => [ 'expiring-yearly-donation-card', 'card', 'The card for your yearly donation expires before the next donation.' ],
+			'expiring card on a recurring donation' => [ 'expiring-recurring-donation-card', 'card', 'The card for your recurring donation expires before the next donation.' ],
 		];
 	}
 
@@ -351,8 +353,10 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 			'due-recurring-donation'        => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'pending', $quarterly ),
 			'expired-donation-card'         => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, $expired ),
 			'expired-yearly-donation-card'  => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, $expired, $yearly ),
+			'expired-recurring-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, $expired, $quarterly ),
 			'expiring-donation-card'        => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY ),
 			'expiring-yearly-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, 0, $yearly ),
+			'expiring-recurring-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, 0, $quarterly ),
 		};
 
 		$alerts = My_Account_Alerts::get_alerts();
