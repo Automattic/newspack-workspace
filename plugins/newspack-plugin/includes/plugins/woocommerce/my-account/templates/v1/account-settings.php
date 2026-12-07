@@ -190,7 +190,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 <?php if ( $is_reader ) : ?>
 <section id="<?php echo \esc_attr( My_Account_UI_V1_Passwords::PASSWORD_SECTION_ID ); ?>" class="newspack-my-account__settings-row">
 	<?php
-	$is_reset_link_flow = ! empty( filter_input( INPUT_GET, My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS ) );
+	$is_reset_link_flow = My_Account_UI_V1_Passwords::is_reset_flow();
 	$has_password_form  = ! $without_password && ! $is_reset_link_flow;
 	$is_password_open   = $has_password_form && My_Account_UI_V1_Passwords::is_password_form_open();
 	if ( $without_password || $is_reset_link_flow ) {
