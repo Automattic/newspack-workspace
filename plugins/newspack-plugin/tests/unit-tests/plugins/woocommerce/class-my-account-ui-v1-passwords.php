@@ -393,8 +393,8 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Wrong-Password1', 'New-Password1', 'New-Password1' );
 
 		$this->assertSame(
-			[ 'This key is invalid.', 'Complete the security check.' ],
-			$this->process_submission( $user, [ 'This key is invalid.' ] )
+			[ 'An unrelated notice.', 'Complete the security check.' ],
+			$this->process_submission( $user, [ 'An unrelated notice.' ] )
 		);
 		$this->assertSame( [ 'current_password' ], array_keys( My_Account_UI_V1_Passwords::get_field_errors() ) );
 	}

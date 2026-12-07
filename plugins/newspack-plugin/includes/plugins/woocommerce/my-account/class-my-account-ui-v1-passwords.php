@@ -43,7 +43,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @var string[][]
 	 */
-	private static $field_errors = [];
+	private static array $field_errors = [];
 
 	/**
 	 * Error notices the field errors replace, removed once WooCommerce has
@@ -51,7 +51,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @var string[]
 	 */
-	private static $replaced_notices = [];
+	private static array $replaced_notices = [];
 
 	/**
 	 * Initialize.
@@ -286,7 +286,7 @@ class My_Account_UI_V1_Passwords {
 	 * @param \WP_Error $errors Errors from the other validators.
 	 * @param \WP_User  $user   The reader.
 	 */
-	public static function collect_field_errors( $errors, $user ) {
+	public static function collect_field_errors( $errors, $user ): void {
 		self::$field_errors     = [];
 		self::$replaced_notices = [];
 
@@ -329,7 +329,7 @@ class My_Account_UI_V1_Passwords {
 	 * @param string $message Message shown under the field.
 	 * @param string $notice  Notice the message replaces.
 	 */
-	private static function add_field_error( string $field, string $message, string $notice ) {
+	private static function add_field_error( string $field, string $message, string $notice ): void {
 		if ( ! in_array( $message, self::$field_errors[ $field ] ?? [], true ) ) {
 			self::$field_errors[ $field ][] = $message;
 		}
@@ -359,7 +359,7 @@ class My_Account_UI_V1_Passwords {
 	 * WC_Form_Handler::process_reset_password(), which only reaches here when the
 	 * change failed, once its error count has already stopped the change.
 	 */
-	public static function move_field_errors_inline() {
+	public static function move_field_errors_inline(): void {
 		if ( empty( self::$replaced_notices ) || ! function_exists( 'wc_get_notices' ) || ! function_exists( 'wc_set_notices' ) ) {
 			return;
 		}
@@ -413,7 +413,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @param string $field Input ID.
 	 */
-	public static function print_field_error_attributes( string $field ) {
+	public static function print_field_error_attributes( string $field ): void {
 		if ( ! empty( self::$field_errors ) && self::PASSWORD_FIELDS[0] === $field ) {
 			echo 'autofocus ';
 		}
@@ -429,7 +429,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @param string $field Input ID.
 	 */
-	public static function print_field_error( string $field ) {
+	public static function print_field_error( string $field ): void {
 		if ( ! isset( self::$field_errors[ $field ] ) ) {
 			return;
 		}
