@@ -82,7 +82,13 @@ $heading_level = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $donation->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
-					<a href="<?php echo esc_url( $donation->get_view_order_url() ); ?>" aria-label="<?php /* translators: %s: the date of the donation. */ echo esc_attr( sprintf( __( 'View donation from %s', 'newspack-plugin' ), $date_label ) ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+					<?php if ( $is_subscription ) : ?>
+						<a href="<?php echo esc_url( $donation->get_view_order_url() ); ?>" aria-label="<?php /* translators: %s: the date of the donation. */ echo esc_attr( sprintf( __( 'View donation from %s', 'newspack-plugin' ), $date_label ) ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+					<?php elseif ( My_Account_Invoices::get_viewable_order( $donation->get_id() ) ) : ?>
+						<a href="<?php echo esc_url( My_Account_Invoices::get_invoice_url( $donation ) ); ?>" target="_blank" rel="noopener" aria-label="<?php /* translators: %s: the date of the donation. */ echo esc_attr( sprintf( __( 'View invoice for donation from %s (opens in a new tab)', 'newspack-plugin' ), $date_label ) ); ?>"><?php echo esc_html( $date_label ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+					<?php else : ?>
+						<?php echo esc_html( $date_label ); ?>
+					<?php endif; ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-frequency" data-title="<?php esc_attr_e( 'Frequency', 'newspack-plugin' ); ?>">
 					<?php echo esc_html( My_Account_Donations::get_frequency_column_label( $donation ) ); ?>

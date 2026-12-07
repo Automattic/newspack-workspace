@@ -9,6 +9,7 @@
  *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_state_badge() takes it.
  *     @type string           $status_label Label for that status.
  *     @type string           $url          Link when there is no subscription, if any.
+ *     @type bool             $new_tab      Whether that link opens in a new tab.
  *     @type string           $title        Card title, escaped.
  *     @type string           $badge        Optional badge label, such as the group label.
  *     @type string[]         $meta         Lines under the title, escaped.
@@ -26,6 +27,7 @@ defined( 'ABSPATH' ) || exit;
 $subscription   = $args['subscription'] ?? null;
 $card_url       = $subscription ? $subscription->get_view_order_url() : (string) ( $args['url'] ?? '' );
 $card_title     = (string) $args['title'];
+$new_tab        = ! $subscription && ! empty( $args['new_tab'] );
 $badge          = (string) ( $args['badge'] ?? '' );
 $meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
 $card_to_update = $subscription ? ( My_Account_UI_V1::get_card_to_update( $subscription ) ?? false ) : false;
@@ -64,9 +66,12 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 			<?php endforeach; ?>
 		</div>
 		<?php if ( $card_url ) : ?>
-			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small">
+			<a href="<?php echo esc_url( $card_url ); ?>" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small"<?php echo $new_tab ? ' target="_blank" rel="noopener"' : ''; ?>>
 				<?php echo esc_html( $args['action_label'] ); ?>
 				<span class="screen-reader-text"><?php echo esc_html( wp_strip_all_tags( $card_title ) ); ?></span>
+				<?php if ( $new_tab ) : ?>
+					<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
+				<?php endif; ?>
 				<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 			</a>
 		<?php endif; ?>

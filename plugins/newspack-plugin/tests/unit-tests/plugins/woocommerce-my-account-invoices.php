@@ -259,7 +259,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only paid orders have an invoice: unpaid statuses are refused like someone else's order.
+	 * Only paid orders have an invoice: unpaid statuses are refused like someone else's order,
+	 * and links to them keep the order page's URL.
 	 */
 	public function test_unpaid_orders_have_no_invoice() {
 		wp_set_current_user( $this->reader_id );
@@ -274,7 +275,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				]
 			);
 			$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ), $status );
-			$this->assertSame( [], My_Account_Invoices::add_invoice_action( [], $order ), $status );
+			$this->assertSame( 'https://example.test/view-order/', My_Account_Invoices::filter_view_order_url( 'https://example.test/view-order/', $order ), $status );
 		}
 	}
 
@@ -1362,11 +1363,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 
 	/**
 	 * On the core WooCommerce My Account, which these pages don't build on, readers get
-	 * no invoice action and no Billing history section.
+	 * no Billing history section.
 	 */
 	public function test_nothing_without_my_account_v1() {
 		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
-		$order = $this->create_order( [] );
+		$this->create_order( [] );
 		wp_set_current_user( $this->reader_id );
 		add_filter(
 			'newspack_my_account_version',
@@ -1375,7 +1376,6 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			}
 		);
 		$this->assertFalse( My_Account_Invoices::is_available() );
-		$this->assertSame( [], My_Account_Invoices::add_invoice_action( [], $order ) );
 		$this->assertSame( '', self::render_billing_history() );
 	}
 
@@ -1723,19 +1723,6 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$html = self::render_billing_history();
 		$this->assertSame( 1, substr_count( $html, "checked='checked'" ) );
 		$this->assertMatchesRegularExpression( '/value="all" required checked/', $html );
-	}
-
-	/**
-	 * The invoice action carries its new-tab label only alongside its target, so the
-	 * orders list, which prints no target, keeps WooCommerce's own label.
-	 */
-	public function test_invoice_action_new_tab_label_only_with_target() {
-		$order = $this->create_order( [] );
-		wp_set_current_user( $this->reader_id );
-		$action = My_Account_Invoices::add_invoice_action( [], $order )[ My_Account_Invoices::INVOICE_ENDPOINT ];
-		$this->assertArrayNotHasKey( 'aria-label', $action );
-		$this->assertSame( '_blank', $action['target'] );
-		$this->assertNotEmpty( $action['target-aria-label'] );
 	}
 
 	/**

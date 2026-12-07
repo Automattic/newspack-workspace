@@ -10,7 +10,6 @@ import './account-settings';
 import './avatar';
 import './subscriptions';
 import './payment-information';
-import './orders';
 import './billing-history';
 import './modal-checkout';
 import './switch-subscription';
