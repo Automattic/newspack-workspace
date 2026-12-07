@@ -29,7 +29,6 @@ if ( $is_group_member_subscription ) {
 			<th class="order-date woocommerce-orders-table__header woocommerce-orders-table__header-order-date woocommerce-orders-table__header-order-date"><span class="nobr"><?php esc_html_e( 'Date', 'newspack-plugin' ); ?></span></th>
 			<th class="order-status woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
 			<th class="order-total woocommerce-orders-table__header woocommerce-orders-table__header-order-total"><span class="nobr"><?php echo esc_html_x( 'Amount', 'table heading', 'newspack-plugin' ); ?></span></th>
-			<th class="order-actions woocommerce-orders-table__header woocommerce-orders-table__header-order-actions"><span class="screen-reader-text"><?php esc_html_e( 'Invoice', 'newspack-plugin' ); ?></span></th>
 		</tr>
 	</thead>
 
@@ -47,12 +46,7 @@ if ( $is_group_member_subscription ) {
 		?>
 		<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $order->get_status() ); ?>">
 		<td class="order-number woocommerce-orders-table__cell woocommerce-orders-table__cell-order-number" data-title="<?php esc_attr_e( 'Order', 'newspack-plugin' ); ?>">
-			<?php // translators: placeholder is an order number. ?>
-			<a href="<?php echo esc_url( $order->get_view_order_url() ); ?>" aria-label="<?php echo esc_attr( sprintf( __( 'View order number %s', 'newspack-plugin' ), $order->get_order_number() ) ); ?>">
-				<?php // translators: placeholder is an order number. ?>
-				<?php printf( esc_html_x( '#%s', 'hash before order number', 'newspack-plugin' ), esc_html( $order->get_order_number() ) ); ?>
-				<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
-			</a>
+			<?php My_Account_UI_V1::render_order_number_column( $order ); ?>
 		</td>
 		<td class="order-date woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date" data-title="<?php esc_attr_e( 'Date', 'newspack-plugin' ); ?>">
 			<time datetime="<?php echo esc_attr( $order_date->date( 'Y-m-d' ) ); ?>" title="<?php echo esc_attr( $order_date->getTimestamp() ); ?>"><?php echo wp_kses_post( $order_date->date_i18n( wc_date_format() ) ); ?></time>
@@ -62,12 +56,6 @@ if ( $is_group_member_subscription ) {
 		</td>
 		<td class="order-total woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'Used in data attribute. Escaped', 'newspack-plugin' ); ?>">
 			<?php echo wp_kses_post( $order->get_formatted_order_total() ); ?>
-		</td>
-		<td class="order-actions woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions">
-			<?php if ( My_Account_Invoices::get_viewable_order( $order->get_id() ) ) : ?>
-				<?php /* translators: %s: the order number. */ ?>
-				<a class="newspack-ui__link newspack-my-account__view-invoice" href="<?php echo esc_url( My_Account_Invoices::get_invoice_url( $order ) ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( sprintf( __( 'View invoice for order number %s (opens in a new tab)', 'newspack-plugin' ), $order->get_order_number() ) ); ?>"><?php esc_html_e( 'View invoice', 'newspack-plugin' ); ?></a>
-			<?php endif; ?>
 		</td>
 		</tr>
 	<?php endforeach; ?>

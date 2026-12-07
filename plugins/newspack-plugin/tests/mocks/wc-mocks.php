@@ -1354,7 +1354,7 @@ class WC_Order {
 		return '$' . number_format( (float) $this->get_total(), 2 );
 	}
 	public function get_view_order_url() {
-		return $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id();
+		return apply_filters( 'woocommerce_get_view_order_url', $this->data['view_order_url'] ?? 'https://example.test/my-account/view-order/' . $this->get_id(), $this );
 	}
 	public function get_transaction_id() {
 		return $this->data['transaction_id'] ?? '';

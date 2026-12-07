@@ -18,6 +18,10 @@ defined( 'ABSPATH' ) || exit;
  *
  * The Billing history section, its button and modal render at the end of the
  * Donations tab, through the `newspack_my_account_billing_history` action.
+ *
+ * A donation or subscription payment opens its invoice in place of WooCommerce's
+ * order page, which sends the reader on to wherever the payment lives now. Other
+ * orders keep their order page.
  */
 class My_Account_Invoices {
 	const INVOICE_ENDPOINT        = 'invoice';
@@ -77,6 +81,13 @@ class My_Account_Invoices {
 	private static array $pending_readers = [];
 
 	/**
+	 * Whether each order opens its invoice in place of an order page, keyed by order ID.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $opens_invoice = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -100,6 +111,8 @@ class My_Account_Invoices {
 		\add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_query_vars' ] );
 		\add_action( 'wp_loaded', [ __CLASS__, 'maybe_flush_rewrite_rules' ] );
 		\add_action( 'template_redirect', [ __CLASS__, 'handle_request' ], 5 );
+		\add_action( 'template_redirect', [ __CLASS__, 'redirect_view_order' ], 5 );
+		\add_filter( 'woocommerce_get_view_order_url', [ __CLASS__, 'filter_view_order_url' ], 10, 2 );
 		\add_filter( 'woocommerce_my_account_my_orders_actions', [ __CLASS__, 'add_invoice_action' ], 20, 2 );
 		\add_action( self::BILLING_HISTORY_ACTION, [ __CLASS__, 'render_billing_history' ] );
 		foreach ( [ 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_untrash_order' ] as $order_hook ) {
@@ -258,6 +271,133 @@ class My_Account_Invoices {
 			'target-aria-label' => __( 'View invoice (opens in a new tab)', 'newspack-plugin' ),
 		];
 		return $actions;
+	}
+
+	/**
+	 * Whether an order is a donation or a payment for a subscription, which open their
+	 * invoice in place of an order page. Other orders, such as a shop product or an
+	 * order that buys one alongside a donation, keep their order page.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return bool
+	 */
+	public static function opens_invoice( \WC_Order $order ): bool {
+		$order_id = (int) $order->get_id();
+		if ( $order_id && isset( self::$opens_invoice[ $order_id ] ) ) {
+			return self::$opens_invoice[ $order_id ];
+		}
+		$opens_invoice = 'shop_order' === $order->get_type()
+			&& (
+				My_Account_Donations::is_donation_only_order( $order )
+				|| ( function_exists( 'wcs_order_contains_subscription' ) && \wcs_order_contains_subscription( $order, [ 'parent', 'renewal', 'resubscribe', 'switch' ] ) )
+			);
+
+		/**
+		 * Filters whether an order opens its invoice in My Account in place of its order page.
+		 * Return false to keep the order page for an order a plugin adds its own details
+		 * or actions to.
+		 *
+		 * @param bool      $opens_invoice Whether the order is a donation or a subscription payment.
+		 * @param \WC_Order $order         The order.
+		 */
+		$opens_invoice = (bool) \apply_filters( 'newspack_my_account_order_opens_invoice', $opens_invoice, $order );
+		if ( $order_id ) {
+			self::$opens_invoice[ $order_id ] = $opens_invoice;
+		}
+		return $opens_invoice;
+	}
+
+	/**
+	 * The invoice a donation or subscription payment row links to: its URL when the
+	 * current reader may see it, or an empty string when the row has nothing to open.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return string
+	 */
+	public static function get_row_invoice_url( \WC_Order $order ): string {
+		return self::opens_invoice( $order ) && self::get_viewable_order( $order->get_id() ) ? self::get_invoice_url( $order ) : '';
+	}
+
+	/**
+	 * Point links to a paid donation or subscription payment at its invoice. Links to any
+	 * other order keep the order page's URL: an unpaid payment's page sends the reader on
+	 * when the link is followed, so a link in an email still leads somewhere useful after
+	 * the payment goes through.
+	 *
+	 * @param string $url   The order page's URL.
+	 * @param mixed  $order The order.
+	 * @return string
+	 */
+	public static function filter_view_order_url( $url, $order ) {
+		if ( ! $order instanceof \WC_Order || ! self::is_paid_order( $order ) || ! self::opens_invoice( $order ) ) {
+			return $url;
+		}
+		return self::get_invoice_url( $order );
+	}
+
+	/**
+	 * Where one of the current reader's donations or subscription payments lives without
+	 * an order page: its invoice once paid, else the page to pay for it, else the
+	 * subscription it belongs to, else the My Account section that lists it.
+	 *
+	 * @param \WC_Order $order The order, which must be the current reader's.
+	 * @return string URL.
+	 */
+	private static function get_order_destination( \WC_Order $order ): string {
+		if ( self::get_viewable_order( $order->get_id() ) ) {
+			return self::get_invoice_url( $order );
+		}
+		if ( My_Account_UI_V1::order_can_be_paid( $order ) ) {
+			return $order->get_checkout_payment_url();
+		}
+		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
+		foreach ( $subscriptions as $subscription ) {
+			if ( \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				return $subscription->get_view_order_url();
+			}
+		}
+		return \wc_get_account_endpoint_url( My_Account_Donations::get_section( $order ) );
+	}
+
+	/**
+	 * Send a reader who opens the order page of their own donation or subscription payment
+	 * to get_order_destination(), and the order page of a subscription to the
+	 * subscription's own page. Someone else's donation or subscription payment answers
+	 * with a 404, as its invoice does, even for a visitor WooCommerce lets view it. Any
+	 * other order keeps WooCommerce's order page.
+	 */
+	public static function redirect_view_order(): void {
+		global $wp;
+		if ( ! isset( $wp->query_vars['view-order'] ) || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		// Signed-out readers get the account page's sign-in form, which returns them here.
+		if ( ! \is_user_logged_in() || ! self::is_available() ) {
+			return;
+		}
+		$order_id = \absint( $wp->query_vars['view-order'] );
+		$order    = $order_id ? \wc_get_order( $order_id ) : null;
+		if ( function_exists( 'wcs_is_subscription' ) && $order && \wcs_is_subscription( $order ) ) {
+			if ( \current_user_can( 'view_order', $order_id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				\wp_safe_redirect( $order->get_view_order_url() );
+				exit;
+			}
+			return;
+		}
+		if ( ! $order instanceof \WC_Order || ! self::opens_invoice( $order ) ) {
+			return;
+		}
+		$user_id = \get_current_user_id();
+		if ( (int) $order->get_customer_id() !== $user_id ) {
+			self::not_found();
+			return;
+		}
+		if ( WooCommerce_My_Account::is_account_locked_for_user( $user_id ) ) {
+			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
+			exit;
+		}
+		\wp_safe_redirect( self::get_order_destination( $order ) );
+		exit;
 	}
 
 	/**
@@ -748,7 +888,7 @@ class My_Account_Invoices {
 		if ( ! $order instanceof \WC_Order ) {
 			return 0;
 		}
-		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
+		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ], self::$opens_invoice[ (int) $order->get_id() ] );
 		$user_id = (int) $order->get_customer_id();
 		if ( $user_id ) {
 			self::touch_reader( $user_id );
