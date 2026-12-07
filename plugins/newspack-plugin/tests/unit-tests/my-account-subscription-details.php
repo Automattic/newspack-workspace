@@ -340,6 +340,26 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gateway that has been turned off leaves only the "Via" prefix, which says nothing.
+	 */
+	public function test_bare_via_label_has_no_row() {
+		$bare_via = function () {
+			return 'Via';
+		};
+		add_filter( 'woocommerce_my_subscriptions_payment_method', $bare_via );
+		$html = $this->render_details(
+			$this->paid_subscription(
+				'active',
+				strtotime( '+20 days' ),
+				[ 'payment_method' => 'retired_gateway' ]
+			)
+		);
+		remove_filter( 'woocommerce_my_subscriptions_payment_method', $bare_via );
+
+		$this->assertStringNotContainsString( 'Payment method', $html );
+	}
+
+	/**
 	 * A gift recipient does not see the buyer's payment method.
 	 */
 	public function test_gift_recipient_does_not_see_the_buyers_payment_method() {

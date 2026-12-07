@@ -175,8 +175,9 @@ class My_Account_Subscriptions {
 			return '';
 		}
 		$label = trim( (string) $subscription->get_payment_method_to_display( 'customer' ) );
-		// Stripe replaces the whole label with its placeholder when it can't find the card.
-		if ( __( 'N/A', 'woocommerce-gateway-stripe' ) === $label ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches the Stripe gateway's own placeholder.
+		// Stripe replaces the whole label with its placeholder when it can't find the card, and
+		// a gateway that's been turned off leaves WooCommerce Subscriptions' bare "Via" prefix.
+		if ( in_array( $label, [ __( 'N/A', 'woocommerce-gateway-stripe' ), trim( sprintf( __( 'Via %s', 'woocommerce-subscriptions' ), '' ) ) ], true ) ) { // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.MissingTranslatorsComment -- matches the gateways' own strings.
 			return '';
 		}
 		return $label;
