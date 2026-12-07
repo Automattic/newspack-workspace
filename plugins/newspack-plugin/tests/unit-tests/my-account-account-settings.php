@@ -6,12 +6,73 @@
  */
 
 use Newspack\My_Account;
+use Newspack\My_Account_Donations;
+use Newspack\My_Account_UI_V1;
+use Newspack\My_Account_UI_V1_Passwords;
+use Newspack\Reader_Activation;
 use Newspack\WooCommerce_My_Account;
+use Newspack\WooCommerce_Products;
+
+require_once __DIR__ . '/../mocks/wc-mocks.php';
 
 /**
  * Test the Account settings page.
  */
 class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
+	/**
+	 * Non-donation subscription product ID.
+	 */
+	const DIGITAL = 9203;
+
+	/**
+	 * Monthly donation product ID.
+	 */
+	const DONATION_MONTHLY = 9201;
+
+	/**
+	 * Reset the request and the subscriptions each test reads.
+	 */
+	public function tear_down() {
+		$_GET  = [];
+		$_POST = [];
+		global $subscriptions_database;
+		$subscriptions_database = [];
+		My_Account_Donations::reset_cache();
+		remove_all_filters( 'newspack_magic_link_otp_enabled' );
+		wp_set_current_user( 0 );
+		parent::tear_down();
+	}
+
+	/**
+	 * A signed-in reader.
+	 *
+	 * @param bool $without_password Whether the reader signs in without a password.
+	 *
+	 * @return WP_User
+	 */
+	private function sign_in_reader( bool $without_password = false ): WP_User {
+		$user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		if ( $without_password ) {
+			update_user_meta( $user_id, Reader_Activation::WITHOUT_PASSWORD, true );
+		}
+		wp_set_current_user( $user_id );
+		return get_userdata( $user_id );
+	}
+
+	/**
+	 * The opening tag of the first element matching a pattern.
+	 *
+	 * @param string $pattern Regular expression matching the whole tag.
+	 * @param string $html    Rendered markup.
+	 *
+	 * @return string
+	 */
+	private function tag( string $pattern, string $html ): string {
+		$this->assertMatchesRegularExpression( $pattern, $html );
+		preg_match( $pattern, $html, $match );
+		return $match[0];
+	}
 	/**
 	 * Render the Account settings template for a user, without the whitespace
 	 * between tags.
@@ -97,5 +158,176 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$html = $this->render_template( $user );
 		remove_filter( 'newspack_email_change_enabled', '__return_false' );
 		$this->assertStringContainsString( '<label for="account_email_display">Email address</label>', $html );
+	}
+
+	/**
+	 * The profile fields sit in one bordered card with one Save profile button,
+	 * and keep the field names and action WooCommerce saves them with.
+	 */
+	public function test_profile_fields_sit_in_one_card() {
+		$user = get_userdata( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		wp_set_current_user( $user->ID );
+		$html = $this->render_template( $user );
+
+		$this->assertMatchesRegularExpression(
+			'#<section id="account-profile"[^>]*><div class="newspack-ui__box newspack-ui__box--border newspack-my-account__profile-card"><h2 class="newspack-ui__font--m">Profile</h2><form class="woocommerce-EditAccountForm edit-profile"#',
+			$html
+		);
+		$card = substr( $html, strpos( $html, 'newspack-my-account__profile-card' ) );
+		$card = substr( $card, 0, strpos( $card, '</section>' ) );
+		foreach ( [ 'account_first_name', 'account_last_name', 'account_display_name', 'newspack_account_email', 'save-account-details-nonce' ] as $field ) {
+			$this->assertStringContainsString( 'name="' . $field . '"', $card );
+		}
+		$this->assertStringContainsString( '<input type="hidden" name="action" value="save_account_details" />', $card );
+		$this->assertSame( 1, substr_count( $card, 'type="submit"' ) );
+		$this->assertStringContainsString( '>Save profile</button>', $card );
+		$this->assertStringNotContainsString( 'Update profile', $html );
+	}
+
+	/**
+	 * The password fields start collapsed behind a Change password control that
+	 * names the form it opens and falls back to a link to the open state.
+	 */
+	public function test_password_row_starts_collapsed() {
+		$user = $this->sign_in_reader();
+		$html = $this->render_template( $user );
+
+		$toggle = $this->tag( '/<a[^>]*data-password-toggle[^>]*>/', $html );
+		$this->assertStringContainsString( 'role="button"', $toggle );
+		$this->assertStringContainsString( 'aria-expanded="false"', $toggle );
+		$this->assertStringContainsString( 'aria-controls="newspack-my-account__password-form"', $toggle );
+		$this->assertStringContainsString( My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM . '=1', $toggle );
+		$this->assertDoesNotMatchRegularExpression( '/\shidden[\s>]/', $toggle );
+		$this->assertStringContainsString( '>Change password</a>', $html );
+
+		$form = $this->tag( '/<form[^>]*id="newspack-my-account__password-form"[^>]*>/', $html );
+		$this->assertMatchesRegularExpression( '/\shidden>/', $form );
+		foreach ( [ 'current_password', 'password_1', 'password_2', 'woocommerce-reset-password-nonce' ] as $field ) {
+			$this->assertStringContainsString( 'name="' . $field . '"', $html );
+		}
+		$this->assertStringContainsString( 'value="newspack_my_account_reset_password"', $html );
+		$this->assertStringContainsString( 'Save password</button>', $html );
+		$this->assertMatchesRegularExpression( '/<a[^>]*data-password-cancel>Cancel<\/a>/', $html );
+	}
+
+	/**
+	 * The helper under Password mentions emailed codes only where readers can use them.
+	 */
+	public function test_password_helper_follows_code_sign_in() {
+		$user = $this->sign_in_reader();
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You can also sign in with a code we email you.</p>', $this->render_template( $user ) );
+
+		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
+		$html = $this->render_template( $user );
+		$this->assertStringNotContainsString( 'a code we email you', $html );
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">Use a password you don&#039;t use on other sites.</p>', $html );
+	}
+
+	/**
+	 * A submission that comes back with errors renders the row open, as does the
+	 * no-script link. A forged submission does not.
+	 */
+	public function test_password_row_opens_after_failed_submission() {
+		$user = $this->sign_in_reader();
+
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$html  = $this->render_template( $user );
+		$form  = $this->tag( '/<form[^>]*id="newspack-my-account__password-form"[^>]*>/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/\shidden>/', $form );
+		$toggle = $this->tag( '/<a[^>]*data-password-toggle[^>]*>/', $html );
+		$this->assertStringContainsString( 'aria-expanded="true"', $toggle );
+		$this->assertMatchesRegularExpression( '/\shidden\s*>/', $toggle );
+
+		$_POST['woocommerce-reset-password-nonce'] = 'forged';
+		$this->assertMatchesRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $this->render_template( $user ) );
+
+		$_POST = [];
+		$_GET  = [ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM => '1' ];
+		$this->assertDoesNotMatchRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $this->render_template( $user ) );
+	}
+
+	/**
+	 * A reader without a password keeps the Create a password link, which emails
+	 * them a link to set one, and gets no password form.
+	 */
+	public function test_passwordless_reader_keeps_create_password_link() {
+		$user = $this->sign_in_reader( true );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">Create a password to secure your account.</p>', $html );
+		$link = $this->tag( '/<a id="newspack-my-account__reset-password"[^>]*>/', $html );
+		$this->assertStringContainsString( WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM . '=', $link );
+		$this->assertStringContainsString( '>Create a password</a>', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__password-form', $html );
+		$this->assertStringNotContainsString( 'data-password-toggle', $html );
+	}
+
+	/**
+	 * Password and Delete account are two rows of the same kind: the same header
+	 * markup, then a small button. Delete account keeps the link the delete
+	 * dialog opens from.
+	 */
+	public function test_delete_row_matches_password_row() {
+		$user = $this->sign_in_reader();
+		$html = $this->render_template( $user );
+
+		$row = '<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-3"><div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half"><h2 class="newspack-ui__font--m">%s</h2><p class="newspack-ui__helper-text">';
+		$this->assertStringContainsString( '<section id="account-password" class="newspack-my-account__settings-row">' . sprintf( $row, 'Password' ), $html );
+		$this->assertStringContainsString( '<section id="delete-account" class="newspack-my-account__settings-row">' . sprintf( $row, 'Delete account' ), $html );
+
+		$button = $this->tag( '/<a class="newspack-ui__button newspack-ui__button--destructive[^"]*"[^>]*>/', $html );
+		$this->assertStringContainsString( 'newspack-ui__button--outline newspack-ui__button--small', $button );
+		$this->assertStringContainsString( WooCommerce_My_Account::DELETE_ACCOUNT_URL_PARAM . '=', $button );
+		$this->assertStringContainsString( 'Removes your profile and sign-in. You can&#039;t undo this.', $html );
+	}
+
+	/**
+	 * The Delete account row names the recurring payments deleting cancels, from
+	 * the active subscriptions the reader pays for.
+	 */
+	public function test_delete_summary_names_recurring_payments() {
+		global $products_database;
+		$products_database = [];
+		foreach ( [ self::DIGITAL, self::DONATION_MONTHLY ] as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'name' => 'Product ' . $product_id,
+				]
+			);
+		}
+		update_post_meta( self::DONATION_MONTHLY, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		$user_id  = $this->sign_in_reader()->ID;
+		$other_id = self::factory()->user->create();
+		$add      = function ( int $customer_id, int $product_id, string $status = 'active' ) {
+			global $subscriptions_database;
+			wcs_create_subscription(
+				[
+					'id'          => 9300 + count( $subscriptions_database ),
+					'customer_id' => $customer_id,
+					'status'      => $status,
+					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				]
+			);
+			My_Account_Donations::reset_cache();
+		};
+
+		$add( $user_id, self::DIGITAL, 'cancelled' );
+		$add( $other_id, self::DONATION_MONTHLY );
+		$this->assertSame( "Removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+
+		$add( $user_id, self::DIGITAL );
+		$this->assertSame( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+
+		$add( $user_id, self::DIGITAL, 'pending-cancel' );
+		$this->assertSame( "Cancels your subscriptions and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+
+		$add( $user_id, self::DONATION_MONTHLY );
+		$this->assertSame( "Cancels your subscriptions and recurring donations, and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+
+		$this->assertSame( "Cancels your recurring donation and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $other_id ) );
 	}
 }

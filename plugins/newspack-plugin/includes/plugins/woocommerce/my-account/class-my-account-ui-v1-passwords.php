@@ -16,8 +16,9 @@ defined( 'ABSPATH' ) || exit;
  * Newspack "My Account" customizations v1.x.x.
  */
 class My_Account_UI_V1_Passwords {
-	const RESET_PASSWORD_ACTION = 'newspack_my_account_reset_password';
-	const RESET_PASSWORD_URL_PARAM = 'newspack-reset-password';
+	const RESET_PASSWORD_ACTION     = 'newspack_my_account_reset_password';
+	const RESET_PASSWORD_URL_PARAM  = 'newspack-reset-password';
+	const CHANGE_PASSWORD_URL_PARAM = 'change-password';
 
 	/**
 	 * Initialize.
@@ -51,6 +52,53 @@ class My_Account_UI_V1_Passwords {
 			return $message;
 		}
 		return $first . '<br />' . \esc_html__( 'You will receive a link to create a new password via email.', 'newspack-plugin' );
+	}
+
+	/**
+	 * URL of the Account settings page.
+	 *
+	 * @return string
+	 */
+	public static function get_account_settings_url() {
+		return My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT );
+	}
+
+	/**
+	 * URL of the Account settings page with the change password form open, for
+	 * readers whose browser does not run the page's scripts.
+	 *
+	 * @return string
+	 */
+	public static function get_change_password_url() {
+		return \add_query_arg( self::CHANGE_PASSWORD_URL_PARAM, '1', self::get_account_settings_url() ) . '#account-password';
+	}
+
+	/**
+	 * Whether the change password form renders open: when the reader asked for it
+	 * through the URL, or when their submission failed. A successful change
+	 * redirects, so a page rendered from the form's own POST carries its errors.
+	 *
+	 * @return bool
+	 */
+	public static function is_password_form_open() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a form renders open.
+		if ( ! empty( $_GET[ self::CHANGE_PASSWORD_URL_PARAM ] ) ) {
+			return true;
+		}
+		$action = isset( $_POST['action'] ) ? \sanitize_text_field( \wp_unslash( $_POST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified below.
+		$nonce  = isset( $_POST['woocommerce-reset-password-nonce'] ) ? \sanitize_text_field( \wp_unslash( $_POST['woocommerce-reset-password-nonce'] ) ) : '';
+		return self::RESET_PASSWORD_ACTION === $action && false !== \wp_verify_nonce( $nonce, 'reset_password' );
+	}
+
+	/**
+	 * Whether the reader can also sign in with a code sent to their email.
+	 *
+	 * @param \WP_User $user The reader.
+	 *
+	 * @return bool
+	 */
+	public static function can_sign_in_with_code( $user ) {
+		return $user instanceof \WP_User && Magic_Link::can_magic_link( $user->ID ) && Magic_Link::is_otp_enabled( $user );
 	}
 
 	/**

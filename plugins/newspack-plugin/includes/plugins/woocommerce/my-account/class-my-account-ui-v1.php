@@ -587,6 +587,52 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * What deleting the account does, for the Delete account row: which recurring
+	 * payments it cancels, counting only the subscriptions the reader pays for.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string
+	 */
+	public static function get_delete_account_summary( int $user_id ): string {
+		$subscriptions = 0;
+		$donations     = 0;
+		foreach ( My_Account_Donations::get_user_subscriptions( $user_id ) as $type => $items ) {
+			foreach ( $items as $subscription ) {
+				if ( $user_id !== (int) $subscription->get_customer_id() || ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+					continue;
+				}
+				if ( 'donations' === $type ) {
+					++$donations;
+				} else {
+					++$subscriptions;
+				}
+			}
+		}
+
+		if ( $subscriptions && $donations ) {
+			return __( "Cancels your subscriptions and recurring donations, and removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+		}
+		if ( $subscriptions ) {
+			return _n(
+				"Cancels your subscription and removes your profile and sign-in. You can't undo this.",
+				"Cancels your subscriptions and removes your profile and sign-in. You can't undo this.",
+				$subscriptions,
+				'newspack-plugin'
+			);
+		}
+		if ( $donations ) {
+			return _n(
+				"Cancels your recurring donation and removes your profile and sign-in. You can't undo this.",
+				"Cancels your recurring donations and removes your profile and sign-in. You can't undo this.",
+				$donations,
+				'newspack-plugin'
+			);
+		}
+		return __( "Removes your profile and sign-in. You can't undo this.", 'newspack-plugin' );
+	}
+
+	/**
 	 * Display the modal to request account deletion.
 	 */
 	public static function delete_account_modal() {
