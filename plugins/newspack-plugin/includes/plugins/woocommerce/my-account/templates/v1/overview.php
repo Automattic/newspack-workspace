@@ -22,7 +22,7 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 ?>
 <div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-my-account__overview">
 	<?php if ( ! empty( $wide ) ) : ?>
-		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-my-account__subscription-list">
 			<?php
 			foreach ( $wide as $card ) {
 				$main_action = $card['actions'][0] ?? null;
@@ -43,13 +43,13 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 		</div>
 	<?php endif; ?>
 	<?php if ( ! empty( $grid ) ) : ?>
-		<div class="newspack-ui__grid newspack-ui__grid--gap-3 newspack-my-account__overview-grid<?php echo 1 === count( $grid ) ? ' newspack-my-account__overview-grid--single' : ''; ?>">
+		<div class="newspack-ui__grid newspack-ui__grid--gap-5 newspack-my-account__overview-grid<?php echo 1 === count( $grid ) ? ' newspack-my-account__overview-grid--single' : ''; ?>">
 			<?php foreach ( $grid as $card ) : ?>
 				<div class="newspack-ui__box newspack-ui__box--border newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-card newspack-my-account__overview-card newspack-my-account__overview-card--<?php echo esc_attr( $card['key'] ); ?>">
 					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__overview-card__details">
 						<h2 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__subscription-card__title newspack-my-account__overview-card__title"><?php echo wp_kses( $card['title'], My_Account_Subscriptions::get_allowed_html() ); ?></h2>
 						<?php if ( ! empty( $card['lines'] ) ) : ?>
-							<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+							<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 								<?php foreach ( (array) $card['lines'] as $line ) : ?>
 									<p class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo wp_kses( $line, My_Account_Subscriptions::get_allowed_html() ); ?></p>
 								<?php endforeach; ?>
