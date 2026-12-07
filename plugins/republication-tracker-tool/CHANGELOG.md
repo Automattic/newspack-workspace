@@ -1,3 +1,10 @@
+## republication-tracker-tool [2.10.1](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.10.0...republication-tracker-tool@2.10.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **republication:** show Republish icon in Jetpack picker (NPPM-4074) ([#1828](https://github.com/Automattic/newspack-workspace/issues/1828)) ([43744f5](https://github.com/Automattic/newspack-workspace/commit/43744f5e57a06e7d8b803c8c0914bf6adaf07b1d))
+
 # republication-tracker-tool [2.10.0](https://github.com/Automattic/newspack-workspace/compare/republication-tracker-tool@2.9.9...republication-tracker-tool@2.10.0) (2026-12-07)
 
 
