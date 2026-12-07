@@ -1062,4 +1062,115 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $this->queued_notices_on( $host ) );
 	}
+
+	/**
+	 * Register a subscription on hold because its renewal payment failed, owned by the customer.
+	 *
+	 * @param int $customer_id Customer ID.
+	 * @param int $product_id  Product ID.
+	 * @return WC_Subscription
+	 */
+	private function make_failed_renewal_subscription( $customer_id, $product_id ) {
+		return wcs_create_subscription(
+			[
+				'customer_id'    => $customer_id,
+				'status'         => 'on-hold',
+				'needs_payment'  => true,
+				'products'       => [ $product_id ],
+				'items'          => [ $this->make_line_item( $product_id ) ],
+				'related_orders' => [
+					'renewal' => [
+						new WC_Order(
+							[
+								'status'      => 'failed',
+								'total'       => 15,
+								'customer_id' => $customer_id,
+							]
+						),
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Run the notice hook for a My Account endpoint with a value.
+	 *
+	 * @param string $endpoint Endpoint query var.
+	 * @param string $value    Its value, such as a page number or subscription ID.
+	 * @return array The notices queued.
+	 */
+	private function queued_notices_at( $endpoint, $value ) {
+		global $wp, $wc_mock_notices;
+		$wc_mock_notices                          = [];
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$query_vars                               = $wp->query_vars;
+		$wp->query_vars                           = [ $endpoint => $value ];
+		set_query_var( $endpoint, $value );
+		WooCommerce_Update_Payment_Notice::maybe_add_wc_notices();
+		set_query_var( $endpoint, '' );
+		$wp->query_vars                           = $query_vars;
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		return $wc_mock_notices;
+	}
+
+	/**
+	 * A failed renewal's own page and the first page of the Subscriptions list show the
+	 * payment inline, so the queued notice stays away there and shows everywhere else.
+	 */
+	public function test_failed_subscription_notice_stays_off_the_pages_that_show_it_inline() {
+		$customer_id  = $this->make_current_customer();
+		$product      = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		$subscription = $this->make_failed_renewal_subscription( $customer_id, $product->get_id() );
+
+		$this->assertSame( [], $this->queued_notices_at( 'view-subscription', (string) $subscription->get_id() ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '1' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '2' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'orders', '' ) );
+	}
+
+	/**
+	 * A failed donation's notice stays off the Donations page, which shows it on the
+	 * donation's card, and off the Subscriptions page that sends a donor there.
+	 */
+	public function test_failed_donation_notice_stays_off_the_pages_that_show_it_inline() {
+		$customer_id = $this->make_current_customer();
+		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
+
+		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertCount( 1, $this->queued_notices_at( 'edit-account', '' ) );
+	}
+
+	/**
+	 * A donor who also has a subscription stays on the Subscriptions page, which has no
+	 * card for the donation, so the notice shows there.
+	 */
+	public function test_failed_donation_notice_shows_on_a_subscriptions_page_without_it() {
+		$customer_id = $this->make_current_customer();
+		$product     = wc_create_mock_product(
+			[
+				'id'   => 4242,
+				'name' => 'Newsroom Pro',
+			]
+		);
+		wcs_create_subscription(
+			[
+				'customer_id' => $customer_id,
+				'status'      => 'active',
+				'items'       => [ $this->make_line_item( $product->get_id() ) ],
+			]
+		);
+		$this->make_failed_renewal_subscription( $customer_id, $this->make_donation_product() );
+
+		$this->assertCount( 1, $this->queued_notices_at( 'subscriptions', '' ) );
+		$this->assertSame( [], $this->queued_notices_at( 'donations', '' ) );
+	}
 }
