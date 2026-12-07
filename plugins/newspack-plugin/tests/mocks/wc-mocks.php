@@ -1734,9 +1734,39 @@ class WC_Subscription {
 	public function get_date( $type ) {
 		return $this->data['dates'][ $type ] ?? 0;
 	}
-	public function get_time( $type ) {
+	public function get_time( $type, $timezone = 'gmt' ) {
+		unset( $timezone );
 		return $this->data['times'][ $type ] ?? 0;
 	}
+
+	public function get_date_to_display( $type ) {
+		$timestamp = $this->get_time( $type );
+		if ( 'next_payment' === $type && ! $this->has_status( 'active' ) ) {
+			$timestamp = 0;
+		}
+		if ( $timestamp > 0 ) {
+			$time_diff = $timestamp - time();
+			if ( $time_diff > 0 && $time_diff < WEEK_IN_SECONDS ) {
+				$display = 'In ' . human_time_diff( time(), $timestamp );
+			} elseif ( $time_diff < 0 && abs( $time_diff ) < WEEK_IN_SECONDS ) {
+				$display = human_time_diff( time(), $timestamp ) . ' ago';
+			} else {
+				$display = date_i18n( wc_date_format(), $timestamp );
+			}
+		} else {
+			$placeholders = [
+				'end'       => 'Not yet ended',
+				'cancelled' => 'Not cancelled',
+			];
+			$display      = $placeholders[ $type ] ?? '-';
+		}
+		return apply_filters( 'woocommerce_subscription_date_to_display', $display, $type, $this );
+	}
+
+	public function is_one_payment() {
+		return ! empty( $this->data['is_one_payment'] );
+	}
+
 	public function calculate_date() {
 		$start    = strtotime( $this->get_date( 'start' ) );
 		$interval = $this->get_billing_interval();
@@ -2728,6 +2758,13 @@ if ( ! function_exists( 'wc_date_format' ) ) {
 	function wc_date_format() {
 		$format = get_option( 'date_format' );
 		return apply_filters( 'woocommerce_date_format', $format ? $format : 'F j, Y' );
+	}
+}
+
+if ( ! function_exists( 'wc_time_format' ) ) {
+	function wc_time_format() {
+		$format = get_option( 'time_format' );
+		return apply_filters( 'woocommerce_time_format', $format ? $format : 'g:i a' );
 	}
 }
 

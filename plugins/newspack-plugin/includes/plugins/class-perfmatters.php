@@ -149,6 +149,7 @@ class Perfmatters {
 			'plugins/newspack-popups', // Newspack Campaigns.
 			'modules/sharedaddy', // Jetpack's share buttons.
 			'social-logos', // Jetpack's social logos CSS.
+			'republication-tracker-tool-jetpack-sharing', // The Republish button in Jetpack's share buttons.
 			'plugins/jetpack/css/jetpack.css', // Jetpack's main CSS; Jetpack no longer ships this file (NPPM-3407).
 			'plugins/jetpack/_inc/blocks/swiper.css', // Jetpack's Swiper CSS; path-based, so it misses the CDN-hosted copy (NPPM-3407).
 			'plugins/the-events-calendar', // The Events Calendar.
