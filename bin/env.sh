@@ -791,10 +791,40 @@ MIGRATE
         ensure_envs_network || exit 1
         # Ensure db is running and create the environment database.
         docker compose -f "$NABSPATH/docker-compose.yml" up -d db
+        # `up -d` returns before MariaDB accepts connections, which after a reboot
+        # takes a few seconds. A CREATE DATABASE sent before then fails and
+        # leaves a new env with no database to install into. The ping goes over
+        # TCP because the image's first-run setup server listens only on the
+        # socket and is not yet the server the env will talk to. The client
+        # otherwise waits up to 12 hours on a server that takes the connection
+        # but never sends its greeting, so connecting is capped at two seconds.
+        db_ready=false
+        for _ in $(seq 1 30); do
+            if docker compose -f "$NABSPATH/docker-compose.yml" exec -T db \
+                mariadb-admin -h 127.0.0.1 --connect-timeout=2 --silent ping >/dev/null 2>&1; then
+                db_ready=true
+                break
+            fi
+            sleep 1
+        done
+        # Warn rather than stop: an installed env's database already exists, and
+        # the WordPress wait below gives a slow server more time to come up.
+        if [[ "$db_ready" != true ]]; then
+            echo "Warning: MariaDB did not answer within 30 seconds; creating $db_name may fail."
+        fi
         echo "Creating database $db_name..."
-        docker compose -f "$NABSPATH/docker-compose.yml" exec -T db \
+        if ! docker compose -f "$NABSPATH/docker-compose.yml" exec -T db \
             mariadb -h localhost -u root -p"${MYSQL_ROOT_PASSWORD}" \
-            -e "CREATE DATABASE IF NOT EXISTS \`${db_name}\`; GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${MYSQL_USER}'@'%'; FLUSH PRIVILEGES;" 2>/dev/null
+            -e "CREATE DATABASE IF NOT EXISTS \`${db_name}\`; GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${MYSQL_USER}'@'%'; FLUSH PRIVILEGES;" 2>/dev/null; then
+            # The client stops at the first failed statement, so this covers the GRANT
+            # too. A server that answered and still refused points at the credentials;
+            # one that never answered is already explained by the warning above.
+            if [[ "$db_ready" == true ]]; then
+                echo "Warning: could not create database $db_name or grant ${MYSQL_USER:-an empty MYSQL_USER} access to it. Check that MYSQL_ROOT_PASSWORD and MYSQL_USER in .env match the ones the db was set up with."
+            else
+                echo "Warning: could not create database $db_name or grant ${MYSQL_USER:-an empty MYSQL_USER} access to it."
+            fi
+        fi
         # Start the env container.
         if ! docker compose -f "$NABSPATH/docker-compose.yml" -f "$compose_file" up -d "env-${env_name}"; then
             echo "Error: failed to start container"
@@ -862,8 +892,23 @@ MIGRATE
 
         # Auto-install WordPress if not already installed.
         echo "Waiting for WordPress setup..."
+        # Empty until wp-config.php exists, then whether the database answered.
+        db_answered=""
         for i in $(seq 1 20); do
             if docker exec "$container_name" test -f /var/www/html/wp-config.php 2>/dev/null; then
+                # Wait until the database answers before asking whether WordPress is
+                # installed: a database that isn't accepting connections fails the
+                # table check below the same way missing tables do, and would send
+                # an installed site down the fresh-install path.
+                if ! docker exec "$container_name" wp --allow-root db query "SELECT 1" 2>/dev/null | grep -q 1; then
+                    if [[ -z "$db_answered" ]]; then
+                        echo "Waiting for database $db_name to answer..."
+                    fi
+                    db_answered=false
+                    sleep 3
+                    continue
+                fi
+                db_answered=true
                 # Check if core tables exist (wp core is-installed returns true even without them).
                 if docker exec "$container_name" wp --allow-root db query "SELECT 1 FROM wp_options LIMIT 1" 2>/dev/null | grep -q 1; then
                     echo "WordPress already installed."
@@ -878,25 +923,45 @@ MIGRATE
                 fi
                 echo "Installing WordPress..."
                 docker exec "$container_name" wp --allow-root cache flush 2>/dev/null
-                docker exec "$container_name" wp --allow-root core install \
+                install_out=$(docker exec "$container_name" wp --allow-root core install \
                     --url="https://${domain}" \
                     --title="${WP_TITLE:-Newspack}" \
                     --admin_user="${WP_ADMIN_USER:-admin}" \
                     --admin_password="${WP_ADMIN_PASSWORD:-password}" \
                     --admin_email="${WP_ADMIN_EMAIL:-wordpress@example.com}" \
-                    --skip-email
+                    --skip-email 2>&1)
+                printf '%s\n' "$install_out"
                 # Activate newspack-theme so a fresh env starts on the Newspack
                 # theme rather than WordPress's default. link-repos.sh symlinks
                 # the theme into wp-content/themes at container startup, so it's
                 # available by now. `n setup` does this too, but envs brought up
                 # with just `n env up` skip that, so it has to happen here.
-                docker exec "$container_name" wp --allow-root theme activate newspack-theme 2>/dev/null \
-                    || echo "Warning: could not activate newspack-theme (is it built/symlinked?)."
+                # Only after an install that actually happened: `core install` on a
+                # site that is already installed does nothing and still exits 0, and
+                # switching that site's theme would throw away its chosen design.
+                if grep -q "installed successfully" <<<"$install_out"; then
+                    docker exec "$container_name" wp --allow-root theme activate newspack-theme 2>/dev/null \
+                        || echo "Warning: could not activate newspack-theme (is it built/symlinked?)."
+                fi
                 break
             fi
             sleep 3
         done
-        if ! docker exec "$container_name" wp --allow-root core is-installed 2>/dev/null; then
+        if [[ "$db_answered" == false ]]; then
+            # The wait hides the database's error on every try, so show it once
+            # here. A server that is down, one that is out of reach, and one that
+            # refuses the env's user each need a different fix, and the error says
+            # which this is.
+            db_error=$(docker exec "$container_name" wp --allow-root db query "SELECT 1" 2>&1 >/dev/null)
+            db_warning="Warning: WordPress could not query its database, $db_name, so 'n env up' did not check whether WordPress is installed."
+            if [[ -n "$db_error" ]]; then
+                echo "$db_warning Last error:"
+                sed 's/^/    /' <<<"$db_error"
+            else
+                echo "$db_warning"
+            fi
+            echo "Run 'n env up $env_name' again once the database answers."
+        elif ! docker exec "$container_name" wp --allow-root core is-installed 2>/dev/null; then
             echo "Warning: WordPress may not be fully installed. Run 'n env up $env_name' to retry."
         elif docker exec "$container_name" test -f /var/www/html/wp-config.php 2>/dev/null; then
             # Ensure pretty permalinks work. A fresh isolated env installs with WP's

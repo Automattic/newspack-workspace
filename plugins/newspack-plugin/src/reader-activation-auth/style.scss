@@ -141,5 +141,9 @@ body:has(.newspack-reader-auth-modal[data-state="open"][data-verification-handov
 		&.newspack-ui__modal-container.newspack-ui__modal-container--drawer .newspack-ui__modal {
 			--newspack-ui-modal-width: var(--newspack-ui-width-sidebar);
 		}
+
+		.newspack-reader-account-drawer__alert .newspack-ui__notice > svg {
+			display: none;
+		}
 	}
 }
