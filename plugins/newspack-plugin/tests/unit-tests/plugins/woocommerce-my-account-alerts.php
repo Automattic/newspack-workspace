@@ -462,7 +462,8 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 
 	/**
 	 * A failed renewal order's own page asks for that payment in its header, so the page
-	 * alert leaves it out there. Any other order's page still leads with it.
+	 * alert leaves it out there and leads with the next one. Any other order's page still
+	 * leads with it.
 	 */
 	public function test_page_alert_leaves_the_payment_to_its_order_page() {
 		$user_id      = $this->sign_in_reader();
@@ -475,6 +476,9 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '>Pay $250.00 <span', $this->page_alert_html( [ 'view-order' => (string) ( $order_id + 1 ) ] ) );
 		$this->assertTrue( My_Account_Alerts::page_shows_payment( $subscription ) );
+
+		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY );
+		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->page_alert_html( [ 'view-order' => (string) $order_id ] ), 'The order page leads with the next alert.' );
 	}
 
 	/**
