@@ -268,8 +268,8 @@ class My_Account_Invoices {
 
 	/**
 	 * Whether an order is a donation or a payment for a subscription, which open their
-	 * invoice in place of an order page. Other orders, such as a shop product or a
-	 * listing, keep their order page.
+	 * invoice in place of an order page. Other orders, such as a shop product or an
+	 * order that buys one alongside a donation, keep their order page.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return bool
@@ -277,7 +277,7 @@ class My_Account_Invoices {
 	public static function opens_invoice( \WC_Order $order ): bool {
 		$opens_invoice = 'shop_order' === $order->get_type()
 			&& (
-				Donations::is_donation_order( $order )
+				My_Account_Donations::is_donation_only_order( $order )
 				|| ( function_exists( 'wcs_order_contains_subscription' ) && \wcs_order_contains_subscription( $order, [ 'parent', 'renewal', 'resubscribe', 'switch' ] ) )
 			);
 

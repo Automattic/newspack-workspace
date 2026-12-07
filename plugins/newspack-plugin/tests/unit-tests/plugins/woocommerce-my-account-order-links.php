@@ -195,7 +195,7 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 				'currency'     => 'USD',
 				'date_paid'    => $data['date_paid'],
 				'date_created' => '2025-06-01 12:00:00',
-				'items'        => [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
+				'items'        => $data['items'] ?? [ new WC_Order_Item_Product( [ 'product_id' => $data['product_id'] ] ) ],
 			]
 		);
 	}
@@ -347,6 +347,27 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 			$this->assertNull( $this->follow_view_order( $product_order->get_id() ), $status );
 			$this->assertFalse( is_404(), $status );
 		}
+	}
+
+	/**
+	 * An order that buys a shop product alongside a donation keeps its order page, as it
+	 * stays on the Orders page: its total is not all a donation.
+	 */
+	public function test_mixed_donation_and_product_order_keeps_its_order_page() {
+		add_filter( 'woocommerce_get_view_order_url', [ My_Account_Invoices::class, 'filter_view_order_url' ], 10, 2 );
+		$mixed = $this->create_order(
+			[
+				'items' => [
+					new WC_Order_Item_Product( [ 'product_id' => $this->donation_product_id ] ),
+					new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ),
+				],
+			]
+		);
+
+		$this->assertFalse( My_Account_Invoices::opens_invoice( $mixed ) );
+		$this->assertSame( 'https://example.test/my-account/view-order/' . $mixed->get_id(), $mixed->get_view_order_url() );
+		$this->assertNull( $this->follow_view_order( $mixed->get_id() ) );
+		$this->assertFalse( is_404() );
 	}
 
 	/**
