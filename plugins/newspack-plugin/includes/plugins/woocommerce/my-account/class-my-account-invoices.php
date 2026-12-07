@@ -81,6 +81,13 @@ class My_Account_Invoices {
 	private static array $pending_readers = [];
 
 	/**
+	 * Whether each order opens its invoice in place of an order page, keyed by order ID.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $opens_invoice = [];
+
+	/**
 	 * Initialize.
 	 *
 	 * @codeCoverageIgnore
@@ -275,6 +282,10 @@ class My_Account_Invoices {
 	 * @return bool
 	 */
 	public static function opens_invoice( \WC_Order $order ): bool {
+		$order_id = (int) $order->get_id();
+		if ( $order_id && isset( self::$opens_invoice[ $order_id ] ) ) {
+			return self::$opens_invoice[ $order_id ];
+		}
 		$opens_invoice = 'shop_order' === $order->get_type()
 			&& (
 				My_Account_Donations::is_donation_only_order( $order )
@@ -289,7 +300,11 @@ class My_Account_Invoices {
 		 * @param bool      $opens_invoice Whether the order is a donation or a subscription payment.
 		 * @param \WC_Order $order         The order.
 		 */
-		return (bool) \apply_filters( 'newspack_my_account_order_opens_invoice', $opens_invoice, $order );
+		$opens_invoice = (bool) \apply_filters( 'newspack_my_account_order_opens_invoice', $opens_invoice, $order );
+		if ( $order_id ) {
+			self::$opens_invoice[ $order_id ] = $opens_invoice;
+		}
+		return $opens_invoice;
 	}
 
 	/**
@@ -314,7 +329,7 @@ class My_Account_Invoices {
 	 * @return string
 	 */
 	public static function filter_view_order_url( $url, $order ) {
-		if ( ! $order instanceof \WC_Order || ! self::opens_invoice( $order ) || ! self::is_paid_order( $order ) ) {
+		if ( ! $order instanceof \WC_Order || ! self::is_paid_order( $order ) || ! self::opens_invoice( $order ) ) {
 			return $url;
 		}
 		return self::get_invoice_url( $order );
@@ -863,7 +878,7 @@ class My_Account_Invoices {
 		if ( ! $order instanceof \WC_Order ) {
 			return 0;
 		}
-		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ] );
+		unset( self::$statement_amounts[ (int) $order->get_id() ], self::$frequency_labels[ 'order:' . $order->get_id() ], self::$opens_invoice[ (int) $order->get_id() ] );
 		$user_id = (int) $order->get_customer_id();
 		if ( $user_id ) {
 			self::touch_reader( $user_id );

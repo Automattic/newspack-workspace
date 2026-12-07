@@ -167,6 +167,9 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		$orders_database        = [];
 		$subscriptions_database = [];
 		$products_database      = [];
+		$opens_invoice          = new ReflectionProperty( My_Account_Invoices::class, 'opens_invoice' );
+		$opens_invoice->setAccessible( true );
+		$opens_invoice->setValue( null, [] );
 		parent::tear_down();
 	}
 
@@ -368,6 +371,21 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 		$this->assertSame( 'https://example.test/my-account/view-order/' . $mixed->get_id(), $mixed->get_view_order_url() );
 		$this->assertNull( $this->follow_view_order( $mixed->get_id() ) );
 		$this->assertFalse( is_404() );
+	}
+
+	/**
+	 * Whether an order opens its invoice is worked out once per order, and again once the
+	 * order changes.
+	 */
+	public function test_opens_invoice_is_worked_out_again_when_the_order_changes() {
+		$order = $this->create_donation();
+		$this->assertTrue( My_Account_Invoices::opens_invoice( $order ) );
+
+		$order->data['items'][] = new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] );
+		$this->assertTrue( My_Account_Invoices::opens_invoice( $order ) );
+
+		My_Account_Invoices::flush_statement_cache( $order->get_id(), $order );
+		$this->assertFalse( My_Account_Invoices::opens_invoice( $order ) );
 	}
 
 	/**
