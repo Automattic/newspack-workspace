@@ -382,20 +382,26 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * Print a notice under a subscription's header, or on its card, with its buttons.
+	 * Print a notice under a subscription's header, on its card, or at the top of the My
+	 * Account navigation, with its buttons. Only the notice under a header announces itself.
 	 *
-	 * @param string $type    Notice type: success, warning, error, or info for a neutral notice.
-	 * @param string $message Message, unescaped.
-	 * @param array  $buttons Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
-	 * @param bool   $in_card Whether the notice sits on a subscription's card.
+	 * @param string $type      Notice type: success, warning, error, or info for a neutral notice.
+	 * @param string $message   Message, unescaped.
+	 * @param array  $buttons   Buttons, each with `url`, `label`, `action` (a class the modal checkout picks up, or an empty string), and optional `primary`, `attributes` and `context`, screen reader text naming what the button acts on.
+	 * @param string $placement Where the notice sits: `page`, `card` or `navigation`.
 	 */
-	private static function print_notice( string $type, string $message, array $buttons = [], bool $in_card = false ): void {
-		$classes = [ 'newspack-ui__notice', $in_card ? 'newspack-my-account__subscription-card__notice' : 'newspack-my-account__subscription-notice' ];
+	public static function print_notice( string $type, string $message, array $buttons = [], string $placement = 'page' ): void {
+		$placement_classes = [
+			'page'       => 'newspack-my-account__subscription-notice',
+			'card'       => 'newspack-my-account__subscription-card__notice',
+			'navigation' => 'newspack-my-account__alert',
+		];
+		$classes           = [ 'newspack-ui__notice', $placement_classes[ $placement ] ?? $placement_classes['page'] ];
 		if ( 'info' !== $type ) {
 			$classes[] = 'newspack-ui__notice--' . $type;
 		}
 		?>
-		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo $in_card ? '' : ' role="status"'; ?>>
+		<div class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"<?php echo 'page' === $placement ? ' role="status"' : ''; ?>>
 			<?php Newspack_UI::print_notice_icon( $type ); ?>
 			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
 				<p><?php echo \esc_html( $message ); ?></p>
@@ -403,13 +409,15 @@ class My_Account_Subscriptions {
 					<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 						<?php foreach ( $buttons as $button ) : ?>
 							<?php
-							$button_classes = [
-								'newspack-ui__button',
-								! empty( $button['primary'] ) ? 'newspack-ui__button--primary' : 'newspack-ui__button--outline',
-								'newspack-ui__button--small',
-								'newspack-ui__button--medium-on-mobile',
-								\sanitize_html_class( $button['action'] ),
-							];
+							$button_classes = array_filter(
+								[
+									'newspack-ui__button',
+									! empty( $button['primary'] ) ? 'newspack-ui__button--primary' : 'newspack-ui__button--outline',
+									'newspack-ui__button--small',
+									'newspack-ui__button--medium-on-mobile',
+									\sanitize_html_class( $button['action'] ),
+								]
+							);
 							$attributes     = '';
 							foreach ( (array) ( $button['attributes'] ?? [] ) as $name => $value ) {
 								$attributes .= sprintf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
@@ -502,7 +510,7 @@ class My_Account_Subscriptions {
 				],
 			],
 		];
-		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card ? 'card' : 'page' );
 	}
 
 	/**
@@ -538,7 +546,7 @@ class My_Account_Subscriptions {
 				'attributes' => [ 'data-title' => $label ],
 			];
 		}
-		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card );
+		self::print_notice( self::get_notice_type( $subscription ), $message, $buttons, $in_card ? 'card' : 'page' );
 	}
 
 	/**

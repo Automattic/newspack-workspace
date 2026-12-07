@@ -212,13 +212,20 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The drawer's alert markup.
+	 * The lead alert's markup, as the drawer or the sidebar shows it.
 	 *
-	 * @return string
+	 * @param bool $in_sidebar Whether it leads the My Account sidebar.
+	 * @return string Empty when there is no alert.
 	 */
-	private function drawer_html(): string {
+	private function drawer_html( bool $in_sidebar = false ): string {
 		$this->reset_caches();
-		return My_Account_Alerts::get_drawer_html();
+		$alert = My_Account_Alerts::get_alerts()[0] ?? null;
+		if ( ! $alert ) {
+			return '';
+		}
+		ob_start();
+		My_Account_Alerts::render( $alert, $in_sidebar );
+		return (string) ob_get_clean();
 	}
 
 	/**
@@ -239,7 +246,16 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
 		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
-		$this->assertStringContainsString( '>Pay $250.00</a>', $html );
+		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
+		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile', $html );
+		$this->assertStringNotContainsString( 'role="status"', $html );
+		$this->assertStringNotContainsString( 'data-action', $html, 'Off My Account, the button is a plain link.' );
+		$this->assertStringNotContainsString( ' pay"', $html );
+
+		$sidebar = $this->drawer_html( true );
+		$this->assertStringContainsString( 'newspack-ui__button--medium-on-mobile pay"', $sidebar );
+		$this->assertStringContainsString( 'data-action="subscription_renewal"', $sidebar );
+		$this->assertStringContainsString( 'data-subscription-id="' . $subscription->get_id() . '"', $sidebar );
 		$this->assertSame( [ 'subscriptions' => 'Payment failed' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'edit-account', 'subscriptions', 'payment-methods' ] ) );
 	}
 
@@ -254,7 +270,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$html   = $this->drawer_html();
 
 		$this->assertStringContainsString( 'Your $250.00 payment was due on December 7, 2026. Pay it to restart your subscription.', $html );
-		$this->assertStringContainsString( '>Pay $250.00</a>', $html );
+		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertSame( [ 'subscriptions' => 'Payment due' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ) );
 	}
 
@@ -289,7 +305,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertSame( 'card', $alerts[0]['kind'] );
 		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
 		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
-		$this->assertStringContainsString( '>Update payment method</a>', $html );
+		$this->assertStringContainsString( '>Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'href="https://example.com/my-account"', $html );
 		$this->assertSame( [ 'payment-methods' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions', 'payment-methods' ] ) );
 		$this->assertSame( [ 'subscriptions' => 'Card expires soon' ], My_Account_Alerts::get_menu_labels( $alerts, [ 'subscriptions' ] ), 'Without Payment information, the subscription page holds the fix.' );
@@ -515,7 +531,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$data  = $this->request_drawer();
 		$lines = array_combine( wp_list_pluck( $data['items'], 'endpoint' ), wp_list_pluck( $data['items'], 'alert' ) );
 
-		$this->assertStringContainsString( '>Pay $250.00</a>', $data['alert'] );
+		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $data['alert'] );
 		$this->assertStringNotContainsString( 'data-action', $data['alert'], 'Off the account page, the button is a plain link.' );
 		$this->assertSame(
 			[

@@ -166,6 +166,16 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 			public function get_product() {
 				return wc_get_product( $this->product_id );
 			}
+
+			/**
+			 * Return the line item's name, as the product is called.
+			 *
+			 * @return string
+			 */
+			public function get_name() {
+				$product = $this->get_product();
+				return $product ? $product->get_name() : '';
+			}
 		};
 	}
 
@@ -1077,12 +1087,14 @@ class Newspack_Test_WooCommerce_Update_Payment_Notice extends WP_UnitTestCase {
 	private function make_failed_renewal_subscription( $customer_id, $product_id ) {
 		return wcs_create_subscription(
 			[
-				'customer_id'    => $customer_id,
-				'status'         => 'on-hold',
-				'needs_payment'  => true,
-				'products'       => [ $product_id ],
-				'items'          => [ $this->make_line_item( $product_id ) ],
-				'related_orders' => [
+				'customer_id'      => $customer_id,
+				'status'           => 'on-hold',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'needs_payment'    => true,
+				'products'         => [ $product_id ],
+				'items'            => [ $this->make_line_item( $product_id ) ],
+				'related_orders'   => [
 					'renewal' => [
 						new WC_Order(
 							[

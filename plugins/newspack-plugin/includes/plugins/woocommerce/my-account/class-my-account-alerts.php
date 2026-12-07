@@ -92,9 +92,9 @@ final class My_Account_Alerts {
 	 *     @type string            $kind            `payment` or `card`.
 	 *     @type \WC_Subscription  $subscription    The subscription the problem is on.
 	 *     @type string            $type            Notice type: the subscription's badge severity for a payment, warning for a card.
-	 *     @type array|null        $payment         The payment to make, for a payment alert.
-	 *     @type string            $message         What a card alert's notice says. A payment alert's is worded when it renders.
-	 *     @type array             $button          The button that fixes it, with `url`, `label`, `class` and `attributes`.
+	 *     @type string            $message         What the notice says.
+	 *     @type array             $button          The button that fixes it, as My_Account_Subscriptions::print_notice() takes it.
+	 *                                              Its `action` class and `attributes` open the checkout modal, so only My Account uses them.
 	 *     @type string            $nav_label       The warning line on the menu item that fixes it.
 	 *     @type string[]          $endpoints       The menu items that fix it, in order of preference.
 	 * }
@@ -154,13 +154,14 @@ final class My_Account_Alerts {
 			'kind'         => 'payment',
 			'subscription' => $subscription,
 			'type'         => My_Account_Subscriptions::get_notice_type( $subscription ),
-			'payment'      => $payment,
-			'message'      => '',
+			'message'      => My_Account_Subscriptions::get_payment_failed_message( $subscription, $payment ),
 			'button'       => [
 				'url'        => $payment['pay_url'],
 				/* translators: %s: the amount due. */
 				'label'      => sprintf( __( 'Pay %s', 'newspack-plugin' ), $payment['amount'] ),
-				'class'      => 'pay',
+				'action'     => 'pay',
+				'primary'    => true,
+				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [
 					'data-action'          => $is_donation ? 'donation_renewal' : 'subscription_renewal',
 					'data-subscription-id' => (string) $subscription->get_id(),
@@ -185,17 +186,29 @@ final class My_Account_Alerts {
 			'kind'         => 'card',
 			'subscription' => $subscription,
 			'type'         => 'warning',
-			'payment'      => null,
 			'message'      => My_Account_Subscriptions::get_card_expiry_short_message( $subscription, $card ),
 			'button'       => [
 				'url'        => $link['url'],
 				'label'      => __( 'Update payment method', 'newspack-plugin' ),
-				'class'      => $link['opens_modal'] ? 'change_payment_method' : '',
+				'action'     => $link['opens_modal'] ? 'change_payment_method' : '',
+				'primary'    => true,
+				'context'    => self::get_subscription_title( $subscription ),
 				'attributes' => [],
 			],
 			'nav_label'    => Card_Expiry_Warning::is_card_expired( $card ) ? __( 'Card expired', 'newspack-plugin' ) : __( 'Card expires soon', 'newspack-plugin' ),
 			'endpoints'    => array_merge( [ 'payment-methods' ], self::get_subscription_endpoints( $subscription ) ),
 		];
+	}
+
+	/**
+	 * What a subscription goes by in My Account, which tells screen reader users what an
+	 * alert's button acts on: a donation by how often it renews, else its name.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string
+	 */
+	private static function get_subscription_title( \WC_Subscription $subscription ): string {
+		return My_Account_Donations::is_donation_subscription( $subscription ) ? My_Account_Donations::get_frequency_label( $subscription ) : My_Account_Subscriptions::get_name( $subscription );
 	}
 
 	/**
@@ -263,36 +276,18 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * Render an alert as a notice.
+	 * Render an alert as a notice, with the printer the subscription cards use.
 	 *
 	 * @param array $alert      The alert, from get_alerts().
 	 * @param bool  $in_sidebar Whether it leads the My Account sidebar, where its button opens the checkout modal.
 	 */
 	public static function render( array $alert, bool $in_sidebar = false ): void {
-		$button  = $alert['button'];
-		$classes = [ 'newspack-ui__button', 'newspack-ui__button--primary', 'newspack-ui__button--small' ];
-		if ( $in_sidebar && $button['class'] ) {
-			$classes[] = $button['class'];
+		$button = $alert['button'];
+		if ( ! $in_sidebar ) {
+			$button['action']     = '';
+			$button['attributes'] = [];
 		}
-		$type    = in_array( $alert['type'], [ 'success', 'warning', 'error' ], true ) ? $alert['type'] : 'info';
-		$message = $alert['payment'] ? My_Account_Subscriptions::get_payment_failed_message( $alert['subscription'], $alert['payment'] ) : $alert['message'];
-		?>
-		<div class="newspack-ui__notice<?php echo 'info' === $type ? '' : ' newspack-ui__notice--' . \esc_attr( $type ); ?> newspack-my-account__alert" role="status">
-			<?php Newspack_UI::print_notice_icon( $type ); ?>
-			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-2">
-				<p><?php echo \esc_html( $message ); ?></p>
-				<a class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>" href="<?php echo \esc_url( $button['url'] ); ?>"
-					<?php
-					if ( $in_sidebar ) {
-						foreach ( $button['attributes'] as $name => $value ) {
-							printf( ' %s="%s"', \esc_attr( $name ), \esc_attr( $value ) );
-						}
-					}
-					?>
-				><?php echo \esc_html( $button['label'] ); ?></a>
-			</div>
-		</div>
-		<?php
+		My_Account_Subscriptions::print_notice( $alert['type'], $alert['message'], [ $button ], 'navigation' );
 	}
 
 	/**
