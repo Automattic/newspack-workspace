@@ -287,8 +287,9 @@ class Newspack_Test_Perfmatters extends WP_UnitTestCase {
 	 * fleet for four months because `_inc/social-logos` stopped matching when
 	 * Jetpack 15.7 relocated the file to `_inc/build/social-logos/`, and no test
 	 * noticed. These tests replicate that matching, as read in Perfmatters 2.5.7,
-	 * against the tag shapes Jetpack emits, so narrowing or dropping an entry fails
-	 * here rather than on a publisher's homepage. Perfmatters is not a test
+	 * against the tags the share buttons' stylesheets are printed with, so
+	 * narrowing or dropping an entry fails here rather than on a publisher's
+	 * homepage. Perfmatters is not a test
 	 * dependency, so the replica does not follow it: if a Perfmatters release
 	 * changes how it matches, these tests keep passing until the replica is updated.
 	 *
@@ -302,14 +303,16 @@ class Newspack_Test_Perfmatters extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both asset URL shapes Jetpack can emit for its share-button styles.
+	 * The tags the share buttons' stylesheets are printed with.
 	 *
 	 * The CDN variants are what Jetpack's Asset CDN ("Speed up static file load
 	 * times") serves, and they drop the `plugins/jetpack/` segment entirely — which
 	 * is why an exclusion entry carrying that prefix silently stops matching
 	 * wherever those assets are CDN-hosted. `c0.wp.com` is the CDN's real host and
 	 * has to stay real for these rows to mean anything; the site host and the version
-	 * numbers are invented.
+	 * numbers are invented. The Republish button's stylesheet comes from
+	 * Republication Tracker Tool, which Jetpack's CDN never serves, so it has no
+	 * CDN row.
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
@@ -334,6 +337,10 @@ class Newspack_Test_Perfmatters extends WP_UnitTestCase {
 			'share buttons, served from the Jetpack CDN' => [
 				$tag( 'sharedaddy-css', 'https://c0.wp.com/p/jetpack/16.2/modules/sharedaddy/sharing.css' ),
 				"Jetpack's share button CSS served from the Jetpack CDN",
+			],
+			'Republish button, served from the plugin directory' => [
+				$tag( 'republication-tracker-tool-jetpack-sharing-css', 'https://example.test/wp-content/plugins/republication-tracker-tool/assets/jetpack-sharing.css?ver=1796052217' ),
+				"Republication Tracker Tool's Republish share button CSS",
 			],
 		];
 	}
