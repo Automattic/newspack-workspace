@@ -1222,4 +1222,205 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$donation->data['billing_interval'] = 3;
 		$this->assertSame( 'Recurring donation', My_Account_Donations::get_frequency_label( $donation ) );
 	}
+
+	/**
+	 * Subscription dates inside a week of now, past or future, show as absolute dates in the site's format, never as "In 3 days" or "2 days ago".
+	 *
+	 * @dataProvider near_date_provider
+	 *
+	 * @param string $date_type   Date type.
+	 * @param int    $offset      Seconds from now.
+	 * @param string $date_format Site date format.
+	 */
+	public function test_dates_inside_a_week_are_absolute( string $date_type, int $offset, string $date_format ) {
+		update_option( 'date_format', $date_format );
+		$user_id   = $this->sign_in_reader();
+		$timestamp = time() + $offset;
+		$sub       = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ $date_type => $timestamp ] );
+
+		$this->assertMatchesRegularExpression( '/^(In |\d+ \w+ ago)/', $sub->get_date_to_display( $date_type ) );
+		$this->assertSame( wp_date( $date_format, $timestamp ), My_Account_Donations::format_subscription_date( $sub, $date_type ) );
+	}
+
+	/**
+	 * Cases for test_dates_inside_a_week_are_absolute.
+	 *
+	 * @return array[]
+	 */
+	public function near_date_provider(): array {
+		return [
+			'next payment, default format' => [ 'next_payment', 3 * DAY_IN_SECONDS, 'F j, Y' ],
+			'next payment, custom format'  => [ 'next_payment', 3 * DAY_IN_SECONDS, 'd/m/Y' ],
+			'latest payment'               => [ 'last_order_date_created', -2 * DAY_IN_SECONDS, 'F j, Y' ],
+		];
+	}
+
+	/**
+	 * A date is shown in the site's timezone, so a late-evening UTC payment lands on the next day east of UTC.
+	 */
+	public function test_subscription_date_is_shown_in_the_site_timezone() {
+		update_option( 'date_format', 'Y-m-d' );
+		update_option( 'timezone_string', 'Pacific/Auckland' );
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => strtotime( '2040-12-05 23:00:00 UTC' ) ] );
+
+		$this->assertSame( '2040-12-06', My_Account_Donations::format_subscription_date( $sub, 'next_payment' ) );
+	}
+
+	/**
+	 * The Donations tab dates the next donation in the site's format.
+	 */
+	public function test_donations_tab_next_donation_follows_the_date_format() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$next    = time() + 3 * DAY_IN_SECONDS;
+		$this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$this->assertStringContainsString( 'Next donation: ' . wp_date( 'd/m/Y', $next ), ob_get_clean() );
+	}
+
+	/**
+	 * The helper returns what WooCommerce Subscriptions returns when a date is missing.
+	 */
+	public function test_missing_subscription_date_falls_back_to_wcs_text() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY );
+
+		foreach ( [ 'end', 'next_payment', 'trial_end' ] as $date_type ) {
+			$this->assertSame( $sub->get_date_to_display( $date_type ), My_Account_Donations::format_subscription_date( $sub, $date_type ) );
+		}
+	}
+
+	/**
+	 * The next payment of a subscription that is not active falls back to WooCommerce Subscriptions' text, even with a date set.
+	 */
+	public function test_next_payment_of_an_on_hold_subscription_falls_back_to_wcs_text() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => time() + 20 * DAY_IN_SECONDS ] );
+		$sub->update_status( 'on-hold' );
+
+		$this->assertSame( '-', $sub->get_date_to_display( 'next_payment' ) );
+		$this->assertSame( '-', My_Account_Donations::format_subscription_date( $sub, 'next_payment' ) );
+	}
+
+	/**
+	 * The filter WooCommerce Subscriptions applies to a displayed date applies to the absolute date too.
+	 */
+	public function test_subscription_date_filter_is_applied() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => time() + 20 * DAY_IN_SECONDS ] );
+		$filter  = function ( $date, $date_type ) {
+			return $date_type . ': ' . $date;
+		};
+		add_filter( 'woocommerce_subscription_date_to_display', $filter, 10, 2 );
+
+		$this->assertStringStartsWith( 'next_payment: ', My_Account_Donations::format_subscription_date( $sub, 'next_payment' ) );
+
+		remove_filter( 'woocommerce_subscription_date_to_display', $filter, 10 );
+	}
+
+	/**
+	 * Note dates are given in UTC and shown in the site's date format, time format and timezone.
+	 */
+	public function test_note_date_uses_site_formats_and_timezone() {
+		update_option( 'date_format', 'd/m/Y' );
+		update_option( 'time_format', 'H:i' );
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$this->assertSame( '05/12/2026 at 13:30', My_Account_Donations::format_note_date( '2026-12-05 18:30:00' ) );
+
+		update_option( 'time_format', 'g:i a' );
+		$this->assertSame( '05/12/2026 at 1:30 pm', My_Account_Donations::format_note_date( '2026-12-05 18:30:00' ) );
+		$this->assertSame( '', My_Account_Donations::format_note_date( '' ) );
+	}
+
+	/**
+	 * The cancel confirmation of an active donation names the next payment in the site's format.
+	 */
+	public function test_cancel_modal_names_the_next_payment_as_an_absolute_date() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		$next = time() + 3 * DAY_IN_SECONDS;
+		$sub  = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		ob_start();
+		My_Account_UI_V1::cancel_subscription_modal( $sub );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'continue until <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>', $html );
+		$this->assertStringNotContainsString( 'In 3 days', $html );
+	}
+
+	/**
+	 * An on-hold donation with a next payment date does not promise it will "continue until -".
+	 */
+	public function test_cancel_modal_of_an_on_hold_donation_has_no_placeholder_date() {
+		$user_id = $this->sign_in_reader();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		$sub = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => time() + 20 * DAY_IN_SECONDS ] );
+		$sub->update_status( 'on-hold' );
+
+		ob_start();
+		My_Account_UI_V1::cancel_subscription_modal( $sub );
+		$html = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'continue until', $html );
+		$this->assertStringContainsString( 'no further payments will be taken', $html );
+	}
+
+	/**
+	 * A next payment inside 30 days reads relative, with the full date in the site's format as the title.
+	 */
+	public function test_near_next_payment_html_is_relative_with_the_full_date_in_the_title() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$next    = time() + 3 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => $next ] );
+
+		$this->assertSame(
+			sprintf( '<time datetime="%s" title="%s">In 3 days</time>', wp_date( 'c', $next ), wp_date( 'd/m/Y', $next ) ),
+			My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' )
+		);
+	}
+
+	/**
+	 * A latest payment from an hour ago reads relative.
+	 */
+	public function test_recent_latest_payment_html_is_relative() {
+		$user_id = $this->sign_in_reader();
+		$latest  = time() - HOUR_IN_SECONDS;
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'last_order_date_created' => $latest ] );
+
+		$this->assertStringContainsString( '>1 hour ago</time>', My_Account_Donations::format_subscription_date_html( $sub, 'last_order_date_created' ) );
+	}
+
+	/**
+	 * Beyond 30 days, the next payment is an absolute date in the site's format.
+	 */
+	public function test_far_next_payment_html_is_absolute() {
+		update_option( 'date_format', 'd/m/Y' );
+		$user_id = $this->sign_in_reader();
+		$far     = time() + 45 * DAY_IN_SECONDS;
+		$sub     = $this->make_subscription(
+			$user_id,
+			self::DONATION_MONTHLY,
+			[ 'next_payment' => $far ]
+		);
+
+		$this->assertSame( wp_date( 'd/m/Y', $far ), My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
+	}
+
+	/**
+	 * An on-hold subscription's next payment falls back to the WooCommerce Subscriptions text, not a relative date.
+	 */
+	public function test_on_hold_next_payment_html_falls_back() {
+		$user_id = $this->sign_in_reader();
+		$sub     = $this->make_subscription( $user_id, self::DONATION_MONTHLY, [ 'next_payment' => time() + 3 * DAY_IN_SECONDS ] );
+		$sub->update_status( 'on-hold' );
+
+		$this->assertSame( '-', My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
+	}
 }

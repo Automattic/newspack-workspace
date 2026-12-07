@@ -10,7 +10,8 @@ use Newspack\Group_Subscription;
 use Newspack\My_Account_UI_V1;
 
 /**
- * Dates read as calendar dates, as they do on the subscription cards, even when they fall within a week.
+ * Dates read as calendar dates, as they do on the subscription cards, except Latest and Next payment,
+ * which read relative within 30 days and carry the calendar date as their title.
  *
  * @group my-account-subscription-details
  */
@@ -160,14 +161,14 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An active subscription shows its next payment as a calendar date.
+	 * An active subscription shows a next payment within 30 days as relative text, with the calendar date as its title.
 	 */
-	public function test_active_next_payment_is_a_calendar_date() {
+	public function test_active_next_payment_is_relative_with_the_calendar_date_as_title() {
 		$next = strtotime( '+3 days' );
 		$html = $this->render_details( $this->paid_subscription( 'active', $next ) );
 
-		$this->assertStringContainsString( wp_date( wc_date_format(), $next ), $html );
-		$this->assertStringNotContainsString( 'In 3 days', $html );
+		$this->assertStringContainsString( 'In 3 days', $html );
+		$this->assertStringContainsString( 'title="' . wp_date( wc_date_format(), $next ) . '"', $html );
 	}
 
 	/**
@@ -181,7 +182,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 		$next = strtotime( '+3 days' );
 		$html = $this->render_details( $this->paid_subscription( $status, $next ) );
 
-		$this->assertMatchesRegularExpression( '#<td>Next payment</td>\s*<td>—</td>#u', $html );
+		$this->assertMatchesRegularExpression( '#<td>Next payment</td>\s*<td>\s*—\s*</td>#u', $html );
 		$this->assertStringNotContainsString( wp_date( wc_date_format(), $next ), $html );
 	}
 
