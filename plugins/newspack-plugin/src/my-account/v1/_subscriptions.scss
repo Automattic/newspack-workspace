@@ -16,8 +16,10 @@
 			color: var(--newspack-ui-color-text);
 			font-weight: var(--newspack-ui-font-weight-medium);
 			padding-inline: 0;
+			overflow-wrap: break-word;
 			text-align: start;
 			vertical-align: top;
+			word-break: normal;
 
 			&:first-child {
 				color: var(--newspack-ui-color-text-muted);
