@@ -111,7 +111,7 @@ function enqueue_scripts() {
 		'newspack_newsletters_subscribe_block',
 		[
 			'recaptcha_error' => __( 'Error loading the reCaptcha library.', 'newspack-newsletters' ),
-			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletter' ),
+			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletters' ),
 		]
 	);
 	\wp_script_add_data( $handle, 'async', true );
@@ -147,7 +147,7 @@ function render_honeypot_field( $placeholder = '' ) {
 	}
 
 	if ( empty( $placeholder ) ) {
-		$placeholder = __( 'Enter your email address', 'newspack-plugin' );
+		$placeholder = __( 'Your email address', 'newspack-newsletters' );
 	}
 	?>
 	<input class="nphp" tabindex="-1" aria-hidden="true" name="email" type="email" autocomplete="off" placeholder="<?php echo \esc_attr( $placeholder ); ?>" />
@@ -368,11 +368,26 @@ function render_block( $attrs ) {
  * @return string
  */
 function render_form( $attrs, $lists ) {
+	$default_attrs = [
+		'placeholder'         => __( 'Your email address', 'newspack-newsletters' ),
+		'emailLabel'          => __( 'Email address', 'newspack-newsletters' ),
+		'namePlaceholder'     => __( 'Your name', 'newspack-newsletters' ),
+		'nameLabel'           => __( 'Name', 'newspack-newsletters' ),
+		'lastNamePlaceholder' => __( 'Your last name', 'newspack-newsletters' ),
+		'lastNameLabel'       => __( 'Last name', 'newspack-newsletters' ),
+	];
+	foreach ( $default_attrs as $key => $value ) {
+		if ( empty( $attrs[ $key ] ) ) {
+			$attrs[ $key ] = $value;
+		}
+	}
+
 	$list_config     = $lists['config'];
 	$available_lists = $lists['accessible'];
 	$block_id        = \wp_rand( 0, 99999 );
 	$subscribed      = false;
 	$message         = '';
+	$is_email_error  = false;
 	$email           = '';
 	$list_map        = array_flip( array_keys( $list_config ) );
 	$gated_lists     = $lists['gated'];
@@ -396,11 +411,13 @@ function render_form( $attrs, $lists ) {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	if ( isset( $_REQUEST['newspack_newsletters_subscribed'] ) ) {
 		$subscribed = \absint( $_REQUEST['newspack_newsletters_subscribed'] );
-		if ( isset( $_REQUEST['message'] ) ) {
-			$message = \sanitize_text_field( $_REQUEST['message'] );
+		if ( ! $subscribed && isset( $_REQUEST['message'] ) ) {
+			$error_code     = \sanitize_text_field( \wp_unslash( $_REQUEST['message'] ) );
+			$message        = get_error_message( $error_code );
+			$is_email_error = 'invalid_email' === $error_code;
 		}
 		if ( isset( $_REQUEST['npe'] ) ) {
-			$email = \sanitize_text_field( $_REQUEST['npe'] );
+			$email = \sanitize_text_field( \wp_unslash( $_REQUEST['npe'] ) );
 		}
 		if ( isset( $_REQUEST['lists'] ) && is_array( $_REQUEST['lists'] ) ) {
 			$list_map = array_flip( array_map( 'sanitize_text_field', $_REQUEST['lists'] ) );
@@ -438,7 +455,11 @@ function render_form( $attrs, $lists ) {
 			data-after-success-url="<?php echo \esc_url( $after_success_url ); ?>"
 			data-after-success-label="<?php echo \esc_attr( $after_success_label ); ?>"
 		<?php endif; ?>
-		<?php echo $subscribed ? 'data-status="200"' : ''; ?>
+		<?php if ( $subscribed ) : ?>
+			data-status="200"
+		<?php elseif ( $message ) : ?>
+			data-status="400"
+		<?php endif; ?>
 	>
 		<?php if ( ! $subscribed && empty( $available_lists ) ) : ?>
 			<?php // Nothing here can be signed up for, so there is no form. view.js skips a block without one. ?>
@@ -556,6 +577,10 @@ function render_form( $attrs, $lists ) {
 						autocomplete="email"
 						placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
 						value="<?php echo esc_attr( $email ); ?>"
+						<?php if ( $is_email_error ) : ?>
+							aria-invalid="true"
+							aria-describedby="<?php echo \esc_attr( $input_id . '-email-message' ); ?>"
+						<?php endif; ?>
 					/>
 					<?php render_honeypot_field( $attrs['placeholder'] ); ?>
 					<?php if ( $provider && 'mailchimp' === $provider->service && $attrs['mailchimpDoubleOptIn'] ) : ?>
@@ -572,7 +597,11 @@ function render_form( $attrs, $lists ) {
 			<div class="newspack-newsletters-subscribe__icon"></div>
 			<div class="newspack-newsletters-subscribe__message">
 				<?php if ( ! empty( $message ) || $subscribed ) : ?>
-					<p><?php echo $subscribed ? \wp_kses_post( $attrs['successMessage'] ) : \esc_html( $message ); ?></p>
+					<?php if ( $subscribed ) : ?>
+						<p><?php echo \wp_kses_post( $attrs['successMessage'] ); ?></p>
+					<?php else : ?>
+						<p id="<?php echo \esc_attr( $input_id . '-email-message' ); ?>" class="message status-400" role="alert"><?php echo \wp_kses_post( $message ); ?></p>
+					<?php endif; ?>
 				<?php endif; ?>
 			</div>
 		</div>
@@ -678,13 +707,60 @@ function get_block_button_styles( $attrs = [] ) {
 	$style = '';
 
 	if ( ! is_button_text_default( $attrs ) ) {
-		$style .= 'color: ' . $attrs['textColor'] . ';';
+		$text_color = sanitize_button_color( $attrs['textColor'] );
+		if ( $text_color ) {
+			$style .= 'color: ' . $text_color . ';';
+		}
 	}
 
 	if ( ! is_button_background_default( $attrs ) ) {
-		$style .= 'background-color: ' . $attrs['backgroundColor'] . ';';
+		$background_color = sanitize_button_color( $attrs['backgroundColor'] );
+		if ( $background_color ) {
+			$style .= 'background-color: ' . $background_color . ';';
+			$style .= '--newspack-newsletters-subscribe-button-bg: ' . $background_color . ';';
+		}
 	}
 	return $style;
+}
+
+/**
+ * Validate a button color attribute before it is written into an inline style.
+ *
+ * The color picker stores the color value itself (a palette color's value or a
+ * custom one), which can be a hex code, a color function or a CSS variable.
+ *
+ * @param mixed $color Color attribute value.
+ * @return string The color, or an empty string if it is not a plain CSS color.
+ */
+function sanitize_button_color( $color ) {
+	if ( ! is_string( $color ) ) {
+		return '';
+	}
+	$color = trim( $color );
+	$pattern = '/^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([0-9a-z.,%\s\/+-]+\)|var\(--[a-z0-9_-]+\)|[a-z]+)$/i';
+	return preg_match( $pattern, $color ) ? $color : '';
+}
+
+/**
+ * The reader-facing message for an error code from the form handler.
+ *
+ * The no-JS redirect carries only the code, so the page looks the message up
+ * here rather than printing text from the URL.
+ *
+ * @param string $code Error code.
+ * @return string
+ */
+function get_error_message( $code ) {
+	switch ( $code ) {
+		case 'invalid_email':
+			return __( 'You must enter a valid email address.', 'newspack-newsletters' );
+		case 'no_lists':
+			return __( 'You must select a list.', 'newspack-newsletters' );
+		default:
+			$provider = \Newspack_Newsletters::get_service_provider();
+			$message  = $provider ? $provider->get_reader_error_message() : '';
+			return $message ? $message : __( 'Sorry, an error has occurred. Please try again later or contact us for support.', 'newspack-newsletters' );
+	}
 }
 
 /**
@@ -768,15 +844,18 @@ function process_form() {
 		}
 	}
 
-	if ( ! isset( $_REQUEST['npe'] ) || empty( $_REQUEST['npe'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
+	// The "true" email address field is called `npe` due to the honeypot strategy.
+	// The browser accepts addresses WordPress does not, such as one without a dot
+	// in the domain, so the sanitized address is what must be valid.
+	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! \is_email( $email ) ) {
+		return send_form_response( new \WP_Error( 'invalid_email', get_error_message( 'invalid_email' ) ) );
 	}
 
 	if ( ! isset( $_REQUEST['lists'] ) || ! is_array( $_REQUEST['lists'] ) || empty( $_REQUEST['lists'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'no_lists', __( 'You must select a list.', 'newspack-newsletters' ) ) );
+		return send_form_response( new \WP_Error( 'no_lists', get_error_message( 'no_lists' ) ) );
 	}
 
-	// The "true" email address field is called `npe` due to the honeypot strategy.
 	$last_name = isset( $_REQUEST['last_name'] ) ? \sanitize_text_field( $_REQUEST['last_name'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$name      = trim(
 		sprintf(
@@ -785,7 +864,6 @@ function process_form() {
 			$last_name
 		)
 	);
-	$email     = \sanitize_email( $_REQUEST['npe'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$lists     = array_map( 'sanitize_text_field', $_REQUEST['lists'] ); // phpcs:ignore
 	$popup_id  = isset( $_REQUEST['newspack_popup_id'] ) ? (int) $_REQUEST['newspack_popup_id'] : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$gate_post_id = isset( $_REQUEST['gate_post_id'] ) ? (int) $_REQUEST['gate_post_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See METADATA_KEYS.
@@ -846,16 +924,26 @@ function process_form() {
 		}
 	}
 
-	$result = \Newspack_Newsletters_Contacts::subscribe(
-		[
-			'name'     => $name ?? null,
-			'email'    => $email,
-			'metadata' => $metadata,
-		],
-		$lists,
-		true, // Async.
-		'User subscribed via Newsletters Subscription block'
-	);
+	$contact = [
+		'name'     => $name ?? null,
+		'email'    => $email,
+		'metadata' => $metadata,
+	];
+
+	// The write path leaves out lists this address may not join. When none would
+	// remain, make no subscribe call and send the usual success response.
+	$provider_name = $provider ? $provider->service : '';
+	$has_open_list = ! empty( \apply_filters( 'newspack_newsletters_contact_lists', $lists, $contact, $provider_name ) );
+	if ( $has_open_list ) {
+		$result = \Newspack_Newsletters_Contacts::subscribe(
+			$contact,
+			$lists,
+			true, // Async.
+			'User subscribed via Newsletters Subscription block'
+		);
+	} else {
+		$result = new \WP_Error( 'newspack_newsletters_no_open_lists', 'None of the requested lists is open to this address.' );
+	}
 
 	/**
 	 * Fires after subscribing a user to a list.
@@ -865,6 +953,10 @@ function process_form() {
 	 * @param array               $metadata Some metadata about the subscription. Always contains `current_page_url`, `newspack_popup_id` and `newsletters_subscription_method` keys.
 	 */
 	\do_action( 'newspack_newsletters_subscribe_form_processed', $email, $result, $metadata );
+
+	if ( ! $has_open_list ) {
+		$result = true;
+	}
 
 	// The async subscription strategy returns true.
 	if ( true === $result ) {

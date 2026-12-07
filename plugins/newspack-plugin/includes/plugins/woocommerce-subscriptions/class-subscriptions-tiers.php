@@ -81,18 +81,19 @@ class Subscriptions_Tiers {
 	/**
 	 * Get the URL for the subscription upgrade modal.
 	 *
-	 * @param string|null $title The title of the subscription upgrade modal.
+	 * @param string|null $title    The title of the subscription upgrade modal.
+	 * @param string|null $base_url The page the modal opens on. Defaults to the home page.
 	 *
 	 * @return string The URL for the subscription upgrade modal.
 	 */
-	public static function get_upgrade_subscription_url( $title = null ) {
+	public static function get_upgrade_subscription_url( $title = null, $base_url = null ) {
 		/**
 		 * Filters the URL for the subscription upgrade modal.
 		 *
 		 * @param string      $url   The URL for the subscription upgrade modal.
 		 * @param string|null $title The title of the subscription upgrade modal.
 		 */
-		return apply_filters( 'newspack_subscriptions_upgrade_subscription_url', add_query_arg( self::get_upgrade_subscription_query_param(), $title ?? 1, home_url() ), $title );
+		return apply_filters( 'newspack_subscriptions_upgrade_subscription_url', add_query_arg( self::get_upgrade_subscription_query_param(), $title ?? 1, empty( $base_url ) ? home_url() : $base_url ), $title );
 	}
 
 	/**
@@ -438,8 +439,7 @@ class Subscriptions_Tiers {
 	 * and is in one of the statuses we treat as owned:
 	 * {@see WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES} (`active` or
 	 * `pending-cancel`). This must stay in sync with the status set used to
-	 * decide switch eligibility in
-	 * {@see WooCommerce_Subscriptions::get_user_subscription()}. If the two
+	 * decide switch eligibility in {@see self::get_owned_subscription()}. If the two
 	 * diverge, a switch can be offered for a subscription that is never flagged
 	 * as "current" — which drops the "Current" badge and the front-end guard
 	 * that stops a reader switching to the subscription they already own
@@ -600,7 +600,7 @@ class Subscriptions_Tiers {
 		?>
 		<label class="newspack-ui__input-card <?php echo $current ? esc_attr( 'current' ) : ''; ?>">
 			<?php if ( $current ) : ?>
-				<span class="newspack-ui__badge newspack-ui__badge--primary"><?php _e( 'Current', 'newspack-plugin' ); ?></span>
+				<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php _e( 'Current', 'newspack-plugin' ); ?></span>
 			<?php endif; ?>
 			<input type="radio" name="product_id" value="<?php echo esc_attr( $product->get_id() ); ?>"<?php echo $seats ? ' data-per-seat="1" data-seats-min="' . esc_attr( $seats['min'] ) . '" data-seats-max="' . esc_attr( $seats['max'] > 0 ? $seats['max'] : '' ) . '"' : ''; ?> <?php echo esc_attr( $selected ? 'checked' : '' ); ?>>
 			<strong><?php echo esc_html( self::get_product_title( $product, $show_variation_attributes ) ); ?></strong>
@@ -664,9 +664,10 @@ class Subscriptions_Tiers {
 	 */
 	public static function render_existing_subscription_info( $product, $subscription, $render_button = true ) {
 		$url = $subscription->get_view_order_url();
-		$label = __( 'View Subscription', 'newspack-plugin' );
+		$label = __( 'View subscription', 'newspack-plugin' );
 		?>
 		<div class="newspack-ui__notice newspack-ui__notice--warning">
+			<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
 			<span class="newspack-ui__notice__content">
 				<?php
 				printf(
@@ -844,8 +845,8 @@ class Subscriptions_Tiers {
 			}
 		}
 
-		$default_title        = $switch_data ? __( 'Change Subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
-		$default_button_label = $switch_data ? __( 'Change Subscription', 'newspack-plugin' ) : __( 'Purchase', 'newspack-plugin' );
+		$default_title        = $switch_data ? __( 'Change subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
+		$default_button_label = $switch_data ? __( 'Change subscription', 'newspack-plugin' ) : __( 'Purchase', 'newspack-plugin' );
 
 		$title        = $title ?? $default_title;
 		$button_label = $button_label ?? $default_button_label;
@@ -936,7 +937,6 @@ class Subscriptions_Tiers {
 					<?php _e( 'Sign in to an existing account', 'newspack-plugin' ); ?>
 				</button>
 			<?php endif; ?>
-			<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__modal__cancel"><?php _e( 'Cancel', 'newspack-plugin' ); ?></button>
 		</form>
 		<?php
 	}
@@ -955,7 +955,7 @@ class Subscriptions_Tiers {
 	 * @param string           $initial_state Optional initial state.
 	 */
 	public static function render_modal( $product = null, $title = null, $button_label = null, $switch_data = null, $initial_state = 'closed' ) {
-		$default_title = $switch_data ? __( 'Change Subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
+		$default_title = $switch_data ? __( 'Change subscription', 'newspack-plugin' ) : __( 'Complete your transaction', 'newspack-plugin' );
 		?>
 		<dialog class="newspack-ui newspack-ui__modal-container newspack__subscription-tiers" data-state="<?php echo esc_attr( $initial_state ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-subscription-id="<?php echo esc_attr( $switch_data ? $switch_data['subscription']->get_id() : '' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
@@ -1043,6 +1043,43 @@ class Subscriptions_Tiers {
 	}
 
 	/**
+	 * The active subscription the user owns to the product, or to one of its children
+	 * when it has them.
+	 *
+	 * Leaves out the group subscriptions `wcs_get_users_subscriptions` lists for a group
+	 * member: they belong to the group's owner, so the member can't switch them.
+	 *
+	 * @param \WC_Product $product Product.
+	 * @param int|null    $user_id Optional user ID. Defaults to the current user.
+	 *
+	 * @return \WC_Subscription|null
+	 */
+	public static function get_owned_subscription( $product, $user_id = null ) {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! $product ) {
+			return null;
+		}
+		$user_id = (int) ( $user_id ?? get_current_user_id() );
+		if ( ! $user_id ) {
+			return null;
+		}
+		$children      = method_exists( $product, 'get_children' ) ? $product->get_children() : [];
+		$product_ids   = ! empty( $children ) ? $children : [ $product->get_id() ];
+		$subscriptions = wcs_get_users_subscriptions( $user_id );
+		foreach ( $product_ids as $product_id ) {
+			foreach ( $subscriptions as $subscription ) {
+				if (
+					(int) $subscription->get_user_id() === $user_id
+					&& $subscription->has_product( $product_id )
+					&& $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES )
+				) {
+					return $subscription;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Get the switch data from the given product for the current user.
 	 *
 	 * @param \WC_Product $product Product.
@@ -1055,7 +1092,7 @@ class Subscriptions_Tiers {
 			return $switch_data;
 		}
 
-		$user_subscription = WooCommerce_Subscriptions::get_user_subscription( $product );
+		$user_subscription = self::get_owned_subscription( $product );
 		if ( $user_subscription ) {
 			$product_id = $product->get_id();
 			$item       = null;

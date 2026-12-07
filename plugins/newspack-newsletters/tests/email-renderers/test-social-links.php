@@ -110,4 +110,50 @@ class Test_Social_Links extends WP_UnitTestCase {
 		$html    = $this->render_newsletter( $content );
 		$this->assertMatchesRegularExpression( '/text-align:\s*right/', $html, 'Expected the explicit textAlign=right to win over justifyContent=center.' );
 	}
+
+	/**
+	 * Icon dimensions are bare integers, so Outlook sizes the icons.
+	 *
+	 * HTML `width`/`height` take a number of pixels, and the package emits a CSS
+	 * length (`width="24px"`). Browsers read the leading number. Outlook's Word
+	 * engine discards the value and draws the icon at its intrinsic size, which for
+	 * the package's own PNGs is 96px, four times the intended 24px: what Outlook
+	 * Windows (classic) showed in the NPPD-1975 review. The legacy MJML renderer
+	 * emits `width="24"` and sizes correctly there.
+	 */
+	public function test_social_icon_dimensions_are_bare_integers() {
+		$content = '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--></ul><!-- /wp:social-links -->';
+		$icon    = $this->twitter_icon_tag( $this->render_newsletter( $content ) );
+
+		$this->assertMatchesRegularExpression( '/\bwidth="24"/', $icon, 'Expected a bare integer width of 24 on the icon: ' . $icon );
+		$this->assertMatchesRegularExpression( '/\bheight="24"/', $icon, 'Expected a bare integer height of 24 on the icon: ' . $icon );
+	}
+
+	/**
+	 * Logos-only rows get the same treatment. style_icons() returns early for them,
+	 * so the dimension rewrite has to sit outside it.
+	 */
+	public function test_social_icon_dimensions_are_bare_integers_for_logos_only() {
+		$content = '<!-- wp:social-links {"className":"is-style-logos-only"} --><ul class="wp-block-social-links is-style-logos-only"><!-- wp:social-link {"url":"https://twitter.com/x","service":"twitter"} /--></ul><!-- /wp:social-links -->';
+		$icon    = $this->twitter_icon_tag( $this->render_newsletter( $content ) );
+
+		$this->assertMatchesRegularExpression( '/\bwidth="24"/', $icon, 'Expected a bare integer width of 24 on a logos-only icon: ' . $icon );
+		$this->assertMatchesRegularExpression( '/\bheight="24"/', $icon, 'Expected a bare integer height of 24 on a logos-only icon: ' . $icon );
+	}
+
+	/**
+	 * The Twitter icon's `<img>` tag from a rendered email.
+	 *
+	 * Anchored on the icon `src` so the open-tracking pixel, which every newsletter
+	 * carries as `<img width="1" height="1">`, cannot satisfy the assertion.
+	 *
+	 * @param string $html Rendered email HTML.
+	 * @return string The icon's `<img>` tag.
+	 */
+	private function twitter_icon_tag( string $html ): string {
+		preg_match( '#<img\b[^>]*src="[^"]*/icons/twitter/[^"]*"[^>]*>#', $html, $matches );
+		$icon = $matches[0] ?? '';
+		$this->assertNotSame( '', $icon, 'No Twitter icon in the rendered email.' );
+		return $icon;
+	}
 }

@@ -226,8 +226,6 @@ class Email_Preview {
 				'*DATE*'                  => wp_date( get_option( 'date_format', 'F j, Y' ) ),
 				'*CANCELLATION_TITLE*'    => __( 'Subscription Cancelled', 'newspack-plugin' ),
 				'*CANCELLATION_TYPE*'     => __( 'subscription', 'newspack-plugin' ),
-				// CTA button label — used by the cancellation template
-				// (includes/templates/reader-revenue-emails/cancellation.php).
 				'*BUTTON_TEXT*'           => __( 'Manage subscription', 'newspack-plugin' ),
 
 				// Card expiry warning details.
@@ -235,8 +233,23 @@ class Email_Preview {
 				'*EXPIRY_DATE*'           => '12/2026',
 				'*RENEWAL_DATE*'          => wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '+30 days' ) ),
 
-				// OTP code — stable sample value.
-				'*MAGIC_LINK_OTP*'        => '123456',
+				'*SUBSCRIPTION_TYPE*'     => __( 'subscription', 'newspack-plugin' ),
+				'*DONATION_AMOUNT*'       => sprintf(
+					/* translators: 1: amount, such as "$25.00". 2: billing period, such as "month". */
+					__( '%1$s / %2$s', 'newspack-plugin' ),
+					'$25.00',
+					__( 'month', 'newspack-plugin' )
+				),
+				'*AMOUNT_CHARGED*'        => sprintf(
+					/* translators: %s: amount charged today, such as "$5.00". */
+					__( 'You paid %s today for this change.', 'newspack-plugin' ),
+					'$5.00'
+				),
+				'*NEXT_PAYMENT*'          => sprintf(
+					/* translators: %s: date the subscription or donation next renews. */
+					__( 'It renews on %s.', 'newspack-plugin' ),
+					wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '+30 days' ) )
+				),
 			],
 
 			// Tokens used in href/src attributes — escaped with esc_url().
@@ -260,8 +273,11 @@ class Email_Preview {
 
 			// Tokens containing pre-escaped HTML — NOT escaped again.
 			'raw'  => [
-				'*CONTACT_EMAIL*' => sprintf( '<a href="%s">%s</a>', esc_url( 'mailto:' . $reply_to_email ), esc_html( $reply_to_email ) ),
-				'*SITE_CONTACT*'  => $site_contact,
+				'*CONTACT_EMAIL*'  => sprintf( '<a href="%s">%s</a>', esc_url( 'mailto:' . $reply_to_email ), esc_html( $reply_to_email ) ),
+				'*SITE_CONTACT*'   => $site_contact,
+
+				// OTP code — stable sample value.
+				'*MAGIC_LINK_OTP*' => \Newspack\Magic_Link::get_otp_code_html( '123456' ),
 			],
 		];
 	}

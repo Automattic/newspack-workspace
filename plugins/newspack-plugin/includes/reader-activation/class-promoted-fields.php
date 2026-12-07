@@ -8,7 +8,7 @@
 namespace Newspack\Reader_Activation;
 
 use Newspack\Access_Rules;
-use Newspack\Reader_Data;
+use Newspack\Reader_Data_Trust;
 use Newspack\Reader_Activation\Integration;
 use Newspack\Reader_Activation\Integrations\Date_Value;
 use Newspack\Reader_Activation\Integrations\Incoming_Field;
@@ -158,6 +158,10 @@ class Promoted_Fields {
 				// the granting ones are refused a save here. Closing the gap belongs
 				// with the rest of the unconfigured-rule warnings, in NPPD-2227.
 				'requires_value'      => $empty_grants_access,
+				// A key the browser also writes, or the ESP's copy of an outgoing
+				// field fed from browser data, holds a value the browser can set,
+				// so the rule matches nobody; the editor says so.
+				'is_untrusted'        => ! Reader_Data_Trust::is_trusted_key( $field->get_key() ),
 				'callback'            => function ( $user_id, $args ) use ( $field ) {
 					return self::evaluate_field( $field, $user_id, $args );
 				},
@@ -223,11 +227,15 @@ class Promoted_Fields {
 			if ( ! $field->is_segment_criteria() ) {
 				continue;
 			}
-			$options = $field->get_options();
+			$options           = $field->get_options();
+			$matching_function = $field->get_matching_function();
 
-			// Boolean fields get Yes/No options for segmentation.
+			// Boolean fields get Yes/No options for segmentation. The reader holds
+			// a real true or false, which exact matching never equates with 'yes'
+			// or 'no', so these options take the matcher that reads them.
 			if ( 'boolean' === $field->get_value_type() && empty( $options ) ) {
-				$options = [
+				$matching_function = 'boolean';
+				$options           = [
 					[
 						'value' => 'yes',
 						'label' => __( 'Yes', 'newspack-plugin' ),
@@ -255,7 +263,7 @@ class Promoted_Fields {
 				[
 					'name'               => self::get_display_name( $field, $integration ),
 					'category'           => 'integrations',
-					'matching_function'  => self::supported_matching_function( $field->get_matching_function() ),
+					'matching_function'  => self::supported_matching_function( $matching_function ),
 					'matching_attribute' => $field->get_key(),
 					'options'            => $options,
 					'description'        => $field->get_description(),
@@ -306,15 +314,29 @@ class Promoted_Fields {
 			return (bool) call_user_func( $callback, $user_id, $args );
 		}
 
-		$raw_value = Reader_Data::get_data( $user_id, $field->get_key() );
-		$value     = self::decode_value( $raw_value );
+		// Only values the server wrote for a server-managed key count. Every
+		// matching function fails on an untrusted key, and on a stored value the
+		// server did not write, including the exclusion ones that would otherwise
+		// pass a reader holding nothing. An unset value is still read as empty.
+		if ( ! Reader_Data_Trust::is_trusted_key( $field->get_key() ) ) {
+			return false;
+		}
+		$raw_value = Reader_Data_Trust::get_trusted_value( (int) $user_id, $field->get_key() );
+		if ( null === $raw_value && Reader_Data_Trust::has_unmarked_value( (int) $user_id, $field->get_key() ) ) {
+			return false;
+		}
+		$value = null === $raw_value ? false : self::decode_value( $raw_value );
 
-		// Boolean fields: access rules pass no args (just check truthiness),
-		// segmentation passes 'yes'/'no'.
+		// Boolean fields: an access rule asks only for truthiness. A gate's rule
+		// stores `true` and a block's the rule default `''`, and both end at the
+		// truthiness return below, so a string other than 'yes'/'no' has to stay
+		// on that path. 'yes'/'no' is what a segment saves; segments match in the
+		// browser, so the string branch is the reading the `boolean` matcher in
+		// newspack-popups has to agree with.
 		if ( 'boolean' === $field->get_value_type() ) {
 			$is_truthy = ! empty( $value );
 
-			// Segmentation: expects 'yes'/'no' (case-insensitive) as string arguments.
+			// A segment's 'yes'/'no', case-insensitive.
 			if ( is_string( $args ) ) {
 				$normalized = strtolower( $args );
 				if ( 'yes' === $normalized ) {
@@ -325,7 +347,7 @@ class Promoted_Fields {
 				}
 			}
 
-			// Access rule with is_boolean or non-string args: just check truthiness.
+			// Access rules, gate and block alike.
 			return $is_truthy;
 		}
 

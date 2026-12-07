@@ -1,3 +1,31 @@
+## newspack-theme [2.28.5](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.4...newspack-theme@2.28.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** end truncated author bios after the word at the limit ([#1668](https://github.com/Automattic/newspack-workspace/issues/1668)) ([8baa993](https://github.com/Automattic/newspack-workspace/commit/8baa9937e039db4d0c43633648fc3df787c7b1e0))
+
+## newspack-theme [2.28.4](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.3...newspack-theme@2.28.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** show theme button colours in the Button block colour picker ([#1738](https://github.com/Automattic/newspack-workspace/issues/1738)) ([030e652](https://github.com/Automattic/newspack-workspace/commit/030e6526eef9e47ee75fe75bab129a60aad7668f))
+
+## newspack-theme [2.28.3](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.2...newspack-theme@2.28.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **theme:** stop Tabs and Accordion blocks picking up button styles ([#1734](https://github.com/Automattic/newspack-workspace/issues/1734)) ([b8e3ab2](https://github.com/Automattic/newspack-workspace/commit/b8e3ab2848e252e6995f52fc657065076db81ee7))
+
+## newspack-theme [2.28.2](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.1...newspack-theme@2.28.2) (2026-11-04)
+
+
+### Bug Fixes
+
+* **newspack-theme:** add a visual marker to HTML blocks in the editor ([#1460](https://github.com/Automattic/newspack-workspace/issues/1460)) ([66e69bb](https://github.com/Automattic/newspack-workspace/commit/66e69bb8c61d7bfe92fdafb4c5dfb77e7f736baf))
+
 ## newspack-theme [2.28.1](https://github.com/Automattic/newspack-workspace/compare/newspack-theme@2.28.0...newspack-theme@2.28.1) (2026-10-20)
 
 

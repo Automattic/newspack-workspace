@@ -17,6 +17,8 @@ use Newspack\Group_Subscription_Settings;
 use Newspack\Premium_Newsletters;
 use Newspack\Reader_Activation;
 
+require_once dirname( __DIR__, 2 ) . '/mocks/newspack-blocks-mocks.php';
+
 /**
  * Tests for the Premium_Newsletters class.
  *
@@ -46,6 +48,13 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	private $post_ids = [];
 
 	/**
+	 * Callbacks hooked to wcs_get_users_subscriptions by create_gifted_subscription().
+	 *
+	 * @var callable[]
+	 */
+	private $gift_filters = [];
+
+	/**
 	 * Set up before all tests.
 	 */
 	public static function set_up_before_class() {
@@ -60,6 +69,7 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/newsletters-namespaced-mocks.php';
 		require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+		require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
 		if ( ! post_type_exists( \Newspack\Newsletters\Subscription_Lists::CPT ) ) {
 			register_post_type( \Newspack\Newsletters\Subscription_Lists::CPT );
 		}
@@ -74,6 +84,8 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		// gate lookup cached for the same ID by an earlier case would otherwise be
 		// served here — reporting "no gates" for a post that has one.
 		$this->reset_restriction_cache();
+		// The gifting stub's recipient map is static and shared with other test files.
+		\WCS_Gifting::$recipients = [];
 		global $orders_database;
 		$orders_database = [];
 		\Newspack_Newsletters_Contacts::reset_calls();
@@ -115,6 +127,11 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			wp_delete_post( $id, true );
 		}
 		$this->post_ids = [];
+		foreach ( $this->gift_filters as $gift_filter ) {
+			remove_filter( 'wcs_get_users_subscriptions', $gift_filter, 10 );
+		}
+		$this->gift_filters       = [];
+		\WCS_Gifting::$recipients = [];
 		global $subscriptions_database, $orders_database;
 		$subscriptions_database = [];
 		$orders_database        = [];
@@ -203,6 +220,18 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		);
 
 		return $gate_id;
+	}
+
+	/**
+	 * Store the list settings on a newsletter gate.
+	 *
+	 * @param int   $gate_id  Gate post ID.
+	 * @param array $settings Settings to store, e.g. [ 'auto_signup' => 'on' ].
+	 *
+	 * @return void
+	 */
+	private function set_gate_list_settings( int $gate_id, array $settings ): void {
+		Content_Gate::update_newsletter_gate_settings( $gate_id, $settings );
 	}
 
 	/**
@@ -413,6 +442,176 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		// Production code calls get_contact_lists(), finds the list already present,
 		// and exits early before calling add_and_remove_lists.
 		$this->assertEmpty( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
+	}
+
+	// =========================================================================
+	// Per-gate auto-signup — maybe_enqueue_access_check()
+	// =========================================================================
+
+	/**
+	 * Queue and run an access check for a reader, as a subscription change would.
+	 *
+	 * @param int $user_id Reader to check.
+	 *
+	 * @return void
+	 */
+	private function run_access_check( int $user_id ): void {
+		Premium_Newsletters::maybe_enqueue_access_check( time(), [ 'user_id' => $user_id ], null );
+		Premium_Newsletters::process_access_check_queue();
+	}
+
+	/**
+	 * A gate set to "on" signs the reader up even when the site setting is off.
+	 */
+	public function test_gate_set_to_on_adds_lists_when_site_auto_signup_is_off() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_id, [ 'auto_signup' => 'on' ] );
+		$user_id = $this->create_reader( true );
+
+		$this->run_access_check( $user_id );
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * A gate set to "off" leaves the reader unsubscribed even when the site setting is on.
+	 */
+	public function test_gate_set_to_off_does_not_add_lists_when_site_auto_signup_is_on() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_id, [ 'auto_signup' => 'off' ] );
+		$user_id = $this->create_reader( true );
+
+		$this->run_access_check( $user_id );
+
+		$this->assertEmpty( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
+	}
+
+	/**
+	 * When several gates cover a list, only a gate that admits the reader gets a say.
+	 *
+	 * Gate A admits any registered reader and is set to "off". Gate B admits paying
+	 * readers and is set to "on". A reader who only registered got in through A, so
+	 * the list stays unsubscribed. A reader who also pays gets in through B as well,
+	 * so the list is added.
+	 */
+	public function test_reader_admitted_only_by_a_gate_set_to_off_is_not_auto_subscribed() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+
+		$list_id = $this->create_premium_list();
+
+		// Created first, so it ranks above gate B and admits the reader before B is asked.
+		$gate_a = Content_Gate::create_gate( [ 'title' => 'Registration Newsletter Gate' ], Content_Gate::GATE_CPT, true );
+		$this->gate_ids[] = $gate_a;
+		Content_Gate::update_registration_settings( $gate_a, [ 'active' => true ] );
+		Content_Rules::update_gate_content_rules(
+			$gate_a,
+			[
+				[
+					'slug'  => 'newsletters',
+					'value' => [ $list_id ],
+				],
+			]
+		);
+		$this->set_gate_list_settings( $gate_a, [ 'auto_signup' => 'off' ] );
+
+		$gate_b = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_b, [ 'auto_signup' => 'on' ] );
+
+		$registered_only = $this->create_reader( false );
+		$this->run_access_check( $registered_only );
+		$this->assertEmpty( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls, 'A reader admitted only by the "off" gate must not be signed up.' );
+
+		$paying = $this->create_reader( true );
+		$this->run_access_check( $paying );
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls, 'A reader the "on" gate also admits is signed up.' );
+		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * The renewal snapshot is taken, and honored, when only a gate turns auto-signup on.
+	 */
+	public function test_renewal_snapshot_is_taken_and_honored_when_only_a_gate_is_on() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_id, [ 'auto_signup' => 'on' ] );
+		$user_id = $this->create_reader( true );
+		$email   = get_userdata( $user_id )->user_email;
+
+		// The reader has left the list since they signed up.
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [];
+
+		Premium_Newsletters::set_subscribed_lists( time(), [ 'user_id' => $user_id ], null );
+
+		$this->assertIsArray(
+			get_user_meta( $user_id, Premium_Newsletters::SUBSCRIBED_LISTS_META_KEY, true ),
+			'A gate set to "on" needs the snapshot even though the site setting is off.'
+		);
+
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty(
+			\Newspack_Newsletters_Contacts::$add_and_remove_lists_calls,
+			'A reader who left the list must not be re-added on renewal.'
+		);
+	}
+
+	/**
+	 * A reader no gate admits by its own rules, yet who is not restricted, is judged
+	 * by the gates that cover the list.
+	 *
+	 * An administrator skips every access check, so the gate's paid rule never admits
+	 * them. The list's gate decides whether they are signed up.
+	 */
+	public function test_reader_no_gate_admits_falls_back_to_the_lists_gates() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_id, [ 'auto_signup' => 'on' ] );
+		$admin_id = $this->factory->user->create( [ 'role' => 'administrator' ] );
+
+		$this->run_access_check( $admin_id );
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls );
+		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * With no gate setting its own auto-signup, every gate follows the site setting,
+	 * so the lookup answers with that setting and judges the reader against no gate.
+	 */
+	public function test_auto_signup_lookup_judges_no_gate_when_every_gate_follows_the_site_setting() {
+		$list_id     = $this->create_gated_list();
+		$user_id     = $this->create_reader( true );
+		$evaluations = 0;
+		// The fixture gate's only rule is a subscription rule, so each call is one judgment against a gate.
+		add_filter(
+			'newspack_access_rules_has_active_subscription',
+			function ( $has_subscription ) use ( &$evaluations ) {
+				++$evaluations;
+				return $has_subscription;
+			}
+		);
+
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+		$this->assertFalse( Premium_Newsletters::is_auto_signup_list( $list_id, $user_id ) );
+
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		$this->assertTrue( Premium_Newsletters::is_auto_signup_list( $list_id, $user_id ) );
+
+		$this->assertSame( 0, $evaluations );
 	}
 
 	// =========================================================================
@@ -1397,6 +1596,43 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Cancelling at the end of the term (Active to Pending cancel) keeps access, so
+	 * the owner gets a remove-only check. A full check would let auto-signup re-add
+	 * a premium list the owner had left.
+	 */
+	public function test_status_change_that_keeps_access_does_not_readd_lists_the_owner_left() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$owner_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$owner_email = get_userdata( $owner_id )->user_email;
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $owner_id,
+				'status'      => 'pending-cancel',
+				'products'    => [ 100 ],
+			]
+		);
+		// The owner left the premium list on their own.
+		\Newspack_Newsletters_Subscription::$contact_lists[ $owner_email ] = [];
+
+		Premium_Newsletters::handle_product_subscription_changed(
+			time(),
+			[
+				'user_id'         => $owner_id,
+				'subscription_id' => $subscription->get_id(),
+				'status_before'   => 'active',
+				'status_after'    => 'pending-cancel',
+			],
+			null
+		);
+		$this->assertSame( Premium_Newsletters::SOURCE_ACCESS_KEPT, $this->get_queued_source( $owner_id ), 'A change that keeps access queues the owner for a remove-only check.' );
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty( $this->get_list_calls_for( $owner_email ), 'A list the owner left must not be re-added.' );
+	}
+
+	/**
 	 * A plan switch, including a seat-count change, reports the same status before
 	 * and after. Members get a remove-only check, so with auto-signup on, a switch
 	 * doesn't re-add a premium list a member left.
@@ -1616,6 +1852,563 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 		Premium_Newsletters::process_access_check_queue();
 
 		$this->assertEmpty( $this->get_list_calls_for( $member_email ), 'A member who unsubscribed must not be re-added on renewal.' );
+	}
+
+	// =========================================================================
+	// Gifted subscriptions
+	// =========================================================================
+
+	/**
+	 * Create an active subscription bought by one reader as a gift for another.
+	 *
+	 * Mirrors WCS Gifting in production: the subscription stays owned by the
+	 * purchaser, and the recipient sees it in wcs_get_users_subscriptions().
+	 *
+	 * @param int   $purchaser_id Purchaser user ID.
+	 * @param int   $recipient_id Recipient user ID.
+	 * @param array $product_ids  Product IDs the subscription covers.
+	 *
+	 * @return \WC_Subscription
+	 */
+	private function create_gifted_subscription( int $purchaser_id, int $recipient_id, array $product_ids ) {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $purchaser_id,
+				'status'      => 'active',
+				'products'    => $product_ids,
+			]
+		);
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $recipient_id;
+
+		$gift_filter = function ( $subscriptions, $user_id ) use ( $subscription, $recipient_id ) {
+			if ( (int) $user_id === $recipient_id ) {
+				$subscriptions[ $subscription->get_id() ] = $subscription;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $gift_filter, 10, 2 );
+		$this->gift_filters[] = $gift_filter;
+
+		return $subscription;
+	}
+
+	/**
+	 * Hand a gifted subscription to a different recipient, as an admin does by
+	 * editing the subscription. Updates the stub's recipient and the filter that
+	 * lists the gift under its holder, then fires the hook WCS Gifting fires.
+	 *
+	 * Assumes the test's only gift is the one being reassigned: it removes every
+	 * filter in $this->gift_filters, not just this subscription's.
+	 *
+	 * @param \WC_Subscription $subscription     The gifted subscription.
+	 * @param int              $new_recipient_id The new recipient's user ID.
+	 *
+	 * @return void
+	 */
+	private function reassign_gifted_subscription( $subscription, int $new_recipient_id ): void {
+		$old_recipient_id = (int) \WCS_Gifting::$recipients[ $subscription->get_id() ];
+		foreach ( $this->gift_filters as $gift_filter ) {
+			remove_filter( 'wcs_get_users_subscriptions', $gift_filter, 10 );
+		}
+		$this->gift_filters = [];
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
+
+		$gift_filter = function ( $subscriptions, $user_id ) use ( $subscription, $new_recipient_id ) {
+			if ( (int) $user_id === $new_recipient_id ) {
+				$subscriptions[ $subscription->get_id() ] = $subscription;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $gift_filter, 10, 2 );
+		$this->gift_filters[] = $gift_filter;
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
+	}
+
+	/**
+	 * Status changes for a gifted subscription, with the source both readers are
+	 * queued with: one that grants access, and one between two statuses that both
+	 * grant it, which may only remove lists.
+	 *
+	 * @return array[]
+	 */
+	public function data_gift_status_changes() {
+		return [
+			'access granted' => [ 'pending', 'active', Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED ],
+			'access kept'    => [ 'active', 'pending-cancel', Premium_Newsletters::SOURCE_ACCESS_KEPT ],
+		];
+	}
+
+	/**
+	 * A subscription event carries the purchaser of a gift, who doesn't hold the
+	 * subscription. The recipient does, so they're queued too on every event,
+	 * including a change that keeps access, which an owner's group members skip.
+	 *
+	 * @dataProvider data_gift_status_changes
+	 *
+	 * @param string $status_before   Status before the event.
+	 * @param string $status_after    Status after the event.
+	 * @param string $expected_source Source both readers are queued with.
+	 */
+	public function test_gift_subscription_change_queues_recipient( $status_before, $status_after, $expected_source ) {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		Premium_Newsletters::maybe_enqueue_access_check(
+			time(),
+			[
+				'user_id'         => $purchaser_id,
+				'subscription_id' => $subscription->get_id(),
+				'status_before'   => $status_before,
+				'status_after'    => $status_after,
+			],
+			0,
+			Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED
+		);
+
+		$queued = $this->get_queued_user_ids();
+		$this->assertContains( $purchaser_id, $queued, 'The purchaser is still checked: they may lose lists.' );
+		$this->assertContains( $recipient_id, $queued, 'The gift recipient must be checked.' );
+		$this->assertSame( $expected_source, $this->get_queued_source( $purchaser_id ), 'The purchaser is queued with the source for this status change.' );
+		$this->assertSame( $expected_source, $this->get_queued_source( $recipient_id ), 'The recipient is queued with the purchaser\'s source.' );
+	}
+
+	/**
+	 * The recipient gets the premium lists a gifted subscription covers. The
+	 * purchaser doesn't, because content gates grant a gift only to its recipient.
+	 */
+	public function test_gift_recipient_gets_lists_and_purchaser_does_not() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$purchaser_email = get_userdata( $purchaser_id )->user_email;
+		$recipient_email = get_userdata( $recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		Premium_Newsletters::maybe_enqueue_access_check(
+			time(),
+			[
+				'user_id'         => $purchaser_id,
+				'subscription_id' => $subscription->get_id(),
+				'status_before'   => 'pending',
+				'status_after'    => 'active',
+			],
+			0,
+			Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED
+		);
+		Premium_Newsletters::process_access_check_queue();
+
+		$recipient_calls = $this->get_list_calls_for( $recipient_email );
+		$this->assertCount( 1, $recipient_calls, 'The recipient gets one list update.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $recipient_calls[0]['lists_to_add'] );
+
+		foreach ( $this->get_list_calls_for( $purchaser_email ) as $call ) {
+			$this->assertNotContains( 'newspack-' . $list_post_id, $call['lists_to_add'], 'The purchaser must not gain lists from a subscription they gave away.' );
+		}
+	}
+
+	/**
+	 * A purchaser who also holds a subscription of their own keeps its lists, and
+	 * the recipient still gains the gift's.
+	 */
+	public function test_purchaser_with_own_subscription_keeps_lists() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$purchaser_email = get_userdata( $purchaser_id )->user_email;
+		$recipient_email = get_userdata( $recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		wcs_create_subscription(
+			[
+				'customer_id' => $purchaser_id,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
+		$gift = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		Premium_Newsletters::maybe_enqueue_access_check(
+			time(),
+			[
+				'user_id'         => $purchaser_id,
+				'subscription_id' => $gift->get_id(),
+				'status_before'   => 'pending',
+				'status_after'    => 'active',
+			],
+			0,
+			Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED
+		);
+		Premium_Newsletters::process_access_check_queue();
+
+		foreach ( [ $purchaser_email, $recipient_email ] as $email ) {
+			$calls = $this->get_list_calls_for( $email );
+			$this->assertCount( 1, $calls, 'Both readers get one list update.' );
+			$this->assertContains( 'newspack-' . $list_post_id, $calls[0]['lists_to_add'] );
+			$this->assertEmpty( $calls[0]['lists_to_remove'] );
+		}
+	}
+
+	/**
+	 * A renewal snapshots the gift recipient's lists as it does the purchaser's, so
+	 * a recipient who left a premium list isn't re-added by auto-signup.
+	 */
+	public function test_gift_renewal_attempt_snapshots_recipient() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_email = get_userdata( $recipient_id )->user_email;
+
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		\Newspack_Newsletters_Subscription::$contact_lists[ $recipient_email ] = [ 'public-list' ];
+
+		Premium_Newsletters::set_subscribed_lists(
+			time(),
+			[
+				'user_id'         => $purchaser_id,
+				'subscription_id' => $subscription->get_id(),
+			],
+			0
+		);
+
+		$this->assertSame( [ 'public-list' ], get_user_meta( $recipient_id, Premium_Newsletters::SUBSCRIBED_LISTS_META_KEY, true ), "A renewal must snapshot the recipient's lists." );
+		$this->assertSame( Premium_Newsletters::SOURCE_RENEWAL, $this->get_queued_source( $recipient_id ), 'A renewal must queue the recipient with the renewal source.' );
+	}
+
+	/**
+	 * When a gift lapses, its recipient loses the premium lists it paid for. The
+	 * event names the purchaser, but the recipient holds the access.
+	 */
+	public function test_lapsed_gift_removes_recipient_lists() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 0 );
+
+		$purchaser_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_email = get_userdata( $recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		\Newspack_Newsletters_Subscription::$contact_lists[ $recipient_email ] = [ 'newspack-' . $list_post_id ];
+		$subscription->set_status( 'cancelled' );
+
+		Premium_Newsletters::handle_product_subscription_changed(
+			time(),
+			[
+				'user_id'         => $purchaser_id,
+				'subscription_id' => $subscription->get_id(),
+				'status_before'   => 'active',
+				'status_after'    => 'cancelled',
+			],
+			null
+		);
+		Premium_Newsletters::process_access_check_queue();
+
+		$calls = $this->get_list_calls_for( $recipient_email );
+		$this->assertCount( 1, $calls, 'The recipient of a lapsed gift must be removed from its premium lists.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $calls[0]['lists_to_remove'] );
+		$this->assertEmpty( $calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * Reassigning a gift fires no subscription event, so the hook WCS Gifting fires
+	 * queues both readers: the new recipient to gain the lists, the old one to lose them.
+	 */
+	public function test_gift_recipient_change_queues_both_recipients() {
+		$purchaser_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$new_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		// WCS saves the new recipient before it fires the hook.
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_RECEIVED, $this->get_queued_source( $new_recipient_id ), 'The new recipient is checked for lists to add.' );
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $old_recipient_id ), 'The old recipient is checked for lists to remove only.' );
+		$this->assertNotContains( $purchaser_id, $this->get_queued_user_ids(), 'The purchaser is not affected by a change of recipient.' );
+	}
+
+	/**
+	 * A first recipient takes the subscription over from its buyer, so the buyer
+	 * gets a remove-only check: when an admin gives a buyer's own subscription a
+	 * recipient, no other event tells the buyer they lost access.
+	 */
+	public function test_first_gift_recipient_queues_the_buyer_for_removal_only() {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $recipient_id, 0 );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_RECEIVED, $this->get_queued_source( $recipient_id ), 'The first recipient is checked for lists to add.' );
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $purchaser_id ), 'The buyer is checked for lists to remove only.' );
+	}
+
+	/**
+	 * WCS saves the same recipient again when a parent or switch order moves from
+	 * processing to completed, and a recheck then could re-add a list the reader
+	 * left, so an unchanged recipient queues no one.
+	 */
+	public function test_unchanged_gift_recipient_queues_no_one() {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $recipient_id, $recipient_id );
+
+		$this->assertSame( [], $this->get_queued_user_ids(), 'An unchanged recipient queues no one.' );
+	}
+
+	/**
+	 * End to end: after a gift is reassigned, the new recipient gains the gated
+	 * list and the old one loses it, with auto-signup on.
+	 */
+	public function test_reassigned_gift_moves_lists_to_new_recipient() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id        = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$new_recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_email = get_userdata( $old_recipient_id )->user_email;
+		$new_recipient_email = get_userdata( $new_recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $old_recipient_email ] = [ 'newspack-' . $list_post_id ];
+
+		$this->reassign_gifted_subscription( $subscription, $new_recipient_id );
+		Premium_Newsletters::process_access_check_queue();
+
+		$new_calls = $this->get_list_calls_for( $new_recipient_email );
+		$this->assertCount( 1, $new_calls, 'The new recipient gets one list update.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $new_calls[0]['lists_to_add'] );
+		$this->assertEmpty( $new_calls[0]['lists_to_remove'] );
+
+		$old_calls = $this->get_list_calls_for( $old_recipient_email );
+		$this->assertCount( 1, $old_calls, 'The old recipient gets one list update.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $old_calls[0]['lists_to_remove'] );
+		$this->assertEmpty( $old_calls[0]['lists_to_add'], 'Losing a gift must not add lists.' );
+	}
+
+	/**
+	 * Losing a gift only takes lists away: a reader who still has access some other
+	 * way, and who had left the list, isn't re-added by auto-signup.
+	 */
+	public function test_reassigned_gift_does_not_readd_lists_the_old_recipient_left() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id        = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id    = $this->create_reader( true );
+		$new_recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_email = get_userdata( $old_recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $old_recipient_email ] = [];
+
+		$this->reassign_gifted_subscription( $subscription, $new_recipient_id );
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $old_recipient_id ), 'The handler must queue the old recipient for a remove-only check.' );
+		Premium_Newsletters::process_access_check_queue();
+
+		$this->assertEmpty( $this->get_list_calls_for( $old_recipient_email ), 'A reader who left the list must not be re-added when a gift moves away.' );
+	}
+
+	/**
+	 * Clear a gift's recipient the way an admin does on the subscription edit
+	 * screen: WCS removes the recipient while it saves the screen, at priority 50,
+	 * and fires no hook. Also drops the filter that listed the gift under its
+	 * recipient, so it assumes the test's only gift is the one being cleared.
+	 *
+	 * @param \WC_Subscription $subscription          The gifted subscription.
+	 * @param bool             $keeps_recipient_email Whether the gift was bought at checkout, which leaves the
+	 *                                                recipient's email address behind, so WCS still counts it as
+	 *                                                a gift. The stub models that as a gift with recipient 0.
+	 *
+	 * @return void
+	 */
+	private function clear_gift_recipient_in_admin( $subscription, bool $keeps_recipient_email = false ): void {
+		foreach ( $this->gift_filters as $gift_filter ) {
+			remove_filter( 'wcs_get_users_subscriptions', $gift_filter, 10 );
+		}
+		$this->gift_filters = [];
+
+		$clear_recipient = function () use ( $subscription, $keeps_recipient_email ) {
+			if ( $keeps_recipient_email ) {
+				\WCS_Gifting::$recipients[ $subscription->get_id() ] = 0;
+			} else {
+				unset( \WCS_Gifting::$recipients[ $subscription->get_id() ] );
+			}
+		};
+		add_action( 'woocommerce_process_shop_order_meta', $clear_recipient, 50 );
+		do_action( 'woocommerce_process_shop_order_meta', $subscription->get_id(), $subscription );
+		remove_action( 'woocommerce_process_shop_order_meta', $clear_recipient, 50 );
+	}
+
+	/**
+	 * Ways an admin's save leaves a checkout gift with no recipient.
+	 *
+	 * @return array[]
+	 */
+	public function data_checkout_gift_recipient_clears() {
+		return [
+			'recipient cleared'             => [ false ],
+			'customer set to the recipient' => [ true ],
+		];
+	}
+
+	/**
+	 * A gift bought at checkout keeps its recipient's email address when its
+	 * recipient is cleared, so it stays a gift that gives no one access. The former
+	 * recipient is checked for lists to remove, and no one gets a check that could
+	 * add them.
+	 *
+	 * @dataProvider data_checkout_gift_recipient_clears
+	 *
+	 * @param bool $customer_set_to_recipient Whether the admin also made the recipient the customer, which
+	 *                                        WCS answers by clearing the recipient.
+	 */
+	public function test_cleared_recipient_of_a_checkout_gift_only_removes_lists( $customer_set_to_recipient ) {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+		if ( $customer_set_to_recipient ) {
+			// WCS saves the customer field at priority 10, before its priority-50 recipient save.
+			$subscription->data['customer_id'] = $recipient_id;
+		}
+
+		$this->clear_gift_recipient_in_admin( $subscription, true );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $recipient_id ), 'The former recipient is checked for lists to remove only.' );
+		$this->assertNotContains( Premium_Newsletters::SOURCE_GIFT_RECEIVED, array_map( [ $this, 'get_queued_source' ], $this->get_queued_user_ids() ), 'No one gains access from a gift that still has a recipient address.' );
+	}
+
+	/**
+	 * End to end: a gift an admin created on the edit screen has no recipient
+	 * email address, so clearing its recipient hands the subscription back to its
+	 * buyer. The former recipient loses the gated list and the buyer gains it.
+	 */
+	public function test_cleared_recipient_of_an_admin_created_gift_moves_lists_back_to_the_buyer() {
+		update_option( 'newspack_premium_newsletters_auto_signup', 1 );
+
+		$purchaser_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id    = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$purchaser_email = get_userdata( $purchaser_id )->user_email;
+		$recipient_email = get_userdata( $recipient_id )->user_email;
+
+		$list_post_id = $this->create_premium_list();
+		$this->create_newsletter_gate( [ 100 ], [ $list_post_id ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+		\Newspack_Newsletters_Subscription::$contact_lists[ $recipient_email ] = [ 'newspack-' . $list_post_id ];
+
+		$this->clear_gift_recipient_in_admin( $subscription );
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $recipient_id ), 'The former recipient is checked for lists to remove only.' );
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_RECEIVED, $this->get_queued_source( $purchaser_id ), 'The buyer, who holds the subscription again, is checked for lists to add.' );
+		Premium_Newsletters::process_access_check_queue();
+
+		$recipient_calls = $this->get_list_calls_for( $recipient_email );
+		$this->assertCount( 1, $recipient_calls, 'The former recipient gets one list update.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $recipient_calls[0]['lists_to_remove'] );
+		$this->assertEmpty( $recipient_calls[0]['lists_to_add'], 'Losing a gift must not add lists.' );
+
+		$purchaser_calls = $this->get_list_calls_for( $purchaser_email );
+		$this->assertCount( 1, $purchaser_calls, 'The buyer gets one list update.' );
+		$this->assertContains( 'newspack-' . $list_post_id, $purchaser_calls[0]['lists_to_add'] );
+	}
+
+	/**
+	 * Saving a gift's edit screen without clearing its recipient queues no one: the
+	 * recipient's access didn't change, and a check could re-add a list they left.
+	 */
+	public function test_saving_a_gift_with_its_recipient_unchanged_queues_no_one() {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		do_action( 'woocommerce_process_shop_order_meta', $subscription->get_id(), $subscription );
+
+		$this->assertSame( [], $this->get_queued_user_ids(), 'A save that keeps the recipient queues no one.' );
+	}
+
+	/**
+	 * A gift's former recipient who is also a member of its group keeps the access they
+	 * had, so a check that could add lists would only re-add ones they left.
+	 */
+	public function test_former_recipient_in_the_group_gets_a_remove_only_check() {
+		$purchaser_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$old_recipient_id = $this->create_group_member();
+		$new_recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $old_recipient_id, [ 100 ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		Group_Subscription::update_members( $subscription, [ $old_recipient_id ] );
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+		\WCS_Gifting::$recipients[ $subscription->get_id() ] = $new_recipient_id;
+
+		do_action( 'woocommerce_subscriptions_gifting_recipient_changed', $subscription, $new_recipient_id, $old_recipient_id );
+
+		$this->assertSame( Premium_Newsletters::SOURCE_GIFT_REMOVED, $this->get_queued_source( $old_recipient_id ) );
+	}
+
+	/**
+	 * Turning a group on gives its members a check that can add lists, as joining it
+	 * does. Turning it off gives them one that can only take lists away, and so does
+	 * turning it on for a gift's recipient, whose access it doesn't change.
+	 *
+	 * @dataProvider data_group_toggles
+	 *
+	 * @param string $enabled         The group's enabled setting after the toggle.
+	 * @param string $expected_source The source the member is queued with.
+	 * @param bool   $is_recipient    Whether the member is also the gift's recipient.
+	 */
+	public function test_group_toggle_queues_members_by_whether_the_group_is_on( $enabled, $expected_source, $is_recipient = false ) {
+		$owner_id     = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$member_id    = $this->create_group_member();
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_group_subscription( $owner_id, [ 100 ] );
+		Group_Subscription::update_members( $subscription, [ $member_id ] );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', $enabled );
+		if ( $is_recipient ) {
+			\WCS_Gifting::$recipients[ $subscription->get_id() ] = $member_id;
+		}
+		delete_option( Premium_Newsletters::QUEUE_OPTION );
+
+		do_action( 'newspack_subscription_readers_changed', [ $member_id ], $subscription, true );
+
+		$this->assertSame( [ $member_id ], $this->get_queued_user_ids() );
+		$this->assertSame( $expected_source, $this->get_queued_source( $member_id ) );
+	}
+
+	/**
+	 * Data provider for test_group_toggle_queues_members_by_whether_the_group_is_on().
+	 *
+	 * @return array[]
+	 */
+	public function data_group_toggles() {
+		return [
+			'turned on'                    => [ 'yes', Premium_Newsletters::SOURCE_GROUP_MEMBERSHIP ],
+			'turned off'                   => [ 'no', Premium_Newsletters::SOURCE_GIFT_REMOVED ],
+			'turned on, for the recipient' => [ 'yes', Premium_Newsletters::SOURCE_GIFT_REMOVED, true ],
+		];
 	}
 
 	// =========================================================================
@@ -2212,9 +3005,10 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 			/**
 			 * Fail the way an unreadable order would.
 			 *
+			 * @param string|string[] $types Item types.
 			 * @throws \RuntimeException Always.
 			 */
-			public function get_items() {
+			public function get_items( $types = 'line_item' ) {
 				self::$esp_calls_before_sweep = count( \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls );
 				throw new \RuntimeException( 'Unreadable order.' );
 			}
@@ -2406,6 +3200,563 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	 */
 	public function test_filter_list_gates_is_hooked() {
 		$this->assertSame( 10, has_filter( 'newspack_newsletters_subscription_list_gates', [ Premium_Newsletters::class, 'filter_list_gates' ] ) );
+	}
+
+	/**
+	 * My Account's subscribe link defaults to the primary subscription tier
+	 * product, and keeps a product the publisher picked.
+	 */
+	public function test_my_account_cta_defaults_to_the_primary_subscription_product() {
+		global $products_database;
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ Premium_Newsletters::class, 'filter_my_account_cta_default_product' ] ) );
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_products', [ Premium_Newsletters::class, 'filter_my_account_cta_products' ] ) );
+		$this->assertSame( 10, has_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ Premium_Newsletters::class, 'filter_my_account_cta_product_button' ] ) );
+
+		try {
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+			$this->assertSame( 0, Premium_Newsletters::filter_my_account_cta_default_product( 0 ), 'No primary subscription, no default.' );
+
+			$products_database[501] = new \WC_Product(
+				[
+					'id'   => 501,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 501 );
+
+			$this->assertSame( 501, Premium_Newsletters::filter_my_account_cta_default_product( 0 ) );
+			$this->assertSame( 77, Premium_Newsletters::filter_my_account_cta_default_product( 77 ), 'A product picked earlier is kept.' );
+		} finally {
+			unset( $products_database[501] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * The subscribe link's product choices add the site's published subscription
+	 * products to whatever another filter offered.
+	 */
+	public function test_my_account_cta_products_lists_subscription_products() {
+		global $products_database;
+		try {
+			$products_database[511] = new \WC_Product(
+				[
+					'id'   => 511,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[512] = new \WC_Product(
+				[
+					'id'   => 512,
+					'name' => 'Tote Bag',
+					'type' => 'simple',
+				]
+			);
+			$products_database[513] = new \WC_Product(
+				[
+					'id'     => 513,
+					'name'   => 'Draft Subscription',
+					'type'   => 'subscription',
+					'status' => 'draft',
+				]
+			);
+			$offered = [
+				[
+					'label' => 'Offered',
+					'value' => 1,
+				],
+			];
+			$this->assertSame(
+				[
+					[
+						'label' => 'Offered',
+						'value' => 1,
+					],
+					[
+						'label' => 'Digital Subscription',
+						'value' => 511,
+					],
+				],
+				Premium_Newsletters::filter_my_account_cta_products( $offered )
+			);
+			$this->assertSame( [ 511 ], wp_list_pluck( Premium_Newsletters::filter_my_account_cta_products( 'not a list' ), 'value' ), 'Unpublished products are left out.' );
+		} finally {
+			unset( $products_database[511], $products_database[512], $products_database[513] );
+		}
+	}
+
+	/**
+	 * The subscribe link renders nothing for a product readers can't buy, and
+	 * keeps whatever another filter already rendered. The product is the primary
+	 * subscription the reader holds, so the upgrade link would render for it
+	 * without the published check.
+	 */
+	public function test_my_account_cta_product_button_needs_a_published_product() {
+		global $products_database, $subscriptions_database;
+		$user_id = self::factory()->user->create();
+		try {
+			$this->assertSame( '<a>Kept</a>', Premium_Newsletters::filter_my_account_cta_product_button( '<a>Kept</a>', 521, 'Subscribe', 'link' ) );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A missing product has no link.' );
+			$products_database[521]      = new \WC_Product(
+				[
+					'id'   => 521,
+					'name' => 'Digital Subscription',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[521] = new \WC_Subscription(
+				[
+					'id'          => 521,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 521 ],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 521 );
+			wp_set_current_user( $user_id );
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A published product the reader holds gets the upgrade link.' );
+
+			$products_database[521]->set_status( 'draft' );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A draft product has no link.' );
+			$products_database[521]->set_status( 'trash' );
+			$this->assertSame( '', Premium_Newsletters::filter_my_account_cta_product_button( '', 521, 'Subscribe', 'link' ), 'A trashed product has no link.' );
+		} finally {
+			wp_set_current_user( 0 );
+			unset( $products_database[521], $subscriptions_database[521] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * A reader who already holds a tier of the primary subscription gets the
+	 * upgrade flow on the Newsletters page instead of a checkout for a second
+	 * subscription, whether the link names the primary product or one of its tiers.
+	 * A group member, who sees the owner's subscription, gets the checkout.
+	 */
+	public function test_my_account_cta_sends_subscribers_to_the_upgrade_flow() {
+		global $products_database, $subscriptions_database;
+		$user_id  = self::factory()->user->create();
+		$owner_id = self::factory()->user->create();
+		$page_url = home_url( '/my-account/newsletters/' );
+		$injected = function ( $subscriptions ) use ( $owner_id ) {
+			return [
+				new \WC_Subscription(
+					[
+						'id'          => 539,
+						'customer_id' => $owner_id,
+						'status'      => 'active',
+						'products'    => [ 532 ],
+					]
+				),
+			];
+		};
+		try {
+			$products_database[531]      = new \WC_Product(
+				[
+					'id'       => 531,
+					'name'     => 'Membership',
+					'type'     => 'grouped',
+					'children' => [ 532, 533 ],
+				]
+			);
+			$products_database[532]      = new \WC_Product(
+				[
+					'id'   => 532,
+					'name' => 'Basic',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[533]      = new \WC_Product(
+				[
+					'id'   => 533,
+					'name' => 'Premium',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[534]      = new \WC_Product(
+				[
+					'id'   => 534,
+					'name' => 'Print Edition',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[538] = new \WC_Subscription(
+				[
+					'id'          => 538,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 532 ],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 531 );
+			wp_set_current_user( $user_id );
+
+			$link = Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url );
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ) . '"', $link );
+			$this->assertStringContainsString( 'href="' . esc_url( $page_url ), $link, 'The upgrade opens on the Newsletters page.' );
+			$this->assertStringContainsString( 'class="newspack-ui__link"', $link );
+			$this->assertStringContainsString( 'Subscribe <span>now<svg', $link, 'The icon stays with the last word.' );
+			$this->assertStringNotContainsString( 'newspack_modal_checkout_iframe', $link );
+
+			$this->assertStringContainsString( 'href="' . esc_url( \Newspack\Subscriptions_Tiers::get_upgrade_subscription_url() ) . '"', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link' ), 'Without a page URL, the upgrade opens on the home page.' );
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 533, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A tier of the primary subscription also upgrades.' );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 534, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A product outside the primary subscription is a checkout.' );
+
+			unset( $subscriptions_database[538] );
+			add_filter( 'wcs_get_users_subscriptions', $injected );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url ), "A group member can't upgrade the owner's subscription." );
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+
+			wp_set_current_user( 0 );
+			$this->assertStringNotContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 531, 'Subscribe now', 'newspack-ui__link', $page_url ), 'A signed-out reader gets the checkout.' );
+		} finally {
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+			wp_set_current_user( 0 );
+			unset( $products_database[531], $products_database[532], $products_database[533], $products_database[534], $subscriptions_database[538] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * A reader who owns a tier of the primary subscription gets the upgrade link even
+	 * when they are also a member of someone else's group subscription to a tier that
+	 * comes earlier in the primary subscription's children, and the upgrade modal
+	 * switches the reader's own subscription, not the group owner's.
+	 */
+	public function test_my_account_cta_upgrades_a_group_member_who_owns_a_tier() {
+		global $products_database, $subscriptions_database;
+		$user_id  = self::factory()->user->create();
+		$owner_id = self::factory()->user->create();
+		$injected = function ( $subscriptions ) use ( $owner_id ) {
+			$group_subscription = new \WC_Subscription(
+				[
+					'id'          => 549,
+					'customer_id' => $owner_id,
+					'status'      => 'active',
+					'products'    => [ 542 ],
+				]
+			);
+			return [ 549 => $group_subscription ] + $subscriptions;
+		};
+		try {
+			$products_database[541]      = new \WC_Product(
+				[
+					'id'       => 541,
+					'name'     => 'Membership',
+					'type'     => 'grouped',
+					'children' => [ 542, 543 ],
+				]
+			);
+			$products_database[542]      = new \WC_Product(
+				[
+					'id'   => 542,
+					'name' => 'Basic',
+					'type' => 'subscription',
+				]
+			);
+			$products_database[543]      = new \WC_Product(
+				[
+					'id'   => 543,
+					'name' => 'Premium',
+					'type' => 'subscription',
+				]
+			);
+			$subscriptions_database[548] = new \WC_Subscription(
+				[
+					'id'          => 548,
+					'customer_id' => $user_id,
+					'status'      => 'active',
+					'products'    => [ 543 ],
+					'items'       => [
+						new \WC_Order_Item_Product(
+							[
+								'id'           => 5481,
+								'product_id'   => 543,
+								'variation_id' => 0,
+							]
+						),
+					],
+				]
+			);
+			update_option( 'newspack_subscriptions_primary_subscription_tier_product', 541 );
+			wp_set_current_user( $user_id );
+			add_filter( 'wcs_get_users_subscriptions', $injected );
+
+			$this->assertStringContainsString( 'upgrade-subscription', Premium_Newsletters::filter_my_account_cta_product_button( '', 541, 'Subscribe', 'newspack-ui__link' ) );
+			$switch_data = \Newspack\Subscriptions_Tiers::get_product_switch_data( $products_database[541] );
+			$this->assertSame( 548, $switch_data['subscription']->get_id() );
+		} finally {
+			remove_filter( 'wcs_get_users_subscriptions', $injected );
+			wp_set_current_user( 0 );
+			unset( $products_database[541], $products_database[542], $products_database[543], $subscriptions_database[548] );
+			delete_option( 'newspack_subscriptions_primary_subscription_tier_product' );
+		}
+	}
+
+	/**
+	 * The modal checkout button the subscribe link and the countdown banner share
+	 * posts the product to the modal checkout.
+	 */
+	public function test_modal_checkout_button_markup() {
+		$html = Content_Gate::render_modal_checkout_button( 541, [ 'product_id' => 541 ], 'Become a member', 'newspack-ui__link', '<svg></svg>' );
+		$this->assertStringContainsString( 'target="newspack_modal_checkout_iframe"', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="product_id" value="541" />', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="modal_checkout" value="1" />', $html );
+		$this->assertStringContainsString( '<button type="submit" class="newspack-ui__link">Become a <span>member<svg></svg></span></button>', $html );
+		$this->assertStringContainsString( 'data-checkout="' . esc_attr( wp_json_encode( [ 'product_id' => 541 ] ) ) . '"', $html );
+		$this->assertStringContainsString( '>&lt;b&gt;Join&lt;/b&gt;</button>', Content_Gate::render_modal_checkout_button( 541, [], '<b>Join</b>', 'button' ), 'Without an icon, the label is escaped and left whole.' );
+	}
+
+	// =========================================================================
+	// Per-gate list hiding — is_list_hidden()
+	// =========================================================================
+
+	/**
+	 * Create a premium newsletter list behind a gate that hides its lists.
+	 *
+	 * @param bool $hide Whether the gate hides its lists from readers.
+	 *
+	 * @return int[] The list post ID, then the gate post ID.
+	 */
+	private function create_list_behind_gate( bool $hide ): array {
+		$list_id = $this->create_premium_list();
+		$gate_id = $this->create_newsletter_gate( [ 100 ], [ $list_id ] );
+		$this->set_gate_list_settings( $gate_id, [ 'hide_lists' => $hide ] );
+		return [ $list_id, $gate_id ];
+	}
+
+	/**
+	 * A reader who has access still doesn't get a hidden list in the lists shown to
+	 * them, while the lists of other gates stay.
+	 */
+	public function test_filter_subscription_lists_drops_a_hidden_list_the_reader_can_access() {
+		list( $hidden_id )  = $this->create_list_behind_gate( true );
+		list( $visible_id ) = $this->create_list_behind_gate( false );
+		wp_set_current_user( $this->create_reader( true ) );
+
+		$result = Premium_Newsletters::filter_subscription_lists(
+			[
+				new \Newspack\Newsletters\Subscription_List( $hidden_id ),
+				new \Newspack\Newsletters\Subscription_List( $visible_id ),
+			]
+		);
+
+		// Had the reader lacked access, the visible list would be gone too.
+		$this->assertCount( 1, $result );
+		$this->assertSame( $visible_id, $result[0]->get_id() );
+	}
+
+	/**
+	 * An admin-ajax request isn't an admin screen. Background jobs run there as well
+	 * as under WP-Cron, so it leaves a hidden list out as the front end does, and a
+	 * job under either runner that rewrites a reader's lists from this set can't drop
+	 * that list. It keeps a restricted list, as every admin request does.
+	 */
+	public function test_filter_subscription_lists_drops_hidden_lists_in_admin_ajax() {
+		list( $hidden_id )     = $this->create_list_behind_gate( true );
+		list( $restricted_id ) = $this->create_list_behind_gate( false );
+		wp_set_current_user( $this->create_reader( false ) );
+		set_current_screen( 'dashboard' );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+
+		$result = Premium_Newsletters::filter_subscription_lists(
+			[
+				new \Newspack\Newsletters\Subscription_List( $hidden_id ),
+				new \Newspack\Newsletters\Subscription_List( $restricted_id ),
+			]
+		);
+
+		$this->assertSame(
+			[ $restricted_id ],
+			array_map(
+				function ( $list ) {
+					return $list->get_id();
+				},
+				$result
+			)
+		);
+	}
+
+	/**
+	 * One gate that hides a list is enough, even when another gate covering the
+	 * same list shows it.
+	 */
+	public function test_list_is_hidden_when_any_gate_hides_it() {
+		list( $list_id )  = $this->create_list_behind_gate( true );
+		$shown_gate_id    = $this->create_newsletter_gate( [ 200 ], [ $list_id ] );
+		$this->set_gate_list_settings( $shown_gate_id, [ 'hide_lists' => false ] );
+		list( $other_id ) = $this->create_list_behind_gate( false );
+
+		$this->assertTrue( Premium_Newsletters::is_list_hidden( $list_id ) );
+		$this->assertFalse( Premium_Newsletters::is_list_hidden( $other_id ), 'A list no gate hides is shown.' );
+	}
+
+	/**
+	 * A draft gate restricts nothing, so it hides nothing either.
+	 */
+	public function test_draft_gate_does_not_hide_its_lists() {
+		list( $list_id, $gate_id ) = $this->create_list_behind_gate( true );
+		wp_update_post(
+			[
+				'ID'          => $gate_id,
+				'post_status' => 'draft',
+			]
+		);
+
+		$this->assertFalse( Premium_Newsletters::is_list_hidden( $list_id ) );
+	}
+
+	/**
+	 * A list marked exempt is open to everyone and Access Control does not govern it,
+	 * so a gate that also covers it can't hide it.
+	 */
+	public function test_exempt_list_is_not_hidden() {
+		list( $exempt_id )  = $this->create_list_behind_gate( true );
+		list( $visible_id ) = $this->create_list_behind_gate( false );
+		update_post_meta( $exempt_id, Content_Restriction_Control::IS_EXEMPT_META_KEY, true );
+		wp_set_current_user( $this->create_reader( true ) );
+
+		$this->assertFalse( Premium_Newsletters::is_list_hidden( $exempt_id ) );
+
+		$result = Premium_Newsletters::filter_subscription_lists(
+			[
+				new \Newspack\Newsletters\Subscription_List( $exempt_id ),
+				new \Newspack\Newsletters\Subscription_List( $visible_id ),
+			]
+		);
+		$this->assertSame(
+			[ $exempt_id, $visible_id ],
+			array_map(
+				function ( $list ) {
+					return $list->get_id();
+				},
+				$result
+			)
+		);
+	}
+
+	/**
+	 * A published gate with neither registration nor paid access on restricts
+	 * nothing, so it hides nothing either.
+	 */
+	public function test_gate_without_an_access_mode_does_not_hide_its_lists() {
+		list( $list_id, $gate_id ) = $this->create_list_behind_gate( true );
+		Content_Gate::update_custom_access_settings( $gate_id, [ 'active' => false ] );
+
+		$this->assertFalse( Premium_Newsletters::is_list_hidden( $list_id ) );
+	}
+
+	/**
+	 * With Audience Management off, gates restrict nothing, so nothing is hidden.
+	 */
+	public function test_hidden_lists_are_not_hidden_when_gating_is_inactive() {
+		list( $list_id ) = $this->create_list_behind_gate( true );
+
+		add_filter( 'newspack_reader_activation_enabled', '__return_false' );
+		$hidden = Premium_Newsletters::is_list_hidden( $list_id );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_false' );
+
+		$this->assertFalse( $hidden );
+	}
+
+	/**
+	 * While Woo Memberships is active it still decides who can join a list, so no
+	 * list is hidden by a gate.
+	 *
+	 * Runs isolated because WC_Memberships, once declared, would make
+	 * Memberships::is_active() true for every later test in this process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_hidden_lists_are_not_hidden_while_memberships_is_active() {
+		require dirname( __DIR__, 2 ) . '/mocks/wc-memberships-active-mock.php';
+
+		list( $list_id ) = $this->create_list_behind_gate( true );
+
+		$this->assertFalse( Premium_Newsletters::is_list_hidden( $list_id ) );
+	}
+
+	/**
+	 * The Subscribe block's "show premium lists" mode renders every list that has a
+	 * gate but is missing from the shown lists, so a hidden list must carry no gate
+	 * on the front end.
+	 */
+	public function test_filter_list_gates_omits_hidden_lists_on_the_front_end() {
+		list( $hidden_id )  = $this->create_list_behind_gate( true );
+		list( $visible_id ) = $this->create_list_behind_gate( false );
+
+		$result = Premium_Newsletters::filter_list_gates( [] );
+
+		$this->assertSame( [ 'newspack-' . $visible_id ], array_keys( $result ) );
+		$this->assertArrayNotHasKey( 'newspack-' . $hidden_id, $result );
+	}
+
+	/**
+	 * The block editor reads the same map from an admin request, and keeps a hidden
+	 * list's gate so the editor can still name it.
+	 */
+	public function test_filter_list_gates_keeps_hidden_lists_in_admin() {
+		list( $hidden_id ) = $this->create_list_behind_gate( true );
+		set_current_screen( 'dashboard' );
+
+		$result = Premium_Newsletters::filter_list_gates( [] );
+
+		$this->assertArrayHasKey( 'newspack-' . $hidden_id, $result );
+	}
+
+	/**
+	 * An admin-ajax request isn't an admin screen, so a hidden list carries no gate
+	 * there either, matching the lists filter_subscription_lists() leaves out.
+	 */
+	public function test_filter_list_gates_omits_hidden_lists_in_admin_ajax() {
+		list( $hidden_id )  = $this->create_list_behind_gate( true );
+		list( $visible_id ) = $this->create_list_behind_gate( false );
+		set_current_screen( 'dashboard' );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+
+		$result = Premium_Newsletters::filter_list_gates( [] );
+
+		$this->assertSame( [ 'newspack-' . $visible_id ], array_keys( $result ) );
+		$this->assertArrayNotHasKey( 'newspack-' . $hidden_id, $result );
+	}
+
+	/**
+	 * Hiding is only about what readers see. A hidden list still gains a reader who
+	 * has access, and still loses one whose access ends.
+	 */
+	public function test_access_check_still_adds_and_removes_a_hidden_list() {
+		list( $list_id, $gate_id ) = $this->create_list_behind_gate( true );
+		$this->set_gate_list_settings( $gate_id, [ 'auto_signup' => 'on' ] );
+
+		$user_id      = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$email        = get_userdata( $user_id )->user_email;
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => 'active',
+				'products'    => [ 100 ],
+			]
+		);
+
+		$this->run_access_check( $user_id );
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls, 'A reader with access is added to a hidden list.' );
+		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_add'] );
+
+		\Newspack_Newsletters_Contacts::reset_calls();
+		\Newspack_Newsletters_Subscription::$contact_lists[ $email ] = [ 'newspack-' . $list_id ];
+		$subscription->set_status( 'cancelled' );
+
+		$this->run_access_check( $user_id );
+
+		$calls = \Newspack_Newsletters_Contacts::$add_and_remove_lists_calls;
+		$this->assertCount( 1, $calls, 'A reader whose subscription lapses is removed from a hidden list.' );
+		$this->assertContains( 'newspack-' . $list_id, $calls[0]['lists_to_remove'] );
+		$this->assertEmpty( $calls[0]['lists_to_add'] );
 	}
 
 	// =========================================================================

@@ -8,10 +8,15 @@
 @use "navigation";
 @use "content";
 @use "forms";
+@use "account-settings";
+@use "avatar";
 @use "addresses";
 @use "subscriptions";
 @use "group-subscriptions";
 @use "group";
+@use "subscription-cards";
+@use "donations";
+@use "invoices";
 
 .newspack-my-account {
 	&--logged-in {
@@ -25,12 +30,7 @@
 			width: auto;
 		}
 		.woocommerce {
-			padding: 0 var(--newspack-ui-spacer-3) var(--newspack-ui-spacer-3);
-
-			/* WooCommerce breakpoint is 768px. */
-			@media ( min-width: 768px ) {
-				padding: var(--newspack-ui-spacer-11) var(--newspack-ui-spacer-5);
-			}
+			padding: 0;
 		}
 		.woocommerce-MyAccount-navigation,
 		.woocommerce-MyAccount-content {

@@ -32,6 +32,14 @@ class WooCommerce_Subscriptions {
 	const PRODUCT_TYPES_ENABLED_OPTION = 'newspack_subscriptions_enabled_product_types';
 
 	/**
+	 * Gift recipients read before WCS can clear them silently: by hook, then by the
+	 * hook's subscription or user ID, then by subscription ID.
+	 *
+	 * @var array<string, array<int, array<int, int>>>
+	 */
+	private static $gift_recipients_before = [];
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -67,6 +75,16 @@ class WooCommerce_Subscriptions {
 		// schedule behind. This filter runs after process_payment() and carries its
 		// result, so the schedule can follow the payment instead of preceding it.
 		add_filter( 'woocommerce_subscriptions_process_payment_for_change_method_via_pay_shortcode', [ __CLASS__, 'schedule_next_payment_after_payment_method_added' ], 10, 2 );
+
+		// Changes to who holds a subscription that no status-change event reports.
+		add_action( 'woocommerce_subscriptions_gifting_recipient_changed', [ __CLASS__, 'handle_gift_recipient_changed' ], 10, 3 );
+		add_action( 'newspack_group_subscription_settings_updated', [ __CLASS__, 'handle_group_settings_updated' ], 10, 2 );
+		// WCS also clears a gift's recipient without that hook, on the edit screen
+		// (priority 50) and in trash_users_subscriptions() (`delete_user`, priority 10).
+		add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'remember_gift_recipients' ], 49 );
+		add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'announce_cleared_gift_recipients' ], 51 );
+		add_action( 'delete_user', [ __CLASS__, 'remember_gift_recipients' ], 9 );
+		add_action( 'delete_user', [ __CLASS__, 'announce_cleared_gift_recipients' ], 11 );
 	}
 
 	/**
@@ -956,6 +974,10 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscriptions-confirmation.php';
 		include_once __DIR__ . '/class-subscriptions-tiers.php';
 		include_once __DIR__ . '/class-card-expiry-warning.php';
+		include_once __DIR__ . '/class-payment-failed-email.php';
+		include_once __DIR__ . '/class-access-ending-email.php';
+		include_once __DIR__ . '/class-subscription-restarted-email.php';
+		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
 		include_once __DIR__ . '/class-complimentary-access.php';
@@ -966,6 +988,10 @@ class WooCommerce_Subscriptions {
 		Subscriptions_Meta::init();
 		Subscriptions_Confirmation::init();
 		Card_Expiry_Warning::init();
+		Payment_Failed_Email::init();
+		Access_Ending_Email::init();
+		Subscription_Restarted_Email::init();
+		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
 		Subscription_Reactivation::init();
 		Complimentary_Access::init();
@@ -1151,42 +1177,159 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
-	 * Get the user's active subscription for a product (simple, grouped, or variable).
+	 * Get the readers a change to a subscription can affect.
 	 *
-	 * @param \WC_Product $product Product.
-	 * @param int|null    $user_id User ID. Defaults to the current user.
+	 * A subscription isn't held only by its customer: a gift is held by its
+	 * recipient, and an enabled group by its members. Callers that refresh
+	 * per-reader data when a subscription changes use this to reach everyone whose
+	 * answer can change, instead of only the customer.
 	 *
-	 * @return \WC_Subscription|null Subscription or null if the user does not have a subscription.
+	 * The purchaser is always listed, even for a gift. A gift's buyer doesn't hold
+	 * it, but recomputing them still gives the right answer, and leaving them out
+	 * could leave a stale answer behind for the buyer.
+	 *
+	 * Anything that isn't a subscription yields the empty shape rather than an
+	 * error, because callers pass whatever a hook hands them.
+	 *
+	 * @param \WC_Subscription|int|mixed $subscription Subscription or ID.
+	 *
+	 * @return array{purchaser:int, recipient:int, members:int[]} Purchaser, gift recipient
+	 *         (0 when there is none), and group members. Members exclude the purchaser
+	 *         and the recipient, so a reader appears under only one key.
 	 */
-	public static function get_user_subscription( $product, $user_id = null ) {
-		if ( ! function_exists( 'wcs_get_users_subscriptions' ) || ! function_exists( 'wc_get_product' ) ) {
-			return null;
-		}
+	public static function get_subscription_readers( $subscription ): array {
+		$readers = [
+			'purchaser' => 0,
+			'recipient' => 0,
+			'members'   => [],
+		];
 
-		$user_id = $user_id ?? get_current_user_id();
-		if ( ! $user_id ) {
-			return null;
-		}
-
-		$children           = $product->get_children();
-		$user_subscriptions = wcs_get_users_subscriptions( $user_id );
-
-		// Simple products have no children; check their status directly.
-		$product_ids = ! empty( $children ) ? $children : [ $product->get_id() ];
-
-		foreach ( $product_ids as $product_id ) {
-			$product_to_check = wc_get_product( $product_id );
-			if ( ! $product_to_check ) {
-				continue;
+		if ( is_numeric( $subscription ) ) {
+			if ( ! function_exists( 'wcs_get_subscription' ) ) {
+				return $readers;
 			}
-			foreach ( $user_subscriptions as $subscription ) {
-				if ( $subscription->has_product( $product_to_check->get_id() ) && $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
-					return $subscription;
+			$subscription = \wcs_get_subscription( (int) $subscription );
+		}
+		if ( ! $subscription instanceof \WC_Subscription ) {
+			return $readers;
+		}
+
+		$readers['purchaser'] = (int) $subscription->get_customer_id();
+		$readers['recipient'] = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+
+		// Read the settings rather than ask `Group_Subscription::is_group_subscription()`,
+		// which can answer "no" on a My Account page, but only when WooCommerce
+		// Memberships is active (see its `is_group_subscription()`). That would hide
+		// members from a change made while a reader is on that page.
+		$group_settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		if ( ! empty( $group_settings['enabled'] ) ) {
+			$members = array_map( 'intval', (array) Group_Subscription::get_members( $subscription ) );
+			$members = array_filter(
+				$members,
+				function ( $member_id ) {
+					return $member_id > 0;
 				}
-			}
+			);
+			$readers['members'] = array_values( array_diff( array_unique( $members ), [ $readers['purchaser'], $readers['recipient'] ] ) );
 		}
 
-		return null;
+		return $readers;
+	}
+
+	/**
+	 * Announce the readers a gift's change of recipient moves it between. WCS fires
+	 * its hook on every save of a gift, so an unchanged recipient is skipped.
+	 *
+	 * @param \WC_Subscription $subscription     The gift.
+	 * @param int              $new_recipient_id The new recipient, 0 for none.
+	 * @param int              $old_recipient_id The previous recipient, 0 for none.
+	 */
+	public static function handle_gift_recipient_changed( $subscription, $new_recipient_id, $old_recipient_id ): void {
+		if ( ! $subscription instanceof \WC_Subscription || (int) $new_recipient_id === (int) $old_recipient_id ) {
+			return;
+		}
+		// Without a recipient account the buyer stands in: they held the gift before, or may hold it now.
+		$buyer_id = (int) $subscription->get_customer_id();
+		$user_ids = array_map(
+			fn( $recipient_id ) => (int) $recipient_id > 0 ? (int) $recipient_id : $buyer_id,
+			[ $new_recipient_id, $old_recipient_id ]
+		);
+		self::announce_readers_changed( $user_ids, $subscription );
+	}
+
+	/**
+	 * Announce a group's members when it is turned on or off. They are read from the
+	 * group itself, because get_subscription_readers() stops listing them once it is off.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param string[]         $changed_keys The settings that changed.
+	 */
+	public static function handle_group_settings_updated( $subscription, $changed_keys ): void {
+		if ( in_array( 'enabled', (array) $changed_keys, true ) ) {
+			self::announce_readers_changed( (array) Group_Subscription::get_members( $subscription ), $subscription, true );
+		}
+	}
+
+	/**
+	 * Remember the recipients of the gifts an edit-screen save or a user deletion is
+	 * about to touch: the subscription saved, or every gift the user bought or received.
+	 *
+	 * @param int $id Subscription ID, or the user's ID on `delete_user`.
+	 */
+	public static function remember_gift_recipients( $id ): void {
+		if ( ! function_exists( 'wcs_get_users_subscriptions' ) ) {
+			return;
+		}
+		$subscriptions = 'delete_user' === current_action() ? \wcs_get_users_subscriptions( $id ) : [ \wcs_get_subscription( $id ) ];
+		foreach ( array_filter( $subscriptions ) as $subscription ) {
+			$recipient_id = WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription );
+			if ( $recipient_id ) {
+				self::$gift_recipients_before[ current_action() ][ (int) $id ][ $subscription->get_id() ] = $recipient_id;
+			}
+		}
+	}
+
+	/**
+	 * Announce each remembered gift that has since lost its recipient account.
+	 *
+	 * @param int $id Subscription ID, or the user's ID on `delete_user`.
+	 */
+	public static function announce_cleared_gift_recipients( $id ): void {
+		$recipients = self::$gift_recipients_before[ current_action() ][ (int) $id ] ?? [];
+		unset( self::$gift_recipients_before[ current_action() ][ (int) $id ] );
+		foreach ( $recipients as $subscription_id => $recipient_id ) {
+			$subscription = \wcs_get_subscription( $subscription_id );
+			if ( $subscription && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
+				self::handle_gift_recipient_changed( $subscription, 0, $recipient_id );
+			}
+		}
+	}
+
+	/**
+	 * Fire `newspack_subscription_readers_changed` for the readers given.
+	 *
+	 * @param int[]            $user_ids        User IDs.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 */
+	private static function announce_readers_changed( array $user_ids, $subscription, bool $is_group_toggle = false ): void {
+		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), fn( $user_id ) => $user_id > 0 ) ) );
+		if ( empty( $user_ids ) ) {
+			return;
+		}
+		/**
+		 * Fires when who holds a subscription changes in a way no subscription status
+		 * event reports: a gift's recipient changes or is cleared, or a group
+		 * subscription is turned on or off.
+		 *
+		 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+		 * @param \WC_Subscription $subscription    The subscription.
+		 * @param bool             $is_group_toggle Whether a group was turned on or off, which names
+		 *                                          its members. Otherwise a gift's recipient changed. A
+		 *                                          reader can be both a recipient and a member, so
+		 *                                          membership alone doesn't tell the two apart.
+		 */
+		\do_action( 'newspack_subscription_readers_changed', $user_ids, $subscription, $is_group_toggle );
 	}
 
 	/**
@@ -1214,10 +1357,10 @@ class WooCommerce_Subscriptions {
 
 		// phpcs:disable WordPress.WP.I18n.MissingTranslatorsComment
 		$multiple_templates = [
-			'day'   => __( '%s Days', 'newspack-plugin' ),
-			'week'  => __( '%s Weeks', 'newspack-plugin' ),
-			'month' => __( '%s Months', 'newspack-plugin' ),
-			'year'  => __( '%s Years', 'newspack-plugin' ),
+			'day'   => __( '%s days', 'newspack-plugin' ),
+			'week'  => __( '%s weeks', 'newspack-plugin' ),
+			'month' => __( '%s months', 'newspack-plugin' ),
+			'year'  => __( '%s years', 'newspack-plugin' ),
 		];
 		// phpcs:enable
 

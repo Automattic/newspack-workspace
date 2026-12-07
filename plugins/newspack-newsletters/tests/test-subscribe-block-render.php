@@ -49,10 +49,16 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 	 * Remove the filter and forget the hidden lists.
 	 */
 	public function tear_down() {
+		if ( null !== $this->original_theme ) {
+			switch_theme( $this->original_theme );
+			$this->original_theme = null;
+		}
+		wp_clean_themes_cache();
 		remove_filter( 'newspack_newsletters_subscription_lists', [ $this, 'hide_lists' ] );
 		remove_filter( 'newspack_newsletters_subscription_list_gates', [ $this, 'report_premium_lists' ] );
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
+		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'], $_REQUEST['npe'] );
 		parent::tear_down();
 	}
 
@@ -778,5 +784,144 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__badge', $this->get_checkbox_row( '7', $html ) );
 		$this->assertNotSame( '', $this->get_checkbox_row( '8', $html ) );
 		$this->assertStringNotContainsString( 'newspack-ui__badge', $this->get_checkbox_row( '8', $html ) );
+	}
+	/**
+	 * Theme to restore after each test.
+	 *
+	 * @var string|null
+	 */
+	private $original_theme = null;
+
+	/**
+	 * Switch theme, skipping when it is not available.
+	 *
+	 * @param string $slug Theme slug.
+	 */
+	private function use_theme( $slug ) {
+		if ( ! wp_get_theme( $slug )->exists() ) {
+			$this->markTestSkipped( $slug . ' is not available in this environment.' );
+		}
+		$this->original_theme = get_stylesheet();
+		switch_theme( $slug );
+	}
+
+	/**
+	 * Get the opening tag of the rendered submit button.
+	 *
+	 * @param array $overrides Attributes to set.
+	 *
+	 * @return string
+	 */
+	private function get_button_tag( $overrides = [] ) {
+		$lists = [ $this->get_list( 'only_mailchimp' )->get_public_id() ];
+		$html  = $this->render( $this->get_attrs( [ 'lists' => $lists ] + $overrides ) );
+		preg_match( '/<button[^>]*type="submit"[^>]*>/', $html, $matches );
+		return $matches[0];
+	}
+
+	/**
+	 * The button classes mark which colors are set, which the stylesheet relies on to pick the site's button or the block's own colors.
+	 */
+	public function test_button_classes_mark_which_colors_are_set() {
+		$this->use_theme( 'twentytwentyfive' );
+
+		$text_only = $this->get_button_tag( [ 'textColor' => '#000000' ] );
+		$this->assertStringContainsString( 'has-text-color', $text_only );
+		$this->assertStringNotContainsString( 'has-background-color', $text_only );
+		$this->assertStringContainsString( 'color: #000000;', $text_only );
+
+		$background_only = $this->get_button_tag( [ 'backgroundColor' => '#6c6c6c' ] );
+		$this->assertStringContainsString( 'has-background-color', $background_only );
+		$this->assertStringNotContainsString( 'has-text-color', $background_only );
+
+		$both = $this->get_button_tag(
+			[
+				'backgroundColor' => '#6c6c6c',
+				'textColor'       => '#000000',
+			]
+		);
+		$this->assertStringContainsString( 'has-background-color', $both );
+		$this->assertStringContainsString( 'has-text-color', $both );
+	}
+
+	/**
+	 * Error codes a no-JS submit can redirect back with, and what the reader sees.
+	 *
+	 * @return array
+	 */
+	public static function no_js_error_provider() {
+		return [
+			'invalid email'      => [ 'invalid_email', 'You must enter a valid email address.' ],
+			'no list'            => [ 'no_lists', 'You must select a list.' ],
+			'provider error'     => [ 'newspack_newsletters_mailchimp_error', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+			'text from the link' => [ 'Your subscription has been cancelled', 'Sorry, an error has occurred. Please try again later or contact us for support.' ],
+		];
+	}
+
+	/**
+	 * After a no-JS submit fails, the block shows a message for the error code,
+	 * never the code or any other text taken from the URL.
+	 *
+	 * @dataProvider no_js_error_provider
+	 *
+	 * @param string $code     The `message` query value.
+	 * @param string $expected The message the reader should see.
+	 */
+	public function test_no_js_error_shows_a_message_for_the_code( $code, $expected ) {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = $code;
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( 'class="message status-400" role="alert">' . $expected . '</p>', $html );
+		$this->assertStringNotContainsString( '>' . $code . '</p>', $html );
+		$this->assertStringContainsString( 'data-status="400"', $html );
+		if ( 'invalid_email' !== $code ) {
+			$this->assertStringNotContainsString( 'aria-invalid', $html );
+		}
+	}
+
+	/**
+	 * A no-JS provider error uses the site's own reader error message, as the
+	 * JS path does.
+	 */
+	public function test_no_js_provider_error_follows_the_reader_error_filter() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'newspack_newsletters_mailchimp_error';
+		$custom = function () {
+			return 'Signups are paused. <a href="/help">Get help</a><script>alert(1)</script>';
+		};
+		add_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		remove_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
+		$this->assertStringContainsString( '>Signups are paused. <a href="/help">Get help</a>alert(1)</p>', $html );
+	}
+
+	/**
+	 * The address a reader typed comes back into the field as typed.
+	 */
+	public function test_no_js_error_keeps_the_typed_address() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'no_lists';
+		$_REQUEST['npe']                             = wp_slash( "o'brien@example.test" );
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertStringContainsString( 'value="o&#039;brien@example.test"', $html );
+	}
+
+	/**
+	 * A no-JS invalid email marks the field invalid, as the JS path does.
+	 */
+	public function test_no_js_invalid_email_marks_the_field() {
+		$_REQUEST['newspack_newsletters_subscribed'] = '0';
+		$_REQUEST['message']                         = 'invalid_email';
+
+		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
+
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-invalid="true"/s', $html );
+		$this->assertMatchesRegularExpression( '/<input[^>]*name="npe"[^>]*aria-describedby="([^"]+)".*<p id="\\1"/s', $html );
 	}
 }

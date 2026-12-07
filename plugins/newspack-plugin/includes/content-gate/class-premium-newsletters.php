@@ -66,6 +66,14 @@ class Premium_Newsletters {
 	const QUEUE_OPTION = 'newspack_premium_newsletters_access_check_queue';
 
 	/**
+	 * WP option key for the site-wide auto-signup setting: whether a reader who gains
+	 * access to a restricted list is added to it. A gate set to "default" follows it.
+	 * Stores: bool (1 or 0); absent reads as on, so read it through
+	 * is_site_auto_signup_on().
+	 */
+	const AUTO_SIGNUP_OPTION = 'newspack_premium_newsletters_auto_signup';
+
+	/**
 	 * Log a warning once the queue exceeds this many unique user IDs.
 	 */
 	const MAX_QUEUE_SIZE = 500;
@@ -74,12 +82,14 @@ class Premium_Newsletters {
 	 * Queue-entry source tags. Each access-check queue entry records which event
 	 * enqueued it so that downstream logic (e.g. consulting the renewal snapshot)
 	 * can be scoped to the originating event instead of leaking into unrelated
-	 * flows that happen to dequeue the same user. Plan-switch and
-	 * one-time-purchase-ended entries are remove-only: check_access() never adds
-	 * lists for them, and they never replace another entry for the same user.
-	 * A one-time purchase that ends can't grant access, so adding lists there
-	 * would only re-add lists the reader had left; maybe_enqueue_access_check()
-	 * covers the plan-switch case.
+	 * flows that happen to dequeue the same user. Plan-switch,
+	 * one-time-purchase-ended, gift-removed and access-kept entries are
+	 * remove-only: check_access() never adds lists for them, and they never
+	 * replace another entry for the same user. A one-time purchase that ends, or a
+	 * gift handed to someone else, can't grant access, and a status change between
+	 * two statuses that both grant it leaves access as it was, so adding lists
+	 * there would only re-add lists the reader had left;
+	 * maybe_enqueue_access_check() covers the plan-switch and access-kept cases.
 	 */
 	const SOURCE_RENEWAL                 = 'renewal';
 	const SOURCE_SUBSCRIPTION_CHANGED    = 'subscription_changed';
@@ -89,6 +99,9 @@ class Premium_Newsletters {
 	const SOURCE_PLAN_SWITCH             = 'plan_switch';
 	const SOURCE_ONE_TIME_PURCHASE       = 'one_time_purchase';
 	const SOURCE_ONE_TIME_PURCHASE_ENDED = 'one_time_purchase_ended';
+	const SOURCE_GIFT_RECEIVED           = 'gift_received';
+	const SOURCE_GIFT_REMOVED            = 'gift_removed';
+	const SOURCE_ACCESS_KEPT             = 'access_kept';
 
 	/**
 	 * WP option key for how far the one-time purchase lapse sweep has checked.
@@ -141,6 +154,10 @@ class Premium_Newsletters {
 		// Tell the Newsletter Subscription Form block which lists are gated.
 		add_filter( 'newspack_newsletters_subscription_list_gates', [ __CLASS__, 'filter_list_gates' ] );
 
+		add_filter( 'newspack_newsletters_my_account_premium_cta_default_product', [ __CLASS__, 'filter_my_account_cta_default_product' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_products', [ __CLASS__, 'filter_my_account_cta_products' ] );
+		add_filter( 'newspack_newsletters_my_account_premium_cta_product_button', [ __CLASS__, 'filter_my_account_cta_product_button' ], 10, 5 );
+
 		// Register Data Events handlers.
 		add_action( 'init', [ __CLASS__, 'register_handlers' ] );
 
@@ -152,6 +169,9 @@ class Premium_Newsletters {
 		// naming them, so the membership write itself has to trigger their check.
 		add_action( 'added_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
 		add_action( 'deleted_user_meta', [ __CLASS__, 'maybe_enqueue_group_membership_check' ], 10, 3 );
+
+		// Nor does handing a gift to another reader, or turning a group on or off.
+		add_action( 'newspack_subscription_readers_changed', [ __CLASS__, 'handle_readers_changed' ], 10, 3 );
 
 		// Clean up the queue option on plugin deactivation.
 		add_action( 'newspack_deactivation', [ __CLASS__, 'unschedule_access_check_event' ] );
@@ -496,18 +516,28 @@ class Premium_Newsletters {
 	 * @return bool
 	 */
 	private static function is_remove_only_source( string $source ): bool {
-		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED ], true );
+		return in_array( $source, [ self::SOURCE_PLAN_SWITCH, self::SOURCE_ONE_TIME_PURCHASE_ENDED, self::SOURCE_GIFT_REMOVED, self::SOURCE_ACCESS_KEPT ], true );
 	}
 
 	/**
-	 * Filter the subscription lists to prevent premium newsletters from being shown when restricted.
+	 * Filter the subscription lists to prevent premium newsletters from being shown when restricted
+	 * or when their gate hides them.
+	 *
+	 * Newsletters builds every reader-facing list surface from the lists this returns: My Account,
+	 * sign-up forms, registration and the post-checkout modal. Dropping a hidden list here is what
+	 * keeps it off all of them. It also keeps a hidden list out of the set My Account removes a
+	 * reader from when they save, so saving that form can never unsubscribe them from it.
+	 *
+	 * Admin screens keep every list, so an editor can still pick any of them. An admin-ajax
+	 * request leaves hidden lists out ({@see leaves_hidden_lists_out()}), and keeps
+	 * restricted lists as every admin request does.
 	 *
 	 * @param array $lists The lists.
 	 *
 	 * @return array The filtered lists.
 	 */
 	public static function filter_subscription_lists( $lists ) {
-		if ( is_admin() ) {
+		if ( ! self::leaves_hidden_lists_out() ) {
 			return $lists;
 		}
 
@@ -516,6 +546,9 @@ class Premium_Newsletters {
 		if ( empty( self::get_gates() ) && empty( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) ) ) {
 			return $lists;
 		}
+
+		// Restricted lists stand down on every admin request, admin-ajax included.
+		$is_admin = is_admin();
 
 		// Goes inert with the rest of gating (NPPD-1846). With Audience Management off
 		// Access Control restricts nothing at all, and that includes premium lists:
@@ -526,12 +559,35 @@ class Premium_Newsletters {
 		$lists = array_values(
 			array_filter(
 				$lists,
-				function( $list ) {
-					return ! Content_Restriction_Control::is_post_restricted( false, $list->get_id() );
+				function( $list ) use ( $is_admin ) {
+					return ( $is_admin || ! Content_Restriction_Control::is_post_restricted( false, $list->get_id() ) )
+						&& ! self::is_list_hidden( $list->get_id() );
 				}
 			)
 		);
 		return $lists;
+	}
+
+	/**
+	 * Whether lists hidden from readers are left out of this request.
+	 *
+	 * Admin screens show them, so an editor can still pick any list. An admin-ajax
+	 * request isn't an admin screen. Background jobs run under admin-ajax (Action
+	 * Scheduler's async runner, Data Events' remote-post dispatch) as well as WP-Cron,
+	 * where is_admin() is false. Treating admin-ajax the same way leaves hidden lists
+	 * out under either runner, so a job that rewrites a reader's lists from this set
+	 * can't drop a hidden one. The access check still adds and removes readers on
+	 * hidden lists ({@see is_list_hidden()}). Restricted lists are unaffected:
+	 * filter_subscription_lists() keeps them on any admin request. No first-party
+	 * reader page renders through admin-ajax.
+	 *
+	 * The lists filter and the list-gates filter both ask this. The Subscribe block's
+	 * "show premium lists" mode only works when they agree.
+	 *
+	 * @return bool
+	 */
+	private static function leaves_hidden_lists_out(): bool {
+		return ! is_admin() || wp_doing_ajax();
 	}
 
 	/**
@@ -647,7 +703,10 @@ class Premium_Newsletters {
 	 *
 	 * Uses the same matcher that decides access, so a gate is listed here exactly
 	 * when it can restrict the list: published, with registration or paid access
-	 * switched on, and content rules that match.
+	 * switched on, and content rules that match. The one exception is a request that
+	 * isn't an admin screen ({@see leaves_hidden_lists_out()}), where a list hidden
+	 * from readers is left out of the map, so the Subscribe block's "show premium
+	 * lists" mode never renders it.
 	 *
 	 * @param array[] $list_gates Gates keyed by public list ID.
 	 *
@@ -665,12 +724,17 @@ class Premium_Newsletters {
 		// The Premium Newsletters wizard's capability and page slug. The link goes
 		// to the wizard's edit route rather than the gate's post editor, which
 		// edits the layout readers see and not the gate's rules.
-		$can_edit = current_user_can( 'manage_options' );
+		$can_edit = current_user_can( Capabilities::MANAGE_ACCESS_CONTROL );
 		foreach ( \Newspack\Newsletters\Subscription_Lists::get_all() as $list ) {
 			// The marker must mean the same thing as the sign-up check, which honors
 			// a list marked exempt. get_post_gates() alone would mark it as gated
 			// while anyone can join it.
 			if ( ! Content_Restriction_Control::post_has_restrictions( false, $list->get_id() ) ) {
+				continue;
+			}
+			// The editor reads this map from an admin request and keeps the gate, so it
+			// can still name a hidden list.
+			if ( self::leaves_hidden_lists_out() && self::is_list_hidden( $list->get_id() ) ) {
 				continue;
 			}
 			$gates = Content_Restriction_Control::get_post_gates( $list->get_id() );
@@ -692,6 +756,105 @@ class Premium_Newsletters {
 			);
 		}
 		return $list_gates;
+	}
+
+	/**
+	 * Default the Newsletters page's subscribe link to the primary subscription
+	 * tier product, as the countdown banner does.
+	 *
+	 * @param int $product_id Product ID, or 0 for none.
+	 *
+	 * @return int
+	 */
+	public static function filter_my_account_cta_default_product( $product_id ) {
+		if ( ! empty( $product_id ) || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return $product_id;
+		}
+		$product = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		return $product ? (int) $product->get_id() : $product_id;
+	}
+
+	/**
+	 * Offer the same products for the Newsletters page's subscribe link as the
+	 * content gate and countdown banner settings do, leaving out the unpublished
+	 * ones the link can't check out.
+	 *
+	 * @param array[] $products Each with a `label` and a `value`.
+	 *
+	 * @return array[]
+	 */
+	public static function filter_my_account_cta_products( $products ) {
+		if ( ! function_exists( 'wc_get_products' ) ) {
+			return $products;
+		}
+		$published = array_filter(
+			Content_Gate::get_purchasable_product_options(),
+			function ( $option ) {
+				$product = \wc_get_product( $option['value'] );
+				return $product && 'publish' === $product->get_status();
+			}
+		);
+		return array_merge( is_array( $products ) ? $products : [], array_values( $published ) );
+	}
+
+	/**
+	 * Render the Newsletters page's subscribe link as a modal checkout for a
+	 * published product, the way the countdown banner's button works. A reader who
+	 * already holds a tier of the primary subscription gets the upgrade flow instead.
+	 *
+	 * @param string $button     Button markup so far.
+	 * @param int    $product_id Product ID.
+	 * @param string $label      Link label, as plain text.
+	 * @param string $classes    Link classes.
+	 * @param string $page_url   URL of the Newsletters page, where the upgrade flow opens.
+	 *
+	 * @return string
+	 */
+	public static function filter_my_account_cta_product_button( $button, $product_id, $label, $classes, $page_url = '' ) {
+		// Both the checkout and the upgrade flow open in newspack-blocks' modal checkout.
+		if ( '' !== $button || ! function_exists( 'wc_get_product' ) || ! class_exists( 'Newspack_Blocks\Modal_Checkout' ) ) {
+			return $button;
+		}
+		$product = \wc_get_product( $product_id );
+		if ( ! $product || 'publish' !== $product->get_status() ) {
+			return $button;
+		}
+		$icon = (string) Newspack_UI_Icons::get_svg( 'arrowRight' );
+		if ( self::should_upgrade_instead( $product ) ) {
+			return sprintf(
+				'<a href="%1$s" class="%2$s">%3$s</a>',
+				esc_url( Subscriptions_Tiers::get_upgrade_subscription_url( null, $page_url ) ),
+				esc_attr( $classes ),
+				Content_Gate::get_label_with_icon( (string) $label, $icon )
+			);
+		}
+		$markup = Content_Gate::get_modal_checkout_button( $product, (string) $label, (string) $classes, $icon );
+		return '' !== $markup ? $markup : $button;
+	}
+
+	/**
+	 * Whether the reader owns a tier of the primary subscription, so the subscribe
+	 * link should switch that subscription rather than sell a second one. A group
+	 * member sees the owner's subscription among their own but can't switch it, so
+	 * only a subscription the reader owns counts.
+	 *
+	 * @param \WC_Product $product Product the link checks out: the primary subscription or one of its tiers.
+	 *
+	 * @return bool
+	 */
+	private static function should_upgrade_instead( \WC_Product $product ): bool {
+		if ( ! is_user_logged_in() || ! class_exists( 'Newspack\Subscriptions_Tiers' ) ) {
+			return false;
+		}
+		$primary = Subscriptions_Tiers::get_primary_subscription_tier_product();
+		if ( ! $primary ) {
+			return false;
+		}
+		$tier_ids = array_map( 'intval', array_merge( [ $primary->get_id() ], $primary->get_children() ) );
+		if ( ! in_array( (int) $product->get_id(), $tier_ids, true ) ) {
+			return false;
+		}
+		return null !== Subscriptions_Tiers::get_owned_subscription( $primary );
 	}
 
 	/**
@@ -810,6 +973,179 @@ class Premium_Newsletters {
 	}
 
 	/**
+	 * Whether a gate hides a list from readers.
+	 *
+	 * Asked of the gates that currently restrict the list, so a draft gate, or one with
+	 * neither registration nor paid access on, hides nothing. One gate that hides the
+	 * list is enough, even when another gate covering it shows it. A list marked exempt
+	 * is never hidden: Access Control does not govern it, and the sign-up check and the
+	 * list markers already treat it that way. Hiding only changes what readers see: the
+	 * access check still adds and removes readers on a hidden list.
+	 *
+	 * @param int $list_id List post ID.
+	 *
+	 * @return bool
+	 */
+	public static function is_list_hidden( int $list_id ): bool {
+		// Gates are inert until they take over from Memberships: see is_access_control_active().
+		if ( ! self::is_access_control_active() ) {
+			return false;
+		}
+		if ( ! Content_Restriction_Control::post_has_restrictions( false, $list_id ) ) {
+			return false;
+		}
+		foreach ( Content_Restriction_Control::get_post_gates( $list_id ) as $gate ) {
+			if ( ! empty( $gate['hide_lists'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the site-wide auto-signup option is on.
+	 *
+	 * An option that was never saved reads as on. Every read of the option goes
+	 * through here, so the access check, the editor's "Default" label and
+	 * the migrator's summary can't disagree about a site that never saved it.
+	 *
+	 * @return bool
+	 */
+	public static function is_site_auto_signup_on(): bool {
+		return (bool) get_option( self::AUTO_SIGNUP_OPTION, 1 );
+	}
+
+	/**
+	 * Whether a gate signs readers up to its lists automatically.
+	 *
+	 * A gate set to "on" or "off" decides for itself. Any other value, including a
+	 * gate saved before the setting existed, follows the site-wide option, so a site
+	 * that never touches the per-gate setting behaves as it always has.
+	 *
+	 * @param array $gate Gate data from {@see Content_Gate::get_gate()}.
+	 *
+	 * @return bool
+	 */
+	private static function gate_signs_up_readers( array $gate ): bool {
+		$mode = $gate['auto_signup'] ?? 'default';
+		if ( 'on' === $mode ) {
+			return true;
+		}
+		if ( 'off' === $mode ) {
+			return false;
+		}
+		return self::is_site_auto_signup_on();
+	}
+
+	/**
+	 * Whether a reader who has access to a list is signed up to it automatically.
+	 *
+	 * Callers ask this only after finding the reader unrestricted for the list, and
+	 * a list can sit behind several gates. The gates that admit the reader by their
+	 * own rules decide, so a reader who got in through a gate set to "off" is left
+	 * to opt in themselves even when another gate covering the list is set to "on"
+	 * and does not admit them. One admitting gate set to "on" is enough to sign them up.
+	 *
+	 * When no gate admits the reader by its own rules, they were let in some other way:
+	 * a staff account that skips access checks, a user who can edit the list post, a
+	 * list whose gates have no access mode on, or every gate refusing without a layout
+	 * to show. The lists' own gates decide then, and any of them resolving to "on" signs
+	 * the reader up. With every gate on "default" both paths reduce to the site-wide option,
+	 * so that is returned without judging the reader against any gate.
+	 *
+	 * Callers ask only about a list a published gate names. For any other list the answer
+	 * is the site-wide option while no gate sets its own auto-signup, and false once one does.
+	 *
+	 * @param int $list_id List post ID.
+	 * @param int $user_id Reader to decide for.
+	 *
+	 * @return bool
+	 */
+	public static function is_auto_signup_list( int $list_id, int $user_id ): bool {
+		if ( ! self::has_auto_signup_override() ) {
+			return self::is_site_auto_signup_on();
+		}
+
+		$admitting_gates = array_filter(
+			Content_Restriction_Control::get_post_gates( $list_id ),
+			function ( $gate ) use ( $user_id ) {
+				return ! Content_Restriction_Control::evaluate_gate( $gate, $user_id )['restricted'];
+			}
+		);
+		if ( ! empty( $admitting_gates ) ) {
+			return self::any_gate_signs_up( $admitting_gates );
+		}
+
+		$list_gates = array_filter(
+			Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish', true ),
+			function ( $gate ) use ( $list_id ) {
+				foreach ( $gate['content_rules'] as $content_rule ) {
+					if ( 'newsletters' === $content_rule['slug'] && in_array( $list_id, array_map( 'intval', (array) $content_rule['value'] ), true ) ) {
+						return true;
+					}
+				}
+				return false;
+			}
+		);
+		return self::any_gate_signs_up( $list_gates );
+	}
+
+	/**
+	 * Whether any of the given gates signs readers up automatically.
+	 *
+	 * @param array[] $gates Gate data from {@see Content_Gate::get_gate()}.
+	 *
+	 * @return bool
+	 */
+	private static function any_gate_signs_up( array $gates ): bool {
+		foreach ( $gates as $gate ) {
+			if ( self::gate_signs_up_readers( $gate ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether any published premium newsletter gate sets its own auto-signup.
+	 *
+	 * Reads Content_Gate directly, like can_any_list_auto_signup().
+	 *
+	 * @return bool
+	 */
+	private static function has_auto_signup_override(): bool {
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish', true ) as $gate ) {
+			if ( in_array( $gate['auto_signup'] ?? 'default', [ 'on', 'off' ], true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether auto-signup can apply to any list on the site.
+	 *
+	 * True when the site-wide option is on, or any gate is set to "on". It is the
+	 * cheap test for work that only matters if some list might sign a reader up,
+	 * such as the renewal snapshot and the per-list auto-signup lookup. Reads
+	 * Content_Gate directly: its cache is flushed on every gate write, where
+	 * self::$gates is not.
+	 *
+	 * @return bool
+	 */
+	public static function can_any_list_auto_signup(): bool {
+		if ( self::is_site_auto_signup_on() ) {
+			return true;
+		}
+		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish', true ) as $gate ) {
+			if ( 'on' === ( $gate['auto_signup'] ?? '' ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Check list access for the user.
 	 *
 	 * The renewal snapshot is only consulted when this access check was enqueued
@@ -841,8 +1177,10 @@ class Premium_Newsletters {
 		$subscribed_lists = $is_renewal_check
 			? get_user_meta( $user_id, self::SUBSCRIBED_LISTS_META_KEY, true )
 			: '';
-		// A remove-only check never adds lists; see the SOURCE_* constants.
-		$auto_signup     = ! self::is_remove_only_source( $source ) && (bool) get_option( 'newspack_premium_newsletters_auto_signup', 1 );
+		// A remove-only check never adds lists; see the SOURCE_* constants. Nor does
+		// any check while no list can sign a reader up, and asking that once here
+		// spares judging the reader against every gate on every list.
+		$can_add_lists   = ! self::is_remove_only_source( $source ) && self::can_any_list_auto_signup();
 		$lists_to_add    = [];
 		$lists_to_remove = [];
 
@@ -865,7 +1203,7 @@ class Premium_Newsletters {
 		foreach ( $restricted_lists as $list_id ) {
 			if ( Content_Restriction_Control::is_post_restricted( false, $list_id, $user_id ) ) {
 				$lists_to_remove[] = $list_id;
-			} elseif ( $auto_signup ) {
+			} elseif ( $can_add_lists && self::is_auto_signup_list( (int) $list_id, (int) $user_id ) ) {
 				if ( ! is_array( $subscribed_lists ) ) {
 					$lists_to_add[] = $list_id;
 				} elseif (
@@ -1138,6 +1476,7 @@ class Premium_Newsletters {
 
 	/**
 	 * Set the user's subscribed lists so they can be checked before auto-signup.
+	 * The recipient of a gifted subscription and a group's members are snapshotted too.
 	 *
 	 * @param int   $timestamp Timestamp of the event.
 	 * @param array $data      Data associated with the event.
@@ -1160,6 +1499,15 @@ class Premium_Newsletters {
 
 		self::snapshot_lists_and_enqueue_renewal_check( $user );
 
+		// A gift's renewal events name the purchaser, but the recipient holds the
+		// subscription, so they need the same snapshot to keep auto-signup from
+		// re-adding a premium list they left.
+		$recipient_id = self::get_gift_recipient_id( $data );
+		$recipient    = $recipient_id ? get_user_by( 'id', $recipient_id ) : false;
+		if ( $recipient ) {
+			self::snapshot_lists_and_enqueue_renewal_check( $recipient );
+		}
+
 		// A group's renewal moves it through On hold and back to Active, which
 		// re-checks every member. Members get the same snapshot as the owner, so
 		// auto-signup can't re-add a premium list a member left on their own.
@@ -1177,11 +1525,10 @@ class Premium_Newsletters {
 	 * @param \WP_User $user The reader whose access the renewal decides.
 	 */
 	private static function snapshot_lists_and_enqueue_renewal_check( $user ) {
-		// Capture the renewal-time snapshot when auto-signup is enabled. Without
-		// auto-signup the snapshot has no effect (check_access only consults it
+		// Capture the renewal-time snapshot when auto-signup can apply to any list.
+		// Without it the snapshot has no effect (check_access only consults it
 		// inside the auto-signup branch), so skip the ESP fetch in that case.
-		$auto_signup = (bool) get_option( 'newspack_premium_newsletters_auto_signup', 1 );
-		if ( $auto_signup && class_exists( 'Newspack_Newsletters_Subscription' ) ) {
+		if ( self::can_any_list_auto_signup() && class_exists( 'Newspack_Newsletters_Subscription' ) ) {
 			$email         = $user->user_email;
 			$current_lists = Newspack_Newsletters_Subscription::get_contact_lists( $email );
 			if ( is_array( $current_lists ) ) {
@@ -1205,17 +1552,63 @@ class Premium_Newsletters {
 	 *
 	 * @param array $data Data associated with the event.
 	 *
-	 * @return int[] Member user IDs, or an empty array when the event names no group subscription.
+	 * @return int[] Member user IDs, leaving out the owner and a gift recipient. Empty
+	 *               when the event names no enabled group subscription.
 	 */
 	private static function get_group_member_ids( $data ) {
-		if ( empty( $data['subscription_id'] ) || ! function_exists( 'wcs_get_subscription' ) ) {
+		if ( empty( $data['subscription_id'] ) ) {
 			return [];
 		}
-		$subscription = wcs_get_subscription( (int) $data['subscription_id'] );
-		if ( ! $subscription || ! Group_Subscription::is_group_subscription( $subscription ) ) {
-			return [];
+		return WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] )['members'];
+	}
+
+	/**
+	 * Get the recipient of the gifted subscription a Data Event concerns.
+	 *
+	 * Subscription events name the purchaser, but content gates grant a gift only
+	 * to its recipient. Without this, the recipient never gains the premium lists
+	 * the gift covers, and keeps them after it lapses.
+	 *
+	 * @param array $data Data associated with the event.
+	 *
+	 * @return int The recipient's user ID, or 0 when the event names no gift with a
+	 *             recipient account, or its recipient is the user the event names.
+	 */
+	private static function get_gift_recipient_id( array $data ): int {
+		if ( empty( $data['subscription_id'] ) ) {
+			return 0;
 		}
-		return array_map( 'intval', Group_Subscription::get_members( $subscription ) );
+		$recipient_id = WooCommerce_Subscriptions::get_subscription_readers( (int) $data['subscription_id'] )['recipient'];
+		return $recipient_id === (int) ( $data['user_id'] ?? 0 ) ? 0 : $recipient_id;
+	}
+
+	/**
+	 * Queue access checks for the readers a change of holder affects, because no
+	 * subscription event fires when a gift changes hands or a group is turned on or off.
+	 *
+	 * Readers who gained the subscription are checked for lists to add: the members of a
+	 * group that is turned on, or a gift's holder, who is its recipient, or the buyer when
+	 * it isn't a gift any more. The others only lose lists: a remove-only check can't
+	 * re-add one they left. A gift that lost its recipient account but kept the address is
+	 * still a gift, which content gates give to no one.
+	 *
+	 * @param int[]            $user_ids        Readers who may have gained or lost the subscription.
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $is_group_toggle Whether a group was turned on or off.
+	 *
+	 * @return void
+	 */
+	public static function handle_readers_changed( $user_ids, $subscription, $is_group_toggle = false ): void {
+		$readers = WooCommerce_Subscriptions::get_subscription_readers( $subscription );
+		$gainers = [ $readers['recipient'] ];
+		if ( $is_group_toggle ) {
+			$gainers = $readers['members'];
+		} elseif ( ! $readers['recipient'] && ! ( class_exists( 'WCS_Gifting' ) && \WCS_Gifting::is_gifted_subscription( $subscription ) ) ) {
+			$gainers = [ $readers['purchaser'] ];
+		}
+		$user_ids = array_map( 'intval', (array) $user_ids );
+		self::add_users_to_queue( array_intersect( $user_ids, $gainers ), $is_group_toggle ? self::SOURCE_GROUP_MEMBERSHIP : self::SOURCE_GIFT_RECEIVED );
+		self::add_users_to_queue( array_diff( $user_ids, $gainers ), self::SOURCE_GIFT_REMOVED );
 	}
 
 	/**
@@ -1234,8 +1627,9 @@ class Premium_Newsletters {
 
 	/**
 	 * Maybe add or remove the user from restricted lists based on their access status.
-	 * When the event names a group subscription and can change its access, the
-	 * members are queued too.
+	 * The recipient of a gifted subscription is queued too, and so are a group
+	 * subscription's members when the event can change their access. When it
+	 * can't, the owner and the recipient get a remove-only check.
 	 *
 	 * @param int    $timestamp Timestamp of the event.
 	 * @param array  $data      Data associated with the event.
@@ -1249,8 +1643,22 @@ class Premium_Newsletters {
 		if ( empty( $data['user_id'] ) ) {
 			return;
 		}
-		self::add_user_to_queue( (int) $data['user_id'], $source );
-		if ( ! self::event_changes_group_access( $data ) ) {
+		// A move between two statuses that both grant access, Active to Pending
+		// cancel or back, leaves access as it was. With auto-signup on, a full check
+		// would re-add every premium list the reader had left, so the owner and the
+		// recipient get a remove-only check, which keeps the usual cleanup of lists
+		// they no longer have access to.
+		$changes_access = self::event_changes_access( $data );
+		$check_source   = $changes_access ? $source : self::SOURCE_ACCESS_KEPT;
+		self::add_user_to_queue( (int) $data['user_id'], $check_source );
+		// A gift's status decides its recipient's access, so the recipient is checked
+		// on every event like the owner, not skipped like a group member when the
+		// status keeps access.
+		$recipient_id = self::get_gift_recipient_id( $data );
+		if ( $recipient_id ) {
+			self::add_user_to_queue( $recipient_id, $check_source );
+		}
+		if ( ! $changes_access ) {
 			return;
 		}
 		// A plan switch keeps the same status on both sides, so the event can't tell
@@ -1266,30 +1674,15 @@ class Premium_Newsletters {
 	}
 
 	/**
-	 * Whether a subscription event can change what a group's members are entitled to.
-	 *
-	 * Members are skipped only when the status moves between the two statuses that
-	 * always grant access, Active and Pending cancel. Checking them then would
-	 * re-add every premium list a member had left whenever auto-signup is on. Any
-	 * other move may change access: On hold still grants it while a payment retry is
-	 * pending, so On hold to Expired, the last step of a lapse after failed
-	 * payments, ends it. A plan switch reports the same status on both sides but
-	 * may change the products, so it counts as a change too.
-	 *
-	 * The status pair can't show payment recovery, so On hold to Active after a
-	 * successful retry still checks members, as it does the owner.
+	 * Whether a subscription event can change what its readers are entitled to.
+	 * See WooCommerce_Connection::status_change_affects_access().
 	 *
 	 * @param array $data Data associated with the event.
 	 *
 	 * @return bool
 	 */
-	private static function event_changes_group_access( $data ) {
-		$status_before = $data['status_before'] ?? '';
-		$status_after  = $data['status_after'] ?? '';
-		if ( $status_before === $status_after ) {
-			return true;
-		}
-		return ! ( WooCommerce_Connection::is_subscription_active( $status_before ) && WooCommerce_Connection::is_subscription_active( $status_after ) );
+	private static function event_changes_access( $data ) {
+		return WooCommerce_Connection::status_change_affects_access( (string) ( $data['status_before'] ?? '' ), (string) ( $data['status_after'] ?? '' ) );
 	}
 }
 

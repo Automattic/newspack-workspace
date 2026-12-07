@@ -89,18 +89,28 @@ class Contact_Sync extends Sync {
 	 * Substring signatures (lowercase) that classify an ESP error message on
 	 * the push/upsert direction.
 	 *
-	 * Matched in order against the lowercased error message. The HTTP status
-	 * code that would identify these cleanly is discarded upstream by the ESP
-	 * layer (only a "{Title}: {detail}" string survives), so classification is
-	 * necessarily string-based. Extend the lists as ESP error copy evolves —
-	 * they are private so they can do so without becoming public API (tests
-	 * reach classify_error() via reflection).
+	 * Matched in order against the lowercased error message, so a message
+	 * carrying two signatures takes the first class: Mailchimp's
+	 * compliance-state refusal also says "already a list member", and has to
+	 * meet 'compliance state' before the benign signatures. The Newsletters
+	 * ESP layer behind the `esp` integration discards the HTTP status that
+	 * would identify these cleanly (only a "{Title}: {detail}" string
+	 * survives), so its errors classify by text. An auth or payment status
+	 * that does survive classifies on its own; see classify_error(). Extend
+	 * the lists as ESP error copy evolves — they are private so they can do so
+	 * without becoming public API (tests reach classify_error() via reflection).
 	 *
 	 *   - permanent_contact: bad contact data; retrying can never succeed.
 	 *   - permanent_config:  site-level ESP account problem; actionable.
 	 *   - benign:            the contact already exists; no retry needed.
 	 *
-	 * Anything not matched here is treated as 'transient' and retried.
+	 * Anything not matched here is treated as 'transient' and retried. Some
+	 * Mailchimp errors that no retry fixes stay unmatched on purpose, because
+	 * the transient path is what pages for them: a deleted audience or group
+	 * ("Resource Not Found", "Invalid interest ID"), which the hourly health
+	 * check never looks for, and the generic "could not be validated" detail on
+	 * Mailchimp's field errors, which also covers a payload problem that fails
+	 * every contact.
 	 */
 	private const ERROR_SIGNATURES = [
 		'permanent_contact' => [
@@ -109,10 +119,18 @@ class Contact_Sync extends Sync {
 			'merge fields were invalid',
 			'please provide a valid email',
 			'contact email address is not valid',
+			'email address already exists',
+			'not a valid choice',
+			'compliance state',
+			'invalid email address and cannot be imported',
 		],
 		'permanent_config'  => [
 			'api access has been disabled',
 			'payment required',
+			'api key invalid',
+			'invalid mailchimp api key',
+			'user disabled',
+			'authorization failure',
 		],
 		'benign'            => [
 			'member exists',
@@ -130,6 +148,12 @@ class Contact_Sync extends Sync {
 	 *     (they fall through to 'transient') rather than skipped as benign.
 	 *   - 'was permanently deleted' is benign here: the contact is already gone
 	 *     from the ESP, which is the deletion end-state for both modes.
+	 *
+	 * The account problems in `permanent_config` are absent too. A disabled or
+	 * unpaid account is often fixed within hours, and nothing re-sends a
+	 * deletion that stopped, so they fall through to 'transient' and retry
+	 * through the backoff. A longer outage ends in retry exhaustion, which
+	 * Alert_Manager pings for a deletion.
 	 */
 	private const DELETION_ERROR_SIGNATURES = [
 		'permanent_contact' => [
@@ -137,10 +161,10 @@ class Contact_Sync extends Sync {
 			'merge fields were invalid',
 			'please provide a valid email',
 			'contact email address is not valid',
-		],
-		'permanent_config'  => [
-			'api access has been disabled',
-			'payment required',
+			'email address already exists',
+			'not a valid choice',
+			'compliance state',
+			'invalid email address and cannot be imported',
 		],
 		'benign'            => [
 			'was permanently deleted',
@@ -819,12 +843,13 @@ class Contact_Sync extends Sync {
 						);
 					}
 				} else {
-					static::log( sprintf( 'Flag-push succeeded for integration "%s" of %s.', $integration_id, $email ) );
+					$unsynced_fields = self::report_unsynced_flag_fields( $integration, $email, $context, $result );
+					$success_message = empty( $unsynced_fields )
+						? sprintf( 'Flag-push succeeded for integration "%s" of %s.', $integration_id, $email )
+						: sprintf( 'Flag-push succeeded for integration "%s" of %s, without these fields: %s.', $integration_id, $email, implode( ', ', $unsynced_fields ) );
+					static::log( $success_message );
 					if ( self::$current_as_action_id ) {
-						\ActionScheduler_Logger::instance()->log(
-							self::$current_as_action_id,
-							sprintf( 'Flag-push succeeded for integration "%s" of %s.', $integration_id, $email )
-						);
+						\ActionScheduler_Logger::instance()->log( self::$current_as_action_id, $success_message );
 					}
 				}
 
@@ -882,6 +907,56 @@ class Contact_Sync extends Sync {
 	}
 
 	/**
+	 * Report a deletion flag the provider saved without its deletion fields.
+	 *
+	 * A Mailchimp audience at its merge field cap accepts the flag push but
+	 * leaves out the fields it has no room for, and the deletion fields are
+	 * the likely ones, since they are created on first use. The push log row
+	 * records the gap, but a publisher who processes deletions by those
+	 * fields never sees the contact, and a retry would meet the same cap. So
+	 * it is reported as a config failure, which outlasts the row once it is
+	 * pruned. Any other field left out is not a deletion problem, and is only
+	 * named in the log.
+	 *
+	 * @param Integration $integration The integration the flag was pushed to.
+	 * @param string      $email       Email of the deleted reader.
+	 * @param string      $context     The sync context.
+	 * @param mixed       $result      The flag push result.
+	 *
+	 * @return string[] Every field the provider left out, empty when it saved them all.
+	 */
+	private static function report_unsynced_flag_fields( Integration $integration, string $email, string $context, mixed $result ): array {
+		if ( ! \is_array( $result ) || empty( $result['unsynced_fields'] ) ) {
+			return [];
+		}
+		$unsynced_fields = array_values( (array) $result['unsynced_fields'] );
+		// Matched by suffix rather than the current prefix: a retry pushes the
+		// keys it prepared first, so a prefix changed during the backoff
+		// would otherwise hide the gap.
+		$missing_flags = array_values(
+			array_filter(
+				$unsynced_fields,
+				fn( $field ) => \is_string( $field ) && ( str_ends_with( $field, 'Account_Deleted' ) || str_ends_with( $field, 'Membership_Status' ) )
+			)
+		);
+		if ( ! empty( $missing_flags ) ) {
+			/** This action is documented in schedule_deletion_retry(). */
+			do_action(
+				'newspack_sync_permanent_failure',
+				[
+					'integration_id' => $integration->get_id(),
+					'email'          => $email,
+					'mode'           => 'flag',
+					'context'        => $context,
+					'reason'         => sprintf( 'The provider saved the deletion flag without these fields: %s.', implode( ', ', $missing_flags ) ),
+					'error_class'    => 'permanent_config',
+				]
+			);
+		}
+		return $unsynced_fields;
+	}
+
+	/**
 	 * Classify an ESP sync error to decide retry behavior.
 	 *
 	 * Matches against every message carried by the error — the ESP layer
@@ -889,7 +964,12 @@ class Contact_Sync extends Sync {
 	 * provider's own error, so reading only the first message would miss a
 	 * real signature exactly when a site is misconfigured. On the deletion path,
 	 * an error whose only code is Integration::CONTACT_NOT_FOUND_ERROR_CODE is
-	 * benign whatever its message.
+	 * benign whatever its message. On the push path, an error no signature
+	 * matches is a config failure when it carries a 401, 402 or 403 status:
+	 * only the ESP account answers those, for every contact alike. A deletion
+	 * keeps retrying such an error through the backoff instead, since no later
+	 * event re-sends a deletion, and the same goes for a deletion whose message
+	 * names an account problem, such as "payment required".
 	 *
 	 * @param string|\WP_Error $error     The error from a failed push.
 	 * @param string           $direction The sync direction: 'push' (default) or 'deletion'.
@@ -917,6 +997,10 @@ class Contact_Sync extends Sync {
 					return $class;
 				}
 			}
+		}
+
+		if ( 'deletion' !== $direction && $error instanceof \WP_Error && Integration::has_account_status( $error ) ) {
+			return 'permanent_config';
 		}
 
 		return 'transient';
@@ -992,12 +1076,14 @@ class Contact_Sync extends Sync {
 			if ( 'permanent_config' === $error_class ) {
 				/**
 				 * Fires when a contact sync fails with a permanent config-level
-				 * error (disabled/unpaid ESP account) that can never succeed on
-				 * retry. Permanent contact-data errors are skipped silently on
-				 * this path — the contact re-syncs on the reader's next event;
-				 * only actionable config failures are surfaced. (The deletion
-				 * path also fires this hook for permanent contact-data errors —
-				 * see schedule_deletion_retry().)
+				 * error (an ESP account that is disabled, unpaid or rejects the
+				 * site's credentials), which no retry can fix. Permanent
+				 * contact-data errors are skipped silently on this path — the
+				 * contact re-syncs on the reader's next event; only actionable
+				 * config failures are surfaced. (The deletion
+				 * path also fires this hook, with a `mode` in place of
+				 * `user_id` — see schedule_deletion_retry() and
+				 * report_unsynced_flag_fields().)
 				 *
 				 * @param array $alert_data {
 				 *     Alert data.
@@ -1294,7 +1380,7 @@ class Contact_Sync extends Sync {
 	 *                                         the retry so its attempt lands on the same row.
 	 *
 	 * @return string The error classification that decided the retry handling — one of
-	 *                'benign', 'permanent_contact', 'permanent_config' or 'transient'.
+	 *                'benign', 'permanent_contact' or 'transient'.
 	 *                Callers use 'benign' to detect a deliberately-ended retry chain.
 	 */
 	private static function schedule_deletion_retry( $integration_id, $mode, $email, $contact, $context, $retry_count, $error, $log_id = 0 ) {
@@ -1345,11 +1431,13 @@ class Contact_Sync extends Sync {
 			 *
 			 * Mirrors `newspack_sync_permanent_failure` on the contact-sync path
 			 * (documented in includes/reader-activation/sync/class-contact-sync.php)
-			 * with two differences: the payload substitutes `email` + `mode` for
-			 * `user_id`, since the WP user is already gone, and the hook also fires
+			 * with two differences: the payload substitutes `mode` for `user_id`,
+			 * since the WP user is already gone, and the hook also fires
 			 * for permanent contact-data errors — a skipped deletion retry has no
 			 * natural re-trigger, so the dropped deletion signal must stay
-			 * observable.
+			 * observable. It also fires, as `permanent_config` in flag mode, for
+			 * a flag the provider saved without its deletion fields (see
+			 * report_unsynced_flag_fields()).
 			 *
 			 * @param array $alert_data {
 			 *     Alert data.
@@ -1586,13 +1674,15 @@ class Contact_Sync extends Sync {
 				\ActionScheduler_Logger::instance()->log( self::$current_as_action_id, $error_message );
 			}
 		} else {
+			$unsynced_fields = 'flag' === $mode ? self::report_unsynced_flag_fields( $integration, $email, $context, $result ) : [];
 			$success_message = sprintf(
-				'Retry %d/%d succeeded for deletion (%s) sync of %s in integration "%s".',
+				'Retry %d/%d succeeded for deletion (%s) sync of %s in integration "%s"%s.',
 				$retry_count,
 				self::MAX_RETRIES,
 				$mode,
 				$email,
-				$integration_id
+				$integration_id,
+				empty( $unsynced_fields ) ? '' : ', without these fields: ' . implode( ', ', $unsynced_fields )
 			);
 			static::log( $success_message );
 			if ( self::$current_as_action_id ) {

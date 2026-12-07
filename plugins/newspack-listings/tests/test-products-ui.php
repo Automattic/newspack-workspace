@@ -230,4 +230,68 @@ class ProductsUiTest extends WP_UnitTestCase {
 		$this->assertFalse( function_exists( 'wcs_get_subscription' ), 'WooCommerce Subscriptions should be absent in the listings test harness.' );
 		$this->assertFalse( $this->products_ui->user_can_create_premium_listing( 500, 20 ) );
 	}
+
+	/**
+	 * A stand-in for a WooCommerce order with no line items.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return object
+	 */
+	private function make_order( $order_id ) {
+		return new class( $order_id ) {
+			/**
+			 * Order ID.
+			 *
+			 * @var int
+			 */
+			private $id;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param int $id Order ID.
+			 */
+			public function __construct( $id ) {
+				$this->id = $id;
+			}
+
+			/**
+			 * Order ID.
+			 *
+			 * @return int
+			 */
+			public function get_id() {
+				return $this->id;
+			}
+
+			/**
+			 * Line items.
+			 *
+			 * @return array
+			 */
+			public function get_items() {
+				return [];
+			}
+		};
+	}
+
+	/**
+	 * An order tied to a listing keeps its My Account order page, where the listing's
+	 * details and actions live, rather than opening its invoice.
+	 */
+	public function test_listing_order_keeps_its_order_page() {
+		$listing_id = self::factory()->post->create( [ 'post_type' => Core::NEWSPACK_LISTINGS_POST_TYPES['marketplace'] ] );
+		update_post_meta( $listing_id, Products::POST_META_KEYS['listing_order'], 9101 );
+
+		$this->assertFalse( $this->products_ui->listing_order_keeps_order_page( true, $this->make_order( 9101 ) ) );
+		$this->assertFalse( apply_filters( 'newspack_my_account_order_opens_invoice', true, $this->make_order( 9101 ) ) );
+	}
+
+	/**
+	 * Any other order is left to Newspack's own rule.
+	 */
+	public function test_other_orders_follow_newspack() {
+		$this->assertTrue( $this->products_ui->listing_order_keeps_order_page( true, $this->make_order( 9102 ) ) );
+		$this->assertFalse( $this->products_ui->listing_order_keeps_order_page( false, $this->make_order( 9102 ) ) );
+	}
 }

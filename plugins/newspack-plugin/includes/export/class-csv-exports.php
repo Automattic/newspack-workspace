@@ -563,7 +563,7 @@ final class CSV_Exports {
 							<?php \esc_html_e( 'One row per member', 'newspack-plugin' ); ?>
 						</label>
 						<p class="description" id="<?php echo \esc_attr( $id ); ?>-per-member-desc">
-							<?php \esc_html_e( 'Adds a row for each member of a group subscription, after the owner\'s row. Each row names the reader, whether they own the subscription or belong to its group, and the group\'s name. Rows follow the status selection: choose Active and Pending Cancellation to list only readers who have access now.', 'newspack-plugin' ); ?>
+							<?php \esc_html_e( 'Adds a row for each member of a group subscription, after the owner\'s row. A gift is listed under its recipient instead of its buyer. Each row names the reader, whether they own the subscription, received it as a gift, or belong to its group, and the group\'s name. Rows follow the status selection: choose Active and Pending Cancellation to list only readers who have access now.', 'newspack-plugin' ); ?>
 						</p>
 					</div>
 					<div class="newspack-csv-export-modal__field">

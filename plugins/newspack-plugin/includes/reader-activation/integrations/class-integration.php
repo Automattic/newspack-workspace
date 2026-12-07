@@ -825,6 +825,38 @@ abstract class Integration {
 	}
 
 	/**
+	 * Whether an integration error carries a 401, 402 or 403 status, which
+	 * only the provider account can cause. Contact sync and the health check
+	 * both decide by it, and must agree: while the check runs, contact sync
+	 * leaves paging about the account to it. An integration that knows the
+	 * HTTP status should keep it as `status` in the error data, since its
+	 * message may be translated.
+	 *
+	 * Read where providers put it: opening a message ("401: …"), inside one
+	 * ("status 401"), as the error code, or as `status` in the error data. A
+	 * number anywhere else is not a status, such as the connect duration in
+	 * cURL's "Failed to connect … after 402 ms".
+	 *
+	 * @param \WP_Error $error The integration's error.
+	 * @return bool
+	 */
+	final public static function has_account_status( \WP_Error $error ): bool {
+		foreach ( $error->get_error_messages() as $message ) {
+			if ( preg_match( '/^40[123]:|\bstatus 40[123]\b/i', trim( (string) $message ) ) ) {
+				return true;
+			}
+		}
+		foreach ( $error->get_error_codes() as $code ) {
+			$data   = $error->get_error_data( $code );
+			$status = is_numeric( $code ) ? $code : ( is_array( $data ) ? ( $data['status'] ?? null ) : null );
+			if ( is_numeric( $status ) && in_array( (int) $status, [ 401, 402, 403 ], true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Pull contact data from the integration for a given user.
 	 *
 	 * Integrations that support pulling contact data should implement this method.
@@ -845,6 +877,7 @@ abstract class Integration {
 	 *     'slug'     => 'rewards',              // endpoint slug, unique across integrations.
 	 *     'label'    => __( 'Rewards', 'newspack-plugin' ),
 	 *     'position' => 2,                      // optional, zero-based index into WooCommerce's menu.
+	 *     'section'  => 'donations',            // optional, the Newspack My Account section this page hosts.
 	 *   ]
 	 *
 	 * The index applies to WooCommerce's menu as it stands before Newspack's
@@ -854,9 +887,35 @@ abstract class Integration {
 	 * Log out to its footer, so there the item is last. Newspack's My Account
 	 * page without WooCommerce ignores the position and appends the item.
 	 *
+	 * A `section` makes this page the home of a section Newspack would otherwise
+	 * show on its own page. `donations` is the only section: Newspack then adds
+	 * no Donations tab of its own, lists the reader's WooCommerce donations after
+	 * this page's content, sends links to its Donations page here, and in its
+	 * default account UI places this tab directly before Subscriptions, whatever
+	 * its position. The first active integration to declare a section hosts it.
+	 * An unknown section, or one declared under a WooCommerce account endpoint's
+	 * slug or `donations`, is ignored with a `_doing_it_wrong()` notice.
+	 *
+	 * The host's render_my_account_page( $value ) also receives the page number
+	 * Newspack uses to paginate the donations it appends, such as `2` on
+	 * `/partner-donations/2/`. A host that doesn't paginate can ignore it.
+	 *
+	 * The host's content comes first, so it reads as one list of donations with
+	 * what Newspack appends. Before printing an empty state, a host checks
+	 * `\Newspack\My_Account_Donations::appends_donations_to( $slug, $user_id )`,
+	 * which is true when Newspack will list that reader's donations below it.
+	 *
+	 * A host that wants to hold those donations back, such as while its page asks
+	 * the reader to confirm their email, returns `false` from the
+	 * `newspack_my_account_append_donations` filter (`$append`, `$endpoint`,
+	 * `$user_id`). Add the filter before Newspack renders them, at priority 20
+	 * on the endpoint's action, and before any `appends_donations_to()` call:
+	 * hooking it on `init` covers both.
+	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by
-	 * newspack-newsletters. A duplicate slug would render two tab bodies.
+	 * newspack-newsletters, and `donations` by Newspack's Donations page. A
+	 * duplicate slug would render two tab bodies.
 	 *
 	 * @return array|null
 	 */
@@ -1329,7 +1388,27 @@ abstract class Integration {
 			$fields_to_store[ $key ] = $raw_data;
 		}
 
-		return \update_option( self::INCOMING_FIELDS_OPTION_PREFIX . $this->id, $fields_to_store, false );
+		$updated = \update_option( self::INCOMING_FIELDS_OPTION_PREFIX . $this->id, $fields_to_store, false );
+		\Newspack\Reader_Data_Trust::reset_cache();
+
+		$collisions = array_values( array_intersect( array_keys( $fields_to_store ), \Newspack\Reader_Data_Trust::BROWSER_KEYS ) );
+		if ( ! empty( $collisions ) ) {
+			Logger::newspack_log(
+				'newspack_reader_data_incoming_key_collision',
+				sprintf(
+					'Incoming fields of %s share a name with reader data the browser writes, so they stay writable and reader-data rules will not match them: %s',
+					$this->get_id(),
+					implode( ', ', $collisions )
+				),
+				[
+					'integration' => $this->get_id(),
+					'keys'        => $collisions,
+				],
+				'warning'
+			);
+		}
+
+		return $updated;
 	}
 
 	/**
@@ -1864,6 +1943,7 @@ abstract class Integration {
 							'value_type'        => $incoming_field->get_value_type(),
 							'matching_function' => $incoming_field->get_matching_function(),
 							'has_options'       => ! empty( $options ),
+							'is_access_rule'    => $incoming_field->is_access_rule(),
 						];
 					},
 					is_wp_error( $incoming_fields ) ? [] : $incoming_fields

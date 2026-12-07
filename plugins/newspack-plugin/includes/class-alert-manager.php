@@ -328,18 +328,42 @@ class Alert_Manager {
 	 * log only: the outage has already been reported, and every contact whose
 	 * retries run out during it would page again for the same cause.
 	 *
+	 * An account deletion, whose payload carries a `mode`, pings regardless.
+	 * A contact sync runs again on the reader's next event, but nothing
+	 * re-sends a deletion once its retries run out, so someone has to finish
+	 * it at the provider after the outage ends. It pings at most once an hour
+	 * per integration: one outage can exhaust many deletions at once, and the
+	 * rest still reach the log, as does each reader's failed push log row.
+	 *
 	 * @param array $payload Alert data from Contact_Sync.
 	 */
 	public static function handle_sync_retry_exhausted( $payload ) {
+		$is_deletion = isset( $payload['mode'] );
+		if ( $is_deletion ) {
+			$dedup_key = 'newspack_alert_dre_' . md5( (string) ( $payload['integration_id'] ?? '' ) );
+			$severity  = get_transient( $dedup_key ) ? 'warning' : 'error';
+			if ( 'error' === $severity ) {
+				// Set before dispatch, as in handle_sync_permanent_failure().
+				set_transient( $dedup_key, time(), HOUR_IN_SECONDS );
+			}
+		} else {
+			$severity = self::is_integration_broken( $payload['integration_id'] ?? '' ) ? 'warning' : 'error';
+		}
 		// The contact email is intentionally left out of the message; it is
 		// forwarded to the log via Logger's structured `user_email` param
 		// (see forward_alert_to_log) and remains available in `context`.
 		$message = sprintf(
-			'Max retries (%d) reached for integration "%s" contact sync. Last error: %s',
+			$is_deletion
+				? 'Max retries (%d) reached for integration "%s" account-deletion sync; the deletion was not propagated. Last error: %s'
+				: 'Max retries (%d) reached for integration "%s" contact sync. Last error: %s',
 			$payload['retry_count'] ?? 0,
 			$payload['integration_id'] ?? 'unknown',
 			$payload['reason'] ?? 'unknown'
 		);
+		if ( $is_deletion && 'error' === $severity ) {
+			// The ping is the only one this hour, so say where the rest go.
+			$message .= ' Further deletions on this integration that run out of retries within the hour go to the log only; check the log and the integration\'s Sync Activity for the full list.';
+		}
 
 		/**
 		 * Fires when an alert condition is detected in the sync system.
@@ -358,7 +382,7 @@ class Alert_Manager {
 			'newspack_alert',
 			[
 				'type'      => 'sync_retry_exhausted',
-				'severity'  => self::is_integration_broken( $payload['integration_id'] ?? '' ) ? 'warning' : 'error',
+				'severity'  => $severity,
 				'message'   => $message,
 				'context'   => $payload,
 				'timestamp' => time(),
@@ -372,13 +396,20 @@ class Alert_Manager {
 	 * Both classes forward at 'warning' severity, which reaches the log but
 	 * not Slack, apart from the fallback described for `permanent_config`:
 	 *
-	 * - `permanent_config` (disabled or unpaid ESP account) is site-level, so
-	 *   it is reported at most once an hour per integration; the push log
-	 *   keeps the per-contact history. The hourly health check observes the
-	 *   same account state within the hour and owns the escalation through
-	 *   handle_health_check_failed(). Where the check isn't running, because
-	 *   it is switched off or its cron has stalled, this path is the only one
-	 *   that sees the account state, so its hourly report pages instead.
+	 * - `permanent_config` (an ESP account that is disabled, unpaid or rejects
+	 *   the site's credentials, or an audience that saved a deletion flag
+	 *   without its fields) is site-level, so it is reported at most once
+	 *   an hour per integration; the push log keeps the per-contact history.
+	 *   Deletion flags, whose payload carries a `mode`, take their own hourly
+	 *   slot, so a full audience never holds back an account failure.
+	 *   For account failures, the hourly health check observes the same
+	 *   account state within the hour through its own request, and owns the
+	 *   escalation through handle_health_check_failed(). An account that
+	 *   refuses writes but still answers the check's request passes it, so
+	 *   those failures reach the log alone. Where the check isn't running,
+	 *   because it is switched off or its cron has stalled, this path is the
+	 *   only one that sees the account state, so its hourly report pings
+	 *   instead.
 	 * - `permanent_contact` (fired by the deletion path only, where a skipped
 	 *   retry has no natural re-trigger and the dropped deletion signal is
 	 *   GDPR-relevant) concerns one contact each and stays observable.
@@ -392,9 +423,10 @@ class Alert_Manager {
 	public static function handle_sync_permanent_failure( $payload ) {
 		$integration_id = $payload['integration_id'] ?? 'unknown';
 		$is_config      = 'permanent_contact' !== ( $payload['error_class'] ?? 'permanent_config' );
+		$is_deletion    = isset( $payload['mode'] );
 
 		if ( $is_config ) {
-			$dedup_key = 'newspack_alert_pf_' . md5( (string) $integration_id );
+			$dedup_key = 'newspack_alert_pf_' . md5( (string) $integration_id . ( $is_deletion ? '|deletion' : '' ) );
 			if ( get_transient( $dedup_key ) ) {
 				return;
 			}
@@ -403,17 +435,21 @@ class Alert_Manager {
 			set_transient( $dedup_key, time(), HOUR_IN_SECONDS );
 		}
 
-		$message = $is_config
-			? sprintf(
-				'Permanent config sync failure for integration "%s" (no retry). Last error: %s',
+		if ( $is_config ) {
+			$message = sprintf(
+				$is_deletion
+					? 'Permanent config failure for integration "%s" account-deletion sync; the deletion signal was not fully propagated (no retry). Last error: %s'
+					: 'Permanent config sync failure for integration "%s" (no retry). Last error: %s',
 				$integration_id,
 				$payload['reason'] ?? 'unknown'
-			)
-			: sprintf(
+			);
+		} else {
+			$message = sprintf(
 				'Permanent contact-data failure for integration "%s" account-deletion sync; the deletion signal was not propagated (no retry). Last error: %s',
 				$integration_id,
 				$payload['reason'] ?? 'unknown'
 			);
+		}
 
 		/** This action is documented in includes/class-alert-manager.php */
 		do_action(
@@ -1029,24 +1065,10 @@ class Alert_Manager {
 				return 'publisher';
 			}
 		}
-		// A bare auth or payment status with no recognisable text, in the two
-		// forms providers print one: "401: …" opening a message, or
-		// "status 401". A number anywhere else is not a status, such as the
-		// connect duration in cURL's "Failed to connect … after 402 ms".
-		foreach ( $error->get_error_messages() as $error_message ) {
-			if ( preg_match( '/^40[123]:|\bstatus 40[123]\b/i', trim( (string) $error_message ) ) ) {
-				return 'publisher';
-			}
-		}
-		// A status kept outside the message: as the error code, or as `status`
-		// in the error data. Integrations that report one in the data print it
-		// in a translatable message too, which the patterns above can't rely on.
-		foreach ( $error->get_error_codes() as $code ) {
-			$data   = $error->get_error_data( $code );
-			$status = is_numeric( $code ) ? $code : ( is_array( $data ) ? ( $data['status'] ?? null ) : null );
-			if ( is_numeric( $status ) && in_array( (int) $status, [ 401, 402, 403 ], true ) ) {
-				return 'publisher';
-			}
+		// A bare auth or payment status with no recognisable text. Contact sync
+		// reads it the same way, through the same helper.
+		if ( Reader_Activation\Integration::has_account_status( $error ) ) {
+			return 'publisher';
 		}
 		return 'other';
 	}
