@@ -145,8 +145,7 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * The alert for a renewal payment that failed or fell due, in the words of the
-	 * subscription's own notice and with its Pay button.
+	 * The alert for a renewal payment that failed or fell due, with its Pay button.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param array            $payment      The payment, from My_Account_Subscriptions::get_failed_payment().
@@ -159,7 +158,7 @@ final class My_Account_Alerts {
 			'subscription' => $subscription,
 			'order_id'     => (int) $payment['order_id'],
 			'type'         => My_Account_Subscriptions::get_notice_type( $subscription ),
-			'message'      => My_Account_Subscriptions::get_payment_failed_message( $subscription, $payment ),
+			'message'      => self::get_payment_message( $subscription, $payment ),
 			'button'       => [
 				'url'        => $payment['pay_url'],
 				/* translators: %s: the amount due. */
@@ -176,8 +175,7 @@ final class My_Account_Alerts {
 	}
 
 	/**
-	 * The alert for a card that expires before the next payment, in the words of the
-	 * subscription card's notice and with a button to update it.
+	 * The alert for a card that expires before the next payment, with a button to update it.
 	 *
 	 * @param \WC_Subscription     $subscription Subscription.
 	 * @param \WC_Payment_Token_CC $card         The card.
@@ -190,7 +188,7 @@ final class My_Account_Alerts {
 			'subscription' => $subscription,
 			'order_id'     => 0,
 			'type'         => 'warning',
-			'message'      => My_Account_Subscriptions::get_card_expiry_short_message( $subscription, $card ),
+			'message'      => self::get_card_message( $subscription, $card ),
 			'button'       => [
 				'url'        => $link['url'],
 				'label'      => __( 'Update payment method', 'newspack-plugin' ),
@@ -200,6 +198,86 @@ final class My_Account_Alerts {
 				'attributes' => [],
 			],
 		];
+	}
+
+	/**
+	 * What a payment alert says. Unlike the notice on the subscription's own card, it
+	 * names the subscription, because it shows on every page and in the drawer.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param array            $payment      The payment, from My_Account_Subscriptions::get_failed_payment().
+	 * @return string
+	 */
+	private static function get_payment_message( \WC_Subscription $subscription, array $payment ): string {
+		$amount = $payment['amount'];
+		$date   = My_Account_Donations::format_timestamp( $payment['date'] );
+		if ( ! My_Account_Donations::is_donation_subscription( $subscription ) ) {
+			$name = My_Account_Subscriptions::get_name( $subscription );
+			return $payment['attempted']
+				/* translators: 1: the amount due, 2: the subscription's name, 3: the date the payment was due. */
+				? sprintf( __( "We couldn't take the %1\$s payment for %2\$s on %3\$s. Pay it to restart that subscription.", 'newspack-plugin' ), $amount, $name, $date )
+				/* translators: 1: the amount due, 2: the subscription's name, 3: the date the payment was due. */
+				: sprintf( __( 'The %1$s payment for %2$s was due on %3$s. Pay it to restart that subscription.', 'newspack-plugin' ), $amount, $name, $date );
+		}
+		$period = My_Account_Donations::get_single_period( $subscription );
+		if ( $payment['attempted'] && 'month' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			return sprintf( __( "We couldn't take your %1\$s monthly donation on %2\$s. Pay it to restart your donation.", 'newspack-plugin' ), $amount, $date );
+		}
+		if ( $payment['attempted'] && 'year' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			return sprintf( __( "We couldn't take your %1\$s yearly donation on %2\$s. Pay it to restart your donation.", 'newspack-plugin' ), $amount, $date );
+		}
+		if ( $payment['attempted'] ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			return sprintf( __( "We couldn't take your %1\$s recurring donation on %2\$s. Pay it to restart your donation.", 'newspack-plugin' ), $amount, $date );
+		}
+		if ( 'month' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			return sprintf( __( 'Your %1$s monthly donation was due on %2$s. Pay it to restart your donation.', 'newspack-plugin' ), $amount, $date );
+		}
+		if ( 'year' === $period ) {
+			/* translators: 1: the amount due, 2: the date the donation was due. */
+			return sprintf( __( 'Your %1$s yearly donation was due on %2$s. Pay it to restart your donation.', 'newspack-plugin' ), $amount, $date );
+		}
+		/* translators: 1: the amount due, 2: the date the donation was due. */
+		return sprintf( __( 'Your %1$s recurring donation was due on %2$s. Pay it to restart your donation.', 'newspack-plugin' ), $amount, $date );
+	}
+
+	/**
+	 * What a card alert says, naming the subscription the card pays for.
+	 *
+	 * @param \WC_Subscription     $subscription Subscription.
+	 * @param \WC_Payment_Token_CC $card         The card.
+	 * @return string
+	 */
+	private static function get_card_message( \WC_Subscription $subscription, $card ): string {
+		$expired = Card_Expiry_Warning::is_card_expired( $card );
+		if ( ! My_Account_Donations::is_donation_subscription( $subscription ) ) {
+			$name = My_Account_Subscriptions::get_name( $subscription );
+			return $expired
+				/* translators: %s: the subscription's name. */
+				? sprintf( __( 'The card for %s has expired.', 'newspack-plugin' ), $name )
+				/* translators: %s: the subscription's name. */
+				: sprintf( __( 'The card for %s expires before the next payment.', 'newspack-plugin' ), $name );
+		}
+		$period = My_Account_Donations::get_single_period( $subscription );
+		if ( $expired && 'month' === $period ) {
+			return __( 'The card for your monthly donation has expired.', 'newspack-plugin' );
+		}
+		if ( $expired && 'year' === $period ) {
+			return __( 'The card for your yearly donation has expired.', 'newspack-plugin' );
+		}
+		if ( $expired ) {
+			return __( 'The card for your recurring donation has expired.', 'newspack-plugin' );
+		}
+		if ( 'month' === $period ) {
+			return __( 'The card for your monthly donation expires before the next donation.', 'newspack-plugin' );
+		}
+		if ( 'year' === $period ) {
+			return __( 'The card for your yearly donation expires before the next donation.', 'newspack-plugin' );
+		}
+		return __( 'The card for your recurring donation expires before the next donation.', 'newspack-plugin' );
 	}
 
 	/**

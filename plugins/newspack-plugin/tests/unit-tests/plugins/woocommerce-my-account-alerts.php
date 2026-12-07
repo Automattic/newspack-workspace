@@ -64,6 +64,11 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	const DIGITAL = 9302;
 
 	/**
+	 * Second subscription product ID.
+	 */
+	const PRINT = 9303;
+
+	/**
 	 * Next mock subscription ID.
 	 *
 	 * @var int
@@ -79,7 +84,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$orders_database        = [];
 		$products_database      = [];
-		foreach ( [ self::DONATION_MONTHLY, self::DIGITAL ] as $product_id ) {
+		foreach ( [ self::DONATION_MONTHLY, self::DIGITAL, self::PRINT ] as $product_id ) {
 			wc_create_mock_product(
 				[
 					'id'   => $product_id,
@@ -173,9 +178,10 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	 * @param int    $user_id        Customer.
 	 * @param int    $product_id     Product.
 	 * @param string $renewal_status Status of the renewal order.
+	 * @param array  $extra          More subscription data.
 	 * @return WC_Subscription
 	 */
-	private function make_failed_renewal( int $user_id, int $product_id, string $renewal_status = 'failed' ): WC_Subscription {
+	private function make_failed_renewal( int $user_id, int $product_id, string $renewal_status = 'failed', array $extra = [] ): WC_Subscription {
 		$renewal = new WC_Order(
 			[
 				'status'       => $renewal_status,
@@ -184,19 +190,20 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 				'date_created' => '2026-12-07 15:00:00',
 			]
 		);
-		return $this->make_subscription( $user_id, $product_id, 'on-hold', [ 'related_orders' => [ 'renewal' => [ $renewal ] ] ] );
+		return $this->make_subscription( $user_id, $product_id, 'on-hold', array_replace_recursive( [ 'related_orders' => [ 'renewal' => [ $renewal ] ] ], $extra ) );
 	}
 
 	/**
 	 * An active, automatically renewing subscription paid with a saved Stripe card
 	 * that expires this month, before the payment the month after next.
 	 *
-	 * @param int $user_id    Customer.
-	 * @param int $product_id Product.
-	 * @param int $card_year  The card's expiry year.
+	 * @param int   $user_id    Customer.
+	 * @param int   $product_id Product.
+	 * @param int   $card_year  The card's expiry year.
+	 * @param array $extra      More subscription data.
 	 * @return WC_Subscription
 	 */
-	private function make_expiring_card_subscription( int $user_id, int $product_id, int $card_year = 0 ): WC_Subscription {
+	private function make_expiring_card_subscription( int $user_id, int $product_id, int $card_year = 0, array $extra = [] ): WC_Subscription {
 		$card = new WC_Payment_Token_CC();
 		$card->set_token( 'pm_card' );
 		$card->set_gateway_id( 'stripe' );
@@ -211,16 +218,19 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 			$user_id,
 			$product_id,
 			'active',
-			[
-				'payment_method'          => 'stripe',
-				'requires_manual_renewal' => false,
-				'meta'                    => [
-					'_stripe_customer_id' => 'cus_reader',
-					'_stripe_source_id'   => 'pm_card',
+			array_replace_recursive(
+				[
+					'payment_method'          => 'stripe',
+					'requires_manual_renewal' => false,
+					'meta'                    => [
+						'_stripe_customer_id' => 'cus_reader',
+						'_stripe_source_id'   => 'pm_card',
+					],
+					'dates'                   => [ 'next_payment' => gmdate( 'Y-m-d H:i:s', $next_payment ) ],
+					'times'                   => [ 'next_payment' => $next_payment ],
 				],
-				'dates'                   => [ 'next_payment' => gmdate( 'Y-m-d H:i:s', $next_payment ) ],
-				'times'                   => [ 'next_payment' => $next_payment ],
-			]
+				$extra
+			)
 		);
 	}
 
@@ -241,7 +251,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A failed renewal payment leads with its subscription notice's wording and Pay
+	 * A failed renewal payment leads with a notice naming its subscription and a Pay
 	 * button, as a warning.
 	 */
 	public function test_failed_payment_alert() {
@@ -256,7 +266,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertSame( 'payment', $alerts[0]['kind'] );
 		$this->assertSame( 'warning', $alerts[0]['type'] );
 		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
-		$this->assertStringContainsString( 'We couldn&#039;t take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.', $html );
+		$this->assertStringContainsString( 'We couldn&#039;t take the $250.00 payment for Digital Subscription on December 7, 2026. Pay it to restart that subscription.', $html );
 		$this->assertStringContainsString( 'href="' . esc_url( $pay_url ) . '"', $html );
 		$this->assertStringContainsString( '>Pay $250.00 <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"', $html );
@@ -289,46 +299,96 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( 'card', $alerts[0]['kind'] );
 		$this->assertStringContainsString( 'newspack-ui__notice--warning', $html );
-		$this->assertStringContainsString( 'Your card expires before your next payment.', $html );
+		$this->assertStringContainsString( 'The card for Digital Subscription expires before the next payment.', $html );
 		$this->assertStringContainsString( '>Update payment method <span class="screen-reader-text">Digital Subscription</span></a>', $html );
 		$this->assertStringContainsString( 'href="https://example.com/my-account"', $html );
 	}
 
 	/**
-	 * Problems, and the kind of alert each makes.
+	 * Problems, the kind of alert each makes and what it says.
 	 *
 	 * @return array[]
 	 */
 	public function problem_provider(): array {
 		return [
-			'payment due'                 => [ 'due', 'payment' ],
-			'failed donation'             => [ 'failed-donation', 'payment' ],
-			'expired card on a donation'  => [ 'expired-donation-card', 'card' ],
-			'expiring card on a donation' => [ 'expiring-donation-card', 'card' ],
+			'payment due'                        => [ 'due', 'payment', 'The $250.00 payment for Digital Subscription was due on December 7, 2026. Pay it to restart that subscription.' ],
+			'expired card'                       => [ 'expired-card', 'card', 'The card for Digital Subscription has expired.' ],
+			'failed monthly donation'            => [ 'failed-donation', 'payment', "We couldn't take your $250.00 monthly donation on December 7, 2026. Pay it to restart your donation." ],
+			'failed yearly donation'             => [ 'failed-yearly-donation', 'payment', "We couldn't take your $250.00 yearly donation on December 7, 2026. Pay it to restart your donation." ],
+			'failed recurring donation'          => [ 'failed-recurring-donation', 'payment', "We couldn't take your $250.00 recurring donation on December 7, 2026. Pay it to restart your donation." ],
+			'monthly donation due'               => [ 'due-donation', 'payment', 'Your $250.00 monthly donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'yearly donation due'                => [ 'due-yearly-donation', 'payment', 'Your $250.00 yearly donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'recurring donation due'             => [ 'due-recurring-donation', 'payment', 'Your $250.00 recurring donation was due on December 7, 2026. Pay it to restart your donation.' ],
+			'expired card on a donation'         => [ 'expired-donation-card', 'card', 'The card for your monthly donation has expired.' ],
+			'expired card on a yearly donation'  => [ 'expired-yearly-donation-card', 'card', 'The card for your yearly donation has expired.' ],
+			'expiring card on a donation'        => [ 'expiring-donation-card', 'card', 'The card for your monthly donation expires before the next donation.' ],
+			'expiring card on a yearly donation' => [ 'expiring-yearly-donation-card', 'card', 'The card for your yearly donation expires before the next donation.' ],
 		];
 	}
 
 	/**
-	 * Each problem makes one alert of its kind.
+	 * Each problem makes one alert of its kind, in its own words.
 	 *
 	 * @dataProvider problem_provider
 	 *
 	 * @param string $problem The problem to set up.
 	 * @param string $kind    Expected alert kind.
+	 * @param string $message Expected message.
 	 */
-	public function test_each_problem_makes_its_kind_of_alert( string $problem, string $kind ) {
-		$user_id = $this->sign_in_reader();
+	public function test_each_problem_makes_its_kind_of_alert( string $problem, string $kind, string $message ) {
+		$user_id   = $this->sign_in_reader();
+		$expired   = (int) gmdate( 'Y' ) - 1;
+		$yearly    = [ 'billing_period' => 'year' ];
+		$quarterly = [ 'billing_interval' => 3 ];
 		match ( $problem ) {
-			'due'                    => $this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' ),
-			'failed-donation'        => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY ),
-			'expired-donation-card'  => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, (int) gmdate( 'Y' ) - 1 ),
-			'expiring-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY ),
+			'due'                           => $this->make_failed_renewal( $user_id, self::DIGITAL, 'pending' ),
+			'expired-card'                  => $this->make_expiring_card_subscription( $user_id, self::DIGITAL, $expired ),
+			'failed-donation'               => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY ),
+			'failed-yearly-donation'        => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'failed', $yearly ),
+			'failed-recurring-donation'     => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'failed', $quarterly ),
+			'due-donation'                  => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'pending' ),
+			'due-yearly-donation'           => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'pending', $yearly ),
+			'due-recurring-donation'        => $this->make_failed_renewal( $user_id, self::DONATION_MONTHLY, 'pending', $quarterly ),
+			'expired-donation-card'         => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, $expired ),
+			'expired-yearly-donation-card'  => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, $expired, $yearly ),
+			'expiring-donation-card'        => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY ),
+			'expiring-yearly-donation-card' => $this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY, 0, $yearly ),
 		};
 
 		$alerts = My_Account_Alerts::get_alerts();
 
 		$this->assertCount( 1, $alerts );
 		$this->assertSame( $kind, $alerts[0]['kind'] );
+		$this->assertSame( $message, $alerts[0]['message'] );
+	}
+
+	/**
+	 * With two subscriptions, the alert names the one with the problem.
+	 */
+	public function test_alert_names_the_subscription_with_the_problem() {
+		$user_id = $this->sign_in_reader();
+		$this->make_subscription( $user_id, self::DIGITAL, 'active' );
+		$this->make_failed_renewal(
+			$user_id,
+			self::PRINT,
+			'failed',
+			[
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::PRINT,
+							'name'       => 'Print Edition',
+						]
+					),
+				],
+			]
+		);
+
+		$alerts = My_Account_Alerts::get_alerts();
+
+		$this->assertCount( 1, $alerts );
+		$this->assertSame( "We couldn't take the $250.00 payment for Print Edition on December 7, 2026. Pay it to restart that subscription.", $alerts[0]['message'] );
+		$this->assertSame( "We couldn't take the $250.00 payment for Print Edition on December 7, 2026. Pay it to restart that subscription.", $this->request_drawer()['alert']['message'] );
 	}
 
 	/**
@@ -478,7 +538,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertTrue( My_Account_Alerts::page_shows_payment( $subscription ) );
 
 		$this->make_expiring_card_subscription( $user_id, self::DONATION_MONTHLY );
-		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->page_alert_html( [ 'view-order' => (string) $order_id ] ), 'The order page leads with the next alert.' );
+		$this->assertStringContainsString( 'The card for your monthly donation expires before the next donation.', $this->page_alert_html( [ 'view-order' => (string) $order_id ] ), 'The order page leads with the next alert.' );
 	}
 
 	/**
@@ -497,7 +557,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$alert = My_Account_Alerts::get_page_alert();
 		$this->assertSame( 'card', $alert['kind'] );
 		$this->assertSame( $expiry->get_id(), $alert['subscription']->get_id() );
-		$this->assertStringContainsString( 'Your card expires before your next donation.', $this->page_alert_html( [ 'view-subscription' => (string) $failed->get_id() ] ) );
+		$this->assertStringContainsString( 'The card for your monthly donation expires before the next donation.', $this->page_alert_html( [ 'view-subscription' => (string) $failed->get_id() ] ) );
 
 		$wp->query_vars = [ 'subscriptions' => '' ];
 		$this->reset_caches();
@@ -576,7 +636,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 			[
 				'kind'    => 'payment',
 				'type'    => 'warning',
-				'message' => "We couldn't take your $250.00 payment on December 7, 2026. Pay it to restart your subscription.",
+				'message' => "We couldn't take the $250.00 payment for Digital Subscription on December 7, 2026. Pay it to restart that subscription.",
 				'url'     => esc_url_raw( $subscription->get_last_order( 'all', [ 'renewal' ] )->get_checkout_payment_url() ),
 				'label'   => 'Pay $250.00',
 				'context' => 'Digital Subscription',
