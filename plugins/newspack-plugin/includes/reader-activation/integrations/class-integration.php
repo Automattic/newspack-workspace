@@ -908,9 +908,9 @@ abstract class Integration {
 	 * A host that wants to hold those donations back, such as while its page asks
 	 * the reader to confirm their email, returns `false` from the
 	 * `newspack_my_account_append_donations` filter (`$append`, `$endpoint`,
-	 * `$user_id`). Add the filter before Newspack renders them, which is at
-	 * priority 20 on the endpoint's action, and before any call to
-	 * `appends_donations_to()`, such as on `init`.
+	 * `$user_id`). Add the filter before Newspack renders them, at priority 20
+	 * on the endpoint's action, and before any `appends_donations_to()` call:
+	 * hooking it on `init` covers both.
 	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by
