@@ -25,6 +25,30 @@ const onActivate = ( element: HTMLElement, action: () => void ) => {
 	} );
 };
 
+const PASSWORD_FIELDS = [ 'current_password', 'password_1', 'password_2' ];
+const ERROR_ID = new RegExp( `^(${ PASSWORD_FIELDS.join( '|' ) })-error(-\\d+)?$` );
+
+/**
+ * Remove a password input's invalid state and its references to the password
+ * fields' error messages, keeping any other description it has.
+ *
+ * @param form Change password form.
+ * @param id   Input ID.
+ */
+const clearFieldError = ( form: HTMLFormElement, id: string ) => {
+	const input = form.querySelector< HTMLInputElement >( `#${ id }` );
+	if ( ! input ) {
+		return;
+	}
+	input.removeAttribute( 'aria-invalid' );
+	const describedBy = ( input.getAttribute( 'aria-describedby' ) ?? '' ).split( /\s+/ ).filter( token => token && ! ERROR_ID.test( token ) );
+	if ( describedBy.length ) {
+		input.setAttribute( 'aria-describedby', describedBy.join( ' ' ) );
+	} else {
+		input.removeAttribute( 'aria-describedby' );
+	}
+};
+
 /**
  * Set up the disclosure inside a container.
  *
@@ -49,6 +73,8 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 	if ( cancel ) {
 		onActivate( cancel, () => {
 			form.reset();
+			form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
+			PASSWORD_FIELDS.forEach( id => clearFieldError( form, id ) );
 			form.hidden = true;
 			toggle.hidden = false;
 			toggle.setAttribute( 'aria-expanded', 'false' );
