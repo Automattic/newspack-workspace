@@ -8,6 +8,7 @@
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
+use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Products;
 
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
@@ -322,6 +323,21 @@ class Newspack_Test_My_Account_Order_Links extends WP_UnitTestCase {
 
 		$renewal = $this->create_renewal( 'failed', '' );
 		$this->assertSame( $renewal->get_checkout_payment_url(), $this->follow_view_order( $renewal->get_id() ) );
+	}
+
+	/**
+	 * A reader whose account is locked until they verify their email goes back to My
+	 * Account, not to the page to pay.
+	 */
+	public function test_locked_reader_is_sent_to_my_account() {
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		$donation = $this->create_donation(
+			[
+				'status'    => 'pending',
+				'date_paid' => '',
+			]
+		);
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->follow_view_order( $donation->get_id() ) );
 	}
 
 	/**
