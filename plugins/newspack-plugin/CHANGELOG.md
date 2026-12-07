@@ -1,3 +1,10 @@
+## newspack [6.60.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.60.0...newspack@6.60.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **newspack-plugin:** bundle newspack-blocks minus Content Loop ([#1442](https://github.com/Automattic/newspack-workspace/issues/1442)) ([a615737](https://github.com/Automattic/newspack-workspace/commit/a615737d714bee57f598d333725747c03d534b2d))
+
 # newspack [6.60.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.2...newspack@6.60.0) (2026-12-07)
 
 
