@@ -13,10 +13,6 @@
 }
 
 .newspack-my-account__overview-card {
-	&__details {
-		flex: 1;
-	}
-
 	&__title {
 		margin: 0;
 	}
@@ -27,18 +23,6 @@
 }
 
 @include mixins.media( mobile ) {
-	.newspack-my-account__overview .newspack-ui__box.newspack-my-account__subscription-card {
-		padding: var(--newspack-ui-spacer-3);
-	}
-
-	.newspack-my-account__overview .newspack-my-account__subscription-card__details,
-	.newspack-my-account__overview-card__details,
-	.newspack-my-account__overview-card__details > .newspack-ui__stack {
-		&.newspack-ui__stack {
-			gap: 0;
-		}
-	}
-
 	.newspack-my-account__row-link > svg {
 		display: none;
 	}
@@ -74,7 +58,7 @@
 		gap: 0;
 	}
 
-	.newspack-my-account .newspack-ui__box.newspack-my-account__overview-card > .newspack-my-account__overview-card__details.newspack-ui__stack {
+	.newspack-my-account .newspack-ui__box.newspack-my-account__overview-card > .newspack-my-account__subscription-card__details.newspack-ui__stack {
 		gap: var(--newspack-ui-spacer-1);
 	}
 }
