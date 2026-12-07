@@ -106,6 +106,98 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/*
+	 * --- Turning groups on or off ---
+	 */
+
+	/**
+	 * Settings saves, as [ group on before, settings saved, whether its members are announced ].
+	 *
+	 * @return array[]
+	 */
+	public function data_group_setting_saves() {
+		return [
+			'turned off'    => [ 'yes', [ 'enabled' => false ], true ],
+			'turned on'     => [ 'no', [ 'enabled' => true ], true ],
+			'limit changed' => [ 'yes', [ 'limit' => 5 ], false ],
+		];
+	}
+
+	/**
+	 * Turning a group on or off announces its members, read from the group itself
+	 * since a group that is off lists none, and says it was a toggle. Other settings
+	 * announce no one.
+	 *
+	 * @dataProvider data_group_setting_saves
+	 *
+	 * @param string $enabled   The group's setting before the save.
+	 * @param array  $settings  Settings saved.
+	 * @param bool   $announced Whether the members are announced.
+	 */
+	public function test_group_toggle_announces_its_members( $enabled, $settings, $announced ) {
+		$subscription = $this->make_subscription_with_product( [], [ 'enabled' => $enabled ] );
+		$member_id    = self::factory()->user->create();
+		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		$calls = [];
+		add_action(
+			'newspack_subscription_readers_changed',
+			function ( $user_ids, $announced_subscription, $is_group_toggle = null ) use ( &$calls ) {
+				$calls[] = [ $user_ids, $is_group_toggle ];
+			},
+			10,
+			3
+		);
+
+		Group_Subscription_Settings::update_subscription_settings( $subscription, $settings );
+
+		$this->assertSame( $announced ? [ [ [ $member_id ], true ] ] : [], $calls );
+	}
+
+	/**
+	 * Post meta writes, as [ post type, meta key suffix, write, whether recorded ].
+	 *
+	 * @return array[]
+	 */
+	public function data_product_meta_writes() {
+		return [
+			'toggle added on variation'   => [ 'product_variation', 'enabled', 'add', true ],
+			'toggle changed'              => [ 'product', 'enabled', 'update', true ],
+			'toggle removed'              => [ 'product', 'enabled', 'delete', true ],
+			'toggle saved unchanged'      => [ 'product', 'enabled', 'same', false ],
+			'other product meta'          => [ 'product', 'limit', 'update', false ],
+			'subscription stored as post' => [ 'shop_subscription', 'enabled', 'add', false ],
+		];
+	}
+
+	/**
+	 * A write to a product's group toggle is recorded site-wide, because the groups
+	 * that inherit it turn on or off with no event naming them. Other writes are not.
+	 *
+	 * @dataProvider data_product_meta_writes
+	 *
+	 * @param string $post_type Post type written to.
+	 * @param string $key       Meta key, without the group prefix.
+	 * @param string $write     How the meta is written.
+	 * @param bool   $recorded  Whether the write is recorded.
+	 */
+	public function test_product_toggle_write_is_recorded( $post_type, $key, $write, $recorded ) {
+		$post_id  = self::factory()->post->create( [ 'post_type' => $post_type ] );
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . $key;
+		if ( 'add' !== $write ) {
+			add_post_meta( $post_id, $meta_key, 'yes' );
+		}
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, 0 );
+
+		match ( $write ) {
+			'add'    => add_post_meta( $post_id, $meta_key, 'yes' ),
+			'update' => update_post_meta( $post_id, $meta_key, 'no' ),
+			'same'   => update_post_meta( $post_id, $meta_key, 'yes' ),
+			'delete' => delete_post_meta( $post_id, $meta_key ),
+		};
+
+		$this->assertSame( $recorded, Group_Subscription_Settings::get_products_changed_at() > 0 );
+	}
+
+	/*
 	 * --- 'limit' setting ---
 	 */
 
@@ -682,6 +774,134 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$this->assertSame( 'number', $options['newspack_group_subscription_min_seats']['type'] );
 		$this->assertStringContainsString( 'show_if_newspack_group_subscription_per_seat', $options['newspack_group_subscription_max_seats']['wrapper_class'] );
 		$this->assertStringContainsString( 'show_if_newspack_group_subscription_per_team', $options['newspack_group_subscription_limit']['wrapper_class'] );
+	}
+
+	/**
+	 * The product editor never shows a seat minimum below 1. The field carries `min="1"`, and
+	 * the browser refuses to submit the product form while a field sits below its minimum,
+	 * even when the field is hidden because the product isn't priced per seat. A stored 0
+	 * would leave the publisher unable to save the product.
+	 */
+	public function test_seat_minimum_below_floor_renders_at_floor() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
+
+		$product_id = self::factory()->post->create();
+		update_post_meta( $product_id, $meta_key, 0 );
+		wc_create_mock_product(
+			[
+				'id'   => $product_id,
+				'type' => 'subscription',
+				'meta' => [ $meta_key => 0 ],
+			]
+		);
+		$GLOBALS['post'] = get_post( $product_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_product_pricing_options( [] );
+		$product_form = ob_get_clean();
+
+		$variation_id = 9001;
+		wc_create_mock_product(
+			[
+				'id'   => $variation_id,
+				'type' => 'subscription_variation',
+				'meta' => [ $meta_key => 0 ],
+			]
+		);
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_variation_pricing_options( 2, [ $meta_key => [ '0' ] ], (object) [ 'ID' => $variation_id ] );
+		$variation_form = ob_get_clean();
+		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="1"', $product_form, 'A product with a stored 0 should show a seat minimum of 1.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="1"', $variation_form, 'A variation with a stored 0 should show a seat minimum of 1.' );
+	}
+
+	/**
+	 * Saving a product whose seat minimum field is blank stores 1 rather than 0, so the stored
+	 * value is one the field accepts without relying on the editor to correct it on display.
+	 */
+	public function test_blank_seat_minimum_saves_at_floor() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
+
+		$product   = wc_create_mock_product(
+			[
+				'id'   => 9002,
+				'type' => 'subscription',
+			]
+		);
+		$variation = wc_create_mock_product(
+			[
+				'id'   => 9003,
+				'type' => 'subscription_variation',
+			]
+		);
+
+		$_POST = [
+			'product-type' => 'subscription',
+			$meta_key      => '',
+		];
+		\Newspack\WooCommerce_Products::save_custom_product_options( $product->get_id() );
+		$_POST = [ $meta_key => [ 2 => '' ] ];
+		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 2 );
+		$_POST = [];
+
+		$this->assertSame( 1, $product->get_meta( $meta_key ), 'A product saved with a blank seat minimum should store 1.' );
+		$this->assertSame( 1, $variation->get_meta( $meta_key ), 'A variation saved with a blank seat minimum should store 1.' );
+	}
+
+	/**
+	 * A seat minimum above the floor shows and saves unchanged. The floor exists to keep the
+	 * form submittable; it must never replace a minimum a publisher chose for per-seat pricing.
+	 */
+	public function test_seat_minimum_above_floor_is_kept() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
+
+		$product_id = self::factory()->post->create();
+		$product    = wc_create_mock_product(
+			[
+				'id'   => $product_id,
+				'type' => 'subscription',
+				'meta' => [ $meta_key => 3 ],
+			]
+		);
+		$GLOBALS['post'] = get_post( $product_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_product_pricing_options( [] );
+		$product_form    = ob_get_clean();
+		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$variation = wc_create_mock_product(
+			[
+				'id'   => 9004,
+				'type' => 'subscription_variation',
+			]
+		);
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_variation_pricing_options( 0, [ $meta_key => [ '3' ] ], (object) [ 'ID' => $variation->get_id() ] );
+		$variation_form = ob_get_clean();
+
+		$_POST = [
+			'product-type' => 'subscription',
+			$meta_key      => '3',
+		];
+		\Newspack\WooCommerce_Products::save_custom_product_options( $product_id );
+		$_POST = [ $meta_key => [ 0 => '3' ] ];
+		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 0 );
+		$_POST = [];
+
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="3"', $product_form, 'A product with a seat minimum of 3 should show 3.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[0]" value="3"', $variation_form, 'A variation with a seat minimum of 3 should show 3.' );
+		$this->assertSame( 3, $product->get_meta( $meta_key ), 'A product saved with a seat minimum of 3 should store 3.' );
+		$this->assertSame( 3, $variation->get_meta( $meta_key ), 'A variation saved with a seat minimum of 3 should store 3.' );
 	}
 
 	/*

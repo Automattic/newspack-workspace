@@ -1,11 +1,10 @@
-/* eslint-disable jsx-a11y/anchor-is-valid, @typescript-eslint/no-explicit-any */
-
 /**
  * Internal dependencies
  */
 import QueryControls from '../../components/query-controls';
 import { postsBlockSelector, postsBlockDispatch, isBlogPrivate, shouldReflow } from './utils';
 import { getBylineHTML, formatSponsorLogos, formatSponsorByline, getPostStatusLabel } from '../../shared/js/utils';
+import { preventPreviewNavigation } from '../../shared/js/inert-preview';
 import { PostTypesPanel, PostStatusesPanel } from '../../components/editor-panels';
 
 /**
@@ -16,7 +15,7 @@ import classNames from 'classnames';
 /**
  * Newspack dependencies
  */
-import { aspectLandscape, aspectPortrait, aspectSquare } from 'newspack-icons';
+import { aspectPortrait, aspectSquare } from 'newspack-icons';
 
 /**
  * WordPress dependencies
@@ -40,7 +39,18 @@ import {
 import { withDispatch, withSelect } from '@wordpress/data';
 import { compose } from '@wordpress/compose';
 import { decodeEntities } from '@wordpress/html-entities';
-import { fullscreen, grid, image, list, postFeaturedImage, pullLeft, pullRight, sidesAll, textColor as typeScaleIcon } from '@wordpress/icons';
+import {
+	aspectRatio,
+	fullscreen,
+	grid,
+	image,
+	list,
+	postFeaturedImage,
+	pullLeft,
+	pullRight,
+	sidesAll,
+	textColor as typeScaleIcon,
+} from '@wordpress/icons';
 
 let IS_SUBTITLE_SUPPORTED_IN_THEME: boolean;
 if ( typeof window === 'object' && window.newspack_blocks_data && window.newspack_blocks_data.post_subtitle ) {
@@ -84,17 +94,24 @@ class Edit extends Component< HomepageArticlesProps > {
 		);
 
 		const postTitle = this.titleForPost( post );
+		// post_link is empty when the post has no public URL, and the front end
+		// renders the title and thumbnail unlinked in that case
+		// (templates/article.php). Mirror it here rather than emitting an anchor
+		// with no destination.
+		const featuredImage = post.newspack_featured_image_src ? (
+			<Fragment>
+				{ imageShape === 'landscape' && <img src={ post.newspack_featured_image_src.landscape } alt="" /> }
+				{ imageShape === 'portrait' && <img src={ post.newspack_featured_image_src.portrait } alt="" /> }
+				{ imageShape === 'square' && <img src={ post.newspack_featured_image_src.square } alt="" /> }
+				{ imageShape === 'uncropped' && <img src={ post.newspack_featured_image_src.uncropped } alt="" /> }
+			</Fragment>
+		) : null;
 		return (
 			<article className={ postClasses } key={ post.id } style={ styles }>
 				{ getPostStatusLabel( post ) }
 				{ showImage && post.newspack_featured_image_src && (
 					<figure className="post-thumbnail" key="thumbnail">
-						<a href="#">
-							{ imageShape === 'landscape' && <img src={ post.newspack_featured_image_src.landscape } alt="" /> }
-							{ imageShape === 'portrait' && <img src={ post.newspack_featured_image_src.portrait } alt="" /> }
-							{ imageShape === 'square' && <img src={ post.newspack_featured_image_src.square } alt="" /> }
-							{ imageShape === 'uncropped' && <img src={ post.newspack_featured_image_src.uncropped } alt="" /> }
-						</a>
+						{ post.post_link ? <a href={ post.post_link }>{ featuredImage }</a> : featuredImage }
 						{ ( showCaption || showCredit ) && (
 							<div
 								dangerouslySetInnerHTML={ {
@@ -115,14 +132,14 @@ class Edit extends Component< HomepageArticlesProps > {
 						</div>
 					) }{ ' ' }
 					{ showTagLabels && post.newspack_tag_labels && (
-						<div className="tag-labels">
+						<div className="newspack-tag-labels tag-labels">
 							{ post.newspack_tag_labels.map( ( newspack_tag_label, index ) => {
 								return newspack_tag_label.link ? (
-									<a key={ index } href="#" className="tag-label flag">
+									<a key={ index } href={ newspack_tag_label.link } className="newspack-tag-label tag-label flag">
 										{ newspack_tag_label.flag }
 									</a>
 								) : (
-									<span key={ index } className="tag-label flag">
+									<span key={ index } className="newspack-tag-label tag-label flag">
 										{ newspack_tag_label.flag }
 									</span>
 								);
@@ -131,11 +148,11 @@ class Edit extends Component< HomepageArticlesProps > {
 					) }
 					{ RichText.isEmpty( sectionHeader ) ? (
 						<h2 className="entry-title" key="title">
-							<a href="#">{ postTitle }</a>
+							{ post.post_link ? <a href={ post.post_link }>{ postTitle }</a> : postTitle }
 						</h2>
 					) : (
 						<h3 className="entry-title" key="title">
-							<a href="#">{ postTitle }</a>
+							{ post.post_link ? <a href={ post.post_link }>{ postTitle }</a> : postTitle }
 						</h3>
 					) }
 					{ IS_SUBTITLE_SUPPORTED_IN_THEME && showSubtitle && (
@@ -154,7 +171,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						</RawHTML>
 					) }
 					{ showReadMore && post.post_link && (
-						<a href="#" key="readmore" className="more-link">
+						<a href={ post.post_link } key="readmore" className="more-link">
 							{ readMoreLabel }
 						</a>
 					) }
@@ -257,7 +274,7 @@ class Edit extends Component< HomepageArticlesProps > {
 			},
 		];
 
-		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: any ) => setAttributes( { [ key ]: value } );
+		const handleAttributeChange = ( key: HomepageArticlesAttributesKey ) => ( value: unknown ) => setAttributes( { [ key ]: value } );
 
 		return (
 			<Fragment>
@@ -277,7 +294,7 @@ class Edit extends Component< HomepageArticlesProps > {
 				<PanelBody title={ __( 'Settings', 'newspack-blocks' ) } className="newspack-block__panel is-content">
 					<QueryControls
 						numberOfItems={ postsToShow }
-						onNumberOfItemsChange={ ( _postsToShow: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
+						onNumberOfItemsChange={ ( _postsToShow?: number ) => setAttributes( { postsToShow: _postsToShow || 1 } ) }
 						specificMode={ specificMode }
 						onSpecificModeChange={ () => setAttributes( { specificMode: true } ) }
 						onLoopModeChange={ () => setAttributes( { specificMode: false } ) }
@@ -302,6 +319,7 @@ class Edit extends Component< HomepageArticlesProps > {
 						customTaxonomyExclusions={ customTaxonomyExclusions }
 						onCustomTaxonomyExclusionsChange={ handleAttributeChange( 'customTaxonomyExclusions' ) }
 						postType={ postType }
+						includedPostStatuses={ attributes.includedPostStatuses }
 						allowDedupeCurrentValue={ ! attributes.deduplicate }
 						onAllowDedupeChange={ ( value: boolean ) => setAttributes( { deduplicate: ! value } ) }
 					/>
@@ -649,7 +667,7 @@ class Edit extends Component< HomepageArticlesProps > {
 
 		const blockControlsImageShape = [
 			{
-				icon: aspectLandscape,
+				icon: aspectRatio,
 				title: __( 'Landscape image shape', 'newspack-blocks' ),
 				isActive: imageShape === 'landscape',
 				onClick: () => setAttributes( { imageShape: 'landscape' } ),
@@ -694,6 +712,7 @@ class Edit extends Component< HomepageArticlesProps > {
 				<div
 					{ ...blockProps }
 					className={ classes }
+					onClickCapture={ preventPreviewNavigation }
 					style={ {
 						color: textColor.color,
 					} }
@@ -742,16 +761,21 @@ class Edit extends Component< HomepageArticlesProps > {
 	}
 }
 
-const EditWithBlockProps = ( props: any ) => {
+const EditWithBlockProps = ( props: Omit< HomepageArticlesProps, 'blockProps' > ) => {
 	const blockProps = useBlockProps();
 	return <Edit { ...props } blockProps={ blockProps } />;
 };
 
-// withSelect/withDispatch type their map functions against the registry's own
-// loose signatures; the casts stay at this call site so the exported selector
-// and dispatcher keep their precise parameter types.
-export default compose( [
+type SelectorArgs = Parameters< typeof postsBlockSelector >;
+type DispatcherArgs = Parameters< typeof postsBlockDispatch >;
+
+// withSelect/withDispatch hand the map functions untyped own props and a loosely
+// typed `dispatch`; the casts stay at this call site so the exported selector and
+// dispatcher keep their precise parameter types.
+export default compose(
 	withColors( { textColor: 'color' } ),
-	withSelect( postsBlockSelector as any ),
-	withDispatch( postsBlockDispatch as any ),
-] as any )( EditWithBlockProps );
+	withSelect( ( select, ownProps ) => postsBlockSelector( namespace => select( namespace ), ownProps as SelectorArgs[ 1 ] ) ),
+	withDispatch( ( dispatch, ownProps ) =>
+		postsBlockDispatch( namespace => dispatch( namespace ) as ReturnType< DispatcherArgs[ 0 ] >, ownProps as DispatcherArgs[ 1 ] )
+	)
+)( EditWithBlockProps );

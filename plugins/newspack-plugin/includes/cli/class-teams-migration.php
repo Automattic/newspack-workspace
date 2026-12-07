@@ -80,6 +80,14 @@ class Teams_Migration {
 	const MIGRATED_TEAM_ID_META_KEY = Group_Subscription::MIGRATED_TEAM_ID_META_KEY;
 
 	/**
+	 * Sub column of a migrate-teams summary row for a team skipped because it had
+	 * nothing to reuse and no access to carry over.
+	 *
+	 * @var string
+	 */
+	const SKIPPED_ENDED_TEAM = 'SKIPPED';
+
+	/**
 	 * Value-requiring flags of migrate-manual-members, for the raw-argv bare-flag
 	 * guard. See get_valueless_value_flags().
 	 *
@@ -120,7 +128,8 @@ class Teams_Migration {
 	 * was previously migrated to (stamped with MIGRATED_TEAM_ID_META_KEY), falling
 	 * back to an unmarked group subscription owned by the team owner for groups from
 	 * migrator runs predating per-team marking. If none is found, creates a new $0
-	 * subscription on the given product.
+	 * subscription on the given product, provided someone in the team still has
+	 * access through it (see below).
 	 *
 	 * The command is idempotent — re-running it updates existing group
 	 * subscriptions in place rather than creating duplicates. Reuse keys on the
@@ -143,12 +152,31 @@ class Teams_Migration {
 	 * what the reader asked for; re-aligning it onto the migration product would
 	 * overwrite that end date and extend their access indefinitely.
 	 *
-	 * Two cases are skipped rather than migrated, and reported as errors in the
+	 * Three cases are skipped rather than migrated, and reported as errors in the
 	 * summary: a paid team whose own product no published gate accepts, since
-	 * granting access would mean rewriting what the publisher charges; and a team
-	 * whose paid subscription is on hold for payment recovery and which has no
-	 * migrated group to update, since creating one would hand the owner permanent
-	 * free access and remove their reason to fix their payment method.
+	 * granting access would mean rewriting what the publisher charges; a $0 team
+	 * whose subscription holds no product a published gate accepts (often no line
+	 * items at all) when no --product-id is passed to re-align it, since its
+	 * members would join a group that grants them nothing; and a team whose paid
+	 * subscription is on hold for payment recovery and which has no migrated group
+	 * to update, since creating one would hand the owner permanent free access and
+	 * remove their reason to fix their payment method.
+	 *
+	 * A team with nothing to reuse in which nobody has access today is skipped and
+	 * reported as SKIPPED, not as an error. That is the usual state of a team whose
+	 * subscription was cancelled or expired, since Teams ends its members'
+	 * memberships with it. Creating a $0 group for it would re-add every lapsed
+	 * member and hand them free access they no longer have. "Has access" means a
+	 * WooCommerce Memberships user membership linked to the team (Teams stamps each
+	 * seat's membership with `_team_id`) in a status that grants access today. A
+	 * team never linked to a subscription must also be within its own end date:
+	 * Teams ends such a team on that date and its members' memberships can lag
+	 * behind it. A team holding only pending invitees has nobody with access, so
+	 * it is skipped and its invitees are listed as unresolved. The check is per
+	 * team: a team that passes it re-adds all of its members, and its end date
+	 * carries over to the new group. Pass --include-ended-teams to create a group
+	 * for every team with nothing to reuse, and add --team-ids to limit that to
+	 * the listed teams.
 	 *
 	 * Pending team invitations are not re-sent. Their existing `join-team` links keep
 	 * working: once WooCommerce Teams is deactivated the plugin answers that route and
@@ -171,12 +199,19 @@ class Teams_Migration {
 	 * [--only-unlinked]
 	 * : Only process teams that have no linked subscription. Use to safely re-run the command for previously skipped teams.
 	 *
+	 * [--include-ended-teams]
+	 * : With --product-id, create a subscription for every team that has nothing to reuse, including teams in which nobody has access today. Without it those teams are skipped and marked SKIPPED in the summary. Combine with --team-ids to create one for the listed teams only.
+	 *
+	 * [--team-ids=<ids>]
+	 * : Comma-delimited list of team IDs to process; every other team is left alone. Each ID must be a published team, or the run stops before writing anything.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp newspack migrate-teams --product-id=519858
 	 *     wp newspack migrate-teams --product-id=519858 --live
 	 *     wp newspack migrate-teams --skip-unlinked --live
 	 *     wp newspack migrate-teams --product-id=519858 --only-unlinked --live
+	 *     wp newspack migrate-teams --product-id=519858 --team-ids=4521 --include-ended-teams --live
 	 *
 	 * @param array $args       Positional args (unused).
 	 * @param array $assoc_args Named args.
@@ -188,8 +223,26 @@ class Teams_Migration {
 		$dry_run             = ! (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'live', false );
 		$skip_unlinked       = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'skip-unlinked', false );
 		$only_unlinked       = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'only-unlinked', false );
+		$include_ended_teams = (bool) \WP_CLI\Utils\get_flag_value( $assoc_args, 'include-ended-teams', false );
+		$team_ids            = \WP_CLI\Utils\get_flag_value( $assoc_args, 'team-ids', '' );
 
 		// Pre-flight checks.
+		// A --team-ids that names no team would otherwise widen the run to every
+		// team: a bare flag reaches this method as the empty default (see
+		// get_valueless_value_flags()), and an unset shell variable as ''.
+		$team_ids_given   = array_key_exists( 'team-ids', $assoc_args );
+		$team_ids_missing = 'The --team-ids flag requires a value (e.g. --team-ids=12,34).';
+		if ( self::get_valueless_value_flags( null, [ '--team-ids' ] ) || ! is_string( $team_ids ) ) {
+			WP_CLI::error( $team_ids_missing );
+		}
+		$team_ids = self::parse_id_tokens( $team_ids, 'team ID', '--team-ids' );
+		if ( \is_wp_error( $team_ids ) ) {
+			WP_CLI::error( $team_ids->get_error_message() );
+		}
+		if ( $team_ids_given && ! $team_ids ) {
+			WP_CLI::error( $team_ids_missing );
+		}
+
 		if ( ! $product_id && ! $skip_unlinked ) {
 			WP_CLI::error( 'Missing required option: --product-id=<id>. Pass --skip-unlinked if you only want to process teams already linked to a subscription.' );
 		}
@@ -213,6 +266,11 @@ class Teams_Migration {
 		// the migration-product block would leave that guard dead in the one mode
 		// where every team it protects is in scope.
 		$access_product_ids = self::get_gate_access_product_ids();
+		// A gate that accepts any active subscription grants every migrated group
+		// access whatever its products, so no product check below applies.
+		if ( self::gates_accept_any_subscription() ) {
+			$access_product_ids = [];
+		}
 		if ( $product_id && ! $migration_product ) {
 			WP_CLI::error( sprintf( 'Product ID %d not found. Aborting.', $product_id ) );
 		}
@@ -272,6 +330,32 @@ class Teams_Migration {
 			}
 		}
 
+		$team_query = [
+			'post_type'      => 'wc_memberships_team',
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'orderby'        => 'ID',
+			'order'          => 'ASC',
+			'no_found_rows'  => true,
+		];
+		if ( $team_ids ) {
+			$team_query['post__in'] = $team_ids;
+		}
+		$teams = \get_posts( $team_query );
+
+		// A listed ID that matched no team is most likely a typo for the team the
+		// operator meant to migrate, so stop rather than migrate fewer than listed.
+		$unknown_team_ids = array_diff( $team_ids, $teams );
+		if ( $unknown_team_ids ) {
+			WP_CLI::error( sprintf( 'Not a published team: %s. Fix the --team-ids input and re-run.', implode( ', ', $unknown_team_ids ) ) );
+		}
+
+		// After the last check that can abort the run: flagging takes the product off sale.
+		if ( $migration_product ) {
+			self::maybe_flag_complimentary_product( $migration_product, $dry_run );
+		}
+
 		if ( $dry_run ) {
 			WP_CLI::line( '' );
 			WP_CLI::line( '*** DRY RUN MODE — no data will be modified. Pass --live to apply. ***' );
@@ -283,18 +367,6 @@ class Teams_Migration {
 		// activity during the run.
 		self::suppress_woocommerce_emails();
 		self::suppress_data_events();
-
-		$teams = \get_posts(
-			[
-				'post_type'      => 'wc_memberships_team',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'orderby'        => 'ID',
-				'order'          => 'ASC',
-				'no_found_rows'  => true,
-			]
-		);
 
 		$total = count( $teams );
 		WP_CLI::line( sprintf( 'Found %d active team membership(s). Starting migration…', $total ) );
@@ -311,8 +383,14 @@ class Teams_Migration {
 			WP_CLI::warning( sprintf( '%d pending team invitation(s) hold a stored address that is not a valid email. They cannot be listed by this command; find them by looking for wc_team_invitation posts whose title is not an email address.', $invitation_drop_count ) );
 		}
 
+		// One query for the whole run rather than one per team. Only the create
+		// branch reads it, and only when it can create.
+		$team_ids_with_access = ( $migration_product && ! $include_ended_teams ) ? self::get_team_ids_with_member_access() : [];
+
 		$summary               = [];
 		$skipped               = [];
+		$no_access_reasons     = []; // Team ID → why a team marked SKIPPED had no access to carry over.
+		$ungated_free_skips    = 0; // $0 teams skipped because no gate accepts their subscription's products.
 		$invitation_rows       = []; // Pending-invitation rows: team → invitee email.
 		$invitation_teams_seen = []; // Teams whose invitees already have rows, so the skipped-team pass doesn't double-report.
 		$progress              = \WP_CLI\Utils\make_progress_bar( 'Migrating teams', $total );
@@ -493,6 +571,32 @@ class Teams_Migration {
 				continue;
 			}
 
+			// Nothing to reuse and nobody in the team has access through it, so there
+			// is no access to carry over. Creating a $0 group here would give the owner,
+			// and any lapsed member it re-adds, free access they do not have today. Reported
+			// as SKIPPED rather than as an error: it is the expected outcome for a
+			// team whose subscription ended, and for one nobody ever joined. A team
+			// never linked to a subscription must also be within its own term (see
+			// the command docblock).
+			$team_term_ended = ! $raw_sub_id && '' !== $end_date && strtotime( $end_date . ' UTC' ) <= time();
+			$team_has_access = isset( $team_ids_with_access[ $team_id ] ) && ! $team_term_ended;
+			if ( ! $subscription && ! $include_ended_teams && ! $team_has_access ) {
+				$summary[] = self::summary_row( $team_id, self::SKIPPED_ENDED_TEAM, 0, 0, $group_limit, false, [] );
+				if ( $team_term_ended ) {
+					$skip_reason = sprintf( 'the team, never linked to a subscription, ended on %s', $end_date );
+				} elseif ( empty( $member_ids ) && ! empty( $pending_invitations[ $team_id ] ) ) {
+					$skip_reason = sprintf( 'nobody has joined the team, so its %d pending invitation(s) will not resolve', count( $pending_invitations[ $team_id ] ) );
+				} elseif ( empty( $member_ids ) ) {
+					$skip_reason = 'nobody has joined the team';
+				} else {
+					$skip_reason = 'nobody in the team has access today';
+				}
+				$no_access_reasons[ $team_id ] = $skip_reason;
+				WP_CLI::line( sprintf( 'Team %d: nothing to reuse, and %s — skipping. Pass --team-ids=%d --include-ended-teams to create one anyway.', $team_id, $skip_reason, $team_id ) );
+				\WP_CLI\Utils\wp_clear_object_cache();
+				continue;
+			}
+
 			// Create a new subscription when none resolved above.
 			if ( ! $subscription ) {
 				$created_new = true;
@@ -528,28 +632,54 @@ class Teams_Migration {
 			$reused_is_ending  = ! $created_new && $subscription->has_status( 'pending-cancel' );
 			$reuse_keeps_terms = $reused_is_paid || $reused_is_ending;
 
-			// Access for a paid team therefore rests on its own product, since we no
-			// longer swap in --product-id. If no published gate accepts that product
-			// the migration cannot grant access without rewriting what the publisher
-			// charges — so leave the team untouched and let the operator decide,
-			// rather than silently converting a paying subscription to $0.
-			if ( $reuse_keeps_terms && ! empty( $access_product_ids ) && ! self::subscription_covers_access_products( $subscription, $access_product_ids ) ) {
+			// A re-used subscription keeps its line items unless it is re-aligned onto
+			// --product-id below, so access for its members rests on those items. A
+			// paid or ending one is never re-aligned; a $0 one is only when
+			// --product-id is passed. If no published gate accepts the products it
+			// keeps, the members would join a group that grants them nothing, and for
+			// a paid team the only fix is rewriting what the publisher charges — so
+			// leave the team untouched and let the operator decide.
+			$keeps_line_items = ! $created_new && ( $reuse_keeps_terms || ! $migration_product );
+			if ( $keeps_line_items && ! empty( $access_product_ids ) && ! self::subscription_covers_access_products( $subscription, $access_product_ids ) ) {
 				$own_product_ids = self::subscription_product_ids( $subscription );
 				$own_list        = ! empty( $own_product_ids ) ? implode( ', ', $own_product_ids ) : 'none';
-				$errors[]        = sprintf( 'subscription %d is paid and holds product(s) %s, which no published gate accepts (accepted: %s) — migrating it would either grant no access or rewrite what the publisher charges', $subscription->get_id(), $own_list, implode( ', ', $access_product_ids ) );
-				$summary[]       = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
-				WP_CLI::warning(
-					sprintf(
-						'Team %d ("%s"): linked subscription %d is a paid subscription (%s) holding product(s) %s, which no published gate accepts (accepted: %s) — skipping so the migration does not zero out what the publisher bills. Add %s to a gate\'s "Active subscription" rule, then re-run.',
-						$team_id,
-						$team->post_title,
-						$subscription->get_id(),
-						self::format_subscription_total( $subscription ),
-						$own_list,
-						implode( ', ', $access_product_ids ),
-						$own_list
-					)
-				);
+				$accepted_list   = implode( ', ', $access_product_ids );
+				if ( $reused_is_paid ) {
+					$errors[] = sprintf( 'subscription %d is paid and holds product(s) %s, which no published gate accepts (accepted: %s) — migrating it would either grant no access or rewrite what the publisher charges', $subscription->get_id(), $own_list, $accepted_list );
+					WP_CLI::warning(
+						sprintf(
+							'Team %d ("%s"): linked subscription %d is a paid subscription (%s) holding product(s) %s, which no published gate accepts (accepted: %s) — skipping so the migration does not zero out what the publisher bills. Add %s to a gate\'s "Active subscription" rule, then re-run.',
+							$team_id,
+							$team->post_title,
+							$subscription->get_id(),
+							self::format_subscription_total( $subscription ),
+							$own_list,
+							$accepted_list,
+							$own_list
+						)
+					);
+				} else {
+					++$ungated_free_skips;
+					// audit-subscription-products --map is no fix here: it re-points only
+					// orphaned or picker-ineligible line items, never a missing one or a
+					// valid product that no gate lists.
+					$repair   = empty( $own_product_ids )
+						? 'Add an accepted product to it as a $0 line item'
+						: sprintf( 'Add %s to a gate\'s "Active subscription" rule, or add an accepted product to it as a $0 line item', $own_list );
+					$errors[] = sprintf( 'subscription %d is $0 and holds product(s) %s, which no published gate accepts (accepted: %s) — its members would gain no access', $subscription->get_id(), $own_list, $accepted_list );
+					WP_CLI::warning(
+						sprintf(
+							'Team %d ("%s"): subscription %d is a $0 subscription holding product(s) %s, which no published gate accepts (accepted: %s) — skipping, since its members would gain no access. %s, then re-run.',
+							$team_id,
+							$team->post_title,
+							$subscription->get_id(),
+							$own_list,
+							$accepted_list,
+							$repair
+						)
+					);
+				}
+				$summary[] = self::summary_row( $team_id, 'ERROR', 0, 0, $group_limit, false, $errors );
 				\WP_CLI\Utils\wp_clear_object_cache();
 				continue;
 			}
@@ -561,6 +691,16 @@ class Teams_Migration {
 			// gated, and a per-seat one is sized before the adds (below). A reused
 			// subscription that already carries a limit is still gated by it during
 			// adds; any rejected member is surfaced in the errors below.
+			// Keep the team's slug: ESP fields and segments built on Teams already hold it,
+			// so it replaces any slug a reused group already had. A slug another group
+			// already holds is not seeded, since that would merge the two groups' readers
+			// downstream; the group then derives its own.
+			$team_slug = (string) $team->post_name;
+			if ( '' !== $team_slug && Group_Subscription::is_slug_taken( $team_slug, $subscription ? $subscription->get_id() : 0 ) ) {
+				WP_CLI::warning( sprintf( 'Team %d ("%s"): another group subscription already uses the slug "%s", so this group gets its own. Systems keyed on the team slug need updating for it.', $team_id, $team->post_title, $team_slug ) );
+				$team_slug = '';
+			}
+
 			if ( ! $dry_run ) {
 				$subscription->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
 				$subscription->update_meta_data( '_newspack_group_subscription_name', $team->post_title );
@@ -568,6 +708,9 @@ class Teams_Migration {
 				// find_reusable_group_subscription() for the reuse rules and the dry-run
 				// caveat).
 				$subscription->update_meta_data( self::MIGRATED_TEAM_ID_META_KEY, $team_id );
+				if ( '' !== $team_slug ) {
+					$subscription->update_meta_data( Group_Subscription::SLUG_META_KEY, $team_slug );
+				}
 				$subscription->save();
 			}
 
@@ -644,7 +787,7 @@ class Teams_Migration {
 				}
 			}
 			if ( $not_eligible_skips ) {
-				WP_CLI::warning( sprintf( 'Team %d: %d team member(s) skipped — not eligible group members (e.g. administrators/editors), who already have full access.', $team_id, $not_eligible_skips ) );
+				WP_CLI::warning( sprintf( 'Team %d: %d team member(s) skipped — not eligible group members (staff, or excluded by the newspack_group_subscription_member_eligible filter).', $team_id, $not_eligible_skips ) );
 			}
 
 			// Set the seat limit now that members are in, using the owner-inclusive
@@ -741,6 +884,14 @@ class Teams_Migration {
 			}
 		}
 
+		if ( ! empty( $no_access_reasons ) ) {
+			WP_CLI::line( '' );
+			WP_CLI::line( sprintf( '=== SKIPPED: NO ACCESS TO CARRY OVER — %d total ===', count( $no_access_reasons ) ) );
+			foreach ( $no_access_reasons as $skipped_team_id => $skip_reason ) {
+				WP_CLI::line( sprintf( 'Team %d: %s', $skipped_team_id, $skip_reason ) );
+			}
+		}
+
 		// Skipped teams section.
 		if ( ! empty( $skipped ) ) {
 			WP_CLI::line( '' );
@@ -750,9 +901,10 @@ class Teams_Migration {
 		}
 
 		// Invitees of teams the run never reached — skipped by --skip-unlinked or
-		// --only-unlinked, or errored out for having no subscription to migrate into.
-		// They are listed too, so "the pending invitees are always listed" holds for
-		// every team rather than only the processed ones. The em dash in their `sub`
+		// --only-unlinked, skipped with no access to carry over, or errored out for
+		// having no subscription to migrate into. They are listed too, so "the
+		// pending invitees are always listed" holds for every team in scope rather than only
+		// the processed ones. The em dash in their `sub`
 		// column is what tells an operator their links resolve to nothing: with no group
 		// subscription to map onto, the handler can only show the invalid-link notice.
 		foreach ( $pending_invitations as $team_id => $team_emails ) {
@@ -780,14 +932,30 @@ class Teams_Migration {
 			\WP_CLI\Utils\format_items( 'table', $invitation_rows, [ 'team_id', 'sub', 'invitee' ] );
 		}
 
-		$new_count = count( array_filter( $summary, fn( $r ) => $r['created_new'] ) );
+		// A team that never reached a subscription carries 'ERROR' in place of its
+		// ID, and one skipped for having no access carries SKIPPED; counting either
+		// as "used existing" or "new" would read as migrated.
+		$ended_count   = count( array_filter( $summary, fn( $r ) => self::SKIPPED_ENDED_TEAM === $r['subscription_id'] ) );
+		$migrated_rows = array_filter( $summary, fn( $r ) => ! in_array( $r['subscription_id'], [ 'ERROR', self::SKIPPED_ENDED_TEAM ], true ) );
+		$new_count     = count( array_filter( $migrated_rows, fn( $r ) => $r['created_new'] ) );
 		WP_CLI::line( '' );
-		WP_CLI::success( sprintf( 'Done. %d team(s) processed: %d used existing subscriptions, %d had new subscriptions created, %d skipped, %d had error(s).', count( $summary ), count( $summary ) - $new_count, $new_count, count( $skipped ), count( $errored_rows ) ) );
+		WP_CLI::success( sprintf( 'Done. %d team(s) processed: %d used existing subscriptions, %d had new subscriptions created, %d not migrated, %d skipped (no linked subscription), %d skipped with no access to carry over, %d had error(s).', count( $summary ), count( $migrated_rows ) - $new_count, $new_count, count( $summary ) - count( $migrated_rows ) - $ended_count, count( $skipped ), $ended_count, count( $errored_rows ) ) );
+		if ( $ended_count ) {
+			WP_CLI::line( 'No subscription was created for the teams marked SKIPPED above. To create one for a team anyway, re-run with --team-ids=<id> --include-ended-teams. --include-ended-teams without --team-ids creates one for each.' );
+		}
+		if ( $ungated_free_skips ) {
+			// --product-id is the other fix, but it also mints a new subscription for
+			// every team whose linked subscription is no longer active and which still
+			// holds access, which a run without it may have avoided on purpose — so it
+			// is named second.
+			WP_CLI::warning( sprintf( '%d team(s) were not migrated because their $0 subscription holds no product a published gate accepts. Repair each as its warning above says, then re-run. Passing --product-id re-aligns those not pending cancellation instead, but also creates a subscription for every team whose linked subscription is no longer active and which still holds access.', $ungated_free_skips ) );
+		}
 		if ( ! empty( $invitation_rows ) ) {
 			// Split the claim: an invitee whose team has no group subscription — skipped
-			// by the flags, or errored before one was resolved — reaches the invalid-link
-			// notice, not an invite. Reporting the two together would tell an operator it
-			// is safe to deactivate Teams without contacting anyone on the list.
+			// by the flags or for having no access to carry over, or errored before one was
+			// resolved — reaches the invalid-link notice, not an invite. Reporting the
+			// two together would tell an operator it is safe to deactivate Teams
+			// without contacting anyone on the list.
 			$unresolved = count( array_filter( $invitation_rows, fn( $row ) => '—' === $row['sub'] ) );
 			WP_CLI::success(
 				sprintf(
@@ -797,9 +965,34 @@ class Teams_Migration {
 				)
 			);
 			if ( $unresolved ) {
-				WP_CLI::warning( sprintf( '%d of them belong to teams with no group subscription (an em dash in the sub column). Those links resolve to nothing — contact those invitees directly, or re-run so their team migrates.', $unresolved ) );
+				WP_CLI::warning( sprintf( '%d of them belong to teams with no group subscription (an em dash in the sub column). Those links resolve to nothing — contact those invitees directly, or re-run so their team migrates (a team marked SKIPPED needs --team-ids=<id> --include-ended-teams).', $unresolved ) );
 			}
 		}
+	}
+
+	/**
+	 * Teams in which at least one person still has access through the team: a
+	 * WooCommerce Memberships user membership that Teams linked to the team
+	 * (`_team_id`) is in a status that grants access today. Statuses come from
+	 * Memberships_Audit::get_active_membership_statuses(), as migrate-manual-members
+	 * reads them.
+	 *
+	 * @return array<int, true> Team IDs as keys, for isset() lookups.
+	 */
+	public static function get_team_ids_with_member_access(): array {
+		global $wpdb;
+		$statuses = Memberships_Audit::get_active_membership_statuses();
+		$team_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One read for the whole CLI run.
+			$wpdb->prepare(
+				"SELECT DISTINCT pm.meta_value FROM {$wpdb->postmeta} pm
+				INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+				WHERE pm.meta_key = '_team_id'
+				AND p.post_type = 'wc_user_membership'
+				AND p.post_status IN ( " . implode( ', ', array_fill( 0, count( $statuses ), '%s' ) ) . ' )',
+				$statuses
+			)
+		);
+		return array_fill_keys( array_map( 'intval', $team_ids ), true );
 	}
 
 	/**
@@ -812,7 +1005,8 @@ class Teams_Migration {
 	 * setting already reserves one (see map_product_max_members_to_group_limit()). For
 	 * variable subscriptions, both the parent product and each subscription variation are
 	 * updated so the setting is available at whichever level WooCommerce Subscriptions
-	 * resolves the product ID.
+	 * resolves the product ID. Each variation's limit comes from its own "Maximum member
+	 * count", as Teams enforces it: a variation with none is unlimited, whatever the parent holds.
 	 *
 	 * A product sold with Teams' per-member pricing is switched to per-seat group
 	 * pricing, and its minimum and maximum member counts become its minimum and maximum
@@ -883,60 +1077,77 @@ class Teams_Migration {
 				continue;
 			}
 
-			$max_members = (int) $product->get_meta( '_wc_memberships_for_teams_max_member_count', true );
-			// Match migrate-teams: the group limit counts the owner, so add their seat
-			// unless "Owners must be members" already reserves one on the product.
-			$limit = self::map_product_max_members_to_group_limit( $max_members );
-
 			// Teams keeps the pricing mode on the parent product only.
 			$per_member = 'per_member' === $product->get_meta( '_wc_memberships_for_teams_pricing', true );
 
-			// Collect the IDs to update: always the parent; plus any
+			// Collect the products to update: always the parent; plus any
 			// subscription_variation children for variable subscriptions.
-			$ids_to_update = [ $product_id ];
+			$products_to_update = [ $product_id => $product ];
 			if ( $product->is_type( 'variable-subscription' ) || $product->is_type( 'variable' ) ) {
 				foreach ( $product->get_children() as $variation_id ) {
 					$variation = \wc_get_product( $variation_id );
 					if ( $variation && $variation->is_type( 'subscription_variation' ) ) {
-						$ids_to_update[] = $variation_id;
+						$products_to_update[ $variation_id ] = $variation;
 					}
 				}
 			}
 
-			if ( ! $dry_run ) {
-				foreach ( $ids_to_update as $id ) {
-					$p = \wc_get_product( $id );
-					if ( ! $p ) {
-						continue;
-					}
-					$p->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
-					$p->update_meta_data( '_newspack_group_subscription_limit', $limit );
-					if ( $per_member ) {
-						// Teams reads the member counts off each product, variations included,
-						// so each one maps its own.
-						$seats = self::map_product_member_counts_to_seats(
-							(int) $p->get_meta( '_wc_memberships_for_teams_min_member_count', true ),
-							(int) $p->get_meta( '_wc_memberships_for_teams_max_member_count', true )
-						);
-						$p->update_meta_data( '_newspack_group_subscription_pricing_mode', Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
-						$p->update_meta_data( '_newspack_group_subscription_min_seats', $seats['min'] );
-						$p->update_meta_data( '_newspack_group_subscription_max_seats', $seats['max'] );
-					}
-					$p->save();
+			$pricing          = $per_member ? 'per seat' : 'per group';
+			$parent_label     = '';
+			$variation_limits = [];
+			foreach ( $products_to_update as $id => $p ) {
+				// Teams reads the member counts off the purchased product, which for a variable
+				// product is the variation, with no parent fallback: a blank maximum is unlimited.
+				$max_members = (int) $p->get_meta( '_wc_memberships_for_teams_max_member_count', true );
+				// Match migrate-teams: the group limit counts the owner, so add their seat
+				// unless "Owners must be members" already reserves one on the product.
+				$limit = self::map_product_max_members_to_group_limit( $max_members );
+				$seats = self::map_product_member_counts_to_seats(
+					(int) $p->get_meta( '_wc_memberships_for_teams_min_member_count', true ),
+					$max_members
+				);
+				// A per-seat group's capacity is the seats bought, capped by the maximum, so that is the figure to check.
+				$cap   = $per_member ? $seats['max'] : $limit;
+				$label = 0 === $cap ? 'Unlimited' : $cap;
+
+				if ( $id === $product_id ) {
+					$parent_label = $label;
+				} else {
+					$variation_limits[] = sprintf( '%d=%s', $id, $label );
 				}
+				$summary[] = [
+					'product_id'   => $id,
+					'parent_id'    => $id === $product_id ? '' : $product_id,
+					'product_name' => $p->get_name(),
+					'pricing'      => $pricing,
+					'limit'        => $label,
+				];
+
+				if ( $dry_run ) {
+					continue;
+				}
+				$p->update_meta_data( '_newspack_group_subscription_enabled', 'yes' );
+				$p->update_meta_data( '_newspack_group_subscription_limit', $limit );
+				if ( $per_member ) {
+					$p->update_meta_data( '_newspack_group_subscription_pricing_mode', Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
+					$p->update_meta_data( '_newspack_group_subscription_min_seats', $seats['min'] );
+					$p->update_meta_data( '_newspack_group_subscription_max_seats', $seats['max'] );
+				}
+				$p->save();
 			}
 
-			$variation_count = count( $ids_to_update ) - 1;
-			$pricing = $per_member ? 'per seat' : 'per group';
-			WP_CLI::success( sprintf( 'Product %d ("%s"): %s enabled=yes, pricing=%s, limit=%s%s.', $product_id, $product->get_name(), $dry_run ? 'would set' : 'set', $pricing, 0 === $limit ? 'Unlimited' : $limit, $variation_count > 0 ? sprintf( ' (+ %d variation(s))', $variation_count ) : '' ) );
-
-			$summary[] = [
-				'product_id'   => $product_id,
-				'product_name' => $product->get_name(),
-				'pricing'      => $pricing,
-				'limit'        => 0 === $limit ? 'Unlimited' : $limit,
-				'variations'   => $variation_count,
-			];
+			WP_CLI::success(
+				sprintf(
+					'Product %d ("%s"): %s enabled=yes, pricing=%s, %s=%s%s.',
+					$product_id,
+					$product->get_name(),
+					$dry_run ? 'would set' : 'set',
+					$pricing,
+					$per_member ? 'max seats' : 'limit',
+					$parent_label,
+					$variation_limits ? sprintf( '; variations: %s', implode( ', ', $variation_limits ) ) : ''
+				)
+			);
 
 			// Free the per-request object cache so memory stays bounded across a large
 			// product list.
@@ -953,19 +1164,20 @@ class Teams_Migration {
 			'table',
 			array_map(
 				fn( $row ) => [
-					'Product'    => $row['product_id'],
-					'Name'       => $row['product_name'],
-					'Pricing'    => $row['pricing'],
-					'Limit'      => $row['limit'],
-					'Variations' => $row['variations'],
+					'Product'           => $row['product_id'],
+					'Parent'            => $row['parent_id'],
+					'Name'              => $row['product_name'],
+					'Pricing'           => $row['pricing'],
+					'Limit / max seats' => $row['limit'],
 				],
 				$summary
 			),
-			[ 'Product', 'Name', 'Pricing', 'Limit', 'Variations' ]
+			[ 'Product', 'Parent', 'Name', 'Pricing', 'Limit / max seats' ]
 		);
 
+		$parent_count = count( array_filter( $summary, fn( $row ) => '' === $row['parent_id'] ) );
 		WP_CLI::line( '' );
-		WP_CLI::success( sprintf( 'Done. %d product(s) %s.', count( $summary ), $dry_run ? 'would be updated' : 'updated' ) );
+		WP_CLI::success( sprintf( 'Done. %d product(s) and %d variation(s) %s.', $parent_count, count( $summary ) - $parent_count, $dry_run ? 'would be updated' : 'updated' ) );
 	}
 
 	/**
@@ -974,8 +1186,8 @@ class Teams_Migration {
 	 *
 	 * By default, iterates through membership plans with manual-only access and
 	 * creates free WooCommerce Subscriptions for active members, skipping only
-	 * staff who bypass the content gate outright -- users with a privileged
-	 * capability like `edit_others_posts` (i.e. administrators/editors).
+	 * accounts Access Control never restricts -- by default administrators and
+	 * editors.
 	 * `Group_Subscription::is_eligible_member()` does not gate this path;
 	 * eligibility only applies to group mode, below.
 	 *
@@ -1002,8 +1214,8 @@ class Teams_Migration {
 	 * skipped. Dry-run by default; pass --live to write.
 	 *
 	 * Under --as-group, members are added through the group data layer, which adds
-	 * any user eligible per `Group_Subscription::is_eligible_member()` -- readers
-	 * plus Author/Contributor by default, filterable via
+	 * any user eligible per `Group_Subscription::is_eligible_member()` -- any
+	 * non-staff user by default, filterable via
 	 * `newspack_group_subscription_member_eligible` -- and skips (and tallies,
 	 * reported inline) the rest, whereas individual mode gives every processed
 	 * member their own subscription.
@@ -1257,6 +1469,9 @@ class Teams_Migration {
 			WP_CLI::line( sprintf( 'Reviewed list: %d user id(s).', count( $target_user_ids ) ) );
 		}
 
+		// After the last check that can abort the run: flagging takes the product off sale.
+		self::maybe_flag_complimentary_product( $product, $dry_run );
+
 		WP_CLI::line( sprintf( 'Processing %d plan(s): %s', count( $plan_ids ), implode( ', ', $plan_ids ) ) );
 		WP_CLI::line( '' );
 
@@ -1341,22 +1556,21 @@ class Teams_Migration {
 					continue;
 				}
 
-				// Individual mode: staff who already bypass the content gate via
-				// edit_others_posts don't need a comped $0 subscription -- they can
-				// already read everything without one. This is distinct from group
-				// eligibility below: it is about whether the user *needs* a grant,
-				// not whether they qualify as a group member.
-				if ( ! $as_group && \user_can( $user_id, 'edit_others_posts' ) ) {
-					WP_CLI::line( sprintf( '  Membership %d (user %d, %s): skipped — user has edit_others_posts.', $membership_id, $user_id, $user->user_email ) );
+				// Individual mode: an account Access Control never restricts
+				// ({@see Content_Gate::should_skip_access_checks()}) already reads
+				// everything, so it doesn't need a comped $0 subscription. This is
+				// distinct from group eligibility below: it is about whether the user
+				// *needs* a grant, not whether they qualify as a group member.
+				if ( ! $as_group && Content_Gate::should_skip_access_checks( $user_id ) ) {
+					WP_CLI::line( sprintf( '  Membership %d (user %d, %s): skipped — Access Control never restricts this account.', $membership_id, $user_id, $user->user_email ) );
 					continue;
 				}
 
 				// Group mode: skip users who are not eligible group members. This is
 				// the same definition migrate_teams()/add_group_member() enforce via
-				// Group_Subscription::is_eligible_member() -- an admin/editor is
-				// skipped here exactly as there, and a reader who happens to hold a
-				// custom role granting edit_others_posts is still added (that role
-				// doesn't affect group eligibility). Tracked per user, like
+				// Group_Subscription::is_eligible_member() -- staff are skipped
+				// here exactly as there, and a reader who happens to hold a custom
+				// role granting edit_others_posts is still added. Tracked per user, like
 				// $granted_user_ids below, so a user skipped across several
 				// in-scope plans is still counted once.
 				if ( $as_group && ! Group_Subscription::is_eligible_member( $user ) ) {
@@ -1549,7 +1763,7 @@ class Teams_Migration {
 		if ( $as_group && ! empty( $as_group_not_eligible_users ) ) {
 			WP_CLI::warning(
 				sprintf(
-					'%d member(s) skipped — not eligible group members (e.g. administrators/editors).',
+					'%d member(s) skipped — not eligible group members (staff, or excluded by the newspack_group_subscription_member_eligible filter).',
 					count( $as_group_not_eligible_users )
 				)
 			);
@@ -1848,7 +2062,7 @@ class Teams_Migration {
 	 *
 	 * Routing through update_members() (rather than a raw user-meta write) records
 	 * the joined-at timestamp and auto-enables the group. Eligible members only — the
-	 * data layer skips administrators/editors, who already have full access.
+	 * data layer skips accounts Access Control never restricts (by default, staff).
 	 * Exposed for testing.
 	 *
 	 * @param \WC_Subscription $subscription The group subscription.
@@ -2345,6 +2559,43 @@ class Teams_Migration {
 	}
 
 	/**
+	 * Flag the migration product as complimentary access when it qualifies.
+	 *
+	 * Comps are often migrated onto the reader's former paid product, and some $0
+	 * products are sold on purpose. Neither may be flagged: the flag takes a product off
+	 * sale. So only a $0 product nobody bought is flagged: pre-marking's test, without its
+	 * need for an existing grant, since the operator named this product as the comp target.
+	 *
+	 * @param \WC_Product $product Migration product.
+	 * @param bool        $dry_run Whether this is a dry run.
+	 */
+	private static function maybe_flag_complimentary_product( $product, $dry_run ) {
+		// The product editor shows the flag only while content gates are on, so an
+		// admin couldn't see or clear one set without them.
+		if ( ! \Newspack\WooCommerce_Subscriptions::is_active() || ! \Newspack\Content_Gate::is_newspack_feature_enabled() ) {
+			return;
+		}
+		if ( \Newspack\Complimentary_Access::is_complimentary_product( $product ) ) {
+			WP_CLI::line( sprintf( 'Product %d is flagged as complimentary access.', $product->get_id() ) );
+			return;
+		}
+		if ( $product->is_type( 'variable-subscription' ) ) {
+			WP_CLI::line( sprintf( 'Product %d is not flagged as complimentary access: the flag goes on a variation. Flag the comp variation in the product editor.', $product->get_id() ) );
+			return;
+		}
+		if ( ! \Newspack\Complimentary_Access::qualifies_for_flag( $product, false ) ) {
+			WP_CLI::line( sprintf( 'Product %d is not flagged as complimentary access: it costs money, or readers have bought it.', $product->get_id() ) );
+			return;
+		}
+		if ( $dry_run ) {
+			WP_CLI::line( sprintf( 'Would flag product %d as complimentary access.', $product->get_id() ) );
+			return;
+		}
+		\Newspack\Complimentary_Access::flag_product( $product );
+		WP_CLI::line( sprintf( 'Flagged product %d as complimentary access.', $product->get_id() ) );
+	}
+
+	/**
 	 * Whether a product is published, resolving a variation to its parent.
 	 *
 	 * WC_Subscription::contains_unavailable_product() checks the parent's status
@@ -2806,8 +3057,33 @@ class Teams_Migration {
 	 * @return int[]
 	 */
 	private static function get_gate_access_product_ids() {
+		return self::read_gate_subscription_rules()['product_ids'];
+	}
+
+	/**
+	 * Whether a published, active gate has a subscription rule naming no products,
+	 * which Access_Rules reads as "any active subscription". get_gate_access_product_ids()
+	 * cannot express that rule, since an empty list there means "no gate lists products".
+	 *
+	 * @return bool
+	 */
+	private static function gates_accept_any_subscription() {
+		return self::read_gate_subscription_rules()['accepts_any'];
+	}
+
+	/**
+	 * The `subscription` access rules across published gates whose custom access
+	 * is switched on: the products they name, and whether any names none.
+	 *
+	 * @return array{product_ids: int[], accepts_any: bool}
+	 */
+	private static function read_gate_subscription_rules() {
+		$rules = [
+			'product_ids' => [],
+			'accepts_any' => false,
+		];
 		if ( ! class_exists( 'Newspack\Content_Gate' ) ) {
-			return [];
+			return $rules;
 		}
 		$product_ids = [];
 		foreach ( Content_Gate::get_gates( Content_Gate::GATE_CPT, 'publish' ) as $gate ) {
@@ -2826,11 +3102,16 @@ class Teams_Migration {
 					if ( ! isset( $rule['slug'] ) || 'subscription' !== $rule['slug'] ) {
 						continue;
 					}
-					$product_ids = array_merge( $product_ids, array_map( 'absint', (array) ( $rule['value'] ?? [] ) ) );
+					$rule_product_ids = array_filter( array_map( 'absint', (array) ( $rule['value'] ?? [] ) ) );
+					if ( empty( $rule_product_ids ) ) {
+						$rules['accepts_any'] = true;
+					}
+					$product_ids = array_merge( $product_ids, $rule_product_ids );
 				}
 			}
 		}
-		return array_values( array_unique( array_filter( $product_ids ) ) );
+		$rules['product_ids'] = array_values( array_unique( $product_ids ) );
+		return $rules;
 	}
 
 	/**

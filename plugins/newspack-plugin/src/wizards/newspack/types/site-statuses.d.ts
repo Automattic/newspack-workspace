@@ -12,12 +12,13 @@ type StatusLabels =
 
 type Status = {
 	label: string;
-	statuses?: Partial< StatusLabels, string >;
+	statuses?: Partial< Record< StatusLabels, string > >;
 	isPreflightValid?: boolean;
 	configLink: string;
 	endpoint: string;
 	dependencies?: Dependencies;
-	then: ( args: any ) => boolean;
+	/** Whether the endpoint's parsed JSON response shows the feature working. */
+	then: ( response: unknown ) => boolean;
 };
 
 type Statuses = {
@@ -26,6 +27,6 @@ type Statuses = {
 
 type SiteActionModal = {
 	onRequestClose: ( a: boolean ) => void;
-	onSuccess: ( a: Record< string, any > ) => void;
+	onSuccess: ( a: Record< string, unknown > ) => void;
 	plugins: string[];
 };

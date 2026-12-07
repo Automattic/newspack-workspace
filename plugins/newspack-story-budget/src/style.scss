@@ -1,8 +1,6 @@
-/* stylelint-disable no-invalid-position-at-import-rule */
 @use "~@wordpress/base-styles/colors" as wp-colors;
 @use "~@wordpress/base-styles/mixins" as wp-mixins;
 @use "~@wordpress/base-styles/variables" as wp-vars;
-@import "@wordpress/dataviews/build-style/style.css";
 
 body.toplevel_page_newspack-story-budget {
 	background: #fff;
@@ -13,9 +11,14 @@ body.toplevel_page_newspack-story-budget {
 }
 
 .wrap {
-	margin: 0 0 0 -20px;
+	margin: 0;
+	margin-inline-start: -10px;
 	position: relative;
 	z-index: 1;
+
+	@media screen and ( min-width: 783px ) {
+		margin-inline-start: -20px;
+	}
 }
 
 /* Fix fullscreen modal content area */
@@ -32,7 +35,7 @@ body.toplevel_page_newspack-story-budget {
 	$parent-selector: &;
 
 	&__content {
-		padding: 32px 0 0;
+		padding: calc(var(--newspack-page-content-gap, #{wp-vars.$grid-unit-60}) - var(--newspack-page-dataviews-offset, #{wp-vars.$grid-unit-20})) 0 0;
 	}
 	&__loading {
 		display: flex;
@@ -113,6 +116,9 @@ body.toplevel_page_newspack-story-budget {
 			padding: 6px 12px;
 			margin: 0;
 		}
+		&__edit-icon {
+			display: none;
+		}
 		&__button {
 			white-space: normal !important;
 			line-height: inherit;
@@ -121,6 +127,9 @@ body.toplevel_page_newspack-story-budget {
 			&:disabled {
 				color: inherit !important;
 			}
+		}
+		&__no-value {
+			color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
 		}
 		&__empty-value {
 			color: #a0a0a0;
@@ -131,7 +140,7 @@ body.toplevel_page_newspack-story-budget {
 			justify-content: center;
 			gap: 4px;
 			svg {
-				fill: var(--wp-admin-color-alert-red);
+				color: wp-colors.$alert-red;
 			}
 		}
 		&__popover .components-popover__content {
@@ -154,12 +163,26 @@ body.toplevel_page_newspack-story-budget {
 	&__table-row-field {
 		margin: 0 -8px;
 		position: relative;
-		.newspack-story-budget__field__button,
+		.newspack-story-budget__field__button {
+			margin-block-start: calc(-1 * #{wp-vars.$grid-unit-05});
+			padding: wp-vars.$grid-unit-05 wp-vars.$grid-unit-10;
+		}
 		.newspack-story-budget__field__value {
-			padding: 4px 8px;
+			padding: 0 wp-vars.$grid-unit-10;
 		}
 		.newspack-story-budget__table-row-field-error {
-			fill: wp-colors.$alert-red;
+			color: wp-colors.$alert-red;
+		}
+		.newspack-story-budget__field--date {
+			.newspack-story-budget__field__button,
+			.newspack-story-budget__field__value {
+				white-space: nowrap !important;
+
+				// Columns that split the width evenly can be narrower than a date.
+				.newspack-dataviews--fixed & {
+					white-space: normal !important;
+				}
+			}
 		}
 	}
 	&__story {
@@ -177,6 +200,70 @@ body.toplevel_page_newspack-story-budget {
 	}
 	&__post-status-info {
 		margin: 0;
+
+		// Match the WP 7.2 Summary panel rows; older versions keep the default button.
+		.editor-post-summary:has(.dataforms-layouts-panel__field-trigger) & .newspack-story-budget__field-row {
+			position: relative;
+
+			> *:first-child {
+				color: var(--wpds-color-foreground-content-neutral-weak, #707070);
+			}
+
+			.components-dropdown {
+				width: 100%;
+			}
+
+			// Read-only values line up with the editable ones and are greyed, like core's disabled rows.
+			.newspack-story-budget__field__value {
+				padding-inline: 0;
+				color: var(--wpds-color-foreground-content-neutral-weak, #707070);
+			}
+
+			.components-button.is-tertiary {
+				position: static;
+				display: flex;
+				width: 100%;
+				padding-inline: 0;
+				color: inherit;
+				font-weight: 600;
+
+				&:hover:not(:disabled, [aria-disabled="true"]) {
+					background: none;
+				}
+
+				// Stretches the click target over the whole row, as core's rows do.
+				&::after {
+					content: "";
+					position: absolute;
+					inset: 0;
+				}
+			}
+
+			// Pencil sits at the end of the row and shows on hover or focus, like core's.
+			.newspack-story-budget__field__edit-icon {
+				display: block;
+				flex-shrink: 0;
+				margin-inline-start: auto;
+				color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
+				opacity: 0;
+			}
+
+			// Only rows that can be edited right now react to hover, as core's disabled rows don't.
+			&:has(.components-button.is-tertiary:not(:disabled, [aria-disabled="true"])):hover {
+				> *:first-child,
+				.components-button.is-tertiary {
+					color: var(--wpds-color-foreground-interactive-brand, var(--wp-admin-theme-color, #3858e9));
+				}
+
+				.newspack-story-budget__field__edit-icon {
+					opacity: 1;
+				}
+			}
+
+			.components-button:focus-visible .newspack-story-budget__field__edit-icon {
+				opacity: 1;
+			}
+		}
 	}
 	&__control {
 		&__checkbox-option,
@@ -314,7 +401,7 @@ body.toplevel_page_newspack-story-budget {
 	}
 
 	&__budgets {
-		padding: 16px 48px;
+		padding: var(--newspack-page-dataviews-offset, #{wp-vars.$grid-unit-20}) wp-vars.$grid-unit-60 wp-vars.$grid-unit-20;
 		&-actions {
 			margin-bottom: 16px;
 
@@ -455,4 +542,49 @@ body.toplevel_page_newspack-story-budget {
 // Fix menu item cursor.
 div[role="menuitem"] {
 	cursor: pointer;
+}
+
+.newspack-story-budget__toolbar {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: wp-vars.$grid-unit-05;
+}
+
+.newspack-story-budget__filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: wp-vars.$grid-unit-10;
+}
+
+.newspack-story-budget__view-config {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: wp-vars.$grid-unit-05;
+}
+
+.newspack-story-budget__header-actions {
+	margin-inline-start: wp-vars.$grid-unit-10;
+}
+
+.newspack-story-budget__table-row-field--description {
+	color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	font-size: wp-vars.$helptext-font-size;
+	font-weight: wp-vars.$font-weight-regular;
+	line-height: wp-vars.$default-line-height;
+
+	.newspack-story-budget__field__value {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.newspack-story-budget__field__button {
+		margin-block-start: 0;
+		font-size: inherit;
+		font-weight: inherit;
+	}
 }

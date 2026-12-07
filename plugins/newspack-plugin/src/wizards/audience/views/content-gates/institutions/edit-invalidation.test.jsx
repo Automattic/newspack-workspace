@@ -36,7 +36,7 @@ jest.mock( '@wordpress/icons', () => ( { envelope: null, globe: null, customPost
 jest.mock( '@wordpress/components', () => {
 	const React = require( 'react' );
 	const Passthrough = ( { children } ) => React.createElement( 'div', null, children );
-	return { __experimentalVStack: Passthrough, CardBody: Passthrough, Spinner: Passthrough, TextareaControl: () => null };
+	return { CardBody: Passthrough, Spinner: Passthrough, TextareaControl: () => null };
 } );
 
 // The form's own fields are irrelevant to the invalidation contract, and the real
@@ -47,10 +47,9 @@ jest.mock( '../../../../../../packages/components/src', () => {
 	return {
 		CardSettingsGroup: Passthrough,
 		Divider: () => null,
-		Grid: Passthrough,
 		ImageUpload: () => null,
 		Router: { useHistory: () => ( { push: jest.fn() } ) },
-		SectionHeader: () => null,
+		SplitSection: { Root: Passthrough, Header: () => null, Content: Passthrough },
 		TextControl: () => null,
 		// Confirm immediately: the dialog is not what is under test.
 		useConfirmDialog: () => ( { confirmDialog: null, requestConfirm: callback => callback() } ),

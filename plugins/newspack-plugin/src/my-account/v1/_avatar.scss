@@ -1,0 +1,43 @@
+@use "../../newspack-ui/scss/mixins";
+@use "../../shared/scss/mixins" as shared;
+
+.newspack-my-account {
+	.newspack-my-account__avatar-form {
+		margin: 0 0 var(--newspack-ui-spacer-5);
+		row-gap: var(--newspack-ui-spacer-3);
+	}
+
+	.newspack-my-account__avatar-preview {
+		border-radius: 50%;
+		flex: none;
+		height: var(--newspack-ui-spacer-12);
+		object-fit: cover;
+		outline: 1px solid var(--newspack-ui-color-border);
+		outline-offset: -1px;
+		width: var(--newspack-ui-spacer-12);
+	}
+
+	.newspack-my-account__avatar-control {
+		flex: 1 0 auto;
+		max-width: 100%;
+
+		> .newspack-ui__inline-error {
+			contain: inline-size;
+		}
+	}
+
+	.newspack-my-account__avatar-input {
+		font-family: var(--newspack-ui-font-family-control);
+		font-size: var(--newspack-ui-font-size-small);
+		line-height: var(--newspack-ui-line-height-small);
+		max-width: 100%;
+
+		&:focus-visible {
+			@include mixins.focus-edge( var(--newspack-ui-color-focus), 2px );
+		}
+	}
+
+	.is-enhanced .newspack-my-account__avatar-input {
+		@include shared.visuallyHidden;
+	}
+}

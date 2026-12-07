@@ -67,6 +67,21 @@ class Integrations {
 	private static $my_account_endpoints = [];
 
 	/**
+	 * Map of My Account section to the integration endpoint slug that hosts it.
+	 *
+	 * Populated during `register_my_account_endpoints()` from the optional
+	 * `section` key of a menu item declaration.
+	 *
+	 * @var array<string, string>
+	 */
+	private static $my_account_sections = [];
+
+	/**
+	 * My Account sections an integration's menu item can host.
+	 */
+	const MY_ACCOUNT_SECTIONS = [ 'donations' ];
+
+	/**
 	 * Option storing the last set of registered My Account endpoint slugs,
 	 * used to trigger a rewrite rules flush when the set changes.
 	 */
@@ -669,6 +684,7 @@ class Integrations {
 	 */
 	public static function register_my_account_endpoints() {
 		self::$my_account_endpoints = [];
+		self::$my_account_sections  = [];
 
 		// When WooCommerce owns the My Account shell, this method owns the rewrite
 		// registration (and flush) for integration slugs on the WooCommerce
@@ -695,6 +711,11 @@ class Integrations {
 				continue;
 			}
 			self::$my_account_endpoints[ $slug ] = $integration->get_id();
+
+			$section = isset( $item['section'] ) && is_string( $item['section'] ) ? sanitize_key( $item['section'] ) : '';
+			if ( '' !== $section && self::can_host_my_account_section( $section, $slug ) && ! isset( self::$my_account_sections[ $section ] ) ) {
+				self::$my_account_sections[ $section ] = $slug;
+			}
 
 			if ( ! $woo_owns_shell ) {
 				continue;
@@ -736,6 +757,59 @@ class Integrations {
 			flush_rewrite_rules( false ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules
 			update_option( self::MY_ACCOUNT_ENDPOINTS_OPTION, $current );
 		}
+	}
+
+	/**
+	 * Whether an integration's My Account endpoint can host a section: the section is
+	 * one Newspack knows, and the slug is not one of WooCommerce's account endpoints
+	 * or the Donations endpoint, which would make a section host itself.
+	 *
+	 * @param string $section Section.
+	 * @param string $slug    Endpoint slug of the declaring menu item.
+	 * @return bool
+	 */
+	private static function can_host_my_account_section( string $section, string $slug ): bool {
+		if ( ! in_array( $section, self::MY_ACCOUNT_SECTIONS, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the declared section. 2: the sections an integration can host. */
+					esc_html__( 'The My Account section "%1$s" is not one an integration can host. Use one of: %2$s.', 'newspack-plugin' ),
+					esc_html( $section ),
+					esc_html( implode( ', ', self::MY_ACCOUNT_SECTIONS ) )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		$reserved = [ \Newspack\My_Account_Donations::ENDPOINT ];
+		if ( function_exists( 'WC' ) && isset( \WC()->query ) && is_callable( [ \WC()->query, 'get_query_vars' ] ) ) {
+			$reserved = array_merge( $reserved, array_map( 'strval', array_keys( (array) \WC()->query->get_query_vars() ) ) );
+		}
+		if ( in_array( $slug, $reserved, true ) ) {
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: the endpoint slug. 2: the declared section. */
+					esc_html__( 'The My Account endpoint "%1$s" cannot host the "%2$s" section: the slug belongs to a WooCommerce or Newspack account page.', 'newspack-plugin' ),
+					esc_html( $slug ),
+					esc_html( $section )
+				),
+				'6.59.0'
+			);
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * The slug of the integration My Account endpoint that hosts a section.
+	 *
+	 * @param string $section Section, such as `donations`.
+	 * @return string|null The endpoint slug, or null when no active integration hosts the section.
+	 */
+	public static function get_my_account_section_endpoint( string $section ): ?string {
+		return self::$my_account_sections[ sanitize_key( $section ) ] ?? null;
 	}
 
 	/**
@@ -928,11 +1002,14 @@ class Integrations {
 	 * runtime incident — surfaces in the integrations UI rather than the
 	 * alerts channel.
 	 *
-	 * Logs failures and fires an action for the Alert Manager.
+	 * Logs failures, fires a failed or passed action for each integration,
+	 * and a completed action for the run.
 	 */
 	public static function run_health_checks() {
+		$checked_ids = [];
 		foreach ( self::get_active_configured_integrations() as $integration ) {
-			$result = $integration->health_check();
+			$checked_ids[] = $integration->get_id();
+			$result        = $integration->health_check();
 			if ( is_wp_error( $result ) ) {
 				Logger::error(
 					sprintf(
@@ -962,8 +1039,42 @@ class Integrations {
 						'error'            => $result,
 					]
 				);
+				continue;
 			}
+
+			/**
+			 * Fires when an integration health check passes.
+			 *
+			 * Recovery is only observable through this signal: without it, an
+			 * integration that stopped failing would stay recorded as broken.
+			 *
+			 * @param array $payload {
+			 *     Health check pass data.
+			 *
+			 *     @type string $integration_id   The integration ID.
+			 *     @type string $integration_name The integration display name.
+			 * }
+			 */
+			do_action(
+				'newspack_integration_health_check_passed',
+				[
+					'integration_id'   => $integration->get_id(),
+					'integration_name' => $integration->get_name(),
+				]
+			);
 		}
+
+		/**
+		 * Fires after a health-check run with the IDs of the integrations it
+		 * checked.
+		 *
+		 * An integration that is disabled or no longer set up drops out of the
+		 * run and fires neither a pass nor a failure again, so a consumer that
+		 * keeps state per integration needs this list to let go of the rest.
+		 *
+		 * @param string[] $integration_ids IDs of the integrations this run checked.
+		 */
+		do_action( 'newspack_integration_health_checks_completed', $checked_ids );
 	}
 }
 Integrations::init();

@@ -17,7 +17,7 @@
 /**
  * External dependencies
  */
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor, cleanup } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -30,7 +30,7 @@ jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
 jest.mock( '../../../../packages/components/src/wizard/store', () => ( { WIZARD_STORE_NAMESPACE: 'test/group-detail' } ) );
 
-jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
+const mockPush = jest.fn();
 
 jest.mock( '../../../../packages/components/src', () => {
 	const el = require( '@wordpress/element' ).createElement;
@@ -38,18 +38,21 @@ jest.mock( '../../../../packages/components/src', () => {
 		DataViews: require( '../../../../packages/components/src/dataviews' ).default,
 		Button: ( { children, onClick, disabled, 'aria-expanded': ariaExpanded } ) =>
 			el( 'button', { onClick, disabled, 'aria-expanded': ariaExpanded }, children ),
-		Divider: () => null,
 		Modal: ( { title, children } ) => el( 'div', { role: 'dialog', 'aria-label': title }, children ),
 		Notice: ( { noticeText, children } ) => el( 'div', null, noticeText, children ),
+		StatusIndicator: require( '../../../../packages/components/src/status-indicator' ).default,
+		TableCard: require( '../../../../packages/components/src/table-card' ).default,
 		Waiting: () => null,
-		Router: { useParams: () => ( { id: '7' } ) },
+		Router: { useHistory: () => ( { push: mockPush } ), useParams: () => ( { id: '7' } ) },
 	};
 } );
+
+const setHeaderData = jest.fn( () => ( { type: 'NOOP' } ) );
 
 register(
 	createReduxStore( 'test/group-detail', {
 		reducer: ( state = {} ) => state,
-		actions: { setHeaderData: () => ( { type: 'NOOP' } ) },
+		actions: { setHeaderData },
 	} )
 );
 
@@ -93,7 +96,30 @@ const openRowMenu = async index => {
 	return screen.queryAllByRole( 'menuitem' ).map( item => item.textContent );
 };
 
-beforeEach( () => apiFetch.mockReset() );
+beforeEach( () => {
+	apiFetch.mockReset();
+	setHeaderData.mockClear();
+} );
+
+describe( 'the header', () => {
+	// The wizard renders each crumb as its own breadcrumb item, so "Groups" only
+	// links back to the list when it arrives as a crumb of its own rather than
+	// as text inside the group's label.
+	it( 'links back to the group list from its own breadcrumb', async () => {
+		await renderDetail( group() );
+
+		const { sectionName } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		expect( sectionName ).toEqual( [ { label: 'Groups', url: '#/groups' }, { label: 'Team plan' } ] );
+	} );
+
+	it( 'leaves the owner to the members table', async () => {
+		await renderDetail( group() );
+
+		const { sectionTitle } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		const { container } = render( createElement( sectionTitle ) );
+		expect( container.textContent ).not.toContain( 'Olive Owner' );
+	} );
+} );
 
 describe( 'the member row actions', () => {
 	it( 'opens a menu offering the actions the endpoint would accept', async () => {
@@ -169,5 +195,70 @@ describe( 'the invite link', () => {
 		await act( async () => {} );
 		// Snackbar renders its message twice (visible copy plus the live region).
 		expect( screen.getAllByText( /could not be copied/ ).length ).toBeGreaterThan( 0 );
+	} );
+} );
+
+describe( 'change owner', () => {
+	// The owner holds billing: a group renewing from their payment method would go
+	// on charging them for someone else's group, so the endpoint 409s and the
+	// screen does not offer it.
+	it( 'is offered only while no payment method renews the group', async () => {
+		await renderDetail( group( { ownerChangeable: true } ) );
+		expect( screen.queryByRole( 'button', { name: 'Change owner' } ) ).not.toBeNull();
+
+		cleanup();
+		await renderDetail( group( { ownerChangeable: false } ) );
+		expect( screen.queryByRole( 'button', { name: 'Change owner' } ) ).toBeNull();
+	} );
+} );
+
+describe( 'the members table', () => {
+	const largeGroup = () =>
+		group( {
+			memberList: [
+				...group().memberList,
+				...Array.from( { length: 10 }, ( _, index ) => ( {
+					id: 10 + index,
+					name: `Reader ${ index }`,
+					email: `reader${ index }@example.test`,
+					role: 'member',
+					joinedAt: '2026-01-02T00:00:00Z',
+					editUrl: '',
+				} ) ),
+			],
+		} );
+
+	it( 'leaves the search out while every member fits on one page', async () => {
+		await renderDetail( group() );
+
+		expect( screen.queryByRole( 'searchbox' ) ).toBeNull();
+	} );
+
+	it( 'finds a member by email without showing the email', async () => {
+		await renderDetail( largeGroup() );
+
+		expect( screen.queryByText( 'mel@example.com' ) ).toBeNull();
+
+		fireEvent.change( screen.getByRole( 'searchbox' ), { target: { value: 'mel@example' } } );
+
+		await waitFor( () => expect( screen.queryByText( 'Olive Owner' ) ).toBeNull() );
+		expect( screen.getByText( 'Mel Member' ) ).toBeTruthy();
+	} );
+
+	it( "opens a member's profile from their name, returning to the group", async () => {
+		mockPush.mockClear();
+		await renderDetail( group() );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Mel Member' } ) );
+
+		expect( mockPush ).toHaveBeenCalledWith( `/subscribers/2?from=${ encodeURIComponent( '#/groups/7' ) }` );
+	} );
+
+	it( 'shows the members as a table in a card, at the default density', async () => {
+		await renderDetail( group() );
+
+		expect( screen.getByRole( 'heading', { level: 2, name: /Members/ } ) ).toBeTruthy();
+		expect( document.querySelector( '.newspack-table-card .newspack-dataviews--in-card .dataviews-view-table' ) ).not.toBeNull();
+		expect( document.querySelector( '.newspack-dataviews--in-card .has-compact-density' ) ).toBeNull();
 	} );
 } );

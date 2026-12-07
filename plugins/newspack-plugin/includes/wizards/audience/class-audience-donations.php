@@ -123,6 +123,59 @@ class Audience_Donations extends Wizard {
 				],
 			]
 		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/billing',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'api_get_billing_settings' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+			]
+		);
+
+		register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			'/wizard/' . $this->slug . '/billing',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ $this, 'api_update_billing_settings' ],
+				'permission_callback' => [ $this, 'api_permissions_check' ],
+				'args'                => [
+					'footer'         => [
+						'required' => false,
+						'type'     => 'string',
+					],
+					'cancel_message' => [
+						'required' => false,
+						'type'     => 'string',
+					],
+					'giving_summary' => [
+						'required' => false,
+						'type'     => 'boolean',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * API endpoint for the invoice and statement settings.
+	 *
+	 * @return \WP_REST_Response with the settings.
+	 */
+	public function api_get_billing_settings(): \WP_REST_Response {
+		return \rest_ensure_response( My_Account_Invoices::get_settings() );
+	}
+
+	/**
+	 * API endpoint for saving the invoice and statement settings.
+	 *
+	 * @param \WP_REST_Request $request Request containing settings.
+	 * @return \WP_REST_Response with the latest settings.
+	 */
+	public function api_update_billing_settings( \WP_REST_Request $request ): \WP_REST_Response {
+		return \rest_ensure_response( My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message', 'giving_summary' ] ) ) ) );
 	}
 
 	/**

@@ -22,6 +22,14 @@ Built packages are available in two places:
 
 Download the `.zip` file for the plugin or theme you want, then install it on your WordPress site via the WordPress admin interface (Plugins → Add New → Upload Plugin, or Appearance → Themes → Add New → Upload Theme).
 
+## Reporting Security Issues
+
+To disclose a security issue to our team, [please submit a report via HackerOne here](https://hackerone.com/automattic/).
+
+### Content gating
+
+Newspack's content gate controls access to content behind a login or paywall, not confidential content, so we don't treat it as a security boundary. Reports of gated content being accessed without meeting the gate's requirements, including through third-party plugins, are configuration or product issues rather than security issues.
+
 ## Getting started
 
 ### Clone this repository
@@ -52,7 +60,9 @@ You only need to run this the first time you set up your env.
 ./build-image.sh
 ```
 
-The default builds using PHP 8.3. You can also call `./build-image-82.sh` to build an image with PHP 8.2. It's a good idea to have both.
+`build-image.sh` sets the PHP minor version. The patch version is whatever `ppa:ondrej/php` offers at build time. To pick up a PHP patch release, rebuild with `./build-image.sh --no-cache`; a plain rebuild reuses the cached PHP layer and keeps the old patch.
+
+The image is built for Apple Silicon (`linux/arm64`) by default. On an Intel Mac or an x86 Linux machine, add `NEWSPACK_DOCKER_PLATFORM=linux/amd64` to your `.env` file before building.
 
 ### Launch the container and install WordPress
 
@@ -63,11 +73,9 @@ Now we are going to use the `n` script. (Tip: Create an alias in your `.bashrc` 
 n start
 ```
 
-(`n start 8.2` will start the image with php 8.2 if you built it)
-
 When you are done, you can stop the containers with `n stop`.
 
-You can also stop and start in one command with `n restart` (or `n restart 8.2`).
+You can also stop and start in one command with `n restart`.
 
 At this point you should be able to see your site in `https://localhost`.
 
@@ -85,6 +93,8 @@ n ci-build all
 ```
 
 This also provisions the workspace-root lint tooling — ESLint, Stylelint, and PHP_CodeSniffer with the WP coding standards (`./vendor`) — used by the pre-commit hook. See [AGENTS.md](AGENTS.md) for how the hook behaves and how to bypass it.
+
+If a build stops partway with no error message and leaves some projects without their built CSS and JavaScript, Docker has probably run low on memory. Add `NEWSPACK_BUILD_CONCURRENCY=2` to your `.env` file to build fewer projects at once; the next `n build all` or `n ci-build all` uses it. To remove the cap, set it empty (`NEWSPACK_BUILD_CONCURRENCY=`).
 
 ## The N script
 
@@ -207,9 +217,9 @@ This command will allow you to copy one or many plugins from your local env to t
 
 This is useful if you want to replace the plugin in the site with the custom branch you have checked out, or if you want to upload any other plugin you have.
 
-## Mailhog
+## Mailpit
 
-Mailhog is running by default so you can see all the emails that are sent from your WordPress site.
+Mailpit is running by default so you can see all the emails that are sent from your WordPress site.
 
 Visit http://localhost:8025 to see it.
 
@@ -326,8 +336,10 @@ n worktree remove <plugin> <branch> # Remove a worktree
 n env create <name> --worktree <repo>:<branch> [--worktree ...] [--port <port>]
 n env up <name> [--build]           # Start the environment (--build installs deps)
 n env down <name>                   # Stop the environment
-n env destroy <name>                # Stop and remove the environment
+n env destroy <name> [--keep-branch]  # Stop and remove the environment (--keep-branch keeps its branches)
 n env list                          # List all environments and their status
+n env which [name] [--porcelain]    # The env serving this worktree: status, URL, worktrees, login
+n env cleanup --stale[=DAYS] [--yes]  # Retire stopped envs whose worktrees are gone, PRs merged, or unused for DAYS (30); deletes a branch only when its PR merged
 ```
 
 You can override multiple plugins in a single environment:
@@ -356,7 +368,7 @@ n worktree remove newspack-plugin fix/my-feature
 
 ### Passwordless networking setup (macOS)
 
-Isolated environments need loopback IP aliases and `/etc/hosts` entries, both of which require `sudo`. This is a problem for non-interactive processes (e.g. AI agents) that can't enter a password.
+Isolated environments need an `/etc/hosts` entry for their domain, which requires `sudo`. This is a problem for non-interactive processes (e.g. AI agents) that can't enter a password.
 
 Run the one-time setup script to allow these specific operations without a password:
 

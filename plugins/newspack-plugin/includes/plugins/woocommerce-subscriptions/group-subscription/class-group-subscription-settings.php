@@ -50,6 +50,18 @@ class Group_Subscription_Settings {
 	const EMAIL_DOMAINS_META_KEY = self::GROUP_SUBSCRIPTION_META_PREFIX . 'email_domains';
 
 	/**
+	 * Option behind the Advanced Settings toggle that names a group bought at checkout
+	 * after the buyer's billing details. Off unless the publisher turns it on.
+	 */
+	const NAME_FROM_BILLING_OPTION = 'newspack_group_subscription_name_from_billing';
+
+	/**
+	 * Option holding when a product's group subscription toggle last changed, as a
+	 * Unix timestamp. Groups inherit it, so reader data computed earlier may be stale.
+	 */
+	const PRODUCTS_CHANGED_AT_OPTION = 'newspack_group_subscription_products_changed_at';
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -65,6 +77,9 @@ class Group_Subscription_Settings {
 		\add_action( 'woocommerce_process_shop_order_meta', [ __CLASS__, 'save_group_subscription_seats' ], 20, 2 );
 		\add_action( 'wp_ajax_newspack_group_subscription_search_users', [ __CLASS__, 'ajax_search_users' ] );
 
+		// Optionally name a group bought at checkout. Late priority so a name set on the same hook wins.
+		\add_action( 'woocommerce_checkout_subscription_created', [ __CLASS__, 'set_default_group_name' ], 100 );
+
 		// Customize subscription column in admin list table for group subscriptions.
 		\add_filter( 'woocommerce_subscription_list_table_column_content', [ __CLASS__, 'filter_subscription_column_content' ], 10, 3 );
 
@@ -78,6 +93,11 @@ class Group_Subscription_Settings {
 
 		// Clear group subscription IDs cache when product group settings change.
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'maybe_clear_cache_on_product_save' ] );
+
+		// A product's group toggle turns inheriting groups on or off with no event naming them.
+		\add_action( 'added_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'updated_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'deleted_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
 
 		// Clear group subscription IDs cache when a subscription is trashed or deleted.
 		\add_action( 'wp_trash_post', [ __CLASS__, 'maybe_clear_cache_on_subscription_delete' ] );
@@ -433,6 +453,58 @@ class Group_Subscription_Settings {
 	}
 
 	/**
+	 * Name a group bought at checkout after the buyer's billing company, or
+	 * "<buyer>'s <label>" without one, so groups on the same plan don't all carry
+	 * the product name. Off unless a site opts in. Never replaces a name that is
+	 * already set.
+	 *
+	 * @param \WC_Subscription $subscription The subscription created at checkout.
+	 */
+	public static function set_default_group_name( $subscription ): void {
+		$meta_key = self::GROUP_SUBSCRIPTION_META_PREFIX . 'name';
+		if ( ! $subscription instanceof \WC_Subscription || '' !== (string) $subscription->get_meta( $meta_key, true ) ) {
+			return;
+		}
+
+		/**
+		 * Filter whether a subscription created at checkout, when it is a group, is
+		 * named after the buyer's billing details. Off by default, so groups show the
+		 * product name.
+		 *
+		 * @param bool             $enabled      Whether to name the group. Defaults to the Advanced Settings toggle.
+		 * @param \WC_Subscription $subscription The subscription created at checkout.
+		 */
+		if ( ! \apply_filters( 'newspack_group_subscription_name_from_billing', (bool) \get_option( self::NAME_FROM_BILLING_OPTION, false ), $subscription ) ) {
+			return;
+		}
+		if ( ! self::get_subscription_settings( $subscription )['enabled'] ) {
+			return;
+		}
+
+		$name = trim( (string) $subscription->get_billing_company() );
+		if ( '' === $name ) {
+			$buyer = trim( (string) $subscription->get_formatted_billing_full_name() );
+			if ( '' !== $buyer ) {
+				/* translators: 1: buyer's full name, 2: group label, e.g. "Group". */
+				$name = sprintf( __( "%1\$s's %2\$s", 'newspack-plugin' ), $buyer, Group_Subscription::get_label( 'singular' ) );
+			}
+		}
+
+		/**
+		 * Filter the name given to a group bought at checkout. Return an empty string
+		 * to leave it unnamed, so it shows the product name.
+		 *
+		 * @param string           $name         The billing company, "<buyer>'s <label>", or '' when neither is known.
+		 * @param \WC_Subscription $subscription The subscription created at checkout.
+		 */
+		$name = mb_substr( \sanitize_text_field( (string) \apply_filters( 'newspack_group_subscription_default_name', $name, $subscription ) ), 0, self::GROUP_NAME_MAX_LENGTH );
+		if ( '' === $name ) {
+			return;
+		}
+		self::update_subscription_name( $subscription, $name );
+	}
+
+	/**
 	 * The line item whose quantity is the purchased seat count. Newspack's checkout
 	 * always produces single-item subscriptions, so this is the first product line.
 	 *
@@ -580,6 +652,14 @@ class Group_Subscription_Settings {
 			if ( in_array( 'enabled', $changed_keys, true ) ) {
 				self::clear_group_subscription_ids_cache();
 			}
+
+			/**
+			 * Fires after a group subscription's settings are saved with at least one change.
+			 *
+			 * @param \WC_Subscription $subscription The group subscription.
+			 * @param string[]         $changed_keys The settings that changed.
+			 */
+			do_action( 'newspack_group_subscription_settings_updated', $subscription, $changed_keys );
 		}
 	}
 
@@ -610,6 +690,9 @@ class Group_Subscription_Settings {
 		}
 		$subscription->update_meta_data( $meta_key, $name );
 		$subscription->save();
+		// A rename can be the group's first settings save. Fixing the slug now keeps a
+		// second rename, before anything reads the slug, from moving it.
+		Group_Subscription::get_slug( $subscription );
 	}
 
 	/**
@@ -1242,25 +1325,7 @@ class Group_Subscription_Settings {
 		$meta_key = self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled';
 
 		// 1. Subscription IDs with group enabled meta set directly.
-		// Uses wcs_get_subscriptions which properly handles meta_query in both
-		// CPT and HPOS modes (via wcs_get_orders_with_meta_query internally).
-		$enabled_ids = [];
-		if ( function_exists( 'wcs_get_subscriptions' ) ) {
-			$enabled_ids = array_keys(
-				\wcs_get_subscriptions(
-					[
-						'subscriptions_per_page' => -1,
-						'subscription_status'    => 'any',
-						'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-							[
-								'key'   => $meta_key,
-								'value' => 'yes',
-							],
-						],
-					]
-				)
-			);
-		}
+		$enabled_ids = self::subscription_ids_with_meta( $meta_key, 'yes' );
 
 		// 2. Subscription IDs whose product has group subscriptions enabled.
 		$product_ids = \get_posts( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts
@@ -1294,23 +1359,7 @@ class Group_Subscription_Settings {
 
 		// 3. Remove subscriptions that explicitly opted out via an 'enabled = no' override.
 		// A subscription's own meta takes precedence over product inheritance.
-		$opted_out_ids = [];
-		if ( ! empty( $product_sub_ids ) && function_exists( 'wcs_get_subscriptions' ) ) {
-			$opted_out_ids = array_keys(
-				\wcs_get_subscriptions(
-					[
-						'subscriptions_per_page' => -1,
-						'subscription_status'    => 'any',
-						'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-							[
-								'key'   => $meta_key,
-								'value' => 'no',
-							],
-						],
-					]
-				)
-			);
-		}
+		$opted_out_ids = empty( $product_sub_ids ) ? [] : self::subscription_ids_with_meta( $meta_key, 'no' );
 
 		$product_sub_ids = array_diff( $product_sub_ids, $opted_out_ids );
 
@@ -1319,6 +1368,40 @@ class Group_Subscription_Settings {
 		\set_transient( self::GROUP_SUBSCRIPTION_IDS_TRANSIENT, $result, 5 * MINUTE_IN_SECONDS );
 
 		return $result;
+	}
+
+	/**
+	 * IDs of the subscriptions, in any subscription status, carrying a meta value.
+	 *
+	 * Returns IDs only. A site can hold thousands of group subscriptions, and
+	 * loading each as a WC_Subscription to read its ID runs the request out of
+	 * memory. wcs_get_orders_with_meta_query() applies the meta query in both the
+	 * HPOS and the posts order stores.
+	 *
+	 * @param string $meta_key   Meta key.
+	 * @param string $meta_value Meta value.
+	 *
+	 * @return int[]
+	 */
+	private static function subscription_ids_with_meta( string $meta_key, string $meta_value ): array {
+		if ( ! function_exists( 'wcs_get_orders_with_meta_query' ) || ! function_exists( 'wcs_get_subscription_statuses' ) ) {
+			return [];
+		}
+		$ids = \wcs_get_orders_with_meta_query(
+			[
+				'type'       => 'shop_subscription',
+				'status'     => array_keys( \wcs_get_subscription_statuses() ),
+				'limit'      => -1,
+				'return'     => 'ids',
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => $meta_key,
+						'value' => $meta_value,
+					],
+				],
+			]
+		);
+		return array_map( 'intval', (array) $ids );
 	}
 
 	/**
@@ -1342,6 +1425,34 @@ class Group_Subscription_Settings {
 		if ( isset( $_POST[ self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' ] ) || \get_post_meta( $product_id, self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true ) ) {
 			self::clear_group_subscription_ids_cache();
 		}
+	}
+
+	/**
+	 * Record when a product's group subscription toggle is added, changed or removed.
+	 * Core fires `updated_post_meta` only for a changed value, so a save that leaves
+	 * the toggle alone records nothing. Subscriptions stored as posts carry the same
+	 * key but announce their changes with `newspack_group_subscription_settings_updated`.
+	 *
+	 * @param int|int[] $meta_ids Meta ID(s).
+	 * @param int       $post_id  Post ID.
+	 * @param string    $meta_key Meta key.
+	 */
+	public static function maybe_record_product_change( $meta_ids, $post_id, $meta_key ) {
+		// The key first: these hooks fire for every post meta write on the site.
+		if ( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' !== $meta_key || ! in_array( \get_post_type( $post_id ), [ 'product', 'product_variation' ], true ) ) {
+			return;
+		}
+		// Autoloaded: reader data reads it on every logged-in page view.
+		\update_option( self::PRODUCTS_CHANGED_AT_OPTION, time(), true );
+	}
+
+	/**
+	 * When a product's group subscription toggle last changed.
+	 *
+	 * @return int Unix timestamp, or 0 if no change was ever recorded.
+	 */
+	public static function get_products_changed_at(): int {
+		return (int) \get_option( self::PRODUCTS_CHANGED_AT_OPTION, 0 );
 	}
 
 	/**

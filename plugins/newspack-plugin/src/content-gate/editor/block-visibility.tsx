@@ -26,6 +26,8 @@ import './block-visibility.scss';
 import {
 	type TokenItem,
 	formatAccessRuleOptionLabel,
+	getAccessRuleOptionSuggestions,
+	hasSelectableAccessRuleOptions,
 	getAccessRuleOptionTokens,
 	MAX_OPTION_SUGGESTIONS,
 	getAccessRuleTokenFieldMessages,
@@ -35,9 +37,15 @@ import {
 	resolveAccessRuleOptionTokens,
 } from '../access-rule-options';
 import { getAccessRuleOptionSource, isOptionBackedAccessRule } from '../access-rule-option-sources';
-import { getAccessRuleValueNotice, isAccessRulePickerInert, isUnconstrainedAccessRuleValue } from '../utils/access-rule-value';
+import {
+	getAccessRuleValueNotice,
+	getUntrustedAccessRuleNotice,
+	isAccessRulePickerInert,
+	isUnconstrainedAccessRuleValue,
+} from '../utils/access-rule-value';
 import AccessRuleValueNotice from '../components/access-rule-value-notice';
 import OneTimePurchaseRuleControl from '../components/one-time-purchase-rule-control';
+import RangeRuleControl from '../components/range-rule-control';
 import UnlistedValuesNotice from '../components/unlisted-values-notice';
 
 /**
@@ -221,9 +229,11 @@ export const AccessRuleValueControl = ( {
 	let control;
 	if ( 'one_time_purchase' === slug ) {
 		control = <OneTimePurchaseRuleControl value={ value } onChange={ onChange } options={ options } productsLabel={ config.name } />;
+	} else if ( config.is_range ) {
+		control = <RangeRuleControl config={ config } value={ value } onChange={ onChange } />;
 	} else if ( isOptionBackedAccessRule( slug, staticOptions, config.has_options ) ) {
 		const selected = Array.isArray( value ) ? value : [];
-		const hasOptions = options.length > 0;
+		const hasOptions = hasSelectableAccessRuleOptions( options );
 		// Both the caution and the inert state come from the shared module, so this picker
 		// and the Audience wizard's reach the same verdict on one stored value.
 		const valueNotice = getAccessRuleValueNotice( config, value, hasOptions );
@@ -234,7 +244,7 @@ export const AccessRuleValueControl = ( {
 						label={ config.name }
 						disabled={ isAccessRulePickerInert( config, value, hasOptions ) }
 						value={ getAccessRuleOptionTokens( options, selected, getMissingOptionLabel( slug ) ) }
-						suggestions={ options.map( formatAccessRuleOptionLabel ) }
+						suggestions={ getAccessRuleOptionSuggestions( options ) }
 						maxSuggestions={ MAX_OPTION_SUGGESTIONS }
 						onChange={ ( tokens: ( string | TokenItem )[] ) =>
 							onChange( resolveAccessRuleOptionTokens( tokens, options, { slug, stored: selected } ) )
@@ -249,26 +259,33 @@ export const AccessRuleValueControl = ( {
 				</AccessRuleValueNotice>
 				{ /* A different state from the ones above, and it can stand alongside a
 				     value the picker holds tokens for: these are stored IDs no option
-				     describes. */ }
+				     describes, or that it marks as ineligible. */ }
 				<UnlistedValuesNotice slug={ slug } options={ options } value={ selected } />
 			</>
 		);
 	} else {
+		// Only the untrusted-key verdict applies here; the help text already covers an empty value.
+		const valueNotice = getUntrustedAccessRuleNotice( config, value );
 		control = (
-			<TextControl
-				hideLabelFromVision
-				label={ config.name }
-				placeholder={ config.placeholder ?? '' }
-				help={
-					isUnconstrainedAccessRuleValue( config, value )
-						? __( 'Left empty, this rule grants access to everyone. Enter at least one value, or turn the rule off.', 'newspack-plugin' )
-						: __( 'Separate with commas.', 'newspack-plugin' )
-				}
-				value={ typeof value === 'string' ? value : '' }
-				onChange={ onChange as ( value: string ) => void }
-				__next40pxDefaultSize
-				__nextHasNoMarginBottom
-			/>
+			<AccessRuleValueNotice label={ config.name } notice={ valueNotice }>
+				<TextControl
+					hideLabelFromVision
+					label={ config.name }
+					placeholder={ config.placeholder ?? '' }
+					help={
+						isUnconstrainedAccessRuleValue( config, value )
+							? __(
+									'Left empty, this rule grants access to everyone. Enter at least one value, or turn the rule off.',
+									'newspack-plugin'
+							  )
+							: __( 'Separate with commas.', 'newspack-plugin' )
+					}
+					value={ typeof value === 'string' ? value : '' }
+					onChange={ onChange as ( value: string ) => void }
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+				/>
+			</AccessRuleValueNotice>
 		);
 	}
 
@@ -315,6 +332,9 @@ const AccessRulesControls = ( { activeRules, onChange }: { activeRules: ActiveRu
 									value={ activeRule.value }
 									onChange={ v => handleValueChange( slug, v ) }
 								/>
+							) }
+							{ activeRule && config.is_boolean && config.is_untrusted && (
+								<p className="newspack-access-rule-values-notice">{ getUntrustedAccessRuleNotice( config, activeRule.value ) }</p>
 							) }
 						</div>
 					</PanelRow>

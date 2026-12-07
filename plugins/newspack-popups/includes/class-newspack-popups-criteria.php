@@ -33,7 +33,7 @@ final class Newspack_Popups_Criteria {
 
 	/**
 	 * Matching functions this build can resolve, mirroring the keys exported by
-	 * `src/criteria/matching-functions.js`.
+	 * `src/criteria/matching-functions.ts`.
 	 *
 	 * Published so a registering plugin can ask before emitting one. The client
 	 * fails closed on a name it can't resolve, but that guard only exists in
@@ -42,7 +42,7 @@ final class Newspack_Popups_Criteria {
 	 *
 	 * @var string[]
 	 */
-	const SUPPORTED_MATCHING_FUNCTIONS = [ 'default', 'range', 'list__in', 'list__not_in', 'date_range' ];
+	const SUPPORTED_MATCHING_FUNCTIONS = [ 'default', 'range', 'list__in', 'list__not_in', 'date_range', 'boolean' ];
 
 	/**
 	 * Whether this build can resolve the given matching function.

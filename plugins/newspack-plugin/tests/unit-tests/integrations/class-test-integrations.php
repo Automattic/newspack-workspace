@@ -16,6 +16,8 @@ use Newspack\Reader_Activation\Integrations\Date_Value;
 use Newspack\Reader_Activation\Integrations\Incoming_Field;
 use Sample_Integration;
 
+require_once __DIR__ . '/class-sample-integration.php';
+
 /**
  * Tests for the Integrations class.
  */
@@ -978,8 +980,10 @@ class Test_Integrations extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Test run_health_checks fires the action for set-up integrations whose
-	 * health check fails — the control case for the skip behavior above.
+	 * Test run_health_checks fires the failed action, and not the passed one,
+	 * for set-up integrations whose health check fails — the control case for
+	 * the skip behavior above. A pass after a failure would clear the Alert
+	 * Manager's record, so no outage could ever reach the paging threshold.
 	 */
 	public function test_run_health_checks_fires_when_set_up_and_failing() {
 		$integration = new Sample_Integration( 'failing', 'Failing' );
@@ -989,11 +993,16 @@ class Test_Integrations extends \WP_UnitTestCase {
 		Sample_Integration::$is_set_up_value      = true;
 		Sample_Integration::$can_sync_error_codes = [ 'ras_esp_master_list_id_not_found' ];
 
-		$payload  = null;
-		$listener = function ( $data ) use ( &$payload ) {
+		$payload         = null;
+		$passed          = false;
+		$listener        = function ( $data ) use ( &$payload ) {
 			$payload = $data;
 		};
+		$passed_listener = function () use ( &$passed ) {
+			$passed = true;
+		};
 		add_action( 'newspack_integration_health_check_failed', $listener );
+		add_action( 'newspack_integration_health_check_passed', $passed_listener );
 
 		try {
 			Integrations::run_health_checks();
@@ -1001,8 +1010,66 @@ class Test_Integrations extends \WP_UnitTestCase {
 			$this->assertSame( 'failing', $payload['integration_id'] );
 			$this->assertInstanceOf( \WP_Error::class, $payload['error'] );
 			$this->assertContains( 'ras_esp_master_list_id_not_found', $payload['error']->get_error_codes() );
+			$this->assertFalse( $passed, 'A failing integration must not also fire the passed action.' );
 		} finally {
 			remove_action( 'newspack_integration_health_check_failed', $listener );
+			remove_action( 'newspack_integration_health_check_passed', $passed_listener );
+		}
+	}
+
+	/**
+	 * Test run_health_checks fires the passed action for a healthy
+	 * integration, so the Alert Manager can observe recovery.
+	 */
+	public function test_run_health_checks_fires_passed_when_healthy() {
+		$integration = new Sample_Integration( 'healthy', 'Healthy' );
+		Integrations::register( $integration );
+		Integrations::enable( 'healthy' );
+
+		$passed          = null;
+		$failed          = false;
+		$passed_listener = function ( $data ) use ( &$passed ) {
+			$passed = $data;
+		};
+		$failed_listener = function () use ( &$failed ) {
+			$failed = true;
+		};
+		add_action( 'newspack_integration_health_check_passed', $passed_listener );
+		add_action( 'newspack_integration_health_check_failed', $failed_listener );
+
+		try {
+			Integrations::run_health_checks();
+			$this->assertFalse( $failed, 'A healthy integration must not fire the failed action.' );
+			$this->assertNotNull( $passed, 'A healthy integration must fire the passed action.' );
+			$this->assertSame( 'healthy', $passed['integration_id'] );
+			$this->assertSame( 'Healthy', $passed['integration_name'] );
+		} finally {
+			remove_action( 'newspack_integration_health_check_passed', $passed_listener );
+			remove_action( 'newspack_integration_health_check_failed', $failed_listener );
+		}
+	}
+
+	/**
+	 * Test run_health_checks reports which integrations it checked, so the
+	 * Alert Manager can let go of the records of integrations that dropped
+	 * out of the run.
+	 */
+	public function test_run_health_checks_reports_the_integrations_it_checked() {
+		Integrations::register( new Sample_Integration( 'enabled', 'Enabled' ) );
+		Integrations::register( new Sample_Integration( 'disabled', 'Disabled' ) );
+		Integrations::enable( 'enabled' );
+
+		$checked  = null;
+		$listener = function ( $integration_ids ) use ( &$checked ) {
+			$checked = $integration_ids;
+		};
+		add_action( 'newspack_integration_health_checks_completed', $listener );
+
+		try {
+			Integrations::run_health_checks();
+			$this->assertSame( [ 'enabled' ], $checked );
+		} finally {
+			remove_action( 'newspack_integration_health_checks_completed', $listener );
 		}
 	}
 
@@ -1478,6 +1545,135 @@ class Test_Integrations extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A menu item's optional section names the endpoint that hosts it, until the
+	 * integration that declares it is disabled.
+	 *
+	 * @group integrations
+	 */
+	public function test_my_account_section_endpoint() {
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		$this->register_active_integration_with_menu(
+			'plain',
+			[
+				'slug'  => 'plain-page',
+				'label' => 'Plain',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( 'host-donations', Integrations::get_my_account_section_endpoint( 'donations' ) );
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'subscriptions' ) );
+
+		Integrations::disable( 'host' );
+		Integrations::register_my_account_endpoints();
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
+	 * A section Newspack doesn't know is ignored, and flagged to the developer.
+	 *
+	 * @group integrations
+	 */
+	public function test_unknown_my_account_section_is_ignored() {
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-orders',
+				'label'   => 'Orders',
+				'section' => 'orders',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'orders' ) );
+	}
+
+	/**
+	 * A section declared under the Donations endpoint's own slug is ignored, so the
+	 * page doesn't host itself, and a later valid declaration hosts it instead.
+	 *
+	 * @group integrations
+	 */
+	public function test_section_declared_under_donations_slug_is_ignored() {
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'self-host',
+			[
+				'slug'    => 'donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( 'host-donations', Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
+	 * A section declared under one of WooCommerce's account endpoint slugs is
+	 * ignored, since the Subscriptions page would then redirect to itself.
+	 *
+	 * Runs in a separate process because it defines WC().
+	 *
+	 * @group integrations
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_section_declared_under_woocommerce_endpoint_is_ignored() {
+		eval( // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stand-in for WooCommerce's query object.
+			'function WC() {
+				return (object) [
+					"query" => new class() {
+						public function get_query_vars() {
+							return [ "orders" => "orders", "subscriptions" => "subscriptions" ];
+						}
+					},
+				];
+			}'
+		);
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'subscriptions',
+				'label'   => 'Subscriptions',
+				'section' => 'donations',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
 	 * Test menu insertion: positioned items sort by position, unpositioned
 	 * items append above customer-logout, and existing slugs are not overwritten.
 	 */
@@ -1677,6 +1873,42 @@ class Test_Integrations extends \WP_UnitTestCase {
 				[ 'nope' ]
 			)
 		);
+	}
+
+	/**
+	 * The settings response tells the client which inbound fields content gates can use.
+	 *
+	 * @group integrations
+	 */
+	public function test_settings_config_flags_inbound_access_rule_fields() {
+		Sample_Integration::$declared_settings_fields = [
+			[
+				'key'     => 'incoming_metadata_fields',
+				'type'    => 'metadata',
+				'default' => [],
+			],
+		];
+		$integration = new class( 'access-flag-test', 'Access Flag Test' ) extends Sample_Integration {
+			/**
+			 * Two inbound fields, one registered for content gates.
+			 *
+			 * @return array
+			 */
+			public function get_available_incoming_fields() {
+				return [
+					( new Incoming_Field( 'GATED' ) )->set_is_access_rule( true ),
+					new Incoming_Field( 'PLAIN' ),
+				];
+			}
+		};
+
+		$config  = $integration->get_settings_config();
+		$fields  = array_combine( array_column( $config, 'key' ), $config );
+		$options = array_column( $fields['incoming_metadata_fields']['options'], 'is_access_rule', 'value' );
+
+		$this->assertTrue( $options['GATED'] );
+		$this->assertFalse( $options['PLAIN'] );
+		Sample_Integration::$declared_settings_fields = [];
 	}
 
 	/**

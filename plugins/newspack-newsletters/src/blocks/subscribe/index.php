@@ -111,7 +111,7 @@ function enqueue_scripts() {
 		'newspack_newsletters_subscribe_block',
 		[
 			'recaptcha_error' => __( 'Error loading the reCaptcha library.', 'newspack-newsletters' ),
-			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletter' ),
+			'invalid_email'   => __( 'Please enter a valid email address', 'newspack-newsletters' ),
 		]
 	);
 	\wp_script_add_data( $handle, 'async', true );
@@ -147,11 +147,196 @@ function render_honeypot_field( $placeholder = '' ) {
 	}
 
 	if ( empty( $placeholder ) ) {
-		$placeholder = __( 'Enter your email address', 'newspack-plugin' );
+		$placeholder = __( 'Your email address', 'newspack-newsletters' );
 	}
 	?>
 	<input class="nphp" tabindex="-1" aria-hidden="true" name="email" type="email" autocomplete="off" placeholder="<?php echo \esc_attr( $placeholder ); ?>" />
 	<?php
+}
+
+/**
+ * Whether the block uses the Legacy style.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return bool
+ */
+function is_legacy_style( $attrs ) {
+	return ! empty( $attrs['className'] ) && (bool) preg_match( '/(^|\s)is-style-legacy(\s|$)/', (string) $attrs['className'] );
+}
+
+/**
+ * Print the marker that labels a list as premium.
+ *
+ * Every premium list gets it, for readers with and without access, so the two
+ * kinds of list can be told apart. An empty label hides it. Each premium row
+ * prints it twice, by the title and by the checkbox: Modern Grid shows the
+ * second copy and the other styles show the first. Legacy, whose type comes from
+ * the theme, gets the label as plain text after the title instead.
+ *
+ * @param array $attrs      Block attributes.
+ * @param bool  $decorative Whether this copy repeats a badge screen readers already announce.
+ */
+function render_premium_badge( $attrs, $decorative = false ) {
+	$label = isset( $attrs['showPremiumLabel'] ) ? trim( (string) $attrs['showPremiumLabel'] ) : '';
+	if ( '' === $label ) {
+		return;
+	}
+	if ( is_legacy_style( $attrs ) ) {
+		if ( ! $decorative ) {
+			/* translators: %s: label marking a premium list, such as "Premium". */
+			echo ' <span class="list-premium-label">' . \esc_html( sprintf( __( '(%s)', 'newspack-newsletters' ), $label ) ) . '</span>';
+		}
+		return;
+	}
+	?>
+	<span class="newspack-ui__badge newspack-ui__badge--secondary"<?php echo $decorative ? ' aria-hidden="true"' : ''; ?>><?php echo \esc_html( $label ); ?></span>
+	<?php
+}
+
+/**
+ * Render a list the reader can see but can't sign up for.
+ *
+ * The row's checkbox is disabled and has no name or value, so nothing in the
+ * markup can be submitted and the list's ID is never printed.
+ *
+ * @param array  $list        List configuration, as in the lists config.
+ * @param array  $attrs       Block attributes.
+ * @param string $checkbox_id ID for the row's checkbox. Must not contain the list's ID.
+ */
+function render_gated_list_item( $list, $attrs, $checkbox_id ) {
+	?>
+	<li class="is-gated">
+		<span class="list-checkbox">
+			<?php render_premium_badge( $attrs, true ); ?>
+			<input type="checkbox" id="<?php echo \esc_attr( $checkbox_id ); ?>" disabled />
+		</span>
+		<span class="list-details">
+			<label class="list-label" for="<?php echo \esc_attr( $checkbox_id ); ?>">
+				<span class="list-title">
+					<?php echo \esc_html( $list['title'] ); ?>
+					<?php render_premium_badge( $attrs ); ?>
+				</span>
+				<?php if ( $attrs['displayDescription'] ) : ?>
+					<span class="list-description"><?php echo nl2br( \esc_html( $list['description'] ) ); ?></span>
+				<?php endif; ?>
+			</label>
+		</span>
+	</li>
+	<?php
+}
+
+/**
+ * Work out which of the block's lists to render for the current reader.
+ *
+ * @param array $attrs Block attributes.
+ *
+ * @return array|null {
+ *     Null when the block has nothing to render.
+ *
+ *     @type array[]  $config     The lists config from get_lists_config(), keyed by public ID.
+ *     @type string[] $accessible Public IDs of the block's lists the reader can sign up for.
+ *     @type array[]  $gated      The block's lists the reader may see but not join, keyed by public ID.
+ *     @type string[] $order      Public IDs in the order their rows render.
+ *     @type bool[]   $premium    True for each list an access gate restricts, whether or not this reader gets past it, keyed by public ID.
+ * }
+ */
+function get_block_lists( $attrs ) {
+	$list_config = \Newspack_Newsletters_Subscription::get_lists_config();
+	if ( \is_wp_error( $list_config ) ) {
+		return null;
+	}
+	$show_premium = ! empty( $attrs['showPremium'] );
+	if ( empty( $list_config ) && ! $show_premium ) {
+		return null;
+	}
+	$accessible = array_values( array_intersect( $attrs['lists'], array_keys( $list_config ) ) );
+	$offered    = $accessible;
+
+	if ( ! empty( $list_config ) ) {
+		/**
+		 * Filters the lists that are about to be displayed in the Subscription block
+		 *
+		 * Removing a list here tells the block the reader can't join it. With
+		 * `showPremium` on, a removed list that is gated (see
+		 * `newspack_newsletters_subscription_list_gates`) shows as a premium row the
+		 * reader can see but not join.
+		 *
+		 * @param array $available_lists The lists that are about to be displayed.
+		 * @param array $attrs           Block attributes.
+		 */
+		$accessible = apply_filters( 'newspack_newsletters_subscription_block_available_lists', $accessible, $attrs );
+	}
+
+	// A list is premium when an access gate restricts it, whether or not this
+	// reader gets past the gate. The gate map says which lists those are, and an
+	// entry counts only when it holds at least one gate, as in the editor.
+	$premium = [];
+	foreach ( \Newspack_Newsletters_Blocks::get_list_gates() as $premium_id => $list_gates ) {
+		if ( is_array( $list_gates ) && ! empty( $list_gates ) ) {
+			$premium[ $premium_id ] = true;
+		}
+	}
+
+	// The gated lists are the premium ones the reader can't join. Access Control
+	// withholds those from the filtered config, so they are the premium lists the
+	// unfiltered read has and the filtered one lacks. Woo Memberships leaves them
+	// in the config and removes them from the block's available lists instead,
+	// except when its "Hide completely" mode drops a list a rule names directly
+	// (see Woocommerce_Memberships::filter_list_gates()). With either plugin the
+	// access check stays the only judge. A list no gate reports stays hidden,
+	// whatever removed it: showing its title here would undo that.
+	$gated = [];
+	if ( $show_premium ) {
+		$all_lists = \Newspack_Newsletters_Subscription::get_unfiltered_lists_config();
+		$hidden    = \is_wp_error( $all_lists ) ? [] : array_diff_key( $all_lists, $list_config );
+		$removed   = array_diff( array_map( 'strval', $offered ), array_map( 'strval', $accessible ) );
+		foreach ( $attrs['lists'] as $list_id ) {
+			if ( ! isset( $premium[ $list_id ] ) ) {
+				continue;
+			}
+			if ( isset( $hidden[ $list_id ] ) ) {
+				$gated[ $list_id ] = $hidden[ $list_id ];
+			} elseif ( in_array( (string) $list_id, $removed, true ) ) {
+				$gated[ $list_id ] = $list_config[ $list_id ];
+			}
+		}
+	}
+
+	if ( empty( $accessible ) && empty( $gated ) ) {
+		return null;
+	}
+
+	$order = $accessible;
+	if ( ! empty( $gated ) ) {
+		$accessible_ids = array_map( 'strval', $accessible );
+		$order          = array_values(
+			array_filter(
+				$attrs['lists'],
+				function ( $list_id ) use ( $accessible_ids, $gated ) {
+					return in_array( (string) $list_id, $accessible_ids, true ) || isset( $gated[ $list_id ] );
+				}
+			)
+		);
+		// A callback on the filter above can add a list the attribute doesn't name.
+		// The rows follow the attribute, so without this that list would render with
+		// showPremium off and vanish with it on.
+		$ordered_ids = array_map( 'strval', $order );
+		foreach ( $accessible as $list_id ) {
+			if ( ! in_array( (string) $list_id, $ordered_ids, true ) ) {
+				$order[]       = $list_id;
+				$ordered_ids[] = (string) $list_id;
+			}
+		}
+	}
+
+	return [
+		'config'     => $list_config,
+		'accessible' => $accessible,
+		'gated'      => $gated,
+		'order'      => $order,
+		'premium'    => $premium,
+	];
 }
 
 /**
@@ -160,34 +345,56 @@ function render_honeypot_field( $placeholder = '' ) {
  * @param array[] $attrs Block attributes.
  */
 function render_block( $attrs ) {
-	$list_config = \Newspack_Newsletters_Subscription::get_lists_config();
-	if ( empty( $list_config ) || \is_wp_error( $list_config ) ) {
+	$lists = get_block_lists( $attrs );
+	if ( null === $lists ) {
 		return;
 	}
-	$block_id        = \wp_rand( 0, 99999 );
-	$subscribed      = false;
-	$message         = '';
-	$email           = '';
-	$lists           = array_keys( $list_config );
-	$list_map        = array_flip( $lists );
-	$available_lists = array_values( array_intersect( $attrs['lists'], $lists ) );
-
-	/**
-	 * Filters the lists that are about to be displayed in the Subscription block
-	 *
-	 * @param array $available_lists The lists that are about to be displayed.
-	 * @param array $attrs           Block attributes.
-	 */
-	$available_lists = apply_filters( 'newspack_newsletters_subscription_block_available_lists', $available_lists, $attrs );
-
-	if ( empty( $available_lists ) ) {
-		return;
-	}
-
-	$provider = \Newspack_Newsletters::get_service_provider();
 
 	// Enqueue scripts.
 	enqueue_scripts();
+
+	return render_form( $attrs, $lists );
+}
+
+/**
+ * Render the block's markup.
+ *
+ * Separate from render_block() so the markup can be tested without the built
+ * assets that enqueue_scripts() reads.
+ *
+ * @param array $attrs Block attributes.
+ * @param array $lists The block's lists, from get_block_lists().
+ *
+ * @return string
+ */
+function render_form( $attrs, $lists ) {
+	$default_attrs = [
+		'placeholder'         => __( 'Your email address', 'newspack-newsletters' ),
+		'emailLabel'          => __( 'Email address', 'newspack-newsletters' ),
+		'namePlaceholder'     => __( 'Your name', 'newspack-newsletters' ),
+		'nameLabel'           => __( 'Name', 'newspack-newsletters' ),
+		'lastNamePlaceholder' => __( 'Your last name', 'newspack-newsletters' ),
+		'lastNameLabel'       => __( 'Last name', 'newspack-newsletters' ),
+	];
+	foreach ( $default_attrs as $key => $value ) {
+		if ( empty( $attrs[ $key ] ) ) {
+			$attrs[ $key ] = $value;
+		}
+	}
+
+	$list_config     = $lists['config'];
+	$available_lists = $lists['accessible'];
+	$block_id        = \wp_rand( 0, 99999 );
+	$subscribed      = false;
+	$message         = '';
+	$is_email_error  = false;
+	$email           = '';
+	$list_map        = array_flip( array_keys( $list_config ) );
+	$gated_lists     = $lists['gated'];
+	$premium_lists   = $lists['premium'] ?? [];
+	$show_list_ui    = 1 < count( $available_lists ) || ! empty( $gated_lists );
+
+	$provider = \Newspack_Newsletters::get_service_provider();
 
 	if ( \is_user_logged_in() ) {
 		$email = \wp_get_current_user()->user_email;
@@ -204,11 +411,13 @@ function render_block( $attrs ) {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	if ( isset( $_REQUEST['newspack_newsletters_subscribed'] ) ) {
 		$subscribed = \absint( $_REQUEST['newspack_newsletters_subscribed'] );
-		if ( isset( $_REQUEST['message'] ) ) {
-			$message = \sanitize_text_field( $_REQUEST['message'] );
+		if ( ! $subscribed && isset( $_REQUEST['message'] ) ) {
+			$error_code     = \sanitize_text_field( \wp_unslash( $_REQUEST['message'] ) );
+			$message        = get_error_message( $error_code );
+			$is_email_error = 'invalid_email' === $error_code;
 		}
 		if ( isset( $_REQUEST['npe'] ) ) {
-			$email = \sanitize_text_field( $_REQUEST['npe'] );
+			$email = \sanitize_text_field( \wp_unslash( $_REQUEST['npe'] ) );
 		}
 		if ( isset( $_REQUEST['lists'] ) && is_array( $_REQUEST['lists'] ) ) {
 			$list_map = array_flip( array_map( 'sanitize_text_field', $_REQUEST['lists'] ) );
@@ -246,9 +455,25 @@ function render_block( $attrs ) {
 			data-after-success-url="<?php echo \esc_url( $after_success_url ); ?>"
 			data-after-success-label="<?php echo \esc_attr( $after_success_label ); ?>"
 		<?php endif; ?>
-		<?php echo $subscribed ? 'data-status="200"' : ''; ?>
+		<?php if ( $subscribed ) : ?>
+			data-status="200"
+		<?php elseif ( $message ) : ?>
+			data-status="400"
+		<?php endif; ?>
 	>
-		<?php if ( ! $subscribed ) : ?>
+		<?php if ( ! $subscribed && empty( $available_lists ) ) : ?>
+			<?php // Nothing here can be signed up for, so there is no form. view.js skips a block without one. ?>
+			<div class="newspack-newsletters-lists">
+				<ul>
+					<?php
+					$gated_index = 0;
+					foreach ( $gated_lists as $gated_list ) {
+						render_gated_list_item( $gated_list, $attrs, sprintf( 'newspack-newsletters-%s-gated-list-%d', $block_id, $gated_index++ ) );
+					}
+					?>
+				</ul>
+			</div>
+		<?php elseif ( ! $subscribed ) : ?>
 			<form id="<?php echo esc_attr( get_form_id() ); ?>" data-newspack-recaptcha="newspack_newsletter_signup">
 				<input type="hidden" name="<?php echo esc_attr( FORM_ACTION ); ?>" value="1" />
 				<?php
@@ -259,11 +484,16 @@ function render_block( $attrs ) {
 				 */
 				do_action( 'newspack_newsletters_subscribe_block_before_form_fields', $attrs );
 				?>
-				<?php if ( 1 < count( $available_lists ) ) : ?>
+				<?php if ( $show_list_ui ) : ?>
 					<div class="newspack-newsletters-lists">
 						<ul>
 						<?php
-						foreach ( $available_lists as $list_id ) :
+						$gated_index = 0;
+						foreach ( $lists['order'] as $list_id ) :
+							if ( isset( $gated_lists[ $list_id ] ) ) {
+								render_gated_list_item( $gated_lists[ $list_id ], $attrs, sprintf( 'newspack-newsletters-%s-gated-list-%d', $block_id, $gated_index++ ) );
+								continue;
+							}
 							if ( ! isset( $list_config[ $list_id ] ) ) {
 								continue;
 							}
@@ -272,6 +502,11 @@ function render_block( $attrs ) {
 							?>
 							<li>
 								<span class="list-checkbox">
+									<?php
+									if ( isset( $premium_lists[ $list_id ] ) ) {
+										render_premium_badge( $attrs, true );
+									}
+									?>
 									<input
 										type="checkbox"
 										name="lists[]"
@@ -284,7 +519,14 @@ function render_block( $attrs ) {
 								</span>
 								<span class="list-details">
 									<label for="<?php echo \esc_attr( $checkbox_id ); ?>">
-										<span class="list-title"><?php echo \esc_html( $list['title'] ); ?></span>
+										<span class="list-title">
+											<?php echo \esc_html( $list['title'] ); ?>
+											<?php
+											if ( isset( $premium_lists[ $list_id ] ) ) {
+												render_premium_badge( $attrs );
+											}
+											?>
+										</span>
 										<?php if ( $attrs['displayDescription'] ) : ?>
 											<span class="list-description"><?php echo nl2br( \esc_html( $list['description'] ) ); ?></span>
 										<?php endif; ?>
@@ -335,6 +577,10 @@ function render_block( $attrs ) {
 						autocomplete="email"
 						placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
 						value="<?php echo esc_attr( $email ); ?>"
+						<?php if ( $is_email_error ) : ?>
+							aria-invalid="true"
+							aria-describedby="<?php echo \esc_attr( $input_id . '-email-message' ); ?>"
+						<?php endif; ?>
 					/>
 					<?php render_honeypot_field( $attrs['placeholder'] ); ?>
 					<?php if ( $provider && 'mailchimp' === $provider->service && $attrs['mailchimpDoubleOptIn'] ) : ?>
@@ -351,7 +597,11 @@ function render_block( $attrs ) {
 			<div class="newspack-newsletters-subscribe__icon"></div>
 			<div class="newspack-newsletters-subscribe__message">
 				<?php if ( ! empty( $message ) || $subscribed ) : ?>
-					<p><?php echo $subscribed ? \wp_kses_post( $attrs['successMessage'] ) : \esc_html( $message ); ?></p>
+					<?php if ( $subscribed ) : ?>
+						<p><?php echo \wp_kses_post( $attrs['successMessage'] ); ?></p>
+					<?php else : ?>
+						<p id="<?php echo \esc_attr( $input_id . '-email-message' ); ?>" class="message status-400" role="alert"><?php echo \wp_kses_post( $message ); ?></p>
+					<?php endif; ?>
 				<?php endif; ?>
 			</div>
 		</div>
@@ -377,6 +627,10 @@ function get_block_classes( $attrs = [] ) {
 	}
 	if ( 1 < count( $attrs['lists'] ) ) {
 		$classes[] = 'multiple-lists';
+	}
+	// The lists sit before the email field unless the block asks otherwise.
+	if ( 'after' === ( $attrs['listsPosition'] ?? 'before' ) ) {
+		$classes[] = 'has-lists-after';
 	}
 	return implode( ' ', $classes );
 }
@@ -453,13 +707,60 @@ function get_block_button_styles( $attrs = [] ) {
 	$style = '';
 
 	if ( ! is_button_text_default( $attrs ) ) {
-		$style .= 'color: ' . $attrs['textColor'] . ';';
+		$text_color = sanitize_button_color( $attrs['textColor'] );
+		if ( $text_color ) {
+			$style .= 'color: ' . $text_color . ';';
+		}
 	}
 
 	if ( ! is_button_background_default( $attrs ) ) {
-		$style .= 'background-color: ' . $attrs['backgroundColor'] . ';';
+		$background_color = sanitize_button_color( $attrs['backgroundColor'] );
+		if ( $background_color ) {
+			$style .= 'background-color: ' . $background_color . ';';
+			$style .= '--newspack-newsletters-subscribe-button-bg: ' . $background_color . ';';
+		}
 	}
 	return $style;
+}
+
+/**
+ * Validate a button color attribute before it is written into an inline style.
+ *
+ * The color picker stores the color value itself (a palette color's value or a
+ * custom one), which can be a hex code, a color function or a CSS variable.
+ *
+ * @param mixed $color Color attribute value.
+ * @return string The color, or an empty string if it is not a plain CSS color.
+ */
+function sanitize_button_color( $color ) {
+	if ( ! is_string( $color ) ) {
+		return '';
+	}
+	$color = trim( $color );
+	$pattern = '/^(#[0-9a-f]{3,8}|(rgba?|hsla?)\([0-9a-z.,%\s\/+-]+\)|var\(--[a-z0-9_-]+\)|[a-z]+)$/i';
+	return preg_match( $pattern, $color ) ? $color : '';
+}
+
+/**
+ * The reader-facing message for an error code from the form handler.
+ *
+ * The no-JS redirect carries only the code, so the page looks the message up
+ * here rather than printing text from the URL.
+ *
+ * @param string $code Error code.
+ * @return string
+ */
+function get_error_message( $code ) {
+	switch ( $code ) {
+		case 'invalid_email':
+			return __( 'You must enter a valid email address.', 'newspack-newsletters' );
+		case 'no_lists':
+			return __( 'You must select a list.', 'newspack-newsletters' );
+		default:
+			$provider = \Newspack_Newsletters::get_service_provider();
+			$message  = $provider ? $provider->get_reader_error_message() : '';
+			return $message ? $message : __( 'Sorry, an error has occurred. Please try again later or contact us for support.', 'newspack-newsletters' );
+	}
 }
 
 /**
@@ -471,13 +772,11 @@ function send_form_response( $data ) {
 	$is_error = \is_wp_error( $data );
 	if ( \wp_is_json_request() ) {
 		if ( $is_error ) {
-			// Only the reader-facing message. The WP_Error's own data can carry the
-			// provider's raw response, and view.js reads nothing but `message` and
-			// the HTTP status on this branch. That also drops get_error_code() from
-			// what a caller can see; view.js doesn't read that either, so this is
-			// deliberate, not an oversight.
+			// Only the message and the code: the WP_Error's data can carry the
+			// provider's raw response. The code is already public in the no-JS redirect.
 			$message = $data->get_error_message();
-			\wp_send_json( compact( 'message' ), 400 );
+			$code    = $data->get_error_code();
+			\wp_send_json( compact( 'message', 'code' ), 400 );
 			exit;
 		} else {
 			$data['newspack_newsletters_subscribed'] = 1;
@@ -545,15 +844,18 @@ function process_form() {
 		}
 	}
 
-	if ( ! isset( $_REQUEST['npe'] ) || empty( $_REQUEST['npe'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'invalid_email', __( 'You must enter a valid email address.', 'newspack-newsletters' ) ) );
+	// The "true" email address field is called `npe` due to the honeypot strategy.
+	// The browser accepts addresses WordPress does not, such as one without a dot
+	// in the domain, so the sanitized address is what must be valid.
+	$email = isset( $_REQUEST['npe'] ) && is_string( $_REQUEST['npe'] ) ? \sanitize_email( \wp_unslash( $_REQUEST['npe'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! \is_email( $email ) ) {
+		return send_form_response( new \WP_Error( 'invalid_email', get_error_message( 'invalid_email' ) ) );
 	}
 
 	if ( ! isset( $_REQUEST['lists'] ) || ! is_array( $_REQUEST['lists'] ) || empty( $_REQUEST['lists'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		return send_form_response( new \WP_Error( 'no_lists', __( 'You must select a list.', 'newspack-newsletters' ) ) );
+		return send_form_response( new \WP_Error( 'no_lists', get_error_message( 'no_lists' ) ) );
 	}
 
-	// The "true" email address field is called `npe` due to the honeypot strategy.
 	$last_name = isset( $_REQUEST['last_name'] ) ? \sanitize_text_field( $_REQUEST['last_name'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$name      = trim(
 		sprintf(
@@ -562,7 +864,6 @@ function process_form() {
 			$last_name
 		)
 	);
-	$email     = \sanitize_email( $_REQUEST['npe'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$lists     = array_map( 'sanitize_text_field', $_REQUEST['lists'] ); // phpcs:ignore
 	$popup_id  = isset( $_REQUEST['newspack_popup_id'] ) ? (int) $_REQUEST['newspack_popup_id'] : false; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$gate_post_id = isset( $_REQUEST['gate_post_id'] ) ? (int) $_REQUEST['gate_post_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- See METADATA_KEYS.
@@ -623,16 +924,26 @@ function process_form() {
 		}
 	}
 
-	$result = \Newspack_Newsletters_Contacts::subscribe(
-		[
-			'name'     => $name ?? null,
-			'email'    => $email,
-			'metadata' => $metadata,
-		],
-		$lists,
-		true, // Async.
-		'User subscribed via Newsletters Subscription block'
-	);
+	$contact = [
+		'name'     => $name ?? null,
+		'email'    => $email,
+		'metadata' => $metadata,
+	];
+
+	// The write path leaves out lists this address may not join. When none would
+	// remain, make no subscribe call and send the usual success response.
+	$provider_name = $provider ? $provider->service : '';
+	$has_open_list = ! empty( \apply_filters( 'newspack_newsletters_contact_lists', $lists, $contact, $provider_name ) );
+	if ( $has_open_list ) {
+		$result = \Newspack_Newsletters_Contacts::subscribe(
+			$contact,
+			$lists,
+			true, // Async.
+			'User subscribed via Newsletters Subscription block'
+		);
+	} else {
+		$result = new \WP_Error( 'newspack_newsletters_no_open_lists', 'None of the requested lists is open to this address.' );
+	}
 
 	/**
 	 * Fires after subscribing a user to a list.
@@ -642,6 +953,10 @@ function process_form() {
 	 * @param array               $metadata Some metadata about the subscription. Always contains `current_page_url`, `newspack_popup_id` and `newsletters_subscription_method` keys.
 	 */
 	\do_action( 'newspack_newsletters_subscribe_form_processed', $email, $result, $metadata );
+
+	if ( ! $has_open_list ) {
+		$result = true;
+	}
 
 	// The async subscription strategy returns true.
 	if ( true === $result ) {

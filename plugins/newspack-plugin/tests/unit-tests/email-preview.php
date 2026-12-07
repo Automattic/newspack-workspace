@@ -173,6 +173,17 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The sample code shows its two groups, not the markup that spaces them.
+	 */
+	public function test_otp_sample_renders_grouped() {
+		$post_id = $this->create_email_post( '<html><body><p>*MAGIC_LINK_OTP*</p></body></html>' );
+
+		$result = Email_Preview::get_preview_html( $post_id );
+
+		self::assertStringContainsString( '12<span style="letter-spacing:0.75em">3</span>456', $result );
+	}
+
+	/**
 	 * Raw-bucket value-construction escapes admin-controlled inputs.
 	 *
 	 * *SITE_CONTACT* lives in the 'raw' bucket (not re-escaped at
@@ -504,5 +515,22 @@ class Newspack_Test_Email_Preview extends WP_UnitTestCase {
 		// No crash, defaults applied.
 		self::assertIsString( $result );
 		self::assertStringContainsString( 'Sample Reader', $result );
+	}
+
+	/**
+	 * The recurring donation samples are translated, and the next payment
+	 * sample reads for both subscriptions and donations.
+	 */
+	public function test_recurring_samples_are_translated_and_neutral() {
+		$translate = function ( $translation, $text, $domain ) {
+			return 'newspack-plugin' === $domain && 'month' === $text ? 'Monat' : $translation;
+		};
+		add_filter( 'gettext', $translate, 10, 3 );
+		$subs = Email_Preview::get_sample_substitutions();
+		remove_filter( 'gettext', $translate, 10 );
+
+		self::assertSame( '$25.00 / Monat', $subs['html']['*DONATION_AMOUNT*'] );
+		self::assertStringNotContainsString( 'payment', $subs['html']['*NEXT_PAYMENT*'] );
+		self::assertStringNotContainsString( 'donation', $subs['html']['*NEXT_PAYMENT*'] );
 	}
 }

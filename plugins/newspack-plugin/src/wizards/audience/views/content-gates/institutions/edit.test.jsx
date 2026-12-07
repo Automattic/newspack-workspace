@@ -81,7 +81,7 @@ describe( 'InstitutionEdit — IP range warnings', () => {
 
 	it( 'recomputes from the committed value on blur, not on every keystroke', () => {
 		renderEditor();
-		fireEvent.click( screen.getByRole( 'checkbox', { name: 'IP range' } ) );
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'IP Range' } ) );
 		const field = getIpRangeField();
 
 		// A half-typed range is not yet wrong, so nothing is flagged while typing.
@@ -104,7 +104,7 @@ describe( 'InstitutionEdit — IP range warnings', () => {
 	it( 'drops the warning when the rule is toggled off', async () => {
 		await renderStoredInstitution( '10.0.0.1-banana' );
 		expect( getMessagesRegion() ).not.toBeEmptyDOMElement();
-		fireEvent.click( screen.getByRole( 'checkbox', { name: 'IP range' } ) );
+		fireEvent.click( screen.getByRole( 'checkbox', { name: 'IP Range' } ) );
 		expect( getMessagesRegion() ).toBeNull();
 	} );
 
@@ -141,5 +141,36 @@ describe( 'InstitutionEdit — IP range warnings', () => {
 			await getSaveAction().action();
 		} );
 		expect( select( WIZARD_STORE_NAMESPACE ).getNotices() ).toEqual( [] );
+	} );
+} );
+
+describe( 'InstitutionEdit, reader data keys', () => {
+	const renderWithReaderData = async readerData => {
+		window.newspackAudienceContentGates = {
+			available_access_rules: { reader_data: { name: 'Reader data', trusted_keys: [ 'plan' ] } },
+		};
+		apiFetch.mockResolvedValue( {
+			...institutionFixture( '' ),
+			meta: { np_institution_email_domain: '', np_institution_ip_range: '', np_institution_reader_data: readerData },
+		} );
+		renderEditor( { id: '7' } );
+		// A stored value switches the rule on by itself.
+		await screen.findByRole( 'textbox', { name: 'Key=value pairs (semicolon-delimited)' } );
+	};
+
+	afterEach( () => {
+		delete window.newspackAudienceContentGates;
+	} );
+
+	it( 'says a key the browser can also set matches no reader', async () => {
+		await renderWithReaderData( 'utm_source=x' );
+
+		expect( screen.getByRole( 'note' ) ).toHaveTextContent( /The browser can also set utm_source/ );
+	} );
+
+	it( 'says nothing about a key the server sets', async () => {
+		await renderWithReaderData( 'plan=x' );
+
+		expect( screen.queryByRole( 'note' ) ).not.toBeInTheDocument();
 	} );
 } );

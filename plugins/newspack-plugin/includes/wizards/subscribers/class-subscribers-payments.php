@@ -40,7 +40,7 @@ class Subscribers_Payments {
 	 *
 	 * Called from Subscribers_Wizard::register_api_endpoints(), so these routes
 	 * exist exactly when the wizard's own routes do (feature flag on) and share
-	 * its `manage_options` permission check.
+	 * its permission check (Capabilities::MANAGE_ACCESS_CONTROL).
 	 *
 	 * @param callable $permission_callback The wizard's api_permissions_check.
 	 */
@@ -319,7 +319,7 @@ class Subscribers_Payments {
 	 *
 	 * @return float
 	 */
-	private static function order_remaining( $order ) {
+	public static function order_remaining( $order ) {
 		return round( (float) $order->get_total() - (float) $order->get_total_refunded(), self::price_decimals() );
 	}
 
@@ -416,7 +416,7 @@ class Subscribers_Payments {
 		if ( is_wp_error( $subscription ) ) {
 			return $subscription;
 		}
-		$customer_check = self::assert_customer( $request, (int) $subscription->get_customer_id() );
+		$customer_check = self::assert_customer( $request, WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) );
 		if ( is_wp_error( $customer_check ) ) {
 			return $customer_check;
 		}
@@ -448,6 +448,7 @@ class Subscribers_Payments {
 				[ 'status' => 404 ]
 			);
 		}
+		// The purchaser's cards pay for a gift, so the token must be theirs, not the recipient's.
 		if ( (int) $token->get_user_id() !== (int) $subscription->get_customer_id() ) {
 			return new \WP_Error(
 				'newspack_payments_token_mismatch',
@@ -527,12 +528,32 @@ class Subscribers_Payments {
 		if ( is_wp_error( $subscription ) ) {
 			return $subscription;
 		}
-		$customer_check = self::assert_customer( $request, (int) $subscription->get_customer_id() );
+		$customer_check = self::assert_customer( $request, WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) );
 		if ( is_wp_error( $customer_check ) ) {
 			return $customer_check;
 		}
-		$do_refund = (bool) $request->get_param( 'refund' );
-		$do_cancel = (bool) $request->get_param( 'cancel' );
+		$result = self::refund_and_cancel(
+			$subscription,
+			(bool) $request->get_param( 'refund' ),
+			(bool) $request->get_param( 'cancel' ),
+			$request->get_param( 'expected_amount' )
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/**
+	 * Refund the subscription's latest paid order, cancel the subscription, or
+	 * both. Shared by the Subscribers route and the reader abilities.
+	 *
+	 * @param \WC_Subscription $subscription    The subscription.
+	 * @param bool             $do_refund       Refund the latest paid order.
+	 * @param bool             $do_cancel       Cancel the subscription.
+	 * @param float|null       $expected_amount The amount the caller promised; required with a refund.
+	 * @param string|null      $actor_label     Who acted, for the notes; null for the Subscribers wizard's own wording.
+	 *
+	 * @return array|\WP_Error What happened: refunded amount, gateway refund, cancelled.
+	 */
+	public static function refund_and_cancel( $subscription, $do_refund, $do_cancel, $expected_amount, $actor_label = null ) {
 		if ( ! $do_refund && ! $do_cancel ) {
 			return new \WP_Error(
 				'newspack_payments_no_action',
@@ -582,7 +603,7 @@ class Subscribers_Payments {
 			// if a renewal, a manual refund, or another admin changed the balance in
 			// between, refuse rather than silently move a different amount than the
 			// one the admin confirmed.
-			$expected = $request->get_param( 'expected_amount' );
+			$expected = $expected_amount;
 			if ( null === $expected ) {
 				return new \WP_Error(
 					'newspack_payments_expected_amount_required',
@@ -603,7 +624,10 @@ class Subscribers_Payments {
 				[
 					'order_id'       => $order->get_id(),
 					'amount'         => $amount,
-					'reason'         => __( 'Refunded from the Subscribers wizard.', 'newspack-plugin' ),
+					'reason'         => null === $actor_label
+						? __( 'Refunded from the Subscribers wizard.', 'newspack-plugin' )
+						/* translators: %s: who refunded. */
+						: sprintf( __( 'Refunded via Newspack by %s.', 'newspack-plugin' ), $actor_label ),
 					'refund_payment' => $gateway_refund,
 					'restock_items'  => false,
 				]
@@ -613,12 +637,20 @@ class Subscribers_Payments {
 				return new \WP_Error( $refund->get_error_code(), $refund->get_error_message(), [ 'status' => 400 ] );
 			}
 			$subscription->add_order_note(
-				sprintf(
-					/* translators: 1: refunded amount with currency, 2: order ID. */
-					__( 'Refunded %1$s against order #%2$d via the Subscribers wizard.', 'newspack-plugin' ),
-					self::format_note_amount( $amount, $order ),
-					$order->get_id()
-				),
+				null === $actor_label
+					? sprintf(
+						/* translators: 1: refunded amount with currency, 2: order ID. */
+						__( 'Refunded %1$s against order #%2$d via the Subscribers wizard.', 'newspack-plugin' ),
+						self::format_note_amount( $amount, $order ),
+						$order->get_id()
+					)
+					: sprintf(
+						/* translators: 1: refunded amount with currency, 2: order ID, 3: who refunded. */
+						__( 'Refunded %1$s against order #%2$d via Newspack by %3$s.', 'newspack-plugin' ),
+						self::format_note_amount( $amount, $order ),
+						$order->get_id(),
+						$actor_label
+					),
 				0,
 				true
 			);
@@ -647,10 +679,16 @@ class Subscribers_Payments {
 			// not a failed transition.
 			if ( $subscription->has_status( [ 'cancelled' ] ) ) {
 				$result['cancelled'] = true;
-				return rest_ensure_response( $result );
+				return $result;
 			}
 			try {
-				$subscription->update_status( 'cancelled', __( 'Cancelled via the Subscribers wizard.', 'newspack-plugin' ) );
+				$subscription->update_status(
+					'cancelled',
+					null === $actor_label
+						? __( 'Cancelled via the Subscribers wizard.', 'newspack-plugin' )
+						/* translators: %s: who cancelled. */
+						: sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), $actor_label )
+				);
 			} catch ( \Exception $e ) {
 				// Attach what already happened (the refund half) so the client can
 				// tell the admin money moved even though the cancel failed.
@@ -663,7 +701,7 @@ class Subscribers_Payments {
 			$result['cancelled'] = true;
 		}
 
-		return rest_ensure_response( $result );
+		return $result;
 	}
 
 	/**
@@ -675,7 +713,7 @@ class Subscribers_Payments {
 	 *
 	 * @return string
 	 */
-	private static function format_note_amount( $amount, $order ) {
+	public static function format_note_amount( $amount, $order ) {
 		if ( function_exists( 'wc_price' ) ) {
 			// WooCommerce stores currency symbols as HTML entities, and stripping
 			// the markup leaves the entity behind — so a note read as plain text
@@ -703,7 +741,7 @@ class Subscribers_Payments {
 		if ( is_wp_error( $subscription ) ) {
 			return $subscription;
 		}
-		$customer_check = self::assert_customer( $request, (int) $subscription->get_customer_id() );
+		$customer_check = self::assert_customer( $request, WooCommerce_Subscriptions_Gifting::get_holder_id( $subscription ) );
 		if ( is_wp_error( $customer_check ) ) {
 			return $customer_check;
 		}
@@ -911,7 +949,10 @@ class Subscribers_Payments {
 	 * picked the right target.
 	 *
 	 * @param \WP_REST_Request $request        The request (carries `customer_id`).
-	 * @param int              $actual_user_id The target's real owner.
+	 * @param int              $actual_user_id The target's real owner. For a
+	 *                                         subscription that is the user whose
+	 *                                         profile lists it: the recipient of a
+	 *                                         gift, otherwise the customer.
 	 *
 	 * @return true|\WP_Error
 	 */
@@ -952,7 +993,7 @@ class Subscribers_Payments {
 	 *
 	 * @return \WC_Order|null
 	 */
-	private static function latest_refundable_order( $subscription ) {
+	public static function latest_refundable_order( $subscription ) {
 		// IDs only: hydrating the whole related-order history would cost one full
 		// order load per renewal ever made, and this runs per subscription on
 		// every detailed profile read. Order IDs are creation-ordered, and the

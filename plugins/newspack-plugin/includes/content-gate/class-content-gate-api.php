@@ -21,7 +21,7 @@ class Content_Gate_API {
 	 *
 	 * @var string
 	 */
-	const MANAGE_GATES_CAPABILITY = 'manage_options';
+	const MANAGE_GATES_CAPABILITY = Capabilities::MANAGE_ACCESS_CONTROL;
 
 	/**
 	 * Gate schema properties.
@@ -35,6 +35,13 @@ class Content_Gate_API {
 			'type' => 'string',
 			'enum' => [ 'all', 'any' ],
 		],
+		// Premium newsletter gates only: whether readers are signed up to the gate's lists
+		// automatically, and whether those lists are hidden from them.
+		'auto_signup'         => [
+			'type' => 'string',
+			'enum' => Content_Gate::AUTO_SIGNUP_MODES,
+		],
+		'hide_lists'          => [ 'type' => 'boolean' ],
 		'metering'            => [
 			'type'       => 'object',
 			'properties' => [
@@ -50,8 +57,22 @@ class Content_Gate_API {
 				'type'       => 'object',
 				'properties' => [
 					'slug'      => [ 'type' => 'string' ],
-					'value'     => [ 'type' => [ 'string', 'array' ] ],
+					// An object for a composite value such as the published-age rule's.
+					'value'     => [ 'type' => [ 'string', 'array', 'object' ] ],
 					'exclusion' => [ 'type' => 'boolean' ],
+				],
+			],
+		],
+		'archive_rules'       => [
+			'type'  => 'array',
+			'items' => [
+				'type'       => 'object',
+				'properties' => [
+					'slug'  => [ 'type' => 'string' ],
+					'value' => [
+						'type'  => 'array',
+						'items' => [ 'type' => 'string' ],
+					],
 				],
 			],
 		],
@@ -157,8 +178,15 @@ class Content_Gate_API {
 	/**
 	 * Sanitize the gate.
 	 *
-	 * TODO: Handle errors from the remaining sanitization methods (content rules,
-	 * metering) the way custom access errors already propagate.
+	 * An error from the content rules or archive rules, as from the registration and
+	 * custom access settings, fails the save, but only for a caller who can manage
+	 * gates. Sanitization runs ahead of the route's `permission_callback`, so any other
+	 * caller gets the gate without the offending setting, and the request fails on
+	 * permissions. A save that switches a gate off with its content rules unchanged
+	 * keeps the stored ones, even one that can't be read, so the gate can still be
+	 * turned off.
+	 *
+	 * TODO: Handle errors from metering sanitization the same way.
 	 *
 	 * @param array            $gate    The gate.
 	 * @param \WP_REST_Request $request Optional. The request being sanitized, as WP passes it
@@ -168,8 +196,9 @@ class Content_Gate_API {
 	 *                                  first, and the ID there is caller-supplied and can name
 	 *                                  a different gate.
 	 *
-	 * @return array|\WP_Error The sanitized gate, or an error when an access rule
-	 *                         holds an invalid value.
+	 * @return array|\WP_Error The sanitized gate, or, for a caller who can manage gates, an
+	 *                         error when a content rule, archive rule or access rule holds
+	 *                         a value it can't save.
 	 */
 	public static function sanitize_gate( $gate, $request = null ) {
 		$gate_id   = self::get_route_gate_id( $request );
@@ -187,7 +216,27 @@ class Content_Gate_API {
 			$sanitized['status'] = self::sanitize_status( $gate['status'], $gate_id );
 		}
 		if ( isset( $gate['content_rules'] ) ) {
-			$sanitized['content_rules'] = self::sanitize_rules( $gate['content_rules'], 'content' );
+			$sanitized_content_rules = self::sanitize_rules( $gate['content_rules'], 'content' );
+			// The gates list switches a gate off by posting the whole gate back, rules unchanged.
+			// That save leaves the stored rules alone instead of failing, so a gate holding an
+			// unreadable rule can still be turned off. Any other save carrying one fails.
+			if ( ! is_wp_error( $sanitized_content_rules ) ) {
+				$sanitized['content_rules'] = $sanitized_content_rules;
+			} elseif ( self::caller_can_manage_gates() && ( 'publish' === ( $gate['status'] ?? 'publish' ) || ! self::content_rules_are_unchanged( $gate['content_rules'], $gate_id ) ) ) {
+				return $sanitized_content_rules;
+			}
+			// Otherwise content_rules stays out, leaving the stored rules alone. For a
+			// caller who can't manage gates, that's because sanitization runs ahead of the
+			// route's `permission_callback`, and the error names a slug, which would tell
+			// them whether a taxonomy is registered; the request fails on permissions.
+		}
+		if ( isset( $gate['archive_rules'] ) ) {
+			$sanitized_archive_rules = self::sanitize_archive_rules( $gate['archive_rules'] );
+			if ( ! is_wp_error( $sanitized_archive_rules ) ) {
+				$sanitized['archive_rules'] = $sanitized_archive_rules;
+			} elseif ( self::caller_can_manage_gates() ) {
+				return $sanitized_archive_rules;
+			}
 		}
 		if ( isset( $gate['registration'] ) ) {
 			$sanitized_registration = self::sanitize_registration( $gate['registration'], self::registration_wall_is_live( $gate['registration'], $sanitized, $gate_id ) );
@@ -239,6 +288,13 @@ class Content_Gate_API {
 		}
 		if ( isset( $gate['content_rules_match'] ) ) {
 			$sanitized['content_rules_match'] = in_array( $gate['content_rules_match'], [ 'all', 'any' ], true ) ? $gate['content_rules_match'] : 'all';
+		}
+		// An unknown auto-signup mode is dropped rather than coerced, so the stored mode stays.
+		if ( isset( $gate['auto_signup'] ) && in_array( $gate['auto_signup'], Content_Gate::AUTO_SIGNUP_MODES, true ) ) {
+			$sanitized['auto_signup'] = $gate['auto_signup'];
+		}
+		if ( isset( $gate['hide_lists'] ) ) {
+			$sanitized['hide_lists'] = (bool) $gate['hide_lists'];
 		}
 		return $sanitized;
 	}
@@ -335,11 +391,12 @@ class Content_Gate_API {
 	/**
 	 * Whether a rule holds the empty value for its shape.
 	 *
-	 * Both shapes a rule can take carry the same meaning when empty: an
+	 * Every shape a rule can take carries the same meaning when empty: an
 	 * options-backed rule selects nothing with `[]`, a free-text one with `''`,
-	 * and a stored rule can be missing its value altogether. All three say the
-	 * rule names no condition. Which way it then evaluates is the rule's own
-	 * business, and `empty_grants_access` is where each rule states it.
+	 * a range sets no bound with `[]`, and a stored rule can be missing its
+	 * value altogether. Each says the rule names no condition. Which way it then
+	 * evaluates is the rule's own business, and `empty_grants_access` is where
+	 * each rule states it.
 	 *
 	 * @param mixed $value The rule's value.
 	 *
@@ -357,8 +414,9 @@ class Content_Gate_API {
 	 * match everybody. Reporting the wrong one sends the operator looking for the
 	 * wrong symptom on the front end.
 	 *
-	 * No rule the plugin registers reaches the free-text "matches no reader"
-	 * string today; it is kept for rules other plugins register through
+	 * No rule the plugin registers reaches the free-text or range "matches no
+	 * reader" strings today (every promoted range field grants on an empty value);
+	 * they are kept for rules other plugins register through
 	 * Access_Rules::register_rule().
 	 *
 	 * @param array $rule The registered rule.
@@ -367,7 +425,15 @@ class Content_Gate_API {
 	 */
 	private static function empty_access_rule_value_error( $rule ) {
 		$grants_access = ! empty( $rule['empty_grants_access'] );
-		if ( empty( $rule['has_options'] ) ) {
+		if ( ! empty( $rule['is_range'] ) ) {
+			// Narrower than "everyone": a range with no bounds still turns away readers
+			// who hold no number in the field.
+			$message = $grants_access
+				/* translators: %s: the access rule's name, e.g. a promoted number field. */
+				? __( 'Enter a minimum, a maximum, or both for the “%s” access rule, or turn the rule off. Left empty, it grants access to every reader with a number in that field.', 'newspack-plugin' )
+				/* translators: %s: the access rule's name. */
+				: __( 'Enter a minimum, a maximum, or both for the “%s” access rule, or turn the rule off. Left empty, it matches no reader.', 'newspack-plugin' );
+		} elseif ( empty( $rule['has_options'] ) ) {
 			$message = $grants_access
 				/* translators: %s: the access rule's name, e.g. "Whitelisted email domain". */
 				? __( 'Enter a value for the “%s” access rule, or turn the rule off. Left empty, it grants access to everyone.', 'newspack-plugin' )
@@ -387,6 +453,7 @@ class Content_Gate_API {
 				'status'              => 400,
 				'rule_name'           => $rule['name'],
 				'empty_grants_access' => $grants_access,
+				'is_range'            => ! empty( $rule['is_range'] ),
 			]
 		);
 	}
@@ -408,20 +475,31 @@ class Content_Gate_API {
 		if ( ! $leaves_rules_unenforced || 'empty_access_rule_value' !== $error->get_error_code() ) {
 			return $error;
 		}
-		$error_data = $error->get_error_data();
-		$rule_name  = $error_data['rule_name'] ?? '';
-		$message    = empty( $error_data['empty_grants_access'] )
-			/* translators: %s: the access rule's name, e.g. "Institutional access". */
-			? __( 'The “%s” access rule is empty, so it matches no reader. Give it a value or remove it before this gate is active again.', 'newspack-plugin' )
-			/* translators: %s: the access rule's name, e.g. "Whitelisted email domain". */
-			: __( 'The “%s” access rule is empty, so it grants access to everyone. Give it a value or remove it before this gate is active again.', 'newspack-plugin' );
+		$error_data    = $error->get_error_data();
+		$rule_name     = $error_data['rule_name'] ?? '';
+		$grants_access = ! empty( $error_data['empty_grants_access'] );
+		$is_range      = ! empty( $error_data['is_range'] );
+		if ( $is_range ) {
+			$message = $grants_access
+				/* translators: %s: the access rule's name, e.g. a promoted number field. */
+				? __( 'The “%s” access rule has no minimum or maximum, so it grants access to every reader with a number in that field. Set a minimum, a maximum, or both, or remove it before this gate is active again.', 'newspack-plugin' )
+				/* translators: %s: the access rule's name. */
+				: __( 'The “%s” access rule has no minimum or maximum, so it matches no reader. Set a minimum, a maximum, or both, or remove it before this gate is active again.', 'newspack-plugin' );
+		} else {
+			$message = $grants_access
+				/* translators: %s: the access rule's name, e.g. "Whitelisted email domain". */
+				? __( 'The “%s” access rule is empty, so it grants access to everyone. Give it a value or remove it before this gate is active again.', 'newspack-plugin' )
+				/* translators: %s: the access rule's name, e.g. "Institutional access". */
+				: __( 'The “%s” access rule is empty, so it matches no reader. Give it a value or remove it before this gate is active again.', 'newspack-plugin' );
+		}
 		return new \WP_Error(
 			'empty_access_rule_value',
 			sprintf( $message, $rule_name ),
 			[
 				'status'              => 400,
 				'rule_name'           => $rule_name,
-				'empty_grants_access' => ! empty( $error_data['empty_grants_access'] ),
+				'empty_grants_access' => $grants_access,
+				'is_range'            => $is_range,
 			]
 		);
 	}
@@ -464,7 +542,7 @@ class Content_Gate_API {
 	 *
 	 * Only such a save may carry an already-invalid stored value back untouched.
 	 * A save that publishes or activates the gate has to fix the value first,
-	 * otherwise one click on the gates list's "Set to active" would put a gate
+	 * otherwise one click on the gates list's "Set to Active" would put a gate
 	 * that denies every reader live, under a notice reading "gate enabled".
 	 *
 	 * @param array $gate           The gate as it arrived in the request.
@@ -524,11 +602,11 @@ class Content_Gate_API {
 	/**
 	 * Whether a request's access rules are the ones the gate already stores.
 	 *
-	 * Both sides are cast through the same conversions the sanitizer applies to a
-	 * rule value before comparing them as JSON, because the client round-trips the
-	 * rules it read and an integer option value can come back as a string. A
-	 * loose comparison would go further than that and read `'0'` as equal to
-	 * `false`, silently dropping an operator's edit.
+	 * Both sides go through one shared cast before comparing them as JSON,
+	 * because the client round-trips the rules it read and an integer option
+	 * value can come back as a string. A loose comparison would go further than
+	 * that and read `'0'` as equal to `false`, silently dropping an operator's
+	 * edit.
 	 *
 	 * @param array $gate    The gate as it arrived in the request.
 	 * @param int   $gate_id The gate ID from the route.
@@ -550,8 +628,66 @@ class Content_Gate_API {
 	}
 
 	/**
-	 * A comparable rendering of a rule set, with each value cast the way
-	 * `sanitize_access_rule()` casts it.
+	 * Sanitize a gate's archive rules.
+	 *
+	 * Values are not checked against the post types offered now, so a choice for a
+	 * post type that is switched off survives a save and applies again once it is
+	 * offered.
+	 *
+	 * @param mixed $rules The archive rules in the request.
+	 *
+	 * @return array|\WP_Error The sanitized rules, or an error for a malformed or unknown rule.
+	 */
+	public static function sanitize_archive_rules( $rules ) {
+		if ( ! is_array( $rules ) ) {
+			return new \WP_Error( 'invalid_archive_rule', __( 'Archive rules must be a list.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		}
+		$sanitized = [];
+		foreach ( $rules as $rule ) {
+			if ( ! is_array( $rule ) ) {
+				return new \WP_Error( 'invalid_archive_rule', __( 'Each archive rule must be an object.', 'newspack-plugin' ), [ 'status' => 400 ] );
+			}
+			$slug = $rule['slug'] ?? '';
+			if ( ! is_string( $slug ) || ! isset( Content_Rules::get_archive_rules()[ $slug ] ) ) {
+				return new \WP_Error( 'invalid_archive_rule_slug', __( 'That archive rule isn\'t available.', 'newspack-plugin' ), [ 'status' => 400 ] );
+			}
+			$value = $rule['value'] ?? [];
+			if ( ! is_array( $value ) ) {
+				return new \WP_Error( 'invalid_archive_rule', __( 'An archive rule\'s value must be a list.', 'newspack-plugin' ), [ 'status' => 400 ] );
+			}
+			$sanitized[] = [
+				'slug'  => $slug,
+				'value' => array_values( array_filter( array_map( 'sanitize_key', $value ) ) ),
+			];
+		}
+		return $sanitized;
+	}
+
+	/**
+	 * Whether a save posts back the content rules the gate already stores.
+	 *
+	 * @param mixed $content_rules The content rules in the request.
+	 * @param int   $gate_id       The route's gate ID.
+	 *
+	 * @return bool
+	 */
+	private static function content_rules_are_unchanged( $content_rules, $gate_id ) {
+		// Guarded like access_rules_are_unchanged(), for the same reason.
+		if ( ! is_array( $content_rules ) || ! self::caller_can_save_gate( $gate_id ) ) {
+			return false;
+		}
+		return wp_json_encode( array_values( $content_rules ) ) === wp_json_encode( Content_Rules::get_gate_content_rules( $gate_id ) );
+	}
+
+	/**
+	 * A comparable rendering of a rule set: numbers as floats, other scalars as
+	 * sanitized text, the same cast on both sides.
+	 *
+	 * Numbers compare as floats so an option ID sent back as a string still
+	 * matches the stored integer, and range bounds that differ only after the
+	 * decimal point stay distinct, rather than reading as unchanged and being
+	 * dropped. `-0` folds into `0`, as it does when the browser sends it back, and
+	 * a number too large for a float stays text so it can't break the encoding.
 	 *
 	 * @param array $rules The access rules, flat or grouped.
 	 *
@@ -565,7 +701,10 @@ class Content_Gate_API {
 			if ( ! is_scalar( $value ) ) {
 				return $value;
 			}
-			return is_numeric( $value ) ? intval( $value ) : sanitize_text_field( $value );
+			if ( is_numeric( $value ) && is_finite( (float) $value ) ) {
+				return (float) $value + 0.0;
+			}
+			return sanitize_text_field( (string) $value );
 		};
 		return (string) wp_json_encode( $cast( Access_Rules::normalize_rules( $rules ) ) );
 	}
@@ -730,8 +869,8 @@ class Content_Gate_API {
 	 * @param array  $rules The rules.
 	 * @param string $type The type of rules to sanitize.
 	 *
-	 * @return array|\WP_Error The sanitized rules, or an error when an access rule
-	 *                         holds an invalid value.
+	 * @return array|\WP_Error The sanitized rules, or an error when an access rule holds an
+	 *                         invalid value or a content rule can't be read.
 	 */
 	public static function sanitize_rules( $rules, $type = 'access' ) {
 		if ( ! is_array( $rules ) ) {
@@ -747,9 +886,12 @@ class Content_Gate_API {
 		$sanitized_rules = [];
 		foreach ( $rules as $rule ) {
 			$sanitized = self::sanitize_content_rule( $rule );
-			if ( ! is_wp_error( $sanitized ) ) {
-				$sanitized_rules[] = $sanitized;
+			if ( is_wp_error( $sanitized ) ) {
+				// Dropping a rule would change what the gate covers without the operator asking,
+				// so the save fails instead.
+				return $sanitized;
 			}
+			$sanitized_rules[] = $sanitized;
 		}
 		return $sanitized_rules;
 	}
@@ -868,9 +1010,15 @@ class Content_Gate_API {
 		$rule  = $rules[ $slug ];
 		// Rules with a composite value shape sanitize it themselves.
 		if ( ! empty( $rule['sanitize_callback'] ) && is_callable( $rule['sanitize_callback'] ) ) {
+			$value = call_user_func( $rule['sanitize_callback'], $access_rule['value'] ?? null );
+			// Re-coded rather than passed through: the group sanitizer fails the save only
+			// on this code, and drops the rule on any other, which would loosen its group.
+			if ( is_wp_error( $value ) ) {
+				return self::invalid_access_rule_value_error( $rule );
+			}
 			return [
 				'slug'  => $slug,
-				'value' => call_user_func( $rule['sanitize_callback'], $access_rule['value'] ?? null ),
+				'value' => $value,
 			];
 		}
 		if ( $rule['is_boolean'] ) {
@@ -942,31 +1090,80 @@ class Content_Gate_API {
 	/**
 	 * Sanitize content rule.
 	 *
+	 * A slug that isn't on the offered list is kept when it names a registered taxonomy,
+	 * since the Memberships migration writes rules for any taxonomy straight to post meta
+	 * and a later save must not lose them. The premium newsletter rule (`newsletters`) is
+	 * kept too, recognized by its slug so a save never asks the ESP for its lists. Any
+	 * other slug fails, naming it, so the operator can remove it. For the post types
+	 * rule, a post type that isn't registered right now is kept too, while a registered
+	 * one that isn't offered fails. Any other rule with options fails on a value that
+	 * isn't offered.
+	 *
 	 * @param array $content_rule The content rule.
 	 *
-	 * @return mixed|\WP_Error The sanitized content rule or error if invalid.
+	 * @return array|\WP_Error The sanitized content rule or error if invalid.
 	 */
 	public static function sanitize_content_rule( $content_rule ) {
-		$rules                = Content_Rules::get_content_rules();
-		$newsletter_rules     = Content_Rules::get_premium_newsletter_rules();
-		$newsletter_rules_arr = ( is_array( $newsletter_rules ) && ! is_wp_error( $newsletter_rules ) ) ? $newsletter_rules : [];
-		$rules                = array_merge( $rules, $newsletter_rules_arr );
-		$slug                 = sanitize_text_field( $content_rule['slug'] );
-
-		if ( empty( $slug ) || ! isset( $rules[ $slug ] ) ) {
-			return new \WP_Error( 'invalid_content_rule_slug', __( 'Invalid content rule slug.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		$content_rule = is_array( $content_rule ) ? $content_rule : [];
+		$slug         = isset( $content_rule['slug'] ) && is_scalar( $content_rule['slug'] ) ? sanitize_text_field( (string) $content_rule['slug'] ) : '';
+		if ( '' === $slug ) {
+			return self::unavailable_content_rule_error( $slug );
+		}
+		// Include-only: the rule's own comparison sets the direction, so it never carries `exclusion`.
+		// Ahead of the non-array value check below, so a malformed value gets this rule's own message.
+		if ( Content_Rules::PUBLISHED_AGE_RULE === $slug ) {
+			$value = Content_Rules::sanitize_published_age_value( $content_rule['value'] ?? null );
+			if ( is_wp_error( $value ) ) {
+				return $value;
+			}
+			return [
+				'slug'  => Content_Rules::PUBLISHED_AGE_RULE,
+				'value' => $value,
+			];
+		}
+		if ( isset( $content_rule['value'] ) && ! is_array( $content_rule['value'] ) ) {
+			return new \WP_Error( 'invalid_content_rule_value', __( 'Invalid content rule value.', 'newspack-plugin' ), [ 'status' => 400 ] );
 		}
 
-		$rule = $rules[ $slug ];
+		$rules = Content_Rules::get_content_rules();
+
+		if ( ! isset( $rules[ $slug ] ) ) {
+			// The premium newsletter rule is named here rather than read from
+			// get_premium_newsletter_rules(), which asks the ESP for its lists, so a save
+			// behaves the same whether or not they load. It has no options to check.
+			// Any other slug is kept only if the taxonomy is registered.
+			if ( 'newsletters' !== $slug && ! get_taxonomy( $slug ) ) {
+				return self::unavailable_content_rule_error( $slug );
+			}
+			$rules[ $slug ] = [];
+		}
+
+		$rule  = $rules[ $slug ];
+		$input = $content_rule['value'] ?? [];
+		$value = array_values( array_filter( array_map( 'sanitize_text_field', $input ) ) );
 		if ( ! empty( $rule['options'] ) ) {
 			$allowed = array_column( $rule['options'], 'value' );
-			$invalid = array_diff( $content_rule['value'], $allowed );
+			$invalid = array_diff( $value, $allowed );
+			if ( 'post_types' === $slug ) {
+				// A post type that isn't registered right now is kept: it matches no post
+				// being read, and applies again if it comes back, as when the Collections
+				// module is turned off and on. One that is registered but not offered is refused.
+				$invalid = array_filter( $invalid, 'post_type_exists' );
+			}
 			if ( ! empty( $invalid ) ) {
-				return new \WP_Error( 'invalid_content_rule_value', __( 'Invalid content rule value.', 'newspack-plugin' ), [ 'status' => 400 ] );
+				return new \WP_Error(
+					'invalid_content_rule_value',
+					sprintf(
+						/* translators: 1: content rule name, 2: comma-separated values. */
+						__( 'The content rule "%1$s" includes values that aren\'t available on this site: %2$s.', 'newspack-plugin' ),
+						$rule['name'] ?? $slug,
+						implode( ', ', $invalid )
+					),
+					[ 'status' => 400 ]
+				);
 			}
 		}
 
-		$value     = array_values( array_filter( array_map( 'sanitize_text_field', $content_rule['value'] ) ) );
 		$exclusion = isset( $content_rule['exclusion'] ) ? boolval( $content_rule['exclusion'] ) : false;
 
 		$sanitized_rule = [
@@ -978,6 +1175,25 @@ class Content_Gate_API {
 		}
 
 		return $sanitized_rule;
+	}
+
+	/**
+	 * The error for a content rule whose slug isn't offered and isn't a registered taxonomy.
+	 *
+	 * @param string $slug The rule slug.
+	 *
+	 * @return \WP_Error
+	 */
+	private static function unavailable_content_rule_error( $slug ) {
+		return new \WP_Error(
+			'invalid_content_rule_slug',
+			sprintf(
+				/* translators: %s: content rule slug. */
+				__( 'The content rule "%s" isn\'t available on this site. Turn this rule off in the gate editor to save the gate.', 'newspack-plugin' ),
+				$slug
+			),
+			[ 'status' => 400 ]
+		);
 	}
 
 	/**
