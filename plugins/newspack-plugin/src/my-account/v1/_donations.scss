@@ -8,3 +8,9 @@
 		order: 4;
 	}
 }
+
+.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations--hosted {
+	border-top: 0;
+	margin-top: var(--newspack-ui-spacer-9);
+	padding-top: 0;
+}

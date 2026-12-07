@@ -16,6 +16,7 @@ namespace Newspack;
 defined( 'ABSPATH' ) || exit;
 
 $heading_level          = 3 === (int) ( $heading_level ?? 2 ) ? 3 : 2;
+$hosted_class           = 3 === $heading_level ? ' newspack-my-account__donations--hosted' : '';
 $recurring_donations    = (array) ( $recurring_donations ?? [] );
 $previous_donations     = (array) ( $previous_donations ?? [] );
 $user_id                = get_current_user_id();
@@ -27,7 +28,7 @@ if ( $lead_ended ) {
 }
 ?>
 <?php if ( ! empty( $recurring_donations ) ) : ?>
-<section class="newspack-my-account__donations newspack-my-account__donations--recurring">
+<section class="newspack-my-account__donations newspack-my-account__donations--recurring<?php echo esc_attr( $hosted_class ); ?>">
 	<?php
 	printf(
 		'<h%1$d%2$s>%3$s</h%1$d>',
@@ -70,7 +71,7 @@ if ( $lead_ended ) {
 <?php endif; ?>
 
 <?php if ( ! empty( $previous_donations ) || $lead_ended ) : ?>
-<section class="newspack-my-account__donations newspack-my-account__donations--previous">
+<section class="newspack-my-account__donations newspack-my-account__donations--previous<?php echo esc_attr( $hosted_class ); ?>">
 	<?php
 	printf(
 		'<h%1$d%2$s>%3$s</h%1$d>',
