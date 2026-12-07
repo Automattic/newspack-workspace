@@ -1,8 +1,6 @@
 /**
- * Regression tests (NPPM-3193): the load-more handler must only ever fetch
- * and inject content from this site's own articles endpoint - never a URL
- * taken from an element matched purely by CSS class, rendered inside the
- * post content area, or one that merely looks right.
+ * The load-more handler only follows next URLs on this site's own articles
+ * endpoint.
  */
 
 describe( 'homepage-articles load more', () => {
