@@ -48,7 +48,7 @@ describe( 'homepage-articles load more', () => {
 			</div>
 		`;
 
-		require( './view.js' );
+		require( './view' );
 
 		document.querySelector( 'button[data-next]' ).click();
 	};
@@ -78,7 +78,7 @@ describe( 'homepage-articles load more', () => {
 			</div>
 		`;
 
-		require( './view.js' );
+		require( './view' );
 
 		document.querySelector( 'button[data-next]' ).click();
 
@@ -105,7 +105,7 @@ describe( 'homepage-articles load more', () => {
 			</div>
 		`;
 
-		require( './view.js' );
+		require( './view' );
 
 		document.querySelector( `button[data-next="${ OTHER_ORIGIN_NEXT_URL }"]` ).click();
 
@@ -143,7 +143,7 @@ describe( 'homepage-articles load more', () => {
 			</div>
 		`;
 
-		require( './view.js' );
+		require( './view' );
 
 		document.querySelector( 'button[data-next]' ).click();
 

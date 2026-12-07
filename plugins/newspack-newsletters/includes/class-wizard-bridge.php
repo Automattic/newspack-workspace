@@ -68,6 +68,8 @@ class Wizard_Bridge {
 			return;
 		}
 
+		wp_enqueue_media();
+
 		wp_localize_script(
 			self::SCRIPT_HANDLE,
 			'newspack_newsletters_wizard_bridge',

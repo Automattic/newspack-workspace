@@ -19,6 +19,24 @@ const NN_EVENTS = {
 	OPEN_CONFIRM_DELETE: 'newspack-newsletters:open-local-list-confirm-delete',
 	LOCAL_LIST_SAVED: 'newspack-newsletters:local-list-saved',
 	LOCAL_LIST_DELETED: 'newspack-newsletters:local-list-deleted',
+	OPEN_SECTION_MODAL: 'newspack-newsletters:open-section-modal',
+	OPEN_SECTION_CONFIRM_DELETE: 'newspack-newsletters:open-section-confirm-delete',
+	SECTION_SAVED: 'newspack-newsletters:section-saved',
+	SECTION_DELETED: 'newspack-newsletters:section-deleted',
+};
+
+const LISTS_PATH = '/newspack-newsletters/v1/lists';
+const NOT_LIVE_REGIONS = 'script, style, .a11y-speak-region';
+const SECTIONS_PATH = '/newspack-newsletters/v1/lists/sections';
+
+const mockListsAndSections = ( sections = [], lists = SUBSCRIPTION_LISTS_FIXTURE ) =>
+	apiFetch.mockImplementation( config => Promise.resolve( config?.path === SECTIONS_PATH ? sections : lists ) );
+
+const listCallCount = () => apiFetch.mock.calls.filter( ( [ config ] ) => config?.path === LISTS_PATH && ! config?.method ).length;
+
+const openRowAction = ( rowTitle, actionLabel ) => {
+	fireEvent.click( screen.getByRole( 'button', { name: `Actions for ${ rowTitle }` } ) );
+	fireEvent.click( screen.getByRole( 'menuitem', { name: actionLabel } ) );
 };
 
 const SUBSCRIPTION_LISTS_FIXTURE = [
@@ -61,7 +79,7 @@ beforeAll( () => {
 
 beforeEach( () => {
 	apiFetch.mockReset();
-	apiFetch.mockResolvedValue( SUBSCRIPTION_LISTS_FIXTURE );
+	mockListsAndSections();
 	// Mark the bridge ready so the fallback timer doesn't navigate the test window.
 	window.newspackNewslettersBridgeReady = true;
 } );
@@ -87,8 +105,8 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 		const listener = jest.fn();
 		document.addEventListener( NN_EVENTS.OPEN_MODAL, listener );
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Edit Local A' } ) );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
+		openRowAction( 'Local A', 'Edit' );
 		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual(
 			expect.objectContaining( { mode: 'edit', kind: 'local', list: expect.objectContaining( { db_id: 1 } ) } )
 		);
@@ -99,8 +117,8 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 		const listener = jest.fn();
 		document.addEventListener( NN_EVENTS.OPEN_MODAL, listener );
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Remote group' ) ).toBeInTheDocument() );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Edit Remote group' } ) );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Remote group' } ) ).toBeInTheDocument() );
+		openRowAction( 'Remote group', 'Edit' );
 		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual(
 			expect.objectContaining( { mode: 'edit', kind: 'esp', list: expect.objectContaining( { db_id: 2 } ) } )
 		);
@@ -109,7 +127,7 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 
 	it( 'surfaces a friendlier error when the PATCH endpoint is missing (newsletters plugin too old)', async () => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
 		// Simulate WP returning rest_no_route for the PATCH call.
 		apiFetch.mockRejectedValueOnce( {
 			code: 'rest_no_route',
@@ -125,7 +143,7 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 
 	it( 'commits the active toggle immediately via PATCH /lists/{db_id}', async () => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
 		apiFetch.mockResolvedValueOnce( { id: 'tag-1', db_id: 1, active: true } );
 		fireEvent.click( screen.getAllByRole( 'checkbox' )[ 0 ] );
 		await waitFor( () =>
@@ -139,13 +157,13 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 
 	it( 'does not render the bulk Save Subscription Lists button', async () => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
 		expect( screen.queryByRole( 'button', { name: /Save Subscription Lists/ } ) ).not.toBeInTheDocument();
 	} );
 
 	it( 'does not render inline title/description fields on remote rows', async () => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Remote group' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Remote group' } ) ).toBeInTheDocument() );
 		expect( screen.queryByLabelText( /List title/ ) ).not.toBeInTheDocument();
 		expect( screen.queryByLabelText( /List description/ ) ).not.toBeInTheDocument();
 	} );
@@ -154,24 +172,17 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 		const listener = jest.fn();
 		document.addEventListener( NN_EVENTS.OPEN_CONFIRM_DELETE, listener );
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
-		fireEvent.click( screen.getByRole( 'button', { name: 'Delete Local A' } ) );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
+		openRowAction( 'Local A', 'Delete' );
 		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( expect.objectContaining( { list: expect.objectContaining( { db_id: 1 } ) } ) );
 		document.removeEventListener( NN_EVENTS.OPEN_CONFIRM_DELETE, listener );
 	} );
 
-	it( 'reloads lists when LOCAL_LIST_SAVED fires', async () => {
+	it.each( [ 'LOCAL_LIST_SAVED', 'LOCAL_LIST_DELETED', 'SECTION_SAVED', 'SECTION_DELETED' ] )( 'reloads lists when %s fires', async eventKey => {
 		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( apiFetch ).toHaveBeenCalledTimes( 1 ) );
-		document.dispatchEvent( new CustomEvent( NN_EVENTS.LOCAL_LIST_SAVED, { detail: { listId: 1, mode: 'edit' } } ) );
-		await waitFor( () => expect( apiFetch ).toHaveBeenCalledTimes( 2 ) );
-	} );
-
-	it( 'reloads lists when LOCAL_LIST_DELETED fires', async () => {
-		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
-		await waitFor( () => expect( apiFetch ).toHaveBeenCalledTimes( 1 ) );
-		document.dispatchEvent( new CustomEvent( NN_EVENTS.LOCAL_LIST_DELETED, { detail: { listId: 1 } } ) );
-		await waitFor( () => expect( apiFetch ).toHaveBeenCalledTimes( 2 ) );
+		await waitFor( () => expect( listCallCount() ).toBe( 1 ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS[ eventKey ], { detail: {} } ) );
+		await waitFor( () => expect( listCallCount() ).toBe( 2 ) );
 	} );
 
 	it( 'does not redirect when the bridge mounted before the wizard listener registered', async () => {
@@ -340,6 +351,184 @@ describe( 'SubscriptionLists — wizard-bridge wiring', () => {
 	} );
 } );
 
+describe( 'SubscriptionLists — sections and order', () => {
+	const SECTIONS = [
+		{ id: 7, name: 'Sports', description: 'Scores and fixtures.', order: 1 },
+		{ id: 8, name: 'Food', description: '', order: 2 },
+	];
+	const SECTIONED_LISTS = [
+		{ id: 'a', name: 'Morning', type: 'local', active: true, db_id: 1, section_id: 8 },
+		{ id: 'b', name: 'Breaking', type: 'local', active: true, db_id: 2, section_id: 0 },
+		{ id: 'c', name: 'Results', type: 'local', active: true, db_id: 3, section_id: 7 },
+		{ id: 'd', name: 'Recipes', type: 'local', active: true, db_id: 4, section_id: 8 },
+	];
+
+	it( 'groups the lists the way readers see them: no section first, then each section in order', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+		const outline = screen.getAllByRole( 'heading', { level: 3 } ).map( heading => heading.textContent );
+		expect( outline ).toEqual( [ 'Sports', 'Food', 'Without a section', 'Sports', 'Food' ] );
+		const listTitles = screen.getAllByRole( 'heading', { level: 4 } ).map( heading => heading.textContent );
+		expect( listTitles ).toEqual( [ 'BreakingLocal', 'ResultsLocal', 'MorningLocal', 'RecipesLocal' ] );
+	} );
+
+	it( 'shows the lists without group headings while there are no sections', async () => {
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
+		expect( screen.queryByText( 'Without a section' ) ).not.toBeInTheDocument();
+		expect( screen.getByText( /No sections yet/ ) ).toBeInTheDocument();
+	} );
+
+	it( 'saves the new order of the lists in a section when one moves', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Recipes' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Recipes up' } ) );
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith( { path: '/newspack-newsletters/v1/lists/order', method: 'PUT', data: { ids: [ 4, 1 ] } } )
+		);
+	} );
+
+	it( 'saves the new order of the sections when one moves', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Food up' } ) );
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/newspack-newsletters/v1/lists/sections/order',
+				method: 'PUT',
+				data: { ids: [ 8, 7 ] },
+			} )
+		);
+	} );
+
+	it( 'asks the bridge to add, edit and delete sections', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		const open = jest.fn();
+		const confirmDelete = jest.fn();
+		document.addEventListener( NN_EVENTS.OPEN_SECTION_MODAL, open );
+		document.addEventListener( NN_EVENTS.OPEN_SECTION_CONFIRM_DELETE, confirmDelete );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+
+		fireEvent.click( screen.getByRole( 'button', { name: 'Add Section' } ) );
+		openRowAction( 'Sports', 'Edit' );
+		openRowAction( 'Food', 'Delete' );
+
+		expect( open.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [ {}, { section: SECTIONS[ 0 ] } ] );
+		expect( confirmDelete.mock.calls[ 0 ][ 0 ].detail ).toEqual( { section: SECTIONS[ 1 ] } );
+		document.removeEventListener( NN_EVENTS.OPEN_SECTION_MODAL, open );
+		document.removeEventListener( NN_EVENTS.OPEN_SECTION_CONFIRM_DELETE, confirmDelete );
+	} );
+
+	it( 'leaves sections and list dragging out when the newsletters plugin has no sections endpoint', async () => {
+		apiFetch.mockImplementation( config =>
+			config?.path === SECTIONS_PATH ? Promise.reject( { code: 'rest_no_route', message: 'No route.' } ) : Promise.resolve( SECTIONED_LISTS )
+		);
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'button', { name: 'Add Section' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( 'No route.' ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Move Results up' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'shows neither sections nor list dragging until it knows the sections endpoint exists', async () => {
+		apiFetch.mockImplementation( config => ( config?.path === SECTIONS_PATH ? new Promise( () => {} ) : Promise.resolve( SECTIONED_LISTS ) ) );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+		expect( screen.queryByRole( 'button', { name: 'Add Section' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( /No sections yet/ ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'Move Results up' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps the lists when the sections fail to load', async () => {
+		apiFetch.mockImplementation( config =>
+			config?.path === SECTIONS_PATH
+				? Promise.reject( { code: 'internal_error', message: 'Sections are unavailable.' } )
+				: Promise.resolve( SECTIONED_LISTS )
+		);
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByText( 'Sections are unavailable.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument() );
+		expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows an error and keeps the lists when a list fails to move', async () => {
+		apiFetch.mockImplementation( config => {
+			if ( config?.path === '/newspack-newsletters/v1/lists/order' ) {
+				return Promise.reject( { code: 'internal_error', message: 'The order could not be saved.' } );
+			}
+			return Promise.resolve( config?.path === SECTIONS_PATH ? SECTIONS : SECTIONED_LISTS );
+		} );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Move Recipes up' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Recipes up' } ) );
+		await waitFor( () => expect( screen.getByText( 'The order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument() );
+		await waitFor( () => expect( listCallCount() ).toBe( 2 ) );
+		expect( screen.getByText( 'The order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument();
+		[ 'Breaking', 'Results', 'Morning', 'Recipes' ].forEach( name => expect( screen.getByRole( 'checkbox', { name } ) ).toBeInTheDocument() );
+	} );
+
+	it( 'shows an error and keeps the lists when a section fails to move', async () => {
+		apiFetch.mockImplementation( config => {
+			if ( config?.path === '/newspack-newsletters/v1/lists/sections/order' ) {
+				return Promise.reject( { code: 'internal_error', message: 'The section order could not be saved.' } );
+			}
+			return Promise.resolve( config?.path === SECTIONS_PATH ? SECTIONS : SECTIONED_LISTS );
+		} );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'button', { name: 'Move Food up' } ) ).toBeInTheDocument() );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Move Food up' } ) );
+		await waitFor( () =>
+			expect( screen.getByText( 'The section order could not be saved.', { ignore: NOT_LIVE_REGIONS } ) ).toBeInTheDocument()
+		);
+		[ 'Breaking', 'Results', 'Morning', 'Recipes' ].forEach( name => expect( screen.getByRole( 'checkbox', { name } ) ).toBeInTheDocument() );
+	} );
+
+	it( 'confirms a section added, saved or deleted through the bridge', async () => {
+		dispatch( WIZARD_STORE_NAMESPACE ).resetNotices();
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Results' } ) ).toBeInTheDocument() );
+
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_SAVED, { detail: { section: SECTIONS[ 0 ], mode: 'add' } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_SAVED, { detail: { section: SECTIONS[ 0 ], mode: 'edit' } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.SECTION_DELETED, { detail: { sectionId: 7 } } ) );
+		document.dispatchEvent( new CustomEvent( NN_EVENTS.LOCAL_LIST_SAVED, { detail: {} } ) );
+
+		expect(
+			select( WIZARD_STORE_NAMESPACE )
+				.getNotices()
+				.map( notice => notice.message )
+		).toEqual( [ 'Section added.', 'Section saved.', 'Section deleted.' ] );
+		dispatch( WIZARD_STORE_NAMESPACE ).resetNotices();
+	} );
+
+	it( 'puts the sections ahead of the subscription lists', async () => {
+		mockListsAndSections( SECTIONS, SECTIONED_LISTS );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByText( 'Newsletter Sections' ) ).toBeInTheDocument() );
+		const titles = screen.getAllByText( /^(Newsletter Sections|Subscription lists)$/ ).map( title => title.textContent );
+		expect( titles ).toEqual( [ 'Newsletter Sections', 'Subscription lists' ] );
+	} );
+
+	it( 'marks a Mailchimp group or tag with its type', async () => {
+		mockListsAndSections( SECTIONS, [
+			{ id: 'audience-1', name: 'Audience', type: 'list', type_label: 'Mailchimp Audience', active: true, db_id: 5, section_id: 0 },
+			{ id: 'group-1', name: 'Group', type: 'group', type_label: 'Mailchimp Group', active: true, db_id: 6, section_id: 0 },
+			{ id: 'tag-1', name: 'Tag', type: 'tag', type_label: 'Mailchimp Tag', active: true, db_id: 7, section_id: 0 },
+		] );
+		render( <SubscriptionLists lockedLists={ false } provider="mailchimp" /> );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Tag' } ) ).toBeInTheDocument() );
+		expect( screen.getAllByRole( 'heading', { level: 4 } ).map( heading => heading.textContent ) ).toEqual( [
+			'AudienceMailchimp Audience',
+			'GroupMailchimp Group',
+			'TagMailchimp Tag',
+		] );
+	} );
+} );
+
 describe( 'Settings — ESP card grid', () => {
 	beforeEach( () => {
 		apiFetch.mockReset();
@@ -423,6 +612,61 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		);
 	} );
 
+	const MY_ACCOUNT_FIXTURE = {
+		...SETTINGS_FIXTURE,
+		settings: {
+			...SETTINGS_FIXTURE.settings,
+			newspack_newsletters_post_setting: { key: 'newspack_newsletters_post_setting', description: 'Post option', type: 'text', value: '' },
+			newspack_newsletters_my_account_title: {
+				key: 'newspack_newsletters_my_account_title',
+				description: 'Newsletters Page Title',
+				type: 'text',
+				group: 'my_account',
+				value: 'Newsletters',
+			},
+		},
+	};
+
+	const savePayload = async () => {
+		fireEvent.change( screen.getByLabelText( 'Post option' ), { target: { value: 'changed' } } );
+		await waitFor( () => expect( getSaveAction() ).toEqual( expect.objectContaining( { disabled: false } ) ) );
+		await act( async () => {
+			await getSaveAction().action();
+		} );
+		return apiFetch.mock.calls.find( ( [ args ] ) => args.method === 'POST' && args.path.endsWith( '/settings' ) )[ 0 ].data;
+	};
+
+	describe( 'Newsletters page settings for My Account', () => {
+		afterEach( () => {
+			delete global.newspack_newsletters_wizard.is_audience_management_enabled;
+		} );
+
+		it( 'leaves them to the Audience My Account tab when Audience Management is on, on screen and in the saved payload', async () => {
+			global.newspack_newsletters_wizard.is_audience_management_enabled = true;
+			apiFetch.mockResolvedValue( MY_ACCOUNT_FIXTURE );
+			renderWithRouter( <NewslettersSettings /> );
+			await waitFor( () => expect( screen.getByText( 'Newsletter posts' ) ).toBeInTheDocument() );
+			expect( screen.queryByText( 'My Account' ) ).not.toBeInTheDocument();
+			expect( screen.queryByLabelText( 'Newsletters Page Title' ) ).not.toBeInTheDocument();
+
+			const payload = await savePayload();
+			expect( payload ).toHaveProperty( 'newspack_newsletters_post_setting', 'changed' );
+			expect( payload ).not.toHaveProperty( 'newspack_newsletters_my_account_title' );
+		} );
+
+		it( 'edits and saves them here when Audience Management is off', async () => {
+			apiFetch.mockResolvedValue( MY_ACCOUNT_FIXTURE );
+			renderWithRouter( <NewslettersSettings /> );
+			await waitFor( () => expect( screen.getByText( 'My Account' ) ).toBeInTheDocument() );
+			expect( screen.getAllByLabelText( 'Newsletters Page Title' ) ).toHaveLength( 1 );
+			expect( screen.getByLabelText( 'Newsletters Page Title' ) ).toHaveValue( 'Newsletters' );
+			fireEvent.change( screen.getByLabelText( 'Newsletters Page Title' ), { target: { value: 'Our newsletters' } } );
+
+			const payload = await savePayload();
+			expect( payload ).toHaveProperty( 'newspack_newsletters_my_account_title', 'Our newsletters' );
+		} );
+	} );
+
 	it( 'does not render Tracking until the wizard endpoint reports configured=true', async () => {
 		// Unconfigured response — Tracking should stay hidden so it doesn't
 		// hit the tracking endpoint on installs without the newsletters plugin.
@@ -462,7 +706,7 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		renderWithRouter( <NewslettersSettings /> );
 		const ignore = 'script, style, .a11y-speak-region';
 		// Lists load with a connected provider — no warning yet.
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
 		expect( screen.queryByText( /Please save your ESP settings/i, { ignore } ) ).not.toBeInTheDocument();
 
 		// Remove the API key, then save.
@@ -502,7 +746,7 @@ describe( 'NewslettersSettings — dirty tracking, save flow, snackbar', () => {
 		} );
 		const listCalls = () => apiFetch.mock.calls.filter( ( [ c ] ) => c?.path === '/newspack-newsletters/v1/lists' ).length;
 		renderWithRouter( <NewslettersSettings /> );
-		await waitFor( () => expect( screen.getByText( 'Local A' ) ).toBeInTheDocument() );
+		await waitFor( () => expect( screen.getByRole( 'checkbox', { name: 'Local A' } ) ).toBeInTheDocument() );
 		const before = listCalls();
 
 		// Rotate the key to a different valid value, then save.

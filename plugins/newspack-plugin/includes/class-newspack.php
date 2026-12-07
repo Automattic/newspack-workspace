@@ -101,7 +101,10 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-registration.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-activation-emails.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data-trust.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-reader-data.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-newsletter-signup-detection.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-active-subscriptions-reader-data.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/sync/class-sync.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/sync/class-metadata.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/sync/class-woocommerce.php';
@@ -111,6 +114,9 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-action-scheduler.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-integrations.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-drawer.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-links.php';
+		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-my-account-avatar.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-promoted-fields.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-activation/class-session-hydration.php';
 		include_once NEWSPACK_ABSPATH . 'includes/data-events/class-utils.php';
@@ -125,10 +131,17 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-api.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-profile.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-recaptcha.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-registration-warnings.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-magic-link.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/stripe/class-stripe-connection.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/class-woocommerce-connection.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-woocommerce-my-account.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-donations.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-subscriptions.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-one-time-access.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-institution-access.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-gift-allowance.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/class-my-account-invoices.php';
 		include_once NEWSPACK_ABSPATH . 'includes/reader-revenue/class-reader-revenue-emails.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth.php';
 		include_once NEWSPACK_ABSPATH . 'includes/oauth/class-oauth-transients.php';
@@ -140,7 +153,6 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/tracking/class-pixel.php';
 		include_once NEWSPACK_ABSPATH . 'includes/tracking/class-meta-pixel.php';
 		include_once NEWSPACK_ABSPATH . 'includes/tracking/class-twitter-pixel.php';
-		include_once NEWSPACK_ABSPATH . 'includes/revisions-control/class-revisions-control.php';
 
 		include_once NEWSPACK_ABSPATH . 'includes/tags/class-private-tags.php';
 		include_once NEWSPACK_ABSPATH . 'includes/authors/class-authors-custom-fields.php';
@@ -236,6 +248,18 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-image-credits.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-rss-add-image.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-capabilities.php';
+		if ( class_exists( 'WP_Ability' ) ) {
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-schema.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-actor.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-audit-log.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-approvals.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-ability.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/class-registry.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-order-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-subscription-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-reader-abilities.php';
+			include_once NEWSPACK_ABSPATH . 'includes/abilities/definitions/class-access-abilities.php';
+		}
 		include_once NEWSPACK_ABSPATH . 'includes/advanced-settings/class-accessibility-statement-page.php';
 
 		/* Integrations with other plugins. */
@@ -243,6 +267,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-gravityforms.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-googlesitekit.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-googlesitekit-logger.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-ga4-client.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/google-site-kit/class-ga4-custom-dimensions.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-mailchimp-for-woocommerce.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-onesignal.php';
@@ -250,6 +275,7 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-woocommerce-content-detector.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-perfmatters.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-pwa.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-web-app-manifest.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/co-authors-plus/class-author-rest-fields.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/co-authors-plus/class-guest-contributor-role.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/co-authors-plus/class-nicename-change.php';
@@ -268,10 +294,12 @@ final class Newspack {
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-api.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-invite.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-bulk-invite.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-teams-invite.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-myaccount.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-settings.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-seats.php';
+		include_once NEWSPACK_ABSPATH . 'includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-checkout-prompt.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-woocommerce-gateway-stripe.php';
 		include_once NEWSPACK_ABSPATH . 'includes/export/class-csv-exports.php';
 		include_once NEWSPACK_ABSPATH . 'includes/plugins/class-teams-for-memberships.php';
@@ -314,6 +342,8 @@ final class Newspack {
 		// Load the general Newspack UI front-end styles.
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui.php';
 		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-icons.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-palette.php';
+		include_once NEWSPACK_ABSPATH . 'includes/class-newspack-ui-theme-style.php';
 
 		\Newspack\CLI\Initializer::init();
 	}
@@ -497,7 +527,7 @@ final class Newspack {
 	 * Is the Setup completed?
 	 */
 	public static function is_setup_complete() {
-		return '1' === get_option( NEWSPACK_SETUP_COMPLETE, '0' );
+		return (bool) get_option( NEWSPACK_SETUP_COMPLETE, false );
 	}
 
 	/**
@@ -520,6 +550,10 @@ final class Newspack {
 	 * Long-running processes (CLI workers, integration tests) that rebuild
 	 * dist/ mid-run can call self::asset_version_reset_cache() to drop
 	 * stale entries.
+	 *
+	 * newspack-ads, newspack-blocks, newspack-listings and newspack-newsletters
+	 * carry trimmed copies of this helper, since each must work without this
+	 * plugin. A change to the name check belongs in those copies too.
 	 *
 	 * @param string $name Asset basename relative to `dist/`, without the
 	 *                     `.asset.php` suffix. Examples: 'wizards',
@@ -555,7 +589,8 @@ final class Newspack {
 		 * to avoid writing fixtures into the production-served path.
 		 *
 		 * @param string $dir  Absolute path with trailing slash.
-		 * @param string $name Asset basename being resolved.
+		 * @param string $name Asset basename being resolved, or empty when
+		 *                     resolving the directory itself.
 		 */
 		$dist_dir = apply_filters( 'newspack_asset_dist_dir', NEWSPACK_ABSPATH . 'dist/', $name );
 		$path     = $dist_dir . $name . '.asset.php';
@@ -574,9 +609,9 @@ final class Newspack {
 		} else {
 			// Surface a missing .asset.php so a misbuilt deploy is visible to
 			// anyone tailing the debug log. Gated by NEWSPACK_LOG_LEVEL so
-			// production stays quiet; legitimate non-webpack enqueues (e.g.
-			// dist/revisions-control.css) will log too, which is the intended
-			// signal for "this enqueue is not content-hash-busted".
+			// production stays quiet; legitimate non-webpack enqueues will log
+			// too, which is the intended signal for "this enqueue is not
+			// content-hash-busted".
 			Logger::log( "asset_version() fallback: {$path} not found, using NEWSPACK_PLUGIN_VERSION", 'NEWSPACK-ASSETS' );
 		}
 		self::$asset_version_cache[ $name ] = $version;

@@ -182,6 +182,23 @@ describe( 'Drawer.Action', () => {
 		expect( button ).toBeDisabled();
 	} );
 
+	it( 'does not request close from a disabled action kept focusable', () => {
+		const onClick = jest.fn();
+		const requestClose = jest.fn();
+		withContext(
+			<Action variant="primary" disabled accessibleWhenDisabled closes onClick={ onClick }>
+				Save
+			</Action>,
+			{ requestClose }
+		);
+		const button = screen.getByRole( 'button', { name: 'Save' } );
+		expect( button ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( button ).not.toHaveAttribute( 'disabled' );
+		fireEvent.click( button );
+		expect( onClick ).not.toHaveBeenCalled();
+		expect( requestClose ).not.toHaveBeenCalled();
+	} );
+
 	it( 'forwards onClick', () => {
 		const onClick = jest.fn();
 		render( <Action onClick={ onClick }>Save</Action> );
