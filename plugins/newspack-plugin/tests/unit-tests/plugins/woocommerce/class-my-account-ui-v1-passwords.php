@@ -26,6 +26,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$_POST = [];
+		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] );
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -121,5 +122,35 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_current_password( [ 'Example&Password1' ] );
 		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
 		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * Adding the reset parameter to the URL doesn't skip the current password check.
+	 */
+	public function test_reset_parameter_without_a_valid_nonce_still_needs_the_current_password() {
+		$user = $this->create_reader( 'Example&Password1' );
+
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = '1';
+		$this->submit_current_password( '' );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'missing_current_password' ], $errors->get_error_codes() );
+
+		$this->submit_current_password( 'Wrong-Password1' );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+		$this->assertSame( [ 'invalid_current_password' ], $errors->get_error_codes() );
+	}
+
+	/**
+	 * The emailed reset flow, which carries the nonce issued after the reset key was
+	 * checked, doesn't ask for the current password.
+	 */
+	public function test_reset_flow_with_its_nonce_skips_the_current_password() {
+		$user = $this->create_reader( 'Example&Password1' );
+
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = wp_create_nonce( 'newspack_my_account_reset_password' );
+		$this->submit_current_password( '' );
+		$errors = My_Account_UI_V1_Passwords::validate_password_reset( new WP_Error(), $user );
+
+		$this->assertFalse( $errors->has_errors(), 'Unexpected errors: ' . implode( ', ', $errors->get_error_codes() ) );
 	}
 }

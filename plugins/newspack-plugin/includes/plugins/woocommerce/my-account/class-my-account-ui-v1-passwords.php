@@ -157,9 +157,10 @@ class My_Account_UI_V1_Passwords {
 			return $errors;
 		}
 
-		// If resetting via the email-based flow, skip the password check.
+		// The emailed reset flow has no current password to give. Only the nonce that
+		// redirect_reset_password_link() issues after checking the reset key proves that flow.
 		$reset_password = filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS );
-		if ( $reset_password ) {
+		if ( $reset_password && \wp_verify_nonce( $reset_password, 'newspack_my_account_reset_password' ) ) {
 			return $errors;
 		}
 
