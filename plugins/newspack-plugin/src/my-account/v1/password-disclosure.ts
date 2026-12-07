@@ -164,8 +164,8 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 	const motion = createSpaceMotion( form, toggle );
 
 	onActivate( toggle, () => {
-		form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
 		const from = motion.prepare();
+		form.querySelectorAll( '[data-password-field-error]' ).forEach( error => error.remove() );
 		form.hidden = false;
 		toggle.hidden = true;
 		toggle.setAttribute( 'aria-expanded', 'true' );
