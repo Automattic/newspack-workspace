@@ -3604,8 +3604,7 @@ class Content_Gate {
 
 	/**
 	 * Escape a label and, when there is an icon, wrap the last word with it so a
-	 * wrapping label never leaves the icon alone on a line. The whole label sits in one
-	 * span, so a flex button spaces its words as text rather than as separate items.
+	 * wrapping label never leaves the icon alone on a line.
 	 *
 	 * @param string $label Label, as plain text.
 	 * @param string $icon  Icon markup, or empty for none.
@@ -3618,7 +3617,7 @@ class Content_Gate {
 		}
 		$words = preg_split( '/\s+/u', trim( $label ) );
 		$last  = array_pop( $words );
-		return '<span>' . ( $words ? esc_html( implode( ' ', $words ) ) . ' ' : '' ) . '<span>' . esc_html( (string) $last ) . wp_kses( $icon, Newspack_UI_Icons::sanitize_svgs() ) . '</span></span>';
+		return ( $words ? esc_html( implode( ' ', $words ) ) . ' ' : '' ) . '<span>' . esc_html( (string) $last ) . wp_kses( $icon, Newspack_UI_Icons::sanitize_svgs() ) . '</span>';
 	}
 
 	/**
