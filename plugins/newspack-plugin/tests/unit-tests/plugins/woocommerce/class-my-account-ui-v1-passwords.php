@@ -26,7 +26,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$_POST = [];
-		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ], $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] );
+		unset( $_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ], $_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( 0 );
 		parent::tear_down();
 	}
@@ -188,10 +188,10 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$other_key = get_password_reset_key( get_userdata( $other_id ) );
 		$user      = $this->create_reader( 'Example&Password1' );
 
-		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $other_id . ':' . $other_key;
+		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $other_id . ':' . $other_key; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$this->assertFalse( My_Account_UI_V1_Passwords::check_password_reset_key() );
 
-		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $user->ID . ':' . get_password_reset_key( $user );
+		$_COOKIE[ 'wp-resetpass-' . COOKIEHASH ] = $user->ID . ':' . get_password_reset_key( $user ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$this->assertTrue( My_Account_UI_V1_Passwords::check_password_reset_key() );
 	}
 }
