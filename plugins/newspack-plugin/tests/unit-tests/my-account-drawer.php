@@ -365,6 +365,28 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Cached pages carry the sign-in session, so a reader signed in elsewhere never gets
+	 * buttons whose nonces belong to another session.
+	 */
+	public function test_items_are_rebuilt_in_another_session() {
+		// phpcs:disable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- WordPress reads the session token from the sign-in cookie.
+		$reader     = $this->sign_in_reader();
+		$tab_builds = $this->count_tab_builds();
+
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $reader->user_login . '|' . ( time() + HOUR_IN_SECONDS ) . '|token-one|hmac';
+		$this->request_items();
+		$this->request_items();
+		$this->assertSame( 1, $tab_builds->count );
+
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $reader->user_login . '|' . ( time() + HOUR_IN_SECONDS ) . '|token-two|hmac';
+		$this->request_items();
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		// phpcs:enable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		$this->assertSame( 2, $tab_builds->count );
+	}
+
+	/**
 	 * The pages are built once and served from the object cache after that, until an
 	 * order, subscription or membership of that reader changes, they verify, or they
 	 * save an address.
