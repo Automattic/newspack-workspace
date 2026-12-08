@@ -154,6 +154,10 @@ class Audience_Donations extends Wizard {
 						'required' => false,
 						'type'     => 'boolean',
 					],
+					'statements'     => [
+						'required' => false,
+						'type'     => 'boolean',
+					],
 				],
 			]
 		);
@@ -175,7 +179,7 @@ class Audience_Donations extends Wizard {
 	 * @return \WP_REST_Response with the latest settings.
 	 */
 	public function api_update_billing_settings( \WP_REST_Request $request ): \WP_REST_Response {
-		return \rest_ensure_response( My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message', 'giving_summary' ] ) ) ) );
+		return \rest_ensure_response( My_Account_Invoices::update_settings( array_intersect_key( $request->get_params(), array_flip( [ 'footer', 'cancel_message', 'giving_summary', 'statements' ] ) ) ) );
 	}
 
 	/**

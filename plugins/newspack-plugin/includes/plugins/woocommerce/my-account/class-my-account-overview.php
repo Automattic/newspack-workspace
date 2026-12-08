@@ -340,9 +340,9 @@ final class My_Account_Overview {
 
 	/**
 	 * What the reader gave this year, from the giving summary, so it matches their
-	 * statement, with a link to their latest statement as the Donations page has it.
-	 * Without a recurring donation, a reader who gave nothing this year sees what they
-	 * gave in all.
+	 * statement, with a link to their latest statement as the Donations page has it when
+	 * the publisher offers statements. Without a recurring donation, a reader who gave
+	 * nothing this year sees what they gave in all.
 	 *
 	 * @param array|null $summary       The giving summary, from My_Account_Invoices::get_giving_summary().
 	 * @param bool       $has_recurring Whether the reader has a recurring donation in progress.
@@ -353,6 +353,9 @@ final class My_Account_Overview {
 			return '';
 		}
 		$total = self::get_giving_total( $summary, $has_recurring );
+		if ( ! My_Account_Invoices::offers_statements() ) {
+			return $total;
+		}
 		$year  = (string) $summary['statement_year'];
 		$link  = sprintf(
 			'<a href="%1$s" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">%2$s <span class="screen-reader-text">%3$s</span></a>',

@@ -33,6 +33,7 @@ if ( $lead_ended ) {
 <?php
 if ( $giving_summary ) :
 	$statement_year = (string) $giving_summary['statement_year'];
+	$has_statements = My_Account_Invoices::offers_statements();
 	$amount_html    = array_merge( wp_kses_allowed_html( 'post' ), [ 'bdi' => [] ] );
 	?>
 <section class="newspack-my-account__donations newspack-my-account__donations--summary">
@@ -51,6 +52,7 @@ if ( $giving_summary ) :
 				);
 				?>
 			</p>
+			<?php if ( ! empty( $giving_summary['this_year'] ) || $has_statements ) : ?>
 			<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
 				<?php
 				if ( ! empty( $giving_summary['this_year'] ) ) {
@@ -62,9 +64,12 @@ if ( $giving_summary ) :
 						),
 						$amount_html
 					);
-					echo ' <span aria-hidden="true">&middot;</span> ';
+					if ( $has_statements ) {
+						echo ' <span aria-hidden="true">&middot;</span> ';
+					}
 				}
 				?>
+				<?php if ( $has_statements ) : ?>
 				<a href="<?php echo esc_url( My_Account_Invoices::get_statement_url( $statement_year ) ); ?>" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">
 					<?php
 					/* translators: %s: a year. */
@@ -72,7 +77,9 @@ if ( $giving_summary ) :
 					?>
 					<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
 				</a>
+				<?php endif; ?>
 			</p>
+			<?php endif; ?>
 		</div>
 	</div>
 </section>

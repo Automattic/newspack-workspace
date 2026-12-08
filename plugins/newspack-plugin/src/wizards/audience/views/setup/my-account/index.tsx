@@ -38,6 +38,7 @@ type BillingValues = {
 	footer: string;
 	cancel_message: string;
 	giving_summary: boolean;
+	statements: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -54,6 +55,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
+	statements: 'donations',
 	footer: 'invoices',
 };
 
@@ -133,6 +135,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			footer: data.footer || '',
 			cancel_message: data.cancel_message || '',
 			giving_summary: data.giving_summary !== false,
+			statements: data.statements !== false,
 		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
@@ -438,12 +441,20 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
-								help={ __(
-									'Shows donors their total giving at the top of the Donations page, with a link to their latest yearly statement for their records.',
-									'newspack-plugin'
-								) }
+								help={ __( 'Shows donors their total giving at the top of the Donations page.', 'newspack-plugin' ) }
 								checked={ billing.giving_summary }
 								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Donation Statements', 'newspack-plugin' ) }
+								help={ __(
+									'Donors can print a statement of their donations for a year or for all time, and get an email each January linking to last year’s. While this is off, donors see no statements in My Account and get no January email. Invoices for each donation stay available.',
+									'newspack-plugin'
+								) }
+								checked={ billing.statements }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, statements: value } ) ) }
 								disabled={ isBusy }
 							/>
 							<TextareaControl
@@ -467,7 +478,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
 							description={ __(
-								'Readers can print an invoice for each donation and a statement of their donations for any year.',
+								'Readers can print an invoice for each donation, plus statements when Donation Statements is on.',
 								'newspack-plugin'
 							) }
 						/>
