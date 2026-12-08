@@ -746,10 +746,19 @@ final class Reader_Registration {
 			}
 		}
 
-		// Each log fires once per request, not per key: the caller controls how many
-		// it sends. newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
+		// Each log fires once per request and takes a bounded slice of the keys: the
+		// caller controls how many it sends and how long each one is.
+		// newspack_log() fires regardless of NEWSPACK_LOG_LEVEL.
 		$reserved_keys   = array_values( array_filter( $skipped_keys, [ __CLASS__, 'is_reserved_meta_key' ] ) );
 		$undeclared_keys = array_values( array_diff( $skipped_keys, $reserved_keys ) );
+		$loggable_keys   = static function ( array $keys ): array {
+			return array_map(
+				static function ( string $key ): string {
+					return substr( $key, 0, 64 );
+				},
+				array_slice( $keys, 0, 20 )
+			);
+		};
 		if ( ! empty( $reserved_keys ) ) {
 			Logger::newspack_log(
 				'newspack_frontend_registration_reserved_metadata',
@@ -757,7 +766,7 @@ final class Reader_Registration {
 				[
 					'integration_id' => $integration_id,
 					'count'          => count( $reserved_keys ),
-					'keys'           => array_slice( $reserved_keys, 0, 20 ),
+					'keys'           => $loggable_keys( $reserved_keys ),
 				],
 				'warning'
 			);
@@ -771,7 +780,7 @@ final class Reader_Registration {
 				[
 					'integration_id' => $integration_id,
 					'count'          => count( $undeclared_keys ),
-					'keys'           => array_slice( $undeclared_keys, 0, 20 ),
+					'keys'           => $loggable_keys( $undeclared_keys ),
 				],
 				'debug'
 			);

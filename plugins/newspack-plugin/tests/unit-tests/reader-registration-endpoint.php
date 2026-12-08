@@ -1528,6 +1528,36 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The caller chooses the key names, so a log entry takes a bounded slice of
+	 * each one. The response still returns the key whole.
+	 */
+	public function test_register_metadata_log_truncates_long_keys() {
+		$long_key = str_repeat( 'k', 200 );
+		$logged   = null;
+		$spy      = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 'newspack_frontend_registration_undeclared_metadata' === $code ) {
+				$logged = $data['data']['keys'];
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => self::$integration_id,
+				'integration_key' => self::generate_key( self::$integration_id ),
+				'metadata'        => [ $long_key => 'abc-123' ],
+			]
+		);
+
+		remove_action( 'newspack_log', $spy );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$this->assertSame( [ substr( $long_key, 0, 64 ) ], $logged );
+		$this->assertSame( [ $long_key ], $response->get_data()['skipped_metadata_keys'] );
+	}
+
+	/**
 	 * An integration registered through the filter declares its keys through the
 	 * keys filter, and only those are written.
 	 */
