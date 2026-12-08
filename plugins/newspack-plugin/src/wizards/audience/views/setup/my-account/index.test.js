@@ -32,6 +32,18 @@ const BILLING_SETTINGS = {
 const NEWSLETTERS_SETTINGS = {
 	settings: {
 		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
+		newspack_newsletters_my_account_layout: {
+			key: 'newspack_newsletters_my_account_layout',
+			description: 'Layout',
+			type: 'toggle',
+			group: 'my_account',
+			value: 'list',
+			help: "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.",
+			options: [
+				{ name: 'List', value: 'list' },
+				{ name: 'Grid', value: 'grid' },
+			],
+		},
 		newspack_newsletters_my_account_title: {
 			key: 'newspack_newsletters_my_account_title',
 			description: 'Newsletters Page Title',

@@ -377,7 +377,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 					<SplitSection.Header
 						title={ __( 'Newsletters Page', 'newspack-plugin' ) }
 						description={ __(
-							'Optional. Change the wording of the Newsletters page in My Account, and where its subscribe link goes.',
+							'Optional. Change the layout and wording of the Newsletters page in My Account, and where its subscribe link goes.',
 							'newspack-plugin'
 						) }
 					/>
