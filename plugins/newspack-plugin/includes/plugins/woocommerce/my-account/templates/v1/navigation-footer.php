@@ -16,6 +16,7 @@
  */
 
 use Newspack\My_Account_Links;
+use Newspack\Newspack_UI_Icons;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -26,6 +27,8 @@ $reader       = wp_get_current_user();
 $signed_in_as = $reader->user_email;
 $shows_name   = ! \Newspack\Reader_Activation::has_email_derived_display_name( $reader );
 $shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
+$sign_out_words = preg_split( '/\s+/u', trim( (string) $sign_out_label ) );
+$sign_out_last  = (string) array_pop( $sign_out_words );
 ?>
 <div class="newspack-my-account__navigation-footer">
 	<?php if ( ! empty( $footer_items ) ) : ?>
@@ -61,7 +64,7 @@ $shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
 				<span class="newspack-my-account__signed-in-email"<?php echo $shows_name ? '' : ' dir="ltr"'; ?> title="<?php echo esc_attr( $shown_text ); ?>"><?php echo esc_html( $shown_text ); ?></span>
 			</p>
 			<?php if ( $sign_out_url ) : ?>
-			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"><span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_label ); ?></span></a>
+			<a href="<?php echo esc_url( $sign_out_url ); ?>" class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"><span class="newspack-my-account__sign-out-label"><?php echo esc_html( $sign_out_words ? implode( ' ', $sign_out_words ) . ' ' : '' ); ?><span class="newspack-my-account__sign-out-link-end"><?php echo esc_html( $sign_out_last ); ?><?php Newspack_UI_Icons::print_svg( 'logout' ); ?></span></span></a>
 			<?php endif; ?>
 		</div>
 	</div>

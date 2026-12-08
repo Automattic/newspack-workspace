@@ -98,6 +98,21 @@
 			white-space: nowrap;
 		}
 
+		.newspack-my-account__sign-out-link-end {
+			white-space: nowrap;
+		}
+
+		.newspack-my-account__sign-out-link svg {
+			height: 1.25em;
+			margin-inline-start: var(--newspack-ui-spacer-half);
+			vertical-align: middle;
+			width: 1.25em;
+		}
+
+		.newspack-my-account__sign-out-link:dir(rtl) .newspack-ui__svg-icon--logout {
+			transform: scaleX(-1);
+		}
+
 		.newspack-my-account__signed-in:dir(rtl) .newspack-my-account__signed-in-email[dir="ltr"] {
 			text-align: end;
 		}
