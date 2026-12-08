@@ -3616,11 +3616,12 @@ function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';
 	$map = [
-		'myaccount/group-picker.php'          => $templates_dir . 'group-picker.php',
-		'myaccount/group.php'                 => $templates_dir . 'group.php',
-		'myaccount/my-donations.php'          => $templates_dir . 'my-donations.php',
-		'myaccount/my-subscriptions.php'      => $templates_dir . 'my-subscriptions.php',
-		'myaccount/related-subscriptions.php' => $templates_dir . 'related-subscriptions.php',
+		'myaccount/group-picker.php'               => $templates_dir . 'group-picker.php',
+		'myaccount/group-subscription-members.php' => $templates_dir . 'group-subscription-members.php',
+		'myaccount/group.php'                      => $templates_dir . 'group.php',
+		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
+		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
+		'myaccount/related-subscriptions.php'      => $templates_dir . 'related-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

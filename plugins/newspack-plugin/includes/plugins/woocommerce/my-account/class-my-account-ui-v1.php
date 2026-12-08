@@ -1676,7 +1676,7 @@ class My_Account_UI_V1 {
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
-	 * a failed payment, and a clock or part-filled circle for states still in progress.
+	 * a failed payment, a return arrow for a refund, and a clock or part-filled circle for states still in progress.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1690,6 +1690,7 @@ class My_Account_UI_V1 {
 			'expired'        => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
+			'refunded'       => 'arrowLeft',
 		];
 		return $icons[ $status ] ?? 'pending';
 	}
@@ -1702,6 +1703,15 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_status( string $status, string $label ): void {
 		self::print_status( self::get_status_modifier( $status ), self::get_status_icon( $status ), $label );
+	}
+
+	/**
+	 * Render an in-progress status with no severity: the pending icon and a label.
+	 *
+	 * @param string $label Label to show.
+	 */
+	public static function render_neutral_status( string $label ): void {
+		self::print_status( '', 'pending', $label );
 	}
 
 	/**
