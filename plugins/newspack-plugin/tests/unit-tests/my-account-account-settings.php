@@ -195,7 +195,9 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 
 	/**
 	 * The password fields start collapsed behind a Change password control that
-	 * names the form it opens and falls back to a link to the open state.
+	 * names the form it opens and falls back to a link to the open state. Cancel
+	 * shares the toggle's spot in the header, hidden until the form opens, and
+	 * falls back to a link to the closed state.
 	 */
 	public function test_password_row_starts_collapsed() {
 		$user = $this->sign_in_reader();
@@ -216,7 +218,15 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		}
 		$this->assertStringContainsString( 'value="newspack_my_account_reset_password"', $html );
 		$this->assertStringContainsString( 'Save password</button>', $html );
-		$this->assertMatchesRegularExpression( '/<a[^>]*role="button" data-password-cancel>Cancel<\/a>/', $html );
+
+		$cancel = $this->tag( '/<a[^>]*data-password-cancel[^>]*>/', $html );
+		$this->assertStringContainsString( 'class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"', $cancel );
+		$this->assertStringContainsString( 'aria-controls="newspack-my-account__password-form"', $cancel );
+		$this->assertStringContainsString( 'href="' . esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ) . '"', $cancel );
+		$this->assertStringNotContainsString( My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM . '=', $cancel );
+		$this->assertMatchesRegularExpression( '/\shidden\s*>/', $cancel );
+		$this->assertMatchesRegularExpression( '#<div class="newspack-my-account__settings-row-actions"><a[^>]*data-password-toggle[^>]*>Change password</a><a[^>]*data-password-cancel[^>]*>Cancel</a></div>#', $html );
+		$this->assertSame( 1, substr_count( $html, 'data-password-cancel' ) );
 	}
 
 	/**
@@ -249,13 +259,18 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$toggle = $this->tag( '/<a[^>]*data-password-toggle[^>]*>/', $html );
 		$this->assertStringContainsString( 'aria-expanded="true"', $toggle );
 		$this->assertMatchesRegularExpression( '/\shidden\s*>/', $toggle );
+		$this->assertDoesNotMatchRegularExpression( '/\shidden\s*>/', $this->tag( '/<a[^>]*data-password-cancel[^>]*>/', $html ) );
 
 		$_POST['woocommerce-reset-password-nonce'] = 'forged';
 		$this->assertMatchesRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $this->render_template( $user ) );
 
 		$_POST = [];
 		$_GET  = [ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM => '1' ];
-		$this->assertDoesNotMatchRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $this->render_template( $user ) );
+		$html  = $this->render_template( $user );
+		$this->assertDoesNotMatchRegularExpression( '/<form[^>]*id="newspack-my-account__password-form"[^>]*\shidden>/', $html );
+		$cancel = $this->tag( '/<a[^>]*data-password-cancel[^>]*>/', $html );
+		$this->assertDoesNotMatchRegularExpression( '/\shidden\s*>/', $cancel );
+		$this->assertStringNotContainsString( My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM . '=', $cancel );
 	}
 
 	/**

@@ -212,17 +212,30 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				<?php echo \esc_html( $without_password ? __( 'Create a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ) ); ?>
 			</a>
 			<?php else : ?>
-			<a
-				class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
-				href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
-				role="button"
-				aria-expanded="<?php echo $is_password_open ? 'true' : 'false'; ?>"
-				aria-controls="newspack-my-account__password-form"
-				data-password-toggle
-				<?php echo $is_password_open ? 'hidden' : ''; ?>
-			>
-				<?php \esc_html_e( 'Change password', 'newspack-plugin' ); ?>
-			</a>
+			<div class="newspack-my-account__settings-row-actions">
+				<a
+					class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
+					href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
+					role="button"
+					aria-expanded="<?php echo $is_password_open ? 'true' : 'false'; ?>"
+					aria-controls="newspack-my-account__password-form"
+					data-password-toggle
+					<?php echo $is_password_open ? 'hidden' : ''; ?>
+				>
+					<?php \esc_html_e( 'Change password', 'newspack-plugin' ); ?>
+				</a>
+				<a
+					class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
+					href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>"
+					role="button"
+					aria-expanded="true"
+					aria-controls="newspack-my-account__password-form"
+					data-password-cancel
+					<?php echo $is_password_open ? '' : 'hidden'; ?>
+				>
+					<?php \esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
+				</a>
+			</div>
 			<?php endif; ?>
 		</div>
 		<?php if ( $has_password_form ) : ?>
@@ -293,9 +306,6 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				>
 					<?php esc_html_e( 'Save password', 'newspack-plugin' ); ?>
 				</button>
-				<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" role="button" data-password-cancel>
-					<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
-				</a>
 			</p>
 
 			<?php wp_nonce_field( 'reset_password', 'woocommerce-reset-password-nonce' ); ?>

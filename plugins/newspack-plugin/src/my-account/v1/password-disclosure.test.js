@@ -20,16 +20,20 @@ const render = ( { open = false } = {} ) => {
 		<section id="account-password">
 			<div>
 				<h2>Password</h2>
-				<a href="/account/?change-password=1#account-password" role="button" aria-expanded="${ open }" aria-controls="newspack-my-account__password-form" data-password-toggle ${
-					open ? 'hidden' : ''
-				}>Change password</a>
+				<div>
+					<a href="/account/?change-password=1#account-password" role="button" aria-expanded="${ open }" aria-controls="newspack-my-account__password-form" data-password-toggle ${
+						open ? 'hidden' : ''
+					}>Change password</a>
+					<a href="/account/#account-password" role="button" aria-expanded="true" aria-controls="newspack-my-account__password-form" data-password-cancel ${
+						open ? '' : 'hidden'
+					}>Cancel</a>
+				</div>
 			</div>
 			<form id="newspack-my-account__password-form" ${ open ? '' : 'hidden' }>
 				<input type="password" id="current_password" />
 				<input type="password" id="password_1" />
 				<input type="hidden" name="action" value="newspack_my_account_reset_password" />
 				<button type="submit">Save password</button>
-				<a href="/account/#account-password" role="button" data-password-cancel>Cancel</a>
 			</form>
 		</section>
 	`;
@@ -55,12 +59,15 @@ const pressSpace = ( element, repeat = false ) => {
 };
 
 describe( 'setupPasswordDisclosure', () => {
-	it( 'opens the form in place and moves focus to the first field', () => {
-		const { toggle, form } = render();
+	it( 'opens the form in place, puts Cancel where the toggle was and moves focus to the first field', () => {
+		const { toggle, form, cancel } = render();
+		expect( cancel.hidden ).toBe( true );
 		const event = click( toggle );
 		expect( event.defaultPrevented ).toBe( true );
 		expect( form.hidden ).toBe( false );
 		expect( toggle.hidden ).toBe( true );
+		expect( cancel.hidden ).toBe( false );
+		expect( cancel.parentElement ).toBe( toggle.parentElement );
 		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 		expect( document.activeElement.id ).toBe( 'current_password' );
 	} );
@@ -84,6 +91,7 @@ describe( 'setupPasswordDisclosure', () => {
 		expect( event.defaultPrevented ).toBe( true );
 		expect( form.hidden ).toBe( true );
 		expect( toggle.hidden ).toBe( false );
+		expect( cancel.hidden ).toBe( true );
 		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 		expect( document.getElementById( 'current_password' ).value ).toBe( '' );
 		expect( document.activeElement ).toBe( toggle );
@@ -140,25 +148,20 @@ describe( 'setupPasswordDisclosure', () => {
 	describe( 'motion', () => {
 		const COLLAPSE = '--newspack-my-account-password-collapse';
 		const DURATION = '--newspack-my-account-password-duration';
-		const HEADER_WITH_TOGGLE = 104;
-		const HEADER_WITHOUT_TOGGLE = 52;
 		const FORM_HEIGHT = 433;
 		const FORM_MARGIN = 24;
 		const FULL = FORM_HEIGHT + FORM_MARGIN;
 		const ERROR_HEIGHT = 40;
 
 		/**
-		 * Render the row with a phone-width layout, where the toggle sits below the
-		 * heading, and record what the script sets on the form.
+		 * Render the row with the form's measurements, and record what the script
+		 * sets on the form.
 		 *
 		 * @param {Object} options Render options.
 		 */
 		const renderWithLayout = options => {
 			const elements = render( options );
-			const { toggle, form } = elements;
-			const header = toggle.parentElement;
-			header.getClientRects = () => [ {} ];
-			header.getBoundingClientRect = () => ( { height: toggle.hidden ? HEADER_WITHOUT_TOGGLE : HEADER_WITH_TOGGLE } );
+			const { form } = elements;
 			form.getClientRects = () => ( form.hidden && ! form.dataset.passwordMotion ? [] : [ {} ] );
 			form.getBoundingClientRect = () => ( {
 				height: FORM_HEIGHT + ( form.querySelector( '[data-password-field-error]' ) ? ERROR_HEIGHT : 0 ),
@@ -194,10 +197,10 @@ describe( 'setupPasswordDisclosure', () => {
 			delete window.matchMedia;
 		} );
 
-		it( 'opens the space from where the toggle sat, over the travel duration for the distance', () => {
+		it( 'opens the space from closed, over the travel duration for the distance', () => {
 			const { toggle, form, values } = renderWithLayout();
 			click( toggle );
-			const start = FULL - ( HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE );
+			const start = FULL;
 			expect( values( COLLAPSE ) ).toEqual( [ `${ start }px`, '0px' ] );
 			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start, DURATION_REVEAL ) }ms` );
 			expect( form.dataset.passwordMotion ).toBe( 'open' );
@@ -217,8 +220,7 @@ describe( 'setupPasswordDisclosure', () => {
 			const opened = values( DURATION ).pop();
 
 			click( cancel );
-			const start = HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE;
-			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, `${ FULL }px` ] );
+			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ '0px', `${ FULL }px` ] );
 			expect( values( DURATION ).pop() ).toBe( opened );
 			expect( form.hidden ).toBe( true );
 			expect( form.dataset.passwordMotion ).toBe( 'closed' );
@@ -238,8 +240,7 @@ describe( 'setupPasswordDisclosure', () => {
 			form.style.marginBottom = `-${ stillClosed }px`;
 
 			click( cancel );
-			const shown = FULL - stillClosed;
-			const start = FULL - ( HEADER_WITHOUT_TOGGLE + shown - HEADER_WITH_TOGGLE );
+			const start = stillClosed;
 			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, `${ FULL }px` ] );
 			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( FULL - start, DURATION_REVEAL ) }ms` );
 			expect( form.dataset.passwordMotion ).toBe( 'closed' );
@@ -266,11 +267,11 @@ describe( 'setupPasswordDisclosure', () => {
 			click( toggle );
 			jest.runAllTimers();
 			click( cancel );
-			const stillOpen = FULL - 300;
-			form.style.marginBottom = '-300px';
+			const stillClosed = 300;
+			form.style.marginBottom = `-${ stillClosed }px`;
 
 			click( toggle );
-			const start = FULL - ( HEADER_WITH_TOGGLE + stillOpen - HEADER_WITHOUT_TOGGLE );
+			const start = stillClosed;
 			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, '0px' ] );
 			expect( values( DURATION ).pop() ).toBe( `${ travelDuration( start, DURATION_REVEAL ) }ms` );
 			expect( form.dataset.passwordMotion ).toBe( 'open' );
@@ -295,7 +296,7 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( form.querySelector( '[data-password-field-error]' ) ).not.toBeNull();
 			expect( input.hasAttribute( 'aria-invalid' ) ).toBe( false );
 			expect( input.hasAttribute( 'aria-describedby' ) ).toBe( false );
-			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL + ERROR_HEIGHT }px` ] );
+			expect( values( COLLAPSE ) ).toEqual( [ '0px', `${ FULL + ERROR_HEIGHT }px` ] );
 		} );
 
 		it( 'reopens from where the space is when the toggle comes back while a failed save is closing', () => {
@@ -306,8 +307,7 @@ describe( 'setupPasswordDisclosure', () => {
 			form.style.marginBottom = `-${ stillClosed }px`;
 
 			click( toggle );
-			const shown = FULL + ERROR_HEIGHT - stillClosed;
-			const start = FULL - ( HEADER_WITH_TOGGLE + shown - HEADER_WITHOUT_TOGGLE );
+			const start = stillClosed - ERROR_HEIGHT;
 			expect( values( COLLAPSE ).slice( -2 ) ).toEqual( [ `${ start }px`, '0px' ] );
 		} );
 
@@ -334,6 +334,17 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( toggle.dataset.passwordMotion ).toBeUndefined();
 		} );
 
+		it( 'fades in whichever of the toggle and Cancel takes the place of the other', () => {
+			const { toggle, cancel } = renderWithLayout();
+			click( toggle );
+			expect( cancel.dataset.passwordMotion ).toBe( 'enter' );
+			expect( toggle.dataset.passwordMotion ).toBeUndefined();
+
+			click( cancel );
+			expect( toggle.dataset.passwordMotion ).toBe( 'enter' );
+			expect( cancel.dataset.passwordMotion ).toBeUndefined();
+		} );
+
 		it( 'leaves a form the server rendered open still on load, and closes it from its full space', () => {
 			const { form, cancel, calls, values } = renderWithLayout( { open: true } );
 			expect( form.dataset.passwordMotion ).toBeUndefined();
@@ -342,7 +353,7 @@ describe( 'setupPasswordDisclosure', () => {
 			expect( jest.getTimerCount() ).toBe( 0 );
 
 			click( cancel );
-			expect( values( COLLAPSE ) ).toEqual( [ `${ HEADER_WITH_TOGGLE - HEADER_WITHOUT_TOGGLE }px`, `${ FULL }px` ] );
+			expect( values( COLLAPSE ) ).toEqual( [ '0px', `${ FULL }px` ] );
 			expect( form.dataset.passwordMotion ).toBe( 'closed' );
 		} );
 	} );

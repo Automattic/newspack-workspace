@@ -2,7 +2,8 @@
  * Change password disclosure on Account settings.
  *
  * The toggle and Cancel are links, so the row also opens and closes without
- * scripts. With scripts, they show and hide the form in place.
+ * scripts. With scripts, they show and hide the form in place. Cancel takes the
+ * toggle's place while the form is open.
  */
 
 /**
@@ -84,26 +85,28 @@ const spaceOf = ( element: HTMLElement | null ): number => {
  * while a negative bottom margin cancels the part of its space that is closed
  * and a clip hides what sits in it, so the content below moves with the space.
  *
- * The space starts from the height the toggle row and form took before the
- * change, so the toggle leaving or returning doesn't move anything, and a
- * change partway through carries on from where the space is.
+ * The space starts from the height the form took before the change, so a change
+ * partway through carries on from where the space is.
  *
- * @param form   The password form.
- * @param toggle The Change password toggle.
- * @return Functions to call before a change, which measure the row and hold the
- *         form in its closed pose, and after it, which run the motion.
+ * @param form The password form.
+ * @return Functions to call before a change, which measure the form and hold it
+ *         in its closed pose, and after it, which run the motion and fade in the
+ *         control that took the other's place.
  */
-const createSpaceMotion = ( form: HTMLFormElement, toggle: HTMLElement ) => {
+const createSpaceMotion = ( form: HTMLFormElement ) => {
 	let settleTimer: number | undefined;
 	let reveals = 0;
 
-	const revealToggle = () => {
-		const reveal = ++reveals;
-		toggle.dataset.passwordMotion = 'enter';
-		const fades = ( toggle.getAnimations?.() ?? [] ).filter( animation => 'animationName' in animation );
+	const reveal = ( control: HTMLElement, other: HTMLElement | null ) => {
+		const current = ++reveals;
+		if ( other ) {
+			delete other.dataset.passwordMotion;
+		}
+		control.dataset.passwordMotion = 'enter';
+		const fades = ( control.getAnimations?.() ?? [] ).filter( animation => 'animationName' in animation );
 		Promise.allSettled( fades.map( fade => fade.finished ) ).then( () => {
-			if ( reveal === reveals ) {
-				delete toggle.dataset.passwordMotion;
+			if ( current === reveals ) {
+				delete control.dataset.passwordMotion;
 			}
 		} );
 	};
@@ -118,24 +121,24 @@ const createSpaceMotion = ( form: HTMLFormElement, toggle: HTMLElement ) => {
 
 	return {
 		prepare: (): number => {
-			const from = spaceOf( toggle.parentElement ) + spaceOf( form );
+			const from = spaceOf( form );
 			form.dataset.passwordMotion = 'closed';
 			return from;
 		},
-		play: ( from: number ) => {
+		play: ( from: number, shown: HTMLElement | null, gone: HTMLElement | null ) => {
 			window.clearTimeout( settleTimer );
 			const opening = ! form.hidden;
 			form.toggleAttribute( 'inert', ! opening );
 			const reduce = prefersReducedMotion();
-			if ( ! opening ) {
-				revealToggle();
+			if ( shown ) {
+				reveal( shown, gone );
 			}
 			if ( ! opening && reduce ) {
 				settle();
 				return;
 			}
 			const full = form.getBoundingClientRect().height + ( parseFloat( window.getComputedStyle( form ).marginTop ) || 0 );
-			const start = reduce ? 0 : Math.min( full, Math.max( 0, full - ( from - spaceOf( toggle.parentElement ) ) ) );
+			const start = reduce ? 0 : Math.min( full, Math.max( 0, full - from ) );
 			const target = opening ? 0 : full;
 			form.style.setProperty( DURATION, '0s' );
 			form.style.setProperty( COLLAPSE, `${ start }px` );
@@ -160,8 +163,8 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 	if ( ! toggle || ! form ) {
 		return;
 	}
-	const cancel = form.querySelector< HTMLElement >( '[data-password-cancel]' );
-	const motion = createSpaceMotion( form, toggle );
+	const cancel = root.querySelector< HTMLElement >( '[data-password-cancel]' );
+	const motion = createSpaceMotion( form );
 
 	onActivate( toggle, () => {
 		const from = motion.prepare();
@@ -169,7 +172,10 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 		form.hidden = false;
 		toggle.hidden = true;
 		toggle.setAttribute( 'aria-expanded', 'true' );
-		motion.play( from );
+		if ( cancel ) {
+			cancel.hidden = false;
+		}
+		motion.play( from, cancel, toggle );
 		form.querySelector< HTMLInputElement >( 'input:not([type="hidden"])' )?.focus();
 	} );
 
@@ -179,9 +185,10 @@ export function setupPasswordDisclosure( root: ParentNode ): void {
 			form.reset();
 			PASSWORD_FIELDS.forEach( id => clearFieldError( form, id ) );
 			form.hidden = true;
+			cancel.hidden = true;
 			toggle.hidden = false;
 			toggle.setAttribute( 'aria-expanded', 'false' );
-			motion.play( from );
+			motion.play( from, toggle, cancel );
 			toggle.focus();
 		} );
 	}

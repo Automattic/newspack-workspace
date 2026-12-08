@@ -41,6 +41,20 @@
 		}
 	}
 
+	.newspack-my-account__settings-row-actions {
+		display: grid;
+		flex: none;
+
+		> .newspack-ui__button {
+			grid-area: 1 / 1;
+			margin: 0;
+
+			&[hidden] {
+				visibility: hidden;
+			}
+		}
+	}
+
 	.woocommerce-MyAccount-content .lost_reset_password.newspack-my-account__password-form {
 		margin-top: var(--newspack-ui-spacer-5);
 
@@ -72,7 +86,7 @@
 		}
 	}
 
-	.newspack-my-account__settings-row-header > [data-password-toggle][data-password-motion="enter"]:not(:focus-visible) {
+	.newspack-my-account__settings-row-actions > [data-password-motion="enter"]:not(:focus-visible) {
 		animation: newspack-my-account-password-toggle-enter var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
 	}
 }
