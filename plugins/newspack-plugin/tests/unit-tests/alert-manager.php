@@ -269,24 +269,36 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 
 	/**
 	 * A check that fails may be about to report the account itself, so it
-	 * takes back the mark of an earlier pass. If it then passes again while
-	 * pushes are still refused, it is not reporting them, and the next
-	 * refusal alerts. A check that only fails now and then would otherwise
-	 * hold the alert back for good, without ever reporting the account.
+	 * takes back the mark of an earlier pass, and a refusal that follows
+	 * doesn't alert.
 	 */
-	public function test_refused_push_waits_out_a_failing_health_check() {
+	public function test_refused_push_does_not_alert_after_a_failing_health_check() {
 		$this->capture_alerts( 'sync_permanent_failure' );
-		$failure = $this->make_health_check_payload( 'esp', [ 'connection_failed' ] );
 
 		$this->refuse_push( 'esp' );
 		$this->pass_health_check( 'esp' );
-		do_action( 'newspack_integration_health_check_failed', $failure );
+		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
 		$this->refuse_push( 'esp' );
-		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'], 'The failing check may report the account itself.' );
 
+		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
+	}
+
+	/**
+	 * The record outlives a failing check. A check that only fails now and
+	 * then never reports the account, so once it passes again the next
+	 * refusal alerts, dated from the first refusal.
+	 */
+	public function test_refused_push_alerts_once_a_failing_health_check_passes_again() {
+		$this->capture_alerts( 'sync_permanent_failure' );
+
+		$this->refuse_push( 'esp' );
+		$first_refused_at = get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'];
+		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
 		$this->pass_health_check( 'esp' );
 		$this->refuse_push( 'esp' );
-		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'], 'The check passes again and the pushes are still refused.' );
+
+		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
+		$this->assertSame( $first_refused_at, get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] );
 	}
 
 	/**
@@ -358,28 +370,6 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
 		$this->assertCount( 2, $this->captured['sync_permanent_failure']['warning'] );
-	}
-
-	/**
-	 * A passing check with no refusal record is the hourly steady state and
-	 * must not write the option.
-	 */
-	public function test_health_check_passed_without_refusals_writes_nothing() {
-		$writes  = 0;
-		$counter = function () use ( &$writes ) {
-			$writes++;
-		};
-		add_action( 'add_option_' . Alert_Manager::SYNC_REFUSAL_OPTION, $counter );
-		add_action( 'update_option_' . Alert_Manager::SYNC_REFUSAL_OPTION, $counter );
-
-		try {
-			$this->pass_health_check( 'esp' );
-		} finally {
-			remove_action( 'add_option_' . Alert_Manager::SYNC_REFUSAL_OPTION, $counter );
-			remove_action( 'update_option_' . Alert_Manager::SYNC_REFUSAL_OPTION, $counter );
-		}
-
-		$this->assertSame( 0, $writes );
 	}
 
 	/**
@@ -1521,16 +1511,19 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A pass with no record is the hourly steady state and must not write
-	 * the option.
+	 * A pass with no health record and no refusal record is the hourly steady
+	 * state and must not write either option.
 	 */
 	public function test_health_check_passed_when_healthy_writes_nothing() {
 		$writes  = 0;
 		$counter = function () use ( &$writes ) {
 			$writes++;
 		};
-		add_action( 'add_option_' . Alert_Manager::HEALTH_STATE_OPTION, $counter );
-		add_action( 'update_option_' . Alert_Manager::HEALTH_STATE_OPTION, $counter );
+		$options = [ Alert_Manager::HEALTH_STATE_OPTION, Alert_Manager::SYNC_REFUSAL_OPTION ];
+		foreach ( $options as $option ) {
+			add_action( 'add_option_' . $option, $counter );
+			add_action( 'update_option_' . $option, $counter );
+		}
 		$changed = [];
 		add_action(
 			'newspack_integration_health_changed',
@@ -1548,8 +1541,10 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 				]
 			);
 		} finally {
-			remove_action( 'add_option_' . Alert_Manager::HEALTH_STATE_OPTION, $counter );
-			remove_action( 'update_option_' . Alert_Manager::HEALTH_STATE_OPTION, $counter );
+			foreach ( $options as $option ) {
+				remove_action( 'add_option_' . $option, $counter );
+				remove_action( 'update_option_' . $option, $counter );
+			}
 		}
 
 		$this->assertSame( 0, $writes );
