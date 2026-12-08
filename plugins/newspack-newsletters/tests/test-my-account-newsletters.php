@@ -78,6 +78,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		delete_option( 'newspack_newsletters_service_provider' );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION );
+		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION );
 		delete_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION );
@@ -832,9 +833,98 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$image_id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		$this->lists['morning']->update( [ 'image_id' => $image_id ] );
 		$with_an_image = $this->render_page();
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
+		$grid_with_an_image = $this->render_page();
 
 		$this->assertStringNotContainsString( 'manage-list-image--placeholder', $without_images );
+		$this->assertSame( 2, substr_count( $grid_with_an_image, 'manage-list-image--placeholder' ) );
 		$this->assertSame( 2, substr_count( $with_an_image, 'manage-list-image--placeholder' ) );
+	}
+
+	/**
+	 * A list's placeholder shows the first letter of its name, beside other lists'
+	 * images, in both layouts.
+	 */
+	public function test_placeholder_shows_the_first_letter_of_the_list_name() {
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->lists['morning']->update( [ 'image_id' => $image_id ] );
+		$this->lists['evening']->update( [ 'title' => 'Écoute: music in the valley' ] );
+
+		$list = $this->render_page();
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
+		$grid = $this->render_page();
+
+		foreach ( [ $list, $grid ] as $html ) {
+			$this->assertStringContainsString( 'manage-list-image--placeholder" aria-hidden="true">É</span>', $html );
+			$this->assertStringContainsString( 'manage-list-image--placeholder" aria-hidden="true">R</span>', $html );
+		}
+	}
+
+	/**
+	 * The page is a list unless the publisher picks the grid, and the grid asks for a
+	 * larger image than the list's thumbnail.
+	 */
+	public function test_layout_defaults_to_list_and_grid_uses_a_larger_image() {
+		$image_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$this->lists['morning']->update( [ 'image_id' => $image_id ] );
+
+		$this->assertSame( 'list', Newspack_Newsletters_Subscription::get_my_account_layout() );
+		$list = $this->render_page();
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
+		$grid = $this->render_page();
+
+		$this->assertStringContainsString( 'newspack-newsletters__manage-lists--list', $list );
+		$this->assertStringNotContainsString( 'newspack-newsletters__manage-lists--grid', $list );
+		$this->assertMatchesRegularExpression( '/<img width="150" height="150" src="[^"]+-150x150\.jpg"/', $list );
+		$this->assertStringContainsString( 'newspack-newsletters__manage-lists--grid', $grid );
+		$this->assertMatchesRegularExpression( '/<img width="300" height="225" src="[^"]+-300x225\.jpg"/', $grid );
+	}
+
+	/**
+	 * Only "grid" is stored as the grid; anything else saves as the list.
+	 */
+	public function test_layout_is_sanitized_to_list_or_grid() {
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
+		$this->assertSame( 'grid', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION ) );
+
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'masonry' );
+		$this->assertSame( 'list', get_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION ) );
+		$this->assertSame( 'list', Newspack_Newsletters_Subscription::sanitize_my_account_layout( [ 'grid' ] ) );
+	}
+
+	/**
+	 * The placeholder character is the name's first letter or digit, with its
+	 * accents, whatever the script; one character, never initials.
+	 *
+	 * @dataProvider list_initial_cases
+	 *
+	 * @param string $name     List name.
+	 * @param string $expected Placeholder character.
+	 */
+	public function test_list_initial( $name, $expected ) {
+		$this->assertSame( $expected, Newspack_Newsletters_Subscription::get_list_initial( $name ) );
+	}
+
+	/**
+	 * Names and the character their placeholder shows.
+	 *
+	 * @return array[]
+	 */
+	public function list_initial_cases() {
+		return [
+			'plain name'          => [ 'The Morning Briefing', 'T' ],
+			'leading space'       => [ '  daily digest', 'd' ],
+			'precomposed accent'  => [ 'Écoute', 'É' ],
+			'combining accent'    => [ "E\u{0301}coute", "E\u{0301}" ],
+			'leading punctuation' => [ '“Quoted” Weekly', 'Q' ],
+			'leading digit'       => [ '5 Things', '5' ],
+			'non-Latin script'    => [ 'Новости', 'Н' ],
+			'CJK'                 => [ '今日のニュース', '今' ],
+			'no letter or digit'  => [ '!!!', '!' ],
+			'entity prefix'       => [ '&amp;Co Weekly', 'C' ],
+			'emoji, selector'     => [ "\u{2764}\u{FE0F} !", "\u{2764}\u{FE0F}" ],
+			'empty'               => [ '', '' ],
+		];
 	}
 
 	/**
@@ -851,6 +941,7 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 'my_account', $groups[ Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION ] );
 		$this->assertSame( 'my_account', $groups[ Newspack_Newsletters_Subscription::MY_ACCOUNT_INTRO_OPTION ] );
+		$this->assertSame( 'my_account', $groups[ Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION ] );
 	}
 
 	/**

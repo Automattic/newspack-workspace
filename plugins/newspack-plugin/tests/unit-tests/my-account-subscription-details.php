@@ -219,7 +219,7 @@ class Newspack_Test_My_Account_Subscription_Details extends WP_UnitTestCase {
 		$html = $this->render_cancel_modal( $this->paid_subscription( 'on-hold', $next ) );
 
 		$this->assertStringContainsString( 'Cancel subscription', $html );
-		$this->assertStringContainsString( 'until the end of your current billing period', $html );
+		$this->assertStringContainsString( 'until the end of the current billing period', $html );
 		$this->assertStringNotContainsString( wp_date( wc_date_format(), $next ), $html );
 	}
 

@@ -340,9 +340,9 @@ final class My_Account_Overview {
 
 	/**
 	 * What the reader gave this year, from the giving summary, so it matches their
-	 * statement, with a link to their latest statement as the Donations page has it.
-	 * Without a recurring donation, a reader who gave nothing this year sees what they
-	 * gave in all.
+	 * statement, with a link to their latest statement as the Donations page has it when
+	 * the publisher offers statements. Without a recurring donation, a reader who gave
+	 * nothing this year sees what they gave in all.
 	 *
 	 * @param array|null $summary       The giving summary, from My_Account_Invoices::get_giving_summary().
 	 * @param bool       $has_recurring Whether the reader has a recurring donation in progress.
@@ -353,6 +353,9 @@ final class My_Account_Overview {
 			return '';
 		}
 		$total = self::get_giving_total( $summary, $has_recurring );
+		if ( ! My_Account_Invoices::offers_statements() ) {
+			return $total;
+		}
 		$year  = (string) $summary['statement_year'];
 		$link  = sprintf(
 			'<a href="%1$s" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">%2$s <span class="screen-reader-text">%3$s</span></a>',
@@ -381,7 +384,7 @@ final class My_Account_Overview {
 		if ( ! empty( $this_year ) ) {
 			return \wp_kses(
 				/* translators: %s: the total given this year, one amount per currency. */
-				sprintf( __( 'You have given %s this year.', 'newspack-plugin' ), \wp_sprintf( '%l', My_Account_Invoices::format_totals( $this_year ) ) ),
+				sprintf( __( 'You\'ve given %s this year.', 'newspack-plugin' ), \wp_sprintf( '%l', My_Account_Invoices::format_totals( $this_year ) ) ),
 				$allowed
 			);
 		}
@@ -391,7 +394,7 @@ final class My_Account_Overview {
 		return \wp_kses(
 			sprintf(
 				/* translators: 1: the total given, one amount per currency. 2: the date of the first donation. */
-				__( 'You have given %1$s since %2$s.', 'newspack-plugin' ),
+				__( 'You\'ve given %1$s since %2$s.', 'newspack-plugin' ),
 				\wp_sprintf( '%l', My_Account_Invoices::format_totals( $summary['all'] ) ),
 				\esc_html( My_Account_Donations::format_timestamp( (int) $summary['since'] ) )
 			),

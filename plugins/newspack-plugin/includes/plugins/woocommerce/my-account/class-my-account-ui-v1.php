@@ -712,13 +712,14 @@ class My_Account_UI_V1 {
 		?>
 		<p>
 			<?php
-			echo esc_html(
-				sprintf(
-					// Translators: %s will be displayed only if the user has active subscriptions or newsletter subscriptions.
-					__( 'Deleting your account is permanent and cannot be undone. All your data will be removed from our systems. %s', 'newspack-plugin' ),
-					$has_alternatives ? __( 'Your newsletter subscriptions and all recurring payments will be cancelled.', 'newspack-plugin' ) : ''
-				)
-			);
+			$delete_sentences = [ __( 'Deleting your account is permanent. All your data will be removed from our systems.', 'newspack-plugin' ) ];
+			if ( ! empty( $newsletter_subscriptions ) ) {
+				$delete_sentences[] = __( 'Your newsletter subscriptions will be canceled.', 'newspack-plugin' );
+			}
+			if ( $pays_for_subscription ) {
+				$delete_sentences[] = __( 'Your recurring payments will be canceled.', 'newspack-plugin' );
+			}
+			echo esc_html( implode( ' ', $delete_sentences ) );
 			?>
 		</p>
 		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
@@ -728,7 +729,7 @@ class My_Account_UI_V1 {
 		if ( $has_recurring && My_Account_Donations::user_has_subscriptions( $user->ID ) ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Subscriptions', 'newspack-plugin' ),
-				'description' => __( 'Review and cancel active subscriptions.', 'newspack-plugin' ),
+				'description' => __( 'Cancel any subscriptions you no longer need.', 'newspack-plugin' ),
 				'button'      => __( 'Manage subscriptions', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( 'subscriptions' ),
 			];
@@ -741,7 +742,7 @@ class My_Account_UI_V1 {
 		) {
 			$alternative_rows[] = [
 				'title'       => __( 'Donations', 'newspack-plugin' ),
-				'description' => __( 'Review and cancel recurring donations.', 'newspack-plugin' ),
+				'description' => __( 'View or cancel your recurring donations.', 'newspack-plugin' ),
 				'button'      => __( 'Manage donations', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			];
@@ -749,14 +750,14 @@ class My_Account_UI_V1 {
 		if ( ! empty( $newsletter_subscriptions ) ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Newsletters', 'newspack-plugin' ),
-				'description' => __( 'Update your newsletter preferences.', 'newspack-plugin' ),
+				'description' => __( 'Choose which newsletters you get.', 'newspack-plugin' ),
 				'button'      => __( 'Manage newsletters', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( 'newsletters' ),
 			];
 		}
 		if ( ! empty( $alternative_rows ) ) :
 			?>
-		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Instead of deleting your account, you may want to:', 'newspack-plugin' ); ?></p>
+		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Instead of deleting your account, you can:', 'newspack-plugin' ); ?></p>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-ui__spacing-top--2">
 			<hr>
 			<?php foreach ( $alternative_rows as $row ) : ?>
@@ -932,12 +933,12 @@ class My_Account_UI_V1 {
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the next payment date.
-							__( 'No more payments will be taken, including the one due on %s.', 'newspack-plugin' ),
+							__( 'We won\'t take any more payments, including the one due on %s.', 'newspack-plugin' ),
 							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
 						)
 					);
 				} else {
-					esc_html_e( 'If you cancel now, no further payments will be taken.', 'newspack-plugin' );
+					esc_html_e( 'If you cancel now, we won\'t take any more payments.', 'newspack-plugin' );
 				}
 				?>
 			</p>
@@ -963,17 +964,17 @@ class My_Account_UI_V1 {
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the next payment date.
-							__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
+							__( 'If you cancel now, your subscription stays active until %s.', 'newspack-plugin' ),
 							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
 						)
 					);
 				} else {
-					esc_html_e( 'If you cancel now, your subscription will remain active until the end of your current billing period.', 'newspack-plugin' );
+					esc_html_e( 'If you cancel now, your subscription stays active until the end of the current billing period.', 'newspack-plugin' );
 				}
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
-				<?php esc_html_e( 'After this, your subscription access will end unless you choose to renew.', 'newspack-plugin' ); ?>
+				<?php esc_html_e( 'After that, your access ends unless you renew.', 'newspack-plugin' ); ?>
 			</p>
 				<?php
 			endif;
@@ -1676,7 +1677,8 @@ class My_Account_UI_V1 {
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
-	 * a failed payment, and a clock or part-filled circle for states still in progress.
+	 * a failed payment, a back arrow for a refund, and a clock or part-filled
+	 * circle for states still in progress.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1690,6 +1692,7 @@ class My_Account_UI_V1 {
 			'expired'        => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
+			'refunded'       => 'arrowLeft',
 		];
 		return $icons[ $status ] ?? 'pending';
 	}
@@ -1702,6 +1705,15 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_status( string $status, string $label ): void {
 		self::print_status( self::get_status_modifier( $status ), self::get_status_icon( $status ), $label );
+	}
+
+	/**
+	 * Render an in-progress status with no severity: the pending icon and a label.
+	 *
+	 * @param string $label Label to show.
+	 */
+	public static function render_neutral_status( string $label ): void {
+		self::print_status( '', 'pending', $label );
 	}
 
 	/**
@@ -1814,6 +1826,18 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_subscription_status( $subscription ): void {
 		self::print_badge( self::get_subscription_status_modifier( $subscription ), self::get_subscription_status_label( $subscription ) );
+	}
+
+	/**
+	 * Render a subscription's state as an icon and its label, for a table cell. It has the
+	 * label and severity of the card's badge.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 */
+	public static function render_subscription_status_inline( $subscription ): void {
+		$payment_failed = self::subscription_payment_failed( $subscription );
+		$icon_status    = $payment_failed ? 'failed' : $subscription->get_status();
+		self::print_status( self::get_subscription_status_modifier( $subscription ), self::get_status_icon( $icon_status ), self::get_subscription_status_label( $subscription, $payment_failed ) );
 	}
 
 	/**
@@ -2004,7 +2028,7 @@ class My_Account_UI_V1 {
 			[
 				'id'      => 'confirm-order-cancellation',
 				'title'   => __( 'Cancel order', 'newspack-plugin' ),
-				'content' => '<p>' . \esc_html__( 'The order will be cancelled and can no longer be paid. This cannot be undone.', 'newspack-plugin' ) . '</p>',
+				'content' => '<p>' . \esc_html__( 'The order will be canceled and can no longer be paid. You can\'t undo this.', 'newspack-plugin' ) . '</p>',
 				'actions' => [
 					'confirm' => [
 						'label' => __( 'Cancel order', 'newspack-plugin' ),

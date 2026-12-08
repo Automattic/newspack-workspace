@@ -64,6 +64,7 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		remove_all_filters( 'newspack_donation_statement_email_batch_size' );
 		remove_all_filters( 'newspack_donation_statement_email_batch_delay' );
 		remove_all_filters( 'wp_mail' );
+		delete_option( My_Account_Invoices::STATEMENTS_OPTION );
 		parent::tear_down();
 	}
 
@@ -324,6 +325,40 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Turning donation statements off stops the email while the email itself stays on,
+	 * mid-run included: a gated batch sends nothing and queues no follow-up, so a stopped
+	 * run ends. It does not resume when statements come back on; a later run starts fresh.
+	 */
+	public function test_statements_off_sends_nothing_and_ends_the_run() {
+		$reader = $this->create_reader( 'donor@example.test' );
+		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+
+		$this->assertTrue( \Newspack\Emails::can_send_email( Donation_Statement_Email::EMAIL_TYPE ) );
+		$this->assertFalse( Donation_Statement_Email::run( 2025 ) );
+		$this->assertFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 0, Donation_Statement_Email::BY_DATE_PAID ], Donation_Statement_Email::ACTION_GROUP ) );
+		$this->assertSame( 0, Donation_Statement_Email::process_batch( 2025 ) );
+		$this->assertSame(
+			[],
+			as_get_scheduled_actions(
+				[
+					'hook'   => Donation_Statement_Email::BATCH_HOOK,
+					'group'  => Donation_Statement_Email::ACTION_GROUP,
+					'status' => \ActionScheduler_Store::STATUS_PENDING,
+				],
+				'ids'
+			)
+		);
+		$this->assertFalse( Donation_Statement_Email::send_to_reader( $reader, 2025 ) );
+		$this->assertSame( 0, $this->sent_count() );
+		$this->assertEmpty( get_user_meta( $reader, Donation_Statement_Email::SENT_META, true ) );
+
+		My_Account_Invoices::update_settings( [ 'statements' => true ] );
+		$this->assertSame( 1, Donation_Statement_Email::process_batch( 2025 ) );
+		$this->assertSame( 1, $this->sent_count() );
+	}
+
+	/**
 	 * A run queues the first batch for last year.
 	 */
 	public function test_run_queues_last_year() {
@@ -409,5 +444,19 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$labels = Donation_Statement_Email::register_hook_labels( [] );
 		$this->assertNotEmpty( $labels[ Donation_Statement_Email::RUN_HOOK ] ?? '' );
 		$this->assertNotEmpty( $labels[ Donation_Statement_Email::BATCH_HOOK ] ?? '' );
+	}
+
+	/**
+	 * The editor notice and the Emails list say the email is not sent only while donation statements are off.
+	 */
+	public function test_editor_notice_and_list_say_statements_are_off_only_when_off() {
+		$field  = fn( $key ) => Donation_Statement_Email::add_email_config( [] )[ Donation_Statement_Email::EMAIL_TYPE ][ $key ] ?? '';
+		$marker = 'Donation Statements is off';
+
+		$this->assertStringNotContainsString( $marker, $field( 'editor_notice' ) );
+		$this->assertStringNotContainsString( $marker, $field( 'trigger_description' ) );
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$this->assertStringContainsString( $marker, $field( 'editor_notice' ) );
+		$this->assertStringContainsString( $marker, $field( 'trigger_description' ) );
 	}
 }

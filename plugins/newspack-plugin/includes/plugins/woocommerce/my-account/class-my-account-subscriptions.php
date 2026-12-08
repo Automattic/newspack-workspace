@@ -74,22 +74,36 @@ class My_Account_Subscriptions {
 	}
 
 	/**
-	 * One page of the reader's subscriptions: every current one on the first page,
-	 * and previous ones paginated.
+	 * One page of the reader's subscriptions: every current one on the first page, and
+	 * their history paginated, previous subscriptions and ended one-time purchases
+	 * together, most recently ended first.
 	 *
 	 * @param int        $user_id      User ID.
 	 * @param int|string $current_page Page number.
-	 * @return array{current: \WC_Subscription[], previous: \WC_Subscription[], current_page: int, max_num_pages: int}
+	 * @return array{current: \WC_Subscription[], previous: array<\WC_Subscription|array>, has_ended_purchases: bool, current_page: int, max_num_pages: int}
+	 *         Each previous entry is a subscription, or an ended one-time purchase as
+	 *         My_Account_One_Time_Access::get_entries() returns it. `has_ended_purchases` is whether
+	 *         the history, across every page, holds an ended one-time purchase.
 	 */
 	public static function get_page( int $user_id, $current_page ): array {
 		$current_page = max( 1, \absint( $current_page ) );
 		$per_page     = max( 1, (int) \get_option( 'posts_per_page' ) );
 		$listed       = self::get_listed_subscriptions( $user_id );
+		$one_time     = My_Account_One_Time_Access::get_ended_entries( $user_id );
+		$history      = [];
+		foreach ( $listed['previous'] as $subscription ) {
+			$history[] = [ self::get_sort_timestamp( $subscription ), $subscription ];
+		}
+		foreach ( $one_time as $entry ) {
+			$history[] = [ (int) $entry['ends'], $entry ];
+		}
+		usort( $history, fn( array $a, array $b ): int => $b[0] <=> $a[0] );
 		return [
-			'current'       => 1 === $current_page ? $listed['current'] : [],
-			'previous'      => array_slice( $listed['previous'], ( $current_page - 1 ) * $per_page, $per_page ),
-			'current_page'  => $current_page,
-			'max_num_pages' => (int) max( 1, ceil( count( $listed['previous'] ) / $per_page ) ),
+			'current'             => 1 === $current_page ? $listed['current'] : [],
+			'previous'            => array_column( array_slice( $history, ( $current_page - 1 ) * $per_page, $per_page ), 1 ),
+			'has_ended_purchases' => ! empty( $one_time ),
+			'current_page'        => $current_page,
+			'max_num_pages'       => (int) max( 1, ceil( count( $history ) / $per_page ) ),
 		];
 	}
 
@@ -375,19 +389,26 @@ class My_Account_Subscriptions {
 
 	/**
 	 * The previous subscription the Subscriptions or Donations page leads with when the
-	 * reader has no current one: the most recent, when it ended because a renewal payment
-	 * didn't go through and the reader can subscribe again.
+	 * reader has no current one: the most recently ended subscription in the first page
+	 * of the history, when it ended because a renewal payment didn't go through and the
+	 * reader can subscribe again. Ended one-time purchases in the history, which the
+	 * Subscriptions page lists with them, are passed over.
 	 *
-	 * @param \WC_Subscription[] $previous Previous subscriptions, most recent first.
-	 * @param int                $user_id  User ID.
+	 * @param array $previous Previous subscriptions, and any ended one-time purchases, most recent first.
+	 * @param int   $user_id  User ID.
 	 * @return \WC_Subscription|null
 	 */
 	public static function get_lead_ended_subscription( array $previous, int $user_id ): ?\WC_Subscription {
-		$subscription = reset( $previous );
-		if ( ! $subscription instanceof \WC_Subscription || ! self::shows_ended_notice( $subscription, $user_id ) ) {
-			return null;
+		foreach ( $previous as $row ) {
+			if ( ! $row instanceof \WC_Subscription ) {
+				continue;
+			}
+			if ( ! self::shows_ended_notice( $row, $user_id ) ) {
+				return null;
+			}
+			return '' === self::get_resubscribe_url( $row, $user_id, self::get_actions( $row, $user_id ) ) ? null : $row;
 		}
-		return '' === self::get_resubscribe_url( $subscription, $user_id, self::get_actions( $subscription, $user_id ) ) ? null : $subscription;
+		return null;
 	}
 
 	/**

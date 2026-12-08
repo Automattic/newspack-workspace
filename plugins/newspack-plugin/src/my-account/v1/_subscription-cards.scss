@@ -45,10 +45,6 @@
 }
 
 @include mixins.media( mobile ) {
-	.newspack-my-account__subscription-list.newspack-ui__stack {
-		gap: var(--newspack-ui-spacer-5);
-	}
-
 	.newspack-ui__box.newspack-my-account__subscription-card,
 	.newspack-my-account__donations--summary .newspack-ui__box {
 		padding: var(--newspack-ui-spacer-3);

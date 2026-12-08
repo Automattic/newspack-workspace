@@ -3089,6 +3089,36 @@ function wc_customer_bought_product( $customer_email, $user_id, $product_id ) {
 	}
 	return false;
 }
+if ( ! class_exists( 'WC_Order_Factory' ) ) {
+	class WC_Order_Factory {
+		/**
+		 * Order IDs requested through get_orders(), for tests.
+		 *
+		 * @var int[]
+		 */
+		public static $requested = [];
+		/**
+		 * Whether a missing ID throws, as the posts data store does for a deleted post.
+		 *
+		 * @var bool
+		 */
+		public static $throw_on_missing = false;
+		public static function get_orders( $order_ids = [], $skip_invalid = false ) {
+			$orders = [];
+			foreach ( $order_ids as $order_id ) {
+				self::$requested[] = (int) $order_id;
+				if ( self::$throw_on_missing && ! wc_get_order( (int) $order_id ) ) {
+					throw new \Error( 'Cannot instantiate an order for a missing ID.' );
+				}
+				$order = wc_get_order( (int) $order_id );
+				if ( $order ) {
+					$orders[] = $order;
+				}
+			}
+			return $orders;
+		}
+	}
+}
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
 	foreach ( $orders_database as $order ) {
@@ -3586,10 +3616,12 @@ function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';
 	$map = [
-		'myaccount/group-picker.php'     => $templates_dir . 'group-picker.php',
-		'myaccount/group.php'            => $templates_dir . 'group.php',
-		'myaccount/my-donations.php'     => $templates_dir . 'my-donations.php',
-		'myaccount/my-subscriptions.php' => $templates_dir . 'my-subscriptions.php',
+		'myaccount/group-picker.php'               => $templates_dir . 'group-picker.php',
+		'myaccount/group-subscription-members.php' => $templates_dir . 'group-subscription-members.php',
+		'myaccount/group.php'                      => $templates_dir . 'group.php',
+		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
+		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
+		'myaccount/related-subscriptions.php'      => $templates_dir . 'related-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

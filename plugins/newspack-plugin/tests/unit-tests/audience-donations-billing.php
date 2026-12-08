@@ -29,6 +29,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 		delete_option( My_Account_Invoices::FOOTER_OPTION );
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
 		delete_option( My_Account_Invoices::GIVING_SUMMARY_OPTION );
+		delete_option( My_Account_Invoices::STATEMENTS_OPTION );
 		parent::tear_down();
 	}
 
@@ -48,6 +49,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 				'cancel_message'         => 'Thanks for your support.',
 				'cancel_message_default' => My_Account_Invoices::get_default_cancel_message(),
 				'giving_summary'         => true,
+				'statements'             => true,
 			],
 			$response->get_data()
 		);
@@ -85,6 +87,29 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 		$this->assertFalse( $response->get_data()['giving_summary'] );
 		$this->assertFalse( My_Account_Invoices::shows_giving_summary() );
 		$this->assertSame( 'Tax ID 12-3456789', $response->get_data()['footer'] );
+	}
+
+	/**
+	 * Donation statements are on until the publisher turns them off, and saving them
+	 * alone leaves the other settings as they were.
+	 */
+	public function test_post_turns_donation_statements_off() {
+		update_option( My_Account_Invoices::FOOTER_OPTION, 'Tax ID 12-3456789' );
+		$this->assertTrue( My_Account_Invoices::offers_statements() );
+
+		$request = new WP_REST_Request( 'POST', self::ROUTE );
+		$request->set_body_params( [ 'statements' => false ] );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( $response->get_data()['statements'] );
+		$this->assertFalse( My_Account_Invoices::offers_statements() );
+		$this->assertTrue( $response->get_data()['giving_summary'] );
+		$this->assertSame( 'Tax ID 12-3456789', $response->get_data()['footer'] );
+
+		update_option( My_Account_Invoices::STATEMENTS_OPTION, 'false' );
+		$this->assertFalse( My_Account_Invoices::offers_statements(), 'Text saved from the command line reads as a boolean.' );
+		$this->assertSame( '0', (string) get_option( My_Account_Invoices::STATEMENTS_OPTION ), 'The saved text is stored as 0.' );
 	}
 
 	/**

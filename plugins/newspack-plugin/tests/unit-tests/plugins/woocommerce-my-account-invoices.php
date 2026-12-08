@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
@@ -1105,7 +1106,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * The cancel message is plain text, and falls back to the default when empty.
 	 */
 	public function test_cancel_message_is_plain_text_with_a_default() {
-		$default = 'We appreciate your generous support, even if you can no longer donate at this time.';
+		$default = 'Thank you for your support, even if you can\'t keep donating right now.';
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
 		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
 		$this->assertSame( '', My_Account_Invoices::get_settings()['cancel_message'] );
@@ -1918,6 +1919,63 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'a future year'             => [ My_Account_Invoices::STATEMENT_ENDPOINT, '2999' ],
 			'not a period'              => [ My_Account_Invoices::STATEMENT_ENDPOINT, 'last-year' ],
 		];
+	}
+
+	/**
+	 * Statements are on by default. While the publisher offers none, readers get no
+	 * Billing history section, and the statement page sends them to Donations.
+	 */
+	public function test_statements_off_hides_billing_history_and_statement_page() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertTrue( My_Account_Invoices::offers_statements() );
+		$this->assertTrue( My_Account_Invoices::get_settings()['statements'] );
+
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$this->assertFalse( My_Account_Invoices::offers_statements() );
+		$this->assertSame( '', self::render_billing_history() );
+
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		add_filter(
+			'allowed_redirect_hosts',
+			function( $hosts ) {
+				return array_merge( $hosts, [ wp_parse_url( wc_get_page_permalink( 'myaccount' ), PHP_URL_HOST ) ] );
+			}
+		);
+		// phpcs:disable WordPressVIPMinimum.Hooks.AlwaysReturnInFilter.TerminatingInsteadOfReturn, WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Stands in for the redirect and the exit after it.
+		add_filter(
+			'wp_redirect',
+			function( $location ) {
+				throw new RuntimeException( $location );
+			}
+		);
+		// phpcs:enable
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), '', wc_get_page_permalink( 'myaccount' ) ) );
+		$this->request_document( [ My_Account_Invoices::STATEMENT_ENDPOINT => '' ], [ My_Account_Invoices::PERIOD_PARAM => 'all' ] );
+	}
+
+	/**
+	 * Turning statements off leaves invoices alone: the order action, the row link, the
+	 * invoice itself, and the 404 for an invoice the reader can't view.
+	 */
+	public function test_statements_off_keeps_invoices() {
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$order               = $this->create_order( [] );
+		$other_readers_order = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
+		wp_set_current_user( $this->reader_id );
+
+		$this->assertSame( $order, My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::add_invoice_action( [], $order )[ My_Account_Invoices::INVOICE_ENDPOINT ]['url'] );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::get_row_invoice_url( $order ) );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">Invoice</h1>', My_Account_Invoices::render_invoice( $this->create_invoice_order( [] ) ) );
+
+		$this->request_document( [ My_Account_Invoices::INVOICE_ENDPOINT => (string) $other_readers_order->get_id() ] );
+		$this->assertTrue( is_404() );
 	}
 
 	/**

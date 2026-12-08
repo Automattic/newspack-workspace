@@ -33,6 +33,7 @@ if ( $lead_ended ) {
 <?php
 if ( $giving_summary ) :
 	$statement_year = (string) $giving_summary['statement_year'];
+	$has_statements = My_Account_Invoices::offers_statements();
 	$amount_html    = array_merge( wp_kses_allowed_html( 'post' ), [ 'bdi' => [] ] );
 	?>
 <section class="newspack-my-account__donations newspack-my-account__donations--summary">
@@ -51,6 +52,7 @@ if ( $giving_summary ) :
 				);
 				?>
 			</p>
+			<?php if ( ! empty( $giving_summary['this_year'] ) || $has_statements ) : ?>
 			<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
 				<?php
 				if ( ! empty( $giving_summary['this_year'] ) ) {
@@ -62,9 +64,12 @@ if ( $giving_summary ) :
 						),
 						$amount_html
 					);
-					echo ' <span aria-hidden="true">&middot;</span> ';
+					if ( $has_statements ) {
+						echo ' <span aria-hidden="true">&middot;</span> ';
+					}
 				}
 				?>
+				<?php if ( $has_statements ) : ?>
 				<a href="<?php echo esc_url( My_Account_Invoices::get_statement_url( $statement_year ) ); ?>" class="newspack-ui__link newspack-my-account__giving-summary-link" target="_blank" rel="noopener">
 					<?php
 					/* translators: %s: a year. */
@@ -72,7 +77,9 @@ if ( $giving_summary ) :
 					?>
 					<span class="screen-reader-text"><?php esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
 				</a>
+				<?php endif; ?>
 			</p>
+			<?php endif; ?>
 		</div>
 	</div>
 </section>
@@ -179,12 +186,9 @@ if ( $giving_summary ) :
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php
 					if ( $is_subscription ) {
-						My_Account_UI_V1::render_subscription_status( $donation );
+						My_Account_UI_V1::render_subscription_status_inline( $donation );
 					} else {
-						My_Account_UI_V1::render_state_badge( $donation->get_status(), My_Account_UI_V1::get_order_status_label( $donation ) );
-						if ( My_Account_UI_V1::order_can_be_paid( $donation ) ) {
-							My_Account_UI_V1::render_order_pay_link( $donation );
-						}
+						My_Account_UI_V1::render_order_status( $donation, My_Account_UI_V1::get_order_status_label( $donation ), My_Account_UI_V1::order_can_be_paid( $donation ) );
 					}
 					?>
 				</td>
@@ -222,7 +226,7 @@ if ( $giving_summary ) :
 	<?php
 	printf(
 		// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
-		esc_html__( 'You have reached the end of your donations. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
+		esc_html__( 'You\'ve reached the end of your donations. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
 		'<a href="' . esc_url( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), 1 ) ) . '">',
 		'</a>'
 	);

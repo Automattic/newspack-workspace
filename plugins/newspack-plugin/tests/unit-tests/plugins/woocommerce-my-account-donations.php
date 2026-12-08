@@ -1101,7 +1101,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $second_page );
 		$this->assertStringContainsString( 'woocommerce-Button--next', $second_page );
-		$this->assertStringContainsString( 'You have reached the end of your donations', $fourth_page );
+		$this->assertStringContainsString( 'You&#039;ve reached the end of your donations', $fourth_page );
 	}
 
 	/**
@@ -1411,7 +1411,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_UI_V1::cancel_subscription_modal( $sub );
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'No more payments will be taken, including the one due on <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>.', $html );
+		$this->assertStringContainsString( 'We won\'t take any more payments, including the one due on <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>.', $html );
 		$this->assertStringNotContainsString( 'continue until', $html );
 		$this->assertStringNotContainsString( 'In 3 days', $html );
 	}
@@ -1509,7 +1509,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Your last donation was on 05/11/2026.', $paid );
 		$this->assertStringNotContainsString( 'Your last donation', $unpaid );
-		$this->assertStringContainsString( 'No more payments will be taken', $unpaid );
+		$this->assertStringContainsString( 'We won\'t take any more payments', $unpaid );
 	}
 
 	/**
@@ -1526,7 +1526,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'continue until', $html );
-		$this->assertStringContainsString( 'no further payments will be taken', $html );
+		$this->assertStringContainsString( 'we won&#039;t take any more payments', $html );
 	}
 
 	/**
@@ -1580,5 +1580,36 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$sub->update_status( 'on-hold' );
 
 		$this->assertSame( '-', My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
+	}
+
+	/**
+	 * Every status in the Previous donations table is an icon and its label, never a badge.
+	 */
+	public function test_previous_donations_table_shows_statuses_as_icon_and_text() {
+		$user_id = $this->sign_in_reader();
+		$this->make_dated_order( $user_id, 'failed', '2026-03-05 10:00:00', self::DONATION_ONCE );
+		$parent = $this->make_dated_order( $user_id, 'completed', '2026-01-05 10:00:00', self::DONATION_MONTHLY );
+		wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'cancelled',
+				'parent_id'        => $parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $parent ] ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$output = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $output, $table ) );
+		$this->assertSame( 2, substr_count( $table[0], 'class="newspack-ui__status' ) );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
+		$this->assertStringContainsString( 'Pay now', $table[0] );
 	}
 }

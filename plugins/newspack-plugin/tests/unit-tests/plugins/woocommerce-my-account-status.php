@@ -119,6 +119,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'failed'         => 'error',
 			'pending-cancel' => 'scheduled',
 			'pending'        => 'pending',
+			'refunded'       => 'arrow-left',
 			'unknown-status' => 'pending',
 		];
 		foreach ( $icons as $status => $icon ) {
@@ -187,6 +188,60 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( 'newspack-ui__status', $html, $renewal_status );
 			$this->assertMatchesRegularExpression( '/>' . $label . '<\/span>/', $html, $renewal_status );
 		}
+	}
+
+	/**
+	 * Subscriptions in each state a table can show, as [ renewal status, subscription status, expected modifier, expected label, expected icon class ].
+	 *
+	 * @return array[]
+	 */
+	public function inline_status_cases(): array {
+		return [
+			'active'                => [ null, 'active', 'success', 'Active', 'published' ],
+			'on hold, no renewal'   => [ null, 'on-hold', 'warning', 'On-hold', 'pending' ],
+			'on hold, paid renewal' => [ 'completed', 'on-hold', 'warning', 'On-hold', 'pending' ],
+			'payment due'           => [ 'pending', 'on-hold', 'warning', 'Payment due', 'error' ],
+			'payment failed'        => [ 'failed', 'on-hold', 'warning', 'Payment failed', 'error' ],
+			'pending'               => [ null, 'pending', 'warning', 'Pending', 'pending' ],
+			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending-cancel', 'scheduled' ],
+			'cancelled'             => [ null, 'cancelled', 'error', 'Cancelled', 'not-allowed' ],
+			'expired'               => [ null, 'expired', 'error', 'Expired', 'not-allowed' ],
+		];
+	}
+
+	/**
+	 * In a table a subscription's status is an icon and its label, with the severity and wording of the card's badge.
+	 *
+	 * @dataProvider inline_status_cases
+	 *
+	 * @param string|null $renewal_status Latest renewal order status, or null for none.
+	 * @param string      $status         Subscription status.
+	 * @param string      $modifier       Expected modifier, empty for neutral.
+	 * @param string      $label          Expected label.
+	 * @param string      $icon           Expected icon class suffix.
+	 */
+	public function test_subscription_status_inline_matches_the_badge( ?string $renewal_status, string $status, string $modifier, string $label, string $icon ) {
+		$subscription = 'on-hold' === $status
+			? $this->make_on_hold_subscription( $renewal_status )
+			: new WC_Subscription(
+				[
+					'id'     => 367,
+					'status' => $status,
+				]
+			);
+
+		ob_start();
+		My_Account_UI_V1::render_subscription_status_inline( $subscription );
+		$inline = ob_get_clean();
+		$badge  = $this->render_subscription_status( $subscription );
+
+		$class = 'class="newspack-ui__status' . ( $modifier ? ' newspack-ui__status--' . $modifier : '' ) . '"';
+		$this->assertStringContainsString( $class, $inline );
+		$this->assertStringContainsString( 'class="newspack-ui__badge newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '"', $badge );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--' . $icon . '"', $inline );
+		$this->assertMatchesRegularExpression( '/<\/svg>' . preg_quote( $label, '/' ) . '<\/span>/', $inline );
+		$this->assertMatchesRegularExpression( '/>' . preg_quote( $label, '/' ) . '<\/span>/', $badge );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $inline );
 	}
 
 	/**
@@ -265,7 +320,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The "Pay now" link prints on its own, so a donation's badge can carry it.
+	 * The "Pay now" link can be printed after a status that something else renders, such as a donation's.
 	 */
 	public function test_render_order_pay_link_without_status() {
 		$order = new WC_Order(

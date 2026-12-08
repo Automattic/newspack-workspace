@@ -3,12 +3,12 @@
  */
 
 import { domReady } from '../../utils';
-import { setupPasswordDisclosure } from './password-disclosure';
+import { setupChangePasswordModal } from './change-password-modal';
 
 domReady( function () {
 	const passwordSection = document.getElementById( 'account-password' );
 	if ( passwordSection ) {
-		setupPasswordDisclosure( passwordSection );
+		setupChangePasswordModal( passwordSection );
 	}
 
 	// Reset password modal.

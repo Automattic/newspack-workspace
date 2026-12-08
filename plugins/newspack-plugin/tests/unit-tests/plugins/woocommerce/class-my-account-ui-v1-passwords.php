@@ -343,7 +343,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_2' => [ 'Enter the same new password in both fields.' ] ], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 
 	/**
@@ -428,6 +428,31 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 			$this->process_submission( $user )
 		);
 		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * The change password modal opens on load for errors shown under its fields,
+	 * and stays closed for errors that stay page notices, so they aren't covered.
+	 */
+	public function test_modal_opens_on_load_only_for_field_errors() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'expired_key', 'This key is invalid or has already been used.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password1' );
+		$this->assertSame( [ 'This key is invalid or has already been used.' ], $this->process_submission( $user ) );
+		$this->assertFalse( My_Account_UI_V1_Passwords::opens_on_load() );
+		remove_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
+		$this->process_submission( $user );
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+
+		$this->clear_field_errors();
+		$_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] = '1';
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+		unset( $_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] );
 	}
 
 	/**

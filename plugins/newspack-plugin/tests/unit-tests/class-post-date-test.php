@@ -264,6 +264,26 @@ class Test_Post_Date extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test blocks carrying the absolute date marker keep their date.
+	 */
+	public function test_render_block_time_ago_skips_absolute_date_marker() {
+		set_theme_mod( 'post_time_ago', true );
+		set_theme_mod( 'post_time_ago_cut_off', 14 );
+
+		$two_hours_ago = gmdate( 'Y-m-d\TH:i:sP', time() - 2 * HOUR_IN_SECONDS );
+		$block         = [ 'blockName' => 'core/post-date' ];
+
+		$marked = '<div class="wp-block-post-date" data-newspack-absolute-date><time datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertSame( $marked, Post_Date::filter_post_date_block( $marked, $block ), 'Marked block should be left untouched.' );
+
+		$marked_time = '<div class="wp-block-post-date"><time data-newspack-absolute-date datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertSame( $marked_time, Post_Date::filter_post_date_block( $marked_time, $block ), 'Marked time element should be left untouched.' );
+
+		$unmarked = '<div class="wp-block-post-date"><time datetime="' . $two_hours_ago . '">March 11, 2026</time></div>';
+		$this->assertStringContainsString( 'ago', Post_Date::filter_post_date_block( $unmarked, $block ), 'Unmarked block should still convert.' );
+	}
+
+	/**
 	 * Test render_block filter applies time-ago to modified date blocks
 	 * and wraps with "Updated" label.
 	 */

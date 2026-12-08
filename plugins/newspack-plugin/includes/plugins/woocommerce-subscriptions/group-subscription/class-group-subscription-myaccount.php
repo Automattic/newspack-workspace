@@ -520,8 +520,8 @@ class Group_Subscription_MyAccount {
 			$redirect_url,
 			'invites',
 			sprintf(
-				// translators: %s: The cancelled invitation's email address.
-				__( 'The invitation for %s has been cancelled.', 'newspack-plugin' ),
+				// translators: %s: The canceled invitation's email address.
+				__( 'The invitation for %s has been canceled.', 'newspack-plugin' ),
 				$email
 			)
 		);

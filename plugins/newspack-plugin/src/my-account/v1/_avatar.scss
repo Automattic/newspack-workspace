@@ -18,11 +18,45 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		flex: 1 0 auto;
+		flex: 1 1 0;
 		max-width: 100%;
+		min-width: 0;
 
 		> .newspack-ui__inline-error {
 			contain: inline-size;
+		}
+	}
+
+	.newspack-my-account__avatar-secondary {
+		align-items: center;
+		display: inline-grid;
+		justify-items: start;
+
+		&:not(:has(> :not([hidden]))) {
+			display: none;
+		}
+
+		> * {
+			grid-area: 1 / 1;
+		}
+
+		> [hidden].hidden {
+			display: block;
+			pointer-events: none;
+			visibility: hidden;
+		}
+	}
+
+	.newspack-my-account__avatar-gravatar-link {
+		&-end {
+			white-space: nowrap;
+		}
+
+		svg {
+			height: 1.25em;
+			margin-inline-start: var(--newspack-ui-spacer-half);
+			vertical-align: middle;
+			width: 1.25em;
 		}
 	}
 

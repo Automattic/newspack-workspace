@@ -68,6 +68,16 @@ final class Donation_Statement_Email {
 	}
 
 	/**
+	 * Whether statements go out: they are available, and the publisher offers them.
+	 * Independent of the email's own on/off switch, which Emails::can_send_email() checks.
+	 *
+	 * @return bool
+	 */
+	public static function is_offered(): bool {
+		return self::is_available() && My_Account_Invoices::offers_statements();
+	}
+
+	/**
 	 * Register the email.
 	 *
 	 * @param array $configs Email configs.
@@ -77,6 +87,12 @@ final class Donation_Statement_Email {
 		if ( ! self::is_available() ) {
 			return $configs;
 		}
+		$statements_off = ! My_Account_Invoices::offers_statements();
+		$paused_notice  = $statements_off
+			/* translators: "Audience > Configuration > My Account" is the wp-admin menu path to the My Account settings. */
+			? ' ' . __( 'It isn’t sent while Donation Statements is off in Audience > Configuration > My Account.', 'newspack-plugin' )
+			: '';
+		$paused_trigger = $statements_off ? ' ' . __( 'Not sent while Donation Statements is off.', 'newspack-plugin' ) : '';
 		$configs[ self::EMAIL_TYPE ] = [
 			'name'                   => self::EMAIL_TYPE,
 			'category'               => 'reader-revenue',
@@ -85,9 +101,9 @@ final class Donation_Statement_Email {
 			'recommended'            => true,
 			'label'                  => __( 'Yearly donation statement', 'newspack-plugin' ),
 			'description'            => __( "Email sent each January with a link to the reader's donation statement for the year before.", 'newspack-plugin' ),
-			'trigger_description'    => __( 'Sent each January to readers who donated the year before.', 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent each January to readers who donated the year before.', 'newspack-plugin' ) . $paused_trigger,
 			'template'               => dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/donation-statement.php',
-			'editor_notice'          => __( 'This email is sent each January to every reader who donated the year before, with a link to their statement.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent each January to every reader who donated the year before, with a link to their statement.', 'newspack-plugin' ) . $paused_notice,
 			'from_email'             => Reader_Revenue_Emails::get_from_email(),
 			'available_placeholders' => Reader_Lifecycle_Emails::with_common_placeholders(
 				[
@@ -163,7 +179,7 @@ final class Donation_Statement_Email {
 	public static function run( $year = 0 ): bool {
 		delete_option( self::SCHEDULED_OPTION );
 		$year = (int) $year ? (int) $year : (int) wp_date( 'Y' ) - 1;
-		if ( ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
+		if ( ! self::is_offered() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
 			return false;
 		}
 		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 0, self::BY_DATE_PAID ], self::ACTION_GROUP, true );
@@ -215,7 +231,7 @@ final class Donation_Statement_Email {
 		$year     = (int) $year;
 		$after_id = max( 0, (int) $after_id );
 		$by       = self::BY_DATE_CREATED === $by ? self::BY_DATE_CREATED : self::BY_DATE_PAID;
-		if ( ! $year || ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
+		if ( ! $year || ! self::is_offered() || ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
 			return 0;
 		}
 
@@ -347,6 +363,9 @@ final class Donation_Statement_Email {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function send_to_reader( int $user_id, int $year ): bool {
+		if ( ! self::is_offered() ) {
+			return false;
+		}
 		$previous = (int) get_user_meta( $user_id, self::SENT_META, true );
 		if ( $previous >= $year ) {
 			return false;
