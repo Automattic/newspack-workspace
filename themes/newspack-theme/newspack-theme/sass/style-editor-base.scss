@@ -1159,6 +1159,7 @@ ul.wp-block-list {
 
 	.wp-block-accordion-heading {
 		font-size: var(--newspack-theme-font-size-base);
+		margin: 0;
 	}
 
 	.wp-block-accordion-heading__toggle:hover .wp-block-accordion-heading__toggle-title {
@@ -1198,6 +1199,19 @@ ul.wp-block-list {
 				outline: thin dotted;
 			}
 		}
+	}
+}
+
+/** === Tabs block === */
+.wp-block-tabs {
+	.wp-block-tab-list button {
+		font-family: var(--newspack-theme-font-heading);
+		font-size: 16px;
+		font-weight: bold;
+	}
+
+	:where(.wp-block-tab-list button)[aria-selected="true"]::before {
+		border-bottom-width: 4px;
 	}
 }
 

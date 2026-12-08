@@ -11,6 +11,7 @@ use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Settings;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/wc-mocks.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
 require_once dirname( __DIR__, 3 ) . '/includes/export/class-subscriptions-csv-exporter.php';
 
 /**
@@ -34,6 +35,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 		unset( $GLOBALS['wcs_mock_orders_with_meta_query_result'] );
 		WCS_Customer_Store::$mock_user_subscription_ids = [];
 		delete_transient( Group_Subscription_Settings::GROUP_SUBSCRIPTION_IDS_TRANSIENT );
+		WCS_Gifting::$recipients = [];
 	}
 
 	/**
@@ -41,6 +43,7 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		newspack_test_remove_export_files();
+		WCS_Gifting::$recipients = [];
 		parent::tear_down();
 	}
 
@@ -886,6 +889,60 @@ class Newspack_Test_Subscriptions_CSV_Exporter extends WP_UnitTestCase {
 			],
 			array_column( $rows, 'last_active', 'member_id' )
 		);
+	}
+
+	/**
+	 * A gift's row goes to its recipient, since the buyer has no access through it.
+	 * A gift with no recipient account (email only, or the account is gone) keeps
+	 * the buyer's owner row.
+	 */
+	public function test_per_member_gift_row_goes_to_its_recipient() {
+		$recipients = [
+			1 => $this->create_reader( 'giftee' ),
+			2 => 0,
+			3 => $this->create_reader( 'gone' ),
+		];
+		wp_delete_user( $recipients[3] );
+		foreach ( $recipients as $id => $recipient_id ) {
+			$this->create_full_subscription(
+				[
+					'id'          => $id,
+					'customer_id' => $this->create_reader( "buyer$id" ),
+				]
+			);
+			WCS_Gifting::$recipients[ $id ] = $recipient_id;
+		}
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame(
+			[
+				[ 'giftee@example.test', 'gift recipient', 'buyer1@example.test' ],
+				[ 'buyer2@example.test', 'owner', 'buyer2@example.test' ],
+				[ 'buyer3@example.test', 'owner', 'buyer3@example.test' ],
+			],
+			array_map( fn( $row ) => [ $row['member_email'], $row['access_through'], $row['customer_email'] ], $rows )
+		);
+	}
+
+	/**
+	 * A gift's recipient who is also a member of its group gets one row, as the recipient.
+	 */
+	public function test_per_member_gift_recipient_in_the_group_keeps_the_gift_row() {
+		$recipient_id = $this->create_reader( 'giftee' );
+		$group        = $this->create_full_subscription(
+			[
+				'id'          => 1,
+				'customer_id' => $this->create_reader( 'buyer' ),
+			]
+		);
+		$group->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		add_user_meta( $recipient_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $group->get_id() );
+		WCS_Gifting::$recipients[1] = $recipient_id;
+
+		$rows = $this->export_per_member_page()->get_prepared_row_data();
+
+		$this->assertSame( [ $recipient_id => 'gift recipient' ], array_column( $rows, 'access_through', 'member_id' ) );
 	}
 
 	/**

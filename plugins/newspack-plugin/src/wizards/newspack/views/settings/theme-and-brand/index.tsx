@@ -136,7 +136,7 @@ const ThemeBrand = ( { isPartOfSetup = false, renderSetupFooter, renderSetupSect
 				? { ...requestData, theme_mods: { ...themeMods, footer_color_hex: footerColor( themeMods ) } }
 				: requestData;
 		return new Promise( ( resolve, reject ) =>
-			wizardApiFetch(
+			wizardApiFetch< Partial< ThemeData > >(
 				{
 					data: payload,
 					path: '/newspack/v1/wizard/newspack-setup-wizard/theme',

@@ -41,6 +41,10 @@ type AccessRule = {
 	has_options: boolean;
 	empty_grants_access?: boolean;
 	requires_value?: boolean;
+	// Reader-data keys the server writes itself; present only on the `reader_data` rule.
+	trusted_keys?: string[];
+	// Whether the rule's key is one the server doesn't manage, so it matches no reader.
+	is_untrusted?: boolean;
 	// Whether the rule can judge a signed-out visitor, and so can let one skip registration.
 	supports_anonymous?: boolean;
 	placeholder?: string;
@@ -94,6 +98,7 @@ type GateContentRuleProps = {
 	onChange: (value: GateContentRuleValue) => void;
 	onChangeExclusion?: (value: boolean) => void;
 	isNewsletter?: boolean;
+	children?: React.ReactNode;
 };
 
 type GateRuleControlProps = {
@@ -124,6 +129,12 @@ type GateContentRule = {
 	exclusion?: boolean;
 };
 
+// Archive pages a gate stands in for. `value` holds post type slugs.
+type GateArchiveRule = {
+	slug: string;
+	value: string[];
+};
+
 type GateStatus = 'publish' | 'draft' | 'pending' | 'future' | 'private' | 'trash';
 
 // How a premium newsletter gate decides whether to add readers to its lists:
@@ -139,6 +150,7 @@ type Gate = {
 	collapse?: boolean;
 	content_rules: GateContentRule[];
 	content_rules_match: 'all' | 'any';
+	archive_rules?: GateArchiveRule[];
 	registration: Registration;
 	custom_access: CustomAccess;
 	// Premium newsletter gates only. Absence means 'default' and false.

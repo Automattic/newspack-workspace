@@ -16,8 +16,10 @@
 			color: var(--newspack-ui-color-text);
 			font-weight: var(--newspack-ui-font-weight-medium);
 			padding-inline: 0;
+			overflow-wrap: break-word;
 			text-align: start;
 			vertical-align: top;
+			word-break: normal;
 
 			&:first-child {
 				color: var(--newspack-ui-color-text-muted);
@@ -25,6 +27,10 @@
 				padding-inline-end: var(--newspack-ui-spacer-3);
 				width: calc(var(--newspack-ui-spacer-1) * 25);
 			}
+		}
+
+		td:not(:first-child) {
+			overflow-wrap: anywhere;
 		}
 
 		.subscription-payment-method {
@@ -160,6 +166,10 @@
 
 	.newspack__subscription-tiers__seats {
 		margin-top: var(--newspack-ui-spacer-4);
+	}
+
+	.newspack-my-account__gift-allowance {
+		margin-top: var(--newspack-ui-spacer-8);
 	}
 
 	.newspack-my-account__order-heading {

@@ -175,6 +175,43 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Subscription statuses, as [ status, whether it counts as owning the product ].
+	 *
+	 * @return array[]
+	 */
+	public function data_owned_statuses() {
+		return [
+			'active'         => [ 'active', true ],
+			'pending-cancel' => [ 'pending-cancel', true ],
+			'expired'        => [ 'expired', false ],
+			'cancelled'      => [ 'cancelled', false ],
+		];
+	}
+
+	/**
+	 * A switch is offered for the statuses get_current_tier() flags as "Current". When
+	 * the two diverged, a reader could switch to the tier they already had (NPPM-2952).
+	 *
+	 * @dataProvider data_owned_statuses
+	 *
+	 * @param string $status   The subscription's status.
+	 * @param bool   $is_owned Whether it counts as owned.
+	 */
+	public function test_owned_subscription_matches_the_current_tier_statuses( $status, $is_owned ) {
+		$user_id       = self::factory()->user->create();
+		[ , $premium ] = $this->make_tier_products();
+		wcs_create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => $status,
+				'products'    => [ 102 ],
+			]
+		);
+
+		$this->assertSame( $is_owned, null !== Subscriptions_Tiers::get_owned_subscription( $premium, $user_id ) );
+	}
+
+	/**
 	 * A fully cancelled subscription is not the current tier.
 	 */
 	public function test_ignores_inactive_subscription() {

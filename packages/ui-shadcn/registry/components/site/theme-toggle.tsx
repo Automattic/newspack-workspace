@@ -1,8 +1,8 @@
 "use client"
 
 import type { MouseEvent } from 'react';
-import { Icon, styles } from '@wordpress/icons';
 import { Button } from '@/components/ui/button';
+import { AppearanceIcon } from '@/lib/newspack-ui-icons';
 import { DARK_MODE } from '@/lib/site';
 import { applyTheme, useTheme, type Theme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -37,7 +37,7 @@ export function ThemeToggle( { className, onToggle }: { className?: string; onTo
 				}
 			} }
 		>
-			<Icon icon={ styles } />
+			<AppearanceIcon />
 			<span className="sr-only">{ dark ? 'Switch to light mode' : 'Switch to dark mode' }</span>
 		</Button>
 	);

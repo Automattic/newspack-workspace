@@ -10,6 +10,7 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
+use Newspack\Reader_Data_Trust;
 use Newspack\WooCommerce_Products;
 
 /**
@@ -363,6 +364,26 @@ class Newspack_Test_Reader_Data_Active_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A right list with no server mark, as stored before the mark existed, is
+	 * rewritten once so reader-data rules can read it.
+	 */
+	public function test_refresh_marks_a_right_but_unmarked_list() {
+		$owner_id = $this->create_reader();
+		$this->create_subscription( $owner_id, 101 );
+		Reader_Data::update_item( $owner_id, Active_Subscriptions_Reader_Data::STORE_KEY, wp_json_encode( [ 101 ] ), false );
+		$this->assertFalse( Reader_Data_Trust::has_valid_mark( $owner_id, Active_Subscriptions_Reader_Data::STORE_KEY ) );
+
+		$updates = $this->count_item_updates(
+			function () use ( $owner_id ) {
+				Active_Subscriptions_Reader_Data::refresh( $owner_id );
+			}
+		);
+		$this->assertSame( 1, $updates );
+		$this->assertSame( [ 101 ], $this->stored_products( $owner_id ) );
+		$this->assertTrue( Reader_Data_Trust::has_valid_mark( $owner_id, Active_Subscriptions_Reader_Data::STORE_KEY ) );
+	}
+
+	/**
 	 * A list that shrinks is written, and one already empty is not written again.
 	 */
 	public function test_refresh_writes_a_changed_list_once() {
@@ -434,6 +455,20 @@ class Newspack_Test_Reader_Data_Active_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
 
 		update_user_meta( $owner_id, Active_Subscriptions_Reader_Data::STAMP_META_KEY, time() - DAY_IN_SECONDS - 1 );
+		$this->assertTrue( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
+	}
+
+	/**
+	 * A product's group toggle names none of the members it affects, so a list
+	 * computed no later than the last toggle is stale.
+	 */
+	public function test_stamp_from_before_a_product_group_toggle_is_stale() {
+		$owner_id = $this->create_reader();
+		$computed = time() - 60;
+		update_user_meta( $owner_id, Active_Subscriptions_Reader_Data::STAMP_META_KEY, $computed );
+		$this->assertFalse( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
+
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, $computed );
 		$this->assertTrue( Active_Subscriptions_Reader_Data::is_stale( $owner_id ) );
 	}
 

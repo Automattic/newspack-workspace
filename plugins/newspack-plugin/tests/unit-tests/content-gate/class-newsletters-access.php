@@ -110,13 +110,11 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	 */
 	public function test_verify_handles_unpadded_base64url_token() {
 		$post_id = $this->create_newsletter( time() );
-		// Iterate post IDs until we find one whose token's unpadded length
-		// requires re-padding (length % 4 !== 0). Most do — the format
-		// "<id>|<hex hmac>" plus base64 padding makes this common.
+		// Whether a token needs re-padding depends only on the ID's digit
+		// count: a 4-digit ID's never does, but one of any two adjacent digit
+		// counts always does.
 		$found_unpadded = false;
-		for ( $i = 0; $i < 20; $i++ ) {
-			$test_id = $post_id + $i;
-			// Mark as sent.
+		foreach ( [ $post_id, $post_id * 10 ] as $test_id ) {
 			update_post_meta( $test_id, 'newsletter_sent', time() );
 			$token = Newsletters_Access::sign( $test_id );
 			if ( 0 !== strlen( $token ) % 4 ) {
@@ -127,7 +125,7 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 				break;
 			}
 		}
-		$this->assertTrue( $found_unpadded, 'failed to find an unpadded token to test (unlikely)' );
+		$this->assertTrue( $found_unpadded, 'failed to find an unpadded token to test' );
 	}
 
 	/**

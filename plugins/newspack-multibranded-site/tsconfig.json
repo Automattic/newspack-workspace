@@ -3,5 +3,8 @@
 	"include": [
 		"src",
 		"node_modules/newspack-scripts/types"
-	]
+	],
+	"compilerOptions": {
+		"allowJs": false
+	}
 }

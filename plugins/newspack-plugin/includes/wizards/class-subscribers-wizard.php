@@ -4,7 +4,8 @@
  *
  * The admin-side, people-first view of the site's subscribers and group
  * subscriptions. Ported from the signed-off i2 design prototype; it lives under
- * the Audience menu and is visible to any admin who can `manage_options`.
+ * the Audience menu and is visible to anyone who can manage Access Control
+ * (Capabilities::MANAGE_ACCESS_CONTROL).
  *
  * @package Newspack
  */
@@ -32,7 +33,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * @var string
 	 */
-	protected $capability = 'manage_options';
+	protected $capability = Capabilities::MANAGE_ACCESS_CONTROL;
 
 	/**
 	 * The parent menu slug this wizard hangs under.
@@ -55,10 +56,28 @@ class Subscribers_Wizard extends Wizard {
 	const MANAGED_ON_THIS_SITE = 'this-site';
 
 	/**
+	 * The `plan` and `plan_exclude` filter value for readers who never had a plan.
+	 */
+	const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
+
+	/**
+	 * Subscription statuses the screen treats as no subscription at all. A failed
+	 * checkout trashes its pending subscription, and wcs_get_users_subscriptions()
+	 * still returns it. Subscribers_Index builds its SQL filters from this list too,
+	 * so the rows, the profile and the filters agree.
+	 */
+	const UNLISTED_STATUSES = [ 'trash', 'draft', 'auto-draft' ];
+
+	/**
 	 * Upper bound on the number of avatars one /avatars request resolves. A single
 	 * list page needs at most `per_page` (≤100); the client batches larger sets.
 	 */
 	const AVATAR_BATCH_CAP = 200;
+
+	/**
+	 * The most one-time donations the profile lists, newest first.
+	 */
+	const PROFILE_DONATIONS_LIMIT = 20;
 
 	/**
 	 * Per-request memo of holder IDs keyed by the sorted status set they were
@@ -70,10 +89,10 @@ class Subscribers_Wizard extends Wizard {
 
 	/**
 	 * Per-request memo of the subscriptions other network sites manage, as
-	 * { user_id, plan_label, site_name, status } rows with the status already
+	 * { user_id, plan_label, site_name, status, raw_status } rows with the status already
 	 * mapped. Null until resolved. See network_subscription_index().
 	 *
-	 * @var array<int,array{user_id:int,plan_label:string,site_name:string,status:string}>|null
+	 * @var array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>|null
 	 */
 	private ?array $network_index_cache = null;
 
@@ -289,6 +308,19 @@ class Subscribers_Wizard extends Wizard {
 			]
 		);
 
+		$list_arg    = [
+			'type'              => 'array',
+			'items'             => [ 'type' => 'string' ],
+			'maxItems'          => 100,
+			'sanitize_callback' => 'rest_sanitize_request_arg',
+			'validate_callback' => 'rest_validate_request_arg',
+		];
+		$filter_args = [ 'plan_exclude' => $list_arg ];
+		foreach ( Subscribers_Support::FILTERS as $param => $values ) {
+			$list_arg['items']['enum'] = $values;
+			$filter_args              += array_fill_keys( [ $param, $param . '_exclude' ], $list_arg );
+		}
+
 		register_rest_route(
 			NEWSPACK_API_NAMESPACE,
 			'/wizard/' . $this->slug . '/subscribers',
@@ -296,7 +328,7 @@ class Subscribers_Wizard extends Wizard {
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => [ $this, 'api_get_subscribers' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
-				'args'                => [
+				'args'                => $filter_args + [
 					'page'       => [
 						'type'              => 'integer',
 						'default'           => 1,
@@ -491,6 +523,17 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * Whether the screen shows a subscription at all. See UNLISTED_STATUSES.
+	 *
+	 * @param mixed $subscription A subscription, or anything a filter on the reader's subscription list returned.
+	 *
+	 * @return bool
+	 */
+	private static function is_listed( $subscription ): bool {
+		return $subscription instanceof \WC_Subscription && ! in_array( $subscription->get_status(), self::UNLISTED_STATUSES, true );
+	}
+
+	/**
 	 * GET one page of the site's group subscriptions, hydrated for the admin group list.
 	 *
 	 * The list is server-paginated: Subscribers_Index filters, searches,
@@ -578,9 +621,8 @@ class Subscribers_Wizard extends Wizard {
 	 * alternative, deriving the list from the subscriptions themselves, means
 	 * scanning every subscription on the site on each load of the list. Tracked as
 	 * a follow-up rather than solved here.
-	 * Donation products are deliberately not excluded: a recurring donation is a
-	 * subscription and shows in the list's Subscription column, so filtering it out
-	 * here would leave a visible plan unfilterable.
+	 * Donation products are left out when WooCommerce takes the donations: those
+	 * subscriptions show in the Donation column instead.
 	 *
 	 * `sites` lists, by name, the network sites that manage a subscription for any
 	 * reader here: the options of the Managed on filter beside this site. It is
@@ -643,13 +685,14 @@ class Subscribers_Wizard extends Wizard {
 		$names    = [];
 		$products = \wc_get_products(
 			[
-				'type'   => [ 'subscription', 'variable-subscription' ],
-				'status' => 'publish',
+				'type'    => [ 'subscription', 'variable-subscription' ],
+				'status'  => 'publish',
+				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
 				// Unbounded, as everywhere else this plugin enumerates subscription
 				// products (Access_Rules::get_subscription_products_options,
 				// Subscriptions_Tiers::get_tier_eligible_products): a site sells a
 				// handful of plans, and a cap here would silently hide one.
-				'limit'  => -1,
+				'limit'   => -1,
 			]
 		);
 		foreach ( $products as $product ) {
@@ -724,6 +767,25 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * The name the wizard shows for a person: the display name, else the email,
+	 * else the username, so nobody is shown blank. Subscribers_Index::PERSON_NAME_SQL
+	 * sorts and searches the lists by the same name.
+	 *
+	 * @param \WP_User $user The person.
+	 *
+	 * @return string
+	 */
+	private static function person_name( \WP_User $user ): string {
+		// Spaces only, as MySQL's TRIM() strips, so the shown name and the SQL sort agree.
+		foreach ( [ trim( $user->display_name, ' ' ), $user->user_email ] as $name ) {
+			if ( '' !== $name ) {
+				return $name;
+			}
+		}
+		return $user->user_login;
+	}
+
+	/**
 	 * Shape a group subscription for the admin group list.
 	 *
 	 * @param \WC_Subscription $subscription The group subscription.
@@ -742,7 +804,7 @@ class Subscribers_Wizard extends Wizard {
 			'ownerId'     => $owner_id,
 			'owner'       => $owner ? [
 				'id'      => $owner_id,
-				'name'    => $owner->display_name,
+				'name'    => self::person_name( $owner ),
 				'email'   => $owner->user_email,
 				// The owner's name links to the person, not to the subscription —
 				// see the group list's `editUrl` for the subscription itself.
@@ -810,9 +872,10 @@ class Subscribers_Wizard extends Wizard {
 		$settings     = $subscription && class_exists( '\Newspack\Group_Subscription_Settings' )
 			? Group_Subscription_Settings::get_subscription_settings( $subscription )
 			: [];
-		// A subscription that isn't group-enabled is not a group. 404 rather than a
-		// half-populated payload the detail screen would render as an empty group.
-		if ( ! $subscription || empty( $settings['enabled'] ) ) {
+		// A subscription that isn't group-enabled is not a group, and a trashed one is
+		// off the Teams tab. 404 rather than a half-populated payload the detail
+		// screen would render as an empty group.
+		if ( ! $subscription || empty( $settings['enabled'] ) || ! self::is_listed( $subscription ) ) {
 			return new \WP_Error(
 				'newspack_subscribers_group_not_found',
 				sprintf(
@@ -837,14 +900,14 @@ class Subscribers_Wizard extends Wizard {
 					'seatsReserved'      => Group_Subscription_API::reserved_seats( $subscription ),
 					'billing'            => $this->subscription_billing( $subscription ),
 					// Whether this caller may use the screen's write buttons. Reading the
-					// screen needs `manage_options` ($capability); every write on it goes
-					// to the group-subscription API, which admits an admin on
-					// `manage_woocommerce` alone -- permission_callback(),
+					// screen needs `manage_options` or `manage_woocommerce` ($capability);
+					// every write on it goes to the group-subscription API, which admits
+					// an admin on `manage_woocommerce` alone -- permission_callback(),
 					// role_permission_callback() and admin_permission_callback() all
 					// reduce to that capability for someone who is not a manager of the
-					// group. The two are independent, so a role holding one and not the
-					// other is possible, and without this the buttons would render live
-					// and fail with a 403 on click.
+					// group. An administrator who lacks it, as on a site where
+					// WooCommerce's roles were never installed, can read the screen and
+					// without this would see buttons that fail with a 403 on click.
 					'canManage'          => current_user_can( 'manage_woocommerce' ),
 					// The owner holds billing, so a group renewing from their payment
 					// method can't change hands here (Group_Subscription::change_owner()).
@@ -889,7 +952,7 @@ class Subscribers_Wizard extends Wizard {
 			$joined_at = Group_Subscription::get_member_joined_at( $user_id, $subscription );
 			$entries[] = [
 				'id'       => $user_id,
-				'name'     => $user->display_name,
+				'name'     => self::person_name( $user ),
 				'email'    => $user->user_email,
 				'role'     => $role,
 				// The owner holds no membership record, so they have no join date.
@@ -1005,11 +1068,13 @@ class Subscribers_Wizard extends Wizard {
 		$page     = (int) $request->get_param( 'page' );
 		$search   = trim( (string) $request->get_param( 'search' ) );
 
+		$sort_by_name = 'name' === $request->get_param( 'orderby' );
+
 		$query_args = [
 			'role__in'    => Reader_Activation::get_reader_roles(),
 			'number'      => $per_page,
 			'paged'       => $page,
-			'orderby'     => 'name' === $request->get_param( 'orderby' ) ? 'display_name' : 'registered',
+			'orderby'     => $sort_by_name ? 'display_name' : 'registered',
 			'order'       => 'asc' === $request->get_param( 'order' ) ? 'ASC' : 'DESC',
 			'count_total' => true,
 			'fields'      => 'all',
@@ -1023,7 +1088,8 @@ class Subscribers_Wizard extends Wizard {
 		// Invert subscription-status / plan filters into an `include` set. Tri-state:
 		// null = no filter applied; [] = filter active but matched nobody (short-circuit
 		// to an empty page); a populated list = restrict the query to those users.
-		$include = $this->resolve_filter_include( $request );
+		// WP_User_Query reads `exclude` only without an `include`.
+		[ $include, $query_args['exclude'] ] = $this->resolve_filter_include( $request );
 		if ( is_array( $include ) ) {
 			if ( empty( $include ) ) {
 				return rest_ensure_response(
@@ -1037,7 +1103,24 @@ class Subscribers_Wizard extends Wizard {
 			$query_args['include'] = $include;
 		}
 
+		// WP_User_Query sorts on a column only, so the name sort is swapped for the
+		// name each row shows (person_name()), with the ID keeping ties stable across
+		// pages. The query var limits the swap to this query, not to any user query
+		// another plugin runs while it is being built.
+		$order_by_shown_name = static function ( \WP_User_Query $query ): void {
+			if ( empty( $query->query_vars['newspack_order_by_shown_name'] ) ) {
+				return;
+			}
+			global $wpdb;
+			$order                = 'ASC' === $query->query_vars['order'] ? 'ASC' : 'DESC';
+			$query->query_orderby = 'ORDER BY ' . Subscribers_Index::PERSON_NAME_SQL . " {$order}, {$wpdb->users}.ID {$order}"; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.user_meta__wpdb__users -- Names the table WP_User_Query already reads.
+		};
+		if ( $sort_by_name ) {
+			$query_args['newspack_order_by_shown_name'] = true;
+			add_action( 'pre_user_query', $order_by_shown_name );
+		}
 		$user_query = new \WP_User_Query( $query_args );
+		remove_action( 'pre_user_query', $order_by_shown_name );
 		$total      = (int) $user_query->get_total();
 		$users      = $user_query->get_results();
 
@@ -1056,7 +1139,7 @@ class Subscribers_Wizard extends Wizard {
 
 		return rest_ensure_response(
 			[
-				'items' => $items,
+				'items' => $this->add_support( $items ),
 				'total' => $total,
 				'pages' => (int) ceil( $total / $per_page ),
 			]
@@ -1106,7 +1189,7 @@ class Subscribers_Wizard extends Wizard {
 			);
 		}
 
-		return rest_ensure_response( $this->prepare_subscriber( $user, true ) );
+		return rest_ensure_response( $this->add_support( [ $this->prepare_subscriber( $user, true ) ] )[0] );
 	}
 
 	/**
@@ -1245,7 +1328,11 @@ class Subscribers_Wizard extends Wizard {
 			// way and reports what the state actually says.
 			if ( class_exists( 'WC_Subscriptions_Payment_Gateways' ) ) {
 				try {
-					\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+					Reader_Lifecycle_Emails::run_as_admin_action(
+						function () use ( $subscription ) {
+							\WC_Subscriptions_Payment_Gateways::gateway_scheduled_subscription_payment( $subscription->get_id() );
+						}
+					);
 				} catch ( \Throwable $e ) {
 					$renewal_order->add_order_note(
 						sprintf(
@@ -1256,7 +1343,11 @@ class Subscribers_Wizard extends Wizard {
 					);
 				}
 			} else {
-				do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+				Reader_Lifecycle_Emails::run_as_admin_action(
+					function () use ( $subscription ) {
+						do_action( 'woocommerce_scheduled_subscription_payment', $subscription->get_id() );
+					}
+				);
 			}
 
 			$subscription  = function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $subscription->get_id() ) : $subscription;
@@ -1554,7 +1645,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Cost note: every lookup here is per row. wcs_get_users_subscriptions() and
 	 * last_payment_date()'s wc_get_orders() cost a WooCommerce query each, plus one
-	 * order lookup per gift a reader holds. get_group_memberships() adds, per group
+	 * order lookup per gifted or ended subscription. get_group_memberships() adds, per group
 	 * the reader is in, a subscription load, its settings, and a manager query. The
 	 * two WooCommerce lookups are
 	 * "newest/owned rows for one subscriber" lookups that WooCommerce can't answer
@@ -1578,7 +1669,10 @@ class Subscribers_Wizard extends Wizard {
 		$user_id = (int) $user->ID;
 		// Resolve the user's own subscriptions once and reuse them, so hydration
 		// doesn't fetch the same list twice per row.
-		$owned_subscriptions = function_exists( 'wcs_get_users_subscriptions' ) ? \wcs_get_users_subscriptions( $user_id ) : [];
+		$owned_subscriptions = array_filter(
+			function_exists( 'wcs_get_users_subscriptions' ) ? \wcs_get_users_subscriptions( $user_id ) : [],
+			[ __CLASS__, 'is_listed' ]
+		);
 		// Subscriptions managed on other network sites follow the local ones, so the
 		// status badge, the Subscription column and the profile cards all see them
 		// through the one array.
@@ -1595,7 +1689,7 @@ class Subscribers_Wizard extends Wizard {
 
 		$subscriber = [
 			'id'             => $user_id,
-			'name'           => $user->display_name,
+			'name'           => self::person_name( $user ),
 			'email'          => $user->user_email,
 			// The native user-edit screen (self edits resolve to profile.php). The
 			// in-wizard profile does not yet cover editing the WordPress user, so the
@@ -1615,6 +1709,12 @@ class Subscribers_Wizard extends Wizard {
 		];
 
 		if ( $detailed ) {
+			// Profile-only, like the payment methods: the list shows one donation per reader,
+			// and scanning a reader's orders on every row would cost a query per row.
+			$donations                    = $this->one_time_donations( $user_id, $owned_subscriptions );
+			$subscriber['donations']     = $donations['items'];
+			$subscriber['donationsMore'] = $donations['more'];
+
 			/**
 			 * The Newspack Network site a reader first signed up on, when it isn't
 			 * this one. Only the profile shows it, so it is asked for on detailed reads
@@ -1635,6 +1735,73 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		return $subscriber;
+	}
+
+	/**
+	 * Add how each reader supports the site, from one read of the facts for all of them.
+	 *
+	 * @param array[] $items Readers, from prepare_subscriber().
+	 *
+	 * @return array[]
+	 */
+	private function add_support( array $items ): array {
+		$network_rows = [];
+		foreach ( $items as $i => $item ) {
+			foreach ( $item['subscriptions'] as $j => $entry ) {
+				if ( isset( $entry['managedOn'] ) ) {
+					$network_rows[] = [
+						'user_id'    => $item['id'],
+						'raw_status' => $entry['rawStatus'],
+					];
+					unset( $items[ $i ]['subscriptions'][ $j ]['rawStatus'] );
+				}
+			}
+		}
+		$readers = Subscribers_Support::for_users( array_column( $items, 'id' ), $network_rows );
+		foreach ( $items as $i => $item ) {
+			$items[ $i ]['support'] = $readers[ $item['id'] ]['support'] ?? Subscribers_Support::NEVER;
+			if ( ! Donations::is_platform_wc() ) {
+				continue;
+			}
+			$donation = $readers[ $item['id'] ]['donation'] ?? null;
+			if ( $donation ) {
+				// A subscription on another site can share the donation's ID.
+				$local  = array_filter( $item['subscriptions'], fn( $entry ) => ! isset( $entry['managedOn'] ) );
+				$source = 'one-time' === $donation['kind'] ? $this->order_reference( \wc_get_order( $donation['id'] ) ) : array_column( $local, null, 'id' )[ $donation['id'] ] ?? null;
+
+				$donation['date']    = $this->local_date( $donation['date'] );
+				$donation['editUrl'] = $source['editUrl'] ?? '';
+			}
+			$items[ $i ]['donation'] = $donation;
+		}
+		return $items;
+	}
+
+	/**
+	 * Why and when a subscription ended, or null while it hasn't.
+	 *
+	 * @param string      $status The raw status.
+	 * @param string|null $date   'YYYY-MM-DD', or null when unknown.
+	 *
+	 * @return array|null { reason: cancelled or lapsed, date }.
+	 */
+	private static function ended( string $status, ?string $date ): ?array {
+		return 'cancelled' !== self::map_subscription_status( $status ) ? null : [
+			'reason' => 'expired' === $status ? 'lapsed' : 'cancelled',
+			'date'   => $date,
+		];
+	}
+
+	/**
+	 * Whether a subscription ended with its parent order never paid: an abandoned checkout, which the list leaves out.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return bool
+	 */
+	private static function ended_unpaid( $subscription ): bool {
+		$parent = self::ended( $subscription->get_status(), null ) ? $subscription->get_parent() : null;
+		return $parent && in_array( $parent->get_status(), Subscribers_Index::UNPAID_STATUSES, true );
 	}
 
 	/**
@@ -1662,12 +1829,17 @@ class Subscribers_Wizard extends Wizard {
 			if ( ! empty( $settings['enabled'] ) ) {
 				continue; // Group subscriptions are surfaced via get_group_memberships().
 			}
+			if ( ! $detailed && self::ended_unpaid( $subscription ) ) {
+				continue;
+			}
 			$entry = [
 				'id'              => (int) $subscription->get_id(),
 				'plan'            => $this->individual_plan_name( $subscription ),
 				'status'          => self::map_subscription_status( $subscription->get_status() ),
+				'ended'           => self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) ),
 				'editUrl'         => $this->subscription_edit_url( $subscription ),
 				'isComplimentary' => Complimentary_Access::is_complimentary_order( $subscription ),
+				'isDonation'      => Donations::is_platform_wc() && Donations::is_donation_order( $subscription ),
 			];
 			$out[] = $detailed
 				? array_merge(
@@ -1688,6 +1860,9 @@ class Subscribers_Wizard extends Wizard {
 						// Who bought this subscription for the reader, when they
 						// were given it rather than paying for it themselves.
 						'giftedBy'      => $this->gifted_by( $subscription, $user_id ),
+						// A gift's orders are the purchaser's, so only the reader who
+						// pays for the subscription gets its latest order.
+						'lastOrder'     => (int) $subscription->get_customer_id() === $user_id ? $this->latest_order( $subscription ) : null,
 						// Where the payment link goes. For a gift this is the
 						// purchaser's billing email, not the reader's, so the
 						// reactivate confirmation can name who gets the email.
@@ -1775,19 +1950,23 @@ class Subscribers_Wizard extends Wizard {
 			if ( null === $network ) {
 				continue;
 			}
+			$billing = $this->network_billing( $record['billing'] ?? [] );
 
 			$out[] = [
 				'id'              => $network['id'],
 				'plan'            => $network['plan_label'],
 				'planName'        => $network['plan_name'],
 				'status'          => self::map_subscription_status( $network['status'] ),
+				// For add_support(), which takes it off again.
+				'rawStatus'       => $network['status'],
+				'ended'           => self::ended( $network['status'], $billing['endDate'] ),
 				'editUrl'         => esc_url_raw( $network['edit_url'] ),
 				'isComplimentary' => false,
 				'managedOn'       => [
 					'name' => $network['site_name'],
 					'url'  => esc_url_raw( $network['site_url'] ),
 				],
-			] + $this->network_billing( $record['billing'] ?? [] );
+			] + $billing;
 		}
 		return $out;
 	}
@@ -1837,7 +2016,8 @@ class Subscribers_Wizard extends Wizard {
 	 * lets a plan label on a row filter back to the reader who holds it.
 	 *
 	 * A record needs a positive numeric `id`, a `site_name` with something in it once
-	 * trimmed, and a non-empty string `status`. A missing `plan` reads as empty.
+	 * trimmed, and a non-empty string `status` outside UNLISTED_STATUSES. A missing
+	 * `plan` reads as empty.
 	 *
 	 * @param mixed $record One record from the network filters.
 	 *
@@ -1857,7 +2037,9 @@ class Subscribers_Wizard extends Wizard {
 			return null;
 		}
 		$status = $record['status'] ?? null;
-		if ( ! is_string( $status ) || '' === $status ) {
+		// A failed checkout on the other site trashes its subscription, and the record
+		// carries that status. It counts no more than a trashed subscription here.
+		if ( ! is_string( $status ) || '' === $status || in_array( $status, self::UNLISTED_STATUSES, true ) ) {
 			return null;
 		}
 		$plan      = isset( $record['plan'] ) && is_string( $record['plan'] ) ? $record['plan'] : '';
@@ -1894,7 +2076,7 @@ class Subscribers_Wizard extends Wizard {
 		}
 		return [
 			'id'      => $purchaser_id,
-			'name'    => $purchaser->display_name,
+			'name'    => self::person_name( $purchaser ),
 			'editUrl' => (string) \get_edit_user_link( $purchaser_id ),
 		];
 	}
@@ -1915,7 +2097,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * Read once per request: the memo is cleared with the other request caches.
 	 *
-	 * @return array<int,array{user_id:int,plan_label:string,site_name:string,status:string}>
+	 * @return array<int,array{user_id:int,plan_label:string,site_name:string,status:string,raw_status:string}>
 	 */
 	private function network_subscription_index(): array {
 		if ( null !== $this->network_index_cache ) {
@@ -1945,6 +2127,7 @@ class Subscribers_Wizard extends Wizard {
 				'plan_label' => $network['plan_label'],
 				'site_name'  => $network['site_name'],
 				'status'     => self::map_subscription_status( $network['status'] ),
+				'raw_status' => $network['status'],
 			];
 		}
 
@@ -1953,8 +2136,8 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
-	 * The billing shape a subscription card renders: what it costs, how often, and
-	 * the four dates the card's label/value rows show.
+	 * The billing shape a subscription card renders: what it costs, how often, its
+	 * number, and the four dates the card's label/value rows show.
 	 *
 	 * Shared by individual subscriptions and groups so one card component renders
 	 * both, and so the person profile and the group-detail billing drawer cannot
@@ -1989,9 +2172,137 @@ class Subscribers_Wizard extends Wizard {
 			// is ending even while its status still maps to active (still entitled).
 			'endDate'         => $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ),
 			'lastPayment'     => $this->subscription_date( $subscription, 'last_order_date_paid' ),
+			// The number WooCommerce, its emails and the payment processor show for
+			// the subscription, which a numbering plugin can make differ from the ID.
+			// Admins follow a case across those by number.
+			'number'          => (string) $subscription->get_order_number(),
 			// A complimentary subscription is billed nothing, so the card shows
 			// "Complimentary" in place of its price and payment dates.
 			'isComplimentary' => Complimentary_Access::is_complimentary_order( $subscription ),
+		];
+	}
+
+	/**
+	 * An order as the profile links to it: its number and its edit screen.
+	 *
+	 * @param \WC_Order|false|null $order The order, or a falsy value when there is none.
+	 *
+	 * @return array|null { number, editUrl }, or null when there is no order.
+	 */
+	private function order_reference( $order ): ?array {
+		if ( ! $order instanceof \WC_Order ) {
+			return null;
+		}
+		return [
+			'number'  => (string) $order->get_order_number(),
+			'editUrl' => (string) $order->get_edit_order_url(),
+		];
+	}
+
+	/**
+	 * A subscription's latest parent, renewal or switch order, for the card of the
+	 * reader who pays for it.
+	 *
+	 * WooCommerce Subscriptions picks the order with the highest ID, which is the
+	 * newest one unless orders were imported out of sequence. Unpaid renewals
+	 * count, so a failed charge is the order the admin lands on.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 *
+	 * @return array|null { number, editUrl }, or null when it has no orders.
+	 */
+	private function latest_order( $subscription ): ?array {
+		return $this->order_reference( $subscription->get_last_order( 'all', 'any' ) );
+	}
+
+	/**
+	 * A reader's one-time donations, newest first, for the person profile.
+	 *
+	 * A one-time donation is a paid or refunded order on a donation product that
+	 * none of the reader's subscriptions owns. A recurring donation is a
+	 * subscription, and its parent and renewal orders show on its subscription
+	 * card, so they are left out here. Unpaid attempts (pending, failed,
+	 * cancelled) are not donations and are left out too.
+	 *
+	 * The test is per order: a cart that mixes a donation with other products
+	 * lists its whole total, and an order whose subscription was deleted or moved
+	 * to another customer reads as a one-time donation.
+	 *
+	 * Lists at most PROFILE_DONATIONS_LIMIT orders, and `more` says whether older
+	 * ones exist. The query returns IDs, the reader's subscription orders are
+	 * skipped before loading, and the scan stops at the first donation past the
+	 * limit, so the orders loaded are the reader's latest other purchases.
+	 *
+	 * @param int                $user_id             The reader user ID.
+	 * @param \WC_Subscription[] $owned_subscriptions The reader's subscriptions, already fetched by the caller.
+	 *
+	 * @return array { items: array[], more: bool }
+	 */
+	private function one_time_donations( int $user_id, array $owned_subscriptions ): array {
+		$none = [
+			'items' => [],
+			'more'  => false,
+		];
+		if ( ! function_exists( 'wc_get_orders' ) || ! function_exists( 'wc_get_is_paid_statuses' ) ) {
+			return $none;
+		}
+
+		$subscription_order_ids = [];
+		foreach ( $owned_subscriptions as $subscription ) {
+			if ( $subscription instanceof \WC_Subscription ) {
+				foreach ( $subscription->get_related_orders( 'ids', 'any' ) as $order_id ) {
+					$subscription_order_ids[ (int) $order_id ] = true;
+				}
+			}
+		}
+
+		$order_ids = \wc_get_orders(
+			[
+				'customer_id' => $user_id,
+				'type'        => 'shop_order',
+				'status'      => array_merge( \wc_get_is_paid_statuses(), [ 'refunded' ] ),
+				'limit'       => -1,
+				'return'      => 'ids',
+				// The ID breaks ties between orders placed in the same second, so the
+				// limit always cuts the list at the same order.
+				'orderby'     => [
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				],
+			]
+		);
+
+		$items = [];
+		$more  = false;
+		foreach ( $order_ids as $order_id ) {
+			if ( isset( $subscription_order_ids[ (int) $order_id ] ) ) {
+				continue;
+			}
+			$order = \wc_get_order( $order_id );
+			if ( ! $order instanceof \WC_Order || ! Donations::is_donation_order( $order ) ) {
+				continue;
+			}
+			if ( count( $items ) >= self::PROFILE_DONATIONS_LIMIT ) {
+				$more = true;
+				break;
+			}
+			$created = $order->get_date_created();
+			$items[] = [
+				'id'       => (int) $order->get_id(),
+				'number'   => (string) $order->get_order_number(),
+				'editUrl'  => (string) $order->get_edit_order_url(),
+				'date'     => $this->local_date( $created ? $created->getTimestamp() : null ),
+				'amount'   => is_numeric( $order->get_total() ) ? (float) $order->get_total() : null,
+				// A partial refund leaves the order completed; the row shows what was returned.
+				'refunded' => (float) $order->get_total_refunded(),
+				'currency' => (string) $order->get_currency(),
+				'status'   => (string) $order->get_status(),
+			];
+		}
+
+		return [
+			'items' => $items,
+			'more'  => $more,
 		];
 	}
 
@@ -2110,22 +2421,25 @@ class Subscribers_Wizard extends Wizard {
 				foreach ( array_map( 'absint', (array) get_user_meta( $user_id, $meta_key, false ) ) as $subscription_id ) {
 					if ( $subscription_id && ! isset( $subscriptions[ $subscription_id ] ) ) {
 						$subscription = \wcs_get_subscription( $subscription_id );
-						// Member and manager meta outlives a trashed group; the Teams tab
-						// and the filters leave those statuses out, so the row does too.
-						if ( $subscription && ! in_array( $subscription->get_status(), [ 'trash', 'draft', 'auto-draft' ], true ) ) {
+						if ( $subscription ) {
 							$subscriptions[ $subscription_id ] = $subscription;
 						}
 					}
 				}
 			}
 		}
+		// Member and manager meta outlives a trashed group, and the profile's
+		// lookups return it. The Teams tab and the filters leave it out, so the
+		// row and the profile do too.
+		$subscriptions = array_filter( $subscriptions, [ __CLASS__, 'is_listed' ] );
 
 		$out = [];
 		foreach ( $subscriptions as $subscription ) {
 			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( empty( $settings['enabled'] ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
 				continue;
 			}
+			$ended = self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) );
 			if ( (int) $subscription->get_user_id() === $user_id ) {
 				$role = 'owner';
 			} elseif ( in_array( $user_id, array_map( 'intval', Group_Subscription::get_managers( $subscription ) ), true ) ) {
@@ -2139,6 +2453,7 @@ class Subscribers_Wizard extends Wizard {
 					'plan'            => (string) $settings['name'],
 					'planName'        => $this->group_plan_name( $subscription, $settings ),
 					'status'          => self::map_subscription_status( $subscription->get_status() ),
+					'ended'           => $ended,
 					'editUrl'         => $this->subscription_edit_url( $subscription ),
 					'isComplimentary' => Complimentary_Access::is_complimentary_order( $subscription ),
 					'role'            => $role,
@@ -2150,10 +2465,13 @@ class Subscribers_Wizard extends Wizard {
 				$this->prepare_group( $subscription, $settings ),
 				$this->subscription_billing( $subscription ),
 				[
-					'role'     => $role,
+					'ended'     => $ended,
+					'role'      => $role,
 					// Null for a member who predates the joined-at meta, rather than a
 					// misleading Unix epoch.
-					'joinedAt' => $this->local_date( $joined_at ),
+					'joinedAt'  => $this->local_date( $joined_at ),
+					// The owner pays for the group, so only their card carries its latest order.
+					'lastOrder' => 'owner' === $role ? $this->latest_order( $subscription ) : null,
 				]
 			);
 		}
@@ -2168,7 +2486,7 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * SOURCE OF TRUTH for the status-reduction rule. The rule is:
 	 *
-	 *   Rank statuses active → pending → on-hold → cancelled, and drop
+	 *   Rank statuses active → on-hold → pending → cancelled, and drop
 	 *   `cancelled` entirely whenever the reader still holds any live
 	 *   (non-cancelled) subscription; a reader with no subscription at all has
 	 *   no status.
@@ -2177,11 +2495,11 @@ class Subscribers_Wizard extends Wizard {
 	 * the endpoint's filters will contradict the badge and column they filter on:
 	 *   - customer_ids_for_statuses() below — the endpoint's `status` filter.
 	 *   - customer_ids_for_plans() and customer_ids_for_complimentary() below —
-	 *     the `plan` and `access` filters, which drop a cancelled plan the same way.
+	 *     the `plan` and `access` filters, which drop a cancelled plan the same way, donations aside.
 	 *   - displayStatuses() in src/wizards/subscribers/status.js — the row's
 	 *     status badges.
 	 *   - visiblePlanEntries in src/wizards/subscribers/screens/SubscriberList.jsx
-	 *     — the Subscription column.
+	 *     — the Subscription column, donations aside.
 	 *
 	 * Network subscriptions feed the rule too; customer_ids_for_*() mirror them
 	 * through the network index.
@@ -2207,8 +2525,8 @@ class Subscribers_Wizard extends Wizard {
 		}
 		$rank = [
 			'active'    => 0,
-			'pending'   => 1,
-			'on-hold'   => 2,
+			'on-hold'   => 1,
+			'pending'   => 2,
 			'cancelled' => 3,
 		];
 		$live = array_filter( $statuses, fn( $status ) => 'cancelled' !== $status );
@@ -2427,8 +2745,7 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
-	 * Resolve the `include` user-ID set for the active subscription-status, plan,
-	 * access and Managed on filters, or null when none is present.
+	 * Resolve the `include` and `exclude` user-ID sets for the active filters.
 	 *
 	 * Each active filter resolves to a set of holder IDs; the sets are
 	 * intersected so multiple filters narrow (AND) rather than widen. The result
@@ -2436,26 +2753,48 @@ class Subscribers_Wizard extends Wizard {
 	 * on large stores. Above that ceiling the extras are dropped, so the reported
 	 * total/pages under-count — an accepted trade-off at a scale (10k+ filtered
 	 * subscribers) where pixel-accurate paging matters less than not OOMing.
+	 * The `exclude` set isn't capped, or the list would show readers it must not. It still can, past the network index's own limit.
 	 *
 	 * @param \WP_REST_Request $request The request.
 	 *
-	 * @return int[]|null Holder IDs to include, or null when no filter applies.
+	 * @return array{?int[],int[]} Holder IDs to include, or null when no filter limits the list to some, and IDs to exclude.
 	 */
 	private function resolve_filter_include( $request ) {
 		$status_filter = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'status' ) ) );
-		$plan_filter   = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'plan' ) ) );
 		$access_filter  = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'access' ) ) );
 		$managed_filter = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( 'managed_on' ) ) );
-		if ( empty( $status_filter ) && empty( $plan_filter ) && empty( $access_filter ) && empty( $managed_filter ) ) {
-			return null;
-		}
+
+		$readers = null;
+		$results = [];
 
 		$sets = [];
 		if ( ! empty( $status_filter ) ) {
 			$sets[] = $this->customer_ids_for_statuses( $status_filter );
 		}
-		if ( ! empty( $plan_filter ) ) {
-			$sets[] = $this->customer_ids_for_plans( $plan_filter );
+		foreach ( [ 'plan', 'plan_exclude' ] as $param ) {
+			$names = array_filter( array_map( 'sanitize_text_field', (array) $request->get_param( $param ) ) );
+			if ( empty( $names ) ) {
+				continue;
+			}
+			$not   = 'plan_exclude' === $param;
+			$never = in_array( self::NEVER_SUBSCRIBED, $names, true );
+			$ids   = $this->customer_ids_for_plans( array_diff( $names, [ self::NEVER_SUBSCRIBED ] ), $not || $never ? PHP_INT_MAX : static::FILTER_INCLUDE_CAP );
+			if ( $never ) {
+				$readers ??= Subscribers_Support::for_users( null, $this->network_subscription_index() );
+				$ids       = array_diff( array_keys( array_filter( $readers, fn( $reader ) => $reader['planEver'] ) ), $ids );
+			}
+			// Readers with no plan can't be listed by ID, so a filter that wants them leaves out the others.
+			$results[] = [ ( $not === $never ? 'include' : 'exclude' ) => $ids ];
+		}
+		foreach ( Subscribers_Support::FILTERS as $param => $all ) {
+			$any = (array) $request->get_param( $param );
+			$not = (array) $request->get_param( $param . '_exclude' );
+			if ( ( ! $any && ! $not ) || ( 'donation' === $param && ! Donations::is_platform_wc() ) ) {
+				continue;
+			}
+			$readers ??= Subscribers_Support::for_users( null, $this->network_subscription_index() );
+			$values    = array_map( fn( $reader ) => 'support' === $param ? $reader['support'] : $reader['donation']['kind'] ?? Subscribers_Support::NEVER, $readers );
+			$results[] = Subscribers_Support::user_set( $values, array_diff( $any ? $any : $all, $not ) );
 		}
 		if ( in_array( 'complimentary', $access_filter, true ) ) {
 			$sets[] = $this->customer_ids_for_complimentary();
@@ -2464,12 +2803,15 @@ class Subscribers_Wizard extends Wizard {
 			$sets[] = $this->customer_ids_for_managed_on( $managed_filter );
 		}
 
+		$sets    = array_merge( $sets, array_column( $results, 'include' ) );
+		$exclude = array_merge( ...array_column( $results, 'exclude' ) );
 		$include = array_shift( $sets );
 		foreach ( $sets as $set ) {
 			$include = array_intersect( $include, $set );
 		}
 
-		return array_values( array_unique( array_slice( $include, 0, self::FILTER_INCLUDE_CAP ) ) );
+		$include = null === $include ? null : array_slice( array_diff( $include, $exclude ), 0, static::FILTER_INCLUDE_CAP );
+		return [ $include, $exclude ];
 	}
 
 	/**
@@ -2514,18 +2856,19 @@ class Subscribers_Wizard extends Wizard {
 	 *
 	 * @param string[] $prototype_statuses Prototype statuses (active/pending/on-hold/cancelled).
 	 * @param bool     $include_network    Whether subscriptions other network sites manage count.
+	 * @param bool     $plans_only         Whether to leave out donations. The set isn't capped then.
 	 *
 	 * @return int[]
 	 */
-	private function customer_ids_for_raw_statuses( array $prototype_statuses, bool $include_network = true ): array {
+	private function customer_ids_for_raw_statuses( array $prototype_statuses, bool $include_network = true, bool $plans_only = false ): array {
 		if ( empty( $prototype_statuses ) ) {
 			return [];
 		}
-		// Memoized per status set and scope: the status, plan and Managed on filters
+		// Memoized per status set and scope: the plan, Access and Managed on filters
 		// ask for overlapping sets in one request, each of which would otherwise
 		// repeat the full subscription scan below.
 		sort( $prototype_statuses );
-		$cache_key = implode( ',', $prototype_statuses ) . ( $include_network ? '' : ':local' );
+		$cache_key = implode( ',', $prototype_statuses ) . ( $include_network ? '' : ':local' ) . ( $plans_only ? ':plans' : '' );
 		if ( isset( $this->raw_status_ids_cache[ $cache_key ] ) ) {
 			return $this->raw_status_ids_cache[ $cache_key ];
 		}
@@ -2533,7 +2876,7 @@ class Subscribers_Wizard extends Wizard {
 		// The network-inclusive set is the local one plus the network index, so the
 		// costly scan of this site's subscriptions runs once per status set.
 		if ( $include_network ) {
-			$ids = $this->customer_ids_for_raw_statuses( $prototype_statuses, false );
+			$ids = $this->customer_ids_for_raw_statuses( $prototype_statuses, false, $plans_only );
 			// Subscriptions other network sites manage count like local ones: the row
 			// shows their status, so the filter has to match it. The index holds mapped
 			// statuses.
@@ -2549,15 +2892,17 @@ class Subscribers_Wizard extends Wizard {
 		$ids = [];
 
 		// Individual + owned subscriptions in a matching WCS status, read in SQL.
-		// Bounded to the same ceiling the include set is capped at.
+		// Bounded to the same ceiling the include set is capped at, unless a filter
+		// can exclude by it. The row leaves out what ended unpaid.
 		$wcs_statuses = $this->wcs_statuses_for( $prototype_statuses );
+		$paid         = [ 'cancelled' ] === $prototype_statuses;
+		$group_ids    = $this->group_subscription_ids();
 		if ( ! empty( $wcs_statuses ) && function_exists( 'wcs_get_subscription' ) ) {
-			$ids = Subscribers_Index::holder_ids( [ 'statuses' => $wcs_statuses ], self::FILTER_INCLUDE_CAP );
+			$ids = Subscribers_Index::holder_ids( compact( 'paid', 'plans_only' ) + [ 'statuses' => $wcs_statuses ] + [ 'exclude_ids' => $group_ids ], $plans_only ? PHP_INT_MAX : static::FILTER_INCLUDE_CAP );
 		}
 
 		// Group members inherit their group's status.
-		$group_ids = $this->group_subscription_ids();
-		$ids       = array_merge( $ids, Subscribers_Index::people( Subscribers_Index::ids_where( $group_ids, [ 'statuses' => $prototype_statuses ] ) ) );
+		$ids = array_merge( $ids, Subscribers_Index::people( Subscribers_Index::ids_where( $group_ids, compact( 'paid' ) + [ 'statuses' => $prototype_statuses ] ) ) );
 
 		$this->raw_status_ids_cache[ $cache_key ] = array_values( array_unique( array_filter( $ids ) ) );
 		return $this->raw_status_ids_cache[ $cache_key ];
@@ -2567,19 +2912,20 @@ class Subscribers_Wizard extends Wizard {
 	 * Holder IDs of subscriptions (individual, group, or managed on another
 	 * network site) on any of the named plans.
 	 *
-	 * A cancelled plan qualifies its holder only when nothing live remains, because
+	 * A cancelled plan qualifies its holder only when no live plan remains, because
 	 * that is what the Subscription column shows: visiblePlanEntries() in
 	 * SubscriberList.jsx hides a cancelled plan for anyone still holding a live one.
 	 * Without the reduction a reader who cancelled one plan and bought another comes
 	 * back under the cancelled plan's filter displaying only the plan they moved to,
 	 * which is the round trip api_get_plans() exists to guarantee.
-	 * customer_ids_for_statuses() applies the same rule on the status axis.
+	 * customer_ids_for_statuses() applies the same rule on the status axis, where donations count too.
 	 *
 	 * @param string[] $plan_names Plan display names.
+	 * @param int      $limit      Most individual holders to read, shared out per product.
 	 *
 	 * @return int[]
 	 */
-	private function customer_ids_for_plans( array $plan_names ): array {
+	private function customer_ids_for_plans( array $plan_names, int $limit ): array {
 		$ids           = [];
 		$cancelled_ids = [];
 
@@ -2611,6 +2957,7 @@ class Subscribers_Wizard extends Wizard {
 				[
 					'plan_names' => $raw_group_names,
 					'statuses'   => [ 'cancelled' ],
+					'paid'       => true,
 				]
 			);
 			$ids           = Subscribers_Index::people( $live_groups );
@@ -2626,7 +2973,7 @@ class Subscribers_Wizard extends Wizard {
 		// share; resolve_filter_include() trims the combined set to the cap.
 		$product_ids = $this->product_ids_for_names( $plan_names );
 		if ( ! empty( $product_ids ) && function_exists( 'wcs_get_subscription' ) ) {
-			$per_product = max( 1, intdiv( self::FILTER_INCLUDE_CAP, count( $product_ids ) ) );
+			$per_product = max( 1, intdiv( $limit, count( $product_ids ) ) );
 			foreach ( $product_ids as $product_id ) {
 				// A group on this product was matched with all its members above; its
 				// subscription's holder alone may not be one of them (a gifted group).
@@ -2637,6 +2984,7 @@ class Subscribers_Wizard extends Wizard {
 							'product_ids' => [ $product_id ],
 							'statuses'    => $this->wcs_statuses_for( [ 'active', 'pending', 'on-hold' ] ),
 							'exclude_ids' => $group_ids,
+							'plans_only'  => true,
 						],
 						$per_product
 					)
@@ -2648,6 +2996,8 @@ class Subscribers_Wizard extends Wizard {
 							'product_ids' => [ $product_id ],
 							'statuses'    => $this->wcs_statuses_for( [ 'cancelled' ] ),
 							'exclude_ids' => $group_ids,
+							'paid'        => true,
+							'plans_only'  => true,
 						],
 						$per_product
 					)
@@ -2671,9 +3021,9 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		// The live set is the one customer_ids_for_raw_statuses() memoizes for the
-		// status filter, so this costs no extra scan when both filters are active.
+		// access filter, so this costs no extra scan when both filters are active.
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ] ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 
 		return array_values( array_unique( array_filter( $ids ) ) );
@@ -2684,7 +3034,7 @@ class Subscribers_Wizard extends Wizard {
 	 * (MANAGED_ON_THIS_SITE) or other network sites, by name.
 	 *
 	 * Reduced like customer_ids_for_plans(): a cancelled subscription qualifies its
-	 * holder only when nothing live remains, since the Subscription column hides it
+	 * holder only when no live plan remains, since the Subscription column hides it
 	 * otherwise.
 	 *
 	 * @param string[] $places MANAGED_ON_THIS_SITE and/or network site names.
@@ -2696,8 +3046,8 @@ class Subscribers_Wizard extends Wizard {
 		$cancelled_ids = [];
 
 		if ( in_array( self::MANAGED_ON_THIS_SITE, $places, true ) ) {
-			$ids           = $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], false );
-			$cancelled_ids = $this->customer_ids_for_raw_statuses( [ 'cancelled' ], false );
+			$ids           = $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], false, true );
+			$cancelled_ids = $this->customer_ids_for_raw_statuses( [ 'cancelled' ], false, true );
 		}
 
 		foreach ( $this->network_subscription_index() as $network_row ) {
@@ -2712,7 +3062,7 @@ class Subscribers_Wizard extends Wizard {
 		}
 
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ] ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 
 		return array_values( array_unique( array_filter( $ids ) ) );
@@ -2722,7 +3072,7 @@ class Subscribers_Wizard extends Wizard {
 	 * Customer IDs holding a complimentary subscription, individual or group.
 	 *
 	 * Reduced like customer_ids_for_plans(): a cancelled comp qualifies its holder only
-	 * when nothing live remains, since the Subscription column hides it otherwise. A
+	 * when no live plan remains, since the Subscription column hides it otherwise. A
 	 * group's members inherit its stamp, as they inherit its status. Read in SQL, up to
 	 * FILTER_INCLUDE_CAP holders.
 	 *
@@ -2745,6 +3095,7 @@ class Subscribers_Wizard extends Wizard {
 				[
 					'complimentary' => true,
 					'statuses'      => [ 'cancelled' ],
+					'paid'          => true,
 				]
 			)
 		);
@@ -2755,12 +3106,13 @@ class Subscribers_Wizard extends Wizard {
 				'complimentary' => true,
 				'exclude_ids'   => $group_ids,
 				'customer'      => true,
+				'plans_only'    => true,
 			];
 			$ids           = array_merge( $ids, Subscribers_Index::holder_ids( $individual + [ 'statuses' => $this->wcs_statuses_for( [ 'active', 'pending', 'on-hold' ] ) ], self::FILTER_INCLUDE_CAP ) );
-			$cancelled_ids = array_merge( $cancelled_ids, Subscribers_Index::holder_ids( $individual + [ 'statuses' => $this->wcs_statuses_for( [ 'cancelled' ] ) ], self::FILTER_INCLUDE_CAP ) );
+			$cancelled_ids = array_merge( $cancelled_ids, Subscribers_Index::holder_ids( $individual + [ 'paid' => true ] + [ 'statuses' => $this->wcs_statuses_for( [ 'cancelled' ] ) ], self::FILTER_INCLUDE_CAP ) );
 		}
 		if ( ! empty( $cancelled_ids ) ) {
-			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ] ) ) );
+			$ids = array_merge( $ids, array_diff( $cancelled_ids, $this->customer_ids_for_raw_statuses( [ 'active', 'pending', 'on-hold' ], plans_only: true ) ) );
 		}
 		return array_values( array_unique( array_filter( $ids ) ) );
 	}
@@ -2860,6 +3212,24 @@ class Subscribers_Wizard extends Wizard {
 	}
 
 	/**
+	 * Whether a reader could have a plan: a subscription product that isn't a donation, a group or a network site.
+	 *
+	 * @return bool
+	 */
+	private function has_plans(): bool {
+		$products = function_exists( 'wc_get_products' ) ? \wc_get_products(
+			[
+				'type'    => [ 'subscription', 'variable-subscription' ],
+				'status'  => [ 'draft', 'pending', 'private', 'publish', 'trash' ],
+				'exclude' => Subscribers_Index::donation_product_ids(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A few donation products.
+				'limit'   => 1,
+				'return'  => 'ids',
+			]
+		) : [];
+		return $products || $this->group_subscription_ids() || $this->network_subscription_index();
+	}
+
+	/**
 	 * Enqueue Subscribers wizard scripts and styles.
 	 */
 	public function enqueue_scripts_and_styles() {
@@ -2917,6 +3287,8 @@ class Subscribers_Wizard extends Wizard {
 					// is published here so there is one authority instead of two
 					// constants that can drift apart silently.
 					'avatarBatchCap'          => self::AVATAR_BATCH_CAP,
+					'tracksDonations'         => Donations::is_platform_wc() && function_exists( 'wc_get_orders' ),
+					'hasPlans'                => $this->has_plans(),
 				]
 			) . ';',
 			'before'

@@ -10,7 +10,7 @@ import { statusGlyph } from '../../../packages/components/src/status-indicator';
 // resolves against the same rule, so the badge and the filter must agree.
 describe( 'displayStatuses', () => {
 	it( 'orders distinct statuses active-first', () => {
-		expect( displayStatuses( [ 'on-hold', 'active', 'pending' ], '' ) ).toEqual( [ 'active', 'pending', 'on-hold' ] );
+		expect( displayStatuses( [ 'pending', 'active', 'on-hold' ], '' ) ).toEqual( [ 'active', 'on-hold', 'pending' ] );
 	} );
 
 	it( 'collapses duplicates', () => {

@@ -20,6 +20,23 @@ class Newspack_Test_UI_Icons extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The bookmark pair shares one silhouette, outlined for "Save" and filled for "Saved".
+	 */
+	public function test_bookmark_icons_share_a_silhouette(): void {
+		$outline = \Newspack\Newspack_UI_Icons::get_svg( 'bookmark' );
+		$filled  = \Newspack\Newspack_UI_Icons::get_svg( 'bookmarkFilled' );
+		$this->assertNotEmpty( $outline, 'bookmark icon should be registered' );
+		$this->assertNotEmpty( $filled, 'bookmarkFilled icon should be registered' );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark"', $outline );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark-filled"', $filled );
+
+		$this->assertSame( 1, preg_match( '/\sd="([^"]+)"/', $outline, $outline_path ), 'bookmark draws a path' );
+		$this->assertSame( 1, preg_match( '/\sd="([^"]+)"/', $filled, $filled_path ), 'bookmarkFilled draws a path' );
+		$this->assertSame( $outline_path[1], $filled_path[1], 'both icons draw the same path' );
+		$this->assertStringNotContainsString( 'fill="currentColor"', $outline );
+	}
+
+	/**
 	 * Stroked icons keep their stroke and fill attributes through the sanitizer.
 	 */
 	public function test_stroked_icons_survive_kses(): void {
@@ -52,11 +69,12 @@ class Newspack_Test_UI_Icons extends WP_UnitTestCase {
 	 * Admin menu icons stay filled, because WordPress repaints menu SVGs by rewriting their fill and style attributes.
 	 */
 	public function test_admin_menu_icons_stay_filled(): void {
-		foreach ( [ 'ad', 'collections', 'curatedList', 'email', 'globe', 'newspack', 'people' ] as $name ) {
+		foreach ( [ 'ad', 'chartReport', 'collections', 'curatedList', 'email', 'globe', 'newspack', 'people' ] as $name ) {
 			$svg = \Newspack\Newspack_UI_Icons::get_svg( $name );
 			$this->assertNotEmpty( $svg, "$name is registered" );
 			$this->assertStringNotContainsString( 'stroke=', $svg, "$name has no stroke" );
 			$this->assertStringNotContainsString( 'style=', $svg, "$name has no inline style" );
+			$this->assertMatchesRegularExpression( '/\sfill="/', $svg, "$name has a fill the menu painter can recolour" );
 		}
 	}
 }

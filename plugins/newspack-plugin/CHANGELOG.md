@@ -1,3 +1,178 @@
+## newspack [6.61.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.0...newspack@6.61.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **reader-activation:** integrations declare registration keys ([#1836](https://github.com/Automattic/newspack-workspace/issues/1836)) ([e8ed549](https://github.com/Automattic/newspack-workspace/commit/e8ed5499c7dfd20eec22110f132414a4622c23f6))
+
+# newspack [6.61.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.60.1...newspack@6.61.0) (2026-12-07)
+
+
+### Features
+
+* **newspack-content-blocks:** standalone plugin for Content Loop and Carousel ([#1577](https://github.com/Automattic/newspack-workspace/issues/1577)) ([2da0449](https://github.com/Automattic/newspack-workspace/commit/2da0449e3214d32f7439fcac8f6a6057122e8f59))
+
+## newspack [6.60.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.60.0...newspack@6.60.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **newspack-plugin:** bundle newspack-blocks minus Content Loop ([#1442](https://github.com/Automattic/newspack-workspace/issues/1442)) ([a615737](https://github.com/Automattic/newspack-workspace/commit/a615737d714bee57f598d333725747c03d534b2d))
+
+# newspack [6.60.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.2...newspack@6.60.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **access-control:** leave complimentary products out of sitemaps (Part of NPPD-2319, [#1695](https://github.com/Automattic/newspack-workspace/issues/1695)) ([bdd6e46](https://github.com/Automattic/newspack-workspace/commit/bdd6e46ad20fd1d8b81646ac4c28beba6ad7f82b))
+* **access-control:** let store staff use the Access Control screens (alpha hotfix, Ref NPPD-2698, [#1708](https://github.com/Automattic/newspack-workspace/issues/1708)) ([fb0c8a5](https://github.com/Automattic/newspack-workspace/commit/fb0c8a5c21be5541e9069e432d84ccefbe0e3060))
+* align the remaining front-end states with newspack-ui ([#1483](https://github.com/Automattic/newspack-workspace/issues/1483)) ([5dcd2fc](https://github.com/Automattic/newspack-workspace/commit/5dcd2fccc5da8389d286dbc2de69eec22396611b))
+* **audience:** keep the prompt settings drawer open on a refused save ([#1595](https://github.com/Automattic/newspack-workspace/issues/1595)) ([74327ab](https://github.com/Automattic/newspack-workspace/commit/74327ab729c9add94d072d39c3bde8ed7a22056c))
+* **audience:** restore the familiar Campaigns controls ([#1466](https://github.com/Automattic/newspack-workspace/issues/1466)) ([4451694](https://github.com/Automattic/newspack-workspace/commit/4451694c2bb89d250d19c926ec35f1037a972a58))
+* **audience:** tidy plan, pricing and group lists (DSGNEWS-281) ([#1542](https://github.com/Automattic/newspack-workspace/issues/1542)) ([7eab7dc](https://github.com/Automattic/newspack-workspace/commit/7eab7dc1bb896d20ca275b11af209bda000a7f50))
+* **author-profile:** honor Hide default avatar in the editor ([#1429](https://github.com/Automattic/newspack-workspace/issues/1429)) ([e16128f](https://github.com/Automattic/newspack-workspace/commit/e16128ff8afa9391710a20fbcbff0523205dce5b))
+* **blocks:** hide comments panel when comments are closed and empty ([#1489](https://github.com/Automattic/newspack-workspace/issues/1489)) ([d17eede](https://github.com/Automattic/newspack-workspace/commit/d17eede339935ff17b153ae68e4bb34ad97c6bf9))
+* **campaigns:** badge Pending Review in gray like other Pending states ([#1525](https://github.com/Automattic/newspack-workspace/issues/1525)) ([5da8624](https://github.com/Automattic/newspack-workspace/commit/5da86249cf5140c65b1c9f20988902f14f3c3210))
+* **collections:** hide the year filter when there is only one year ([#1626](https://github.com/Automattic/newspack-workspace/issues/1626)) ([8a92e60](https://github.com/Automattic/newspack-workspace/commit/8a92e603084c3435a750d335509782560c3f97e8))
+* **collections:** stop inflating collection term counts (NPPM-3625) ([#1509](https://github.com/Automattic/newspack-workspace/issues/1509)) ([ff607ff](https://github.com/Automattic/newspack-workspace/commit/ff607ffc446160df02defe8d3682c7cd2a7abf17))
+* **components:** show Pending in neutral grey ([#1524](https://github.com/Automattic/newspack-workspace/issues/1524)) ([fd9397d](https://github.com/Automattic/newspack-workspace/commit/fd9397d0d788ef96c2a415e07bf21187b045a29a))
+* **components:** tint and weight outline icons in icon badges ([#1578](https://github.com/Automattic/newspack-workspace/issues/1578)) ([e3e2c6f](https://github.com/Automattic/newspack-workspace/commit/e3e2c6fbbd347c50690c5278778b2bcdfb82fca7))
+* **content-gate:** keep the overlay excerpt ending on WordPress 7.2 ([#1533](https://github.com/Automattic/newspack-workspace/issues/1533)) ([e394e60](https://github.com/Automattic/newspack-workspace/commit/e394e60f722d841c37673e65c3dae0fba9f74267))
+* **content-gate:** stop premium checks re-adding lists a reader left ([#1433](https://github.com/Automattic/newspack-workspace/issues/1433)) ([c043d34](https://github.com/Automattic/newspack-workspace/commit/c043d3421b60fbb0b6cedcd10b37ca731c5f5c9a))
+* finish the shared interaction states (DSGNEWS-268) ([#1480](https://github.com/Automattic/newspack-workspace/issues/1480)) ([5d02939](https://github.com/Automattic/newspack-workspace/commit/5d02939d11f6c823e1f107677b6dca32c7608d43))
+* follow the site's date and time settings in lists (DSGNEWS-281) ([#1543](https://github.com/Automattic/newspack-workspace/issues/1543)) ([6d9048d](https://github.com/Automattic/newspack-workspace/commit/6d9048dfd1822565ebd7f7bfe03cc73c88ac85a9))
+* **group-subscription:** report bulk invites with their own source ([#1501](https://github.com/Automattic/newspack-workspace/issues/1501)) ([3c0631c](https://github.com/Automattic/newspack-workspace/commit/3c0631cac3d3a48d01caacd4eba872e8f05688b3))
+* **icons:** keep the Insights menu icon from filling solid ([#1686](https://github.com/Automattic/newspack-workspace/issues/1686)) ([bd4356c](https://github.com/Automattic/newspack-workspace/commit/bd4356c25a4ef9abe1fe467f6ff82cb8f3af93a0))
+* **icons:** update @wordpress/icons to 20 (DSGNEWS-286) ([#1583](https://github.com/Automattic/newspack-workspace/issues/1583)) ([26d53ce](https://github.com/Automattic/newspack-workspace/commit/26d53cee56e517dd1a25b235b09407b87a180744))
+* **icons:** use the WordPress icons that Newspack duplicated ([#1673](https://github.com/Automattic/newspack-workspace/issues/1673)) ([2edcc5a](https://github.com/Automattic/newspack-workspace/commit/2edcc5ab74c2fdf98cdfe1c15372e3ca1ab37a42))
+* judge the remaining contrast checks by APCA ([#1511](https://github.com/Automattic/newspack-workspace/issues/1511)) ([713308b](https://github.com/Automattic/newspack-workspace/commit/713308b12722363fb80d52c8979b09a3330e49f5))
+* make admin list columns readable and aligned (DSGNEWS-277) ([#1528](https://github.com/Automattic/newspack-workspace/issues/1528)) ([d006970](https://github.com/Automattic/newspack-workspace/commit/d0069702e08c1fe6412fcfe995985633685d11f9))
+* match inset buttons to their container's corner (DSGNEWS-267) ([#1479](https://github.com/Automattic/newspack-workspace/issues/1479)) ([79a7f92](https://github.com/Automattic/newspack-workspace/commit/79a7f92bc9ec221c64ab02fffe491ae7df536d9f))
+* **memberships:** refine membership status reevaluation handling ([#1443](https://github.com/Automattic/newspack-workspace/issues/1443)) ([9398ed8](https://github.com/Automattic/newspack-workspace/commit/9398ed884fe77f6b9b09beef8e78afcc1455cf52))
+* **my-account:** drop Orders list menu (Part of NPPD-2680, [#1697](https://github.com/Automattic/newspack-workspace/issues/1697)) ([e2468a5](https://github.com/Automattic/newspack-workspace/commit/e2468a546fd4bc8eae2381549f7576d5b8376290))
+* **my-account:** order list actions, cancel confirmation (NPPD-2680, [#1694](https://github.com/Automattic/newspack-workspace/issues/1694)) ([b86a455](https://github.com/Automattic/newspack-workspace/commit/b86a45513c4c5132e75820c8fecfab0a85bd8c14))
+* **newsletters:** remove the grey gutter on the settings screen ([#1646](https://github.com/Automattic/newspack-workspace/issues/1646)) ([bcb627b](https://github.com/Automattic/newspack-workspace/commit/bcb627ba89ec15cd95104991a9159eaaea14eef0))
+* **newspack-ui:** keep error snackbars until the reader closes them ([#1449](https://github.com/Automattic/newspack-workspace/issues/1449)) ([7fe216a](https://github.com/Automattic/newspack-workspace/commit/7fe216a25250c4d460c230298c7fc5042172398d))
+* **newspack-ui:** remove the accent and branded buttons (DSGNEWS-273) ([#1491](https://github.com/Automattic/newspack-workspace/issues/1491)) ([6984c30](https://github.com/Automattic/newspack-workspace/commit/6984c30456d308ffb50fb1a4dae118cac42bd43e))
+* **newspack-ui:** resist site h2 margins in modals (Part of NPPD-1873, [#1617](https://github.com/Automattic/newspack-workspace/issues/1617)) ([ec2d97b](https://github.com/Automattic/newspack-workspace/commit/ec2d97b43910bdf3a956632f705060177b452091))
+* **oauth:** handle failed and malformed Google responses ([#1209](https://github.com/Automattic/newspack-workspace/issues/1209)) ([b61e75e](https://github.com/Automattic/newspack-workspace/commit/b61e75e94135281e6221e265441fcb1b4ac24858))
+* **overlay-menu:** smoother drawers, search and submenus (DSGNEWS-260) ([#1475](https://github.com/Automattic/newspack-workspace/issues/1475)) ([fc6341e](https://github.com/Automattic/newspack-workspace/commit/fc6341ebfb01b594a54a12ead86236e812730ebb))
+* **perfmatters:** stop delaying Republish styles on alpha (NPPM-4066) ([#1808](https://github.com/Automattic/newspack-workspace/issues/1808)) ([a349fd5](https://github.com/Automattic/newspack-workspace/commit/a349fd594b8f59f08210433855eb4323d44d59a8))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+* polish Audience, Campaigns and Story Budget lists (DSGNEWS-283) ([#1558](https://github.com/Automattic/newspack-workspace/issues/1558)) ([33a8bb4](https://github.com/Automattic/newspack-workspace/commit/33a8bb4c9b0b1da033fbb6f92fe45a7c2bddce4a))
+* polish Audience, Newsletters and Story Budget lists (DSGNEWS-281) ([#1547](https://github.com/Automattic/newspack-workspace/issues/1547)) ([369defc](https://github.com/Automattic/newspack-workspace/commit/369defc86fdc24ae00ae4763b5d54ecdccf7c4a8))
+* **post-date:** show the Updated label in the editor ([#1498](https://github.com/Automattic/newspack-workspace/issues/1498)) ([22e3397](https://github.com/Automattic/newspack-workspace/commit/22e3397eb70d6b3fd7e493aca7845bec5a3e7f0e))
+* **reader-activation:** recover reader data saves after session change (NPPM-3837, [#1506](https://github.com/Automattic/newspack-workspace/issues/1506)) ([d246c43](https://github.com/Automattic/newspack-workspace/commit/d246c43dec719f2ecc998f8553657d9fb7ede763))
+* **reader-activation:** reset sign-in credentials on first verification ([#1400](https://github.com/Automattic/newspack-workspace/issues/1400)) ([d9fee5f](https://github.com/Automattic/newspack-workspace/commit/d9fee5f446e107f634f05a9ec75e43969ddca0d2))
+* **reader-activation:** retry and report dropped account deletions ([#1453](https://github.com/Automattic/newspack-workspace/issues/1453)) ([08aaee9](https://github.com/Automattic/newspack-workspace/commit/08aaee9c7db712e0314fcee3567b491e7858a2e9))
+* **reader-data:** count gift recipients and group seats as subscribers ([#1463](https://github.com/Automattic/newspack-workspace/issues/1463)) ([e55e755](https://github.com/Automattic/newspack-workspace/commit/e55e755b5e4a18a43c59532f8ae78208c92190cf))
+* restore the Components Demo page without its empty state demo ([#1586](https://github.com/Automattic/newspack-workspace/issues/1586)) ([7bed15b](https://github.com/Automattic/newspack-workspace/commit/7bed15b56fda4c7b605c6f79fe08cac57806ea67))
+* rewrite the empty state copy across admin screens (DSGNEWS-287) ([#1590](https://github.com/Automattic/newspack-workspace/issues/1590)) ([c4b2ef5](https://github.com/Automattic/newspack-workspace/commit/c4b2ef55f69dcc66f5692859aa9c96604e366183))
+* **subscribers:** call the reader list Readers (NPPD-2675, [#1667](https://github.com/Automattic/newspack-workspace/issues/1667)) ([9c62272](https://github.com/Automattic/newspack-workspace/commit/9c62272d1f1dcbdeabfd06e564f4a2ba17b93dc9))
+* **subscribers:** leave trashed subscriptions off the Subscribers screen (NPPD-2678, [#1693](https://github.com/Automattic/newspack-workspace/issues/1693)) ([75f8396](https://github.com/Automattic/newspack-workspace/commit/75f839682b802f6e11ae4d5434fcb7741c3371b2))
+* **subscribers:** name people with no display name by email (NPPD-2679, [#1692](https://github.com/Automattic/newspack-workspace/issues/1692)) ([73cd413](https://github.com/Automattic/newspack-workspace/commit/73cd4131d241744afb5330892645d60df4557d26))
+* **subscribers:** page the Teams and Subscribers lists (NPPD-2599, [#1581](https://github.com/Automattic/newspack-workspace/issues/1581)) ([3e06f4d](https://github.com/Automattic/newspack-workspace/commit/3e06f4df31c49044a2b3e3d9ea30208f075562e8))
+* **subscriptions:** close the restriction drawer on outside click ([#1700](https://github.com/Automattic/newspack-workspace/issues/1700)) ([a4b1576](https://github.com/Automattic/newspack-workspace/commit/a4b157617d95fb1266c562170f19e9e702d6bdc8))
+* **subscriptions:** record Subscribers wizard cancels as manual ([#1502](https://github.com/Automattic/newspack-workspace/issues/1502)) ([5e8e94b](https://github.com/Automattic/newspack-workspace/commit/5e8e94ba7a50629327e24a8e7f81380dbc71d283))
+* **sync:** keep retrying deletions refused for an account problem ([#1703](https://github.com/Automattic/newspack-workspace/issues/1703)) ([f371b70](https://github.com/Automattic/newspack-workspace/commit/f371b70274eb5fb767d7ec05c4ed2ab0ebcbf2a1))
+* **sync:** stop retrying Mailchimp errors that can never succeed ([#1438](https://github.com/Automattic/newspack-workspace/issues/1438)) ([728aa12](https://github.com/Automattic/newspack-workspace/commit/728aa12ed626a898daa5f5a8dd89c5cd75179288))
+* **tag-labels:** handle linkless labels and render nothing when none show ([#1210](https://github.com/Automattic/newspack-workspace/issues/1210)) ([f56b158](https://github.com/Automattic/newspack-workspace/commit/f56b1581d67ed16ac4633c3320c6bcbb5d718a81))
+* **tags:** reuse the private tag when editors type its labeled name ([#1352](https://github.com/Automattic/newspack-workspace/issues/1352)) ([2d5006c](https://github.com/Automattic/newspack-workspace/commit/2d5006c63aad1604287325076972c4040521a1c5))
+* **teams-migration:** carry per-variation Teams seat limits (NPPD-2598, [#1582](https://github.com/Automattic/newspack-workspace/issues/1582)) ([da85596](https://github.com/Automattic/newspack-workspace/commit/da855961b59fe12d8c94979ae6592ac312d6fe60))
+* tidy list counts, columns and Story Budget (DSGNEWS-281) ([#1546](https://github.com/Automattic/newspack-workspace/issues/1546)) ([6f096d8](https://github.com/Automattic/newspack-workspace/commit/6f096d832e730b462240e2f82b55938b4d85c402))
+* tidy names, toggles and dates in admin lists (DSGNEWS-281) ([#1544](https://github.com/Automattic/newspack-workspace/issues/1544)) ([7b42b76](https://github.com/Automattic/newspack-workspace/commit/7b42b768dffe0d5b3bcbd5bc8cbb2ba5df1bf008))
+* use the WordPress empty state on Content Gates (DSGNEWS-287) ([#1592](https://github.com/Automattic/newspack-workspace/issues/1592)) ([c424255](https://github.com/Automattic/newspack-workspace/commit/c424255365ada29e3cad5eba77a58a1d86f8a460))
+* use the WordPress empty state on Newspack admin screens (DSGNEWS-287) ([#1584](https://github.com/Automattic/newspack-workspace/issues/1584)) ([5b658a7](https://github.com/Automattic/newspack-workspace/commit/5b658a7f423efaa5dce99758bab51706c4768982))
+* use the WordPress empty state on Prompts and Gifting (DSGNEWS-287) ([#1591](https://github.com/Automattic/newspack-workspace/issues/1591)) ([2e803ef](https://github.com/Automattic/newspack-workspace/commit/2e803eff29116540c4b46618c38b2827ffa0dc31))
+* use the WordPress empty state on Settings screens (DSGNEWS-287) ([#1588](https://github.com/Automattic/newspack-workspace/issues/1588)) ([a94bbd8](https://github.com/Automattic/newspack-workspace/commit/a94bbd8ed3a9591bde6f60ebbcb2702e7a2e9845))
+* use the WordPress empty state on the AM prerequisite (DSGNEWS-287) ([#1589](https://github.com/Automattic/newspack-workspace/issues/1589)) ([7fe5273](https://github.com/Automattic/newspack-workspace/commit/7fe527394ea11d8e885b808b78a0dea20c1df5ae))
+
+
+### Features
+
+* **access-control:** let publishers require real names on comments (NPPD-2573, [#1515](https://github.com/Automattic/newspack-workspace/issues/1515)) ([f9451b2](https://github.com/Automattic/newspack-workspace/commit/f9451b2e0520008dace8fd05f82b29dc3df7a6e9))
+* **audience:** link segment and gate titles to their editors ([#1468](https://github.com/Automattic/newspack-workspace/issues/1468)) ([27407f7](https://github.com/Automattic/newspack-workspace/commit/27407f74243a4c2bc9b1a6604ba22a8f5ffad25e))
+* **audience:** open Segment and Gate Priority from the toolbar ([#1467](https://github.com/Automattic/newspack-workspace/issues/1467)) ([11e1aca](https://github.com/Automattic/newspack-workspace/commit/11e1acad57b3143e113b3b82800b57dbc8ac1d03))
+* **audience:** redesign the Segments screens ([#1456](https://github.com/Automattic/newspack-workspace/issues/1456)) ([d12fc80](https://github.com/Automattic/newspack-workspace/commit/d12fc804af6848966dc998c52f4d3a147aef199c))
+* **audience:** restyle the Access Control gates list ([#1455](https://github.com/Automattic/newspack-workspace/issues/1455)) ([86d8021](https://github.com/Automattic/newspack-workspace/commit/86d8021d12dd17097428995fd821170822898ebd))
+* **audience:** restyle the Campaigns screen with cards and filter chips ([#1452](https://github.com/Automattic/newspack-workspace/issues/1452)) ([fb7c107](https://github.com/Automattic/newspack-workspace/commit/fb7c10702cd2d156fec4f378fbb30d9109e973db))
+* **audience:** state badges and a card layout for groups (DSGNEWS-281) ([#1541](https://github.com/Automattic/newspack-workspace/issues/1541)) ([b56d369](https://github.com/Automattic/newspack-workspace/commit/b56d36935e912bc32b94a6c7a1cc3ac79f86f677))
+* **block-theme:** add Republish and Gift share buttons (DSGNEWS-275) ([#1496](https://github.com/Automattic/newspack-workspace/issues/1496)) ([0bbe756](https://github.com/Automattic/newspack-workspace/commit/0bbe756e70fb8ace7cdd6ce5f4eb71a1034b83ae))
+* **block-theme:** header/footer template part starter content ([#1419](https://github.com/Automattic/newspack-workspace/issues/1419)) ([9c73564](https://github.com/Automattic/newspack-workspace/commit/9c735646bbc6fe5837c6b8a38ce8ff8bb451f282))
+* **block-theme:** move the theme onto the shared motion (DSGNEWS-262) ([#1472](https://github.com/Automattic/newspack-workspace/issues/1472)) ([d866a53](https://github.com/Automattic/newspack-workspace/commit/d866a5319dcd0b5ce466851902c6a675fd719d58))
+* **cli:** backfill pre-sanitizer post subtitles ([#1561](https://github.com/Automattic/newspack-workspace/issues/1561)) ([c7b4c95](https://github.com/Automattic/newspack-workspace/commit/c7b4c953fddfab0f8b076417ea1f255424607e9d))
+* **components:** add SplitSection for two-column sections (DSGNEWS-290) ([#1642](https://github.com/Automattic/newspack-workspace/issues/1642)) ([a672bb5](https://github.com/Automattic/newspack-workspace/commit/a672bb5e5650a614134ca9d6c9bcf3fd9589c670))
+* **components:** add StatCard note, description, unit and flat delta ([#1469](https://github.com/Automattic/newspack-workspace/issues/1469)) ([96840f5](https://github.com/Automattic/newspack-workspace/commit/96840f54bcd92b9370f1d2d30464fc69a52a4044))
+* **components:** color-coded statuses and consistent admin list layouts ([#1517](https://github.com/Automattic/newspack-workspace/issues/1517)) ([8bc4be8](https://github.com/Automattic/newspack-workspace/commit/8bc4be82b7e3879e2cd232f85dc6f7d82a2a6e60))
+* **content-gate:** add Theme style to subscribe banners (DSGNEWS-274) ([#1495](https://github.com/Automattic/newspack-workspace/issues/1495)) ([4fe2ef6](https://github.com/Automattic/newspack-workspace/commit/4fe2ef6fd47fc5c785b91cbfb6c7a6e847086172))
+* **content-gates:** gate content by publication age (NPPD-2435, [#1327](https://github.com/Automattic/newspack-workspace/issues/1327)) ([eaa7a6a](https://github.com/Automattic/newspack-workspace/commit/eaa7a6a74e79de17246a9711a5f99b84d1a3ac6b))
+* **dashboard:** add Access Control and Integrations cards, tighten copy ([#1507](https://github.com/Automattic/newspack-workspace/issues/1507)) ([7d98d1a](https://github.com/Automattic/newspack-workspace/commit/7d98d1a9512f3bf44dd3c3006cd5b55094f9d11d))
+* **export:** add Last Active to subscriptions CSV (NPPD-2674, [#1666](https://github.com/Automattic/newspack-workspace/issues/1666)) ([dbe30c8](https://github.com/Automattic/newspack-workspace/commit/dbe30c86c0e25836f0f3903814c1dc25de862dd7))
+* **group-subscriptions:** change a group's owner from the group view (NPPD-2325, [#1243](https://github.com/Automattic/newspack-workspace/issues/1243)) ([8b35026](https://github.com/Automattic/newspack-workspace/commit/8b350264307a042ad67c665ec20855bcde3b7174))
+* **i18n:** add formal German (de_DE_formal) translations (Part of NPPD-1873, [#1571](https://github.com/Automattic/newspack-workspace/issues/1571)) ([35cdbfa](https://github.com/Automattic/newspack-workspace/commit/35cdbfa7da47ac3cb1588ae6cabdb4f90c062ac0))
+* **icons:** add appearance, redraw feather, drop WordPress duplicates ([#1671](https://github.com/Automattic/newspack-workspace/issues/1671)) ([e4ec6c0](https://github.com/Automattic/newspack-workspace/commit/e4ec6c0b4736c17c76ef74c86c34ac2e6bde83e5))
+* **icons:** redraw logout, aspect and collections to match WordPress ([#1683](https://github.com/Automattic/newspack-workspace/issues/1683)) ([f531c32](https://github.com/Automattic/newspack-workspace/commit/f531c32eb4564155eb136d7c7074fcaf54e20b50))
+* **icons:** redraw Newspack icons as stroke icons (DSGNEWS-285) ([#1648](https://github.com/Automattic/newspack-workspace/issues/1648)) ([53bd365](https://github.com/Automattic/newspack-workspace/commit/53bd3654d33708d778a2af52522b5d77d9a57119))
+* **motion:** add the newspack-motion package (DSGNEWS-259) ([#1471](https://github.com/Automattic/newspack-workspace/issues/1471)) ([eebc31c](https://github.com/Automattic/newspack-workspace/commit/eebc31cbdd1275ea19e8765a78487cc137ff08b7))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **multibranded-site:** block theme colors, menus and template parts ([#1600](https://github.com/Automattic/newspack-workspace/issues/1600)) ([7f3a690](https://github.com/Automattic/newspack-workspace/commit/7f3a690832e4a8e4fc6321b743c23ef327d2b44d))
+* **newsletters:** ActiveCampaign campaign archive setting ([#1427](https://github.com/Automattic/newspack-workspace/issues/1427)) ([cad0cf2](https://github.com/Automattic/newspack-workspace/commit/cad0cf2475d8e17a4ee842cffa00d15a73891585))
+* **newspack-plugin:** keep sites installable as apps without PWA ([#1651](https://github.com/Automattic/newspack-workspace/issues/1651)) ([92a3c44](https://github.com/Automattic/newspack-workspace/commit/92a3c444e745ab198f6ff87927f1fd72e40e4fdc))
+* **newspack-plugin:** stop managing the deprecated PWA plugin ([#1633](https://github.com/Automattic/newspack-workspace/issues/1633)) ([e26002a](https://github.com/Automattic/newspack-workspace/commit/e26002a254c1f51d6f26ce5881315380748dd164))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** redraw front-end icons as strokes (DSGNEWS-285) ([#1653](https://github.com/Automattic/newspack-workspace/issues/1653)) ([41dd839](https://github.com/Automattic/newspack-workspace/commit/41dd83993f5eee009c26d1e946561148ebd60233))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+* **newspack-ui:** use one focus style across every control ([#1450](https://github.com/Automattic/newspack-workspace/issues/1450)) ([2960d04](https://github.com/Automattic/newspack-workspace/commit/2960d049105c0d5a6f1c23a2388649f3b25ce684))
+* **rss:** show whether each partner feed is in use (NPPD-2557, [#1698](https://github.com/Automattic/newspack-workspace/issues/1698)) ([1206a35](https://github.com/Automattic/newspack-workspace/commit/1206a351c52033699e5b97736d4c4d68fc4f691e))
+* **setup:** rework the setup wizard (DSGNEWS-265) ([#1477](https://github.com/Automattic/newspack-workspace/issues/1477)) ([63a0c21](https://github.com/Automattic/newspack-workspace/commit/63a0c21e0a430bdbbec9de326c2ae945bfd31ff3))
+* show list filters as inline chips (DSGNEWS-253) ([#1519](https://github.com/Automattic/newspack-workspace/issues/1519)) ([caf42c1](https://github.com/Automattic/newspack-workspace/commit/caf42c1b3109324886460b0deb39fdb8298f4227))
+* **subscriber-commerce:** add purchase-and-visibility restrictions (NPPD-2423, [#1619](https://github.com/Automattic/newspack-workspace/issues/1619)) ([3b8fceb](https://github.com/Automattic/newspack-workspace/commit/3b8fceb2456c481529f97f700b1fcce220fc3e48))
+* **subscribers:** team column, order numbers and donations on profile (NPPD-2681, [#1696](https://github.com/Automattic/newspack-workspace/issues/1696)) ([1ee98dd](https://github.com/Automattic/newspack-workspace/commit/1ee98ddb57c96afe49c8236081f607efc8b86091))
+
+
+### Dependencies
+
+* **newspack-colors:** upgraded to 1.2.1
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack [6.59.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.1...newspack@6.59.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **newspack-plugin:** clear the Comments Panel's InnerBlocks deprecation ([#1710](https://github.com/Automattic/newspack-workspace/issues/1710)) ([494a4e1](https://github.com/Automattic/newspack-workspace/commit/494a4e1421481a85897e465d8fe41ef2df4a3dc6))
+
+## newspack [6.59.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.59.0...newspack@6.59.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WooCommerce's My Account registration (NPPM-3894) ([#1634](https://github.com/Automattic/newspack-workspace/issues/1634)) ([5468d2a](https://github.com/Automattic/newspack-workspace/commit/5468d2a0fbaa64fa39ccf9196a32002a576311ce))
+
+# newspack [6.59.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.2...newspack@6.59.0) (2026-12-01)
+
+
+### Features
+
+* **newspack-plugin:** warn when "Anyone can register" is unsafe ([#1669](https://github.com/Automattic/newspack-workspace/issues/1669)) ([109cd5d](https://github.com/Automattic/newspack-workspace/commit/109cd5ddd523187dfcfc25fd20a442240516687e))
+
+## newspack [6.58.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.1...newspack@6.58.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **reader-activation:** give new readers the Subscriber role ([#1597](https://github.com/Automattic/newspack-workspace/issues/1597)) ([59471f1](https://github.com/Automattic/newspack-workspace/commit/59471f16e941e9faffb95fe973ef18912287c81d))
+
+## newspack [6.58.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.58.0...newspack@6.58.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **recaptcha:** protect WordPress's registration form (NPPM-3893, [#1613](https://github.com/Automattic/newspack-workspace/issues/1613)) ([8b16cbb](https://github.com/Automattic/newspack-workspace/commit/8b16cbb5cf09b6e91780b6138ead9b4ecc6cfebb))
+
 # newspack [6.58.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.57.0...newspack@6.58.0) (2026-11-25)
 
 

@@ -199,6 +199,9 @@ describe( 'range matching function', () => {
 		expect( range( { value: [ 5 ] }, config ) ).toBe( false );
 		expect( range( { value: 'abc' }, config ) ).toBe( false );
 		expect( range( { value: '0x5' }, config ) ).toBe( false );
+		// Whitespace PHP's is_numeric() does not trim: a non-breaking space, a byte order mark.
+		expect( range( { value: '5\u00a0' }, config ) ).toBe( false );
+		expect( range( { value: '\ufeff5' }, config ) ).toBe( false );
 		expect( range( { value: null }, { value: { min: 0 } } ) ).toBe( false );
 	} );
 

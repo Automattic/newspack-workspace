@@ -45,7 +45,7 @@ class Republication_Tracker_Tool_Jetpack_Share_Republish extends Sharing_Source 
 	 * @return string
 	 */
 	public function get_name() {
-		return __( 'Republish', 'republication-tracker-tool' );
+		return Republication_Tracker_Tool_Jetpack_Sharing::get_service_name();
 	}
 
 	/**

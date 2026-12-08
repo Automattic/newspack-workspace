@@ -165,7 +165,7 @@ if ( ! function_exists( 'newspack_get_post_subtitle_allowed_tags' ) ) :
 	 * renderer still supports. Newspack Blocks' homepage-articles template is what
 	 * contributes target and rel.
 	 *
-	 * TODO: Keep in sync with SUBTITLE_ALLOWED_TAGS in js/src/post-subtitle/utils.js.
+	 * TODO: Keep in sync with SUBTITLE_ALLOWED_TAGS in js/src/post-subtitle/utils.ts.
 	 *
 	 * @return array Allowed tags in wp_kses() form.
 	 */

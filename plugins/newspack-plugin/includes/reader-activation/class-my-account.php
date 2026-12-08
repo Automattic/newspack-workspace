@@ -314,7 +314,7 @@ class My_Account {
 		$pass2 = isset( $_POST['password_2'] ) && \is_string( $_POST['password_2'] ) ? \wp_unslash( $_POST['password_2'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passwords are not sanitized.
 
 		if ( '' === $pass1 || $pass1 !== $pass2 ) {
-			self::set_notice( \__( 'Passwords do not match. Please try again.', 'newspack-plugin' ), 'error' );
+			self::set_notice( \__( 'Enter the same new password in both fields.', 'newspack-plugin' ), 'error' );
 			return false;
 		}
 		// Require the current password unless the reader has none yet. An explicit
@@ -344,7 +344,7 @@ class My_Account {
 	 * @param string $message Notice message.
 	 * @param string $type    'success' | 'error'.
 	 */
-	private static function set_notice( string $message, string $type = 'success' ): void {
+	public static function set_notice( string $message, string $type = 'success' ): void {
 		\set_transient(
 			self::NOTICE_TRANSIENT_PREFIX . \get_current_user_id(),
 			[
@@ -353,6 +353,15 @@ class My_Account {
 			],
 			\MINUTE_IN_SECONDS
 		);
+	}
+
+	/**
+	 * Notice shown once the reader saves the Profile form in Account settings.
+	 *
+	 * @return string
+	 */
+	public static function get_save_account_message(): string {
+		return \__( 'Profile updated.', 'newspack-plugin' );
 	}
 
 	/**
@@ -371,7 +380,7 @@ class My_Account {
 		if ( 'newspack_my_account_save_account' === $action ) {
 			$saved = self::handle_save_account();
 			self::set_notice(
-				$saved ? \__( 'Account details changed successfully.', 'newspack-plugin' ) : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+				$saved ? self::get_save_account_message() : \__( 'We couldn\'t save your profile. Try again.', 'newspack-plugin' ),
 				$saved ? 'success' : 'error'
 			);
 			\wp_safe_redirect( self::get_endpoint_url( self::ENDPOINT_EDIT_ACCOUNT ) );
@@ -415,9 +424,9 @@ class My_Account {
 	}
 
 	/**
-	 * Redirect the base account page to the Account details endpoint.
+	 * Redirect the base account page to the Account settings endpoint.
 	 *
-	 * The dashboard has no standalone view; Account details is the default.
+	 * The dashboard has no standalone view; Account settings is the default.
 	 */
 	public static function redirect_dashboard_to_account_details(): void {
 		if ( ! \is_user_logged_in() || ! self::is_account_page() ) {
@@ -431,8 +440,8 @@ class My_Account {
 	}
 
 	/**
-	 * Handle the native delete-account request (Woo absent): send the existing
-	 * deletion email if available, else delete after confirmation.
+	 * Handle the native delete-account request (Woo absent): email the reader
+	 * the link that deletes the account.
 	 */
 	public static function handle_delete_request(): void {
 		if ( ! \is_user_logged_in() ) {
@@ -582,7 +591,7 @@ class My_Account {
 	 */
 	public static function get_endpoints(): array {
 		$endpoints = [
-			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account details', 'newspack-plugin' ),
+			self::ENDPOINT_EDIT_ACCOUNT   => \__( 'Account settings', 'newspack-plugin' ),
 			self::ENDPOINT_DELETE_ACCOUNT => \__( 'Delete account', 'newspack-plugin' ),
 		];
 		/**
@@ -596,10 +605,10 @@ class My_Account {
 	/**
 	 * Get the ordered set of navigation tabs (slug => label).
 	 *
-	 * Account details first, then integration endpoints, then logout last. The
+	 * Account settings first, then integration endpoints, then logout last. The
 	 * dashboard and the delete-account endpoint are intentionally excluded:
-	 * the base account URL redirects to Account details, and account deletion
-	 * lives within the Account details screen.
+	 * the base account URL redirects to Account settings, and account deletion
+	 * lives within the Account settings screen.
 	 *
 	 * @return array<string,string>
 	 */
@@ -613,7 +622,7 @@ class My_Account {
 			return \apply_filters(
 				'newspack_my_account_tabs',
 				[
-					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account details', 'newspack-plugin' ),
+					self::ENDPOINT_EDIT_ACCOUNT => \__( 'Account settings', 'newspack-plugin' ),
 					'customer-logout'           => \__( 'Sign out', 'newspack-plugin' ),
 				]
 			);
@@ -759,11 +768,10 @@ class My_Account {
 	 * account page (templates/v1/navigation-menu.php) and native tab data.
 	 */
 	protected static function render_navigation(): void {
-		$current          = self::get_current_endpoint();
-		$tabs             = self::get_tabs();
-		$sign_out_url     = '';
-		$sign_out_label   = '';
-		$sign_out_classes = 'woocommerce-MyAccount-navigation-link woocommerce-MyAccount-navigation-link--customer-logout';
+		$current        = self::get_current_endpoint();
+		$tabs           = self::get_tabs();
+		$sign_out_url   = '';
+		$sign_out_label = '';
 		if ( isset( $tabs['customer-logout'] ) ) {
 			$sign_out_url   = \wp_logout_url( \home_url( '/' ) );
 			$sign_out_label = $tabs['customer-logout'];
@@ -826,7 +834,7 @@ class My_Account {
 	 * Render the dashboard landing. Stub; refined in a later task.
 	 */
 	protected static function render_dashboard(): void {
-		echo '<p>' . \esc_html__( 'Welcome to your account.', 'newspack-plugin' ) . '</p>';
+		echo '<p>' . \esc_html__( 'Use the menu to view or change your account.', 'newspack-plugin' ) . '</p>';
 	}
 
 	/**
@@ -835,8 +843,7 @@ class My_Account {
 	 * flow), the password form, and the delete-account section.
 	 */
 	protected static function render_account_settings(): void {
-		// When arriving from the account-deletion email link, show the confirmation form.
-		if ( isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- nonce is verified in render_delete_confirmation().
+		if ( isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
 			self::render_delete_confirmation();
 			return;
 		}
@@ -848,6 +855,7 @@ class My_Account {
 		?>
 		<section id="account-profile">
 			<h4 class="newspack-ui__font--m newspack-ui__spacing-top--0"><?php \esc_html_e( 'Profile', 'newspack-plugin' ); ?></h4>
+			<?php My_Account_Avatar::render_settings( $user ); ?>
 			<form class="woocommerce-EditAccountForm edit-profile newspack-my-account__settings-form" action="" method="post">
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_display_name"><?php \esc_html_e( 'Display name', 'newspack-plugin' ); ?></label>
@@ -856,7 +864,7 @@ class My_Account {
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_email"><?php \esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
 					<input type="email" class="woocommerce-Input input-text" name="account_email" id="account_email" value="<?php echo \esc_attr( $user->user_email ); ?>" autocomplete="email" readonly disabled />
-					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address cannot be changed here.', 'newspack-plugin' ); ?></span>
+					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address can\'t be changed here.', 'newspack-plugin' ); ?></span>
 				</p>
 				<?php
 				/** Lets integrations add fields, mirroring the Woo template hook. */
@@ -898,7 +906,7 @@ class My_Account {
 		</section>
 		<section id="delete-account">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Please note, account deletion is final, and there will be no way to restore your account.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'Deletes your account and all your data. You can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<p class="woocommerce-buttons-card">
 				<a class="newspack-ui__button newspack-ui__button--destructive" href="<?php echo \esc_url( self::get_endpoint_url( self::ENDPOINT_DELETE_ACCOUNT ) ); ?>"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></a>
 			</p>
@@ -910,43 +918,14 @@ class My_Account {
 	}
 
 	/**
-	 * Render the account-deletion confirmation form (Woo absent).
+	 * Render the message for a deletion link that was refused.
 	 *
-	 * Reached when the reader clicks the link in the account-deletion email,
-	 * which lands on the edit-account endpoint carrying the deletion nonce and
-	 * token. Mirrors the safe happy-path of the Woo delete-account template but
-	 * uses no WooCommerce functions. Submitting the form is processed by
-	 * WooCommerce_My_Account::handle_delete_account() on template_redirect.
+	 * A valid link from the account-deletion email deletes the account on
+	 * `template_redirect` (see WooCommerce_My_Account::handle_delete_account()),
+	 * so a request that still carries the link's parameters could not be used.
 	 */
 	protected static function render_delete_confirmation(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- nonce is verified below before any output of the form.
-		$nonce = isset( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ WooCommerce_My_Account::DELETE_ACCOUNT_FORM ] ) ) : '';
-		if ( ! \wp_verify_nonce( $nonce, WooCommerce_My_Account::DELETE_ACCOUNT_FORM ) ) {
-			echo '<p>' . \esc_html__( 'Invalid request.', 'newspack-plugin' ) . '</p>';
-			return;
-		}
-
-		$token           = isset( $_GET['token'] ) ? \sanitize_text_field( \wp_unslash( $_GET['token'] ) ) : '';
-		$transient_token = \get_transient( 'np_reader_account_delete_' . \get_current_user_id() );
-		if ( ! $token || ! $transient_token || ! hash_equals( (string) $transient_token, (string) $token ) ) {
-			echo '<p>' . \esc_html__( 'Invalid request.', 'newspack-plugin' ) . '</p>';
-			return;
-		}
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		?>
-		<section id="delete-account-confirm">
-			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Confirm to delete your account permanently.', 'newspack-plugin' ); ?></p>
-			<p><?php \esc_html_e( 'Deleting your account will also cancel any newsletter subscriptions and recurring payments.', 'newspack-plugin' ); ?></p>
-			<p><strong><?php \esc_html_e( 'Caution, this action is irreversible!', 'newspack-plugin' ); ?></strong></p>
-			<form method="post">
-				<input type="hidden" name="<?php echo \esc_attr( WooCommerce_My_Account::DELETE_ACCOUNT_FORM ); ?>" value="<?php echo \esc_attr( $nonce ); ?>" />
-				<input type="hidden" name="token" value="<?php echo \esc_attr( $token ); ?>" />
-				<input type="hidden" name="confirm_delete" value="1" />
-				<button type="submit" class="newspack-ui__button newspack-ui__button--destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></button>
-			</form>
-		</section>
-		<?php
+		echo '<p>' . \esc_html__( "This link has expired or can't be used. Select Delete account to request a new one.", 'newspack-plugin' ) . '</p>';
 	}
 
 	/**
@@ -956,7 +935,7 @@ class My_Account {
 		?>
 		<section id="delete-account-confirm">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'This action is permanent. To confirm, submit the request below and follow the link we email you.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'We\'ll email you a link. Your account is deleted when you open it, and you can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<form method="post" action="">
 				<?php \wp_nonce_field( 'newspack_my_account_delete', 'newspack_my_account_delete_nonce' ); ?>
 				<input type="hidden" name="action" value="newspack_my_account_request_delete" />

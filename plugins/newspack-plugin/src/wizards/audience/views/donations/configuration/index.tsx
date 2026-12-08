@@ -60,7 +60,7 @@ export const DonationAmounts = ( { hideHeader = false }: { hideHeader?: boolean 
 
 	const { amounts, currencySymbol, tiered, disabledFrequencies, minimumDonation, trashed } = wizardData.donation_data;
 
-	const changeHandler = ( path: ( string | number )[] ) => ( value: any ) =>
+	const changeHandler = ( path: ( string | number )[] ) => ( value: unknown ) =>
 		updateWizardSettings( {
 			slug: AUDIENCE_DONATIONS_WIZARD_SLUG,
 			path: [ 'donation_data', ...path ],

@@ -181,17 +181,7 @@ abstract class Contact_Metadata {
 	 * @return bool
 	 */
 	private function has_email_derived_display_name(): bool {
-		$display_name = (string) $this->user->display_name;
-		$email        = (string) $this->user->user_email;
-		if ( '' === $display_name || '' === $email ) {
-			return true;
-		}
-		// A reader who deliberately saved a display name we would call generic
-		// has chosen it; it is their name, and it syncs.
-		if ( \get_user_meta( $this->user->ID, Reader_Activation::READER_SAVED_GENERIC_DISPLAY_NAME, true ) ) {
-			return false;
-		}
-		return Reader_Activation::is_display_name_derived_from_email( $display_name, $email );
+		return Reader_Activation::has_email_derived_display_name( $this->user );
 	}
 
 	/**

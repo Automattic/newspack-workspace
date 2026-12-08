@@ -18,16 +18,17 @@ import {
 	Notice,
 	SelectControl,
 	__experimentalDropdownContentWrapper as DropdownContentWrapper, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalItemGroup as ItemGroup, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 
 import { Stack, Text } from '@wordpress/ui';
+import classnames from 'classnames';
 import { reset as resetIcon } from '@wordpress/icons';
 
 /**
  * Internal dependencies.
  */
 import { Button, SplitSection, useConfirmDialog } from '../../../../../../packages/components/src';
+import { formatList } from '../../../../utils';
 
 const blockThemeData: BlockThemeData | null = window.newspackSettings[ 'additional-brands' ].sections.additionalBrands.blockTheme || null;
 
@@ -41,13 +42,6 @@ type SectionProps = {
 	updateMeta: UpdateMeta;
 	wizardApiFetch: WizardApiFetch;
 };
-
-/**
- * "A", "A and B", "A, B and C", in the site language.
- *
- * @param names Names.
- */
-const listNames = ( names: string[] ) => new Intl.ListFormat( document.documentElement.lang || 'en', { type: 'conjunction' } ).format( names );
 
 /**
  * Block theme brand meta comes back from REST as an empty array when nothing is saved.
@@ -88,7 +82,7 @@ const withEdited = ( brand: Brand, brands: Brand[] ) => [ brand, ...brands.filte
 const usageText = ( main: boolean, others: string[] ) => {
 	if ( others.length ) {
 		/* translators: %s: list of brand names. */
-		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), listNames( others ) );
+		return sprintf( __( 'Also used by %s.', 'newspack-plugin' ), formatList( others ) );
 	}
 	return main ? '' : __( 'Only this brand uses it.', 'newspack-plugin' );
 };
@@ -143,7 +137,7 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
 };
 
 /**
- * One color in the brand palette list. A changed color gets a reset button.
+ * One color in the brand palette, shown as a swatch that opens a color picker.
  *
  * @param props           Props.
  * @param props.name      Color name.
@@ -151,7 +145,7 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
  * @param props.isChanged Whether the brand changed it from the starting color.
  * @param props.onChange  Sets the color; an empty value resets it.
  */
-function BrandColorRow( {
+function BrandColorSwatch( {
 	name,
 	color,
 	isChanged,
@@ -163,35 +157,41 @@ function BrandColorRow( {
 	onChange: ( value: string ) => void;
 } ) {
 	return (
-		<div className="newspack-brand__color">
-			<Dropdown
-				className="newspack-brand__color-dropdown"
-				popoverProps={ { placement: 'left-start', offset: 36, shift: true } }
-				renderToggle={ ( { isOpen, onToggle } ) => (
-					<Button __next40pxDefaultSize className="newspack-brand__color-toggle" onClick={ onToggle } aria-expanded={ isOpen }>
-						<Stack direction="row" gap="sm" align="center">
-							<ColorIndicator colorValue={ color } />
-							{ name }
-						</Stack>
-					</Button>
-				) }
-				renderContent={ () => (
-					<DropdownContentWrapper paddingSize="medium">
-						<ColorPicker color={ color } onChange={ onChange } />
-					</DropdownContentWrapper>
-				) }
-			/>
-			{ isChanged && (
+		<Dropdown
+			className="newspack-brand__color"
+			popoverProps={ { placement: 'bottom-start', shift: true } }
+			renderToggle={ ( { isOpen, onToggle } ) => (
 				<Button
-					className="newspack-brand__color-reset"
-					size="small"
-					icon={ resetIcon }
-					onClick={ () => onChange( '' ) }
-					/* translators: %s: color name. */
-					label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
-				/>
+					className={ classnames( 'newspack-brand__color-toggle', { 'is-changed': isChanged } ) }
+					onClick={ onToggle }
+					aria-expanded={ isOpen }
+					label={ name }
+					description={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
+					showTooltip
+				>
+					<ColorIndicator colorValue={ color } />
+				</Button>
 			) }
-		</div>
+			renderContent={ () => (
+				<DropdownContentWrapper paddingSize="medium">
+					<Stack direction="column" gap="sm">
+						<Stack direction="row" gap="sm" align="center" justify="space-between">
+							<Text variant="body-md">{ name }</Text>
+							<Button
+								size="small"
+								icon={ resetIcon }
+								onClick={ () => onChange( '' ) }
+								disabled={ ! isChanged }
+								accessibleWhenDisabled
+								/* translators: %s: color name. */
+								label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
+							/>
+						</Stack>
+						<ColorPicker color={ color } onChange={ onChange } />
+					</Stack>
+				</DropdownContentWrapper>
+			) }
+		/>
 	);
 }
 
@@ -260,9 +260,9 @@ export function BlockThemeColors( {
 					{ __( 'The active theme has no palette colors.', 'newspack-plugin' ) }
 				</Text>
 			) }
-			<ItemGroup isBordered className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
+			<div role="group" className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
 				{ startingColors.map( ( { slug, name, color: start } ) => (
-					<BrandColorRow
+					<BrandColorSwatch
 						key={ slug }
 						name={ name }
 						color={ picks[ slug ] ?? start }
@@ -270,7 +270,7 @@ export function BlockThemeColors( {
 						onChange={ ( value: string ) => setColor( slug, value ) }
 					/>
 				) ) }
-			</ItemGroup>
+			</div>
 		</Stack>
 	);
 }
@@ -380,7 +380,7 @@ export function BlockThemeMenus( { brand, brands, updateMeta, wizardApiFetch }: 
 									'newspack-plugin'
 								),
 								part.title,
-								listNames(
+								formatList(
 									part.navs.map( nav =>
 										nav.fallback
 											? /* translators: %s: menu name. */ sprintf(
@@ -547,10 +547,10 @@ export function BlockThemeParts( { brand, brands, updateMeta, wizardApiFetch }: 
 	let status: string = __( 'Uses the main site’s header, footer and sidebar.', 'newspack-plugin' );
 	if ( owned.length === blockThemeData.slots.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s.', 'newspack-plugin' ), formatList( owned ) );
 	} else if ( owned.length ) {
 		/* translators: %s: list of template parts. */
-		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), listNames( owned ) );
+		status = sprintf( __( 'This brand’s own parts: %s. Everything else uses the main site’s parts.', 'newspack-plugin' ), formatList( owned ) );
 	}
 
 	return (
