@@ -139,7 +139,9 @@ final class Reader_Registration {
 	 */
 	public static function get_registration_meta_keys( string $integration_id ): array {
 		$integration = Integrations::get_integration( $integration_id );
-		$keys        = $integration ? $integration->get_registration_meta_keys() : [];
+		// The condition the endpoint uses to run the class's validator, so a
+		// declaration never covers a request that validator did not check.
+		$keys = $integration && $integration->supports_frontend_registration() ? $integration->get_registration_meta_keys() : [];
 
 		/**
 		 * Filters the user meta keys a registration request may set for an integration.

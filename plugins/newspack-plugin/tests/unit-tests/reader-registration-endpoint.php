@@ -138,6 +138,21 @@ class Test_Meta_Keys_Integration extends Test_Frontend_Integration {
 }
 
 /**
+ * Test integration that declares a metadata key while reporting no frontend
+ * registration support, as a disabled integration does.
+ */
+class Test_Unsupported_Meta_Keys_Integration extends Test_Meta_Keys_Integration {
+	/**
+	 * Whether this integration supports frontend registration.
+	 *
+	 * @return bool
+	 */
+	public function supports_frontend_registration(): bool {
+		return false;
+	}
+}
+
+/**
  * Tests the Frontend Reader Registration REST endpoint.
  *
  * @group frontend-registration
@@ -1586,6 +1601,43 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		);
 
 		wp_delete_user( $declared_user->ID );
+	}
+
+	/**
+	 * A class's declaration covers the requests its validator checked. When the
+	 * class reports no frontend support and its ID is also registered through the
+	 * filter, the request is accepted on the filter's key alone, so the class's
+	 * keys must not apply.
+	 */
+	public function test_register_metadata_ignores_keys_declared_by_unsupported_integration() {
+		$integration_id = 'unsupported-meta-keys-test';
+		Integrations::register( new Test_Unsupported_Meta_Keys_Integration( $integration_id, 'Unsupported Meta Keys Test' ) );
+		$register_by_filter = function ( $integrations ) use ( $integration_id ) {
+			$integrations[ $integration_id ] = 'Unsupported Meta Keys Test';
+			return $integrations;
+		};
+		add_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$response = $this->do_register_request(
+			[
+				'npe'             => self::$reader_email,
+				'integration_id'  => $integration_id,
+				'integration_key' => self::generate_key( $integration_id ),
+				'metadata'        => [ 'partner_member_id' => 'abc-123' ],
+			]
+		);
+
+		remove_filter( 'newspack_frontend_registration_integrations', $register_by_filter );
+
+		$this->assertEquals( 201, $response->get_status() );
+		$user = get_user_by( 'email', self::$reader_email );
+		$this->assertInstanceOf( 'WP_User', $user );
+		$this->assertSame(
+			[],
+			get_user_meta( $user->ID, 'partner_member_id', false ),
+			'A key declared by a class whose validator did not run must not be written.'
+		);
+		$this->assertSame( [ 'partner_member_id' ], $response->get_data()['skipped_metadata_keys'] );
 	}
 
 	/**
