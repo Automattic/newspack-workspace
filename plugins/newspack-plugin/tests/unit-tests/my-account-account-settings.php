@@ -670,6 +670,10 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your newsletter subscriptions will be canceled.', $html );
 		$this->assertStringNotContainsString( 'recurring payments will be canceled.', $html );
 
+		Reader_Data::set_is_donor( time(), [ 'user_id' => $user_id ] );
+		$html = $render();
+		$this->assertStringNotContainsString( 'recurring payments will be canceled.', $html );
+
 		$this->add_subscription( $user_id, self::DIGITAL );
 		$html = $render();
 		$this->assertStringContainsString( 'Your newsletter subscriptions will be canceled. Your recurring payments will be canceled.', $html );

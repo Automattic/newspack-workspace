@@ -716,7 +716,7 @@ class My_Account_UI_V1 {
 			if ( ! empty( $newsletter_subscriptions ) ) {
 				$delete_sentences[] = __( 'Your newsletter subscriptions will be canceled.', 'newspack-plugin' );
 			}
-			if ( $pays_for_subscription || $active_donations ) {
+			if ( $pays_for_subscription ) {
 				$delete_sentences[] = __( 'Your recurring payments will be canceled.', 'newspack-plugin' );
 			}
 			echo esc_html( implode( ' ', $delete_sentences ) );

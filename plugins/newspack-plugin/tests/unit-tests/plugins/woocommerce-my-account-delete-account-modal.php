@@ -109,7 +109,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 	public function test_former_donor_is_not_warned_about_recurring_payments() {
 		Reader_Data::set_is_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$donor_modal = $this->render_delete_account_modal();
-		$this->assertStringContainsString( 'recurring payments will be canceled', $donor_modal );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $donor_modal );
 
 		Reader_Data::set_is_former_donor( time(), [ 'user_id' => $this->reader_id ] );
 		$former_donor_modal = $this->render_delete_account_modal();
@@ -312,6 +312,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 		$modal = $this->render_delete_account_modal();
 
 		$this->assertTrue( My_Account_Donations::user_has_donations( $this->reader_id ) );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled', $modal );
 		$this->assertStringNotContainsString( 'Manage donations', $modal );
 		$this->assertStringNotContainsString( 'cancel recurring donations', $modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $modal );
