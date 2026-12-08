@@ -1741,12 +1741,12 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertNotEmpty( $link );
 		$this->assertStringContainsString( 'href="' . My_Account_Avatar::GRAVATAR_MANAGE_URL . '"', $link[0] );
 		$this->assertStringContainsString( 'newspack-ui__svg-icon--arrow-up-right', $link[0] );
+		$this->assertMatchesRegularExpression( '/<span class="newspack-my-account__avatar-gravatar-link-end">Gravatar<svg/', $link[0] );
 		$this->assertStringNotContainsString( 'newspack-ui__svg-icon--arrow-up-left', $link[0] );
 		$this->assertStringContainsString( 'target="_blank"', $link[0] );
 		$this->assertStringContainsString( 'rel="noopener"', $link[0] );
 		$this->assertStringContainsString( 'newspack-ui__link', $link[0] );
-		$this->assertStringContainsString( 'Change on Gravatar', $link[0] );
-		$this->assertStringContainsString( '(opens in a new tab)', $link[0] );
+		$this->assertSame( 'Change on Gravatar (opens in a new tab)', trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( $link[0] ) ) ) );
 		$this->assertStringNotContainsString( ' hidden', $link[0] );
 		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_gravatar ' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
 

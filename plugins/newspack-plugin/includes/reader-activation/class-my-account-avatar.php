@@ -956,22 +956,26 @@ final class My_Account_Avatar {
 					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small">
 						<?php echo \esc_html( $has_avatar ? \__( 'Change photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small<?php echo $has_avatar ? '' : ' hidden'; ?>"<?php echo $has_avatar ? '' : ' hidden'; ?>>
-						<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
-					</button>
-					<a href="<?php echo \esc_url( self::GRAVATAR_MANAGE_URL ); ?>" class="newspack-ui__link newspack-my-account__avatar-gravatar newspack-my-account__avatar-gravatar-link<?php echo $has_gravatar ? '' : ' hidden'; ?>" target="_blank" rel="noopener"<?php echo $has_gravatar ? '' : ' hidden'; ?>>
-						<?php
-						echo \esc_html(
-							sprintf(
+					<span class="newspack-my-account__avatar-secondary">
+						<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small<?php echo $has_avatar ? '' : ' hidden'; ?>"<?php echo $has_avatar ? '' : ' hidden'; ?>>
+							<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
+						</button>
+						<a href="<?php echo \esc_url( self::GRAVATAR_MANAGE_URL ); ?>" class="newspack-ui__link newspack-my-account__avatar-gravatar newspack-my-account__avatar-gravatar-link<?php echo $has_gravatar ? '' : ' hidden'; ?>" target="_blank" rel="noopener"<?php echo $has_gravatar ? '' : ' hidden'; ?>>
+							<?php
+							$link_label = sprintf(
 								/* translators: %s: Gravatar, a brand name. */
 								\__( 'Change on %s', 'newspack-plugin' ),
 								'Gravatar'
-							)
-						);
-						Newspack_UI_Icons::print_svg( \is_rtl() ? 'arrowUpLeft' : 'arrowUpRight' );
-						?>
-						<span class="screen-reader-text"><?php \esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
-					</a>
+							);
+							$link_words = preg_split( '/\s+/u', trim( $link_label ) );
+							$link_last  = (string) array_pop( $link_words );
+							echo \esc_html( $link_words ? implode( ' ', $link_words ) . ' ' : '' ) . '<span class="newspack-my-account__avatar-gravatar-link-end">' . \esc_html( $link_last );
+							Newspack_UI_Icons::print_svg( \is_rtl() ? 'arrowUpLeft' : 'arrowUpRight' );
+							echo '</span>';
+							?>
+							<span class="screen-reader-text"><?php \esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
+						</a>
+					</span>
 				</div>
 			</div>
 		</form>

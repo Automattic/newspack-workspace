@@ -18,22 +18,43 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		flex: 1 0 auto;
+		flex: 1 1 0;
 		max-width: 100%;
+		min-width: 0;
 
 		> .newspack-ui__inline-error {
 			contain: inline-size;
 		}
 	}
 
+	.newspack-my-account__avatar-secondary {
+		align-items: center;
+		display: inline-grid;
+		justify-items: start;
+
+		> * {
+			grid-area: 1 / 1;
+		}
+
+		> [hidden].hidden {
+			display: block;
+			pointer-events: none;
+			visibility: hidden;
+		}
+	}
+
 	.newspack-my-account__avatar-gravatar-link {
 		margin-inline-start: var(--newspack-ui-spacer-1);
 
+		&-end {
+			white-space: nowrap;
+		}
+
 		svg {
-			display: inline-block;
-			height: 1em;
-			vertical-align: -0.125em;
-			width: 1em;
+			height: 1.25em;
+			margin-inline-start: var(--newspack-ui-spacer-half);
+			vertical-align: middle;
+			width: 1.25em;
 		}
 	}
 
