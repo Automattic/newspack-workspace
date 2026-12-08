@@ -442,7 +442,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								__nextHasNoMarginBottom
 								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
 								help={ __(
-									'Shows donors their total giving at the top of the Donations page, with a link to their latest yearly statement for their records.',
+									'Shows donors their total giving at the top of the Donations page.',
 									'newspack-plugin'
 								) }
 								checked={ billing.giving_summary }
@@ -481,7 +481,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
 							description={ __(
-								'Readers can print an invoice for each donation and a statement of their donations for any year.',
+								'Readers can print an invoice for each donation, plus a statement by year when Donation Statements is on.',
 								'newspack-plugin'
 							) }
 						/>
