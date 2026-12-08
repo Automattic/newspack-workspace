@@ -1719,8 +1719,8 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	}
 
 	/**
-	 * With a Gravatar and no uploaded photo, the row says where the photo comes
-	 * from and links to Gravatar in a new tab, next to Upload photo. Without
+	 * With a Gravatar and no uploaded photo, the row tells screen readers where
+	 * the photo comes from and links to Gravatar in a new tab, next to Upload photo. Without
 	 * one, or with an uploaded photo, both are printed hidden.
 	 */
 	public function test_render_settings_gravatar_states() {
@@ -1730,10 +1730,12 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		ob_start();
 		My_Account_Avatar::render_settings( $user );
 		$html = ob_get_clean();
-		$this->assertStringContainsString( 'This photo is from Gravatar. Upload a different one to use on this site only.', $html );
+		$this->assertStringContainsString( 'This photo is from Gravatar. A photo you upload is used on this site only.', $html );
 		$this->assertStringContainsString( 'Upload photo', $html );
 		preg_match( '/<span[^>]*id="' . My_Account_Avatar::FILE_FIELD . '_gravatar"[^>]*>/', $html, $note );
 		$this->assertNotEmpty( $note );
+		$this->assertStringContainsString( 'screen-reader-text', $note[0] );
+		$this->assertStringNotContainsString( 'helper-text', $note[0] );
 		$this->assertStringNotContainsString( 'hidden', $note[0] );
 		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>.*?<\/a>/s', $html, $link );
 		$this->assertNotEmpty( $link );
