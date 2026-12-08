@@ -11,16 +11,16 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Lists the institutions that give a reader access through Access Control's
- * institution rule. An institution is listed only while the reader matches it,
- * by the same match the gate makes, so the list agrees with the paywall the
- * reader meets.
+ * institution rule. An institution is listed only while the reader matches it
+ * through their account, by email domain or reader data. Access that applies only
+ * on the institution's network belongs to the network, not the account, so it is
+ * never listed.
  */
 class My_Account_Institution_Access {
 	/**
-	 * Per-request memo of entries, per reader and current user: an IP range matches
-	 * only for the current user.
+	 * Per-request memo of entries, per reader.
 	 *
-	 * @var array<string, array[]>
+	 * @var array<int, array[]>
 	 */
 	private static array $entries_cache = [];
 
@@ -107,23 +107,20 @@ class My_Account_Institution_Access {
 	}
 
 	/**
-	 * The institutions that give the reader access now, by name.
+	 * The institutions that give the reader access through their account, by name.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array[] {
 	 *     @type int    $id    Institution ID.
 	 *     @type string $name  Institution name, decoded.
-	 *     @type string $match How the reader matches: `email_domain`, `reader_data`,
-	 *                         `ip_range`, or an empty string when no single
-	 *                         rule matches alone.
+	 *     @type string $match How the reader matches: `email_domain` or `reader_data`.
 	 * }
 	 */
 	public static function get_entries( int $user_id ): array {
-		$cache_key = $user_id . '|' . \get_current_user_id();
-		if ( isset( self::$entries_cache[ $cache_key ] ) ) {
-			return self::$entries_cache[ $cache_key ];
+		if ( isset( self::$entries_cache[ $user_id ] ) ) {
+			return self::$entries_cache[ $user_id ];
 		}
-		self::$entries_cache[ $cache_key ] = [];
+		self::$entries_cache[ $user_id ] = [];
 		if ( ! $user_id || ! self::is_enabled() ) {
 			return [];
 		}
@@ -134,29 +131,34 @@ class My_Account_Institution_Access {
 
 		$institutions = Institution::get_cached_institutions();
 		$entries      = [];
-		foreach ( Institution::get_matching_ids_for_user( $user_id, $institution_ids ) as $institution_id ) {
+		foreach ( $institution_ids as $institution_id ) {
+			$match = self::get_match( $user_id, (array) ( $institutions[ $institution_id ] ?? [] ) );
+			if ( '' === $match ) {
+				continue;
+			}
 			$entries[] = [
 				'id'    => $institution_id,
 				'name'  => Institution::get_decoded_name( $institution_id ),
-				'match' => self::get_match( $user_id, (array) ( $institutions[ $institution_id ] ?? [] ) ),
+				'match' => $match,
 			];
 		}
 		usort( $entries, fn( $a, $b ) => strnatcasecmp( $a['name'], $b['name'] ) );
 
-		self::$entries_cache[ $cache_key ] = $entries;
+		self::$entries_cache[ $user_id ] = $entries;
 		return $entries;
 	}
 
 	/**
-	 * Which of an institution's rules the reader matches, preferring those that hold
-	 * wherever the reader is: the email domain, then reader data, then the network.
+	 * Which of an institution's account-bound rules the reader matches: the email
+	 * domain, then reader data. The network rule is never read, so the result does
+	 * not depend on the request.
 	 *
 	 * @param int   $user_id User ID.
 	 * @param array $rules   The institution's rules.
-	 * @return string The rule's key, or an empty string when none matches alone.
+	 * @return string The rule's key, or an empty string when none matches.
 	 */
 	private static function get_match( int $user_id, array $rules ): string {
-		foreach ( [ 'email_domain', 'reader_data', 'ip_range' ] as $key ) {
+		foreach ( [ 'email_domain', 'reader_data' ] as $key ) {
 			if ( ! empty( $rules[ $key ] ) && Institution::user_matches_institution( $user_id, [ $key => $rules[ $key ] ] ) ) {
 				return $key;
 			}
@@ -177,8 +179,6 @@ class My_Account_Institution_Access {
 		$meta_by_match = [
 			'email_domain' => __( 'Through your email address', 'newspack-plugin' ),
 			'reader_data'  => __( 'Through your account details', 'newspack-plugin' ),
-			/* translators: "their" is the institution named on the card. */
-			'ip_range'     => __( "While you're on their network", 'newspack-plugin' ),
 		];
 		?>
 		<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--institutions">
