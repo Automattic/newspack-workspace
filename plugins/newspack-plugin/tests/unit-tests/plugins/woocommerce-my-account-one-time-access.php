@@ -406,7 +406,8 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 		$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
 		$this->assertTrue( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
 
-		$this->buy( self::MONTH_PASS, '-5 days' );
+		$order = $this->buy( self::MONTH_PASS, '-5 days' );
+		do_action( 'woocommerce_new_order', $order->get_id(), $order );
 		My_Account_Donations::reset_cache();
 
 		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
@@ -569,7 +570,7 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 		My_Account_One_Time_Access::reset_cache();
 		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $this->reader_id ), 'The cached order IDs are served.' );
 
-		do_action( 'woocommerce_update_order', $new->get_id() );
+		do_action( 'woocommerce_update_order', $new->get_id(), $new );
 		$this->assertCount( 2, My_Account_One_Time_Access::get_entries( $this->reader_id ) );
 		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $other_reader ), 'Another reader is untouched.' );
 	}
@@ -579,10 +580,44 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	 */
 	public function test_existence_check_stops_at_the_first_match() {
 		$this->assertFalse( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
-		$this->buy( self::MONTH_PASS, '-45 days' );
+		$order = $this->buy( self::MONTH_PASS, '-45 days' );
+		do_action( 'woocommerce_new_order', $order->get_id(), $order );
 		My_Account_One_Time_Access::reset_cache();
 
 		$this->assertTrue( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
 		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ), 'A partial read is not cached.' );
+	}
+
+	/**
+	 * A reader with no matching purchase is a complete answer, cached until an order changes.
+	 */
+	public function test_an_empty_existence_answer_is_cached_until_an_order_changes() {
+		$this->assertFalse( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+		$cached = wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP );
+		$this->assertIsArray( $cached );
+		$this->assertSame( [], $cached['ids'] );
+
+		$new = $this->buy( self::MONTH_PASS, '-1 days' );
+		My_Account_One_Time_Access::reset_cache();
+		$this->assertFalse( My_Account_One_Time_Access::user_has_entries( $this->reader_id ), 'The cached empty answer is served.' );
+
+		do_action( 'woocommerce_new_order', $new->get_id(), $new );
+		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+		$this->assertTrue( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+	}
+
+	/**
+	 * With the order IDs cached, a yes or no answer reads the first batch only.
+	 */
+	public function test_warm_cache_existence_check_stops_at_the_first_match() {
+		for ( $i = 1; $i <= 8; $i++ ) {
+			$this->buy( self::MONTH_PASS, '-' . $i . ' days' );
+		}
+		$this->assertCount( 8, My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		My_Account_One_Time_Access::reset_cache();
+
+		WC_Order_Factory::$requested = [];
+		$this->assertTrue( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+		$this->assertCount( 5, WC_Order_Factory::$requested );
 	}
 }

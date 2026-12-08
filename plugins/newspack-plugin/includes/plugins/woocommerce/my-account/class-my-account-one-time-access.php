@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  */
 class My_Account_One_Time_Access {
 	/**
-	 * Most purchases listed for one reader. The oldest are dropped first.
+	 * Most orders listed for one reader. The oldest are dropped first.
 	 */
 	const MAX_ORDERS = 50;
 
@@ -52,22 +52,56 @@ class My_Account_One_Time_Access {
 	public static function init(): void {
 		// After WooCommerce_My_Account's own filter, which answers without reading the value it is given.
 		\add_filter( 'wcs_my_account_redirect_to_single_subscription', [ __CLASS__, 'filter_redirect_to_single_subscription' ], 20 );
-		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_before_delete_order' ] as $hook ) {
-			\add_action( $hook, [ __CLASS__, 'flush_order_ids' ] );
-		}
+		\add_action( 'woocommerce_new_order', [ __CLASS__, 'flush_for_order' ], 10, 2 );
+		\add_action( 'woocommerce_update_order', [ __CLASS__, 'flush_for_order' ], 10, 2 );
+		\add_action( 'woocommerce_before_delete_order', [ __CLASS__, 'flush_for_order' ], 10, 2 );
+		\add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'flush_for_status_change' ], 10, 4 );
+		\add_action( 'woocommerce_order_refunded', [ __CLASS__, 'flush_for_order_id' ], 10, 1 );
+		\add_action( 'woocommerce_trash_order', [ __CLASS__, 'flush_for_order_id' ], 10, 1 );
 	}
 
 	/**
 	 * Drop the cached order IDs of the customer an order belongs to.
 	 *
-	 * @param int|\WC_Order $order Order or order ID.
+	 * @param int            $order_id Order ID.
+	 * @param \WC_Order|null $order    The order the hook passes.
 	 */
-	public static function flush_order_ids( $order ): void {
+	public static function flush_for_order( $order_id = 0, $order = null ): void {
+		self::flush_order( $order );
+	}
+
+	/**
+	 * Drop the cached order IDs of the customer an order belongs to, on a status change.
+	 *
+	 * @param int            $order_id Order ID.
+	 * @param string         $from     Previous status.
+	 * @param string         $to       New status.
+	 * @param \WC_Order|null $order    The order the hook passes.
+	 */
+	public static function flush_for_status_change( $order_id = 0, $from = '', $to = '', $order = null ): void {
+		self::flush_order( $order );
+	}
+
+	/**
+	 * Drop the cached order IDs of the customer an order belongs to, for hooks that pass only an ID.
+	 *
+	 * @param int $order_id Order ID.
+	 */
+	public static function flush_for_order_id( $order_id = 0 ): void {
 		if ( ! function_exists( 'wc_get_order' ) ) {
 			return;
 		}
-		$order = $order instanceof \WC_Order ? $order : \wc_get_order( (int) $order );
-		if ( $order ) {
+		self::flush_order( \wc_get_order( (int) $order_id ) );
+	}
+
+	/**
+	 * Drop a customer's cached order IDs. Guest orders have no reader, and an ID can resolve
+	 * to a refund rather than an order.
+	 *
+	 * @param mixed $order The order.
+	 */
+	private static function flush_order( $order ): void {
+		if ( $order instanceof \WC_Order && $order->get_customer_id() ) {
 			\wp_cache_delete( self::get_cache_key( (int) $order->get_customer_id() ), self::CACHE_GROUP );
 		}
 		self::reset_cache();
@@ -90,7 +124,7 @@ class My_Account_One_Time_Access {
 	 *
 	 * @param int   $user_id     User ID.
 	 * @param int[] $product_ids Product IDs of the one-time purchase rules.
-	 * @param int   $max_matches Stop after this many orders, for a yes or no answer; 0 for every purchase listed.
+	 * @param int   $max_matches Stop after this many orders, for a yes or no answer; 0 for every order listed.
 	 * @return \WC_Order[]
 	 */
 	private static function get_orders( int $user_id, array $product_ids, int $max_matches = 0 ): array {
@@ -99,16 +133,21 @@ class My_Account_One_Time_Access {
 		$cached = \wp_cache_get( $key, self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash ) {
 			$orders = [];
-			foreach ( $cached['ids'] as $order_id ) {
-				$order = \wc_get_order( (int) $order_id );
-				if ( $order && (int) $order->get_customer_id() === $user_id && $order->is_paid() ) {
-					$orders[] = $order;
+			$chunk  = $max_matches > 0 ? max( $max_matches, 5 ) : max( 1, count( $cached['ids'] ) );
+			foreach ( array_chunk( $cached['ids'], $chunk ) as $ids ) {
+				foreach ( self::read_orders( $ids ) as $order ) {
+					if ( (int) $order->get_customer_id() === $user_id && $order->is_paid() ) {
+						$orders[] = $order;
+						if ( $max_matches > 0 && count( $orders ) >= $max_matches ) {
+							return $orders;
+						}
+					}
 				}
 			}
-			return $max_matches > 0 ? array_slice( $orders, 0, $max_matches ) : $orders;
+			return $orders;
 		}
 		$orders = Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, null, $max_matches > 0 ? $max_matches : self::MAX_ORDERS );
-		if ( 0 === $max_matches ) {
+		if ( 0 === $max_matches || empty( $orders ) ) {
 			\wp_cache_set(
 				$key,
 				[
@@ -120,6 +159,22 @@ class My_Account_One_Time_Access {
 			);
 		}
 		return $orders;
+	}
+
+	/**
+	 * Read orders by ID in one batch, skipping IDs that no longer resolve.
+	 *
+	 * @param int[] $ids Order IDs.
+	 * @return \WC_Order[]
+	 */
+	private static function read_orders( array $ids ): array {
+		$ids = array_map( 'intval', $ids );
+		if ( class_exists( '\WC_Order_Factory' ) ) {
+			$orders = \WC_Order_Factory::get_orders( $ids, true );
+		} else {
+			$orders = array_map( 'wc_get_order', $ids );
+		}
+		return array_values( array_filter( (array) $orders, fn( $order ) => $order instanceof \WC_Order ) );
 	}
 
 	/**
@@ -254,7 +309,7 @@ class My_Account_One_Time_Access {
 	 * Every purchase a gate grants access for, listed whether its access is active or has
 	 * ended, so buying a pass again adds a purchase rather than replacing the one before.
 	 * Active ones come first, soonest to end first; ended ones follow, most recently ended
-	 * first. At most MAX_ORDERS purchases are read, the newest first.
+	 * first. At most MAX_ORDERS orders are read, the newest first.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array[] {

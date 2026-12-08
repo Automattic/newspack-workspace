@@ -3089,6 +3089,27 @@ function wc_customer_bought_product( $customer_email, $user_id, $product_id ) {
 	}
 	return false;
 }
+if ( ! class_exists( 'WC_Order_Factory' ) ) {
+	class WC_Order_Factory {
+		/**
+		 * Order IDs requested through get_orders(), for tests.
+		 *
+		 * @var int[]
+		 */
+		public static $requested = [];
+		public static function get_orders( $order_ids = [], $skip_invalid = false ) {
+			$orders = [];
+			foreach ( $order_ids as $order_id ) {
+				self::$requested[] = (int) $order_id;
+				$order             = wc_get_order( (int) $order_id );
+				if ( $order ) {
+					$orders[] = $order;
+				}
+			}
+			return $orders;
+		}
+	}
+}
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
 	foreach ( $orders_database as $order ) {

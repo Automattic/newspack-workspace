@@ -389,7 +389,7 @@ class My_Account_Subscriptions {
 
 	/**
 	 * The previous subscription the Subscriptions or Donations page leads with when the
-	 * reader has no current one: the most recently ended subscription in the history, when
+	 * reader has no current one: the most recently ended subscription in the first page of the history, when
 	 * it ended because a renewal payment didn't go through and the reader can subscribe
 	 * again. Ended one-time purchases in the history, which the Subscriptions page lists
 	 * with them, are passed over.
