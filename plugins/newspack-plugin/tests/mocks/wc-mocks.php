@@ -1343,7 +1343,10 @@ class WC_Order {
 		return in_array( $this->data['status'], [ 'pending', 'failed' ], true ) && (float) $this->get_total() > 0;
 	}
 	public function get_checkout_payment_url() {
-		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=wc_order_' . $this->get_id();
+		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=' . $this->get_order_key();
+	}
+	public function get_order_key() {
+		return $this->data['order_key'] ?? 'wc_order_' . $this->get_id();
 	}
 	public function get_order_number() {
 		// Real WC filters the number (woocommerce_order_number), which sequential
@@ -3089,6 +3092,36 @@ function wc_customer_bought_product( $customer_email, $user_id, $product_id ) {
 	}
 	return false;
 }
+if ( ! class_exists( 'WC_Order_Factory' ) ) {
+	class WC_Order_Factory {
+		/**
+		 * Order IDs requested through get_orders(), for tests.
+		 *
+		 * @var int[]
+		 */
+		public static $requested = [];
+		/**
+		 * Whether a missing ID throws, as the posts data store does for a deleted post.
+		 *
+		 * @var bool
+		 */
+		public static $throw_on_missing = false;
+		public static function get_orders( $order_ids = [], $skip_invalid = false ) {
+			$orders = [];
+			foreach ( $order_ids as $order_id ) {
+				self::$requested[] = (int) $order_id;
+				if ( self::$throw_on_missing && ! wc_get_order( (int) $order_id ) ) {
+					throw new \Error( 'Cannot instantiate an order for a missing ID.' );
+				}
+				$order = wc_get_order( (int) $order_id );
+				if ( $order ) {
+					$orders[] = $order;
+				}
+			}
+			return $orders;
+		}
+	}
+}
 function wc_get_order( $order_id ) {
 	global $orders_database, $subscriptions_database;
 	foreach ( $orders_database as $order ) {
@@ -3186,12 +3219,19 @@ function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wcs_get_subscription_status_name( $status ) {
+	if ( 'cancelled' === $status ) {
+		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
+	if ( 'pending-cancel' === $status ) {
+		return _x( 'Pending Cancellation', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
 	return ucfirst( $status );
 }
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, View for every order, then the filter plugins use to change them.
+	 * payment, its URL filtered as real WC_Order::get_checkout_payment_url() filters it,
+	 * View for every order, then the filter plugins use to change them.
 	 *
 	 * @param WC_Order $order Order.
 	 * @return array[]
@@ -3200,7 +3240,7 @@ if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 		$actions = [];
 		if ( $order->needs_payment() ) {
 			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
+				'url'  => apply_filters( 'woocommerce_get_checkout_payment_url', $order->get_checkout_payment_url(), $order ),
 				'name' => 'Pay',
 			];
 		}
@@ -3586,10 +3626,11 @@ function wc_get_template( $template_name, $args = [] ) {
 	$plugin_dir   = dirname( __DIR__, 2 );
 	$templates_dir = $plugin_dir . '/includes/plugins/woocommerce/my-account/templates/v1/';
 	$map = [
-		'myaccount/group-picker.php'     => $templates_dir . 'group-picker.php',
-		'myaccount/group.php'            => $templates_dir . 'group.php',
-		'myaccount/my-donations.php'     => $templates_dir . 'my-donations.php',
-		'myaccount/my-subscriptions.php' => $templates_dir . 'my-subscriptions.php',
+		'myaccount/group-picker.php'               => $templates_dir . 'group-picker.php',
+		'myaccount/group-subscription-members.php' => $templates_dir . 'group-subscription-members.php',
+		'myaccount/group.php'                      => $templates_dir . 'group.php',
+		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
+		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

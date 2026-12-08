@@ -45,13 +45,13 @@
 }
 
 @include mixins.media( mobile ) {
-	.newspack-my-account__subscription-list.newspack-ui__stack {
-		gap: var(--newspack-ui-spacer-5);
-	}
-
 	.newspack-ui__box.newspack-my-account__subscription-card,
 	.newspack-my-account__donations--summary .newspack-ui__box {
 		padding: var(--newspack-ui-spacer-3);
+	}
+
+	.newspack-my-account__gift-allowance .newspack-ui__box {
+		padding: var(--newspack-ui-spacer-5);
 	}
 
 	.newspack-my-account__subscription-card__details.newspack-ui__stack {
@@ -65,6 +65,12 @@
 
 @include mixins.media-below( mobile ) {
 	.newspack-my-account {
+		.newspack-my-account__gift-allowance .newspack-ui__box {
+			background: none;
+			border-radius: 0;
+			padding: 0;
+		}
+
 		.newspack-my-account__subscription-list {
 			border-top: 1px solid var(--newspack-ui-color-border);
 			gap: 0;

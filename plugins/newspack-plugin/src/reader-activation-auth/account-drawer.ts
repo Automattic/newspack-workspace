@@ -126,7 +126,17 @@ function applySignOut( drawer: HTMLElement, signOut: string | null ) {
 	}
 	const label = item?.querySelector( '.newspack-my-account__sign-out-label' );
 	if ( label && signOut ) {
-		label.textContent = signOut;
+		const icon = label.querySelector( 'svg' );
+		const words = signOut.trim().split( /\s+/ );
+		const last = words.pop() ?? '';
+		const end = document.createElement( 'span' );
+		end.className = 'newspack-my-account__sign-out-link-end';
+		end.append( last );
+		if ( icon ) {
+			end.append( icon );
+		}
+		label.textContent = words.length ? `${ words.join( ' ' ) } ` : '';
+		label.append( end );
 	}
 }
 

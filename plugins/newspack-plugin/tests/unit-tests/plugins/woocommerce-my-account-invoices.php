@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
@@ -44,7 +45,8 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	 * @return string
 	 */
 	function wc_get_order_status_name( $status ) {
-		return ucfirst( str_replace( 'wc-', '', $status ) );
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
 	}
 }
 
@@ -1105,7 +1107,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * The cancel message is plain text, and falls back to the default when empty.
 	 */
 	public function test_cancel_message_is_plain_text_with_a_default() {
-		$default = 'We appreciate your generous support, even if you can no longer donate at this time.';
+		$default = 'Thank you for your support, even if you can\'t keep donating right now.';
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
 		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
 		$this->assertSame( '', My_Account_Invoices::get_settings()['cancel_message'] );
@@ -1172,14 +1174,14 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Canceling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
+	 * Canceling swaps WooCommerce Subscriptions' cancelled notice for US wording, and donation wording for a donation.
 	 */
-	public function test_cancelled_notice_uses_donation_wording() {
+	public function test_cancelled_notice_uses_us_and_donation_wording() {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		$cases                  = [
 			$this->once_product_id  => 'Your donation has been canceled.',
-			$this->other_product_id => 'Your subscription has been cancelled.',
+			$this->other_product_id => 'Your subscription has been canceled.',
 		];
 		foreach ( array_keys( $cases ) as $product_id ) {
 			wc_create_mock_product(
@@ -1207,7 +1209,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
 				]
 			);
-			My_Account_UI_V1::use_donation_cancelled_notice( $subscription );
+			My_Account_UI_V1::use_cancelled_notice( $subscription );
 			$this->assertSame( [ $expected ], array_column( wc_get_notices()['success'], 'notice' ) );
 		}
 		unset( $GLOBALS['newspack_test_wc_notices'] );
@@ -1270,7 +1272,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		if ( $translate_replacement ) {
 			add_filter( 'gettext', $own, 10, 3 );
 		}
-		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_donation_cancelled_notice' ] );
+		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_cancelled_notice' ] );
 		remove_filter( 'gettext_with_context', $wcs, 10 );
 		remove_filter( 'gettext', $own, 10 );
 		return $result;
@@ -1918,6 +1920,63 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'a future year'             => [ My_Account_Invoices::STATEMENT_ENDPOINT, '2999' ],
 			'not a period'              => [ My_Account_Invoices::STATEMENT_ENDPOINT, 'last-year' ],
 		];
+	}
+
+	/**
+	 * Statements are on by default. While the publisher offers none, readers get no
+	 * Billing history section, and the statement page sends them to Donations.
+	 */
+	public function test_statements_off_hides_billing_history_and_statement_page() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertTrue( My_Account_Invoices::offers_statements() );
+		$this->assertTrue( My_Account_Invoices::get_settings()['statements'] );
+
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$this->assertFalse( My_Account_Invoices::offers_statements() );
+		$this->assertSame( '', self::render_billing_history() );
+
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		add_filter(
+			'allowed_redirect_hosts',
+			function( $hosts ) {
+				return array_merge( $hosts, [ wp_parse_url( wc_get_page_permalink( 'myaccount' ), PHP_URL_HOST ) ] );
+			}
+		);
+		// phpcs:disable WordPressVIPMinimum.Hooks.AlwaysReturnInFilter.TerminatingInsteadOfReturn, WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Stands in for the redirect and the exit after it.
+		add_filter(
+			'wp_redirect',
+			function( $location ) {
+				throw new RuntimeException( $location );
+			}
+		);
+		// phpcs:enable
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), '', wc_get_page_permalink( 'myaccount' ) ) );
+		$this->request_document( [ My_Account_Invoices::STATEMENT_ENDPOINT => '' ], [ My_Account_Invoices::PERIOD_PARAM => 'all' ] );
+	}
+
+	/**
+	 * Turning statements off leaves invoices alone: the order action, the row link, the
+	 * invoice itself, and the 404 for an invoice the reader can't view.
+	 */
+	public function test_statements_off_keeps_invoices() {
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$order               = $this->create_order( [] );
+		$other_readers_order = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
+		wp_set_current_user( $this->reader_id );
+
+		$this->assertSame( $order, My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::add_invoice_action( [], $order )[ My_Account_Invoices::INVOICE_ENDPOINT ]['url'] );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::get_row_invoice_url( $order ) );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">Invoice</h1>', My_Account_Invoices::render_invoice( $this->create_invoice_order( [] ) ) );
+
+		$this->request_document( [ My_Account_Invoices::INVOICE_ENDPOINT => (string) $other_readers_order->get_id() ] );
+		$this->assertTrue( is_404() );
 	}
 
 	/**

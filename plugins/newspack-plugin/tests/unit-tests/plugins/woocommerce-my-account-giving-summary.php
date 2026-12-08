@@ -35,7 +35,8 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	 * @return string
 	 */
 	function wc_get_order_status_name( $status ) {
-		return ucfirst( str_replace( 'wc-', '', $status ) );
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
 	}
 }
 
@@ -429,6 +430,37 @@ class Newspack_Test_My_Account_Giving_Summary extends WP_UnitTestCase {
 		My_Account_Invoices::update_settings( [ 'giving_summary' => true ] );
 		$this->assertTrue( My_Account_Invoices::shows_giving_summary() );
 		$this->assertStringContainsString( 'newspack-my-account__donations--summary', self::render_page() );
+	}
+
+	/**
+	 * While the publisher offers no statements, the summary keeps its totals but drops
+	 * the statement link.
+	 */
+	public function test_summary_drops_the_statement_link_without_statements() {
+		$this->create_two_years_of_donations();
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+
+		$page = self::render_page();
+		$html = substr( $page, 0, strpos( $page, 'newspack-my-account__donations--previous' ) );
+		$text = self::text( $html );
+		$this->assertStringContainsString( 'You’ve given $97.00 since March 1, ' . ( $this->year - 1 ), $text );
+		$this->assertStringContainsString( 'This year: $42.00', $text );
+		$this->assertStringNotContainsString( 'statement', $text );
+		$this->assertStringNotContainsString( 'newspack-my-account__giving-summary-link', $html );
+		$this->assertStringNotContainsString( '&middot;', $html );
+	}
+
+	/**
+	 * Without statements, a donor whose every gift was this year sees the total alone.
+	 */
+	public function test_summary_without_statements_or_a_separate_year() {
+		$this->create_order( [ 'date' => $this->year . '-01-02 12:00:00' ] );
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+
+		$html = self::render_page();
+		$this->assertStringContainsString( 'newspack-my-account__donations--summary', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__font--xs newspack-ui__color-text-gray', $html );
+		$this->assertStringNotContainsString( 'statement', self::text( $html ) );
 	}
 
 	/**

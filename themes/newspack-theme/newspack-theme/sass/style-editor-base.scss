@@ -128,13 +128,14 @@ table th {
 	font-size: var(--newspack-theme-font-size-sm);
 }
 
+:root :where(.wp-block-image figcaption),
 figcaption,
 .gallery-caption,
 .wp-caption-text,
 .swiper-pagination-simple {
 	color: var(--newspack-theme-color-text-light);
 	font-family: var(--newspack-theme-font-heading);
-	font-size: var(--newspack-theme-font-size-xxs);
+	font-size: 14px;
 	line-height: var(--newspack-theme-font-line-height-body);
 	margin: 0 auto #{0.5 * structure.$size__spacing-unit} !important;
 	max-width: 810px;
@@ -1212,6 +1213,19 @@ ul.wp-block-list {
 
 	:where(.wp-block-tab-list button)[aria-selected="true"]::before {
 		border-bottom-width: 4px;
+	}
+}
+
+/** === Catchlight Photo Carousel Block === */
+.wp-block-catchlight-features-photo-carousel {
+	.wp-block-image {
+		max-width: unset;
+	}
+
+	.wp-block-catchlight-features-photo-carousel__caption {
+		color: var(--newspack-theme-color-text-light);
+		font-family: var(--newspack-theme-font-heading);
+		font-size: 14px;
 	}
 }
 

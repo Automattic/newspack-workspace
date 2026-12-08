@@ -47,8 +47,8 @@ export default function CancelInviteFlow( {
 		const { done, failed, firstError } = await eachInvite( list as Array< { email: string } >, actions.cancelInvite );
 		if ( failed ) {
 			const partial = sprintf(
-				/* translators: 1: number of invitations cancelled. 2: number selected. */
-				_n( '%1$d of %2$d invitation cancelled.', '%1$d of %2$d invitations cancelled.', count, 'newspack-plugin' ),
+				/* translators: 1: number of invitations canceled. 2: number selected. */
+				_n( '%1$d of %2$d invitation canceled.', '%1$d of %2$d invitations canceled.', count, 'newspack-plugin' ),
 				done,
 				count
 			);
@@ -57,9 +57,9 @@ export default function CancelInviteFlow( {
 		}
 		onDone(
 			1 === count
-				? __( 'Invitation cancelled.', 'newspack-plugin' )
-				: /* translators: %d: number of invitations cancelled. */
-				  sprintf( _n( '%d invitation cancelled.', '%d invitations cancelled.', done, 'newspack-plugin' ), done )
+				? __( 'Invitation canceled.', 'newspack-plugin' )
+				: /* translators: %d: number of invitations canceled. */
+				  sprintf( _n( '%d invitation canceled.', '%d invitations canceled.', done, 'newspack-plugin' ), done )
 		);
 	};
 

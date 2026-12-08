@@ -33,12 +33,13 @@ class My_Account_UI_V1 {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
+		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
-		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_donation_cancelled_notice' ] );
+		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_cancelled_notice' ] );
 		\add_action( 'woocommerce_customer_changed_subscription_to_active', [ __CLASS__, 'use_donation_reactivated_notice' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'add_after_delete_account_notice' ] );
 		\add_action( 'woocommerce_subscription_details_table', [ __CLASS__, 'cancel_subscription_modal' ] );
@@ -307,8 +308,6 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/subscription-totals-table.php';
 			case 'myaccount/related-orders.php':
 				return __DIR__ . '/templates/v1/related-orders.php';
-			case 'myaccount/related-subscriptions.php':
-				return __DIR__ . '/templates/v1/related-subscriptions.php';
 			case 'myaccount/group-picker.php':
 				return __DIR__ . '/templates/v1/group-picker.php';
 			case 'myaccount/group.php':
@@ -450,9 +449,9 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * The menu order with the Overview: the Overview first, then what the reader has
-	 * (subscriptions with their group page, donations and newsletters), then the
-	 * records and billing behind them, and Account settings last.
+	 * The menu order with the Overview: the Overview first, then Newsletters, then what
+	 * the reader has (subscriptions with their group page, donations), then the records
+	 * and billing behind them, and Account settings last.
 	 *
 	 * @param array $items Menu items.
 	 * @return array Menu items.
@@ -460,10 +459,10 @@ class My_Account_UI_V1 {
 	private static function order_overview_menu( array $items ): array {
 		$order = [
 			'dashboard',
+			'newsletters',
 			'subscriptions',
 			'group',
 			My_Account_Donations::get_host_endpoint(),
-			'newsletters',
 			'orders',
 			'payment-methods',
 		];
@@ -712,13 +711,14 @@ class My_Account_UI_V1 {
 		?>
 		<p>
 			<?php
-			echo esc_html(
-				sprintf(
-					// Translators: %s will be displayed only if the user has active subscriptions or newsletter subscriptions.
-					__( 'Deleting your account is permanent and cannot be undone. All your data will be removed from our systems. %s', 'newspack-plugin' ),
-					$has_alternatives ? __( 'Your newsletter subscriptions and all recurring payments will be cancelled.', 'newspack-plugin' ) : ''
-				)
-			);
+			$delete_sentences = [ __( 'Deleting your account is permanent. All your data will be removed from our systems.', 'newspack-plugin' ) ];
+			if ( ! empty( $newsletter_subscriptions ) ) {
+				$delete_sentences[] = __( 'Your newsletter subscriptions will be canceled.', 'newspack-plugin' );
+			}
+			if ( $pays_for_subscription ) {
+				$delete_sentences[] = __( 'Your recurring payments will be canceled.', 'newspack-plugin' );
+			}
+			echo esc_html( implode( ' ', $delete_sentences ) );
 			?>
 		</p>
 		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
@@ -728,7 +728,7 @@ class My_Account_UI_V1 {
 		if ( $has_recurring && My_Account_Donations::user_has_subscriptions( $user->ID ) ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Subscriptions', 'newspack-plugin' ),
-				'description' => __( 'Review and cancel active subscriptions.', 'newspack-plugin' ),
+				'description' => __( 'Cancel any subscriptions you no longer need.', 'newspack-plugin' ),
 				'button'      => __( 'Manage subscriptions', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( 'subscriptions' ),
 			];
@@ -741,7 +741,7 @@ class My_Account_UI_V1 {
 		) {
 			$alternative_rows[] = [
 				'title'       => __( 'Donations', 'newspack-plugin' ),
-				'description' => __( 'Review and cancel recurring donations.', 'newspack-plugin' ),
+				'description' => __( 'View or cancel your recurring donations.', 'newspack-plugin' ),
 				'button'      => __( 'Manage donations', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			];
@@ -749,14 +749,14 @@ class My_Account_UI_V1 {
 		if ( ! empty( $newsletter_subscriptions ) ) {
 			$alternative_rows[] = [
 				'title'       => __( 'Newsletters', 'newspack-plugin' ),
-				'description' => __( 'Update your newsletter preferences.', 'newspack-plugin' ),
+				'description' => __( 'Choose which newsletters you get.', 'newspack-plugin' ),
 				'button'      => __( 'Manage newsletters', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( 'newsletters' ),
 			];
 		}
 		if ( ! empty( $alternative_rows ) ) :
 			?>
-		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Instead of deleting your account, you may want to:', 'newspack-plugin' ); ?></p>
+		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Instead of deleting your account, you can:', 'newspack-plugin' ); ?></p>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-ui__spacing-top--2">
 			<hr>
 			<?php foreach ( $alternative_rows as $row ) : ?>
@@ -839,15 +839,19 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Replace WooCommerce Subscriptions' cancelled notice with donation wording
-	 * after a reader cancels a donation.
+	 * Replace WooCommerce Subscriptions' cancelled notice with US spelling after a
+	 * reader cancels a subscription, and with donation wording for a donation.
 	 *
 	 * @param WC_Subscription $subscription The cancelled subscription.
 	 */
-	public static function use_donation_cancelled_notice( $subscription ) {
+	public static function use_cancelled_notice( $subscription ) {
 		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce Subscriptions' own string.
-		$subscription_notice = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
-		self::replace_donation_notice( $subscription, 'Your subscription has been cancelled.', $subscription_notice, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
+		$original = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
+		if ( $subscription && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			self::swap_notice_text( 'Your subscription has been cancelled.', $original, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
+			return;
+		}
+		self::swap_notice_text( 'Your subscription has been cancelled.', $original, 'Your subscription has been canceled.', __( 'Your subscription has been canceled.', 'newspack-plugin' ) );
 	}
 
 	/**
@@ -878,6 +882,20 @@ class My_Account_UI_V1 {
 		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
 			return;
 		}
+		self::swap_notice_text( $original_msgid, $original, $replacement_msgid, $replacement );
+	}
+
+	/**
+	 * Swap a queued success notice's text for a replacement.
+	 *
+	 * Does nothing when the original notice is translated but the replacement would stay in English.
+	 *
+	 * @param string $original_msgid    The English source of the queued notice.
+	 * @param string $original          The notice text as queued.
+	 * @param string $replacement_msgid The English source of the replacement.
+	 * @param string $replacement       The replacement, translated if a translation exists.
+	 */
+	private static function swap_notice_text( $original_msgid, $original, $replacement_msgid, $replacement ) {
 		if ( $original_msgid !== $original && $replacement_msgid === $replacement ) {
 			return;
 		}
@@ -932,12 +950,12 @@ class My_Account_UI_V1 {
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the next payment date.
-							__( 'No more payments will be taken, including the one due on %s.', 'newspack-plugin' ),
+							__( 'We won\'t take any more payments, including the one due on %s.', 'newspack-plugin' ),
 							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
 						)
 					);
 				} else {
-					esc_html_e( 'If you cancel now, no further payments will be taken.', 'newspack-plugin' );
+					esc_html_e( 'If you cancel now, we won\'t take any more payments.', 'newspack-plugin' );
 				}
 				?>
 			</p>
@@ -963,17 +981,17 @@ class My_Account_UI_V1 {
 					echo wp_kses_post(
 						sprintf(
 							// Translators: %s is the next payment date.
-							__( 'If you cancel now, your subscription will remain active until %s.', 'newspack-plugin' ),
+							__( 'If you cancel now, your subscription stays active until %s.', 'newspack-plugin' ),
 							'<strong>' . esc_html( $next_payment_date ) . '</strong>'
 						)
 					);
 				} else {
-					esc_html_e( 'If you cancel now, your subscription will remain active until the end of your current billing period.', 'newspack-plugin' );
+					esc_html_e( 'If you cancel now, your subscription stays active until the end of the current billing period.', 'newspack-plugin' );
 				}
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
-				<?php esc_html_e( 'After this, your subscription access will end unless you choose to renew.', 'newspack-plugin' ); ?>
+				<?php esc_html_e( 'After that, your access ends unless you renew.', 'newspack-plugin' ); ?>
 			</p>
 				<?php
 			endif;
@@ -1625,6 +1643,15 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Drop the Related subscriptions table WooCommerce Subscriptions prints under order
+	 * details. Subscription and donation payments live on their own pages here, so an
+	 * order listed against a subscription only adds noise on the order and thank-you pages.
+	 */
+	public static function remove_related_subscriptions(): void {
+		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
+	}
+
+	/**
 	 * Render the order page header: the title, the order's status and its actions.
 	 *
 	 * @return bool Whether the header was rendered.
@@ -1639,7 +1666,6 @@ class My_Account_UI_V1 {
 			return false;
 		}
 		\remove_action( 'woocommerce_order_details_after_order_table', 'woocommerce_order_again_button' );
-		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
 		\load_template(
 			__DIR__ . '/templates/v1/order-header.php',
 			false,
@@ -1676,7 +1702,9 @@ class My_Account_UI_V1 {
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
-	 * a failed payment, and a clock or part-filled circle for states still in progress.
+	 * a failed payment, and a clock or part-filled circle for states still in
+	 * progress. A refund takes the settled tick; it stays neutral because the
+	 * modifier gives it no color.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1690,6 +1718,7 @@ class My_Account_UI_V1 {
 			'expired'        => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
+			'refunded'       => 'published',
 		];
 		return $icons[ $status ] ?? 'pending';
 	}
@@ -1702,6 +1731,15 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_status( string $status, string $label ): void {
 		self::print_status( self::get_status_modifier( $status ), self::get_status_icon( $status ), $label );
+	}
+
+	/**
+	 * Render an in-progress status with no severity: the pending icon and a label.
+	 *
+	 * @param string $label Label to show.
+	 */
+	public static function render_neutral_status( string $label ): void {
+		self::print_status( '', 'pending', $label );
 	}
 
 	/**
@@ -1790,7 +1828,9 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The status label for a subscription, naming an unpaid renewal as such: failed when a
-	 * charge was declined, due when none was tried, as the payment notice words it.
+	 * charge was declined, due when none was tried, as the payment notice words it. Canceled
+	 * statuses use US spelling and sentence case instead of WooCommerce's "Cancelled" and
+	 * "Pending Cancellation".
 	 *
 	 * @param \WC_Subscription $subscription   The subscription.
 	 * @param bool|null        $payment_failed Whether its renewal payment failed, when the caller already knows.
@@ -1804,7 +1844,15 @@ class My_Account_UI_V1 {
 			}
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
-		return \wcs_get_subscription_status_name( $subscription->get_status() );
+		$status = $subscription->get_status();
+		$label  = \wcs_get_subscription_status_name( $status );
+		if ( 'pending-cancel' === $status && 'Pending Cancellation' === $label ) {
+			return \_x( 'Pending cancellation', 'Subscription status', 'newspack-plugin' );
+		}
+		if ( 'cancelled' === $status && 'Cancelled' === $label ) {
+			return \_x( 'Canceled', 'Subscription status', 'newspack-plugin' );
+		}
+		return $label;
 	}
 
 	/**
@@ -1817,14 +1865,34 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * The status label for an order: a completed order reads as paid.
+	 * Render a subscription's state as an icon and its label, for a table cell. It has the
+	 * label and severity of the card's badge.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 */
+	public static function render_subscription_status_inline( $subscription ): void {
+		$payment_failed = self::subscription_payment_failed( $subscription );
+		$icon_status    = $payment_failed ? 'failed' : $subscription->get_status();
+		self::print_status( self::get_subscription_status_modifier( $subscription ), self::get_status_icon( $icon_status ), self::get_subscription_status_label( $subscription, $payment_failed ) );
+	}
+
+	/**
+	 * The status label for an order: a completed order reads as paid. A canceled order uses US
+	 * spelling instead of WooCommerce's "Cancelled".
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
 	 */
 	public static function get_order_status_label( $order ): string {
 		$status = $order->get_status();
-		return 'completed' === $status ? __( 'Paid', 'newspack-plugin' ) : \wc_get_order_status_name( $status );
+		if ( 'completed' === $status ) {
+			return __( 'Paid', 'newspack-plugin' );
+		}
+		$label = \wc_get_order_status_name( $status );
+		if ( 'cancelled' === $status && 'Cancelled' === $label ) {
+			return \_x( 'Canceled', 'Order status', 'newspack-plugin' );
+		}
+		return $label;
 	}
 
 	/**
@@ -2004,7 +2072,7 @@ class My_Account_UI_V1 {
 			[
 				'id'      => 'confirm-order-cancellation',
 				'title'   => __( 'Cancel order', 'newspack-plugin' ),
-				'content' => '<p>' . \esc_html__( 'The order will be cancelled and can no longer be paid. This cannot be undone.', 'newspack-plugin' ) . '</p>',
+				'content' => '<p>' . \esc_html__( 'The order will be canceled and can no longer be paid. You can\'t undo this.', 'newspack-plugin' ) . '</p>',
 				'actions' => [
 					'confirm' => [
 						'label' => __( 'Cancel order', 'newspack-plugin' ),

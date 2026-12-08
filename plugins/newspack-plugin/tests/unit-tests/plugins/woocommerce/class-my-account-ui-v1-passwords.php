@@ -343,7 +343,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_2' => [ 'Enter the same new password in both fields.' ] ], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 
 	/**
@@ -431,6 +431,31 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The change password modal opens on load for errors shown under its fields,
+	 * and stays closed for errors that stay page notices, so they aren't covered.
+	 */
+	public function test_modal_opens_on_load_only_for_field_errors() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'expired_key', 'This key is invalid or has already been used.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password1' );
+		$this->assertSame( [ 'This key is invalid or has already been used.' ], $this->process_submission( $user ) );
+		$this->assertFalse( My_Account_UI_V1_Passwords::opens_on_load() );
+		remove_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
+		$this->process_submission( $user );
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+
+		$this->clear_field_errors();
+		$_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] = '1';
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+		unset( $_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] );
+	}
+
+	/**
 	 * A reader without a password gets no change password form, so its errors stay
 	 * at the top of the page.
 	 */
@@ -484,5 +509,51 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 
 		$this->assertSame( [ 'Passwords do not match.' ], $this->process_submission( $user ) );
 		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
+	}
+
+	/**
+	 * Submit the password form with the nonce maybe_generate_password_reset_key() checks.
+	 */
+	private function submit_password_change() {
+		$_POST = wp_slash(
+			[
+				'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+				'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+			]
+		);
+	}
+
+	/**
+	 * Changing the password while signed in doesn't verify the email address:
+	 * that takes the emailed link.
+	 */
+	public function test_signed_in_change_does_not_verify_email() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_change();
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		add_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		$this->assertFalse( has_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] ) );
+
+		// WooCommerce fires this when it saves the new password.
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertFalse( Reader_Activation::is_reader_verified( $reader ) );
+	}
+
+	/**
+	 * The emailed reset flow still verifies the email address.
+	 */
+	public function test_reset_flow_verifies_email() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$this->start_reset_flow();
+		$this->submit_password_change();
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertTrue( Reader_Activation::is_reader_verified( $reader ) );
 	}
 }

@@ -1,3 +1,10 @@
+## newspack-content-blocks [1.0.1](https://github.com/Automattic/newspack-workspace/compare/newspack-content-blocks@1.0.0...newspack-content-blocks@1.0.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **newspack-content-blocks:** fix editor preview fatal with Yoast SEO ([#1846](https://github.com/Automattic/newspack-workspace/issues/1846)) ([3f0133b](https://github.com/Automattic/newspack-workspace/commit/3f0133b30cef907a20b6b75574bc835fde95ed28))
+
 # newspack-content-blocks 1.0.0 (2026-12-07)
 
 

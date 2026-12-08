@@ -128,6 +128,33 @@ final class My_Account_Avatar {
 	const JSON_AVATAR_SIZES = [ 32, 64, self::PREVIEW_SIZE, self::PREVIEW_SIZE * 2 ];
 
 	/**
+	 * User meta caching whether the reader has a Gravatar: a fingerprint of the
+	 * Gravatar URL checked, the result, and when it expires.
+	 */
+	const GRAVATAR_META_KEY = 'newspack_reader_gravatar';
+
+	/**
+	 * Gravatar's page for changing the photo on a Gravatar account.
+	 */
+	const GRAVATAR_MANAGE_URL = 'https://gravatar.com/profile/avatars';
+
+	/**
+	 * Seconds to wait for Gravatar before showing the photo row as if the reader
+	 * had none.
+	 */
+	const GRAVATAR_TIMEOUT = 1;
+
+	/**
+	 * How long each Gravatar check result is kept, in seconds. A reader who has no
+	 * Gravatar yet may be setting one up, and an unanswered check is retried soon.
+	 */
+	const GRAVATAR_CACHE_TTL = [
+		'found'   => DAY_IN_SECONDS,
+		'missing' => HOUR_IN_SECONDS,
+		'unknown' => 10 * MINUTE_IN_SECONDS,
+	];
+
+	/**
 	 * Image editors used for avatars, in order of preference.
 	 */
 	const IMAGE_EDITORS = [ 'Newspack\\My_Account_Avatar_GD_Editor', 'Newspack\\My_Account_Avatar_Imagick_Editor' ];
@@ -318,6 +345,137 @@ final class My_Account_Avatar {
 	}
 
 	/**
+	 * Whether the avatar the site shows for the user is their own Gravatar. Asked
+	 * only while reader photos are on and the user has not uploaded one, and only
+	 * when the site would show a Gravatar at all: another plugin's avatar, or a
+	 * forced default image, means the answer would never be seen. Gravatar is
+	 * asked for the same image URL `get_avatar()` uses, so only the email hash it
+	 * already prints leaves the site. The answer is kept per user, keyed to that
+	 * URL, so a changed email address or avatar rating asks again.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return bool|null True when the user has a Gravatar, false when they have
+	 *                   none, null when it was not asked or Gravatar did not answer.
+	 */
+	public static function has_gravatar( int $user_id ): ?bool {
+		if ( ! $user_id || ! self::is_enabled() || self::has_avatar( $user_id ) ) {
+			return null;
+		}
+
+		/**
+		 * Filters whether to ask Gravatar if a reader has a Gravatar, so Account
+		 * settings can say where their photo comes from. Returning false skips the
+		 * request, and the photo row shows as it does for a reader without one.
+		 *
+		 * @param bool $check   Whether to ask Gravatar.
+		 * @param int  $user_id User ID.
+		 */
+		if ( ! \apply_filters( 'newspack_my_account_gravatar_check', true, $user_id ) ) {
+			return null;
+		}
+
+		$url = self::get_gravatar_check_url( $user_id );
+		if ( ! $url ) {
+			return null;
+		}
+
+		$key    = md5( $url );
+		$cached = \get_user_option( self::GRAVATAR_META_KEY, $user_id );
+		if (
+			is_array( $cached )
+			&& isset( $cached['key'], $cached['status'], $cached['expires'] )
+			&& is_string( $cached['status'] )
+			&& isset( self::GRAVATAR_CACHE_TTL[ $cached['status'] ] )
+			&& $key === $cached['key']
+			&& (int) $cached['expires'] > time()
+		) {
+			$status = $cached['status'];
+		} else {
+			$status = self::request_gravatar_status( $url );
+			\update_user_option(
+				$user_id,
+				self::GRAVATAR_META_KEY,
+				[
+					'key'     => $key,
+					'status'  => $status,
+					'expires' => time() + self::GRAVATAR_CACHE_TTL[ $status ],
+				]
+			);
+		}
+
+		if ( 'unknown' === $status ) {
+			return null;
+		}
+		return 'found' === $status;
+	}
+
+	/**
+	 * The URL that asks Gravatar for the user's own image and nothing else: the
+	 * avatar URL `get_avatar()` would print, with a 404 in place of the default
+	 * image. Empty when that avatar is not a Gravatar, or always the default one.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string
+	 */
+	private static function get_gravatar_check_url( int $user_id ): string {
+		$avatar_url = \get_avatar_url( $user_id, [ 'size' => self::PREVIEW_SIZE ] );
+		if ( ! $avatar_url ) {
+			return '';
+		}
+		$parts = \wp_parse_url( $avatar_url );
+		if (
+			empty( $parts['host'] )
+			|| empty( $parts['path'] )
+			|| ! preg_match( '/(^|\.)gravatar\.com$/', strtolower( $parts['host'] ) )
+			|| ! preg_match( '#^/avatar/([a-f0-9]{32}|[a-f0-9]{64})$#', strtolower( $parts['path'] ), $matches )
+		) {
+			return '';
+		}
+		$query = [];
+		if ( ! empty( $parts['query'] ) ) {
+			parse_str( $parts['query'], $query );
+		}
+		if ( isset( $query['f'] ) && 'y' === $query['f'] ) {
+			return '';
+		}
+		$args = [
+			's' => self::PREVIEW_SIZE,
+			'd' => '404',
+		];
+		if ( ! empty( $query['r'] ) && is_string( $query['r'] ) ) {
+			$args['r'] = $query['r'];
+		}
+		return \add_query_arg( rawurlencode_deep( $args ), 'https://secure.gravatar.com/avatar/' . $matches[1] );
+	}
+
+	/**
+	 * Ask Gravatar whether it has an image for the URL.
+	 *
+	 * @param string $url URL from get_gravatar_check_url().
+	 *
+	 * @return string 'found', 'missing' or 'unknown'.
+	 */
+	private static function request_gravatar_status( string $url ): string {
+		$response = \wp_safe_remote_head(
+			$url,
+			[
+				'timeout'     => self::GRAVATAR_TIMEOUT,
+				'redirection' => 0,
+			]
+		);
+		if ( \is_wp_error( $response ) ) {
+			return 'unknown';
+		}
+		return match ( (int) \wp_remote_retrieve_response_code( $response ) ) {
+			200     => 'found',
+			404     => 'missing',
+			default => 'unknown',
+		};
+	}
+
+	/**
 	 * Messages for the errors an upload can end in.
 	 *
 	 * @param string $code Error code.
@@ -440,13 +598,14 @@ final class My_Account_Avatar {
 
 	/**
 	 * The reply to a photo form sent with `fetch`, which stays on the page: the
-	 * notice, whether the user now has a photo, and their avatar URLs at the sizes
-	 * Account settings and the account menu show, so both can update in place.
+	 * notice, whether the user now has a photo, whether the avatar shown in its
+	 * place is their Gravatar, and their avatar URLs at the sizes Account
+	 * settings and the account menu show, so both can update in place.
 	 *
 	 * @param array{type: string, message: string} $result  Result from process_request().
 	 * @param int                                  $user_id User whose photo the form changed.
 	 *
-	 * @return array{success: bool, message: string, has_avatar: bool, avatar_urls: array<int, string>}
+	 * @return array{success: bool, message: string, has_avatar: bool, has_gravatar: bool, avatar_urls: array<int, string>}
 	 */
 	public static function get_json_response( array $result, int $user_id ): array {
 		$avatar_urls = [];
@@ -457,10 +616,11 @@ final class My_Account_Avatar {
 			}
 		}
 		return [
-			'success'     => 'success' === $result['type'],
-			'message'     => $result['message'],
-			'has_avatar'  => $user_id && self::has_avatar( $user_id ),
-			'avatar_urls' => $avatar_urls,
+			'success'      => 'success' === $result['type'],
+			'message'      => $result['message'],
+			'has_avatar'   => $user_id && self::has_avatar( $user_id ),
+			'has_gravatar' => $user_id && 'success' === $result['type'] && true === self::has_gravatar( $user_id ),
+			'avatar_urls'  => $avatar_urls,
 		];
 	}
 
@@ -468,7 +628,7 @@ final class My_Account_Avatar {
 	 * The reply to a photo form sent with `fetch` by a visitor who is no longer
 	 * signed in.
 	 *
-	 * @return array{success: bool, message: string, has_avatar: bool, avatar_urls: array<int, string>}|null Null when the request is not this form, or the visitor is signed in.
+	 * @return array{success: bool, message: string, has_avatar: bool, has_gravatar: bool, avatar_urls: array<int, string>}|null Null when the request is not this form, or the visitor is signed in.
 	 */
 	private static function get_signed_out_json_response(): ?array {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- routing only; nothing changes.
@@ -476,10 +636,11 @@ final class My_Account_Avatar {
 			return null;
 		}
 		return [
-			'success'     => false,
-			'message'     => self::get_error_message( 'expired' ),
-			'has_avatar'  => false,
-			'avatar_urls' => [],
+			'success'      => false,
+			'message'      => self::get_error_message( 'expired' ),
+			'has_avatar'   => false,
+			'has_gravatar' => false,
+			'avatar_urls'  => [],
 		];
 	}
 
@@ -714,7 +875,9 @@ final class My_Account_Avatar {
 	 * field, and Upload or Change and Remove buttons. A plain form post, so it
 	 * works without JavaScript; with it, the form is sent with `fetch` and the
 	 * page stays put. Remove is printed hidden when there is no photo, so it can
-	 * be shown once one is uploaded.
+	 * be shown once one is uploaded. When the avatar shown is the reader's
+	 * Gravatar, a note says so and a link opens Gravatar to change it there; both
+	 * are printed hidden otherwise, so they can show again once a photo is removed.
 	 *
 	 * @param \WP_User $user The signed-in user.
 	 */
@@ -729,12 +892,15 @@ final class My_Account_Avatar {
 		if ( ! self::is_enabled() ) {
 			return;
 		}
-		$hint_id    = self::FILE_FIELD . '_hint';
-		$hint       = sprintf(
+		$hint_id      = self::FILE_FIELD . '_hint';
+		$hint         = sprintf(
 			/* translators: %s: largest accepted file size, such as "5 MB". */
 			\__( 'Up to %s.', 'newspack-plugin' ),
 			self::get_max_file_size_label()
 		);
+		$gravatar_id  = self::FILE_FIELD . '_gravatar';
+		$has_gravatar = ! $has_avatar && true === self::has_gravatar( (int) $user->ID );
+		$describedby  = $has_gravatar ? $gravatar_id . ' ' . $hint_id : $hint_id;
 		?>
 		<form
 			class="newspack-my-account__avatar-form newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-start newspack-ui__stack--gap-4"
@@ -762,6 +928,17 @@ final class My_Account_Avatar {
 			<div class="newspack-my-account__avatar-control newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2">
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
 					<label for="<?php echo \esc_attr( self::FILE_FIELD ); ?>"><?php \esc_html_e( 'Profile photo', 'newspack-plugin' ); ?></label>
+					<span class="screen-reader-text newspack-my-account__avatar-gravatar<?php echo $has_gravatar ? '' : ' hidden'; ?>" id="<?php echo \esc_attr( $gravatar_id ); ?>"<?php echo $has_gravatar ? '' : ' hidden'; ?>>
+						<?php
+						echo \esc_html(
+							sprintf(
+								/* translators: %s: Gravatar, a brand name. */
+								\__( 'Your photo comes from %s. Uploading one here changes it on this site only.', 'newspack-plugin' ),
+								'Gravatar'
+							)
+						);
+						?>
+					</span>
 					<span class="newspack-ui__helper-text" id="<?php echo \esc_attr( $hint_id ); ?>"><?php echo \esc_html( $hint ); ?></span>
 				</div>
 				<input type="hidden" name="MAX_FILE_SIZE" value="<?php echo \esc_attr( (string) self::get_max_file_size() ); ?>" />
@@ -771,17 +948,34 @@ final class My_Account_Avatar {
 					name="<?php echo \esc_attr( self::FILE_FIELD ); ?>"
 					id="<?php echo \esc_attr( self::FILE_FIELD ); ?>"
 					accept="<?php echo \esc_attr( implode( ',', self::get_mime_types() ) ); ?>"
-					aria-describedby="<?php echo \esc_attr( $hint_id ); ?>"
+					aria-describedby="<?php echo \esc_attr( $describedby ); ?>"
 				/>
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 					<?php \wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD ); ?>
 					<input type="hidden" name="action" value="<?php echo \esc_attr( self::ACTION ); ?>" />
 					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="upload" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small">
 						<?php echo \esc_html( $has_avatar ? \__( 'Change photo', 'newspack-plugin' ) : \__( 'Upload photo', 'newspack-plugin' ) ); ?>
 					</button>
-					<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small<?php echo $has_avatar ? '' : ' hidden'; ?>"<?php echo $has_avatar ? '' : ' hidden'; ?>>
-						<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
-					</button>
+					<span class="newspack-my-account__avatar-secondary">
+						<button type="submit" name="<?php echo \esc_attr( self::SUBMIT_FIELD ); ?>" value="remove" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small<?php echo $has_avatar ? '' : ' hidden'; ?>"<?php echo $has_avatar ? '' : ' hidden'; ?>>
+							<?php \esc_html_e( 'Remove photo', 'newspack-plugin' ); ?>
+						</button>
+						<a href="<?php echo \esc_url( self::GRAVATAR_MANAGE_URL ); ?>" class="newspack-ui__link newspack-my-account__avatar-gravatar newspack-my-account__avatar-gravatar-link<?php echo $has_gravatar ? '' : ' hidden'; ?>" target="_blank" rel="noopener"<?php echo $has_gravatar ? '' : ' hidden'; ?>>
+							<?php
+							$link_label = sprintf(
+								/* translators: %s: Gravatar, a brand name. */
+								\__( 'Change on %s', 'newspack-plugin' ),
+								'Gravatar'
+							);
+							$link_words = preg_split( '/\s+/u', trim( $link_label ) );
+							$link_last  = (string) array_pop( $link_words );
+							echo \esc_html( $link_words ? implode( ' ', $link_words ) . ' ' : '' ) . '<span class="newspack-my-account__avatar-gravatar-link-end">' . \esc_html( $link_last );
+							Newspack_UI_Icons::print_svg( \is_rtl() ? 'arrowUpLeft' : 'arrowUpRight' );
+							echo '</span>';
+							?>
+							<span class="screen-reader-text"><?php \esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
+						</a>
+					</span>
 				</div>
 			</div>
 		</form>
@@ -1337,8 +1531,9 @@ final class My_Account_Avatar {
 	public static function erase_personal_data( $email_address ): array {
 		$user    = \get_user_by( 'email', (string) $email_address );
 		$removed = $user ? self::remove_avatar( (int) $user->ID ) : 0;
+		$cleared = $user && \delete_user_option( (int) $user->ID, self::GRAVATAR_META_KEY );
 		return [
-			'items_removed'  => $removed > 0,
+			'items_removed'  => $removed > 0 || $cleared,
 			'items_retained' => false,
 			'messages'       => [],
 			'done'           => true,
