@@ -82,6 +82,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		preg_match( $pattern, $html, $match );
 		return $match[0];
 	}
+
 	/**
 	 * The change password modal's markup.
 	 *
@@ -206,9 +207,10 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 
 	/**
 	 * The Password card offers a Change password link that falls back to the
-	 * open state, and the fields live in a closed modal.
+	 * no-script form, and the fields live in a closed modal whose Cancel doesn't
+	 * submit it.
 	 */
-	public function test_password_row_starts_collapsed() {
+	public function test_password_modal_starts_closed() {
 		$user = $this->sign_in_reader();
 		$html = $this->render_template( $user );
 
@@ -228,14 +230,36 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		}
 		$this->assertStringContainsString( 'value="newspack_my_account_reset_password"', $modal_html );
 		$this->assertStringContainsString( 'Save password</span></button>', $modal_html );
-		$this->assertStringContainsString( 'newspack-ui__modal__close', $modal_html );
-		$this->assertStringContainsString( '<span>Cancel</span></button>', $modal_html );
+		$this->assertMatchesRegularExpression( '#<button type="button" class="[^"]*newspack-ui__modal__close[^"]*"[^>]*><span>Cancel</span></button>#', $modal_html );
 		$this->assertStringContainsString( '>Forgot password</a>', $modal_html );
 
-		$this->assertStringNotContainsString( 'data-password-toggle', $html );
-		$this->assertStringNotContainsString( 'data-password-cancel', $html );
-		$this->assertStringNotContainsString( 'newspack-my-account__settings-row-actions', $html );
+		$this->assertStringNotContainsString( 'data-open-on-load', $toggle );
 		$this->assertStringNotContainsString( '<noscript>', $html );
+	}
+
+	/**
+	 * Forgot password in the modal carries the nonce the reset request handler
+	 * checks, under the parameter it reads.
+	 */
+	public function test_forgot_password_link_passes_the_reset_request_check() {
+		$link = $this->tag( '/<a id="newspack-my-account__reset-password"[^>]*>/', $this->get_modal( $this->render_template( $this->sign_in_reader() ) ) );
+		$this->assertMatchesRegularExpression( '/href="\?' . preg_quote( WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM, '/' ) . '=[^"&]+"/', $link );
+		preg_match( '/href="\?' . preg_quote( WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM, '/' ) . '=([^"&]+)"/', $link, $nonce );
+		$this->assertNotFalse( wp_verify_nonce( $nonce[1], WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM ) );
+	}
+
+	/**
+	 * The form names the account for password managers, so they update the saved
+	 * password, without a field anyone sees, reaches or submits.
+	 */
+	public function test_password_form_names_the_account_for_password_managers() {
+		$user     = $this->sign_in_reader();
+		$username = $this->tag( '/<input[^>]*autocomplete="username"[^>]*>/', $this->get_modal( $this->render_template( $user ) ) );
+		$this->assertStringContainsString( 'value="' . esc_attr( $user->user_email ) . '"', $username );
+		$this->assertMatchesRegularExpression( '/\shidden\s/', $username );
+		$this->assertMatchesRegularExpression( '/\sdisabled\s/', $username );
+		$this->assertStringNotContainsString( 'name=', $username );
+		$this->assertStringNotContainsString( 'id=', $username );
 	}
 
 	/**
@@ -263,31 +287,57 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A submission that comes back with errors renders the modal open, as does the
-	 * no-script link, which also gets the form in the page. A forged submission
-	 * gets neither.
+	 * The modal always renders closed, so browsers without scripts never show it.
+	 * The link asks the script to open it on load after a submission with field
+	 * errors and for the no-script link, which also gets the form in the page.
+	 * A forged submission gets neither.
 	 */
-	public function test_password_row_opens_after_failed_submission() {
-		$user = $this->sign_in_reader();
+	public function test_password_modal_opens_on_load_when_asked() {
+		$user   = $this->sign_in_reader();
+		$dialog = '/<dialog id="newspack-my-account__change-password"[^>]*>/';
+		$toggle = '/<a[^>]*data-change-password-toggle[^>]*>/';
 
 		$_POST = [
 			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
 			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
 		];
-		$html  = $this->render_template( $user );
-		$this->assertStringContainsString( 'data-state="open"', $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html ) );
+		$this->set_field_errors( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ] );
+		$html = $this->render_template( $user );
+		$this->assertStringContainsString( 'data-state="closed"', $this->tag( $dialog, $html ) );
+		$this->assertStringContainsString( 'data-open-on-load', $this->tag( $toggle, $html ) );
 		$this->assertStringContainsString( '<noscript><form', $html );
 
+		$this->set_field_errors( [] );
 		$_POST['woocommerce-reset-password-nonce'] = 'forged';
 		$html = $this->render_template( $user );
-		$this->assertStringContainsString( 'data-state="closed"', $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html ) );
+		$this->assertStringContainsString( 'data-state="closed"', $this->tag( $dialog, $html ) );
+		$this->assertStringNotContainsString( 'data-open-on-load', $this->tag( $toggle, $html ) );
 		$this->assertStringNotContainsString( '<noscript>', $html );
 
 		$_POST = [];
 		$_GET  = [ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM => '1' ];
 		$html  = $this->render_template( $user );
-		$this->assertStringContainsString( 'data-state="open"', $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html ) );
+		$this->assertStringContainsString( 'data-state="closed"', $this->tag( $dialog, $html ) );
+		$this->assertStringContainsString( 'data-open-on-load', $this->tag( $toggle, $html ) );
 		$this->assertMatchesRegularExpression( '#<noscript><form[^>]*id="newspack-my-account__password-form"[^>]*>.*name="current_password".*Save password</button>.*Cancel</a></p></form></noscript>#s', $html );
+	}
+
+	/**
+	 * A failed submission whose errors aren't about a field leaves the modal closed,
+	 * so the page notice carrying them stays in view. Browsers without scripts
+	 * still get the form back.
+	 */
+	public function test_password_modal_stays_closed_for_errors_without_a_field() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$html  = $this->render_template( $user );
+
+		$this->assertStringContainsString( 'data-state="closed"', $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html ) );
+		$this->assertStringNotContainsString( 'data-open-on-load', $this->tag( '/<a[^>]*data-change-password-toggle[^>]*>/', $html ) );
+		$this->assertStringContainsString( '<noscript><form', $html );
 	}
 
 	/**
@@ -321,11 +371,11 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$html = $this->render_template( $user );
 		$modal = $this->get_modal( $html );
 
-		$this->assertStringContainsString( 'data-state="open"', $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html ) );
+		$this->assertStringContainsString( 'data-open-on-load', $this->tag( '/<a[^>]*data-change-password-toggle[^>]*>/', $html ) );
 
 		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $modal );
 		$this->assertStringContainsString( 'aria-invalid="true"', $current );
-		$this->assertStringContainsString( 'aria-describedby="current_password-error"', $current );
+		$this->assertStringContainsString( 'aria-describedby="current_password-error password_2-error"', $current );
 		$this->assertStringContainsString( 'data-autofocus', $current );
 		$this->assertMatchesRegularExpression(
 			'/<\/div><span id="current_password-error" class="newspack-ui__inline-error" data-password-field-error><svg[^>]*>.*?<\/svg>That password didn\x27t work\. Try again, or use Forgot password if you can\x27t remember it\.<\/span>/',
@@ -348,9 +398,10 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Focus lands on the first field with an error, not the first field.
+	 * The fields come back empty, so focus starts at Current password whichever
+	 * field has the error.
 	 */
-	public function test_password_errors_focus_the_first_errored_field() {
+	public function test_password_errors_focus_current_password() {
 		$user  = $this->sign_in_reader();
 		$_POST = [
 			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
@@ -361,18 +412,51 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 
 		$modal   = $this->get_modal( $html );
 		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $modal );
-		$this->assertStringNotContainsString( 'autofocus', $current );
+		$this->assertStringContainsString( 'data-autofocus', $current );
 		$this->assertStringNotContainsString( 'aria-invalid', $current );
 		$confirm = $this->tag( '/<input[^>]*id="password_2"[^>]*>/', $modal );
 		$this->assertStringContainsString( 'aria-invalid="true"', $confirm );
-		$this->assertStringContainsString( 'data-autofocus', $confirm );
+		$this->assertStringNotContainsString( 'autofocus', $confirm );
 		$this->assertSame( 1, substr_count( $modal, 'data-autofocus' ) );
 	}
 
 	/**
-	 * The no-script form asks the browser to focus the first errored field.
+	 * When the errors are all on the new password fields, Current password takes
+	 * focus described by them, so a screen reader announces them on arrival. It
+	 * still doesn't look invalid. With an error of its own, it is described by
+	 * that first and then the rest.
 	 */
-	public function test_noscript_form_autofocuses_the_first_errored_field() {
+	public function test_focused_field_announces_every_error() {
+		$user  = $this->sign_in_reader();
+		$_POST = [
+			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+		];
+		$this->set_field_errors(
+			[
+				'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ],
+				'password_2' => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->get_modal( $this->render_template( $user ) ) );
+		$this->assertStringContainsString( 'aria-describedby="password_1-error password_1-error-2 password_2-error"', $current );
+		$this->assertStringNotContainsString( 'aria-invalid', $current );
+
+		$this->set_field_errors(
+			[
+				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
+				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+			]
+		);
+		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->get_modal( $this->render_template( $user ) ) );
+		$this->assertStringContainsString( 'aria-invalid="true"', $current );
+		$this->assertStringContainsString( 'aria-describedby="current_password-error password_2-error"', $current );
+	}
+
+	/**
+	 * The no-script form asks the browser to focus Current password.
+	 */
+	public function test_noscript_form_autofocuses_current_password() {
 		$user  = $this->sign_in_reader();
 		$_POST = [
 			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
@@ -383,7 +467,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$noscript = substr( $html, strpos( $html, '<noscript>' ) );
 		$noscript = substr( $noscript, 0, strpos( $noscript, '</noscript>' ) );
 
-		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $this->tag( '/<input[^>]*id="password_1"[^>]*>/', $noscript ) );
+		$this->assertMatchesRegularExpression( '/\sautofocus[\s>\/]/', $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $noscript ) );
 		$this->assertSame( 1, substr_count( $noscript, 'autofocus' ) );
 	}
 

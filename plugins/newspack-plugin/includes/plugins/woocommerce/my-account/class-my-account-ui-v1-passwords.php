@@ -133,6 +133,18 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
+	 * Whether the change password modal opens on load: when the reader asked for it
+	 * through the URL, or their submission failed with errors that show under its
+	 * fields. Other errors stay closed, so the page notice carrying them is in view.
+	 *
+	 * @return bool
+	 */
+	public static function opens_on_load(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only decides whether a modal opens.
+		return ! empty( $_GET[ self::CHANGE_PASSWORD_URL_PARAM ] ) || ! empty( self::$field_errors );
+	}
+
+	/**
 	 * Whether the reader can also sign in with a code sent to their email.
 	 *
 	 * @param \WP_User $user The reader.
@@ -409,19 +421,26 @@ class My_Account_UI_V1_Passwords {
 
 	/**
 	 * Print the attributes that tie a change password input to its errors, if it has any.
-	 * After a failed change the first errored input takes focus, since the reload
-	 * empties all of them.
+	 * After a failed change, focus starts at Current password, since the reload empties
+	 * every field. It is described by every error on the form, so a screen reader
+	 * announces them all on arrival, and looks invalid only when it has an error of its own.
 	 *
 	 * @param string $field    Input ID.
 	 * @param bool   $in_modal Whether the input sits in the modal, whose script moves focus,
 	 *                         rather than in the no-script form, which asks the browser to.
 	 */
-	public static function print_field_error_attributes( string $field, bool $in_modal = true ): void {
-		if ( ! isset( self::$field_errors[ $field ] ) ) {
+	private static function print_field_error_attributes( string $field, bool $in_modal ): void {
+		if ( ! empty( self::$field_errors ) && self::PASSWORD_FIELDS[0] === $field ) {
+			echo $in_modal ? 'data-autofocus ' : 'autofocus ';
+			if ( isset( self::$field_errors[ $field ] ) ) {
+				echo 'aria-invalid="true" ';
+			}
+			$ids = array_merge( ...array_map( [ __CLASS__, 'get_field_error_ids' ], array_keys( self::$field_errors ) ) );
+			printf( 'aria-describedby="%s"', \esc_attr( implode( ' ', $ids ) ) );
 			return;
 		}
-		if ( array_key_first( self::$field_errors ) === $field ) {
-			echo $in_modal ? 'data-autofocus ' : 'autofocus ';
+		if ( ! isset( self::$field_errors[ $field ] ) ) {
+			return;
 		}
 		printf( 'aria-invalid="true" aria-describedby="%s"', \esc_attr( implode( ' ', self::get_field_error_ids( $field ) ) ) );
 	}
@@ -432,7 +451,7 @@ class My_Account_UI_V1_Passwords {
 	 *
 	 * @param string $field Input ID.
 	 */
-	public static function print_field_error( string $field ): void {
+	private static function print_field_error( string $field ): void {
 		if ( ! isset( self::$field_errors[ $field ] ) ) {
 			return;
 		}
@@ -492,7 +511,7 @@ class My_Account_UI_V1_Passwords {
 	 * @return string
 	 */
 	private static function get_change_password_fields( bool $in_modal ): string {
-		$reset_url = '?' . self::RESET_PASSWORD_URL_PARAM . '=' . \wp_create_nonce( self::RESET_PASSWORD_URL_PARAM );
+		$reset_url = '?' . WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM . '=' . \wp_create_nonce( WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM );
 		$required  = '&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text">' . \esc_html__( 'Required', 'newspack-plugin' ) . '</span>';
 		$inputs    = [
 			'current_password' => [ \__( 'Current password', 'newspack-plugin' ), 'current-password' ],
@@ -500,6 +519,9 @@ class My_Account_UI_V1_Passwords {
 			'password_2'       => [ \__( 'Re-enter new password', 'newspack-plugin' ), 'new-password' ],
 		];
 		ob_start();
+		?>
+		<input type="text" autocomplete="username" value="<?php echo \esc_attr( \wp_get_current_user()->user_email ); ?>" hidden disabled />
+		<?php
 		foreach ( $inputs as $id => [ $label, $autocomplete ] ) :
 			?>
 			<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
@@ -556,8 +578,9 @@ class My_Account_UI_V1_Passwords {
 	}
 
 	/**
-	 * Print the modal that changes the password. It opens by itself when the reader
-	 * asked for it through the URL or their submission failed.
+	 * Print the modal that changes the password. It renders closed, so browsers
+	 * without scripts never show it; the account settings script opens it on load
+	 * when opens_on_load() says so.
 	 */
 	public static function print_change_password_modal(): void {
 		Newspack_UI::generate_modal(
@@ -570,7 +593,6 @@ class My_Account_UI_V1_Passwords {
 				'form'            => 'POST',
 				'form_action'     => self::get_account_settings_url(),
 				'form_class'      => 'woocommerce-ResetPassword lost_reset_password',
-				'state'           => self::is_password_form_open() ? 'open' : 'closed',
 				'actions'         => [
 					'continue' => [
 						'label' => __( 'Save password', 'newspack-plugin' ),

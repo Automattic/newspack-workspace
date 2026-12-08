@@ -216,6 +216,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 				class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
 				href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
 				data-change-password-toggle
+				<?php echo My_Account_UI_V1_Passwords::opens_on_load() ? 'data-open-on-load' : ''; ?>
 			>
 				<?php \esc_html_e( 'Change password', 'newspack-plugin' ); ?>
 			</a>
