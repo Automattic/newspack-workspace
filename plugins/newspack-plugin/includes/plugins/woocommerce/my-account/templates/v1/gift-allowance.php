@@ -49,28 +49,30 @@ if ( 0 === $allowance['used'] && in_array( $args['interval'], [ 'day', 'week', '
 }
 $fill = $limit > 0 ? (int) round( 100 * $remaining / $limit ) : 0;
 ?>
-<section class="newspack-my-account__gift-allowance newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
-	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-		<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
-		<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
-	</div>
-	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-		<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
-			<p class="newspack-ui__font--bold"><?php echo esc_html( $count ); ?></p>
-			<?php if ( $aside ) : ?>
-				<p class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $aside ); ?></p>
+<section class="newspack-my-account__gift-allowance">
+	<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+			<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
+			<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
+		</div>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+				<p class="newspack-ui__font--bold"><?php echo esc_html( $count ); ?></p>
+				<?php if ( $aside ) : ?>
+					<p class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $aside ); ?></p>
+				<?php endif; ?>
+			</div>
+			<div class="newspack-ui__meter" aria-hidden="true">
+				<span class="newspack-ui__meter__fill" style="width: <?php echo esc_attr( $fill ); ?>%"></span>
+			</div>
+			<?php if ( $link_lifetime ) : ?>
+				<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
+					<?php
+					/* translators: %s: how long a gift link works, such as "5 days" */
+					echo esc_html( sprintf( __( 'Each gift link works for %s.', 'newspack-plugin' ), $link_lifetime ) );
+					?>
+				</p>
 			<?php endif; ?>
 		</div>
-		<div class="newspack-ui__meter" aria-hidden="true">
-			<span class="newspack-ui__meter__fill" style="width: <?php echo esc_attr( $fill ); ?>%"></span>
-		</div>
-		<?php if ( $link_lifetime ) : ?>
-			<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
-				<?php
-				/* translators: %s: how long a gift link works, such as "5 days" */
-				echo esc_html( sprintf( __( 'Each gift link works for %s.', 'newspack-plugin' ), $link_lifetime ) );
-				?>
-			</p>
-		<?php endif; ?>
 	</div>
 </section>

@@ -46,7 +46,8 @@
 
 @include mixins.media( mobile ) {
 	.newspack-ui__box.newspack-my-account__subscription-card,
-	.newspack-my-account__donations--summary .newspack-ui__box {
+	.newspack-my-account__donations--summary .newspack-ui__box,
+	.newspack-my-account__gift-allowance .newspack-ui__box {
 		padding: var(--newspack-ui-spacer-3);
 	}
 
