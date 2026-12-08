@@ -231,105 +231,97 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 
 	/**
 	 * An account that refuses writes but still answers the health check's
-	 * read passes the check, so the refused pushes are the only signal. The
-	 * first refusal after a check has passed alerts, once.
+	 * read passes the check, so the refused push is the only signal. It
+	 * waits for the integration's next check, and the pass alerts for it,
+	 * once: later refusals and passes from the same account problem add
+	 * nothing.
 	 */
-	public function test_refused_push_alerts_once_after_a_passing_health_check() {
+	public function test_refused_push_alerts_once_when_the_next_health_check_passes() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
 		$this->refuse_push( 'esp' );
-		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'], 'No check has run since the refusals began.' );
+		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'], 'The refusal waits for the check.' );
 
 		$this->pass_health_check( 'esp' );
-		$this->refuse_push( 'esp' );
 		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
 		$message = $this->captured['sync_permanent_failure']['error'][0]['message'];
-		$this->assertStringContainsString( 'health check has passed in that time', $message );
-		$this->assertStringContainsString( 'refused since ' . gmdate( 'Y-m-d', get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] ), $message );
+		$this->assertStringContainsString( 'Integration "Mock esp" passes its health check', $message );
+		$this->assertStringContainsString( 'since ' . gmdate( 'Y-m-d', get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] ), $message );
+		$this->assertStringContainsString( 'Last error: Payment Required', $message );
 
-		$this->pass_health_check( 'esp' );
 		$this->refuse_push( 'esp' );
+		$this->pass_health_check( 'esp' );
 		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'], 'One alert per account problem.' );
 		$this->assertCount( 2, $this->captured['sync_permanent_failure']['warning'], 'Every hourly report still reaches the log.' );
 	}
 
 	/**
-	 * Refusals with no passing check in between prove nothing about the
-	 * check, which may not have run since the account broke.
+	 * A check that fails sees the account problem itself and owns its report,
+	 * so the refused push is dropped and a later pass doesn't alert for it.
 	 */
-	public function test_refused_pushes_without_a_passing_health_check_do_not_alert() {
+	public function test_refused_push_does_not_alert_when_the_next_health_check_fails() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
 		$this->refuse_push( 'esp' );
-		$this->refuse_push( 'esp' );
+		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
+		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
 
+		$this->pass_health_check( 'esp' );
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertCount( 2, $this->captured['sync_permanent_failure']['warning'] );
 	}
 
 	/**
-	 * A check that fails may be about to report the account itself, so it
-	 * takes back the mark of an earlier pass, and a refusal that follows
-	 * doesn't alert.
+	 * A push refused while the check is failing is not recorded: the pass
+	 * that ends the streak says nothing about a push refused during it.
 	 */
-	public function test_refused_push_does_not_alert_after_a_failing_health_check() {
+	public function test_refused_push_during_a_failing_health_check_is_not_recorded() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
-		$this->refuse_push( 'esp' );
-		$this->pass_health_check( 'esp' );
 		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
 		$this->refuse_push( 'esp' );
+		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
 
+		$this->pass_health_check( 'esp' );
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
 	}
 
 	/**
-	 * The record outlives a failing check. A check that only fails now and
-	 * then never reports the account, so once it passes again the next
-	 * refusal alerts, dated from the first refusal.
+	 * Where the check isn't running the refusal alerts at once, so nothing
+	 * waits for a check that may never come.
 	 */
-	public function test_refused_push_alerts_once_a_failing_health_check_passes_again() {
-		$this->capture_alerts( 'sync_permanent_failure' );
+	public function test_refused_push_is_not_recorded_while_the_health_check_is_not_running() {
+		$this->set_health_check_next_run( false );
 
 		$this->refuse_push( 'esp' );
-		$first_refused_at = get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'];
-		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
-		$this->pass_health_check( 'esp' );
-		$this->refuse_push( 'esp' );
 
-		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertSame( $first_refused_at, get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] );
+		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
 	}
 
 	/**
-	 * A record ends after SYNC_REFUSAL_MAX_GAP without a refusal, so a check
-	 * that passed during an old account problem says nothing about a new one.
+	 * A record ends after SYNC_REFUSAL_MAX_GAP without a refusal, so the
+	 * alert for an old account problem doesn't silence a new one.
 	 */
-	public function test_refused_push_after_a_long_silence_starts_over() {
+	public function test_refused_push_after_a_long_silence_alerts_again() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
 		$this->refuse_push( 'esp' );
 		$this->pass_health_check( 'esp' );
-
-		$state                           = get_option( Alert_Manager::SYNC_REFUSAL_OPTION );
-		$state['esp']['last_refused_at'] = time() - Alert_Manager::SYNC_REFUSAL_MAX_GAP - 1;
-		update_option( Alert_Manager::SYNC_REFUSAL_OPTION, $state, false );
+		$this->end_refusal_record( 'esp' );
 
 		$this->refuse_push( 'esp' );
-		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['check_passed'] );
+		$this->pass_health_check( 'esp' );
+
+		$this->assertCount( 2, $this->captured['sync_permanent_failure']['error'] );
 	}
 
 	/**
-	 * Once the account is fixed nothing refuses a push again, so the next
-	 * passing check is what removes the record a day later.
+	 * Once the account is fixed nothing refuses a push again, so a passing
+	 * check is what removes the record a day later.
 	 */
 	public function test_health_check_pass_removes_an_ended_refusal_record() {
 		$this->refuse_push( 'esp' );
-
-		$state                           = get_option( Alert_Manager::SYNC_REFUSAL_OPTION );
-		$state['esp']['last_refused_at'] = time() - Alert_Manager::SYNC_REFUSAL_MAX_GAP - 1;
-		update_option( Alert_Manager::SYNC_REFUSAL_OPTION, $state, false );
+		$this->pass_health_check( 'esp' );
+		$this->end_refusal_record( 'esp' );
 
 		$this->pass_health_check( 'esp' );
 		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
@@ -337,39 +329,49 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 
 	/**
 	 * Records are per integration: one integration's passing check doesn't
-	 * alert for another's refusals.
+	 * alert for another's refused push.
 	 */
 	public function test_refused_push_records_are_per_integration() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
 		$this->refuse_push( 'esp' );
-		$this->refuse_push( 'crm' );
 		$this->pass_health_check( 'crm' );
-		$this->refuse_push( 'esp' );
-		$this->refuse_push( 'crm' );
+		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
 
-		$this->assertSame( [ 'crm' ], array_column( array_column( $this->captured['sync_permanent_failure']['error'], 'context' ), 'integration_id' ) );
+		$this->pass_health_check( 'esp' );
+		$this->assertSame( [ 'esp' ], array_column( array_column( $this->captured['sync_permanent_failure']['error'], 'context' ), 'integration_id' ) );
 	}
 
 	/**
 	 * A deletion flag saved without its fields is not an account refusal, so
-	 * it neither opens a record nor alerts after a passing check.
+	 * it opens no record and a passing check doesn't alert for it.
 	 */
-	public function test_deletion_flag_config_failure_does_not_alert_after_a_passing_health_check() {
+	public function test_deletion_flag_config_failure_does_not_alert_when_the_health_check_passes() {
 		$this->capture_alerts( 'sync_permanent_failure' );
 
-		$extra = [
-			'mode'   => 'flag',
-			'reason' => 'The provider saved the deletion flag without these fields: NP_Account_Deleted.',
-		];
-		$this->refuse_push( 'esp', $extra );
+		$this->refuse_push(
+			'esp',
+			[
+				'mode'   => 'flag',
+				'reason' => 'The provider saved the deletion flag without these fields: NP_Account_Deleted.',
+			]
+		);
 		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
 
 		$this->pass_health_check( 'esp' );
-		$this->refuse_push( 'esp', $extra );
-
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertCount( 2, $this->captured['sync_permanent_failure']['warning'] );
+	}
+
+	/**
+	 * Helper: move an integration's last refused push past
+	 * SYNC_REFUSAL_MAX_GAP, as if the account had been fixed a day ago.
+	 *
+	 * @param string $integration_id Integration ID.
+	 */
+	private function end_refusal_record( $integration_id ) {
+		$state                                       = get_option( Alert_Manager::SYNC_REFUSAL_OPTION );
+		$state[ $integration_id ]['last_refused_at'] = time() - Alert_Manager::SYNC_REFUSAL_MAX_GAP - 1;
+		update_option( Alert_Manager::SYNC_REFUSAL_OPTION, $state, false );
 	}
 
 	/**
