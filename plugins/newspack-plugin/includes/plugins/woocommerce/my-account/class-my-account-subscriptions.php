@@ -121,6 +121,16 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * The markup a card's title and lines may carry: post HTML, plus the `bdi` element
+	 * WooCommerce wraps prices in, so amounts read in the right direction in any language.
+	 *
+	 * @return array
+	 */
+	public static function get_allowed_html(): array {
+		return array_merge( \wp_kses_allowed_html( 'post' ), [ 'bdi' => [] ] );
+	}
+
+	/**
 	 * Render a card for a subscription in progress.
 	 *
 	 * @param array $args Card arguments, as the subscription-card template documents them.

@@ -425,8 +425,15 @@ class WooCommerce_My_Account {
 				return $items;
 			}
 
-			$default_disabled_items = array_merge( $default_disabled_items, [ 'dashboard', 'members-area' ] );
-			$customer_id            = \get_current_user_id();
+			$default_disabled_items[] = 'members-area';
+			if ( My_Account_Overview::is_enabled() ) {
+				if ( isset( $items['dashboard'] ) ) {
+					$items['dashboard'] = __( 'Overview', 'newspack-plugin' );
+				}
+			} else {
+				$default_disabled_items[] = 'dashboard';
+			}
+			$customer_id = \get_current_user_id();
 			if ( class_exists( 'WC_Customer' ) ) {
 				$ignored_fields   = [ 'first_name', 'last_name', 'email' ];
 				$customer         = new \WC_Customer( $customer_id );
@@ -747,7 +754,8 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Redirect to "Account settings" if accessing "My Account" directly.
+	 * Redirect to "Account settings" if accessing "My Account" directly, unless the
+	 * reader opens My Account on the Overview.
 	 * Do not redirect if the request is a resubscribe or renewal request, as
 	 * these requests do their own redirect to the cart/checkout page.
 	 * Do not redirect if this request is a membership cancellation.
@@ -774,7 +782,7 @@ class WooCommerce_My_Account {
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
-			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) ) {
+			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
 				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
 				exit;
 			}
