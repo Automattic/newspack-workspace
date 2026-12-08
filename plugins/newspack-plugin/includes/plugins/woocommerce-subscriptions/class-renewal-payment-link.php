@@ -156,8 +156,8 @@ final class Renewal_Payment_Link {
 	/**
 	 * Act on a link: open the payment for the reader whose order it is, ask a signed-out
 	 * reader to sign in first, and send anyone else to My Account. Runs after
-	 * Magic_Link::process_token_request(), so a reader signing in from the link is
-	 * signed in by then.
+	 * Magic_Link::process_token_request(), so a sign-in link that carries these args
+	 * signs the reader in before this handler can redirect them.
 	 */
 	public static function handle_link(): void {
 		$args = self::get_link_args( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
