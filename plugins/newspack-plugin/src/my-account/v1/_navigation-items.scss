@@ -92,6 +92,7 @@
 		.newspack-my-account__signed-in-email {
 			color: var(--newspack-ui-color-text);
 			display: block;
+			font-weight: var(--newspack-ui-font-weight-strong);
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
