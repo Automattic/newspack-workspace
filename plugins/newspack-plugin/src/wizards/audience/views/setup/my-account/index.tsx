@@ -26,6 +26,8 @@ type ReaderActivationValues = {
 	my_account_drawer: boolean;
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
+	my_account_alerts: boolean;
+	my_account_overview: boolean;
 };
 
 type MembershipsValues = {
@@ -35,6 +37,7 @@ type MembershipsValues = {
 type BillingValues = {
 	footer: string;
 	cancel_message: string;
+	giving_summary: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -46,8 +49,11 @@ const SECTION_ORDER: SectionKey[] = [ 'navigation', 'profile', 'newsletters', 's
 const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_drawer: 'navigation',
 	my_account_links_menu: 'navigation',
+	my_account_alerts: 'navigation',
+	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
+	giving_summary: 'donations',
 	footer: 'invoices',
 };
 
@@ -63,6 +69,8 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_drawer: Boolean( config.my_account_drawer ),
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
+	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
+	my_account_overview: Boolean( config.my_account_overview ),
 } );
 
 const toNewslettersValues = ( settings: NewslettersSetting[] ): NewslettersValues =>
@@ -121,7 +129,11 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const [ savedCount, setSavedCount ] = useState( 0 );
 
 	const applyBilling = ( data: AudienceBillingData ) => {
-		setBillingSaved( { footer: data.footer || '', cancel_message: data.cancel_message || '' } );
+		setBillingSaved( {
+			footer: data.footer || '',
+			cancel_message: data.cancel_message || '',
+			giving_summary: data.giving_summary !== false,
+		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
 
@@ -259,8 +271,14 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						title={ __( 'Navigation', 'newspack-plugin' ) }
 						description={
 							isBlockTheme
-								? __( 'Add your own links to the My Account menu.', 'newspack-plugin' )
-								: __( 'How readers open My Account, and the extra links it shows.', 'newspack-plugin' )
+								? __(
+										'Set the page My Account opens on, add your own links to its menu, and choose whether to warn readers about payment problems.',
+										'newspack-plugin'
+								  )
+								: __(
+										'How readers open My Account and where they start, the extra links it shows, and whether it warns them about payment problems.',
+										'newspack-plugin'
+								  )
 						}
 					/>
 					<SplitSection.Content>
@@ -277,6 +295,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								disabled={ isBusy }
 							/>
 						) }
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Overview', 'newspack-plugin' ) }
+							help={ __(
+								'My Account opens on a summary of each reader’s subscriptions, donations and newsletters. Account settings move to the end of the menu. The Overview shows payment problems even when Show Alerts is off.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_overview }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_overview: value } ) ) }
+							disabled={ isBusy }
+						/>
 						<SelectControl
 							__next40pxDefaultSize
 							__nextHasNoMarginBottom
@@ -289,6 +318,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							}
 							options={ [ { value: '', label: __( 'None', 'newspack-plugin' ) }, ...linksMenus ] }
 							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_links_menu: value } ) ) }
+							disabled={ isBusy }
+						/>
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __( 'Show Alerts', 'newspack-plugin' ) }
+							help={ __(
+								'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.',
+								'newspack-plugin'
+							) }
+							checked={ readerActivation.my_account_alerts }
+							onChange={ value => setReaderActivationDraft( draft => ( { ...draft, my_account_alerts: value } ) ) }
 							disabled={ isBusy }
 						/>
 					</SplitSection.Content>
@@ -390,11 +430,22 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Donations', 'newspack-plugin' ) }
 							description={ __(
-								'Readers see a thank-you message before they cancel a recurring donation. Replace the default with your own.',
+								'Show donors what they’ve given, and choose how you thank them before they cancel a recurring donation.',
 								'newspack-plugin'
 							) }
 						/>
 						<SplitSection.Content>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
+								help={ __(
+									'Shows donors their total giving at the top of the Donations page, with a link to their latest yearly statement for their records.',
+									'newspack-plugin'
+								) }
+								checked={ billing.giving_summary }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
 							<TextareaControl
 								__nextHasNoMarginBottom
 								label={ __( 'Cancellation Message', 'newspack-plugin' ) }

@@ -458,7 +458,14 @@ class Newspack_Test_My_Account_Card_Expiry extends WP_UnitTestCase {
 
 		$this->save_card( '01', (string) ( (int) gmdate( 'Y' ) - 1 ) );
 		$next         = $this->renewal_in_two_months();
-		$subscription = $this->make_subscription( $next, [ 'items' => [ 1 => new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ] ] );
+		$subscription = $this->make_subscription(
+			$next,
+			[
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ 1 => new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
 
 		ob_start();
 		My_Account_Subscriptions::render_card_expiry_notice( $subscription, [] );

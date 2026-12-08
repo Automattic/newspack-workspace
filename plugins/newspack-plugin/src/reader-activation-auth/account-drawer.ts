@@ -16,7 +16,23 @@ const NAV_SELECTOR = '.newspack-reader-account-drawer__nav';
 
 const LIST_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__list-template';
 
+const ALERT_SELECTOR = '.newspack-reader-account-drawer__alert';
+
+const ALERT_TEMPLATE_SELECTOR = 'template.newspack-reader-account-drawer__alert-template';
+
+const PAYMENT_NOTICE_SELECTOR = '.newspack-ui__snackbar__item[data-notice-group="payment-needed"]';
+
 const SIGN_OUT_SELECTOR = '.newspack-my-account__navigation-footer .newspack-my-account__sign-out-link';
+
+/** The payment problem the drawer leads with. */
+interface AccountAlert {
+	kind: string;
+	type: string;
+	message: string;
+	url: string;
+	label: string;
+	context?: string;
+}
 
 /** One of the reader's My Account pages. */
 interface AccountItem {
@@ -26,6 +42,8 @@ interface AccountItem {
 }
 
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
+
+const stateObservers = new WeakMap< HTMLElement, MutationObserver >();
 
 /**
  * The My Account drawer, if this page has one.
@@ -113,6 +131,64 @@ function applySignOut( drawer: HTMLElement, signOut: string | null ) {
 }
 
 /**
+ * Hide the snackbar that asks for a payment while the open drawer asks for one too, and
+ * bring it back once the drawer closes. It is never dismissed, so readers who don't
+ * open the drawer still see it.
+ *
+ * @param drawer The drawer element.
+ */
+export function syncPaymentNotices( drawer: HTMLElement ) {
+	const hide = 'open' === drawer.dataset.state && 'payment' === drawer.dataset.alertKind;
+	document.querySelectorAll< HTMLElement >( PAYMENT_NOTICE_SELECTOR ).forEach( notice => {
+		if ( hide ) {
+			notice.style.setProperty( 'display', 'none' );
+		} else {
+			notice.style.removeProperty( 'display' );
+		}
+	} );
+}
+
+/**
+ * Show the alert the drawer leads with, built from the notice the page prints for its
+ * type, or none.
+ *
+ * @param drawer The drawer element.
+ * @param alert  The alert, or null when nothing needs the reader.
+ */
+function renderAlert( drawer: HTMLElement, alert: AccountAlert | null ) {
+	const container = drawer.querySelector< HTMLElement >( ALERT_SELECTOR );
+	if ( ! container ) {
+		return;
+	}
+	const template = alert
+		? [ ...drawer.querySelectorAll< HTMLTemplateElement >( ALERT_TEMPLATE_SELECTOR ) ].find( item => item.dataset.type === alert.type )
+		: undefined;
+	const notice = template?.content.firstElementChild?.cloneNode( true ) as HTMLElement | undefined;
+	const message = notice?.querySelector( 'p' );
+	const button = notice?.querySelector( 'a' );
+	if ( ! alert || ! notice || ! message || ! button ) {
+		container.replaceChildren();
+		container.hidden = true;
+		delete drawer.dataset.alertKind;
+		syncPaymentNotices( drawer );
+		return;
+	}
+	message.textContent = alert.message;
+	button.href = alert.url;
+	button.textContent = alert.label;
+	if ( alert.context ) {
+		const context = document.createElement( 'span' );
+		context.className = 'screen-reader-text';
+		context.textContent = alert.context;
+		button.append( ' ', context );
+	}
+	container.replaceChildren( notice );
+	container.hidden = false;
+	drawer.dataset.alertKind = alert.kind;
+	syncPaymentNotices( drawer );
+}
+
+/**
  * Put the reader's account pages in the drawer's navigation, or a link to the My
  * Account page when they couldn't be loaded. Focus stays where it is; a screen
  * reader hears the navigation's name when they arrive with the drawer open.
@@ -156,9 +232,10 @@ export function loadAccountItems( drawer: HTMLElement ): Promise< void > {
 			if ( ! response.ok ) {
 				throw new Error( String( response.status ) );
 			}
-			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null } >;
+			return response.json() as Promise< { items?: AccountItem[]; sign_out?: string | null; alert?: AccountAlert | null } >;
 		} )
 		.then( data => {
+			renderAlert( drawer, data?.alert && typeof data.alert === 'object' ? data.alert : null );
 			renderAccountItems( drawer, nav, Array.isArray( data?.items ) ? data.items : null );
 			if ( data && 'sign_out' in data ) {
 				applySignOut( drawer, data.sign_out ?? null );
@@ -207,6 +284,11 @@ export function initAccountDrawer( accountUrl?: string ) {
 	const drawer = getAccountDrawer();
 	if ( ! drawer ) {
 		return;
+	}
+	if ( ! stateObservers.has( drawer ) ) {
+		const observer = new MutationObserver( () => syncPaymentNotices( drawer ) );
+		observer.observe( drawer, { attributes: true, attributeFilter: [ 'data-state' ] } );
+		stateObservers.set( drawer, observer );
 	}
 	const selector = accountUrl ? `${ TRIGGER_SELECTOR }, a[href="${ accountUrl.replace( /["\\]/g, '\\$&' ) }"]` : TRIGGER_SELECTOR;
 	document.querySelectorAll< HTMLElement >( selector ).forEach( trigger => {

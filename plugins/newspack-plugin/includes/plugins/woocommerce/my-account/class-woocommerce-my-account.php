@@ -425,8 +425,15 @@ class WooCommerce_My_Account {
 				return $items;
 			}
 
-			$default_disabled_items = array_merge( $default_disabled_items, [ 'dashboard', 'members-area' ] );
-			$customer_id            = \get_current_user_id();
+			$default_disabled_items[] = 'members-area';
+			if ( My_Account_Overview::is_enabled() ) {
+				if ( isset( $items['dashboard'] ) ) {
+					$items['dashboard'] = __( 'Overview', 'newspack-plugin' );
+				}
+			} else {
+				$default_disabled_items[] = 'dashboard';
+			}
+			$customer_id = \get_current_user_id();
 			if ( class_exists( 'WC_Customer' ) ) {
 				$ignored_fields   = [ 'first_name', 'last_name', 'email' ];
 				$customer         = new \WC_Customer( $customer_id );
@@ -747,7 +754,8 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Redirect to "Account settings" if accessing "My Account" directly.
+	 * Redirect to "Account settings" if accessing "My Account" directly, unless the
+	 * reader opens My Account on the Overview.
 	 * Do not redirect if the request is a resubscribe or renewal request, as
 	 * these requests do their own redirect to the cart/checkout page.
 	 * Do not redirect if this request is a membership cancellation.
@@ -774,7 +782,7 @@ class WooCommerce_My_Account {
 			$current_url               = \home_url( $wp->request );
 			$my_account_page_permalink = \wc_get_page_permalink( 'myaccount' );
 			$logout_url                = \wc_get_account_endpoint_url( 'customer-logout' );
-			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) ) {
+			if ( \trailingslashit( $current_url ) === \trailingslashit( $my_account_page_permalink ) && ! My_Account_Overview::is_shown_to_current_reader() ) {
 				\wp_safe_redirect( \wc_get_account_endpoint_url( 'edit-account' ) );
 				exit;
 			}
@@ -988,10 +996,10 @@ class WooCommerce_My_Account {
 	 * @param array                                               $handler  Route handler used for the request.
 	 * @param \WP_REST_Request                                    $request  Request used to generate the response.
 	 *
-	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email would change.
+	 * @return \WP_REST_Response|\WP_HTTP_Response|\WP_Error|mixed The response, or an error if the email or password would change.
 	 */
 	public static function rest_prevent_email_update( $response, $handler, $request ) {
-		if ( \is_wp_error( $response ) || ! isset( $request['email'] ) ) {
+		if ( \is_wp_error( $response ) || ( ! isset( $request['email'] ) && ! isset( $request['password'] ) ) ) {
 			return $response;
 		}
 		$callback = $handler['callback'] ?? null;
@@ -1009,6 +1017,15 @@ class WooCommerce_My_Account {
 		}
 		if ( \current_user_can( 'edit_others_posts' ) ) {
 			return $response;
+		}
+		// A signed-in session alone must not set a new password: My Account asks for the
+		// current one, or for the reader's own emailed reset link.
+		if ( isset( $request['password'] ) ) {
+			return new \WP_Error(
+				'newspack_rest_password_update_not_allowed',
+				__( 'Your password cannot be changed here.', 'newspack-plugin' ),
+				[ 'status' => 403 ]
+			);
 		}
 		$user = \get_userdata( $user_id );
 		if ( ! $user || $user->user_email === $request['email'] ) {

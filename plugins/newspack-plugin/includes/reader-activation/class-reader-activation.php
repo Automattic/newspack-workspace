@@ -434,6 +434,8 @@ final class Reader_Activation {
 			'my_account_links_menu'                        => '',
 			'my_account_drawer'                            => false,
 			'my_account_avatar_upload'                     => false,
+			'my_account_alerts'                            => true,
+			'my_account_overview'                          => false,
 		];
 
 		/**

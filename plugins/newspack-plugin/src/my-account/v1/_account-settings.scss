@@ -1,0 +1,77 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account {
+	.newspack-ui__box.newspack-my-account__profile-card {
+		margin-bottom: 0;
+
+		@include mixins.media-below( mobile ) {
+			border: 0;
+			border-radius: 0;
+			padding: 0;
+		}
+
+		> h2 {
+			margin: 0 0 var(--newspack-ui-spacer-4);
+		}
+	}
+
+	.woocommerce-MyAccount-content > .newspack-my-account__profile + .newspack-my-account__settings-row {
+		@include mixins.media( mobile ) {
+			border-top: 0;
+			padding-top: 0;
+		}
+	}
+
+	.newspack-my-account__settings-row-text {
+		min-width: 0;
+	}
+
+	.newspack-my-account__settings-row-header > .newspack-ui__button {
+		flex: none;
+
+		&[hidden] {
+			display: none;
+		}
+	}
+
+	.woocommerce-MyAccount-content .lost_reset_password.newspack-my-account__password-form {
+		margin-top: var(--newspack-ui-spacer-5);
+
+		&[hidden]:not([data-password-motion]) {
+			display: none;
+		}
+
+		&[data-password-motion] {
+			--newspack-my-account-password-duration: var(--newspack-ui-duration-reveal);
+
+			clip-path: inset(0 -100vw var(--newspack-my-account-password-collapse));
+			margin-bottom: calc(var(--newspack-my-account-password-collapse) * -1);
+			transition:
+				margin-bottom var(--newspack-my-account-password-duration) var(--newspack-ui-ease-out),
+				clip-path var(--newspack-my-account-password-duration) var(--newspack-ui-ease-out),
+				opacity var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
+		}
+
+		&[data-password-motion="closed"] {
+			opacity: 0;
+			transition-duration:
+				var(--newspack-my-account-password-duration),
+				var(--newspack-my-account-password-duration),
+				var(--newspack-ui-duration-exit);
+
+			@include mixins.media-below( mobile ) {
+				transition-property: margin-bottom, clip-path;
+			}
+		}
+	}
+
+	.newspack-my-account__settings-row-header > [data-password-toggle][data-password-motion="enter"]:not(:focus-visible) {
+		animation: newspack-my-account-password-toggle-enter var(--newspack-ui-duration-reveal) var(--newspack-ui-ease-out);
+	}
+}
+
+@keyframes newspack-my-account-password-toggle-enter {
+	from {
+		opacity: 0;
+	}
+}

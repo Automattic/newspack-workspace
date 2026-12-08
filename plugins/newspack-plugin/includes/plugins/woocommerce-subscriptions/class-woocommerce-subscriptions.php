@@ -974,6 +974,9 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscriptions-confirmation.php';
 		include_once __DIR__ . '/class-subscriptions-tiers.php';
 		include_once __DIR__ . '/class-card-expiry-warning.php';
+		include_once __DIR__ . '/class-payment-failed-email.php';
+		include_once __DIR__ . '/class-access-ending-email.php';
+		include_once __DIR__ . '/class-subscription-restarted-email.php';
 		include_once __DIR__ . '/class-subscription-update-emails.php';
 		include_once __DIR__ . '/class-zero-total-renewals.php';
 		include_once __DIR__ . '/class-subscription-reactivation.php';
@@ -985,6 +988,9 @@ class WooCommerce_Subscriptions {
 		Subscriptions_Meta::init();
 		Subscriptions_Confirmation::init();
 		Card_Expiry_Warning::init();
+		Payment_Failed_Email::init();
+		Access_Ending_Email::init();
+		Subscription_Restarted_Email::init();
 		Subscription_Update_Emails::init();
 		Zero_Total_Renewals::init();
 		Subscription_Reactivation::init();
@@ -1099,27 +1105,20 @@ class WooCommerce_Subscriptions {
 	}
 
 	/**
-	 * Whether a product is a subscription — a subscription, a variable subscription,
-	 * or one of its variations.
+	 * Whether a product instance is being bought as a subscription.
 	 *
-	 * WooCommerce Subscriptions is asked directly when it is loaded, because it is the
-	 * authority on its own product types and handles variations. The type check is the
-	 * fallback for a site whose products outlived the plugin: those read as simple, so
-	 * every caller gets `false`. Which way that errs depends on the caller — a check
-	 * for what grants a rule covers a product it would have skipped, a cart check
-	 * withholds a discount — so a new caller has to decide for itself whether that is
-	 * the safe direction. Little rides on it in practice: without the plugin no
-	 * subscription is active, so the features that consult this reach nobody either way.
+	 * @deprecated Use Subscription_Products::is_purchased_as_subscription() for a
+	 *             purchase in progress, or Subscription_Products::offers_subscription()
+	 *             for "can this product be bought as a subscription". This name asked
+	 *             the first question and was read as the second.
 	 *
 	 * @param \WC_Product $product The product.
 	 *
 	 * @return bool
 	 */
 	public static function is_subscription_product( \WC_Product $product ): bool {
-		if ( class_exists( 'WC_Subscriptions_Product' ) ) {
-			return (bool) \WC_Subscriptions_Product::is_subscription( $product );
-		}
-		return $product->is_type( [ 'subscription', 'variable-subscription', 'subscription_variation' ] );
+		_deprecated_function( __METHOD__, '6.53.0', 'Newspack\\Subscription_Products::is_purchased_as_subscription()' );
+		return Subscription_Products::is_purchased_as_subscription( $product );
 	}
 
 	/**
@@ -1495,7 +1494,7 @@ class WooCommerce_Subscriptions {
 		) {
 			$user_id = \Newspack_Blocks\Modal_Checkout::get_user_id_from_email();
 		}
-		if ( $trial_length && $user_id && $product instanceof \WC_Product && self::is_subscription_product( $product ) ) {
+		if ( $trial_length && $user_id && $product instanceof \WC_Product && Subscription_Products::is_purchased_as_subscription( $product ) ) {
 			$user_subscriptions = array_values( \wcs_get_users_subscriptions( $user_id ) );
 			foreach ( $user_subscriptions as $subscription ) {
 				if ( $subscription->has_product( $product->get_id() ) && 'trash' !== $subscription->get_status() ) {
