@@ -1823,8 +1823,9 @@ class My_Account_UI_V1 {
 	 * @param \WC_Subscription $subscription The subscription.
 	 */
 	public static function render_subscription_status_inline( $subscription ): void {
-		$icon_status = self::subscription_payment_failed( $subscription ) ? 'failed' : $subscription->get_status();
-		self::print_status( self::get_subscription_status_modifier( $subscription ), self::get_status_icon( $icon_status ), self::get_subscription_status_label( $subscription ) );
+		$payment_failed = self::subscription_payment_failed( $subscription );
+		$icon_status    = $payment_failed ? 'failed' : $subscription->get_status();
+		self::print_status( self::get_subscription_status_modifier( $subscription ), self::get_status_icon( $icon_status ), self::get_subscription_status_label( $subscription, $payment_failed ) );
 	}
 
 	/**
