@@ -3224,7 +3224,8 @@ function wcs_get_subscription_status_name( $status ) {
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, View for every order, then the filter plugins use to change them.
+	 * payment, its URL filtered as real WC_Order::get_checkout_payment_url() filters it,
+	 * View for every order, then the filter plugins use to change them.
 	 *
 	 * @param WC_Order $order Order.
 	 * @return array[]
@@ -3233,7 +3234,7 @@ if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 		$actions = [];
 		if ( $order->needs_payment() ) {
 			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
+				'url'  => apply_filters( 'woocommerce_get_checkout_payment_url', $order->get_checkout_payment_url(), $order ),
 				'name' => 'Pay',
 			];
 		}

@@ -15,7 +15,7 @@ interface NewspackRenewalPaymentLinkConfig {
 	actionType?: string;
 	/** The subscription the order renews, if any. */
 	subscriptionId?: string;
-	/** The link's query args, removed from the address bar once the payment opens. */
+	/** The link's query args, the order first, removed from the address bar once the payment opens. */
 	params?: string[];
 }
 

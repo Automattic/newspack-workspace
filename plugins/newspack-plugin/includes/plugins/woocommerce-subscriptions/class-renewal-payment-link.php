@@ -20,8 +20,9 @@ defined( 'ABSPATH' ) || exit;
  * modal checkout loading it.
  */
 final class Renewal_Payment_Link {
-	const ORDER_PARAM = 'pay_order';
-	const KEY_PARAM   = 'order_key';
+	const ORDER_PARAM = 'np_pay_order';
+	const KEY_PARAM   = 'np_order_key';
+	const KEY_PATTERN = '/^[\w-]+$/';
 
 	/**
 	 * Templates of the WooCommerce Subscriptions emails that link to the renewal payment.
@@ -48,6 +49,13 @@ final class Renewal_Payment_Link {
 	private static $checkout = null;
 
 	/**
+	 * Whether the email's payment URL filter is checking the order's Pay action.
+	 *
+	 * @var bool
+	 */
+	private static $is_filtering = false;
+
+	/**
 	 * Hook into WooCommerce.
 	 */
 	public static function init(): void {
@@ -56,7 +64,7 @@ final class Renewal_Payment_Link {
 		}
 		\add_action( 'woocommerce_before_template_part', [ __CLASS__, 'start_email_template' ], 10, 4 );
 		\add_action( 'woocommerce_after_template_part', [ __CLASS__, 'end_email_template' ] );
-		\add_action( 'template_redirect', [ __CLASS__, 'handle_link' ] );
+		\add_action( 'template_redirect', [ __CLASS__, 'handle_link' ], 11 );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_scripts' ] );
 	}
 
@@ -76,7 +84,7 @@ final class Renewal_Payment_Link {
 	 * @return string
 	 */
 	public static function get_payment_url( \WC_Order $order ): string {
-		return self::is_available() && $order->needs_payment() ? self::get_link( $order ) : $order->get_checkout_payment_url();
+		return self::can_link( $order ) ? self::get_link( $order ) : $order->get_checkout_payment_url();
 	}
 
 	/**
@@ -114,10 +122,14 @@ final class Renewal_Payment_Link {
 	 * @return string
 	 */
 	public static function filter_payment_url( $url, $order = null ) {
-		if ( ! $order instanceof \WC_Order || $order->get_id() !== self::$email_order_id || ! self::is_available() || ! $order->needs_payment() ) {
+		if ( self::$is_filtering || ! $order instanceof \WC_Order || $order->get_id() !== self::$email_order_id ) {
 			return $url;
 		}
-		return self::get_link( $order );
+		// WooCommerce builds the Pay action's URL through this same filter.
+		self::$is_filtering = true;
+		$can_link           = self::can_link( $order );
+		self::$is_filtering = false;
+		return $can_link ? self::get_link( $order ) : $url;
 	}
 
 	/**
@@ -129,7 +141,7 @@ final class Renewal_Payment_Link {
 	public static function get_link_args( array $query ): array {
 		$order_id = $query[ self::ORDER_PARAM ] ?? '';
 		$key      = $query[ self::KEY_PARAM ] ?? '';
-		if ( ! is_string( $order_id ) || ! ctype_digit( $order_id ) || ! is_string( $key ) || ! preg_match( '/^[\w-]+$/', $key ) ) {
+		if ( ! is_string( $order_id ) || ! ctype_digit( $order_id ) || ! is_string( $key ) || ! preg_match( self::KEY_PATTERN, $key ) ) {
 			return [];
 		}
 		return [
@@ -140,7 +152,9 @@ final class Renewal_Payment_Link {
 
 	/**
 	 * Act on a link: open the payment for the reader whose order it is, ask a signed-out
-	 * reader to sign in first, and send anyone else to My Account.
+	 * reader to sign in first, and send anyone else to My Account. Runs after
+	 * Magic_Link::process_token_request(), so a reader signing in from the link is
+	 * signed in by then.
 	 */
 	public static function handle_link(): void {
 		$args = self::get_link_args( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -150,10 +164,10 @@ final class Renewal_Payment_Link {
 		\nocache_headers();
 
 		$order       = \wc_get_order( (int) $args[ self::ORDER_PARAM ] );
-		$is_payable  = $order instanceof \WC_Order && hash_equals( (string) $order->get_order_key(), $args[ self::KEY_PARAM ] ) && $order->needs_payment();
+		$is_payable  = $order instanceof \WC_Order && hash_equals( (string) $order->get_order_key(), $args[ self::KEY_PARAM ] ) && self::can_be_paid( $order );
 		$destination = \wc_get_page_permalink( 'myaccount' );
 		if ( $is_payable && ( ! \is_user_logged_in() || self::is_readers_order( $order ) ) ) {
-			if ( self::is_available() ) {
+			if ( self::is_available() && ( \is_user_logged_in() || Reader_Activation::should_render_auth_modal() ) ) {
 				self::$checkout = \is_user_logged_in() ? self::get_checkout( $order ) : [ 'signIn' => true ];
 				return;
 			}
@@ -182,10 +196,11 @@ final class Renewal_Payment_Link {
 		if ( empty( self::$checkout['signIn'] ) ) {
 			\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 		}
+		Newspack::load_common_assets();
 		\wp_enqueue_script(
 			'newspack-renewal-payment-link',
 			Newspack::plugin_url() . '/dist/other-scripts/renewal-payment-link.js',
-			[],
+			[ 'newspack_commons' ],
 			Newspack::asset_version( 'other-scripts/renewal-payment-link' ),
 			[
 				'in_footer' => true,
@@ -197,6 +212,28 @@ final class Renewal_Payment_Link {
 			'newspackRenewalPaymentLink',
 			array_merge( self::$checkout, [ 'params' => [ self::ORDER_PARAM, self::KEY_PARAM ] ] )
 		);
+	}
+
+	/**
+	 * Whether an email can link to the order's payment in the modal checkout: the site
+	 * has one, the reader can pay the order, and its key is one the link handler reads.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return bool
+	 */
+	private static function can_link( \WC_Order $order ): bool {
+		return self::is_available() && preg_match( self::KEY_PATTERN, (string) $order->get_order_key() ) && self::can_be_paid( $order );
+	}
+
+	/**
+	 * Whether the order can be paid, as My Account's Pay button decides it: WooCommerce's
+	 * own condition, after WooCommerce Subscriptions has filtered the order actions.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return bool
+	 */
+	private static function can_be_paid( \WC_Order $order ): bool {
+		return isset( \wc_get_account_orders_actions( $order )['pay'] );
 	}
 
 	/**

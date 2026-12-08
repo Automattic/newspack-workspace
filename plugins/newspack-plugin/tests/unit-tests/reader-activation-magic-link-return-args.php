@@ -32,7 +32,7 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 	 */
 	public function test_sign_in_email_links_back_to_the_page_with_the_payment_link_args() {
 		Reader_Activation::register_reader( 'renewal-reader@example.test', 'Renewal Reader', false );
-		$_SERVER['HTTP_REFERER']              = home_url( '/?pay_order=72&order_key=wc_order_Ab12Cd34&utm_source=email' );
+		$_SERVER['HTTP_REFERER']              = home_url( '/?np_pay_order=72&np_order_key=wc_order_Ab12Cd34&utm_source=email' );
 		$_POST['reader-activation-auth-form'] = '1';
 		$_POST['action']                      = 'link';
 		$_POST['npe']                         = 'renewal-reader@example.test';
@@ -52,7 +52,7 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 		// Reopen a buffer so tear_down's buffer level matches (PHPUnit flags mismatches).
 		ob_start();
 
-		$this->assertSame( home_url( '/?pay_order=72&order_key=wc_order_Ab12Cd34' ), $emailed_destination );
+		$this->assertSame( home_url( '/?np_pay_order=72&np_order_key=wc_order_Ab12Cd34' ), $emailed_destination );
 	}
 
 	/**
@@ -60,11 +60,11 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 	 */
 	public function test_following_the_sign_in_link_keeps_the_payment_link_args() {
 		$_GET = [
-			'action'    => Magic_Link::AUTH_ACTION,
-			'token'     => 'expired-token',
-			'secret'    => 'unknown-secret',
-			'pay_order' => '72',
-			'order_key' => 'wc_order_Ab12Cd34',
+			'action'       => Magic_Link::AUTH_ACTION,
+			'token'        => 'expired-token',
+			'secret'       => 'unknown-secret',
+			'np_pay_order' => '72',
+			'np_order_key' => 'wc_order_Ab12Cd34',
 		];
 
 		$location = null;
@@ -81,8 +81,8 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 		remove_filter( 'wp_redirect', $capture, 1 );
 
 		wp_parse_str( (string) wp_parse_url( (string) $location, PHP_URL_QUERY ), $redirect_args );
-		$this->assertSame( '72', $redirect_args['pay_order'] ?? null );
-		$this->assertSame( 'wc_order_Ab12Cd34', $redirect_args['order_key'] ?? null );
+		$this->assertSame( '72', $redirect_args['np_pay_order'] ?? null );
+		$this->assertSame( 'wc_order_Ab12Cd34', $redirect_args['np_order_key'] ?? null );
 	}
 
 	/**
@@ -90,11 +90,11 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 	 */
 	public function test_following_the_sign_in_link_cannot_add_parameters_through_a_payment_link_arg() {
 		$_GET = [
-			'action'    => Magic_Link::AUTH_ACTION,
-			'token'     => 'expired-token',
-			'secret'    => 'unknown-secret',
-			'pay_order' => '72',
-			'order_key' => 'wc_order_Ab12Cd34&injected=1',
+			'action'       => Magic_Link::AUTH_ACTION,
+			'token'        => 'expired-token',
+			'secret'       => 'unknown-secret',
+			'np_pay_order' => '72',
+			'np_order_key' => 'wc_order_Ab12Cd34&injected=1',
 		];
 
 		$location = null;
@@ -112,7 +112,7 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 
 		wp_parse_str( (string) wp_parse_url( (string) $location, PHP_URL_QUERY ), $redirect_args );
 		$this->assertArrayNotHasKey( 'injected', $redirect_args );
-		$this->assertArrayNotHasKey( 'pay_order', $redirect_args );
-		$this->assertArrayNotHasKey( 'order_key', $redirect_args );
+		$this->assertArrayNotHasKey( 'np_pay_order', $redirect_args );
+		$this->assertArrayNotHasKey( 'np_order_key', $redirect_args );
 	}
 }

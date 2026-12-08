@@ -24,7 +24,15 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	private $reader_id;
 
 	/**
-	 * Set up a reader and WooCommerce's rule for who can pay an order.
+	 * The renewal orders of each subscription, oldest first.
+	 *
+	 * @var array<int, int[]>
+	 */
+	private $renewals = [];
+
+	/**
+	 * Set up a reader, WooCommerce's rule for who can pay an order, and WooCommerce
+	 * Subscriptions' rules for when a renewal order can be paid.
 	 */
 	public function set_up() {
 		parent::set_up();
@@ -32,7 +40,9 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$orders_database        = [];
 		$this->reader_id        = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+		$this->renewals         = [];
 		add_filter( 'user_has_cap', [ $this, 'grant_pay_for_order' ], 10, 4 );
+		add_filter( 'woocommerce_my_account_my_orders_actions', [ $this, 'apply_subscriptions_pay_rules' ], 10, 2 );
 		add_filter( 'allowed_redirect_hosts', [ $this, 'allow_mock_hosts' ] );
 		$this->reset_pending_checkout();
 	}
@@ -43,8 +53,10 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	public function tear_down() {
 		$_GET = [];
 		remove_filter( 'user_has_cap', [ $this, 'grant_pay_for_order' ], 10 );
+		remove_filter( 'woocommerce_my_account_my_orders_actions', [ $this, 'apply_subscriptions_pay_rules' ], 10 );
 		remove_filter( 'allowed_redirect_hosts', [ $this, 'allow_mock_hosts' ] );
 		remove_all_filters( 'newspack_reader_activation_enabled' );
+		remove_all_filters( 'newspack_reader_activation_should_render_auth' );
 		Renewal_Payment_Link::end_email_template( Renewal_Payment_Link::EMAIL_TEMPLATES[0] );
 		$this->reset_pending_checkout();
 		parent::tear_down();
@@ -65,6 +77,22 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 			$allcaps['pay_for_order'] = $order && (int) $order->get_customer_id() === (int) $user->ID;
 		}
 		return $allcaps;
+	}
+
+	/**
+	 * WooCommerce Subscriptions' rules for a renewal order's Pay action: the subscription
+	 * is on hold or pending, and the order is its latest.
+	 *
+	 * @param array    $actions Order actions.
+	 * @param WC_Order $order   The order.
+	 * @return array
+	 */
+	public function apply_subscriptions_pay_rules( $actions, $order ) {
+		$subscription = wcs_get_subscription( (int) $order->get_meta( '_subscription_renewal' ) );
+		if ( $subscription && ( ! $subscription->has_status( [ 'on-hold', 'pending' ] ) || max( $this->renewals[ $subscription->get_id() ] ) !== $order->get_id() ) ) {
+			unset( $actions['pay'] );
+		}
+		return $actions;
 	}
 
 	/**
@@ -89,11 +117,12 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	/**
 	 * A renewal order of the reader's that awaits payment.
 	 *
-	 * @param array $data Order data to override.
+	 * @param array                $data         Order data to override.
+	 * @param WC_Subscription|null $subscription The subscription it renews, or a new one on hold.
 	 * @return WC_Order
 	 */
-	private function create_renewal_order( $data = [] ) {
-		$subscription = wcs_create_subscription(
+	private function create_renewal_order( $data = [], $subscription = null ) {
+		$subscription = $subscription ?? wcs_create_subscription(
 			[
 				'customer_id' => $this->reader_id,
 				'status'      => 'on-hold',
@@ -111,6 +140,7 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 			)
 		);
 		$order->update_meta_data( '_subscription_renewal', $subscription->get_id() );
+		$this->renewals[ $subscription->get_id() ][] = $order->get_id();
 		return $order;
 	}
 
@@ -121,7 +151,7 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function get_link( WC_Order $order ) {
-		return home_url( '/?pay_order=' . $order->get_id() . '&order_key=' . $order->get_order_key() );
+		return home_url( '/?np_pay_order=' . $order->get_id() . '&np_order_key=' . $order->get_order_key() );
 	}
 
 	/**
@@ -218,31 +248,31 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	public function test_link_args_must_be_well_formed() {
 		$this->assertSame(
 			[
-				'pay_order' => '71',
-				'order_key' => 'wc_order_Ab12-Cd_34',
+				'np_pay_order' => '71',
+				'np_order_key' => 'wc_order_Ab12-Cd_34',
 			],
 			Renewal_Payment_Link::get_link_args(
 				[
-					'pay_order'  => '71',
-					'order_key'  => 'wc_order_Ab12-Cd_34',
-					'utm_source' => 'email',
+					'np_pay_order' => '71',
+					'np_order_key' => 'wc_order_Ab12-Cd_34',
+					'utm_source'   => 'email',
 				]
 			)
 		);
 		foreach ( [
-			[ 'pay_order' => '71' ],
-			[ 'order_key' => 'wc_order_Ab12Cd34' ],
-			[
-				'pay_order' => '71abc',
-				'order_key' => 'wc_order_Ab12Cd34',
-			],
+			[ 'np_pay_order' => '71' ],
+			[ 'np_order_key' => 'wc_order_Ab12Cd34' ],
 			[
 				'pay_order' => '71',
-				'order_key' => 'wc_order_Ab12Cd34&injected=1',
+				'order_key' => 'wc_order_Ab12Cd34',
 			],
 			[
-				'pay_order' => [ '71' ],
-				'order_key' => 'wc_order_Ab12Cd34',
+				'np_pay_order' => '71abc',
+				'np_order_key' => 'wc_order_Ab12Cd34',
+			],
+			[
+				'np_pay_order' => [ '71' ],
+				'np_order_key' => 'wc_order_Ab12Cd34',
 			],
 		] as $query ) {
 			$this->assertSame( [], Renewal_Payment_Link::get_link_args( $query ), wp_json_encode( $query ) );
@@ -289,13 +319,13 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order ) ), 'Another reader' );
 
 		wp_set_current_user( $this->reader_id );
-		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ 'order_key' => 'wc_order_other' ] ) ), 'Wrong key' );
-		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ 'pay_order' => '9999' ] ) ), 'No such order' );
+		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ Renewal_Payment_Link::KEY_PARAM => 'wc_order_other' ] ) ), 'Wrong key' );
+		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ Renewal_Payment_Link::ORDER_PARAM => '9999' ] ) ), 'No such order' );
 		$paid = $this->create_renewal_order( [ 'status' => 'processing' ] );
 		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $paid ) ), 'Paid' );
 
 		wp_set_current_user( 0 );
-		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ 'order_key' => 'wc_order_other' ] ) ), 'Signed out, wrong key' );
+		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order, [ Renewal_Payment_Link::KEY_PARAM => 'wc_order_other' ] ) ), 'Signed out, wrong key' );
 		$this->assertSame( $my_account, $this->handle_link( $this->link_query( $paid ) ), 'Signed out, paid' );
 
 		$this->assertNull( Renewal_Payment_Link::get_pending_checkout() );
@@ -317,7 +347,89 @@ class Newspack_Test_Renewal_Payment_Link extends WP_UnitTestCase {
 	 */
 	public function test_other_requests_are_left_alone() {
 		wp_set_current_user( $this->reader_id );
-		$this->assertNull( $this->handle_link( [ 'pay_order' => '71' ] ) );
+		$this->assertNull( $this->handle_link( [ Renewal_Payment_Link::ORDER_PARAM => '71' ] ) );
 		$this->assertNull( Renewal_Payment_Link::get_pending_checkout() );
+	}
+
+	/**
+	 * A renewal that WooCommerce Subscriptions would not let the reader pay from My
+	 * Account, because the subscription is active again or a newer renewal replaced it,
+	 * goes to My Account from a link, and its emails keep WooCommerce's payment page.
+	 */
+	public function test_renewal_subscriptions_would_not_let_the_reader_pay_goes_to_my_account() {
+		$my_account   = wc_get_page_permalink( 'myaccount' );
+		$active       = wcs_create_subscription(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+			]
+		);
+		$reactivated  = $this->create_renewal_order( [], $active );
+		$superseded   = $this->create_renewal_order();
+		$subscription = wcs_get_subscription( (int) $superseded->get_meta( '_subscription_renewal' ) );
+		$latest       = $this->create_renewal_order( [], $subscription );
+
+		wp_set_current_user( $this->reader_id );
+		foreach ( [
+			'Subscription active again' => $reactivated,
+			'Newer renewal'             => $superseded,
+		] as $case => $order ) {
+			$this->assertTrue( $order->needs_payment(), $case );
+			$this->assertSame( $my_account, $this->handle_link( $this->link_query( $order ) ), $case );
+			$this->assertSame( $order->get_checkout_payment_url(), Renewal_Payment_Link::get_payment_url( $order ), $case );
+			Renewal_Payment_Link::start_email_template( Renewal_Payment_Link::EMAIL_TEMPLATES[0], '', '', [ 'order' => $order ] );
+			$this->assertSame( 'https://example.test/pay', apply_filters( 'woocommerce_get_checkout_payment_url', 'https://example.test/pay', $order ), $case );
+			Renewal_Payment_Link::end_email_template( Renewal_Payment_Link::EMAIL_TEMPLATES[0] );
+		}
+		$this->assertNull( Renewal_Payment_Link::get_pending_checkout() );
+		$this->assertSame( $this->get_link( $latest ), Renewal_Payment_Link::get_payment_url( $latest ), 'Latest renewal' );
+	}
+
+	/**
+	 * An order key the link handler would not read keeps WooCommerce's payment page.
+	 */
+	public function test_order_key_the_link_cannot_carry_keeps_the_payment_page() {
+		$order = $this->create_renewal_order( [ 'order_key' => 'wc_order_Ab12+Cd34' ] );
+		$this->assertSame( $order->get_checkout_payment_url(), Renewal_Payment_Link::get_payment_url( $order ) );
+
+		Renewal_Payment_Link::start_email_template( Renewal_Payment_Link::EMAIL_TEMPLATES[0], '', '', [ 'order' => $order ] );
+		$this->assertSame( 'https://example.test/pay', apply_filters( 'woocommerce_get_checkout_payment_url', 'https://example.test/pay', $order ) );
+	}
+
+	/**
+	 * Where the site does not render the sign-in modal, a signed-out reader goes to
+	 * WooCommerce's payment page, which asks them to sign in, instead of a page that
+	 * would never open the sign-in.
+	 */
+	public function test_signed_out_reader_without_the_sign_in_modal_goes_to_the_payment_page() {
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		wp_set_current_user( 0 );
+		$order = $this->create_renewal_order();
+
+		$this->assertSame( $order->get_checkout_payment_url(), $this->handle_link( $this->link_query( $order ) ) );
+		$this->assertNull( Renewal_Payment_Link::get_pending_checkout() );
+	}
+
+	/**
+	 * The sign-in page a link opens is never cached, since it depends on the link. Runs
+	 * in its own process, where no output has gone out, so WordPress sends the headers.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_sign_in_page_is_not_cached() {
+		wp_set_current_user( 0 );
+		$order    = $this->create_renewal_order();
+		$no_cache = 0;
+		$count    = function ( $headers ) use ( &$no_cache ) {
+			++$no_cache;
+			return $headers;
+		};
+		add_filter( 'nocache_headers', $count );
+		$this->handle_link( $this->link_query( $order ) );
+		remove_filter( 'nocache_headers', $count );
+
+		$this->assertSame( [ 'signIn' => true ], Renewal_Payment_Link::get_pending_checkout() );
+		$this->assertSame( 1, $no_cache );
 	}
 }

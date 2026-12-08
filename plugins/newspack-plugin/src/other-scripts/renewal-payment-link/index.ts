@@ -11,6 +11,35 @@ import { domReady } from '../../utils';
 
 window.newspackRAS = window.newspackRAS || [];
 
+const RELOAD_KEY = 'newspack-renewal-payment-link-reload';
+
+/**
+ * The session storage key that marks the reload after a sign-in, for the link's order.
+ *
+ * @param params The link's query args, the order first.
+ */
+function getReloadKey( params: string[] = [] ): string {
+	const orderId = new URL( window.location.href ).searchParams.get( params[ 0 ] || '' ) || '';
+	return `${ RELOAD_KEY }-${ orderId }`;
+}
+
+/**
+ * Whether the page reloaded after a sign-in for this link, forgetting it so the next
+ * visit starts over.
+ *
+ * @param params The link's query args.
+ */
+function takeReloadMark( params: string[] = [] ): boolean {
+	try {
+		const key = getReloadKey( params );
+		const isMarked = window.sessionStorage.getItem( key ) !== null;
+		window.sessionStorage.removeItem( key );
+		return isMarked;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * Remove the link's query args from the address bar.
  *
@@ -36,7 +65,11 @@ export function openPayment( config: NewspackRenewalPaymentLinkConfig ): boolean
 		return false;
 	}
 	const actionType = config.actionType || 'pay_order';
-	const open = ( url: string ) =>
+	const spinner = document.createElement( 'div' );
+	spinner.classList.add( 'newspack-ui' );
+	spinner.innerHTML = '<div class="newspack-ui__spinner"><span></span></div>';
+	document.body.appendChild( spinner );
+	const open = ( url: string ) => {
 		openModalCheckout( {
 			url,
 			title: null,
@@ -45,6 +78,8 @@ export function openPayment( config: NewspackRenewalPaymentLinkConfig ): boolean
 				window.newspackRAS.push( [ actionType, { subscription_id: config.subscriptionId } ] );
 			},
 		} );
+		spinner.remove();
+	};
 	const paymentUrl = config.paymentUrl;
 	fetch( paymentUrl )
 		.then( response => open( response.url || paymentUrl ) )
@@ -54,12 +89,26 @@ export function openPayment( config: NewspackRenewalPaymentLinkConfig ): boolean
 }
 
 /**
- * Ask the reader to sign in, then reload the page to open the payment.
+ * Ask the reader to sign in, then reload the page to open the payment. The page
+ * reloads once per link, so a sign-in that reports success at once, such as where
+ * the site doesn't render the sign-in modal, cannot reload it again and again.
+ *
+ * @param params The link's query args.
  */
-export function signIn(): void {
+export function signIn( params: string[] = [] ): void {
+	if ( takeReloadMark( params ) ) {
+		return;
+	}
 	window.newspackRAS.push( readerActivation => {
 		readerActivation.openAuthModal?.( {
-			onSuccess: () => window.location.reload(),
+			onSuccess: () => {
+				try {
+					window.sessionStorage.setItem( getReloadKey( params ), '1' );
+				} catch {
+					return;
+				}
+				window.location.reload();
+			},
 			skipAuthenticatedCheck: true,
 			skipSuccess: true,
 			skipNewslettersSignup: true,
@@ -77,16 +126,32 @@ export function init( config?: NewspackRenewalPaymentLinkConfig ): void {
 		return;
 	}
 	if ( config.signIn ) {
-		signIn();
+		signIn( config.params );
 		return;
 	}
-	if ( ! config.paymentUrl ) {
+	const paymentUrl = config.paymentUrl;
+	if ( ! paymentUrl ) {
+		return;
+	}
+	takeReloadMark( config.params );
+	if ( openPayment( config ) ) {
+		return;
+	}
+	const goToPaymentPage = () => window.location.assign( paymentUrl );
+	if ( document.readyState === 'complete' ) {
+		goToPaymentPage();
 		return;
 	}
 	// The modal checkout script loads async, so it may still be on its way.
-	if ( ! openPayment( config ) && document.readyState !== 'complete' ) {
-		window.addEventListener( 'load', () => openPayment( config ), { once: true } );
-	}
+	window.addEventListener(
+		'load',
+		() => {
+			if ( ! openPayment( config ) ) {
+				goToPaymentPage();
+			}
+		},
+		{ once: true }
+	);
 }
 
 domReady( () => init( window.newspackRenewalPaymentLink ) );
