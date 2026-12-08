@@ -251,7 +251,7 @@ if ( $is_group_member_subscription ) :
 	ob_start();
 	?>
 	<p>
-		<?php esc_html_e( "You'll lose access right away. To get back in, you'll need to be invited again — or start your own subscription.", 'newspack-plugin' ); ?>
+		<?php esc_html_e( "You'll lose access right away. To get it back, you'll need a new invitation or your own subscription.", 'newspack-plugin' ); ?>
 	</p>
 	<input type="hidden" name="action" value="<?php echo esc_attr( Group_Subscription_MyAccount::LEAVE_GROUP_NONCE_ACTION ); ?>">
 	<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">

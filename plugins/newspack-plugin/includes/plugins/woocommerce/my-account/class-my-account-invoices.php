@@ -1283,7 +1283,7 @@ class My_Account_Invoices {
 	 * @return string
 	 */
 	public static function get_default_cancel_message(): string {
-		return __( 'We appreciate your generous support, even if you can no longer donate at this time.', 'newspack-plugin' );
+		return __( 'Thank you for your support, even if you can\'t keep donating right now.', 'newspack-plugin' );
 	}
 
 	/**

@@ -173,7 +173,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Manage subscription', $output );
 		$this->assertStringContainsString( '<h2>Previous subscriptions</h2>', $output );
 		$this->assertStringContainsString( 'February 1, 2026', $output );
-		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
+		$this->assertStringNotContainsString( 'have any active subscriptions', $output );
 	}
 
 	/**
@@ -692,7 +692,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>Restart donation <span class="screen-reader-text">$12.00</span></a>', $page );
 		$this->assertStringContainsString( 'View donation', $page );
 		$this->assertStringNotContainsString( '<table', $page );
-		$this->assertStringNotContainsString( 'You have reached the end of your donations', $page );
+		$this->assertStringNotContainsString( 'reached the end of your donations', $page );
 	}
 
 	/**
@@ -831,7 +831,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'woocommerce-orders-table__row--status-expired', $output );
 		$this->assertSame( 1, substr_count( $output, 'woocommerce-orders-table__row ' ) );
 		$this->assertStringContainsString( 'May 11, 2026', $output );
-		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
+		$this->assertStringNotContainsString( 'have any active subscriptions', $output );
 	}
 
 	/**
@@ -864,7 +864,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
 		$this->assertStringContainsString( '>Subscribe again <span class="screen-reader-text">Digital Subscription</span></a>', $output );
 		$this->assertStringNotContainsString( '<table', $output );
-		$this->assertStringNotContainsString( 'You have no active subscriptions', $output );
+		$this->assertStringNotContainsString( 'have any active subscriptions', $output );
 	}
 
 	/**

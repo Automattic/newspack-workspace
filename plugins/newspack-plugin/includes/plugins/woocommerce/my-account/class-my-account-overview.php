@@ -384,7 +384,7 @@ final class My_Account_Overview {
 		if ( ! empty( $this_year ) ) {
 			return \wp_kses(
 				/* translators: %s: the total given this year, one amount per currency. */
-				sprintf( __( 'You have given %s this year.', 'newspack-plugin' ), \wp_sprintf( '%l', My_Account_Invoices::format_totals( $this_year ) ) ),
+				sprintf( __( 'You\'ve given %s this year.', 'newspack-plugin' ), \wp_sprintf( '%l', My_Account_Invoices::format_totals( $this_year ) ) ),
 				$allowed
 			);
 		}
@@ -394,7 +394,7 @@ final class My_Account_Overview {
 		return \wp_kses(
 			sprintf(
 				/* translators: 1: the total given, one amount per currency. 2: the date of the first donation. */
-				__( 'You have given %1$s since %2$s.', 'newspack-plugin' ),
+				__( 'You\'ve given %1$s since %2$s.', 'newspack-plugin' ),
 				\wp_sprintf( '%l', My_Account_Invoices::format_totals( $summary['all'] ) ),
 				\esc_html( My_Account_Donations::format_timestamp( (int) $summary['since'] ) )
 			),
