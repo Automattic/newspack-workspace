@@ -20,7 +20,7 @@ class My_Account_Institution_Access {
 	/**
 	 * Per-request memo of entries, per reader.
 	 *
-	 * @var array<string, array[]>
+	 * @var array<int, array[]>
 	 */
 	private static array $entries_cache = [];
 
@@ -107,7 +107,7 @@ class My_Account_Institution_Access {
 	}
 
 	/**
-	 * The institutions that give the reader access now, by name.
+	 * The institutions that give the reader access through their account, by name.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array[] {

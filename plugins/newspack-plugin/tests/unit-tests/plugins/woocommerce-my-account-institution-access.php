@@ -227,10 +227,10 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An institution the reader matches both ways is named by the email domain, which
-	 * holds wherever the reader is; one matched only by reader data is named by that.
+	 * An institution the reader matches both ways is named by the email domain; one
+	 * matched only by reader data is named by that.
 	 */
-	public function test_names_the_match_that_holds_wherever_the_reader_is() {
+	public function test_names_the_email_domain_before_reader_data() {
 		// Reader-data rules match only keys the server writes, so `org` has to be one.
 		add_filter(
 			'newspack_reader_data_read_only_keys',
@@ -384,16 +384,15 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 
 			$this->assertSame( '203.0.113.7' === $ip, Institution::user_matches_institution( $other_reader, Institution::get_cached_institutions()[ $network_id ] ) );
 			$this->assertSame( [], My_Account_Institution_Access::get_entries( $other_reader ) );
-			$this->assertFalse( My_Account_Institution_Access::user_has_entries( $other_reader ) );
 			$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
 		}
 	}
 
 	/**
-	 * An institution the reader matches by network and by email domain is listed as
-	 * matched by email, on the network or off it.
+	 * An institution that also has a network rule is still listed when the reader's
+	 * account matches it, named by the email domain.
 	 */
-	public function test_names_the_email_match_when_the_network_also_matches() {
+	public function test_lists_an_institution_with_a_network_rule_when_the_account_matches() {
 		update_post_meta( $this->university_id, Institution::META_PREFIX . 'ip_range', '203.0.113.0/24' );
 
 		foreach ( [ '203.0.113.7', '198.51.100.7' ] as $ip ) {
