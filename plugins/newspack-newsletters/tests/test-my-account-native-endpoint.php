@@ -5,9 +5,6 @@
  * @package Newspack_Newsletters
  */
 
-// A provider with subscription management and no API behind it.
-require_once __DIR__ . '/mocks/class-newspack-newsletters-test-esp.php';
-
 /**
  * The Newsletters endpoint on the My Account page that newspack-plugin renders
  * when WooCommerce is not active.
@@ -18,18 +15,9 @@ require_once __DIR__ . '/mocks/class-newspack-newsletters-test-esp.php';
  */
 class My_Account_Native_Endpoint_Test extends WP_UnitTestCase {
 	/**
-	 * Register the test provider.
-	 */
-	public function set_up() {
-		parent::set_up();
-		add_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
-	}
-
-	/**
-	 * Remove the provider.
+	 * Restore the provider selection.
 	 */
 	public function tear_down() {
-		remove_filter( 'newspack_newsletters_registered_providers', [ 'Newspack_Newsletters_Test_ESP', 'register' ] );
 		delete_option( 'newspack_newsletters_service_provider' );
 		Newspack_Newsletters::memoize_service_provider();
 		parent::tear_down();
@@ -63,7 +51,7 @@ class My_Account_Native_Endpoint_Test extends WP_UnitTestCase {
 	 */
 	public function selected_providers() {
 		return [
-			'provider with subscription management' => [ 'test_esp', true ],
+			'provider with subscription management' => [ 'active_campaign', true ],
 			'manual provider'                       => [ 'manual', false ],
 			'no provider'                           => [ '', false ],
 		];
@@ -91,7 +79,7 @@ class My_Account_Native_Endpoint_Test extends WP_UnitTestCase {
 	 * A loaded provider keeps adding the endpoint, as it does later in the request.
 	 */
 	public function test_endpoint_is_added_once_the_provider_is_loaded() {
-		Newspack_Newsletters::set_service_provider( 'test_esp' );
+		Newspack_Newsletters::set_service_provider( 'active_campaign' );
 
 		$this->assertArrayHasKey( Newspack_Newsletters_Subscription::WC_ENDPOINT, $this->endpoints() );
 	}
