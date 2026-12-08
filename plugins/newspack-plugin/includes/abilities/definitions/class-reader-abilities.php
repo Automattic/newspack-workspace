@@ -398,14 +398,15 @@ final class Reader_Abilities {
 	}
 
 	/**
-	 * A customer's orders, newest first. For a guest address, only the orders
-	 * placed without an account: an account's order can carry the same billing
-	 * address, and it belongs to that account.
+	 * A customer's orders, newest first: their own and the guest orders placed
+	 * with their email. Another account's order can carry the same billing
+	 * address, and it belongs to that account, so it is left out. For a guest
+	 * address, that leaves only the orders placed without an account.
 	 *
 	 * @param array    $customer User ID and email, or the guest email.
 	 * @param bool     $guest    Whether the customer is a guest address.
 	 * @param array    $query    More wc_get_orders() arguments.
-	 * @param int|null $found    Set to how many orders the query matched, before guest orders are picked out.
+	 * @param int|null $found    Set to how many orders the query matched, before other accounts' orders are left out.
 	 * @return \WC_Order[]
 	 */
 	private static function customer_orders( array $customer, bool $guest, array $query, ?int &$found = null ): array {
@@ -420,13 +421,17 @@ final class Reader_Abilities {
 				$query
 			)
 		);
-		$found = count( $orders );
-		return $guest ? array_values( array_filter( $orders, fn( $order ) => 0 === (int) $order->get_customer_id() ) ) : $orders;
+		$found   = count( $orders );
+		$owner   = $guest ? 0 : (int) $customer[0];
+		$is_ours = fn( $order ) => in_array( (int) $order->get_customer_id(), [ 0, $owner ], true );
+		return array_values( array_filter( $orders, $is_ours ) );
 	}
 
 	/**
 	 * Every donation the customer paid, added up per currency: how many, how
-	 * much was paid and refunded, and when the latest was made.
+	 * much was paid and refunded, and when the latest was made. An order that
+	 * mixes donations with other products counts its donation lines alone, as
+	 * the billing statement does.
 	 *
 	 * @param array $customer User ID and email, or the guest email.
 	 * @param bool  $guest    Whether the customer is a guest address.
@@ -449,7 +454,7 @@ final class Reader_Abilities {
 				$found
 			);
 		}
-		// Counted before guest orders are picked out, so a cut-off query never reads as complete.
+		// Counted before other accounts' orders are left out, so a cut-off query never reads as complete.
 		$complete = $found <= self::MAX_DONATION_ORDERS;
 		foreach ( array_slice( $orders, 0, self::MAX_DONATION_ORDERS ) as $order ) {
 			if ( ! \Newspack\Donations::is_donation_order( $order ) ) {
@@ -467,9 +472,10 @@ final class Reader_Abilities {
 					'last_donation' => $created ? $created->date( DATE_RFC3339 ) : null,
 				];
 			}
+			$amounts = \Newspack\My_Account_Invoices::get_statement_amounts( $order );
 			++$totals[ $currency ]['count'];
-			$totals[ $currency ]['paid']     += (float) $order->get_total();
-			$totals[ $currency ]['refunded'] += (float) $order->get_total_refunded();
+			$totals[ $currency ]['paid']     += $amounts['amount'] + $amounts['refunded'];
+			$totals[ $currency ]['refunded'] += $amounts['refunded'];
 		}
 		return [
 			'by_currency' => array_values( $totals ),
