@@ -587,7 +587,7 @@ describe( 'register() transport options', () => {
 		global.fetch = jest.fn( () =>
 			Promise.resolve( {
 				ok: true,
-				json: () => Promise.resolve( { success: true, status: 'created', email: 'a@b.co' } ),
+				json: () => Promise.resolve( { success: true, status: 'created', email: 'a@b.co', skipped_metadata_keys: [] } ),
 			} )
 		);
 	} );
