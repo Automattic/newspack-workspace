@@ -7,8 +7,6 @@
 
 use Newspack_Content_Blocks\API;
 
-require_once __DIR__ . '/stubs/class-wpseo-primary-term-stub.php';
-
 /**
  * Primary category lookup with Yoast SEO present.
  */
@@ -34,9 +32,9 @@ class Newspack_Content_Blocks_Test_Primary_Category extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without a Yoast primary category, the post's first category is used.
+	 * With Yoast active but no primary category set, the post's first category is used.
 	 */
-	public function test_falls_back_to_first_category() {
+	public function test_falls_back_to_first_category_without_yoast_primary() {
 		$first   = self::factory()->category->create( [ 'name' => 'Alpha' ] );
 		$second  = self::factory()->category->create( [ 'name' => 'Zulu' ] );
 		$post_id = self::factory()->post->create( [ 'post_category' => [ $first, $second ] ] );
