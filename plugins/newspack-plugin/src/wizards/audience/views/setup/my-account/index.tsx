@@ -441,10 +441,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							<CheckboxControl
 								__nextHasNoMarginBottom
 								label={ __( 'Show Giving Summary', 'newspack-plugin' ) }
-								help={ __(
-									'Shows donors their total giving at the top of the Donations page.',
-									'newspack-plugin'
-								) }
+								help={ __( 'Shows donors their total giving at the top of the Donations page.', 'newspack-plugin' ) }
 								checked={ billing.giving_summary }
 								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
 								disabled={ isBusy }
