@@ -431,6 +431,31 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The change password modal opens on load for errors shown under its fields,
+	 * and stays closed for errors that stay page notices, so they aren't covered.
+	 */
+	public function test_modal_opens_on_load_only_for_field_errors() {
+		$user   = $this->create_reader( 'Example&Password1' );
+		$add_it = function ( $errors ) {
+			$errors->add( 'expired_key', 'This key is invalid or has already been used.' );
+		};
+		add_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password1' );
+		$this->assertSame( [ 'This key is invalid or has already been used.' ], $this->process_submission( $user ) );
+		$this->assertFalse( My_Account_UI_V1_Passwords::opens_on_load() );
+		remove_action( 'validate_password_reset', $add_it ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook.
+
+		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
+		$this->process_submission( $user );
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+
+		$this->clear_field_errors();
+		$_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] = '1';
+		$this->assertTrue( My_Account_UI_V1_Passwords::opens_on_load() );
+		unset( $_GET[ My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM ] );
+	}
+
+	/**
 	 * A reader without a password gets no change password form, so its errors stay
 	 * at the top of the page.
 	 */

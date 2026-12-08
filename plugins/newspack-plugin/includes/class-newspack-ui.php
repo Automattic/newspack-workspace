@@ -644,7 +644,7 @@ class Newspack_UI {
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</a>
 							<?php else : ?>
-								<button type="submit" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
+								<button type="<?php echo 'close' === ( $action['action'] ?? '' ) ? 'button' : 'submit'; ?>" class="<?php echo esc_attr( implode( ' ', $classes ) ); ?>" <?php echo $fetch_data ? 'data-fetch="' . esc_attr( $fetch_data ) . '"' : ''; ?><?php echo ! empty( $action['autofocus'] ) ? ' data-autofocus' : ''; ?>>
 									<span><?php echo wp_kses_post( $action['label'] ); ?></span>
 								</button>
 								<?php
