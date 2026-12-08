@@ -158,6 +158,24 @@ class Newspack_Test_RA_Auth_Callback extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A callback that returns no destination leaves the reader on the account page.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_login_redirect_without_a_destination_does_not_redirect() {
+		$this->stub_woocommerce();
+		wp_set_current_user( self::factory()->user->create() );
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+		];
+		add_filter( 'woocommerce_login_redirect', '__return_empty_string' );
+
+		$this->assertNull( $this->redirect_after_sign_in_location() );
+	}
+
+	/**
 	 * Only the pair Subscriptions acts on applies the login redirect.
 	 *
 	 * @runInSeparateProcess

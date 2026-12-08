@@ -779,8 +779,9 @@ class WooCommerce_My_Account {
 	}
 
 	/**
-	 * Send a reader who has just signed in on the account page on to the page they were
-	 * trying to reach, as WooCommerce's own login form does.
+	 * Send a reader who signed in from a WooCommerce Subscriptions payment link on to
+	 * that payment, as WooCommerce's own login form does. Subscriptions decides, through
+	 * `woocommerce_login_redirect`, whether the order is theirs to pay.
 	 */
 	public static function redirect_after_sign_in(): void {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -792,8 +793,13 @@ class WooCommerce_My_Account {
 		}
 		$account_url = \wc_get_page_permalink( 'myaccount' );
 		$redirect    = \apply_filters( 'woocommerce_login_redirect', $account_url, \wp_get_current_user() );
-		$redirect    = \remove_query_arg( 'my_account_checkout', is_string( $redirect ) ? $redirect : '' );
-		$redirect    = \wp_validate_redirect( $redirect, $account_url );
+		if ( ! is_string( $redirect ) || '' === $redirect ) {
+			return;
+		}
+		// Filtered on the account page, the payment URL picks up the My Account checkout
+		// marker; a reader who was already signed in gets the plain checkout.
+		$redirect = \wp_validate_redirect( \remove_query_arg( 'my_account_checkout', $redirect ), $account_url );
+		// A destination still carrying the return args would bring the reader back here.
 		if ( $redirect === $account_url || ! empty( self::get_sign_in_return_args( \wp_parse_args( (string) \wp_parse_url( $redirect, PHP_URL_QUERY ) ) ) ) ) {
 			return;
 		}
