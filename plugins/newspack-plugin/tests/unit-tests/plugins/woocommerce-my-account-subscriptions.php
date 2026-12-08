@@ -950,7 +950,7 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * The Related subscriptions table WooCommerce Subscriptions prints under order details is unhooked, so it shows on neither the order nor the thank-you page.
 	 */
-	public function test_related_subscriptions_table_is_not_printed() {
+	public function test_related_subscriptions_callback_is_unhooked() {
 		$callback = 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates';
 		add_action( 'woocommerce_order_details_after_order_table', $callback, 10, 1 );
 		$this->assertNotFalse( has_action( 'woocommerce_order_details_after_order_table', $callback ) );

@@ -1629,7 +1629,7 @@ class My_Account_UI_V1 {
 	 * details. Subscription and donation payments live on their own pages here, so an
 	 * order listed against a subscription only adds noise on the order and thank-you pages.
 	 */
-	public static function remove_related_subscriptions() {
+	public static function remove_related_subscriptions(): void {
 		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
 	}
 
@@ -1686,7 +1686,7 @@ class My_Account_UI_V1 {
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
 	 * a failed payment, and a clock or part-filled circle for states still in
 	 * progress. A refund takes the settled tick; it stays neutral because the
-	 * modifier gives it no colour.
+	 * modifier gives it no color.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
