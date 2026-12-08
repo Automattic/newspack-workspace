@@ -28,6 +28,7 @@ const BILLING_SETTINGS = {
 	cancel_message: '',
 	cancel_message_default: 'Thanks for your support.',
 	giving_summary: true,
+	statements: true,
 };
 const NEWSLETTERS_SETTINGS = {
 	settings: {
@@ -300,6 +301,23 @@ describe( 'Audience > My Account tab', () => {
 		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { giving_summary: false } } ) );
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
 		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).not.toBeChecked();
+	} );
+
+	it( 'turns donation statements off with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Donation Statements' } );
+		await waitFor( () => expect( checkbox ).toBeChecked() );
+
+		fireEvent.click( checkbox );
+		expect( checkbox ).not.toBeChecked();
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { statements: false } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Donation Statements' } ) ).not.toBeChecked();
+		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).toBeChecked();
 	} );
 
 	it( 'leaves untouched sources alone', async () => {

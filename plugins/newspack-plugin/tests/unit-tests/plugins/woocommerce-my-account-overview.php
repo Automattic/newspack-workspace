@@ -571,6 +571,11 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame( [ 'Manage donation' ], array_column( $cards[0]['actions'], 'label' ) );
 		$this->assertSame( 'Donor since January ' . $year, $cards[2]['lines'][1] );
 		$this->assertStringContainsString( 'You have given <span class="woocommerce-Price-amount amount"><bdi>', $this->overview_html( $user_id ), 'Amounts keep their bdi.' );
+
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$cards = $this->cards( $user_id );
+		$this->assertSame( 'You have given $15.00 this year.', self::text( $cards[0]['lines'][1] ), 'No statement link while the publisher offers no statements.' );
+		$this->assertStringNotContainsString( My_Account_Invoices::STATEMENT_ENDPOINT, $cards[0]['lines'][1] );
 	}
 
 	/**

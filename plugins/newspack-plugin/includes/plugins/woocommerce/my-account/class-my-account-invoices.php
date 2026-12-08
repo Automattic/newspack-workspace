@@ -31,6 +31,7 @@ class My_Account_Invoices {
 	const FOOTER_OPTION           = 'newspack_reader_revenue_invoice_footer';
 	const CANCEL_MESSAGE_OPTION   = 'newspack_reader_revenue_cancel_donation_message';
 	const GIVING_SUMMARY_OPTION   = 'newspack_my_account_giving_summary';
+	const STATEMENTS_OPTION       = 'newspack_my_account_donation_statements';
 	const BILLING_HISTORY_ACTION  = 'newspack_my_account_billing_history';
 	const BILLING_HISTORY_MODAL   = 'billing-history';
 	const VISIBLE_YEARS           = 2;
@@ -97,6 +98,7 @@ class My_Account_Invoices {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
 		\add_filter( 'sanitize_option_' . self::CANCEL_MESSAGE_OPTION, [ __CLASS__, 'sanitize_cancel_message' ] );
 		\add_filter( 'sanitize_option_' . self::GIVING_SUMMARY_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
+		\add_filter( 'sanitize_option_' . self::STATEMENTS_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -506,6 +508,11 @@ class My_Account_Invoices {
 			exit;
 		}
 
+		if ( ! self::offers_statements() ) {
+			\wp_safe_redirect( \wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), '', \wc_get_page_permalink( 'myaccount' ) ) );
+			exit;
+		}
+
 		$period = self::sanitize_period( \wp_unslash( $_GET[ self::PERIOD_PARAM ] ?? self::ALL_TIME ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only, sanitized by sanitize_period().
 		if ( null === $period ) {
 			self::not_found();
@@ -871,8 +878,19 @@ class My_Account_Invoices {
 	}
 
 	/**
-	 * Sanitize the giving summary setting to 1 or 0, so a value such as "false" saved
-	 * from the command line turns it off.
+	 * Whether the publisher offers donors statements of their donations: the Billing
+	 * history section, the statement links and pages, and the yearly statement email.
+	 * On by default. Invoices don't depend on it.
+	 *
+	 * @return bool
+	 */
+	public static function offers_statements(): bool {
+		return \wp_validate_boolean( \get_option( self::STATEMENTS_OPTION, true ) );
+	}
+
+	/**
+	 * Sanitize the giving summary and statements settings to 1 or 0, so a value such as
+	 * "false" saved from the command line turns them off.
 	 *
 	 * @param mixed $value Setting.
 	 * @return int
@@ -896,7 +914,8 @@ class My_Account_Invoices {
 	 *     @type float[] $this_year      This year's totals by currency; empty when there are
 	 *                                   none, or when they equal the all-time totals.
 	 *     @type int     $since          Timestamp of the first payment.
-	 *     @type int     $statement_year The latest year with a payment, whose statement it links to.
+	 *     @type int     $statement_year The latest year with a payment, whose statement it links
+	 *                                   to when the publisher offers statements.
 	 * }
 	 */
 	public static function get_giving_summary( int $user_id ): ?array {
@@ -1301,6 +1320,7 @@ class My_Account_Invoices {
 	 *     @type string $cancel_message         Message shown when a reader cancels a recurring donation, empty for the default.
 	 *     @type string $cancel_message_default The default message.
 	 *     @type bool   $giving_summary         Whether the Donations page opens with a giving summary.
+	 *     @type bool   $statements             Whether donors get statements of their donations.
 	 * }
 	 */
 	public static function get_settings(): array {
@@ -1309,13 +1329,14 @@ class My_Account_Invoices {
 			'cancel_message'         => self::sanitize_cancel_message( \get_option( self::CANCEL_MESSAGE_OPTION, '' ) ),
 			'cancel_message_default' => self::get_default_cancel_message(),
 			'giving_summary'         => self::shows_giving_summary(),
+			'statements'             => self::offers_statements(),
 		];
 	}
 
 	/**
 	 * Save the invoice and statement settings. Missing keys are left as they are.
 	 *
-	 * @param array $settings Settings: `footer` HTML, `cancel_message` text and `giving_summary`.
+	 * @param array $settings Settings: `footer` HTML, `cancel_message` text, `giving_summary` and `statements`.
 	 * @return array The saved settings.
 	 */
 	public static function update_settings( array $settings ): array {
@@ -1327,6 +1348,9 @@ class My_Account_Invoices {
 		}
 		if ( array_key_exists( 'giving_summary', $settings ) ) {
 			\update_option( self::GIVING_SUMMARY_OPTION, self::sanitize_giving_summary( $settings['giving_summary'] ), false );
+		}
+		if ( array_key_exists( 'statements', $settings ) ) {
+			\update_option( self::STATEMENTS_OPTION, self::sanitize_giving_summary( $settings['statements'] ), false );
 		}
 		return self::get_settings();
 	}
@@ -1611,12 +1635,13 @@ class My_Account_Invoices {
 
 	/**
 	 * Render the Billing history section, with its button and modal, for a reader with
-	 * donations to list. Prints once per request, wherever the action fires first.
+	 * donations to list, when the publisher offers statements. Prints once per request,
+	 * wherever the action fires first.
 	 *
 	 * @param int $heading_level Level of the section heading: 2, or 3 under a host page's own title.
 	 */
 	public static function render_billing_history( $heading_level = 2 ): void {
-		if ( self::$billing_history_printed || ! self::is_available() || ! \is_user_logged_in() ) {
+		if ( self::$billing_history_printed || ! self::is_available() || ! self::offers_statements() || ! \is_user_logged_in() ) {
 			return;
 		}
 		$periods = self::get_statement_periods( \get_current_user_id() );

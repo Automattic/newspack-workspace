@@ -68,6 +68,16 @@ final class Donation_Statement_Email {
 	}
 
 	/**
+	 * Whether statements go out: they are available, and the publisher offers them.
+	 * Independent of the email's own on/off switch, which Emails::can_send_email() checks.
+	 *
+	 * @return bool
+	 */
+	public static function is_offered(): bool {
+		return self::is_available() && My_Account_Invoices::offers_statements();
+	}
+
+	/**
 	 * Register the email.
 	 *
 	 * @param array $configs Email configs.
@@ -163,7 +173,7 @@ final class Donation_Statement_Email {
 	public static function run( $year = 0 ): bool {
 		delete_option( self::SCHEDULED_OPTION );
 		$year = (int) $year ? (int) $year : (int) wp_date( 'Y' ) - 1;
-		if ( ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
+		if ( ! self::is_offered() || ! Emails::can_send_email( self::EMAIL_TYPE ) || ! function_exists( 'as_enqueue_async_action' ) ) {
 			return false;
 		}
 		as_enqueue_async_action( self::BATCH_HOOK, [ $year, 0, self::BY_DATE_PAID ], self::ACTION_GROUP, true );
@@ -215,7 +225,7 @@ final class Donation_Statement_Email {
 		$year     = (int) $year;
 		$after_id = max( 0, (int) $after_id );
 		$by       = self::BY_DATE_CREATED === $by ? self::BY_DATE_CREATED : self::BY_DATE_PAID;
-		if ( ! $year || ! self::is_available() || ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
+		if ( ! $year || ! self::is_offered() || ! Emails::can_send_email( self::EMAIL_TYPE, false ) ) {
 			return 0;
 		}
 
@@ -347,6 +357,9 @@ final class Donation_Statement_Email {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function send_to_reader( int $user_id, int $year ): bool {
+		if ( ! My_Account_Invoices::offers_statements() ) {
+			return false;
+		}
 		$previous = (int) get_user_meta( $user_id, self::SENT_META, true );
 		if ( $previous >= $year ) {
 			return false;

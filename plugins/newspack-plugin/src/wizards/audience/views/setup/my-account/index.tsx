@@ -38,6 +38,7 @@ type BillingValues = {
 	footer: string;
 	cancel_message: string;
 	giving_summary: boolean;
+	statements: boolean;
 };
 
 type NewslettersValues = Record< string, string >;
@@ -54,6 +55,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_avatar_upload: 'profile',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
+	statements: 'donations',
 	footer: 'invoices',
 };
 
@@ -133,6 +135,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 			footer: data.footer || '',
 			cancel_message: data.cancel_message || '',
 			giving_summary: data.giving_summary !== false,
+			statements: data.statements !== false,
 		} );
 		setCancelMessageDefault( data.cancel_message_default || '' );
 	};
@@ -444,6 +447,17 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								) }
 								checked={ billing.giving_summary }
 								onChange={ value => setBillingDraft( draft => ( { ...draft, giving_summary: value } ) ) }
+								disabled={ isBusy }
+							/>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __( 'Donation Statements', 'newspack-plugin' ) }
+								help={ __(
+									'Donors can print a statement of their donations for a year or for all time, and get an email each January linking to last year’s. While this is off, donors see no statements in My Account and get no January email. Invoices for each donation stay available.',
+									'newspack-plugin'
+								) }
+								checked={ billing.statements }
+								onChange={ value => setBillingDraft( draft => ( { ...draft, statements: value } ) ) }
 								disabled={ isBusy }
 							/>
 							<TextareaControl
