@@ -35,7 +35,7 @@ export function setupChangePasswordModal( root: ParentNode ): void {
 		} );
 		modal.querySelectorAll( '[data-autofocus]' ).forEach( input => input.removeAttribute( 'data-autofocus' ) );
 		const active = document.activeElement;
-		if ( ! active || active === document.body || ! active.isConnected ) {
+		if ( ! active || active === document.body || ! active.isConnected || modal.contains( active ) ) {
 			toggle.focus();
 		}
 	} );

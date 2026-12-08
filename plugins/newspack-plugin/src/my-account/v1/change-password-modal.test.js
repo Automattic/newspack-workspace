@@ -46,6 +46,15 @@ describe( 'change password modal', () => {
 		expect( document.activeElement ).toBe( toggle );
 	} );
 
+	it( 'returns focus to the link when it is still on a button inside the closed modal', () => {
+		const { toggle, modal } = render();
+		const button = document.createElement( 'button' );
+		modal.querySelector( 'form' ).appendChild( button );
+		button.focus();
+		modal.dispatchEvent( new CustomEvent( 'closeModal' ) );
+		expect( document.activeElement ).toBe( toggle );
+	} );
+
 	it( 'does nothing without the link or the modal', () => {
 		document.body.innerHTML = '<section id="account-password"></section>';
 		expect( () => setupChangePasswordModal( document.getElementById( 'account-password' ) ) ).not.toThrow();
