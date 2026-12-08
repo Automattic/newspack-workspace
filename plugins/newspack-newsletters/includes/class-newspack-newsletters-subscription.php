@@ -31,6 +31,7 @@ class Newspack_Newsletters_Subscription {
 
 	const MY_ACCOUNT_TITLE_OPTION = 'newspack_newsletters_my_account_title';
 	const MY_ACCOUNT_INTRO_OPTION = 'newspack_newsletters_my_account_intro';
+	const MY_ACCOUNT_LAYOUT_OPTION = 'newspack_newsletters_my_account_layout';
 
 	const MY_ACCOUNT_PREMIUM_MESSAGE_OPTION      = 'newspack_newsletters_my_account_premium_message';
 	const MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION   = 'newspack_newsletters_my_account_premium_link_label';
@@ -88,6 +89,7 @@ class Newspack_Newsletters_Subscription {
 		add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ] );
 
 		// The Newspack wizard saves these with update_option(), which skips the settings API.
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_LAYOUT_OPTION, [ __CLASS__, 'sanitize_my_account_layout' ] );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, 'sanitize_textarea_field' );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, 'sanitize_text_field' );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, [ __CLASS__, 'sanitize_premium_cta_type' ] );
@@ -1793,6 +1795,45 @@ class Newspack_Newsletters_Subscription {
 	}
 
 	/**
+	 * Sanitize how the Newsletters page lays out its lists.
+	 *
+	 * @param mixed $layout Submitted layout.
+	 *
+	 * @return string 'list' or 'grid'.
+	 */
+	public static function sanitize_my_account_layout( $layout ) {
+		return 'grid' === $layout ? 'grid' : 'list';
+	}
+
+	/**
+	 * How the Newsletters page lays out its lists, 'list' unless the publisher chose 'grid'.
+	 *
+	 * @return string
+	 */
+	public static function get_my_account_layout(): string {
+		return self::sanitize_my_account_layout( get_option( self::MY_ACCOUNT_LAYOUT_OPTION, 'list' ) );
+	}
+
+	/**
+	 * The character a list's image placeholder shows: the first letter or digit of
+	 * its name, with any accents, or its first character when it has neither.
+	 *
+	 * @param string $name List name.
+	 *
+	 * @return string One character, or '' for an empty name.
+	 */
+	public static function get_list_initial( string $name ): string {
+		$name = trim( $name );
+		if ( '' === $name ) {
+			return '';
+		}
+		if ( preg_match( '/[\p{L}\p{N}]\p{M}*/u', $name, $match ) ) {
+			return $match[0];
+		}
+		return (string) mb_substr( $name, 0, 1 );
+	}
+
+	/**
 	 * The message readers without access see when the publisher hasn't set one.
 	 *
 	 * @return string
@@ -2056,6 +2097,7 @@ class Newspack_Newsletters_Subscription {
 			}
 		}
 
+		$layout     = self::get_my_account_layout();
 		$locked     = $page_lists['locked'];
 		$cta_shown  = empty( $locked );
 		$confirming = isset( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -2079,7 +2121,7 @@ class Newspack_Newsletters_Subscription {
 					$cta_shown = true;
 				}
 				?>
-				<ul class="newspack-newsletters__manage-lists" role="list">
+				<ul class="newspack-newsletters__manage-lists newspack-newsletters__manage-lists--<?php echo esc_attr( $layout ); ?>" role="list">
 					<?php
 					foreach ( $group['lists'] as $list_id => $list ) {
 						$subscribed  = isset( $user_lists[ (string) $list_id ] );
@@ -2095,7 +2137,8 @@ class Newspack_Newsletters_Subscription {
 								'premium'    => isset( $page_lists['premium'][ (string) $list_id ] ),
 								'locked'     => isset( $locked[ (string) $list_id ] ),
 								'confirming' => $subscribed && $is_included && (string) $list_id === $confirming,
-							]
+							],
+							$layout
 						);
 					}
 					?>
@@ -2346,8 +2389,9 @@ class Newspack_Newsletters_Subscription {
 	 *     @type bool $locked     Whether the reader can't sign up for it.
 	 *     @type bool $confirming Whether to show the step that confirms unsubscribing, in place of the button.
 	 * }
+	 * @param string $layout     The page layout, 'list' or 'grid'.
 	 */
-	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [] ) {
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [], $layout = 'list' ) {
 		$gate_state = wp_parse_args(
 			$gate_state,
 			[
@@ -2372,7 +2416,7 @@ class Newspack_Newsletters_Subscription {
 		$action    = $subscribed ? 'unsubscribe' : 'subscribe';
 		$image     = $image_id ? wp_get_attachment_image(
 			$image_id,
-			'thumbnail',
+			'grid' === $layout ? 'medium' : 'thumbnail',
 			false,
 			[
 				'class'   => 'newspack-newsletters__manage-list-image',
@@ -2381,7 +2425,7 @@ class Newspack_Newsletters_Subscription {
 			]
 		) : '';
 		if ( ! $image && $with_image_column ) {
-			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
+			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true">' . esc_html( self::get_list_initial( $title ) ) . '</span>';
 		}
 		static $badge_count = 0;
 		$badge_id  = $gate_state['premium'] ? 'newspack-newsletters-premium-badge-' . ( ++$badge_count ) : '';
@@ -2406,7 +2450,7 @@ class Newspack_Newsletters_Subscription {
 					<?php endif; ?>
 				</p>
 				<?php if ( ! empty( $list['description'] ) ) : ?>
-					<p class="newspack-newsletters__manage-list-description"><?php echo esc_html( $list['description'] ); ?></p>
+					<p class="newspack-newsletters__manage-list-description newspack-ui__font--xs"><?php echo esc_html( $list['description'] ); ?></p>
 				<?php endif; ?>
 			</div>
 			<?php

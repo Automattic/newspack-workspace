@@ -32,6 +32,18 @@ const BILLING_SETTINGS = {
 const NEWSLETTERS_SETTINGS = {
 	settings: {
 		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
+		newspack_newsletters_my_account_layout: {
+			key: 'newspack_newsletters_my_account_layout',
+			description: 'Layout',
+			type: 'toggle',
+			group: 'my_account',
+			value: 'list',
+			help: "Grid shows each newsletter's image above its name. It works best when every newsletter has one.",
+			options: [
+				{ name: 'List', value: 'list' },
+				{ name: 'Grid', value: 'grid' },
+			],
+		},
 		newspack_newsletters_my_account_title: {
 			key: 'newspack_newsletters_my_account_title',
 			description: 'Newsletters Page Title',
@@ -182,6 +194,24 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.queryByLabelText( 'Subscribe Link URL' ) ).not.toBeInTheDocument();
 		fireEvent.click( screen.getByRole( 'radio', { name: 'Landing page' } ) );
 		expect( screen.getByLabelText( 'Subscribe Link URL' ) ).toBeInTheDocument();
+	} );
+
+	it( 'saves the Newsletters page layout behind Save, starting from List', async () => {
+		const { wizardApiFetch } = renderTab();
+		const list = await screen.findByRole( 'radio', { name: 'List' } );
+		expect( list ).toBeChecked();
+		expect(
+			screen.getByText( "Grid shows each newsletter's image above its name. It works best when every newsletter has one." )
+		).toBeInTheDocument();
+
+		fireEvent.click( screen.getByRole( 'radio', { name: 'Grid' } ) );
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: NEWSLETTERS, method: 'POST', data: { newspack_newsletters_my_account_layout: 'grid' } } )
+		);
+		expect( screen.getByRole( 'radio', { name: 'Grid' } ) ).toBeChecked();
 	} );
 
 	it( 'saves each change through the route that owns it, sending only what changed', async () => {

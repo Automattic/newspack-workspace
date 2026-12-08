@@ -217,6 +217,26 @@ class Newspack_Newsletters_Settings {
 			),
 
 			array(
+				'default'           => 'list',
+				'description'       => esc_html__( 'Layout', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_my_account_layout' ],
+				'type'              => 'toggle',
+				'options'           => [
+					[
+						'name'  => __( 'List', 'newspack-newsletters' ),
+						'value' => 'list',
+					],
+					[
+						'name'  => __( 'Grid', 'newspack-newsletters' ),
+						'value' => 'grid',
+					],
+				],
+				'help'              => __( "Grid shows each newsletter's image above its name. It works best when every newsletter has one.", 'newspack-newsletters' ),
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
+			array(
 				'default'           => '',
 				'description'       => esc_html__( 'Newsletters Page Title', 'newspack-newsletters' ),
 				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_TITLE_OPTION,
