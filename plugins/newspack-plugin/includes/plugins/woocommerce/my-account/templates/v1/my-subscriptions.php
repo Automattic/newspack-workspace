@@ -1,7 +1,8 @@
 <?php
 /**
- * Subscriptions section on the My Account page: current subscriptions as cards, access from
- * one-time purchases and from institutions as cards, then previous subscriptions.
+ * Subscriptions section on the My Account page: current subscriptions as cards, active access
+ * from one-time purchases and from institutions as cards, then previous subscriptions and
+ * ended one-time purchases.
  *
  * Replaces the WooCommerce Subscriptions template, whose own page of subscriptions is
  * set aside so current subscriptions always lead the first page.
@@ -21,7 +22,7 @@ $user_id          = get_current_user_id();
 $listed           = My_Account_Subscriptions::get_page( $user_id, $current_page ?? 1 );
 $current_page     = $listed['current_page'];
 $max_num_pages    = $listed['max_num_pages'];
-$has_one_time     = 1 === $current_page && My_Account_One_Time_Access::user_has_entries( $user_id );
+$has_one_time     = 1 === $current_page && ! empty( My_Account_One_Time_Access::get_active_entries( $user_id ) );
 $has_institutions = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
 $can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $has_one_time && ! $has_institutions;
 $lead_ended          = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $listed['previous'], $user_id ) : null;
@@ -78,7 +79,7 @@ if ( $has_institutions ) {
 
 <?php if ( ! empty( $listed['previous'] ) || $lead_ended ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--previous">
-	<h2><?php esc_html_e( 'Previous subscriptions', 'newspack-plugin' ); ?></h2>
+	<h2><?php $listed['has_one_time'] ? esc_html_e( 'Previous purchases', 'newspack-plugin' ) : esc_html_e( 'Previous subscriptions', 'newspack-plugin' ); ?></h2>
 	<?php
 	if ( $lead_ended ) :
 		?>
@@ -112,7 +113,28 @@ if ( $has_institutions ) {
 		</thead>
 		<tbody>
 			<?php
-			foreach ( $listed['previous'] as $subscription ) :
+			foreach ( $listed['previous'] as $previous_row ) :
+				if ( is_array( $previous_row ) ) :
+					?>
+			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-expired">
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Product', 'newspack-plugin' ); ?>">
+					<a href="<?php echo esc_url( $previous_row['order']->get_view_order_url() ); ?>"><?php echo esc_html( $previous_row['name'] ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+				</td>
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
+					<?php My_Account_UI_V1::render_state_badge( 'expired', __( 'Expired', 'newspack-plugin' ) ); ?>
+				</td>
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
+					<?php echo esc_html( My_Account_Donations::format_timestamp( (int) $previous_row['ends'] ) ); ?>
+				</td>
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'table heading', 'newspack-plugin' ); ?>">
+					<?php echo wp_kses_post( My_Account_One_Time_Access::get_formatted_total( $previous_row ) ); ?>
+				</td>
+				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions"></td>
+			</tr>
+					<?php
+					continue;
+				endif;
+				$subscription = $previous_row;
 				$hide_billing = My_Account_Subscriptions::hides_billing( $subscription, $user_id );
 				$ended_on     = My_Account_Donations::format_timestamp( My_Account_Subscriptions::get_end_timestamp( $subscription ) );
 				?>

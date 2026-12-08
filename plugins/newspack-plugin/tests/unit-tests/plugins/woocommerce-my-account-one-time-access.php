@@ -8,6 +8,7 @@
 use Newspack\Content_Gate;
 use Newspack\My_Account_Donations;
 use Newspack\My_Account_One_Time_Access;
+use Newspack\My_Account_Subscriptions;
 use Newspack\WooCommerce_My_Account;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
@@ -171,7 +172,7 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	 * Active purchases are listed with their end date, a purchase with no end last;
 	 * an ended one follows them.
 	 */
-	public function test_lists_active_purchases_then_recently_ended_ones() {
+	public function test_lists_active_purchases_then_ended_ones() {
 		$lifetime = $this->buy( self::LIFETIME_PASS, '-400 days' );
 		$month    = $this->buy( self::MONTH_PASS, '-10 days' );
 		$ended    = $this->buy( self::CALENDAR_PASS, '-50 days' );
@@ -224,31 +225,110 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only purchases that ended recently are listed, and not once the reader has bought
-	 * the same pass again.
+	 * Every ended purchase stays listed, however long ago it ended, and buying a pass
+	 * again lists the new purchase as active beside the ended one.
 	 */
-	public function test_leaves_out_long_ended_and_renewed_purchases() {
-		$this->buy( self::CALENDAR_PASS, '-200 days' );
-		$this->buy( self::MONTH_PASS, '-45 days' );
-		$renewal = $this->buy( self::MONTH_PASS, '-5 days' );
+	public function test_keeps_long_ended_and_renewed_purchases() {
+		$long_ended = $this->buy( self::CALENDAR_PASS, '-400 days' );
+		$ended      = $this->buy( self::MONTH_PASS, '-45 days' );
+		$renewal    = $this->buy( self::MONTH_PASS, '-5 days' );
 
-		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
-
-		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+		$this->assertSame( [ $renewal->get_id(), $ended->get_id(), $long_ended->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), My_Account_One_Time_Access::get_entries( $this->reader_id ) ) );
+		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), My_Account_One_Time_Access::get_active_entries( $this->reader_id ) ) );
+		$this->assertSame( [ $ended->get_id(), $long_ended->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), My_Account_One_Time_Access::get_ended_entries( $this->reader_id ) ) );
 	}
 
 	/**
-	 * Buying another variation of a pass its rule names by the parent product counts as
-	 * buying the pass again.
+	 * Buying another variation of a pass its rule names by the parent product lists
+	 * the new purchase as active and keeps the ended one.
 	 */
-	public function test_another_variation_of_the_same_pass_replaces_the_ended_one() {
+	public function test_another_variation_of_the_same_pass_keeps_the_ended_one() {
 		$this->create_gate( [ [ self::one_time_rule( self::VARIABLE_PASS, 30, 'days' ) ] ] );
-		$this->buy( self::VARIABLE_PASS, '-45 days', 0, self::VARIABLE_PASS * 10 + 1 );
+		$ended   = $this->buy( self::VARIABLE_PASS, '-45 days', 0, self::VARIABLE_PASS * 10 + 1 );
 		$renewal = $this->buy( self::VARIABLE_PASS, '-5 days', 0, self::VARIABLE_PASS * 10 + 2 );
 
-		$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), My_Account_One_Time_Access::get_active_entries( $this->reader_id ) ) );
+		$this->assertSame( [ $ended->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), My_Account_One_Time_Access::get_ended_entries( $this->reader_id ) ) );
+	}
 
-		$this->assertSame( [ $renewal->get_id() ], array_map( fn( $entry ) => $entry['order']->get_id(), $entries ) );
+	/**
+	 * The Subscriptions page lists active purchases as cards and ended ones as rows of
+	 * its history, which takes a heading that covers them.
+	 */
+	public function test_page_lists_active_purchases_as_cards_and_ended_ones_as_history() {
+		$this->buy( self::LIFETIME_PASS, '-400 days' );
+		$this->buy( self::MONTH_PASS, '-45 days' );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+
+		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
+		$this->assertStringContainsString( 'Pass ' . self::LIFETIME_PASS, $output );
+		$this->assertStringContainsString( 'Previous purchases', $output );
+		$this->assertStringNotContainsString( 'Previous subscriptions', $output );
+		$this->assertStringContainsString( 'woocommerce-orders-table__row--status-expired', $output );
+		$this->assertStringContainsString( 'Expired', $output );
+		$this->assertStringNotContainsString( 'Ended:', $output );
+	}
+
+	/**
+	 * Ended purchases share the history's pages with previous subscriptions, most
+	 * recently ended first.
+	 */
+	public function test_history_merges_ended_purchases_with_previous_subscriptions() {
+		$per_page = get_option( 'posts_per_page' );
+		update_option( 'posts_per_page', 2 );
+		$older        = $this->buy( self::MONTH_PASS, '-200 days' );
+		$newer        = $this->buy( self::MONTH_PASS, '-45 days' );
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'expired',
+				'total'            => 12,
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'times'            => [ 'end' => strtotime( '-100 days' ) ],
+				'items'            => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::SUBSCRIPTION_PRODUCT,
+							'name'       => 'Digital Subscription',
+						]
+					),
+				],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		$first  = My_Account_Subscriptions::get_page( $this->reader_id, 1 );
+		$second = My_Account_Subscriptions::get_page( $this->reader_id, 2 );
+		update_option( 'posts_per_page', $per_page );
+
+		$this->assertTrue( $first['has_one_time'] );
+		$this->assertSame( 2, $first['max_num_pages'] );
+		$this->assertSame( $newer->get_id(), $first['previous'][0]['order']->get_id() );
+		$this->assertSame( $subscription, $first['previous'][1] );
+		$this->assertSame( $older->get_id(), $second['previous'][0]['order']->get_id() );
+	}
+
+	/**
+	 * A reader whose only one-time purchases have ended keeps the Subscriptions page,
+	 * which lists them as history with no cards.
+	 */
+	public function test_ended_purchases_alone_keep_the_subscriptions_page() {
+		$this->buy( self::MONTH_PASS, '-200 days' );
+
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertSame( [], My_Account_One_Time_Access::get_active_entries( $this->reader_id ) );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'One-time purchases', $output );
+		$this->assertStringContainsString( 'Previous purchases', $output );
+		$this->assertStringNotContainsString( 'no_subscriptions', $output );
 	}
 
 	/**

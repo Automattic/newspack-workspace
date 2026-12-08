@@ -23,11 +23,6 @@ defined( 'ABSPATH' ) || exit;
  */
 class My_Account_One_Time_Access {
 	/**
-	 * How long an ended purchase stays listed.
-	 */
-	const ENDED_LISTING_WINDOW = 90 * DAY_IN_SECONDS;
-
-	/**
 	 * Most orders read for one reader.
 	 */
 	const MAX_ORDERS = 50;
@@ -68,13 +63,33 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
-	 * Whether the reader has a one-time purchase to list.
+	 * Whether the reader has a one-time purchase to list, active or ended.
 	 *
 	 * @param int $user_id User ID.
 	 * @return bool
 	 */
 	public static function user_has_entries( int $user_id ): bool {
 		return ! empty( self::get_entries( $user_id ) );
+	}
+
+	/**
+	 * The reader's one-time purchases that still give access, soonest to end first.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array[] Entries, as get_entries() returns them.
+	 */
+	public static function get_active_entries( int $user_id ): array {
+		return array_values( array_filter( self::get_entries( $user_id ), fn( $entry ) => $entry['is_active'] ) );
+	}
+
+	/**
+	 * The reader's one-time purchases whose access has ended, most recently ended first.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array[] Entries, as get_entries() returns them.
+	 */
+	public static function get_ended_entries( int $user_id ): array {
+		return array_values( array_filter( self::get_entries( $user_id ), fn( $entry ) => ! $entry['is_active'] ) );
 	}
 
 	/**
@@ -126,19 +141,19 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
-	 * The reader's one-time purchases that give access: each one still active, and each
-	 * that ended within ENDED_LISTING_WINDOW unless the reader has bought that product
-	 * again since. The product is the one a rule names, so another variation of a
-	 * product the rule names counts as buying it again. Active ones come first, soonest to end first; ended ones follow,
+	 * The reader's one-time purchases that give access, each one listed whether its access
+	 * is active or has ended, so buying a pass again adds a purchase rather than replacing
+	 * the one before. Active ones come first, soonest to end first; ended ones follow,
 	 * most recently ended first.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array[] {
-	 *     @type \WC_Order $order      The paid order.
-	 *     @type string    $name       The order item's name.
-	 *     @type int       $purchased  When the order was created.
-	 *     @type int|null  $ends       When access ends, or null when it does not.
-	 *     @type bool      $is_active  Whether access is active.
+	 *     @type \WC_Order              $order      The paid order.
+	 *     @type \WC_Order_Item_Product $item       The order item.
+	 *     @type string                 $name       The order item's name.
+	 *     @type int                    $purchased  When the order was created.
+	 *     @type int|null               $ends       When access ends, or null when it does not.
+	 *     @type bool                   $is_active  Whether access is active.
 	 * }
 	 */
 	public static function get_entries( int $user_id ): array {
@@ -155,36 +170,28 @@ class My_Account_One_Time_Access {
 		}
 
 		$now         = time();
-		$listed_from = $now - self::ENDED_LISTING_WINDOW;
-		$since       = $listed_from;
 		$product_ids = [];
 		foreach ( $rules as $rule ) {
 			$product_ids = array_merge( $product_ids, $rule['product_ids'] );
-			$cutoff      = Access_Rules::get_one_time_purchase_cutoff( $rule, $listed_from );
-			$since       = null === $cutoff || null === $since ? null : min( $since, $cutoff - 4 * DAY_IN_SECONDS );
 		}
 		$product_ids = array_values( array_unique( $product_ids ) );
 
-		$by_product = [];
-		foreach ( Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, $since, self::MAX_ORDERS ) as $order ) {
+		$active = [];
+		$ended  = [];
+		foreach ( Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, null, self::MAX_ORDERS ) as $order ) {
 			$date_created = $order->get_date_created();
 			if ( ! $date_created ) {
 				continue;
 			}
 			$purchased = $date_created->getTimestamp();
 			foreach ( $order->get_items() as $item ) {
-				$product_id   = (int) $item->get_product_id();
-				$variation_id = (int) $item->get_variation_id();
-				$item_ids     = array_filter( [ $product_id, $variation_id ] );
-				$named_ids    = [];
-				$ends         = false;
-				$is_active    = false;
+				$item_ids  = array_filter( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ] );
+				$ends      = false;
+				$is_active = false;
 				foreach ( $rules as $rule ) {
-					$matched_ids = array_intersect( $item_ids, $rule['product_ids'] );
-					if ( ! $matched_ids ) {
+					if ( ! array_intersect( $item_ids, $rule['product_ids'] ) ) {
 						continue;
 					}
-					$named_ids = array_merge( $named_ids, $matched_ids );
 					$rule_ends = self::get_end_timestamp( $purchased, $rule, $now );
 					$ends      = null === $rule_ends || null === $ends ? null : max( (int) $ends, $rule_ends );
 					$is_active = $is_active || null === $rule_ends || $purchased > Access_Rules::get_one_time_purchase_cutoff( $rule, $now );
@@ -192,32 +199,23 @@ class My_Account_One_Time_Access {
 				if ( false === $ends ) {
 					continue;
 				}
-				if ( ! $is_active && $ends <= $listed_from ) {
-					continue;
-				}
-				$by_product[ in_array( $product_id, $named_ids, true ) ? $product_id : $variation_id ][] = [
+				$entry = [
 					'order'     => $order,
+					'item'      => $item,
 					'name'      => (string) $item->get_name(),
 					'purchased' => $purchased,
 					'ends'      => $ends,
 					'is_active' => $is_active,
 				];
+				if ( $is_active ) {
+					$active[] = $entry;
+				} else {
+					$ended[] = $entry;
+				}
 			}
-		}
-
-		$active = [];
-		$ended  = [];
-		foreach ( $by_product as $purchases ) {
-			$product_active = array_filter( $purchases, fn( $entry ) => $entry['is_active'] );
-			if ( $product_active ) {
-				$active = array_merge( $active, array_values( $product_active ) );
-				continue;
-			}
-			usort( $purchases, fn( $a, $b ) => $b['ends'] <=> $a['ends'] );
-			$ended[] = $purchases[0];
 		}
 		usort( $active, fn( $a, $b ) => [ null === $a['ends'], $a['ends'], $b['purchased'] ] <=> [ null === $b['ends'], $b['ends'], $a['purchased'] ] );
-		usort( $ended, fn( $a, $b ) => $b['ends'] <=> $a['ends'] );
+		usort( $ended, fn( $a, $b ) => [ $b['ends'], $b['purchased'] ] <=> [ $a['ends'], $a['purchased'] ] );
 
 		self::$entries_cache[ $user_id ] = array_merge( $active, $ended );
 		return self::$entries_cache[ $user_id ];
@@ -261,12 +259,28 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
-	 * Render the reader's one-time purchases as cards, in the subscription cards' pattern.
+	 * What the reader paid for a one-time purchase: the order's total when the purchase
+	 * is all the order holds, so discounts and tax count, else the line's own total.
+	 *
+	 * @param array $entry An entry, as get_entries() returns it.
+	 * @return string Price markup.
+	 */
+	public static function get_formatted_total( array $entry ): string {
+		$order = $entry['order'];
+		if ( 1 === count( $order->get_items() ) ) {
+			return (string) $order->get_formatted_order_total();
+		}
+		return (string) $order->get_formatted_line_subtotal( $entry['item'] );
+	}
+
+	/**
+	 * Render the reader's active one-time purchases as cards, in the subscription cards'
+	 * pattern. Ended ones are listed with previous subscriptions instead.
 	 *
 	 * @param int $user_id User ID.
 	 */
 	public static function render_section( int $user_id ): void {
-		$entries = self::get_entries( $user_id );
+		$entries = self::get_active_entries( $user_id );
 		if ( empty( $entries ) ) {
 			return;
 		}
@@ -278,18 +292,15 @@ class My_Account_One_Time_Access {
 				foreach ( $entries as $entry ) :
 					if ( null === $entry['ends'] ) {
 						$meta = __( 'No end date', 'newspack-plugin' );
-					} elseif ( $entry['is_active'] ) {
+					} else {
 						/* translators: %s: date access from a one-time purchase ends */
 						$meta = sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $entry['ends'] ) );
-					} else {
-						/* translators: %s: date access from a one-time purchase ended */
-						$meta = sprintf( __( 'Ended: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $entry['ends'] ) );
 					}
 					My_Account_Subscriptions::render_card(
 						[
 							'title'        => esc_html( $entry['name'] ),
-							'status'       => $entry['is_active'] ? 'active' : 'expired',
-							'status_label' => $entry['is_active'] ? __( 'Active', 'newspack-plugin' ) : __( 'Ended', 'newspack-plugin' ),
+							'status'       => 'active',
+							'status_label' => __( 'Active', 'newspack-plugin' ),
 							'meta'         => [ esc_html( $meta ) ],
 							'url'          => $entry['order']->get_view_order_url(),
 							'action_label' => __( 'View order', 'newspack-plugin' ),
