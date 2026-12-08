@@ -1,3 +1,10 @@
+## newspack [6.61.1](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.0...newspack@6.61.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **reader-activation:** integrations declare registration keys ([#1836](https://github.com/Automattic/newspack-workspace/issues/1836)) ([e8ed549](https://github.com/Automattic/newspack-workspace/commit/e8ed5499c7dfd20eec22110f132414a4622c23f6))
+
 # newspack [6.61.0](https://github.com/Automattic/newspack-workspace/compare/newspack@6.60.1...newspack@6.61.0) (2026-12-07)
 
 

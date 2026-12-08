@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack 6.61.0\n"
+"Project-Id-Version: Newspack 6.61.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T20:52:19+00:00\n"
+"POT-Creation-Date: 2026-12-08T09:01:14+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-plugin\n"
@@ -9295,30 +9295,30 @@ msgstr ""
 msgid "Reader data cannot be changed while switched into this account."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:405
+#: includes/reader-activation/class-reader-registration.php:453
 msgid "Too many registration attempts. Please try again later."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:466
+#: includes/reader-activation/class-reader-registration.php:514
 msgid "Invalid integration."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:475
+#: includes/reader-activation/class-reader-registration.php:523
 #: includes/reader-activation/sync/class-sync.php:79
 msgid "Audience Management is not enabled."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:540
+#: includes/reader-activation/class-reader-registration.php:588
 msgid "Invalid integration key."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:611
-#: includes/reader-activation/class-reader-registration.php:771
+#: includes/reader-activation/class-reader-registration.php:659
+#: includes/reader-activation/class-reader-registration.php:842
 msgid "A valid email address is required."
 msgstr ""
 
-#: includes/reader-activation/class-reader-registration.php:640
-#: includes/reader-activation/class-reader-registration.php:667
+#: includes/reader-activation/class-reader-registration.php:688
+#: includes/reader-activation/class-reader-registration.php:715
 msgid "A reader with this email address is already registered."
 msgstr ""
 
@@ -9503,69 +9503,69 @@ msgid "Open settings"
 msgstr ""
 
 #. Translators: %s is the integration id.
-#: includes/reader-activation/integrations/class-integration.php:691
+#: includes/reader-activation/integrations/class-integration.php:707
 #, php-format
 msgid "Integration \"%s\" cannot check whether a contact exists."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:741
+#: includes/reader-activation/integrations/class-integration.php:757
 msgid "This integration does not support hard deletion."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1437
+#: includes/reader-activation/integrations/class-integration.php:1453
 msgid "Sync deletion metadata"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1445
+#: includes/reader-activation/integrations/class-integration.php:1461
 msgid "Delete contact immediately"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1454
+#: includes/reader-activation/integrations/class-integration.php:1470
 msgid "Sync user account deletion"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1455
+#: includes/reader-activation/integrations/class-integration.php:1471
 msgid "When a reader account is deleted, propagate the deletion to this integration."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1461
+#: includes/reader-activation/integrations/class-integration.php:1477
 msgid "How to sync deletion"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1462
+#: includes/reader-activation/integrations/class-integration.php:1478
 msgid "Choose whether to delete the contact from the integration immediately, or sync reader data with deletion metadata to be handled at the integration level."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1491
+#: includes/reader-activation/integrations/class-integration.php:1507
 #: src/wizards/audience/components/metadata-fields.js:20
 msgid "Metadata field prefix"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1492
+#: includes/reader-activation/integrations/class-integration.php:1508
 msgid "A string to prefix metadata fields synced to the integration. Required to ensure that metadata field names are unique. Default: NP_"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1498
+#: includes/reader-activation/integrations/class-integration.php:1514
 msgid "Enable outbound sync"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1499
+#: includes/reader-activation/integrations/class-integration.php:1515
 msgid "Sync reader data to this integration. Disabling pauses outbound sync, including account-deletion sync, and preserves the outgoing field selection. Changes and deletions that occur while paused are not sent retroactively on re-enable."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1505
+#: includes/reader-activation/integrations/class-integration.php:1521
 msgid "Outgoing metadata fields"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1513
+#: includes/reader-activation/integrations/class-integration.php:1529
 msgid "Enable inbound sync"
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1514
+#: includes/reader-activation/integrations/class-integration.php:1530
 msgid "Pull contact data from this integration. Disabling pauses inbound sync and preserves the incoming field selection."
 msgstr ""
 
-#: includes/reader-activation/integrations/class-integration.php:1520
+#: includes/reader-activation/integrations/class-integration.php:1536
 msgid "Incoming metadata fields"
 msgstr ""
 
