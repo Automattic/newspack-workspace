@@ -223,12 +223,13 @@ class Post_Date {
 
 	/**
 	 * Apply time-ago conversion to block content if enabled and within cutoff.
+	 * Blocks carrying the data-newspack-absolute-date attribute opt out and keep their absolute date.
 	 *
 	 * @param string $block_content Rendered block content containing a <time> tag.
 	 * @return string Block content with time-ago applied, or unchanged.
 	 */
 	private static function maybe_apply_time_ago_to_block( $block_content ) {
-		if ( ! get_theme_mod( 'post_time_ago', false ) ) {
+		if ( ! get_theme_mod( 'post_time_ago', false ) || str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
 			return $block_content;
 		}
 
