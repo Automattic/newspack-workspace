@@ -18,7 +18,7 @@
 	.woocommerce-MyAccount-content > :is(.newspack-my-account__profile, .newspack-my-account__settings-row) + .newspack-my-account__settings-row {
 		@include mixins.media( mobile ) {
 			border-top: 0;
-			margin-top: var(--newspack-ui-spacer-3);
+			margin-top: var(--newspack--my-account--card-gap);
 			padding-top: 0;
 		}
 	}
