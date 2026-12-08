@@ -326,9 +326,10 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 
 	/**
 	 * Turning donation statements off stops the email while the email itself stays on,
-	 * mid-run included, and turning them back on sends it again.
+	 * mid-run included: a gated batch sends nothing and queues no follow-up, so a stopped
+	 * run ends. It does not resume when statements come back on; a later run starts fresh.
 	 */
-	public function test_statements_off_sends_nothing() {
+	public function test_statements_off_sends_nothing_and_ends_the_run() {
 		$reader = $this->create_reader( 'donor@example.test' );
 		$this->create_paid_order( $reader, $this->donation_product, 10, '2025-02-01 12:00:00' );
 		My_Account_Invoices::update_settings( [ 'statements' => false ] );
@@ -337,6 +338,17 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$this->assertFalse( Donation_Statement_Email::run( 2025 ) );
 		$this->assertFalse( as_next_scheduled_action( Donation_Statement_Email::BATCH_HOOK, [ 2025, 0, Donation_Statement_Email::BY_DATE_PAID ], Donation_Statement_Email::ACTION_GROUP ) );
 		$this->assertSame( 0, Donation_Statement_Email::process_batch( 2025 ) );
+		$this->assertSame(
+			[],
+			as_get_scheduled_actions(
+				[
+					'hook'   => Donation_Statement_Email::BATCH_HOOK,
+					'group'  => Donation_Statement_Email::ACTION_GROUP,
+					'status' => \ActionScheduler_Store::STATUS_PENDING,
+				],
+				'ids'
+			)
+		);
 		$this->assertFalse( Donation_Statement_Email::send_to_reader( $reader, 2025 ) );
 		$this->assertSame( 0, $this->sent_count() );
 		$this->assertEmpty( get_user_meta( $reader, Donation_Statement_Email::SENT_META, true ) );
