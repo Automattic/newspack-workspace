@@ -445,4 +445,16 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 		$this->assertNotEmpty( $labels[ Donation_Statement_Email::RUN_HOOK ] ?? '' );
 		$this->assertNotEmpty( $labels[ Donation_Statement_Email::BATCH_HOOK ] ?? '' );
 	}
+
+	/**
+	 * The editor notice says the email is not sent only while donation statements are off.
+	 */
+	public function test_editor_notice_mentions_statements_off_only_when_off() {
+		$notice = fn() => Donation_Statement_Email::add_email_config( [] )[ Donation_Statement_Email::EMAIL_TYPE ]['editor_notice'] ?? '';
+		$marker = 'Donation Statements is off';
+
+		$this->assertStringNotContainsString( $marker, $notice() );
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$this->assertStringContainsString( $marker, $notice() );
+	}
 }

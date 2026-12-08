@@ -87,6 +87,9 @@ final class Donation_Statement_Email {
 		if ( ! self::is_available() ) {
 			return $configs;
 		}
+		$paused_notice = My_Account_Invoices::offers_statements()
+			? ''
+			: ' ' . __( 'It isn’t sent while Donation Statements is off in Audience > Configuration > My Account.', 'newspack-plugin' );
 		$configs[ self::EMAIL_TYPE ] = [
 			'name'                   => self::EMAIL_TYPE,
 			'category'               => 'reader-revenue',
@@ -94,10 +97,10 @@ final class Donation_Statement_Email {
 			'recipient'              => 'reader',
 			'recommended'            => true,
 			'label'                  => __( 'Yearly donation statement', 'newspack-plugin' ),
-			'description'            => __( "Email sent each January with a link to the reader's donation statement for the year before.", 'newspack-plugin' ),
+			'description'            => __( "Email sent each January with a link to the reader's donation statement for the year before.", 'newspack-plugin' ) . $paused_notice,
 			'trigger_description'    => __( 'Sent each January to readers who donated the year before.', 'newspack-plugin' ),
 			'template'               => dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/donation-statement.php',
-			'editor_notice'          => __( 'This email is sent each January to every reader who donated the year before, with a link to their statement.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent each January to every reader who donated the year before, with a link to their statement.', 'newspack-plugin' ) . $paused_notice,
 			'from_email'             => Reader_Revenue_Emails::get_from_email(),
 			'available_placeholders' => Reader_Lifecycle_Emails::with_common_placeholders(
 				[
