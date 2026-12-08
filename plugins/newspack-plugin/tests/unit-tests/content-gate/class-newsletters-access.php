@@ -109,25 +109,28 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	 * decoding has to re-pad before strict decode.
 	 */
 	public function test_verify_handles_unpadded_base64url_token() {
-		$post_id = $this->create_newsletter( time() );
-		// Iterate post IDs until we find one whose token's unpadded length
-		// requires re-padding (length % 4 !== 0). Most do — the format
-		// "<id>|<hex hmac>" plus base64 padding makes this common.
-		$found_unpadded = false;
-		for ( $i = 0; $i < 20; $i++ ) {
-			$test_id = $post_id + $i;
-			// Mark as sent.
-			update_post_meta( $test_id, 'newsletter_sent', time() );
-			$token = Newsletters_Access::sign( $test_id );
-			if ( 0 !== strlen( $token ) % 4 ) {
-				$found_unpadded = true;
-				$result         = Newsletters_Access::verify( $token );
-				$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
-				$this->assertSame( $test_id, $result['newsletter_id'] );
-				break;
-			}
+		// A token encodes "<id>|<64-char hmac>", which needs padding unless its
+		// length is a multiple of 3, so whether it does depends only on how
+		// many digits the ID has. Of two IDs one digit apart, at least one
+		// gives a token that needs padding.
+		$newsletter_id = $this->create_newsletter( time() );
+		if ( 0 === strlen( Newsletters_Access::sign( $newsletter_id ) ) % 4 ) {
+			$wider_id      = $newsletter_id * 10;
+			$newsletter_id = $this->factory->post->create(
+				[
+					'post_type' => 'newspack_nl_cpt',
+					'import_id' => $wider_id,
+				]
+			);
+			$this->assertSame( $wider_id, $newsletter_id, 'the newsletter must get the requested ID' );
+			update_post_meta( $newsletter_id, 'newsletter_sent', time() );
 		}
-		$this->assertTrue( $found_unpadded, 'failed to find an unpadded token to test (unlikely)' );
+		$token = Newsletters_Access::sign( $newsletter_id );
+		$this->assertNotSame( 0, strlen( $token ) % 4, 'the token must need padding for this test to mean anything' );
+
+		$result = Newsletters_Access::verify( $token );
+		$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
+		$this->assertSame( $newsletter_id, $result['newsletter_id'] );
 	}
 
 	/**
