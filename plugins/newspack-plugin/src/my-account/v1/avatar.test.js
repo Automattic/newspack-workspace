@@ -24,11 +24,13 @@ const PHOTO_URLS = {
 /**
  * Render the photo form as the server prints it, with the account menu's avatar.
  *
- * @param {Object}  options           Options.
- * @param {boolean} options.hasAvatar Whether the reader has a photo.
- * @return {Object} The form, its file input and its buttons.
+ * @param {Object}  options             Options.
+ * @param {boolean} options.hasAvatar   Whether the reader has a photo.
+ * @param {boolean} options.hasGravatar Whether the avatar shown is their Gravatar.
+ * @return {Object} The form, its file input, its buttons and its Gravatar note and link.
  */
-function renderForm( { hasAvatar = false } = {} ) {
+function renderForm( { hasAvatar = false, hasGravatar = false } = {} ) {
+	const gravatarHidden = hasGravatar ? '' : 'hidden';
 	document.body.innerHTML = `
 		<img class="avatar newspack-my-account__avatar" src="${ DEFAULT_URLS[ 32 ] }" srcset="${ DEFAULT_URLS[ 64 ] } 2x" width="32" height="32" />
 		<form class="newspack-my-account__avatar-form" method="post" action="" enctype="multipart/form-data"
@@ -40,15 +42,19 @@ function renderForm( { hasAvatar = false } = {} ) {
 			<img class="avatar newspack-my-account__avatar-preview" src="${ DEFAULT_URLS[ 72 ] }" srcset="${ DEFAULT_URLS[ 144 ] } 2x" width="72" height="72" />
 			<div class="newspack-my-account__avatar-control">
 			<label for="newspack_avatar">Profile photo</label>
+			<span class="newspack-my-account__avatar-gravatar ${ gravatarHidden }" id="newspack_avatar_gravatar" ${ gravatarHidden }>This photo is from Gravatar.</span>
 			<span id="newspack_avatar_hint">Up to 5 MB.</span>
 			<input type="hidden" name="MAX_FILE_SIZE" value="5242880" />
-			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="newspack_avatar_hint" />
+			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="${
+				hasGravatar ? 'newspack_avatar_gravatar ' : ''
+			}newspack_avatar_hint" />
 			<input type="hidden" name="newspack_my_account_avatar_nonce" value="abc" />
 			<input type="hidden" name="action" value="newspack_my_account_avatar" />
 			<button type="submit" name="newspack_avatar_action" value="upload">${ hasAvatar ? 'Change photo' : 'Upload photo' }</button>
 			<button type="submit" name="newspack_avatar_action" value="remove" class="${ hasAvatar ? '' : 'hidden' }" ${
 				hasAvatar ? '' : 'hidden'
 			}>Remove photo</button>
+			<a href="https://gravatar.com/profile/avatars" class="newspack-my-account__avatar-gravatar newspack-my-account__avatar-gravatar-link ${ gravatarHidden }" target="_blank" ${ gravatarHidden }>Change on Gravatar</a>
 			</div>
 		</form>
 	`;
@@ -59,6 +65,8 @@ function renderForm( { hasAvatar = false } = {} ) {
 		input: form.querySelector( 'input[type="file"]' ),
 		button: form.querySelector( 'button[value="upload"]' ),
 		removeButton: form.querySelector( 'button[value="remove"]' ),
+		gravatarNote: form.querySelector( '#newspack_avatar_gravatar' ),
+		gravatarLink: form.querySelector( '.newspack-my-account__avatar-gravatar-link' ),
 	};
 }
 
@@ -193,6 +201,64 @@ describe( 'enhanceAvatarForm', () => {
 		expect( removeButton.classList.contains( 'hidden' ) ).toBe( true );
 		expect( document.querySelector( '.newspack-my-account__avatar-preview' ).getAttribute( 'src' ) ).toBe( DEFAULT_URLS[ 72 ] );
 		expect( document.activeElement ).toBe( button );
+	} );
+
+	it( 'describes the button with the Gravatar note when the photo is from Gravatar', () => {
+		const { form, button } = renderForm( { hasGravatar: true } );
+		enhanceAvatarForm( form );
+
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_gravatar newspack_avatar_hint' );
+	} );
+
+	it( 'hides the Gravatar note and link once a photo is uploaded', async () => {
+		const { form, input, button, removeButton, gravatarNote, gravatarLink } = renderForm( { hasGravatar: true } );
+		const { respond } = deferredFetch();
+		enhanceAvatarForm( form );
+
+		chooseFile( input );
+		respond( { success: true, message: 'Profile photo updated.', has_avatar: true, has_gravatar: false, avatar_urls: PHOTO_URLS } );
+		await flush();
+
+		expect( button.textContent ).toBe( 'Change photo' );
+		expect( removeButton.hidden ).toBe( false );
+		expect( gravatarNote.hidden ).toBe( true );
+		expect( gravatarNote.classList.contains( 'hidden' ) ).toBe( true );
+		expect( gravatarLink.hidden ).toBe( true );
+		expect( gravatarLink.classList.contains( 'hidden' ) ).toBe( true );
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint' );
+	} );
+
+	it( 'shows the Gravatar note and link again when the removed photo leaves their Gravatar', async () => {
+		const { form, button, removeButton, gravatarNote, gravatarLink } = renderForm( { hasAvatar: true } );
+		const { respond } = deferredFetch();
+		enhanceAvatarForm( form );
+
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_hint' );
+
+		removeButton.click();
+		respond( { success: true, message: 'Profile photo removed.', has_avatar: false, has_gravatar: true, avatar_urls: DEFAULT_URLS } );
+		await flush();
+
+		expect( button.textContent ).toBe( 'Upload photo' );
+		expect( removeButton.hidden ).toBe( true );
+		expect( gravatarNote.hidden ).toBe( false );
+		expect( gravatarNote.classList.contains( 'hidden' ) ).toBe( false );
+		expect( gravatarLink.hidden ).toBe( false );
+		expect( gravatarLink.classList.contains( 'hidden' ) ).toBe( false );
+		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_gravatar newspack_avatar_hint' );
+	} );
+
+	it( 'keeps the Gravatar note and link hidden when the removed photo leaves no Gravatar', async () => {
+		const { form, removeButton, gravatarNote, gravatarLink } = renderForm( { hasAvatar: true } );
+		const { respond } = deferredFetch();
+		enhanceAvatarForm( form );
+
+		removeButton.click();
+		respond( { success: true, message: 'Profile photo removed.', has_avatar: false, has_gravatar: false, avatar_urls: DEFAULT_URLS } );
+		await flush();
+
+		expect( gravatarNote.hidden ).toBe( true );
+		expect( gravatarLink.hidden ).toBe( true );
 	} );
 
 	it( 'shows a refused upload as an inline error, announces it, and keeps the photo and focus', async () => {

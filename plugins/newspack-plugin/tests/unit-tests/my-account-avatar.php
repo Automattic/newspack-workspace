@@ -43,6 +43,20 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 	private $temp_files = [];
 
 	/**
+	 * Requests sent to Gravatar during the test.
+	 *
+	 * @var array[]
+	 */
+	private $gravatar_requests = [];
+
+	/**
+	 * How Gravatar answers during the test: a status code, or an error.
+	 *
+	 * @var int|WP_Error
+	 */
+	private $gravatar_response = 404;
+
+	/**
 	 * Set up.
 	 */
 	public function set_up() {
@@ -53,6 +67,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
 		$this->user_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		wp_set_current_user( $this->user_id );
+		add_filter( 'pre_http_request', [ $this, 'answer_gravatar' ], 10, 3 );
 	}
 
 	/**
@@ -84,6 +99,59 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$_POST = [];
 		switch_theme( $this->original_theme );
 		parent::tear_down();
+	}
+
+	/**
+	 * Answer requests to Gravatar with a status code or an error, and record them.
+	 *
+	 * @param mixed  $pre  Response to short-circuit with.
+	 * @param array  $args Request arguments.
+	 * @param string $url  Request URL.
+	 *
+	 * @return mixed
+	 */
+	public function answer_gravatar( $pre, $args, $url ) {
+		if ( 'gravatar.com' !== substr( (string) wp_parse_url( $url, PHP_URL_HOST ), -12 ) ) {
+			return $pre;
+		}
+		$this->gravatar_requests[] = [
+			'url'     => $url,
+			'method'  => $args['method'],
+			'timeout' => $args['timeout'],
+		];
+		if ( is_wp_error( $this->gravatar_response ) ) {
+			return $this->gravatar_response;
+		}
+		return [
+			'headers'  => [],
+			'body'     => '',
+			'response' => [
+				'code'    => $this->gravatar_response,
+				'message' => '',
+			],
+			'cookies'  => [],
+			'filename' => null,
+		];
+	}
+
+	/**
+	 * Set how Gravatar answers.
+	 *
+	 * @param int|WP_Error $response Status code to answer with, or the error to fail with.
+	 */
+	private function mock_gravatar( $response ): void {
+		$this->gravatar_response = $response;
+	}
+
+	/**
+	 * The Gravatar hash WordPress prints for the user.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return string
+	 */
+	private function get_email_hash( int $user_id ): string {
+		return hash( 'sha256', strtolower( trim( get_userdata( $user_id )->user_email ) ) );
 	}
 
 	/**
@@ -1448,5 +1516,209 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		ob_start();
 		My_Account_Avatar::render_settings( $user );
 		$this->assertSame( '', ob_get_clean() );
+	}
+
+	/**
+	 * Gravatar is asked, with a HEAD request and a short timeout, for the image
+	 * `get_avatar()` would show, with a 404 in place of the default image. Only
+	 * the email hash leaves the site.
+	 */
+	public function test_has_gravatar_asks_gravatar_for_the_avatar_shown() {
+		$this->mock_gravatar( 200 );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertCount( 1, $this->gravatar_requests );
+
+		$request = $this->gravatar_requests[0];
+		$this->assertSame( 'HEAD', $request['method'] );
+		$this->assertLessThanOrEqual( 2, $request['timeout'] );
+		$this->assertSame( 'secure.gravatar.com', wp_parse_url( $request['url'], PHP_URL_HOST ) );
+		$this->assertSame( '/avatar/' . $this->get_email_hash( $this->user_id ), wp_parse_url( $request['url'], PHP_URL_PATH ) );
+		parse_str( (string) wp_parse_url( $request['url'], PHP_URL_QUERY ), $query );
+		$this->assertSame( '404', $query['d'] );
+		$this->assertSame( strtolower( get_option( 'avatar_rating' ) ), $query['r'] );
+		$this->assertStringNotContainsString( '@', $request['url'] );
+		$this->assertStringNotContainsString( rawurlencode( get_userdata( $this->user_id )->user_email ), $request['url'] );
+	}
+
+	/**
+	 * A reader without a Gravatar gets false.
+	 */
+	public function test_has_gravatar_without_one() {
+		$this->mock_gravatar( 404 );
+		$this->assertFalse( My_Account_Avatar::has_gravatar( $this->user_id ) );
+	}
+
+	/**
+	 * A failed or unexpected answer is unknown, and asked again soon.
+	 */
+	public function test_has_gravatar_failure_is_unknown() {
+		$this->mock_gravatar( new WP_Error( 'http_request_failed', 'Operation timed out after 2000 milliseconds' ) );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$cached = get_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY, true );
+		$this->assertSame( 'unknown', $cached['status'] );
+		$this->assertLessThanOrEqual( time() + My_Account_Avatar::GRAVATAR_CACHE_TTL['unknown'], $cached['expires'] );
+		$this->assertLessThan( My_Account_Avatar::GRAVATAR_CACHE_TTL['missing'], My_Account_Avatar::GRAVATAR_CACHE_TTL['unknown'] );
+
+		delete_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY );
+		$this->mock_gravatar( 503 );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+	}
+
+	/**
+	 * The answer is kept per user, a day when they have a Gravatar and less when
+	 * they don't, and asked again once it expires.
+	 */
+	public function test_has_gravatar_is_cached() {
+		$this->mock_gravatar( 200 );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertCount( 1, $this->gravatar_requests );
+
+		$cached = get_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY, true );
+		$this->assertSame( 'found', $cached['status'] );
+		$this->assertGreaterThan( time() + DAY_IN_SECONDS - MINUTE_IN_SECONDS, $cached['expires'] );
+		$this->assertLessThan( My_Account_Avatar::GRAVATAR_CACHE_TTL['found'], My_Account_Avatar::GRAVATAR_CACHE_TTL['missing'] );
+		$this->assertStringNotContainsString( $this->get_email_hash( $this->user_id ), wp_json_encode( $cached ) );
+
+		$cached['expires'] = time() - 1;
+		update_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY, $cached );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertCount( 2, $this->gravatar_requests );
+	}
+
+	/**
+	 * A new email address is asked about afresh.
+	 */
+	public function test_has_gravatar_asks_again_after_email_change() {
+		$this->mock_gravatar( 200 );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+
+		wp_update_user(
+			[
+				'ID'         => $this->user_id,
+				'user_email' => 'changed-' . $this->user_id . '@example.org',
+			]
+		);
+		$this->mock_gravatar( 404 );
+		$this->assertFalse( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertCount( 2, $this->gravatar_requests );
+		$this->assertSame( '/avatar/' . $this->get_email_hash( $this->user_id ), wp_parse_url( $this->gravatar_requests[1]['url'], PHP_URL_PATH ) );
+	}
+
+	/**
+	 * Gravatar is never asked when its answer could not be seen: a site turning
+	 * the check off, a reader with an uploaded photo, reader photos off, or an
+	 * avatar from somewhere other than Gravatar.
+	 */
+	public function test_has_gravatar_skips_the_request() {
+		$this->mock_gravatar( 200 );
+
+		add_filter( 'newspack_my_account_gravatar_check', '__return_false' );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		remove_filter( 'newspack_my_account_gravatar_check', '__return_false' );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		My_Account_Avatar::remove_avatar( $this->user_id );
+
+		update_option( 'show_avatars', 0 );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		update_option( 'show_avatars', 1 );
+
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, false );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		\Newspack\Reader_Activation::update_setting( My_Account_Avatar::SETTING, true );
+
+		$local_avatar = function () {
+			return 'https://example.org/avatars/local.png';
+		};
+		add_filter( 'get_avatar_url', $local_avatar );
+		$this->assertNull( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		remove_filter( 'get_avatar_url', $local_avatar );
+
+		$this->assertSame( [], $this->gravatar_requests );
+		$this->assertTrue( My_Account_Avatar::has_gravatar( $this->user_id ) );
+		$this->assertCount( 1, $this->gravatar_requests );
+	}
+
+	/**
+	 * With a Gravatar and no uploaded photo, the row says where the photo comes
+	 * from and links to Gravatar in a new tab, next to Upload photo. Without
+	 * one, or with an uploaded photo, both are printed hidden.
+	 */
+	public function test_render_settings_gravatar_states() {
+		$user = get_userdata( $this->user_id );
+		$this->mock_gravatar( 200 );
+
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'This photo is from Gravatar. Upload a different one to use on this site only.', $html );
+		$this->assertStringContainsString( 'Upload photo', $html );
+		preg_match( '/<span[^>]*id="' . My_Account_Avatar::FILE_FIELD . '_gravatar"[^>]*>/', $html, $note );
+		$this->assertNotEmpty( $note );
+		$this->assertStringNotContainsString( 'hidden', $note[0] );
+		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>.*?<\/a>/s', $html, $link );
+		$this->assertNotEmpty( $link );
+		$this->assertStringContainsString( 'href="' . My_Account_Avatar::GRAVATAR_MANAGE_URL . '"', $link[0] );
+		$this->assertStringContainsString( 'target="_blank"', $link[0] );
+		$this->assertStringContainsString( 'rel="noopener"', $link[0] );
+		$this->assertStringContainsString( 'newspack-ui__link', $link[0] );
+		$this->assertStringContainsString( 'Change on Gravatar', $link[0] );
+		$this->assertStringContainsString( '(opens in a new tab)', $link[0] );
+		$this->assertStringNotContainsString( ' hidden', $link[0] );
+		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_gravatar ' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
+
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Change photo', $html );
+		preg_match( '/<span[^>]*id="' . My_Account_Avatar::FILE_FIELD . '_gravatar"[^>]*>/', $html, $note );
+		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $note[0] );
+		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>/', $html, $link );
+		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $link[0] );
+		$this->assertStringContainsString( 'aria-describedby="' . My_Account_Avatar::FILE_FIELD . '_hint"', $html );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		delete_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY );
+		$this->mock_gravatar( 404 );
+		ob_start();
+		My_Account_Avatar::render_settings( $user );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'Upload photo', $html );
+		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>/', $html, $link );
+		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $link[0] );
+	}
+
+	/**
+	 * After the reader removes their photo, the reply says the avatar shown is
+	 * their Gravatar, so the row can show the Gravatar state without a reload.
+	 */
+	public function test_json_response_reports_gravatar_after_removal() {
+		$this->mock_gravatar( 200 );
+		My_Account_Avatar::set_avatar( $this->user_id, $this->create_image( 300, 300 ), 'a.jpg' );
+		$result = [
+			'type'    => 'success',
+			'message' => 'Profile photo updated.',
+		];
+		$this->assertFalse( My_Account_Avatar::get_json_response( $result, $this->user_id )['has_gravatar'] );
+		$this->assertSame( [], $this->gravatar_requests );
+
+		My_Account_Avatar::remove_avatar( $this->user_id );
+		$response = My_Account_Avatar::get_json_response( $result, $this->user_id );
+		$this->assertFalse( $response['has_avatar'] );
+		$this->assertTrue( $response['has_gravatar'] );
+	}
+
+	/**
+	 * Erasing the reader's data drops the kept Gravatar answer too.
+	 */
+	public function test_erase_personal_data_drops_gravatar_answer() {
+		$this->mock_gravatar( 200 );
+		My_Account_Avatar::has_gravatar( $this->user_id );
+		$this->assertNotEmpty( get_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY, true ) );
+		My_Account_Avatar::erase_personal_data( get_userdata( $this->user_id )->user_email );
+		$this->assertSame( '', get_user_meta( $this->user_id, My_Account_Avatar::GRAVATAR_META_KEY, true ) );
 	}
 }
