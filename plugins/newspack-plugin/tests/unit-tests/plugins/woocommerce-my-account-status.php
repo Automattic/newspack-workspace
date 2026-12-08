@@ -32,6 +32,18 @@ if ( ! function_exists( 'wc_set_notices' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_order_status_name' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_order_status_name().
+	 *
+	 * @param string $status Status, without the `wc-` prefix.
+	 * @return string
+	 */
+	function wc_get_order_status_name( $status ) {
+		return ucfirst( str_replace( 'wc-', '', $status ) );
+	}
+}
+
 if ( ! function_exists( 'wc_get_notice_data_attr' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_notice_data_attr().
@@ -519,5 +531,32 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 
 		$this->assertSame( '', trim( $inline ) );
 		$this->assertMatchesRegularExpression( '/<div id="newspack-ui__notices" class="newspack-ui">.*data-type="error".*Invalid username or email\./s', $snackbars );
+	}
+
+	/**
+	 * Order status labels read as paid and canceled, and other statuses fall through to WooCommerce's name.
+	 *
+	 * @dataProvider order_status_label_cases
+	 *
+	 * @param string $status   The order status.
+	 * @param string $expected The expected label.
+	 */
+	public function test_order_status_label( $status, $expected ) {
+		$order = $this->createMock( WC_Order::class );
+		$order->method( 'get_status' )->willReturn( $status );
+		$this->assertSame( $expected, My_Account_UI_V1::get_order_status_label( $order ) );
+	}
+
+	/**
+	 * Order statuses and their expected labels.
+	 *
+	 * @return array[]
+	 */
+	public function order_status_label_cases(): array {
+		return [
+			'completed' => [ 'completed', 'Paid' ],
+			'cancelled' => [ 'cancelled', 'Canceled' ],
+			'other'     => [ 'processing', 'Processing' ],
+		];
 	}
 }

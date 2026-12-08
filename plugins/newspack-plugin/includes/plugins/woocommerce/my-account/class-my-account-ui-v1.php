@@ -839,14 +839,18 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Replace WooCommerce Subscriptions' cancelled notice with donation wording
-	 * after a reader cancels a donation.
+	 * Replace WooCommerce Subscriptions' cancelled notice with US spelling after a
+	 * reader cancels a subscription, and with donation wording for a donation.
 	 *
 	 * @param WC_Subscription $subscription The cancelled subscription.
 	 */
 	public static function use_donation_cancelled_notice( $subscription ) {
 		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce Subscriptions' own string.
 		$subscription_notice = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
+		if ( $subscription && ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			self::swap_notice_text( 'Your subscription has been cancelled.', $subscription_notice, 'Your subscription has been canceled.', __( 'Your subscription has been canceled.', 'newspack-plugin' ) );
+			return;
+		}
 		self::replace_donation_notice( $subscription, 'Your subscription has been cancelled.', $subscription_notice, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
 	}
 
@@ -878,6 +882,20 @@ class My_Account_UI_V1 {
 		if ( ! $subscription || ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
 			return;
 		}
+		self::swap_notice_text( $original_msgid, $original, $replacement_msgid, $replacement );
+	}
+
+	/**
+	 * Swap a queued success notice's text for a replacement.
+	 *
+	 * Does nothing when the original notice is translated but the replacement would stay in English.
+	 *
+	 * @param string $original_msgid    The English source of the queued notice.
+	 * @param string $original          The notice text as queued.
+	 * @param string $replacement_msgid The English source of the replacement.
+	 * @param string $replacement       The replacement, translated if a translation exists.
+	 */
+	private static function swap_notice_text( $original_msgid, $original, $replacement_msgid, $replacement ) {
 		if ( $original_msgid !== $original && $replacement_msgid === $replacement ) {
 			return;
 		}
@@ -1810,7 +1828,9 @@ class My_Account_UI_V1 {
 
 	/**
 	 * The status label for a subscription, naming an unpaid renewal as such: failed when a
-	 * charge was declined, due when none was tried, as the payment notice words it.
+	 * charge was declined, due when none was tried, as the payment notice words it. Canceled
+	 * statuses use US spelling and sentence case instead of WooCommerce's "Cancelled" and
+	 * "Pending Cancellation".
 	 *
 	 * @param \WC_Subscription $subscription   The subscription.
 	 * @param bool|null        $payment_failed Whether its renewal payment failed, when the caller already knows.
@@ -1825,8 +1845,8 @@ class My_Account_UI_V1 {
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
 		return match ( $subscription->get_status() ) {
-			'pending-cancel' => __( 'Pending cancellation', 'newspack-plugin' ),
-			'cancelled'      => __( 'Canceled', 'newspack-plugin' ),
+			'pending-cancel' => \_x( 'Pending cancellation', 'Subscription status', 'newspack-plugin' ),
+			'cancelled'      => \_x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
 			default          => \wcs_get_subscription_status_name( $subscription->get_status() ),
 		};
 	}
@@ -1853,7 +1873,8 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * The status label for an order: a completed order reads as paid.
+	 * The status label for an order: a completed order reads as paid. A canceled order uses US
+	 * spelling instead of WooCommerce's "Cancelled".
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return string
@@ -1862,7 +1883,7 @@ class My_Account_UI_V1 {
 		$status = $order->get_status();
 		return match ( $status ) {
 			'completed' => __( 'Paid', 'newspack-plugin' ),
-			'cancelled' => __( 'Canceled', 'newspack-plugin' ),
+			'cancelled' => \_x( 'Canceled', 'Order status', 'newspack-plugin' ),
 			default     => \wc_get_order_status_name( $status ),
 		};
 	}

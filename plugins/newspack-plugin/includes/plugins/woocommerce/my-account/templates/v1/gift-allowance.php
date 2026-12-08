@@ -52,7 +52,7 @@ $fill = $limit > 0 ? (int) round( 100 * $remaining / $limit ) : 0;
 <section class="newspack-my-account__gift-allowance">
 	<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-			<h2><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
+			<h2 class="newspack-ui__font--m"><?php esc_html_e( 'Gift articles', 'newspack-plugin' ); ?></h2>
 			<p class="newspack-ui__color-text-gray"><?php esc_html_e( 'Articles with limited access show a gift button when you can read them. Share the link and anyone who opens it can read the full article.', 'newspack-plugin' ); ?></p>
 		</div>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
