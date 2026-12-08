@@ -76,7 +76,7 @@
 		}
 	}
 
-	&:dir(rtl) :is(.newspack-ui__svg-icon--chevron-left, .newspack-ui__svg-icon--chevron-right, .newspack-ui__svg-icon--logout) {
+	&:dir(rtl) :is(.newspack-ui__svg-icon--chevron-left, .newspack-ui__svg-icon--chevron-right, .newspack-ui__svg-icon--logout, .newspack-ui__svg-icon--arrow-left) {
 		transform: scaleX(-1);
 	}
 }

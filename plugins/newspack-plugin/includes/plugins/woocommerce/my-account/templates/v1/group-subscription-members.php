@@ -291,14 +291,14 @@ $render_search_field = static function ( string $list, string $label, string $st
 			<tr data-search-text="<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>">
 				<td data-title="<?php esc_attr_e( 'Sent to', 'newspack-plugin' ); ?>"><a href="mailto:<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>"><?php echo esc_html( sanitize_email( $invite['email'] ) ); ?></a></td>
 				<td data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-				<?php
-				if ( Group_Subscription_Invite::is_invite_expired( $invite ) ) {
-					My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) );
-				} else {
-					My_Account_UI_V1::render_neutral_status( __( 'Pending', 'newspack-plugin' ) );
-				}
-				?>
-					</td>
+					<?php
+					if ( Group_Subscription_Invite::is_invite_expired( $invite ) ) {
+						My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) );
+					} else {
+						My_Account_UI_V1::render_neutral_status( __( 'Pending', 'newspack-plugin' ) );
+					}
+					?>
+				</td>
 				<td class="newspack-my-account__group_subscription__invites--actions order-actions">
 					<div class="newspack-ui__dropdown">
 						<button class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__dropdown__toggle newspack-ui__button--icon" aria-expanded="false">

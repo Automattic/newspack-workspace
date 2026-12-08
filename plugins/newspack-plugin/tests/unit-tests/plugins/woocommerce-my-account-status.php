@@ -218,7 +218,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	 * @param string      $status         Subscription status.
 	 * @param string      $modifier       Expected modifier, empty for neutral.
 	 * @param string      $label          Expected label.
-	 * @param string      $icon           Expected icon name.
+	 * @param string      $icon           Expected icon class suffix.
 	 */
 	public function test_subscription_status_inline_matches_the_badge( ?string $renewal_status, string $status, string $modifier, string $label, string $icon ) {
 		$subscription = 'on-hold' === $status
