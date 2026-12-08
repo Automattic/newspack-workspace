@@ -7,7 +7,7 @@ const renderBlock = ( attributes = '' ) => {
 		<div class="newspack-newsletters-subscribe" data-success-message="Thanks for subscribing." ${ attributes }>
 			<form method="post">
 				<input id="field-email" type="email" name="npe" />
-				<input class="nphp" type="text" name="email" tabindex="-1" />
+				<input class="nphp" tabindex="-1" aria-hidden="true" name="email" type="email" />
 				<button type="submit"><span class="submit">Subscribe</span></button>
 			</form>
 			<div class="newspack-newsletters-subscribe__response">
@@ -37,7 +37,7 @@ const submitSuccessfully = async form => {
 };
 
 describe( 'subscribe block success', () => {
-	it( 'focuses the success message', async () => {
+	it( 'focuses the success message when no Continue button renders', async () => {
 		const form = renderBlock();
 		await submitSuccessfully( form );
 		const message = document.querySelector( '.newspack-newsletters-subscribe__message p' );
@@ -47,11 +47,20 @@ describe( 'subscribe block success', () => {
 
 	it( 'focuses the Continue button and describes it with the message', async () => {
 		const form = renderBlock( 'data-after-success-behavior="custom" data-after-success-url="https://example.com/"' );
+		let describedByAtFocus = null;
+		document.addEventListener(
+			'focus',
+			event => {
+				describedByAtFocus = event.target.getAttribute( 'aria-describedby' );
+			},
+			true
+		);
 		await submitSuccessfully( form );
 		const message = document.querySelector( '.newspack-newsletters-subscribe__message p' );
 		const button = document.querySelector( '.newspack-newsletters-subscribe__continue' );
 		expect( document.activeElement ).toBe( button );
 		expect( button.getAttribute( 'aria-describedby' ) ).toBe( message.id );
+		expect( describedByAtFocus ).toBe( message.id );
 		expect( message.id ).toBe( 'field-email-message' );
 	} );
 } );
