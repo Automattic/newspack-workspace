@@ -77,7 +77,7 @@
 				el.setAttribute( 'title', new Date( datetime ).toLocaleString( localeTag ) );
 			}
 
-			if ( el.closest( '[data-newspack-absolute-date]' ) ) {
+			if ( el.closest( '.wp-block-post-date[data-newspack-absolute-date], time[data-newspack-absolute-date]' ) ) {
 				return;
 			}
 
