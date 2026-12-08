@@ -22,7 +22,7 @@ $grid  = array_values( array_filter( $cards, fn( $card ) => empty( $card['wide']
 ?>
 <div class="newspack-ui__stack newspack-ui__stack--vertical newspack-my-account__overview">
 	<?php if ( ! empty( $wide ) ) : ?>
-		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-my-account__subscription-list">
 			<?php
 			foreach ( $wide as $card ) {
 				$main_action = $card['actions'][0] ?? null;
