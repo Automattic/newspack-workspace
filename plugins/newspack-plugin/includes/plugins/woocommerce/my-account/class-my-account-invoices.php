@@ -97,8 +97,8 @@ class My_Account_Invoices {
 	public static function init(): void {
 		\add_filter( 'sanitize_option_' . self::FOOTER_OPTION, [ __CLASS__, 'sanitize_footer' ] );
 		\add_filter( 'sanitize_option_' . self::CANCEL_MESSAGE_OPTION, [ __CLASS__, 'sanitize_cancel_message' ] );
-		\add_filter( 'sanitize_option_' . self::GIVING_SUMMARY_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
-		\add_filter( 'sanitize_option_' . self::STATEMENTS_OPTION, [ __CLASS__, 'sanitize_giving_summary' ] );
+		\add_filter( 'sanitize_option_' . self::GIVING_SUMMARY_OPTION, [ __CLASS__, 'sanitize_toggle' ] );
+		\add_filter( 'sanitize_option_' . self::STATEMENTS_OPTION, [ __CLASS__, 'sanitize_toggle' ] );
 		\add_action( 'init', [ __CLASS__, 'register_hooks' ], 0 );
 	}
 
@@ -895,7 +895,7 @@ class My_Account_Invoices {
 	 * @param mixed $value Setting.
 	 * @return int
 	 */
-	public static function sanitize_giving_summary( $value ): int {
+	public static function sanitize_toggle( $value ): int {
 		return \rest_sanitize_boolean( $value ) ? 1 : 0;
 	}
 
@@ -1347,10 +1347,10 @@ class My_Account_Invoices {
 			\update_option( self::CANCEL_MESSAGE_OPTION, self::sanitize_cancel_message( $settings['cancel_message'] ), false );
 		}
 		if ( array_key_exists( 'giving_summary', $settings ) ) {
-			\update_option( self::GIVING_SUMMARY_OPTION, self::sanitize_giving_summary( $settings['giving_summary'] ), false );
+			\update_option( self::GIVING_SUMMARY_OPTION, self::sanitize_toggle( $settings['giving_summary'] ), false );
 		}
 		if ( array_key_exists( 'statements', $settings ) ) {
-			\update_option( self::STATEMENTS_OPTION, self::sanitize_giving_summary( $settings['statements'] ), false );
+			\update_option( self::STATEMENTS_OPTION, self::sanitize_toggle( $settings['statements'] ), false );
 		}
 		return self::get_settings();
 	}
