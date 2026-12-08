@@ -109,6 +109,7 @@ class Newspack_Test_Audience_Donations_Billing extends WP_UnitTestCase {
 
 		update_option( My_Account_Invoices::STATEMENTS_OPTION, 'false' );
 		$this->assertFalse( My_Account_Invoices::offers_statements(), 'Text saved from the command line reads as a boolean.' );
+		$this->assertSame( '0', (string) get_option( My_Account_Invoices::STATEMENTS_OPTION ), 'The saved text is stored as 0.' );
 	}
 
 	/**
