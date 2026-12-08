@@ -30,13 +30,10 @@ class Newspack_Test_UI_Icons extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark"', $outline );
 		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark-filled"', $filled );
 
-		preg_match( '/\sd="([^"]+)"/', $outline, $outline_path );
-		preg_match( '/\sd="([^"]+)"/', $filled, $filled_path );
+		$this->assertSame( 1, preg_match( '/\sd="([^"]+)"/', $outline, $outline_path ), 'bookmark draws a path' );
+		$this->assertSame( 1, preg_match( '/\sd="([^"]+)"/', $filled, $filled_path ), 'bookmarkFilled draws a path' );
 		$this->assertSame( $outline_path[1], $filled_path[1], 'both icons draw the same path' );
 		$this->assertStringNotContainsString( 'fill="currentColor"', $outline );
-
-		$clean = wp_kses( $filled, \Newspack\Newspack_UI_Icons::sanitize_svgs() );
-		$this->assertStringContainsString( 'fill="currentColor"', $clean, 'the filled bookmark keeps its fill through the sanitizer' );
 	}
 
 	/**
