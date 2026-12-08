@@ -80,7 +80,7 @@ class Subscriptions_Integration {
 		$user_membership->add_note(
 			sprintf(
 				/* translators: %1$s is the site URL where the user has an active subscription. %2$d is that subscription ID. */
-				__( 'Membership is not cancelled, because there is an active subscription in %1$s linked to a membership plan with the same network id. (Subscription #%2$d)', 'newspack-plugin' ),
+				__( 'Membership is not canceled, because there is an active subscription in %1$s linked to a membership plan with the same network id. (Subscription #%2$d)', 'newspack-plugin' ),
 				$network_active_subscription['site'],
 				$network_active_subscription['subscription']['id']
 			)

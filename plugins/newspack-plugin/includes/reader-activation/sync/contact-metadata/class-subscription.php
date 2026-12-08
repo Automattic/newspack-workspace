@@ -110,7 +110,7 @@ class Subscription extends Contact_Metadata {
 			],
 			'Last_Subscription_Cancellation_Reason' => [
 				'name'        => 'Last Subscription Cancellation Reason',
-				'description' => __( 'Reason the reader\'s most recent non-donation subscription was cancelled. One of: user-canceled, manually-canceled, expired.', 'newspack-plugin' ),
+				'description' => __( 'Reason the reader\'s most recent non-donation subscription was canceled. One of: user-canceled, manually-canceled, expired.', 'newspack-plugin' ),
 				'status'      => 'updated',
 			],
 			'Subscription_Billing_Frequency'        => [

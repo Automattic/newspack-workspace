@@ -712,10 +712,10 @@ export default function PersonProfile() {
 									showCancelled
 										? undefined
 										: sprintf(
-												// translators: %d is the number of hidden cancelled subscriptions.
+												// translators: %d is the number of hidden canceled subscriptions.
 												_n(
-													'Show %d more cancelled subscription',
-													'Show %d more cancelled subscriptions',
+													'Show %d more canceled subscription',
+													'Show %d more canceled subscriptions',
 													hiddenCount,
 													'newspack-plugin'
 												),
@@ -726,7 +726,7 @@ export default function PersonProfile() {
 								{ showCancelled
 									? __( 'Show less', 'newspack-plugin' )
 									: sprintf(
-											// translators: %d is the number of hidden cancelled subscriptions.
+											// translators: %d is the number of hidden canceled subscriptions.
 											_n( 'Show %d more', 'Show %d more', hiddenCount, 'newspack-plugin' ),
 											hiddenCount
 									  ) }
