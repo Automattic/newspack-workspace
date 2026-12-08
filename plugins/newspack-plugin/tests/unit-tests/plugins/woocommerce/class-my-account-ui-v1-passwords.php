@@ -510,4 +510,50 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->assertSame( [ 'Passwords do not match.' ], $this->process_submission( $user ) );
 		$this->assertSame( [], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
+
+	/**
+	 * Submit the password form with the nonce maybe_generate_password_reset_key() checks.
+	 */
+	private function submit_password_change() {
+		$_POST = wp_slash(
+			[
+				'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
+				'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
+			]
+		);
+	}
+
+	/**
+	 * Changing the password while signed in doesn't verify the email address:
+	 * that takes the emailed link.
+	 */
+	public function test_signed_in_change_does_not_verify_email() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$this->submit_password_change();
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+		add_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		$this->assertFalse( has_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] ) );
+
+		// WooCommerce fires this when it saves the new password.
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertFalse( Reader_Activation::is_reader_verified( $reader ) );
+	}
+
+	/**
+	 * The emailed reset flow still verifies the email address.
+	 */
+	public function test_reset_flow_verifies_email() {
+		$reader = $this->create_reader( 'Example&Password1' );
+		$this->start_reset_flow();
+		$this->submit_password_change();
+		add_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+
+		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
+
+		do_action( 'password_reset', $reader, 'New&Password1' );
+		$this->assertTrue( Reader_Activation::is_reader_verified( $reader ) );
+	}
 }

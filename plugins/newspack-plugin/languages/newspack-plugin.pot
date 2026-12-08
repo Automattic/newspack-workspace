@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack 6.61.1\n"
+"Project-Id-Version: Newspack 6.61.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T09:01:14+00:00\n"
+"POT-Creation-Date: 2026-12-08T19:07:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-plugin\n"
@@ -4336,7 +4336,7 @@ msgstr ""
 #: includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-settings.php:153
 #: includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-settings.php:948
 #: includes/plugins/woocommerce-subscriptions/group-subscription/class-group-subscription-settings.php:950
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:275
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:322
 #: includes/plugins/woocommerce/my-account/class-my-account-ui-v1.php:563
 #: includes/plugins/woocommerce/my-account/class-my-account-ui-v1.php:642
 #: includes/plugins/woocommerce/my-account/class-my-account-ui-v1.php:990
@@ -7276,40 +7276,44 @@ msgstr ""
 msgid "You will receive a link to create a new password via email."
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:177
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:86
+msgid "This password reset link is no longer valid. Please request a new one."
+msgstr ""
+
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:224
 msgid "Please enter your current password."
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:182
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:229
 msgid "Invalid current password."
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:194
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:241
 #: includes/reader-activation/class-my-account.php:337
 msgid "Password updated."
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:217
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:264
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:212
 #: includes/reader-activation/class-my-account.php:885
 msgid "New password"
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:217
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:232
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:264
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:279
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:196
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:212
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:227
 msgid "Required"
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:232
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:279
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:227
 #: includes/reader-activation/class-my-account.php:889
 msgid "Re-enter new password"
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:263
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:310
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:252
 #: includes/reader-activation/class-my-account.php:895
 #: includes/templates/reader-activation-emails/password-reset.php:42
@@ -7317,12 +7321,12 @@ msgstr ""
 msgid "Set password"
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:263
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:310
 #: includes/plugins/woocommerce/my-account/templates/v1/account-settings.php:190
 msgid "Reset password"
 msgstr ""
 
-#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:271
+#: includes/plugins/woocommerce/my-account/class-my-account-ui-v1-passwords.php:318
 msgid "Save password"
 msgstr ""
 

@@ -174,6 +174,12 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
+		// Email verification belongs to the emailed reset flow, not to a change made while signed in.
+		if ( ! self::is_reset_flow() ) {
+			\remove_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
+			\remove_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
+		}
+
 		// Generate a password reset key.
 		$key   = \get_password_reset_key( $user );
 		$login = $user->data->user_login;
