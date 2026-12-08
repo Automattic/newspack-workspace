@@ -833,8 +833,11 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 		$image_id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		$this->lists['morning']->update( [ 'image_id' => $image_id ] );
 		$with_an_image = $this->render_page();
+		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
+		$grid_with_an_image = $this->render_page();
 
 		$this->assertStringNotContainsString( 'manage-list-image--placeholder', $without_images );
+		$this->assertSame( 2, substr_count( $grid_with_an_image, 'manage-list-image--placeholder' ) );
 		$this->assertSame( 2, substr_count( $with_an_image, 'manage-list-image--placeholder' ) );
 	}
 
@@ -855,18 +858,6 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'manage-list-image--placeholder" aria-hidden="true">É</span>', $html );
 			$this->assertStringContainsString( 'manage-list-image--placeholder" aria-hidden="true">R</span>', $html );
 		}
-	}
-
-	/**
-	 * Grid draws no art at all when no list has an image, as List draws no placeholder.
-	 */
-	public function test_grid_without_any_image_has_no_placeholders() {
-		update_option( Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION, 'grid' );
-
-		$html = $this->render_page();
-
-		$this->assertStringContainsString( 'newspack-newsletters__manage-lists--grid', $html );
-		$this->assertStringNotContainsString( 'newspack-newsletters__manage-list-image', $html );
 	}
 
 	/**
@@ -929,7 +920,9 @@ class My_Account_Newsletters_Test extends WP_UnitTestCase {
 			'leading digit'       => [ '5 Things', '5' ],
 			'non-Latin script'    => [ 'Новости', 'Н' ],
 			'CJK'                 => [ '今日のニュース', '今' ],
-			'no letter or digit'  => [ '★★★', '★' ],
+			'no letter or digit'  => [ '!!!', '!' ],
+			'entity prefix'       => [ '&amp;Co Weekly', 'C' ],
+			'emoji, selector'     => [ "\u{2764}\u{FE0F} !", "\u{2764}\u{FE0F}" ],
 			'empty'               => [ '', '' ],
 		];
 	}

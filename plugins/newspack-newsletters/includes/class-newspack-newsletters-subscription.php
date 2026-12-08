@@ -1801,7 +1801,7 @@ class Newspack_Newsletters_Subscription {
 	 *
 	 * @return string 'list' or 'grid'.
 	 */
-	public static function sanitize_my_account_layout( $layout ) {
+	public static function sanitize_my_account_layout( mixed $layout ): string {
 		return 'grid' === $layout ? 'grid' : 'list';
 	}
 
@@ -1823,14 +1823,15 @@ class Newspack_Newsletters_Subscription {
 	 * @return string One character, or '' for an empty name.
 	 */
 	public static function get_list_initial( string $name ): string {
-		$name = trim( $name );
+		$name = trim( html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ) );
 		if ( '' === $name ) {
 			return '';
 		}
 		if ( preg_match( '/[\p{L}\p{N}]\p{M}*/u', $name, $match ) ) {
 			return $match[0];
 		}
-		return (string) mb_substr( $name, 0, 1 );
+		preg_match( '/\X/u', $name, $match );
+		return $match[0] ?? '';
 	}
 
 	/**
@@ -2391,7 +2392,7 @@ class Newspack_Newsletters_Subscription {
 	 * }
 	 * @param string $layout     The page layout, 'list' or 'grid'.
 	 */
-	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [], $layout = 'list' ) {
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [], string $layout = 'list' ) {
 		$gate_state = wp_parse_args(
 			$gate_state,
 			[
