@@ -598,7 +598,7 @@ function acquireV2InvisibleToken( siteKey: string ) {
  * @param {string}  email                  Reader email address.
  * @param {string}  integrationId          Registered integration ID.
  * @param {Object}  profileFields          Optional profile fields: { first_name, last_name, metadata }.
- * @param {Object}  profileFields.metadata Optional arbitrary key-value pairs to store as user meta.
+ * @param {Object}  profileFields.metadata Optional key-value pairs to store as user meta. The server stores only the keys the integration declares.
  * @param {Object}  options                Optional transport options.
  * @param {boolean} options.keepalive      Keep the request alive through page navigation.
  * @param {string}  options.captchaToken   Pre-acquired reCAPTCHA token, skips acquisition.
@@ -704,6 +704,16 @@ export function register(
 			} );
 		} )
 		.then( function ( data ) {
+			// The server stores only the metadata keys the integration declares, and
+			// the request succeeds either way. This is where an integration author
+			// sees that a key was left out.
+			if ( Array.isArray( data.skipped_metadata_keys ) && data.skipped_metadata_keys.length ) {
+				// eslint-disable-next-line no-console
+				console.warn(
+					`[Newspack] The server did not store these registration metadata keys for the "${ integrationId }" integration. It stores only keys the integration declares, and never reserved ones:`,
+					data.skipped_metadata_keys
+				);
+			}
 			const readerEmail = data.email || email;
 			const reader = {
 				...( store.get( 'reader' ) || {} ),

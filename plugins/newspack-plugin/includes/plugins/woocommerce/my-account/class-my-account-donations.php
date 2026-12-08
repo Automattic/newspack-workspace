@@ -368,7 +368,8 @@ class My_Account_Donations {
 	 * section, while this class lists donations there, for a reader who has a donation to list.
 	 *
 	 * A host can check it to leave out its own empty state, so the page reads as one
-	 * list of donations.
+	 * list of donations. A host can also hold its donations back with the
+	 * `newspack_my_account_append_donations` filter, which makes this false.
 	 *
 	 * @param string $endpoint The integration page's endpoint slug.
 	 * @param int    $user_id  User ID.
@@ -378,7 +379,27 @@ class My_Account_Donations {
 		return self::is_hosted_by_integration()
 			&& self::get_host_endpoint() === $endpoint
 			&& false !== \has_action( 'woocommerce_account_' . $endpoint . '_endpoint', [ __CLASS__, 'render_host_endpoint' ] )
+			&& ! self::host_holds_back_donations( $user_id )
 			&& self::user_has_donations( $user_id );
+	}
+
+	/**
+	 * Whether the integration page that hosts donations asks for the reader's WooCommerce
+	 * donations to be left off it, such as while it asks the reader to confirm their email.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	private static function host_holds_back_donations( int $user_id ): bool {
+		/**
+		 * Filters whether the reader's WooCommerce donations are listed after the content of
+		 * the integration page that hosts them.
+		 *
+		 * @param bool   $append   Whether to list them. Default true.
+		 * @param string $endpoint The hosting page's endpoint slug.
+		 * @param int    $user_id  User ID.
+		 */
+		return ! \apply_filters( 'newspack_my_account_append_donations', true, self::get_host_endpoint(), $user_id );
 	}
 
 	/**
@@ -514,7 +535,7 @@ class My_Account_Donations {
 	 * @param \WC_Order $order Order.
 	 * @return bool
 	 */
-	private static function is_donation_only_order( $order ): bool {
+	public static function is_donation_only_order( $order ): bool {
 		$items = $order->get_items();
 		if ( empty( $items ) ) {
 			return false;
@@ -565,7 +586,7 @@ class My_Account_Donations {
 	 * @return string
 	 */
 	public static function get_frequency_label( $subscription ): string {
-		$period = 1 === (int) $subscription->get_billing_interval() ? $subscription->get_billing_period() : '';
+		$period = self::get_single_period( $subscription );
 		switch ( $period ) {
 			case 'day':
 				return __( 'Daily donation', 'newspack-plugin' );
@@ -578,6 +599,17 @@ class My_Account_Donations {
 			default:
 				return __( 'Recurring donation', 'newspack-plugin' );
 		}
+	}
+
+	/**
+	 * The period a subscription renews over when it renews every single period, such as
+	 * `month` for monthly; an empty string for every two months, say, or longer.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @return string
+	 */
+	public static function get_single_period( $subscription ): string {
+		return 1 === (int) $subscription->get_billing_interval() ? (string) $subscription->get_billing_period() : '';
 	}
 
 	/**
@@ -661,11 +693,15 @@ class My_Account_Donations {
 	 * first paid one, so a long-running donor costs a few loads, not one per payment.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
-	 * @return int Timestamp, or 0 when no order was ever paid.
+	 * @param bool             $kept_only    Whether to skip refunded and zero-total orders, which took no money.
+	 * @return int Timestamp, or 0 when no order was ever paid, or none kept money when `$kept_only`.
 	 */
-	private static function get_last_payment_timestamp( $subscription ): int {
+	public static function get_last_payment_timestamp( $subscription, bool $kept_only = false ): int {
 		foreach ( (array) $subscription->get_related_orders( 'ids', [ 'parent', 'renewal', 'switch' ] ) as $order_id ) {
 			$order = \wc_get_order( $order_id );
+			if ( $order && $kept_only && ( $order->has_status( 'refunded' ) || (float) $order->get_total() <= 0 ) ) {
+				continue;
+			}
 			if ( $order && $order->has_status( self::get_paid_order_statuses() ) ) {
 				$paid_on = $order->get_date_paid() ? $order->get_date_paid() : $order->get_date_created();
 				return $paid_on ? $paid_on->getTimestamp() : 0;
@@ -698,6 +734,84 @@ class My_Account_Donations {
 	}
 
 	/**
+	 * A timestamp as an absolute date and time in the site's formats and timezone.
+	 *
+	 * @param int $timestamp Timestamp.
+	 * @return string Empty when there is no timestamp.
+	 */
+	public static function format_timestamp_with_time( int $timestamp ): string {
+		if ( ! $timestamp ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: date, 2: time. */
+			_x( '%1$s at %2$s', 'date and time', 'newspack-plugin' ),
+			\wp_date( \wc_date_format(), $timestamp ),
+			\wp_date( \wc_time_format(), $timestamp )
+		);
+	}
+
+	/**
+	 * A note's date and time in the site's formats and timezone.
+	 *
+	 * @param string $gmt_date MySQL date in UTC, as in a note's comment_date_gmt.
+	 * @return string Empty when there is no date or it cannot be parsed.
+	 */
+	public static function format_note_date( string $gmt_date ): string {
+		$timestamp = $gmt_date ? strtotime( $gmt_date . ' UTC' ) : false;
+		return $timestamp ? self::format_timestamp_with_time( $timestamp ) : '';
+	}
+
+	/**
+	 * A subscription date as an absolute date in the site's format, never as relative wording.
+	 *
+	 * Dates a subscription does not have fall back to WooCommerce Subscriptions' own text for them.
+	 * So does the next payment of a subscription that is not active, as in WooCommerce Subscriptions.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param string           $date_type    Date type, such as 'next_payment' or 'end'.
+	 * @return string
+	 */
+	public static function format_subscription_date( \WC_Subscription $subscription, string $date_type ): string {
+		$timestamp = (int) $subscription->get_time( $date_type );
+		if ( $timestamp > 0 && ( 'next_payment' !== $date_type || $subscription->has_status( 'active' ) ) ) {
+			return (string) \apply_filters( 'woocommerce_subscription_date_to_display', self::format_timestamp( $timestamp ), $date_type, $subscription );
+		}
+		return (string) $subscription->get_date_to_display( $date_type );
+	}
+
+	/**
+	 * A subscription date as escaped HTML, relative within 30 days of now and absolute beyond.
+	 *
+	 * A relative date is a time element carrying the full date in the site's format as its title.
+	 * Dates a subscription does not have, and the next payment of one that is not active, fall back as in format_subscription_date().
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param string           $date_type    Date type, such as 'next_payment' or 'last_order_date_created'.
+	 * @return string
+	 */
+	public static function format_subscription_date_html( \WC_Subscription $subscription, string $date_type ): string {
+		$timestamp = (int) $subscription->get_time( $date_type );
+		$now       = time();
+		if ( $timestamp <= 0 || ( 'next_payment' === $date_type && ! $subscription->has_status( 'active' ) ) || abs( $timestamp - $now ) >= 30 * DAY_IN_SECONDS ) {
+			return \esc_html( self::format_subscription_date( $subscription, $date_type ) );
+		}
+		$difference = \human_time_diff( $now, $timestamp );
+		$relative   = $timestamp > $now
+			/* translators: %s: human time difference, such as "3 days". */
+			? sprintf( __( 'In %s', 'woocommerce-subscriptions' ), $difference )
+			/* translators: %s: human time difference, such as "3 days". */
+			: sprintf( __( '%s ago', 'woocommerce-subscriptions' ), $difference );
+		$relative = \apply_filters( 'woocommerce_subscription_date_to_display', $relative, $date_type, $subscription );
+		return sprintf(
+			'<time datetime="%1$s" title="%2$s">%3$s</time>',
+			\esc_attr( \wp_date( 'c', $timestamp ) ),
+			\esc_attr( self::format_timestamp( $timestamp ) ),
+			\esc_html( $relative )
+		);
+	}
+
+	/**
 	 * How often a past donation recurs, for the Frequency column.
 	 *
 	 * @param \WC_Order|\WC_Subscription $donation Order or subscription.
@@ -711,21 +825,23 @@ class My_Account_Donations {
 	}
 
 	/**
-	 * Render the Donations page: live recurring donations, then previous donations, paginated.
+	 * Render the Donations page: the giving summary on its first page, live recurring
+	 * donations, then previous donations, paginated.
 	 *
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_endpoint( $current_page = 1 ) {
-		self::render_donations( $current_page, 2 );
+		self::render_donations( $current_page, 2, true );
 	}
 
 	/**
 	 * Render a page of the reader's donations.
 	 *
-	 * @param int|string $current_page  Page number, from the endpoint's value.
-	 * @param int        $heading_level Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param int|string $current_page        Page number, from the endpoint's value.
+	 * @param int        $heading_level       Level of the section headings: 2 on the Donations page, 3 under a host page's own title.
+	 * @param bool       $with_giving_summary Whether the first page opens with the giving summary.
 	 */
-	private static function render_donations( $current_page, int $heading_level ) {
+	private static function render_donations( $current_page, int $heading_level, bool $with_giving_summary = false ) {
 		$user_id        = \get_current_user_id();
 		$current_page   = max( 1, \absint( $current_page ) );
 		$per_page       = max( 1, (int) \get_option( 'posts_per_page' ) );
@@ -735,6 +851,7 @@ class My_Account_Donations {
 		$max_num_pages = (int) max( 1, ceil( count( $previous ) / $per_page ) );
 		$recurring     = 1 === $current_page ? $recurring : [];
 		$previous      = array_slice( $previous, ( $current_page - 1 ) * $per_page, $per_page );
+		$giving_summary = $with_giving_summary && 1 === $current_page ? My_Account_Invoices::get_giving_summary( $user_id ) : null;
 
 		\wc_get_template(
 			'myaccount/my-donations.php',
@@ -744,6 +861,7 @@ class My_Account_Donations {
 				'current_page'        => $current_page,
 				'max_num_pages'       => $max_num_pages,
 				'heading_level'       => $heading_level,
+				'giving_summary'      => $giving_summary,
 			]
 		);
 	}
@@ -755,9 +873,24 @@ class My_Account_Donations {
 	 * @param int|string $current_page Page number, from the endpoint's value.
 	 */
 	public static function render_host_endpoint( $current_page = 1 ) {
-		if ( self::user_has_donations( \get_current_user_id() ) ) {
+		$user_id = \get_current_user_id();
+		if ( self::host_holds_back_donations( $user_id ) ) {
+			return;
+		}
+		if ( self::user_has_donations( $user_id ) ) {
 			self::render_donations( $current_page, 3 );
 		}
+	}
+
+	/**
+	 * Whether the Subscriptions page sends the current reader to their donations: their
+	 * only subscriptions are recurring donations and it lists no memberships.
+	 *
+	 * @param int $user_id User ID, the current reader.
+	 * @return bool
+	 */
+	public static function sends_subscriptions_to_donations( int $user_id ): bool {
+		return ! self::current_user_has_subscriptions_page() && ! empty( self::get_user_subscriptions( $user_id )['donations'] );
 	}
 
 	/**
@@ -784,8 +917,7 @@ class My_Account_Donations {
 		if (
 			isset( $wp->query_vars['subscriptions'] )
 			&& '' === (string) $wp->query_vars['subscriptions']
-			&& ! self::current_user_has_subscriptions_page()
-			&& ! empty( self::get_user_subscriptions( $user_id )['donations'] )
+			&& self::sends_subscriptions_to_donations( $user_id )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
 			exit;

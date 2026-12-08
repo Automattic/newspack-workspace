@@ -35,7 +35,7 @@ $reset_password_url                                  = \add_query_arg(
 
 <div class="newspack-verify-account-message">
 	<p>
-		<?php esc_html_e( 'You must verify your account before you can manage account settings. Verify with a link or by setting a password.', 'newspack-plugin' ); ?>
+		<?php esc_html_e( 'Verify your email address to change your account settings. We\'ll email you a link, or you can set a password.', 'newspack-plugin' ); ?>
 	</p>
 	<p>
 		<a class="newspack-ui__button newspack-ui__button--primary" href="<?php echo esc_url( $magic_link_url ); ?>">

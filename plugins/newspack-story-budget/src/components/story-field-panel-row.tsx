@@ -45,7 +45,10 @@ export default ( { field, story, anchor = 'field', onChange }: StoryFieldPanelRo
 
 	return (
 		<HStack expanded key={ field.slug } className="newspack-story-budget__field-row" ref={ anchor === 'panel' ? setPopoverAnchor : null }>
-			<Text>{ field.name }:</Text>
+			<Text>
+				{ field.name }
+				{ anchor !== 'panel' && ':' }
+			</Text>
 			<StoryField
 				fieldId={ field.slug }
 				storyId={ story.id }

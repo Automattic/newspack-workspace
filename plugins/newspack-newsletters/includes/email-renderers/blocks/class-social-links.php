@@ -12,6 +12,12 @@
  * package's `0.25em` resolves against a small font size), Newspack's style variants
  * (filled/circle, black/white), and black icons for a dark custom icon color.
  *
+ * It also rewrites each icon's `width`/`height` to a bare integer. The package puts
+ * a CSS length in those HTML presentational attributes (`width="24px"`), which is
+ * invalid; browsers read the leading number, but Outlook discards the value and
+ * falls back to the icon's intrinsic 96px. Found in the NPPD-1975 client review,
+ * where Outlook Windows (classic) drew the icons at roughly four times their size.
+ *
  * @package Newspack
  */
 
@@ -74,6 +80,7 @@ class Social_Links extends Package_Social_Links {
 		$parsed_block = self::apply_justification( $parsed_block );
 		$html         = parent::render_content( $block_content, $parsed_block, $rendering_context );
 		$html         = self::style_icons( $html, $parsed_block );
+		$html         = self::integer_icon_dimensions( $html );
 		return $this->space_icons( $html );
 	}
 
@@ -288,6 +295,33 @@ class Social_Links extends Package_Social_Links {
 			$parsed_block['attrs']['textAlign'] = $map[ $justify ];
 		}
 		return $parsed_block;
+	}
+
+	/**
+	 * Rewrite each icon's `width`/`height` attribute to a bare integer.
+	 *
+	 * HTML presentational attributes take a number of pixels, so the package's
+	 * `width="24px"` is invalid. Outlook's Word engine drops it and draws the icon
+	 * at its intrinsic size, which for the package's own PNGs is 96px. Runs on every
+	 * style, including the logos-only rows `style_icons()` leaves to the package.
+	 *
+	 * Only a px length is rewritten; a bare number or any other form is left alone.
+	 *
+	 * @param string $html Rendered social-links HTML.
+	 * @return string
+	 */
+	private static function integer_icon_dimensions( string $html ): string {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag( 'IMG' ) ) {
+			foreach ( [ 'width', 'height' ] as $attribute ) {
+				$value = $processor->get_attribute( $attribute );
+				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
+					continue;
+				}
+				$processor->set_attribute( $attribute, (string) (int) round( (float) $matches[1] ) );
+			}
+		}
+		return $processor->get_updated_html();
 	}
 
 	/**

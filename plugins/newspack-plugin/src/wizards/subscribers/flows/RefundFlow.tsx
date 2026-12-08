@@ -84,13 +84,13 @@ export default function RefundFlow( {
 			// subscription) — the admin must not walk away believing access continues.
 			if ( willRefund && result.cancelled ) {
 				// translators: %s is the refunded amount.
-				message = sprintf( __( 'Refund of %s processed and subscription cancelled.', 'newspack-plugin' ), refunded );
+				message = sprintf( __( 'Refund of %s processed and subscription canceled.', 'newspack-plugin' ), refunded );
 			} else if ( willRefund ) {
 				// translators: %s is the refunded amount.
 				message = sprintf( __( 'Refund of %s processed.', 'newspack-plugin' ), refunded );
 			} else {
 				// translators: %s is the subscription plan name.
-				message = sprintf( __( '%s cancelled.', 'newspack-plugin' ), subscription.plan as string );
+				message = sprintf( __( '%s canceled.', 'newspack-plugin' ), subscription.plan as string );
 			}
 			if ( willRefund && ! result.gatewayRefund ) {
 				message +=
@@ -131,17 +131,17 @@ export default function RefundFlow( {
 	if ( cancelOnly ) {
 		if ( ! subscription.amount ) {
 			confirmDetail = __(
-				'This subscription is free, so there is no payment to refund. Cancelling it ends access immediately.',
+				'This subscription is free, so there is no payment to refund. Canceling it ends access immediately.',
 				'newspack-plugin'
 			);
 		} else if ( 'active' !== subscription.status ) {
 			confirmDetail = __(
-				'This subscription is not active, so there is no payment to refund. Cancelling it ends access immediately.',
+				'This subscription is not active, so there is no payment to refund. Canceling it ends access immediately.',
 				'newspack-plugin'
 			);
 		} else {
 			confirmDetail = __(
-				'There is no refundable payment left on this subscription. Cancelling it ends access immediately.',
+				'There is no refundable payment left on this subscription. Canceling it ends access immediately.',
 				'newspack-plugin'
 			);
 		}

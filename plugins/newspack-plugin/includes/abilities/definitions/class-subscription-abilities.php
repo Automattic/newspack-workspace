@@ -222,6 +222,6 @@ final class Subscription_Abilities {
 	 * The refusal for a subscription WooCommerce will not cancel.
 	 */
 	private static function cannot_cancel(): WP_Error {
-		return new WP_Error( 'newspack_payments_cannot_cancel', __( 'This subscription cannot be cancelled in its current state.', 'newspack-plugin' ), [ 'status' => 400 ] );
+		return new WP_Error( 'newspack_payments_cannot_cancel', __( 'This subscription cannot be canceled in its current state.', 'newspack-plugin' ), [ 'status' => 400 ] );
 	}
 }

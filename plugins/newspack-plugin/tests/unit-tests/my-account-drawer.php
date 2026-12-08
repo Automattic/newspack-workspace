@@ -254,8 +254,11 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-account-url="' . esc_url( My_Account::get_endpoint_url() ) . '"', $html );
 		$this->assertStringContainsString( 'newspack-ui__spinner', $html );
 		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__list-template">\s*<ul class="newspack-my-account__navigation-list[^"]*">\s*<li class="woocommerce-MyAccount-navigation-link">\s*<a href=""\s+class="newspack-ui__button newspack-ui__button--ghost">/', $html );
+		$this->assertStringContainsString( '<div class="newspack-reader-account-drawer__alert" hidden></div>', $html );
+		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__alert-template" data-type="warning">\s*<div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning">.*<p><\/p>.*<a class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile" href=""><\/a>/s', $html );
 		$this->assertStringContainsString( 'class="newspack-my-account__navigation-footer"', $html );
 		$this->assertStringContainsString( 'class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"', $html );
+		$this->assertMatchesRegularExpression( '/<span class="newspack-my-account__sign-out-link-end">out<svg[^>]*newspack-ui__svg-icon--logout/', $html );
 		$nav = substr( $html, strpos( $html, 'newspack-reader-account-drawer__nav' ) );
 		$this->assertStringNotContainsString( '<li', substr( $nav, 0, strpos( $nav, '</nav>' ) ) );
 	}
@@ -358,6 +361,28 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		add_filter( 'determine_locale', $locale );
 		$this->request_items();
 		remove_filter( 'determine_locale', $locale );
+
+		$this->assertSame( 2, $tab_builds->count );
+	}
+
+	/**
+	 * Cached pages carry the sign-in session, so a reader signed in elsewhere never gets
+	 * buttons whose nonces belong to another session.
+	 */
+	public function test_items_are_rebuilt_in_another_session() {
+		// phpcs:disable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- WordPress reads the session token from the sign-in cookie.
+		$reader     = $this->sign_in_reader();
+		$tab_builds = $this->count_tab_builds();
+
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $reader->user_login . '|' . ( time() + HOUR_IN_SECONDS ) . '|token-one|hmac';
+		$this->request_items();
+		$this->request_items();
+		$this->assertSame( 1, $tab_builds->count );
+
+		$_COOKIE[ LOGGED_IN_COOKIE ] = $reader->user_login . '|' . ( time() + HOUR_IN_SECONDS ) . '|token-two|hmac';
+		$this->request_items();
+		unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		// phpcs:enable WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 
 		$this->assertSame( 2, $tab_builds->count );
 	}

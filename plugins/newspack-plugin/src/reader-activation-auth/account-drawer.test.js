@@ -63,11 +63,13 @@ function renderLazyPage() {
 		<a id="menu-link" href="${ ACCOUNT_URL }">My account</a>
 		<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed" data-side="right" data-drawer-ready>
 			<div class="newspack-ui__modal">
+				<div class="newspack-reader-account-drawer__alert" hidden></div>
 				<nav class="newspack-reader-account-drawer__nav" aria-label="Account pages" data-items-url="${ ITEMS_URL }" data-nonce="nonce-123" data-account-url="${ ACCOUNT_URL }" data-account-label="My Account">
 					<div class="newspack-ui__spinner"><span></span></div>
 				</nav>
+				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--outline" href=""></a></div></div></div></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
-				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
+				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign <span class="newspack-my-account__sign-out-link-end">out<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill:none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false" class="newspack-ui__svg-icon--logout"><path d="M16.25 6.5V6C16.25 5.30964 15.6904 4.75 15 4.75H6C5.30964 4.75 4.75 5.30964 4.75 6V18C4.75 18.6904 5.30964 19.25 6 19.25H15C15.6904 19.25 16.25 18.6904 16.25 18V17.5M9.5 12H19M16 9L19 12L16 15" /></svg></span></span></a></div></div>
 			</div>
 		</dialog>
 	`;
@@ -280,6 +282,19 @@ describe( 'account pages', () => {
 		expect( label ? label.textContent : null ).toBe( expected );
 	} );
 
+	it( 'keeps the Sign out icon after relabelling', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS, sign_out: 'Log out' } );
+		await loadAccountItems( getDrawer() );
+
+		const end = getDrawer().querySelector( '.newspack-my-account__sign-out-link-end' );
+		expect( end.textContent ).toBe( 'out' );
+		expect( end.querySelector( 'svg.newspack-ui__svg-icon--logout' ) ).not.toBeNull();
+	} );
+
 	it.each( [
 		[ 'the request fails', request => request.reject( new Error( 'offline' ) ) ],
 		[ 'the server refuses it', request => request.fail( 403 ) ],
@@ -311,5 +326,91 @@ describe( 'account pages', () => {
 
 		trigger.dispatchEvent( new Event( 'pointerenter' ) );
 		expect( global.fetch ).toHaveBeenCalledTimes( expectedCalls );
+	} );
+
+	it( 'show the alert the drawer leads with above plain page links', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( {
+			items: [
+				{ endpoint: 'edit-account', label: 'Account settings', url: `${ ACCOUNT_URL }edit-account/` },
+				{ endpoint: 'subscriptions', label: 'Subscriptions', url: `${ ACCOUNT_URL }subscriptions/` },
+			],
+			alert: {
+				kind: 'payment',
+				type: 'warning',
+				message: 'We couldn’t take your <b>$12.00</b> payment.',
+				url: 'https://example.test/pay/',
+				label: 'Pay $12.00',
+				context: 'Digital Subscription',
+			},
+		} );
+		await loadAccountItems( getDrawer() );
+
+		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
+		expect( alert.hidden ).toBe( false );
+		expect( alert.querySelector( '.newspack-ui__notice--warning' ) ).not.toBeNull();
+		expect( alert.querySelector( 'p' ).textContent ).toBe( 'We couldn’t take your <b>$12.00</b> payment.' );
+		expect( alert.querySelector( 'p b' ) ).toBeNull();
+		const button = alert.querySelector( 'a' );
+		expect( button.getAttribute( 'href' ) ).toBe( 'https://example.test/pay/' );
+		expect( button.textContent ).toBe( 'Pay $12.00 Digital Subscription' );
+		expect( button.querySelector( '.screen-reader-text' ).textContent ).toBe( 'Digital Subscription' );
+		expect( getDrawer().dataset.alertKind ).toBe( 'payment' );
+		expect( getNavLinks().map( link => link.innerHTML ) ).toEqual( [ 'Account settings', 'Subscriptions' ] );
+	} );
+
+	it.each( [
+		[ 'there is no problem', { alert: null } ],
+		[ 'the response has no alert', {} ],
+		[
+			'the page has no notice for its type',
+			{ alert: { kind: 'card', type: 'error', message: 'x', url: 'https://example.test/', label: 'Fix' } },
+		],
+	] )( 'keep the alert hidden when %s', async ( _, extra ) => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS, ...extra } );
+		await loadAccountItems( getDrawer() );
+
+		const alert = getDrawer().querySelector( '.newspack-reader-account-drawer__alert' );
+		expect( alert.hidden ).toBe( true );
+		expect( alert.innerHTML ).toBe( '' );
+	} );
+
+	it.each( [
+		[ 'payment', true ],
+		[ 'card', false ],
+	] )( 'hide the payment snackbar only while the open drawer leads with a %s alert asking for it', async ( kind, hides ) => {
+		renderLazyPage();
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<div class="newspack-ui__snackbar"><div class="newspack-ui__snackbar__item" data-notice-group="payment-needed"></div><div class="newspack-ui__snackbar__item" id="other-notice"></div></div>'
+		);
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( {
+			items: ITEMS,
+			alert: { kind, type: 'warning', message: 'Pay it.', url: 'https://example.test/pay/', label: 'Pay $12.00' },
+		} );
+		await loadAccountItems( getDrawer() );
+
+		const payment = document.querySelector( '[data-notice-group="payment-needed"]' );
+		const other = document.getElementById( 'other-notice' );
+		expect( payment.style.display ).toBe( hides ? 'none' : '' );
+		expect( other.style.display ).toBe( '' );
+
+		getDrawer().setAttribute( 'data-state', 'closed' );
+		await Promise.resolve();
+		expect( payment.style.display ).toBe( '' );
+
+		getDrawer().setAttribute( 'data-state', 'open' );
+		await Promise.resolve();
+		expect( payment.style.display ).toBe( hides ? 'none' : '' );
 	} );
 } );

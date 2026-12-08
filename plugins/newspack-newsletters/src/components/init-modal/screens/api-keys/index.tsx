@@ -268,7 +268,7 @@ export default ( { onSetupStatus }: APIKeysProps ) => {
 			</div>
 			<HStackWithAlign align="center" className="newspack-newsletters-modal__action-buttons" justify="end">
 				<Button variant="primary" onClick={ commitSettings } disabled={ inFlight || ! canSubmit }>
-					{ __( 'Save settings', 'newspack-newsletter' ) }
+					{ __( 'Save settings', 'newspack-newsletters' ) }
 				</Button>
 			</HStackWithAlign>
 		</Fragment>

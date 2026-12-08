@@ -18,6 +18,7 @@ defined( 'ABSPATH' ) || exit;
 $actions      = $args['actions'];
 $subscription = $args['subscription'];
 
+$is_donation                  = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription );
 $is_group_subscription        = Group_Subscription::is_group_subscription( $subscription );
 $is_group_member_subscription = $is_group_subscription
 	&& Group_Subscription::user_is_member( get_current_user_id(), $subscription );
@@ -27,12 +28,12 @@ $is_group_owner_subscription  = $is_group_subscription
 // Ensure the cancel action is shown last.
 if ( ! empty( $actions['cancel'] ) ) {
 	$cancel_action         = $actions['cancel'];
-	$cancel_action['name'] = WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' );
+	$cancel_action['name'] = $is_donation ? __( 'Cancel donation', 'newspack-plugin' ) : __( 'Cancel subscription', 'newspack-plugin' );
 	unset( $actions['cancel'] );
 	$actions['cancel'] = $cancel_action;
 }
 
-if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+if ( $is_donation ) {
 	if ( ! empty( $actions['resubscribe'] ) ) {
 		$actions['resubscribe']['name']  = __( 'Restart donation', 'newspack-plugin' );
 		$actions['resubscribe']['title'] = __( 'Restart donation', 'newspack-plugin' );
@@ -53,8 +54,12 @@ if ( ! empty( $actions['change_payment_method']['name'] ) ) {
 }
 
 $dropdown_actions = array_diff_key( $actions, [ 'cancel' => true ] ) + array_intersect_key( $actions, [ 'cancel' => true ] );
-if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
+$shows_cancellation_notice = My_Account_Subscriptions::shows_cancellation_notice( $subscription );
+if ( $shows_cancellation_notice ) {
 	unset( $dropdown_actions['reactivate'] );
+}
+if ( My_Account_Subscriptions::shows_ended_notice( $subscription, get_current_user_id() ) && '' !== My_Account_Subscriptions::get_resubscribe_url( $subscription, get_current_user_id(), $actions ) ) {
+	unset( $dropdown_actions['resubscribe'] );
 }
 
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
@@ -77,7 +82,7 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 				</a>
 			<?php endif; ?>
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
-				<?php echo \esc_html( $product->get_name() ); ?>
+				<?php echo \esc_html( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ); ?>
 			</h1>
 			<?php
 			if ( $is_group_subscription ) :
@@ -98,11 +103,15 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 			endif;
 	}
 	?>
-	<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--align-center newspack-ui__stack--gap-1">
-		<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+	<?php
+	// Buffered so the actions wrapper is left out when nothing lands in it, which would
+	// otherwise leave a gap under the title on phones.
+	ob_start();
+	?>
 		<?php
-		// Members get a view-only experience: no owner-only management controls.
-		$items = $is_group_member_subscription ? [] : $subscription->get_items();
+		// Members get a view-only experience: no owner-only management controls. A canceled
+		// donation offers Keep donation in its notice, since editing one would also reactivate it.
+		$items = $is_group_member_subscription || ( $shows_cancellation_notice && $is_donation ) ? [] : $subscription->get_items();
 		if ( 1 < count( $items ) ) {
 			\add_filter(
 				'woocommerce_subscriptions_switch_link_classes',
@@ -180,13 +189,14 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 			</button>
 			<?php
 		endif;
+		$actions_container = trim( (string) ob_get_clean() );
+		ob_start();
 		?>
-		</div>
 		<?php // Group owners always get "View group" here, even when WooCommerce has no actions of its own. ?>
 		<?php if ( ! empty( $dropdown_actions ) || $is_group_owner_subscription ) : ?>
 		<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
 			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
-				<?php echo esc_html( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>
+				<?php echo esc_html( $is_donation ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>
 				<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
 			</button>
 			<div class="newspack-ui__dropdown__content">
@@ -222,14 +232,26 @@ if ( My_Account_Subscriptions::shows_cancellation_notice( $subscription ) ) {
 		</div>
 		<?php endif; ?>
 		<?php \do_action( 'newspack_woocommerce_after_subscription_actions', $subscription, $actions ); ?>
+	<?php
+	$actions_more = trim( (string) ob_get_clean() );
+	if ( '' !== $actions_container || '' !== $actions_more ) :
+		?>
+	<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--align-center newspack-ui__stack--gap-1">
+		<?php if ( '' !== $actions_container ) : ?>
+		<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+			<?php echo $actions_container; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from the escaped markup above. ?>
+		</div>
+		<?php endif; ?>
+		<?php echo $actions_more; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from the escaped markup above and the actions hook. ?>
 	</div>
+	<?php endif; ?>
 </header>
 <?php
 if ( $is_group_member_subscription ) :
 	ob_start();
 	?>
 	<p>
-		<?php esc_html_e( "You'll lose access right away. To get back in, you'll need to be invited again — or start your own subscription.", 'newspack-plugin' ); ?>
+		<?php esc_html_e( "You'll lose access right away. To get it back, you'll need a new invitation or your own subscription.", 'newspack-plugin' ); ?>
 	</p>
 	<input type="hidden" name="action" value="<?php echo esc_attr( Group_Subscription_MyAccount::LEAVE_GROUP_NONCE_ACTION ); ?>">
 	<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">

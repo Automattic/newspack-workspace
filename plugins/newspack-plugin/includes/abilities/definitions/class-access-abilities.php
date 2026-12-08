@@ -208,7 +208,7 @@ final class Access_Abilities {
 			self::REVOKE,
 			[
 				'label'               => __( 'Revoke access', 'newspack-plugin' ),
-				'description'         => __( 'Take access away: remove a reader from a group subscription (method "group", with subscription_id and user_id), cancel a complimentary subscription (method "complimentary", with subscription_id), or cancel a membership (method "membership", with membership_id). A paid subscription is cancelled with the cancel-subscription action instead.', 'newspack-plugin' ),
+				'description'         => __( 'Take access away: remove a reader from a group subscription (method "group", with subscription_id and user_id), cancel a complimentary subscription (method "complimentary", with subscription_id), or cancel a membership (method "membership", with membership_id). A paid subscription is canceled with the cancel-subscription action instead.', 'newspack-plugin' ),
 				'tier'                => Registry::TIER_ACCOUNT,
 				'group_scope'         => [ __CLASS__, 'may_remove_from_group' ],
 				'permission_callback' => [ __CLASS__, 'store_staff_unless_group' ],
@@ -758,7 +758,7 @@ final class Access_Abilities {
 		}
 		if ( 'cancelled' !== $membership->get_status() ) {
 			/* translators: %s: who revoked access. */
-			$membership->cancel_membership( \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Cancelled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
+			$membership->cancel_membership( \Newspack\Subscribers_Payments::note_with_reason( sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), Actor::label() ), $reason ) );
 		}
 		return [
 			'membership_id' => $membership_id,

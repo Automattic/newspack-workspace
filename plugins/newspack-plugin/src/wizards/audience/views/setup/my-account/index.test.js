@@ -23,10 +23,28 @@ const CONTENT_GATING = '/newspack/v1/wizard/newspack-audience/content-gating';
 const BILLING = '/newspack/v1/wizard/newspack-audience-donations/billing';
 const NEWSLETTERS = '/newspack/v1/wizard/newspack-newsletters/settings';
 
-const BILLING_SETTINGS = { footer: 'Tax ID 123', cancel_message: '', cancel_message_default: 'Thanks for your support.' };
+const BILLING_SETTINGS = {
+	footer: 'Tax ID 123',
+	cancel_message: '',
+	cancel_message_default: 'Thanks for your support.',
+	giving_summary: true,
+	statements: true,
+};
 const NEWSLETTERS_SETTINGS = {
 	settings: {
 		newspack_newsletters_public_posts_slug: { key: 'newspack_newsletters_public_posts_slug', type: 'text', value: 'newsletter' },
+		newspack_newsletters_my_account_layout: {
+			key: 'newspack_newsletters_my_account_layout',
+			description: 'Layout',
+			type: 'toggle',
+			group: 'my_account',
+			value: 'list',
+			help: "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.",
+			options: [
+				{ name: 'List', value: 'list' },
+				{ name: 'Grid', value: 'grid' },
+			],
+		},
 		newspack_newsletters_my_account_title: {
 			key: 'newspack_newsletters_my_account_title',
 			description: 'Newsletters Page Title',
@@ -211,6 +229,95 @@ describe( 'Audience > My Account tab', () => {
 			} )
 		);
 		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'block', true ],
+		[ 'classic', false ],
+	] )( 'shows alerts by default on a %s theme, and saves turning them off behind Save', async ( _, isBlockTheme ) => {
+		setGlobals( { is_block_theme: isBlockTheme } );
+		const { wizardApiFetch, mergeConfig } = renderTab();
+		const alerts = await screen.findByRole( 'checkbox', { name: 'Show Alerts' } );
+		expect( alerts ).toBeChecked();
+		expect( alerts ).toHaveAccessibleDescription(
+			'When a payment fails or is due, or a card is about to expire, readers see a notice with a button to fix it. It sits at the top of every My Account page and the side panel.'
+		);
+
+		fireEvent.click( alerts );
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_alerts: false } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_alerts: false } );
+	} );
+
+	it( 'shows alerts as saved off', async () => {
+		renderTab( { config: { enabled: true, my_account_alerts: false } } );
+		expect( await screen.findByRole( 'checkbox', { name: 'Show Alerts' } ) ).not.toBeChecked();
+	} );
+
+	it.each( [
+		[ 'block', true ],
+		[ 'classic', false ],
+	] )( 'leaves the Overview off by default on a %s theme, and saves turning it on behind Save', async ( _, isBlockTheme ) => {
+		setGlobals( { is_block_theme: isBlockTheme } );
+		const { wizardApiFetch, mergeConfig } = renderTab();
+		const overview = await screen.findByRole( 'checkbox', { name: 'Show Overview' } );
+		expect( overview ).not.toBeChecked();
+		expect( overview ).toHaveAccessibleDescription(
+			'My Account opens on a summary of each reader’s subscriptions, donations and newsletters. Account settings move to the end of the menu. The Overview shows payment problems even when Show Alerts is off.'
+		);
+
+		fireEvent.click( overview );
+		expect( overview ).toBeChecked();
+		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
+		await save();
+
+		expect( wizardApiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( { path: AUDIENCE_MANAGEMENT, method: 'POST', data: { my_account_overview: true } } )
+		);
+		expect( mergeConfig ).toHaveBeenCalledWith( { my_account_overview: true } );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the Overview as saved on', async () => {
+		renderTab( { config: { enabled: true, my_account_overview: true } } );
+		expect( await screen.findByRole( 'checkbox', { name: 'Show Overview' } ) ).toBeChecked();
+	} );
+
+	it( 'turns the giving summary off with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Show Giving Summary' } );
+		await waitFor( () => expect( checkbox ).toBeChecked() );
+
+		fireEvent.click( checkbox );
+		expect( checkbox ).not.toBeChecked();
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { giving_summary: false } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).not.toBeChecked();
+	} );
+
+	it( 'turns donation statements off with the tab’s single save', async () => {
+		const { wizardApiFetch } = renderTab();
+		const checkbox = await screen.findByRole( 'checkbox', { name: 'Donation Statements' } );
+		await waitFor( () => expect( checkbox ).toBeChecked() );
+
+		fireEvent.click( checkbox );
+		expect( checkbox ).not.toBeChecked();
+		await save();
+
+		const posts = wizardApiFetch.mock.calls.filter( ( [ args ] ) => args.method === 'POST' );
+		expect( posts ).toHaveLength( 1 );
+		expect( posts[ 0 ][ 0 ] ).toEqual( expect.objectContaining( { path: BILLING, data: { statements: false } } ) );
+		expect( await screen.findByText( 'Settings saved.', VISIBLE ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'checkbox', { name: 'Donation Statements' } ) ).not.toBeChecked();
+		expect( screen.getByRole( 'checkbox', { name: 'Show Giving Summary' } ) ).toBeChecked();
 	} );
 
 	it( 'leaves untouched sources alone', async () => {
