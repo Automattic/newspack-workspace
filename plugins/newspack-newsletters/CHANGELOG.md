@@ -1,3 +1,10 @@
+## newspack-newsletters [3.46.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.0...newspack-newsletters@3.46.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **my-account:** refine password reset form handling ([#1793](https://github.com/Automattic/newspack-workspace/issues/1793)) ([fdd0105](https://github.com/Automattic/newspack-workspace/commit/fdd01051972793a9fe3183879a7800aa251ba75d))
+
 # newspack-newsletters [3.46.0](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.2...newspack-newsletters@3.46.0) (2026-12-07)
 
 
