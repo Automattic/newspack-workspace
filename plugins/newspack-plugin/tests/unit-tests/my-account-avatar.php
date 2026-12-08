@@ -1730,7 +1730,7 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		ob_start();
 		My_Account_Avatar::render_settings( $user );
 		$html = ob_get_clean();
-		$this->assertStringContainsString( 'This photo is from Gravatar. A photo you upload is used on this site only.', $html );
+		$this->assertStringContainsString( 'Your photo comes from Gravatar. Uploading one here changes it on this site only.', $html );
 		$this->assertStringContainsString( 'Upload photo', $html );
 		preg_match( '/<span[^>]*id="' . My_Account_Avatar::FILE_FIELD . '_gravatar"[^>]*>/', $html, $note );
 		$this->assertNotEmpty( $note );

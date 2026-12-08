@@ -933,7 +933,7 @@ final class My_Account_Avatar {
 						echo \esc_html(
 							sprintf(
 								/* translators: %s: Gravatar, a brand name. */
-								\__( 'This photo is from %s. A photo you upload is used on this site only.', 'newspack-plugin' ),
+								\__( 'Your photo comes from %s. Uploading one here changes it on this site only.', 'newspack-plugin' ),
 								'Gravatar'
 							)
 						);

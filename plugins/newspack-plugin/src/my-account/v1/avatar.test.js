@@ -42,7 +42,7 @@ function renderForm( { hasAvatar = false, hasGravatar = false } = {} ) {
 			<img class="avatar newspack-my-account__avatar-preview" src="${ DEFAULT_URLS[ 72 ] }" srcset="${ DEFAULT_URLS[ 144 ] } 2x" width="72" height="72" />
 			<div class="newspack-my-account__avatar-control">
 			<label for="newspack_avatar">Profile photo</label>
-			<span class="screen-reader-text newspack-my-account__avatar-gravatar ${ gravatarHidden }" id="newspack_avatar_gravatar" ${ gravatarHidden }>This photo is from Gravatar.</span>
+			<span class="screen-reader-text newspack-my-account__avatar-gravatar ${ gravatarHidden }" id="newspack_avatar_gravatar" ${ gravatarHidden }>Your photo comes from Gravatar.</span>
 			<span id="newspack_avatar_hint">Up to 5 MB.</span>
 			<input type="hidden" name="MAX_FILE_SIZE" value="5242880" />
 			<input type="file" id="newspack_avatar" name="newspack_avatar" aria-describedby="${
