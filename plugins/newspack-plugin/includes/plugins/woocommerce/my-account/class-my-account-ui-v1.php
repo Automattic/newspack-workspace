@@ -1684,8 +1684,9 @@ class My_Account_UI_V1 {
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
-	 * a failed payment, a back arrow for a refund, and a clock or part-filled
-	 * circle for states still in progress.
+	 * a failed payment, and a clock or part-filled circle for states still in
+	 * progress. A refund takes the settled tick; it stays neutral because the
+	 * modifier gives it no colour.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1699,7 +1700,7 @@ class My_Account_UI_V1 {
 			'expired'        => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
-			'refunded'       => 'arrowLeft',
+			'refunded'       => 'published',
 		];
 		return $icons[ $status ] ?? 'pending';
 	}
