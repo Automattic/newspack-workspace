@@ -950,15 +950,16 @@ final class Magic_Link {
 			$authenticated = self::authenticate( $user->ID, $token );
 		}
 		$query_args = [ self::AUTH_ACTION_RESULT => true === $authenticated ? '1' : '0' ];
-		foreach ( array_merge( self::ACCEPTED_PARAMS, WooCommerce_My_Account::SIGN_IN_RETURN_PARAMS ) as $param ) {
+		foreach ( self::ACCEPTED_PARAMS as $param ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			if ( isset( $_GET[ $param ] ) ) {
 				// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				$query_args[ $param ] = \sanitize_text_field( \wp_unslash( $_GET[ $param ] ) );
 			}
 		}
-		$redirect = \sanitize_url( \wp_unslash( $_GET['redirect'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$redirect = \wp_validate_redirect(
+		$query_args = array_merge( $query_args, WooCommerce_My_Account::get_sign_in_return_args( \wp_unslash( $_GET ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect   = \sanitize_url( \wp_unslash( $_GET['redirect'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$redirect   = \wp_validate_redirect(
 			\add_query_arg( $query_args, $redirect ),
 			\remove_query_arg( [ 'action', 'secret', 'token' ] )
 		);

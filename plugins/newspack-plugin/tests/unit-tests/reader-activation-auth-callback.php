@@ -140,6 +140,105 @@ class Newspack_Test_RA_Auth_Callback extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A callback that returns the request URL, with the args still on it, must not loop.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_login_redirect_that_returns_the_request_url_does_not_redirect() {
+		$this->stub_woocommerce();
+		wp_set_current_user( self::factory()->user->create() );
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+		];
+		add_filter( 'woocommerce_login_redirect', fn() => home_url( '/my-account/?wcs_redirect=pay_for_order&wcs_redirect_id=72' ) );
+
+		$this->assertNull( $this->redirect_after_sign_in_location() );
+	}
+
+	/**
+	 * Only the pair Subscriptions acts on applies the login redirect.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_login_redirect_filter_only_runs_for_the_subscriptions_payment_pair() {
+		$this->stub_woocommerce();
+		wp_set_current_user( self::factory()->user->create() );
+		$filter_runs = 0;
+		add_filter(
+			'woocommerce_login_redirect',
+			function () use ( &$filter_runs ) {
+				++$filter_runs;
+				return home_url( '/checkout/order-pay/72/' );
+			}
+		);
+
+		foreach ( [
+			[
+				'wcs_redirect'    => 'other',
+				'wcs_redirect_id' => '72',
+			],
+			[ 'wcs_redirect' => 'pay_for_order' ],
+			[
+				'wcs_redirect'    => 'pay_for_order',
+				'wcs_redirect_id' => 'abc',
+			],
+		] as $query ) {
+			$_GET = $query;
+			$this->assertNull( $this->redirect_after_sign_in_location() );
+		}
+		$this->assertSame( 0, $filter_runs );
+
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+		];
+		$this->assertSame( home_url( '/checkout/order-pay/72/' ), $this->redirect_after_sign_in_location() );
+		$this->assertSame( 1, $filter_runs );
+	}
+
+	/**
+	 * The reader gets the plain payment page, as when already signed in.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_login_redirect_drops_the_my_account_checkout_marker() {
+		$this->stub_woocommerce();
+		wp_set_current_user( self::factory()->user->create() );
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+		];
+		add_filter( 'woocommerce_login_redirect', fn() => home_url( '/checkout/order-pay/72/?pay_for_order=true&my_account_checkout=1' ) );
+
+		$this->assertSame( home_url( '/checkout/order-pay/72/?pay_for_order=true' ), $this->redirect_after_sign_in_location() );
+	}
+
+	/**
+	 * Run the post-sign-in redirect and return where it went, if anywhere.
+	 *
+	 * @return string|null
+	 */
+	private function redirect_after_sign_in_location() {
+		$location = null;
+		$capture  = function ( $url ) use ( &$location ) {
+			$location = $url;
+			throw new \Exception( 'redirect_intercepted' );
+		};
+		add_filter( 'wp_redirect', $capture, 1 );
+		try {
+			WooCommerce_My_Account::redirect_after_sign_in();
+		} catch ( \Exception $e ) {
+			unset( $e );
+		}
+		remove_filter( 'wp_redirect', $capture, 1 );
+		return $location;
+	}
+
+	/**
 	 * Stub the WooCommerce functions the auth form reads. The separate process keeps
 	 * these global definitions away from tests/mocks/wc-mocks.php.
 	 */

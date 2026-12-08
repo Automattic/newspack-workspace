@@ -33,7 +33,7 @@ class WooCommerce_My_Account {
 		self::CANCEL_EMAIL_CHANGE_PARAM,
 		self::VERIFY_EMAIL_CHANGE_PARAM,
 	];
-	const SIGN_IN_RETURN_PARAMS            = [
+	private const SIGN_IN_RETURN_PARAMS    = [
 		'wcs_redirect',
 		'wcs_redirect_id',
 	];
@@ -765,8 +765,8 @@ class WooCommerce_My_Account {
 	 * payment link to the account page with these args, and resolves them to the payment
 	 * page through `woocommerce_login_redirect` once they sign in.
 	 *
-	 * @param array $query Unslashed query args, such as those of the current request.
-	 * @return array Sanitized args to add to the post-sign-in destination.
+	 * @param array<string, mixed> $query Unslashed query args, such as those of the current request.
+	 * @return array<string, string> Sanitized args to add to the post-sign-in destination.
 	 */
 	public static function get_sign_in_return_args( array $query ): array {
 		$args = [];
@@ -782,18 +782,19 @@ class WooCommerce_My_Account {
 	 * Send a reader who has just signed in on the account page on to the page they were
 	 * trying to reach, as WooCommerce's own login form does.
 	 */
-	public static function redirect_after_sign_in() {
+	public static function redirect_after_sign_in(): void {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
 			return;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( empty( self::get_sign_in_return_args( \wp_unslash( $_GET ) ) ) ) {
+		$return_args = self::get_sign_in_return_args( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( 'pay_for_order' !== ( $return_args['wcs_redirect'] ?? '' ) || ! ctype_digit( $return_args['wcs_redirect_id'] ?? '' ) ) {
 			return;
 		}
 		$account_url = \wc_get_page_permalink( 'myaccount' );
 		$redirect    = \apply_filters( 'woocommerce_login_redirect', $account_url, \wp_get_current_user() );
-		$redirect    = \wp_validate_redirect( is_string( $redirect ) ? $redirect : '', $account_url );
-		if ( $redirect === $account_url ) {
+		$redirect    = \remove_query_arg( 'my_account_checkout', is_string( $redirect ) ? $redirect : '' );
+		$redirect    = \wp_validate_redirect( $redirect, $account_url );
+		if ( $redirect === $account_url || ! empty( self::get_sign_in_return_args( \wp_parse_args( (string) \wp_parse_url( $redirect, PHP_URL_QUERY ) ) ) ) ) {
 			return;
 		}
 		\wp_safe_redirect( $redirect );

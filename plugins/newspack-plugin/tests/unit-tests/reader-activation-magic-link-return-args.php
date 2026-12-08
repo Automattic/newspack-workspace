@@ -46,6 +46,7 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 			unset( $e );
 		}
 		remove_filter( 'newspack_magic_link_email_config', $capture, 10 );
+		// Reopen a buffer so tear_down's buffer level matches (PHPUnit flags mismatches).
 		ob_start();
 
 		$this->assertSame( home_url( '/my-account/?wcs_redirect=pay_for_order&wcs_redirect_id=72' ), $emailed_destination );
@@ -79,5 +80,36 @@ class Newspack_Test_RA_Magic_Link_Return_Args extends WP_Ajax_UnitTestCase {
 		wp_parse_str( (string) wp_parse_url( (string) $location, PHP_URL_QUERY ), $redirect_args );
 		$this->assertSame( 'pay_for_order', $redirect_args['wcs_redirect'] ?? null );
 		$this->assertSame( '72', $redirect_args['wcs_redirect_id'] ?? null );
+	}
+
+	/**
+	 * A return arg cannot smuggle extra parameters into the redirect.
+	 */
+	public function test_following_the_sign_in_link_cannot_add_parameters_through_a_return_arg() {
+		$_GET = [
+			'action'          => Magic_Link::AUTH_ACTION,
+			'token'           => 'expired-token',
+			'secret'          => 'unknown-secret',
+			'wcs_redirect'    => 'pay_for_order&injected=1',
+			'wcs_redirect_id' => '72#frag',
+		];
+
+		$location = null;
+		$capture  = function ( $url ) use ( &$location ) {
+			$location = $url;
+			throw new \Exception( 'redirect_intercepted' );
+		};
+		add_filter( 'wp_redirect', $capture, 1 );
+		try {
+			Magic_Link::process_token_request();
+		} catch ( \Exception $e ) {
+			unset( $e );
+		}
+		remove_filter( 'wp_redirect', $capture, 1 );
+
+		wp_parse_str( (string) wp_parse_url( (string) $location, PHP_URL_QUERY ), $redirect_args );
+		$this->assertArrayNotHasKey( 'injected', $redirect_args );
+		$this->assertSame( 'pay_for_orderinjected1', $redirect_args['wcs_redirect'] ?? null );
+		$this->assertSame( '72frag', $redirect_args['wcs_redirect_id'] ?? null );
 	}
 }
