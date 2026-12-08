@@ -5,7 +5,7 @@
 /**
  * WordPress dependencies.
  */
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 
 /**
  * Internal dependencies.
@@ -18,7 +18,7 @@ export const STATUS_LABELS: Record< string, string > = {
 	active: __( 'Active', 'newspack-plugin' ),
 	pending: __( 'Pending', 'newspack-plugin' ),
 	'on-hold': __( 'On hold', 'newspack-plugin' ),
-	cancelled: __( 'Canceled', 'newspack-plugin' ),
+	cancelled: _x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
 };
 
 export const STATUS_INDICATORS: Record< string, StatusName > = {
@@ -37,7 +37,7 @@ export const STATUS_BADGE_INTENT: Record< string, BadgeIntent > = Object.fromEnt
 
 export const SUPPORT_LABELS: Record< string, string > = {
 	active: __( 'Active', 'newspack-plugin' ),
-	cancelled: __( 'Canceled', 'newspack-plugin' ),
+	cancelled: _x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
 	lapsed: __( 'Lapsed', 'newspack-plugin' ),
 	never: __( 'Never', 'newspack-plugin' ),
 };
