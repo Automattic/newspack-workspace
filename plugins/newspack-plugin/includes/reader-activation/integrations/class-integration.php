@@ -297,6 +297,22 @@ abstract class Integration {
 	}
 
 	/**
+	 * User meta keys a frontend registration request may set through its
+	 * `metadata` param when it names this integration.
+	 *
+	 * The endpoint stores no other key from the request. It takes requests from
+	 * visitors with no account, and whoever sends the request chooses the value.
+	 * Declare a key only when nothing reads its value as verified, or when
+	 * validate_registration_request() rejects a request whose value it cannot
+	 * confirm.
+	 *
+	 * @return string[] User meta keys.
+	 */
+	public function get_registration_meta_keys(): array {
+		return [];
+	}
+
+	/**
 	 * Option prefix for the per-integration registration key seed.
 	 */
 	const REGISTRATION_SEED_OPTION_PREFIX = 'newspack_integration_registration_seed_';
