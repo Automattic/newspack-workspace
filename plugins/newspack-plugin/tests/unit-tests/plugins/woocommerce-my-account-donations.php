@@ -1587,7 +1587,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	 */
 	public function test_previous_donations_table_shows_statuses_as_icon_and_text() {
 		$user_id = $this->sign_in_reader();
-		$this->make_order( $user_id, self::DONATION_ONCE );
+		$this->make_dated_order( $user_id, 'failed', '2026-03-05 10:00:00', self::DONATION_ONCE );
 		$parent = $this->make_dated_order( $user_id, 'completed', '2026-01-05 10:00:00', self::DONATION_MONTHLY );
 		wcs_create_subscription(
 			[
@@ -1607,7 +1607,9 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_Donations::render_endpoint( '' );
 		$output = ob_get_clean();
 
-		$this->assertGreaterThanOrEqual( 2, substr_count( $output, 'newspack-ui__status' ) );
-		$this->assertStringNotContainsString( 'newspack-ui__badge', $output );
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $output, $table ) );
+		$this->assertSame( 2, substr_count( $table[0], 'class="newspack-ui__status' ) );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
+		$this->assertStringContainsString( 'Pay now', $table[0] );
 	}
 }

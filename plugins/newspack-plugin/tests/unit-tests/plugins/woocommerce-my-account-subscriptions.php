@@ -942,8 +942,9 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
 		$previous = ob_get_clean();
 
-		$this->assertStringContainsString( 'newspack-ui__status', $previous );
-		$this->assertStringNotContainsString( 'newspack-ui__badge', $previous );
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $previous, $table ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status', $table[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
 
 		ob_start();
 		wc_get_template(
@@ -955,7 +956,8 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		);
 		$related = ob_get_clean();
 
-		$this->assertStringContainsString( 'newspack-ui__status', $related );
-		$this->assertStringNotContainsString( 'newspack-ui__badge', $related );
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $related, $table ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status', $table[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
 	}
 }
