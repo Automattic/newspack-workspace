@@ -199,7 +199,7 @@
 
 .newspack-newsletters__manage-lists--grid {
 	display: grid;
-	gap: var(--newspack-ui-spacer-3);
+	gap: var(--newspack--my-account--card-gap, var(--newspack-ui-spacer-3));
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 
 	.newspack-newsletters__manage-list {

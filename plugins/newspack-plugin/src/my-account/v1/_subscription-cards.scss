@@ -1,5 +1,14 @@
 @use "../../newspack-ui/scss/mixins";
 
+.newspack-my-account__subscription-list.newspack-ui__stack,
+.newspack-my-account__overview.newspack-ui__stack,
+.newspack-my-account__overview-grid.newspack-ui__grid,
+.newspack-my-account__payment-methods.newspack-ui__grid,
+.newspack-my-account__addresses.newspack-ui__grid,
+.newspack-my-account__group-picker > .newspack-ui__grid {
+	gap: var(--newspack--my-account--card-gap);
+}
+
 .newspack-my-account__subscription-card {
 	&__details {
 		flex: 1;
@@ -45,10 +54,6 @@
 }
 
 @include mixins.media( mobile ) {
-	.newspack-my-account__subscription-list.newspack-ui__stack {
-		gap: var(--newspack-ui-spacer-5);
-	}
-
 	.newspack-ui__box.newspack-my-account__subscription-card,
 	.newspack-my-account__donations--summary .newspack-ui__box {
 		padding: var(--newspack-ui-spacer-3);
