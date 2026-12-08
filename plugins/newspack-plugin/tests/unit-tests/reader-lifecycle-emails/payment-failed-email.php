@@ -164,6 +164,52 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Set the saved email's content to a button with the given label.
+	 *
+	 * @param string $label Button label.
+	 */
+	private function set_button_label( string $label ) {
+		wp_update_post(
+			[
+				'ID'           => $this->lifecycle_email_posts[0],
+				'post_content' => '<p><a href="*PAYMENT_URL*">' . $label . '</a></p>',
+			]
+		);
+		update_post_meta( $this->lifecycle_email_posts[0], \Newspack_Newsletters::EMAIL_HTML_META, '<a href="*PAYMENT_URL*">' . $label . '</a>' );
+	}
+
+	/**
+	 * The button says "Pay now" when it pays the order, and "Update payment method"
+	 * when it links to the subscription.
+	 */
+	public function test_button_label_follows_where_it_links() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$this->set_button_label( 'Update payment method' );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Pay now</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Update payment method', $this->last_sent()->body );
+
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$order->data['status'] = 'processing';
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Update payment method</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Pay now', $this->last_sent()->body );
+	}
+
+	/**
+	 * A button the publisher reworded keeps their wording.
+	 */
+	public function test_customised_button_label_is_kept() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$this->set_button_label( 'Fix my card' );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Fix my card</a>', $this->last_sent()->body );
+	}
+
+	/**
 	 * Manual renewals get no email: they're paid by hand from an invoice.
 	 */
 	public function test_manual_renewal_is_skipped() {

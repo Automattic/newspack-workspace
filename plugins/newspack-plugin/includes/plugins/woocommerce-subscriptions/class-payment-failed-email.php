@@ -339,6 +339,7 @@ final class Payment_Failed_Email {
 						'template' => '*FAILED_MESSAGE*',
 						'value'    => $message,
 					],
+					self::get_button_label_placeholder( $order ),
 					[
 						'template' => '*FAILED_NEXT_STEP*',
 						'value'    => $next,
@@ -372,6 +373,22 @@ final class Payment_Failed_Email {
 	 */
 	public static function get_payment_url( $subscription, $order ): string {
 		return $order->needs_payment() ? Renewal_Payment_Link::get_payment_url( $order ) : $subscription->get_view_order_url();
+	}
+
+	/**
+	 * Relabel the button from "Update payment method" to "Pay now" when it pays the
+	 * order, in the saved email as well as the default template. A button the
+	 * publisher reworded no longer matches, and keeps their wording.
+	 *
+	 * @param \WC_Order $order The renewal order that failed.
+	 * @return array Placeholder.
+	 */
+	private static function get_button_label_placeholder( $order ): array {
+		$label = __( 'Update payment method', 'newspack-plugin' );
+		return [
+			'template' => '>' . $label . '</a>',
+			'value'    => $order->needs_payment() ? '>' . __( 'Pay now', 'newspack-plugin' ) . '</a>' : '>' . $label . '</a>',
+		];
 	}
 
 	/**
