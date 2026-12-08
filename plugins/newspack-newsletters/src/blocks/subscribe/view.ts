@@ -30,6 +30,10 @@ interface SubscribeResponse {
 	newspack_newsletters_subscribed?: boolean;
 	newspack_newsletters_subscribe?: string;
 	metadata?: SubscribeMetadata;
+	registered?: boolean;
+	verified?: boolean;
+	verification_nonce?: string;
+	email?: string;
 }
 
 let nonce: string | undefined;
@@ -288,6 +292,41 @@ domReady( function () {
 						// `message` is optional on the response but always present on the paths
 						// that reach here; passed through unchanged, as in the original.
 						form.endFlow( message!, res.status, wasSubscribed, metadata, 'invalid_email' === code );
+
+						// Only inside a content gate: a gate that requires verification stays closed until
+						// the reader verifies, and its layout may offer no other way to. Elsewhere the
+						// reader verifies later from My Account.
+						if (
+							res.status === 200 &&
+							metadata?.gate_post_id &&
+							data?.registered &&
+							data?.verified !== true &&
+							data?.verification_nonce
+						) {
+							window.newspackRAS = window.newspackRAS || [];
+							window.newspackRAS.push( ras => {
+								if ( typeof ras?.openVerificationModal !== 'function' ) {
+									return;
+								}
+								ras.openVerificationModal( {
+									email: data.email,
+									verificationNonce: data.verification_nonce,
+									onSendCode: () => {
+										if ( typeof ras?.openAuthModal !== 'function' ) {
+											return;
+										}
+										ras.openAuthModal( {
+											skipAuthenticatedCheck: true,
+											skipNewslettersSignup: true,
+											backButtonClosesModal: true,
+											initialState: 'otp',
+											closeOnSuccess: true,
+											onClose: null,
+										} );
+									},
+								} );
+							} );
+						}
 					} );
 				} );
 			};

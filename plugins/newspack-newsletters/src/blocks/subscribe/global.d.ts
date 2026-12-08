@@ -46,6 +46,12 @@ declare const newspack_newsletters_subscribe_block: NewspackNewslettersSubscribe
  */
 interface ReaderActivation {
 	dispatchActivity: ( action: string, data: Record< string, unknown > ) => void;
+	openVerificationModal?: ( options: {
+		email?: string;
+		verificationNonce?: string;
+		onSendCode?: () => void;
+	} ) => void;
+	openAuthModal?: ( options: Record< string, unknown > ) => void;
 	[ key: string ]: unknown;
 }
 
