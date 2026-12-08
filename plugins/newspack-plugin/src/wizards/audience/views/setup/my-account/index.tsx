@@ -481,7 +481,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						<SplitSection.Header
 							title={ __( 'Invoices and Statements', 'newspack-plugin' ) }
 							description={ __(
-								'Readers can print an invoice for each donation, plus a statement by year when Donation Statements is on.',
+								'Readers can print an invoice for each donation, plus statements when Donation Statements is on.',
 								'newspack-plugin'
 							) }
 						/>

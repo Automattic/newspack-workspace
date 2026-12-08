@@ -447,14 +447,16 @@ class Newspack_Test_Donation_Statement_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The editor notice says the email is not sent only while donation statements are off.
+	 * The editor notice and the Emails list say the email is not sent only while donation statements are off.
 	 */
-	public function test_editor_notice_mentions_statements_off_only_when_off() {
-		$notice = fn() => Donation_Statement_Email::add_email_config( [] )[ Donation_Statement_Email::EMAIL_TYPE ]['editor_notice'] ?? '';
+	public function test_editor_notice_and_list_say_statements_are_off_only_when_off() {
+		$field  = fn( $key ) => Donation_Statement_Email::add_email_config( [] )[ Donation_Statement_Email::EMAIL_TYPE ][ $key ] ?? '';
 		$marker = 'Donation Statements is off';
 
-		$this->assertStringNotContainsString( $marker, $notice() );
+		$this->assertStringNotContainsString( $marker, $field( 'editor_notice' ) );
+		$this->assertStringNotContainsString( $marker, $field( 'trigger_description' ) );
 		My_Account_Invoices::update_settings( [ 'statements' => false ] );
-		$this->assertStringContainsString( $marker, $notice() );
+		$this->assertStringContainsString( $marker, $field( 'editor_notice' ) );
+		$this->assertStringContainsString( $marker, $field( 'trigger_description' ) );
 	}
 }
