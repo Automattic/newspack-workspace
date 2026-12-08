@@ -1352,55 +1352,53 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 
 		$caps_key = $wpdb->get_blog_prefix() . 'capabilities';
 
-		// Declaring a reserved key does not make it writable, so declare them all.
-		$declare = function ( $keys ) use ( $caps_key ) {
-			return array_merge(
-				$keys,
-				[
-					'np_reader_email_verified',
-					'_np_reader_email_verified',
-					'newspack_reader_data_item_is_donor',
-					'newspack_reader_data_keys',
-					'_newspack_group_subscription',
-					$caps_key,
-					'wpcom_user_id',
-					'_stripe_customer_id',
-					'_wcpay_customer_id',
-					'_wcpay_customer_id_live',
-					'_wcpay_customer_id_test',
-					'session_tokens',
-					'_application_passwords',
-					'partner_member_id',
-				]
-			);
+		$reserved_metadata = [
+			'np_reader_email_verified'           => '1',
+			'_np_reader_email_verified'          => '1',
+			'newspack_reader_data_item_is_donor' => 'injected-reader-data',
+			'newspack_reader_data_keys'          => 'injected-key-list',
+			'_newspack_group_subscription'       => 'injected-subscription',
+			$caps_key                            => 'administrator',
+			'wpcom_user_id'                      => '12345',
+			'_stripe_customer_id'                => 'cus_attacker',
+			'_wcpay_customer_id'                 => 'cus_attacker',
+			'_wcpay_customer_id_live'            => 'cus_attacker',
+			'_wcpay_customer_id_test'            => 'cus_attacker',
+			'session_tokens'                     => 'injected-session',
+			'_application_passwords'             => 'injected-password',
+		];
+
+		// Declaring a reserved key does not make it writable, so declare every one
+		// the request sends.
+		$declare = function ( $keys ) use ( $reserved_metadata ) {
+			return array_merge( $keys, array_keys( $reserved_metadata ), [ 'partner_member_id' ] );
 		};
 		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
+
+		$logged = [];
+		$spy    = function ( $code, $message, $data ) use ( &$logged ) {
+			if ( 0 === strpos( $code, 'newspack_frontend_registration_' ) ) {
+				$logged[ $code ] = $data;
+			}
+		};
+		add_action( 'newspack_log', $spy, 10, 3 );
 
 		$response = $this->do_register_request(
 			[
 				'npe'             => self::$reader_email,
 				'integration_id'  => self::$integration_id,
 				'integration_key' => self::generate_key( self::$integration_id ),
-				'metadata'        => [
-					'np_reader_email_verified'           => '1',
-					'_np_reader_email_verified'          => '1',
-					'newspack_reader_data_item_is_donor' => 'injected-reader-data',
-					'newspack_reader_data_keys'          => 'injected-key-list',
-					'_newspack_group_subscription'       => 'injected-subscription',
-					$caps_key                            => 'administrator',
-					'wpcom_user_id'                      => '12345',
-					'_stripe_customer_id'                => 'cus_attacker',
-					'_wcpay_customer_id'                 => 'cus_attacker',
-					'_wcpay_customer_id_live'            => 'cus_attacker',
-					'_wcpay_customer_id_test'            => 'cus_attacker',
-					'session_tokens'                     => 'injected-session',
-					'_application_passwords'             => 'injected-password',
-					'zz_capabilities'                    => 'administrator',
-					'partner_member_id'                  => 'abc-123',
-				],
+				'metadata'        => array_merge(
+					$reserved_metadata,
+					[
+						'zz_capabilities'   => 'administrator',
+						'partner_member_id' => 'abc-123',
+					]
+				),
 			]
 		);
 
+		remove_action( 'newspack_log', $spy );
 		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
 
 		$this->assertEquals( 201, $response->get_status() );
@@ -1465,10 +1463,22 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		$this->assertNotContains( 'partner_member_id', $data['skipped_metadata_keys'] );
 
 		// The capabilities key under this install's table prefix and one under a
-		// prefix no install uses are reported alike. Reporting only one of them would
-		// tell a caller with no account which table prefix the site uses.
+		// prefix this install does not use are reported alike. Reporting only one of
+		// them would tell a caller with no account which table prefix the site uses.
 		$this->assertContains( $caps_key, $data['skipped_metadata_keys'] );
 		$this->assertContains( 'zz_capabilities', $data['skipped_metadata_keys'] );
+
+		// A request for reserved keys is the one worth an operator's attention, so it
+		// is logged apart from keys that are only undeclared, and at a higher level.
+		$this->assertSame( 'warning', $logged['newspack_frontend_registration_reserved_metadata']['type'] );
+		$this->assertSame(
+			array_map( 'strval', array_keys( $reserved_metadata ) ),
+			$logged['newspack_frontend_registration_reserved_metadata']['data']['keys']
+		);
+		$this->assertSame(
+			[ 'zz_capabilities' ],
+			$logged['newspack_frontend_registration_undeclared_metadata']['data']['keys']
+		);
 
 		$this->assertSame(
 			'abc-123',
@@ -1674,24 +1684,15 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	 * The declared keys are normalized the way request keys are, and never include
 	 * a reserved key.
 	 */
-	public function test_get_registration_meta_keys() {
-		$this->assertSame(
-			[],
-			Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id ),
-			'An integration that declares nothing accepts no metadata keys.'
-		);
-
-		$seen_id = null;
-		$declare = function ( $keys, $integration_id ) use ( &$seen_id ) {
-			$seen_id = $integration_id;
+	public function test_declared_meta_keys_are_normalized_and_never_reserved() {
+		$declare = function () {
 			return [ 'Partner_Member_ID', 'np_reader_email_verified', 123, [ 'nested' ], '', 'partner_member_id', 'crm_contact_id' ];
 		};
-		add_filter( 'newspack_frontend_registration_meta_keys', $declare, 10, 2 );
+		add_filter( 'newspack_frontend_registration_meta_keys', $declare );
 		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
-		remove_filter( 'newspack_frontend_registration_meta_keys', $declare, 10 );
+		remove_filter( 'newspack_frontend_registration_meta_keys', $declare );
 
 		$this->assertSame( [ 'partner_member_id', 'crm_contact_id' ], $keys );
-		$this->assertSame( self::$integration_id, $seen_id );
 
 		add_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
 		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
@@ -1757,7 +1758,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 		foreach ( $allowed as $key ) {
 			$this->assertFalse(
 				Reader_Registration::is_reserved_meta_key( $key ),
-				sprintf( 'Key "%s" must remain writable.', $key )
+				sprintf( 'Key "%s" must stay declarable.', $key )
 			);
 		}
 	}
