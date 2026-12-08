@@ -3621,7 +3621,6 @@ function wc_get_template( $template_name, $args = [] ) {
 		'myaccount/group.php'                      => $templates_dir . 'group.php',
 		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
 		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
-		'myaccount/related-subscriptions.php'      => $templates_dir . 'related-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

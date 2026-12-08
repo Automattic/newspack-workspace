@@ -33,6 +33,7 @@ class My_Account_UI_V1 {
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_assets' ], 11 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_template' ], 1, 5 );
 		\add_filter( 'wc_get_template', [ __CLASS__, 'wc_get_notice_template' ], 11, 2 );
+		\add_action( 'wp', [ __CLASS__, 'remove_related_subscriptions' ] );
 		\add_filter( 'woocommerce_account_menu_items', [ __CLASS__, 'my_account_menu_items' ], 1001 );
 		\add_filter( 'woocommerce_account_menu_item_classes', [ __CLASS__, 'menu_item_classes' ], 11, 2 );
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
@@ -307,8 +308,6 @@ class My_Account_UI_V1 {
 				return __DIR__ . '/templates/v1/subscription-totals-table.php';
 			case 'myaccount/related-orders.php':
 				return __DIR__ . '/templates/v1/related-orders.php';
-			case 'myaccount/related-subscriptions.php':
-				return __DIR__ . '/templates/v1/related-subscriptions.php';
 			case 'myaccount/group-picker.php':
 				return __DIR__ . '/templates/v1/group-picker.php';
 			case 'myaccount/group.php':
@@ -1626,6 +1625,15 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * Drop the Related subscriptions table WooCommerce Subscriptions prints under order
+	 * details. Subscription and donation payments live on their own pages here, so an
+	 * order listed against a subscription only adds noise on the order and thank-you pages.
+	 */
+	public static function remove_related_subscriptions() {
+		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
+	}
+
+	/**
 	 * Render the order page header: the title, the order's status and its actions.
 	 *
 	 * @return bool Whether the header was rendered.
@@ -1640,7 +1648,6 @@ class My_Account_UI_V1 {
 			return false;
 		}
 		\remove_action( 'woocommerce_order_details_after_order_table', 'woocommerce_order_again_button' );
-		\remove_action( 'woocommerce_order_details_after_order_table', 'WC_Subscriptions_Order::add_subscriptions_to_view_order_templates' );
 		\load_template(
 			__DIR__ . '/templates/v1/order-header.php',
 			false,
