@@ -67,7 +67,7 @@ class Alert_Manager {
 	 * The check only reads from the account, so an account that refuses
 	 * writes and still answers reads passes it. A refused push waits here
 	 * for the integration's next check: a failure drops the record, since the
-	 * check sees the problem itself, and a pass alerts for it, once. The
+	 * check may report the problem itself, and a pass alerts for it, once. The
 	 * record then stays, so that later refusals from the same account problem
 	 * don't alert again, until SYNC_REFUSAL_MAX_GAP passes without one.
 	 *
@@ -705,8 +705,9 @@ class Alert_Manager {
 		$error            = $payload['error'] ?? null;
 		$message          = is_wp_error( $error ) ? implode( '; ', $error->get_error_messages() ) : 'unknown error';
 
-		// The check sees the account problem itself now, and reports it.
-		self::drop_sync_refusal( $integration_id );
+		// The check may be about to report the account itself, so a refused
+		// push that was waiting for its verdict stops waiting.
+		self::drop_waiting_sync_refusal( $integration_id );
 
 		$state = get_option( self::HEALTH_STATE_OPTION, [] );
 		if ( ! is_array( $state ) ) {
@@ -878,7 +879,7 @@ class Alert_Manager {
 	 */
 	public static function handle_health_check_passed( $payload ) {
 		$integration_id = (string) ( $payload['integration_id'] ?? 'unknown' );
-		$state = get_option( self::HEALTH_STATE_OPTION, [] );
+		$state          = get_option( self::HEALTH_STATE_OPTION, [] );
 		if ( ! is_array( $state ) || ! isset( $state[ $integration_id ] ) ) {
 			return;
 		}
@@ -1112,7 +1113,7 @@ class Alert_Manager {
 				'type'      => 'sync_permanent_failure',
 				'severity'  => 'error',
 				'message'   => sprintf(
-					'Integration "%s" passes its health check, but its provider has refused contact pushes with an account error since %s, so contact sync is failing. Last error: %s Further refusals from this account problem go to the log only; check the integration\'s Sync Activity for the full list.',
+					'Integration "%s" passes its health check, but its provider has refused contact pushes with an account error since %s, so contact sync is failing. Further refusals from this account problem go to the log only; check the integration\'s Sync Activity for the full list. Last error: %s',
 					(string) ( $payload['integration_name'] ?? 'unknown' ),
 					gmdate( 'Y-m-d H:i', (int) ( $record['first_refused_at'] ?? 0 ) ) . ' UTC',
 					(string) ( $record['reason'] ?? 'unknown' )
@@ -1160,13 +1161,17 @@ class Alert_Manager {
 	}
 
 	/**
-	 * Drop an integration's refusal record, if it has one.
+	 * Drop an integration's refusal record while it still waits for a check.
+	 *
+	 * A record that has alerted stays: it is what keeps later refusals from
+	 * the same account problem quiet, and one failed check, such as a
+	 * provider timeout, doesn't end that problem.
 	 *
 	 * @param string $integration_id The integration ID.
 	 */
-	private static function drop_sync_refusal( $integration_id ): void {
+	private static function drop_waiting_sync_refusal( $integration_id ): void {
 		$state = self::get_sync_refusals();
-		if ( ! isset( $state[ $integration_id ] ) ) {
+		if ( ! isset( $state[ $integration_id ] ) || ! empty( $state[ $integration_id ]['alerted'] ) ) {
 			return;
 		}
 		unset( $state[ $integration_id ] );

@@ -242,12 +242,18 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 		$this->refuse_push( 'esp' );
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'], 'The refusal waits for the check.' );
 
+		// The refusals began two days before the latest one.
+		$first_refused_at                 = time() - 2 * DAY_IN_SECONDS;
+		$state                            = get_option( Alert_Manager::SYNC_REFUSAL_OPTION );
+		$state['esp']['first_refused_at'] = $first_refused_at;
+		update_option( Alert_Manager::SYNC_REFUSAL_OPTION, $state, false );
+
 		$this->pass_health_check( 'esp' );
 		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
 		$message = $this->captured['sync_permanent_failure']['error'][0]['message'];
 		$this->assertStringContainsString( 'Integration "Mock esp" passes its health check', $message );
-		$this->assertStringContainsString( 'since ' . gmdate( 'Y-m-d', get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] ), $message );
-		$this->assertStringContainsString( 'Last error: Payment Required', $message );
+		$this->assertStringContainsString( 'since ' . gmdate( 'Y-m-d H:i', $first_refused_at ), $message );
+		$this->assertStringEndsWith( 'Last error: Payment Required', $message );
 
 		$this->refuse_push( 'esp' );
 		$this->pass_health_check( 'esp' );
@@ -271,6 +277,47 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 	}
 
 	/**
+	 * One failed check, such as a provider timeout, doesn't end an account
+	 * problem that has already alerted, so the refusals after it stay quiet.
+	 */
+	public function test_refused_push_does_not_alert_again_after_one_failed_health_check() {
+		$this->capture_alerts( 'sync_permanent_failure' );
+
+		$this->refuse_push( 'esp' );
+		$this->pass_health_check( 'esp' );
+		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
+		$this->pass_health_check( 'esp' );
+		$this->refuse_push( 'esp' );
+		$this->pass_health_check( 'esp' );
+
+		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
+	}
+
+	/**
+	 * The record is marked before the alert is dispatched, so a
+	 * `newspack_alert` handler that throws cannot make the next hourly check
+	 * alert again.
+	 */
+	public function test_refused_push_alert_is_recorded_before_dispatch() {
+		$this->refuse_push( 'esp' );
+
+		$thrower = function () {
+			throw new \RuntimeException( 'listener failed' );
+		};
+		add_action( 'newspack_alert', $thrower );
+		try {
+			$this->pass_health_check( 'esp' );
+			$this->fail( 'The listener should have thrown.' );
+		} catch ( \RuntimeException $e ) {
+			remove_action( 'newspack_alert', $thrower );
+		}
+
+		$this->capture_alerts( 'sync_permanent_failure' );
+		$this->pass_health_check( 'esp' );
+		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
+	}
+
+	/**
 	 * A push refused while the check is failing is not recorded: the pass
 	 * that ends the streak says nothing about a push refused during it.
 	 */
@@ -286,8 +333,8 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Where the check isn't running the refusal alerts at once, so nothing
-	 * waits for a check that may never come.
+	 * Where the check isn't running the refusal has already alerted by
+	 * itself, so a record would alert for it again once the check resumes.
 	 */
 	public function test_refused_push_is_not_recorded_while_the_health_check_is_not_running() {
 		$this->set_health_check_next_run( false );
