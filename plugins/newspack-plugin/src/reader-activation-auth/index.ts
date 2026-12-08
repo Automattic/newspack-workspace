@@ -16,8 +16,8 @@ window.newspackRAS.push( readerActivation => {
 		/** Expose the openAuthModal function to the RAS scope */
 		readerActivation._openAuthModal = openAuthModal;
 		/**
-		 * Expose the openVerificationModal helper on the RAS scope (consumed cross-plugin
-		 * by registration entry points like the newspack-newsletters subscribe block).
+		 * Expose the openVerificationModal helper on the RAS scope for registration
+		 * entry points outside this bundle.
 		 * Injects readerActivation.setOTPTimer so the helper doesn't reach back through
 		 * the window global.
 		 */
