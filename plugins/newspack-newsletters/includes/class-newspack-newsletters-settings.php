@@ -224,11 +224,11 @@ class Newspack_Newsletters_Settings {
 				'type'              => 'toggle',
 				'options'           => [
 					[
-						'name'  => __( 'List', 'newspack-newsletters' ),
+						'name'  => _x( 'List', 'Newsletters page layout', 'newspack-newsletters' ),
 						'value' => 'list',
 					],
 					[
-						'name'  => __( 'Grid', 'newspack-newsletters' ),
+						'name'  => _x( 'Grid', 'Newsletters page layout', 'newspack-newsletters' ),
 						'value' => 'grid',
 					],
 				],
