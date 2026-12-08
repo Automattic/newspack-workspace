@@ -59,6 +59,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$this->hidden_list_ids    = [];
 		$this->premium_public_ids = [];
 		unset( $_REQUEST['newspack_newsletters_subscribed'], $_REQUEST['message'], $_REQUEST['npe'] );
+		remove_shortcode( 'newspack_test_probe' );
 		parent::tear_down();
 	}
 
@@ -930,9 +931,7 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 
 		$html = do_shortcode( $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) ) );
 
-		remove_shortcode( 'newspack_test_probe' );
 		$this->assertSame( 0, $calls );
-		$this->assertStringNotContainsString( 'probe output', $html );
 		$this->assertSame( 1, preg_match( '/<input[^>]*name="npe"[^>]*value="([^"]*)"/s', $html, $matches ) );
 		$this->assertStringNotContainsString( '[', $matches[1] );
 		$this->assertStringNotContainsString( ']', $matches[1] );

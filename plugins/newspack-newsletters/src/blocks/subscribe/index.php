@@ -577,7 +577,7 @@ function render_form( $attrs, $lists ) {
 						autocomplete="email"
 						placeholder="<?php echo \esc_attr( $attrs['placeholder'] ); ?>"
 						<?php // Brackets are encoded so the later content filters keep the address as plain text. ?>
-						value="<?php echo \esc_attr( str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], $email ) ); ?>"
+						value="<?php echo \esc_attr( str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], (string) $email ) ); ?>"
 						<?php if ( $is_email_error ) : ?>
 							aria-invalid="true"
 							aria-describedby="<?php echo \esc_attr( $input_id . '-email-message' ); ?>"
