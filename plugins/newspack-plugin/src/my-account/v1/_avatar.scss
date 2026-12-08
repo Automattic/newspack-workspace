@@ -32,6 +32,10 @@
 		display: inline-grid;
 		justify-items: start;
 
+		&:not(:has(> :not([hidden]))) {
+			display: none;
+		}
+
 		> * {
 			grid-area: 1 / 1;
 		}
