@@ -40,7 +40,8 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	 * @return string
 	 */
 	function wc_get_order_status_name( $status ) {
-		return ucfirst( str_replace( 'wc-', '', $status ) );
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
 	}
 }
 
@@ -557,6 +558,53 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'completed' => [ 'completed', 'Paid' ],
 			'cancelled' => [ 'cancelled', 'Canceled' ],
 			'other'     => [ 'processing', 'Processing' ],
+		];
+	}
+
+	/**
+	 * A translated upstream label is kept instead of Newspack's English wording.
+	 *
+	 * @dataProvider translated_status_label_cases
+	 *
+	 * @param string $kind       Which label: subscription or order.
+	 * @param string $status     The status.
+	 * @param string $source     The upstream English source.
+	 * @param string $domain     The upstream text domain.
+	 * @param string $translated The translated upstream label.
+	 */
+	public function test_translated_status_label_is_kept( $kind, $status, $source, $domain, $translated ) {
+		$filter = function( $translation, $text, $context, $text_domain ) use ( $source, $domain, $translated ) {
+			return $domain === $text_domain && $source === $text ? $translated : $translation;
+		};
+		add_filter( 'gettext_with_context', $filter, 10, 4 );
+		if ( 'order' === $kind ) {
+			$order = $this->createMock( WC_Order::class );
+			$order->method( 'get_status' )->willReturn( $status );
+			$label = My_Account_UI_V1::get_order_status_label( $order );
+		} else {
+			$label = My_Account_UI_V1::get_subscription_status_label(
+				new WC_Subscription(
+					[
+						'id'     => 367,
+						'status' => $status,
+					]
+				)
+			);
+		}
+		remove_filter( 'gettext_with_context', $filter, 10 );
+		$this->assertSame( $translated, $label );
+	}
+
+	/**
+	 * Translated upstream labels.
+	 *
+	 * @return array[]
+	 */
+	public function translated_status_label_cases(): array {
+		return [
+			'cancelled subscription'      => [ 'subscription', 'cancelled', 'Cancelled', 'woocommerce-subscriptions', 'Annulé' ],
+			'pending cancel subscription' => [ 'subscription', 'pending-cancel', 'Pending Cancellation', 'woocommerce-subscriptions', 'Annulation en attente' ],
+			'cancelled order'             => [ 'order', 'cancelled', 'Cancelled', 'woocommerce', 'Annulée' ],
 		];
 	}
 }

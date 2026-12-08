@@ -45,7 +45,8 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	 * @return string
 	 */
 	function wc_get_order_status_name( $status ) {
-		return ucfirst( str_replace( 'wc-', '', $status ) );
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
 	}
 }
 
@@ -1175,7 +1176,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	/**
 	 * Canceling swaps WooCommerce Subscriptions' cancelled notice for US wording, and donation wording for a donation.
 	 */
-	public function test_cancelled_notice_uses_donation_wording() {
+	public function test_cancelled_notice_uses_us_and_donation_wording() {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		$cases                  = [
@@ -1208,7 +1209,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
 				]
 			);
-			My_Account_UI_V1::use_donation_cancelled_notice( $subscription );
+			My_Account_UI_V1::use_cancelled_notice( $subscription );
 			$this->assertSame( [ $expected ], array_column( wc_get_notices()['success'], 'notice' ) );
 		}
 		unset( $GLOBALS['newspack_test_wc_notices'] );
@@ -1271,7 +1272,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		if ( $translate_replacement ) {
 			add_filter( 'gettext', $own, 10, 3 );
 		}
-		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_donation_cancelled_notice' ] );
+		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_cancelled_notice' ] );
 		remove_filter( 'gettext_with_context', $wcs, 10 );
 		remove_filter( 'gettext', $own, 10 );
 		return $result;

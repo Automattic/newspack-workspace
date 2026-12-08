@@ -3216,6 +3216,12 @@ function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wcs_get_subscription_status_name( $status ) {
+	if ( 'cancelled' === $status ) {
+		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
+	if ( 'pending-cancel' === $status ) {
+		return _x( 'Pending Cancellation', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
 	return ucfirst( $status );
 }
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {

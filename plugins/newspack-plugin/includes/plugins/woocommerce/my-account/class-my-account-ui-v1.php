@@ -39,7 +39,7 @@ class My_Account_UI_V1 {
 		\add_filter( 'newspack_myaccount_required_fields', [ __CLASS__, 'account_settings_required_fields' ] );
 		\add_action( 'newspack_woocommerce_after_edit_account_form', [ __CLASS__, 'delete_account_modal' ] );
 		\add_action( 'newspack_after_delete_account', [ __CLASS__, 'handle_after_delete_account' ] );
-		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_donation_cancelled_notice' ] );
+		\add_action( 'woocommerce_customer_changed_subscription_to_cancelled', [ __CLASS__, 'use_cancelled_notice' ] );
 		\add_action( 'woocommerce_customer_changed_subscription_to_active', [ __CLASS__, 'use_donation_reactivated_notice' ] );
 		\add_action( 'wp_footer', [ __CLASS__, 'add_after_delete_account_notice' ] );
 		\add_action( 'woocommerce_subscription_details_table', [ __CLASS__, 'cancel_subscription_modal' ] );
@@ -844,14 +844,14 @@ class My_Account_UI_V1 {
 	 *
 	 * @param WC_Subscription $subscription The cancelled subscription.
 	 */
-	public static function use_donation_cancelled_notice( $subscription ) {
+	public static function use_cancelled_notice( $subscription ) {
 		// phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- matches WooCommerce Subscriptions' own string.
-		$subscription_notice = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
-		if ( $subscription && ! WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
-			self::swap_notice_text( 'Your subscription has been cancelled.', $subscription_notice, 'Your subscription has been canceled.', __( 'Your subscription has been canceled.', 'newspack-plugin' ) );
+		$original = \_x( 'Your subscription has been cancelled.', 'Notice displayed to user confirming their action.', 'woocommerce-subscriptions' );
+		if ( $subscription && WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
+			self::swap_notice_text( 'Your subscription has been cancelled.', $original, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
 			return;
 		}
-		self::replace_donation_notice( $subscription, 'Your subscription has been cancelled.', $subscription_notice, 'Your donation has been canceled.', __( 'Your donation has been canceled.', 'newspack-plugin' ) );
+		self::swap_notice_text( 'Your subscription has been cancelled.', $original, 'Your subscription has been canceled.', __( 'Your subscription has been canceled.', 'newspack-plugin' ) );
 	}
 
 	/**
@@ -1844,11 +1844,15 @@ class My_Account_UI_V1 {
 			}
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
-		return match ( $subscription->get_status() ) {
-			'pending-cancel' => \_x( 'Pending cancellation', 'Subscription status', 'newspack-plugin' ),
-			'cancelled'      => \_x( 'Canceled', 'Subscription status', 'newspack-plugin' ),
-			default          => \wcs_get_subscription_status_name( $subscription->get_status() ),
-		};
+		$status = $subscription->get_status();
+		$label  = \wcs_get_subscription_status_name( $status );
+		if ( 'pending-cancel' === $status && 'Pending Cancellation' === $label ) {
+			return \_x( 'Pending cancellation', 'Subscription status', 'newspack-plugin' );
+		}
+		if ( 'cancelled' === $status && 'Cancelled' === $label ) {
+			return \_x( 'Canceled', 'Subscription status', 'newspack-plugin' );
+		}
+		return $label;
 	}
 
 	/**
@@ -1881,11 +1885,14 @@ class My_Account_UI_V1 {
 	 */
 	public static function get_order_status_label( $order ): string {
 		$status = $order->get_status();
-		return match ( $status ) {
-			'completed' => __( 'Paid', 'newspack-plugin' ),
-			'cancelled' => \_x( 'Canceled', 'Order status', 'newspack-plugin' ),
-			default     => \wc_get_order_status_name( $status ),
-		};
+		if ( 'completed' === $status ) {
+			return __( 'Paid', 'newspack-plugin' );
+		}
+		$label = \wc_get_order_status_name( $status );
+		if ( 'cancelled' === $status && 'Cancelled' === $label ) {
+			return \_x( 'Canceled', 'Order status', 'newspack-plugin' );
+		}
+		return $label;
 	}
 
 	/**
