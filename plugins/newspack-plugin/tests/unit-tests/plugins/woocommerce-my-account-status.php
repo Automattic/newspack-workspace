@@ -190,6 +190,33 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 	}
 
 	/**
+	 * In a table a subscription's status is an icon and its label, with the severity and wording of the card's badge.
+	 */
+	public function test_subscription_status_inline_matches_the_badge() {
+		$subscription = $this->make_on_hold_subscription( 'failed' );
+		ob_start();
+		My_Account_UI_V1::render_subscription_status_inline( $subscription );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--warning"', $html );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--error"', $html );
+		$this->assertMatchesRegularExpression( '/<\/svg>Payment failed<\/span>/', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $html );
+
+		$subscription = new WC_Subscription(
+			[
+				'id'     => 367,
+				'status' => 'cancelled',
+			]
+		);
+		ob_start();
+		My_Account_UI_V1::render_subscription_status_inline( $subscription );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--error"', $html );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--not-allowed"', $html );
+	}
+
+	/**
 	 * An on-hold subscription with no payable renewal keeps "On hold", still as a warning.
 	 */
 	public function test_subscription_on_hold_without_failed_renewal() {

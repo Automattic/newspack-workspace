@@ -1581,4 +1581,33 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertSame( '-', My_Account_Donations::format_subscription_date_html( $sub, 'next_payment' ) );
 	}
+
+	/**
+	 * Every status in the Previous donations table is an icon and its label, never a badge.
+	 */
+	public function test_previous_donations_table_shows_statuses_as_icon_and_text() {
+		$user_id = $this->sign_in_reader();
+		$this->make_order( $user_id, self::DONATION_ONCE );
+		$parent = $this->make_dated_order( $user_id, 'completed', '2026-01-05 10:00:00', self::DONATION_MONTHLY );
+		wcs_create_subscription(
+			[
+				'id'               => $this->next_subscription_id++,
+				'customer_id'      => $user_id,
+				'status'           => 'cancelled',
+				'parent_id'        => $parent->get_id(),
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => self::DONATION_MONTHLY ] ) ],
+				'related_orders'   => [ 'parent' => [ $parent ] ],
+			]
+		);
+		My_Account_Donations::reset_cache();
+
+		ob_start();
+		My_Account_Donations::render_endpoint( '' );
+		$output = ob_get_clean();
+
+		$this->assertGreaterThanOrEqual( 2, substr_count( $output, 'newspack-ui__status' ) );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $output );
+	}
 }

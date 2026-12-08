@@ -121,7 +121,7 @@ if ( $has_institutions ) {
 					<a href="<?php echo esc_url( $previous_row['order']->get_view_order_url() ); ?>"><?php echo esc_html( $previous_row['name'] ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php My_Account_UI_V1::render_state_badge( 'expired', __( 'Expired', 'newspack-plugin' ) ); ?>
+					<?php My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo esc_html( My_Account_Donations::format_timestamp( (int) $previous_row['ends'] ) ); ?>
@@ -146,7 +146,7 @@ if ( $has_institutions ) {
 					<?php endif; ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
+					<?php My_Account_UI_V1::render_subscription_status_inline( $subscription ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $ended_on ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo esc_html( $ended_on ); ?>

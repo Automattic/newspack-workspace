@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
 					</a>
 				</td>
 				<td class="subscription-status order-status woocommerce-orders-table__cell woocommerce-orders-table__cell-subscription-status woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'woocommerce-subscriptions' ); ?>">
-					<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
+					<?php My_Account_UI_V1::render_subscription_status_inline( $subscription ); ?>
 				</td>
 				<td class="subscription-next-payment<?php echo in_array( trim( $next_payment ), [ '', '-', '—' ], true ) ? ' newspack-my-account__cell--empty' : ''; ?> order-date woocommerce-orders-table__cell woocommerce-orders-table__cell-subscription-next-payment woocommerce-orders-table__cell-order-date" data-title="<?php echo esc_attr_x( 'Next payment', 'table heading', 'woocommerce-subscriptions' ); ?>">
 					<?php echo esc_html( $next_payment ); ?>
