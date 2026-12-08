@@ -339,14 +339,18 @@ final class Newspack_Popups_Inserter {
 	 * oldest version in that tier. Otherwise version B, a copy made when the test
 	 * starts, would outrank an overlay published between the two versions while
 	 * version A lost to it, and only A's readers would see the other overlay.
-	 * Ranking the versions together means another overlay beats both or neither.
+	 * Ranking the versions together means another overlay beats both or neither,
+	 * but only for versions sorted in the same call and tier. Versions with
+	 * different segment counts, or different trigger types (time-triggered
+	 * overlays are sorted with the header markup, others with the content), are
+	 * ranked apart and can still be split.
 	 * A version only carries `ab_test_id` while A/B testing is on and its test is
-	 * running, so with the feature off the order is unchanged.
+	 * running, so with the feature off, overlays in a tier stay newest first.
 	 *
 	 * @param array $overlays Array of overlay popup objects, newest first.
 	 * @return array Sorted array, segment-assigned overlays first by ascending segment count.
 	 */
-	private static function sort_overlays_by_specificity( $overlays ) {
+	private static function sort_overlays_by_specificity( array $overlays ): array {
 		$overlays = array_values( $overlays );
 		$tiers    = array_map(
 			function( $overlay ) {
@@ -358,7 +362,7 @@ final class Newspack_Popups_Inserter {
 		);
 
 		// The oldest version is the last one in the incoming order, so each
-		// version ranks at the highest position its test holds in its tier.
+		// version takes the position of its test's last-listed version in its tier.
 		$test_positions = [];
 		foreach ( $overlays as $index => $overlay ) {
 			if ( ! empty( $overlay['ab_test_id'] ) ) {
