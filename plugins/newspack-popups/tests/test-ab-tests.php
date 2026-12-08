@@ -1087,6 +1087,56 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Render a page with an overlay published between a test's two versions, and
+	 * return the three overlays' element IDs in page order.
+	 *
+	 * @param string $test_id Test ID for the two versions.
+	 * @return array{order: string[], a: string, b: string, other: string}
+	 */
+	private function render_overlay_between_versions( $test_id ) {
+		$overlay_options = [
+			'frequency' => 'always',
+			'placement' => 'center',
+		];
+		$version_a = $this->create_test_variant( $test_id, 'a', $overlay_options, [ 'post_date' => '2026-01-01 00:00:00' ], 50 );
+		$other     = $this->createPopup( null, $overlay_options, [ 'post_date' => '2026-01-02 00:00:00' ] );
+		$version_b = $this->create_test_variant( $test_id, 'b', $overlay_options, [ 'post_date' => '2026-01-03 00:00:00' ] );
+		$this->renderPost();
+
+		$ids   = [
+			'a'     => Newspack_Popups_Model::canonize_popup_id( $version_a ),
+			'b'     => Newspack_Popups_Model::canonize_popup_id( $version_b ),
+			'other' => Newspack_Popups_Model::canonize_popup_id( $other ),
+		];
+		$order = [];
+		foreach ( self::$dom_xpath->query( '//*[contains(@class,"newspack-popup-container")]' ) as $node ) {
+			if ( in_array( $node->getAttribute( 'id' ), $ids, true ) ) {
+				$order[] = $node->getAttribute( 'id' );
+			}
+		}
+		return [ 'order' => $order ] + $ids;
+	}
+
+	/**
+	 * An overlay published between a test's versions comes ahead of both on the
+	 * page, so it takes the overlay slot from readers of either version alike.
+	 */
+	public function test_overlay_between_versions_renders_ahead_of_both() {
+		$rendered = $this->render_overlay_between_versions( 'between-on' );
+		self::assertSame( [ $rendered['other'], $rendered['b'], $rendered['a'] ], $rendered['order'] );
+	}
+
+	/**
+	 * With A/B testing off, the versions are plain prompts and keep the newest-first
+	 * order every other overlay has.
+	 */
+	public function test_flag_off_leaves_overlay_order_by_date() {
+		add_filter( 'newspack_popups_ab_testing_enabled', '__return_false' );
+		$rendered = $this->render_overlay_between_versions( 'between-off' );
+		self::assertSame( [ $rendered['b'], $rendered['other'], $rendered['a'] ], $rendered['order'] );
+	}
+
+	/**
 	 * Save a prompt through REST the way the block editor does: the stored meta
 	 * object sent back whole, with the changes merged in.
 	 *
