@@ -187,6 +187,55 @@ describe( 'Store', () => {
 		expect( warn ).toHaveBeenCalledWith( expect.stringContaining( 'active_memberships' ), expect.any( SyntaxError ) );
 		warn.mockRestore();
 	} );
+	it( 'should rehydrate remaining items when a server value is null', () => {
+		window.newspack_reader_data = {
+			items: {
+				// A blank field pulled from an integration is stored as JSON null
+				// (NPPD-2532), listed first so it would abort the keys after it
+				// if the write failure escaped the rehydrate loop.
+				MailingLatitude: 'null',
+				accessible_gates: '[1,2]',
+			},
+		};
+		const warn = jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		const [ store ] = Store();
+		expect( () => store.rehydrate() ).not.toThrow();
+		expect( store.get( 'MailingLatitude' ) ).toBeNull();
+		expect( store.get( 'accessible_gates' ) ).toEqual( [ 1, 2 ] );
+		expect( warn ).not.toHaveBeenCalled();
+		warn.mockRestore();
+	} );
+	it( 'should clear a stale browser value when the server value is null', () => {
+		localStorage.setItem( 'np_reader_MailingLatitude', '"38.9"' );
+		window.newspack_reader_data = {
+			items: {
+				MailingLatitude: 'null',
+			},
+		};
+		const [ store ] = Store();
+		const listener = jest.fn();
+		on( EVENTS.data, listener );
+		store.rehydrate();
+		off( EVENTS.data, listener );
+		expect( store.get( 'MailingLatitude' ) ).toBeNull();
+		expect( localStorage.getItem( 'np_reader_MailingLatitude' ) ).toBeNull();
+		expect( listener ).toHaveBeenCalledTimes( 1 );
+		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( { key: 'MailingLatitude', value: undefined } );
+		// The clear comes from the server, so it must not be sent back.
+		expect( JSON.parse( localStorage.getItem( 'np_reader__unsynced' ) ) ).toEqual( [] );
+	} );
+	it( 'should clear the key when a merge strategy returns null', () => {
+		localStorage.setItem( 'np_reader_merged', '"client"' );
+		window.newspack_reader_data = {
+			items: {
+				merged: '"server"',
+			},
+		};
+		const [ store ] = Store();
+		store.register( 'merged', { merge: () => null } );
+		expect( () => store.rehydrate() ).not.toThrow();
+		expect( store.get( 'merged' ) ).toBeNull();
+	} );
 	describe( 'Read-only keys', () => {
 		beforeEach( () => {
 			window.newspack_reader_data = {

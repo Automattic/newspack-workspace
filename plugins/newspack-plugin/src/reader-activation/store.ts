@@ -109,25 +109,37 @@ function getUnsyncedKeys(): string[] {
  * Rehydrate a single item from server data, using the registered merge
  * strategy if one exists. Falls back to a direct overwrite.
  *
+ * A null value means the server holds the key with nothing in it, which is how
+ * an integration pull stores a field the reader left blank. The store cannot
+ * hold null, so the key is removed instead, which also clears a value an
+ * earlier page load left in the browser.
+ *
  * @param {string} key         Store key.
  * @param {any}    serverValue Decoded value from the server.
  */
 function rehydrateItem( key: string, serverValue: unknown ): void {
 	const merge = mergeStrategies.get( key );
-	try {
-		if ( merge ) {
-			const clientValue = _get( key );
-			_set( key, merge( serverValue, clientValue ) );
-		} else {
-			_set( key, serverValue );
+	let value = serverValue;
+	if ( merge ) {
+		try {
+			value = merge( serverValue, _get( key ) );
+		} catch ( err ) {
+			// eslint-disable-next-line no-console
+			console.warn( `Unable to rehydrate ${ key }`, err );
+			// Fall back to the server value so a failing merge strategy can't
+			// leave the store in an inconsistent/missing state.
+			value = serverValue;
 		}
-	} catch ( err ) {
-		// eslint-disable-next-line no-console
-		console.warn( `Unable to rehydrate ${ key }`, err );
-		// Fall back to overwriting with the server value so a failing merge
-		// strategy can't leave the store in an inconsistent/missing state.
-		_set( key, serverValue );
 	}
+	if ( value === undefined || value === null ) {
+		const storageKey = getStoreItemKey( key );
+		if ( config.storage.getItem( storageKey ) !== null ) {
+			config.storage.removeItem( storageKey );
+			emit( EVENTS.data, { key, value: undefined } );
+		}
+		return;
+	}
+	_set( key, value );
 }
 
 /**
