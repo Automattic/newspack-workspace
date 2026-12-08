@@ -7,6 +7,7 @@
 
 use Newspack\My_Account;
 use Newspack\Reader_Activation;
+use Newspack\WooCommerce_My_Account;
 
 /**
  * A signed-out reader who opens a My Account endpoint sees the sign-in form in
@@ -64,8 +65,85 @@ class Newspack_Test_RA_Auth_Callback extends WP_UnitTestCase {
 	 * @preserveGlobalState disabled
 	 */
 	public function test_signing_in_on_my_account_returns_to_the_requested_endpoint() {
-		// Stub the WooCommerce functions the auth form reads. The separate process
-		// keeps these global definitions away from tests/mocks/wc-mocks.php.
+		$this->stub_woocommerce();
+
+		$this->assertSame( 'https://example.test/my-account/group/63/', $this->get_auth_callback_url( 'group', '63' ) );
+		$this->assertSame( 'https://example.test/my-account/', $this->get_auth_callback_url( '' ) );
+
+		// A signed-in reader has no use for the lost-password form.
+		$this->assertSame( 'https://example.test/my-account/', $this->get_auth_callback_url( 'lost-password' ) );
+	}
+
+	/**
+	 * WooCommerce Subscriptions sends a signed-out reader who opens a renewal payment
+	 * link to the account root with its own args, so signing in must keep them.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_signing_in_on_my_account_keeps_the_args_subscriptions_returns_the_reader_with() {
+		$this->stub_woocommerce();
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+			'utm_source'      => 'email',
+		];
+
+		$this->assertSame( 'https://example.test/my-account/?wcs_redirect=pay_for_order&wcs_redirect_id=72', $this->get_auth_callback_url( '' ) );
+	}
+
+	/**
+	 * Once signed in, the reader goes on to where WooCommerce's login redirect sends them,
+	 * but never off the site.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_signed_in_reader_on_my_account_goes_on_to_the_login_redirect_destination() {
+		eval( // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stand-in for WooCommerce's page helpers.
+			'function is_account_page() {
+				return true;
+			}
+			function wc_get_page_permalink( $page ) {
+				return home_url( "/my-account/" );
+			}'
+		);
+		wp_set_current_user( self::factory()->user->create() );
+		$_GET = [
+			'wcs_redirect'    => 'pay_for_order',
+			'wcs_redirect_id' => '72',
+		];
+		$payment_url = home_url( '/checkout/order-pay/72/?pay_for_order=true&key=wc_order_test' );
+
+		$redirect_location = function () {
+			$location = null;
+			$capture  = function ( $url ) use ( &$location ) {
+				$location = $url;
+				throw new \Exception( 'redirect_intercepted' );
+			};
+			add_filter( 'wp_redirect', $capture, 1 );
+			try {
+				WooCommerce_My_Account::redirect_after_sign_in();
+			} catch ( \Exception $e ) {
+				unset( $e );
+			}
+			remove_filter( 'wp_redirect', $capture, 1 );
+			return $location;
+		};
+
+		add_filter( 'woocommerce_login_redirect', fn() => $payment_url );
+		$this->assertSame( $payment_url, $redirect_location() );
+
+		remove_all_filters( 'woocommerce_login_redirect' );
+		add_filter( 'woocommerce_login_redirect', fn() => 'https://elsewhere.example.test/' );
+		$this->assertNull( $redirect_location() );
+	}
+
+	/**
+	 * Stub the WooCommerce functions the auth form reads. The separate process keeps
+	 * these global definitions away from tests/mocks/wc-mocks.php.
+	 */
+	private function stub_woocommerce() {
 		eval( // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stand-in for WooCommerce's query object.
 			'function WC() {
 				return (object) [
@@ -86,11 +164,5 @@ class Newspack_Test_RA_Auth_Callback extends WP_UnitTestCase {
 				return $permalink . $endpoint . "/" . ( $value ? $value . "/" : "" );
 			}'
 		);
-
-		$this->assertSame( 'https://example.test/my-account/group/63/', $this->get_auth_callback_url( 'group', '63' ) );
-		$this->assertSame( 'https://example.test/my-account/', $this->get_auth_callback_url( '' ) );
-
-		// A signed-in reader has no use for the lost-password form.
-		$this->assertSame( 'https://example.test/my-account/', $this->get_auth_callback_url( 'lost-password' ) );
 	}
 }

@@ -950,7 +950,7 @@ final class Magic_Link {
 			$authenticated = self::authenticate( $user->ID, $token );
 		}
 		$query_args = [ self::AUTH_ACTION_RESULT => true === $authenticated ? '1' : '0' ];
-		foreach ( self::ACCEPTED_PARAMS as $param ) {
+		foreach ( array_merge( self::ACCEPTED_PARAMS, WooCommerce_My_Account::SIGN_IN_RETURN_PARAMS ) as $param ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			if ( isset( $_GET[ $param ] ) ) {
 				// phpcs:ignore WordPress.Security.NonceVerification.Recommended

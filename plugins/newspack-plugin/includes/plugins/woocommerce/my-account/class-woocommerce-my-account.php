@@ -33,6 +33,10 @@ class WooCommerce_My_Account {
 		self::CANCEL_EMAIL_CHANGE_PARAM,
 		self::VERIFY_EMAIL_CHANGE_PARAM,
 	];
+	const SIGN_IN_RETURN_PARAMS            = [
+		'wcs_redirect',
+		'wcs_redirect_id',
+	];
 
 	/**
 	 * Memoized nonce for account deletion.
@@ -68,6 +72,7 @@ class WooCommerce_My_Account {
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_password_reset_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_delete_account' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_magic_link_request' ] );
+			\add_action( 'template_redirect', [ __CLASS__, 'redirect_after_sign_in' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'redirect_to_account_details' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ] );
 			\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'rest_prevent_email_update' ], 10, 3 );
@@ -751,6 +756,48 @@ class WooCommerce_My_Account {
 			return false;
 		}
 		return ! self::is_user_verified( $user_id );
+	}
+
+	/**
+	 * Get the query args a signed-out reader must keep through sign-in on the account page.
+	 *
+	 * WooCommerce Subscriptions sends a signed-out reader who opens a renewal order's
+	 * payment link to the account page with these args, and resolves them to the payment
+	 * page through `woocommerce_login_redirect` once they sign in.
+	 *
+	 * @param array $query Unslashed query args, such as those of the current request.
+	 * @return array Sanitized args to add to the post-sign-in destination.
+	 */
+	public static function get_sign_in_return_args( array $query ): array {
+		$args = [];
+		foreach ( self::SIGN_IN_RETURN_PARAMS as $param ) {
+			if ( isset( $query[ $param ] ) && is_string( $query[ $param ] ) && '' !== \sanitize_key( $query[ $param ] ) ) {
+				$args[ $param ] = \sanitize_key( $query[ $param ] );
+			}
+		}
+		return $args;
+	}
+
+	/**
+	 * Send a reader who has just signed in on the account page on to the page they were
+	 * trying to reach, as WooCommerce's own login form does.
+	 */
+	public static function redirect_after_sign_in() {
+		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( empty( self::get_sign_in_return_args( \wp_unslash( $_GET ) ) ) ) {
+			return;
+		}
+		$account_url = \wc_get_page_permalink( 'myaccount' );
+		$redirect    = \apply_filters( 'woocommerce_login_redirect', $account_url, \wp_get_current_user() );
+		$redirect    = \wp_validate_redirect( is_string( $redirect ) ? $redirect : '', $account_url );
+		if ( $redirect === $account_url ) {
+			return;
+		}
+		\wp_safe_redirect( $redirect );
+		exit;
 	}
 
 	/**
