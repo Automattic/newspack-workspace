@@ -627,6 +627,16 @@ export function register( email, integrationId, profileFields = {}, options = {}
 			} );
 		} )
 		.then( function ( data ) {
+			// The server stores only the metadata keys the integration declares, and
+			// the request succeeds either way. This is where an integration author
+			// sees that a key was left out.
+			if ( Array.isArray( data.skipped_metadata_keys ) && data.skipped_metadata_keys.length ) {
+				// eslint-disable-next-line no-console
+				console.warn(
+					`[Newspack] Registration metadata keys not stored for the "${ integrationId }" integration, which has to declare them on the server:`,
+					data.skipped_metadata_keys
+				);
+			}
 			const readerEmail = data.email || email;
 			const reader = {
 				...( store.get( 'reader' ) || {} ),
