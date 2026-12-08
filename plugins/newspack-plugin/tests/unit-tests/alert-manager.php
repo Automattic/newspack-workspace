@@ -243,7 +243,9 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 		$this->pass_health_check( 'esp' );
 		$this->refuse_push( 'esp' );
 		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertStringContainsString( 'health check has passed since these failures began', $this->captured['sync_permanent_failure']['error'][0]['message'] );
+		$message = $this->captured['sync_permanent_failure']['error'][0]['message'];
+		$this->assertStringContainsString( 'health check has passed in that time', $message );
+		$this->assertStringContainsString( 'refused since ' . gmdate( 'Y-m-d', get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['first_refused_at'] ), $message );
 
 		$this->pass_health_check( 'esp' );
 		$this->refuse_push( 'esp' );
@@ -266,24 +268,25 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A check that fails after the first refusal sees the account problem
-	 * itself and owns its report, so the refusals don't alert a second time,
-	 * neither while the check is failing nor through a record left from
-	 * before it.
+	 * A check that fails may be about to report the account itself, so it
+	 * takes back the mark of an earlier pass. If it then passes again while
+	 * pushes are still refused, it is not reporting them, and the next
+	 * refusal alerts. A check that only fails now and then would otherwise
+	 * hold the alert back for good, without ever reporting the account.
 	 */
-	public function test_refused_push_does_not_alert_when_the_health_check_reports_the_failure() {
+	public function test_refused_push_waits_out_a_failing_health_check() {
 		$this->capture_alerts( 'sync_permanent_failure' );
-
-		$this->refuse_push( 'esp' );
-		do_action( 'newspack_integration_health_check_failed', $this->make_health_check_payload( 'esp', [ 'connection_failed' ] ) );
-		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ), 'The failing check takes the account over.' );
+		$failure = $this->make_health_check_payload( 'esp', [ 'connection_failed' ] );
 
 		$this->refuse_push( 'esp' );
 		$this->pass_health_check( 'esp' );
+		do_action( 'newspack_integration_health_check_failed', $failure );
 		$this->refuse_push( 'esp' );
+		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'], 'The failing check may report the account itself.' );
 
-		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
-		$this->assertCount( 3, $this->captured['sync_permanent_failure']['warning'] );
+		$this->pass_health_check( 'esp' );
+		$this->refuse_push( 'esp' );
+		$this->assertCount( 1, $this->captured['sync_permanent_failure']['error'], 'The check passes again and the pushes are still refused.' );
 	}
 
 	/**
@@ -303,6 +306,21 @@ class Newspack_Test_Alert_Manager extends WP_UnitTestCase {
 		$this->refuse_push( 'esp' );
 		$this->assertCount( 0, $this->captured['sync_permanent_failure']['error'] );
 		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION )['esp']['check_passed'] );
+	}
+
+	/**
+	 * Once the account is fixed nothing refuses a push again, so the next
+	 * passing check is what removes the record a day later.
+	 */
+	public function test_health_check_pass_removes_an_ended_refusal_record() {
+		$this->refuse_push( 'esp' );
+
+		$state                           = get_option( Alert_Manager::SYNC_REFUSAL_OPTION );
+		$state['esp']['last_refused_at'] = time() - Alert_Manager::SYNC_REFUSAL_MAX_GAP - 1;
+		update_option( Alert_Manager::SYNC_REFUSAL_OPTION, $state, false );
+
+		$this->pass_health_check( 'esp' );
+		$this->assertFalse( get_option( Alert_Manager::SYNC_REFUSAL_OPTION ) );
 	}
 
 	/**

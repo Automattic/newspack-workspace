@@ -67,8 +67,9 @@ class Alert_Manager {
 	 * The check only reads from the account, so an account that refuses
 	 * writes and still answers reads passes it. A record is how a refusal
 	 * finds out that a check has passed since the refusals began, which is
-	 * the proof that the check will never report them. A record exists only
-	 * while pushes are being refused, so a healthy integration costs no write.
+	 * the proof that the check will never report them. A record lasts from a
+	 * refused push until SYNC_REFUSAL_MAX_GAP passes without another, so a
+	 * healthy integration costs no write.
 	 */
 	const SYNC_REFUSAL_OPTION = 'newspack_alert_sync_refusals';
 
@@ -427,7 +428,7 @@ class Alert_Manager {
 	 *   escalation through handle_health_check_failed(). An account that
 	 *   refuses writes but still answers the check's request passes it, so
 	 *   a refused push that follows a passing check alerts from here, once
-	 *   per account problem (see is_sync_refusal_unseen_by_health_check()).
+	 *   per account problem (see record_sync_refusal()).
 	 *   Where the check isn't running, because it is switched off or its
 	 *   cron has stalled, this path is the only one that sees the account
 	 *   state, so its hourly report pings instead.
@@ -467,11 +468,17 @@ class Alert_Manager {
 			);
 			if ( ! self::is_health_check_running() ) {
 				$severity = 'error';
-			} elseif ( ! $is_deletion && self::is_sync_refusal_unseen_by_health_check( $integration_id ) ) {
-				$severity = 'error';
-				// The alert is the only one for this account problem, so say why
-				// the health check stays quiet and where the rest go.
-				$message .= ' The integration\'s health check has passed since these failures began, so it will not report this account problem. Further failures go to the log only; check the integration\'s Sync Activity for the full list.';
+			} elseif ( ! $is_deletion ) {
+				$unseen_refusal = self::record_sync_refusal( $integration_id );
+				if ( null !== $unseen_refusal ) {
+					$severity = 'error';
+					// The alert is the only one for this account problem, so say why
+					// the health check stays quiet and where the rest go.
+					$message .= sprintf(
+						' Pushes have been refused since %s, and the integration\'s health check has passed in that time, so it will not report this account problem. Further failures from this account problem go to the log only; check the integration\'s Sync Activity for the full list.',
+						gmdate( 'Y-m-d H:i', (int) $unseen_refusal['first_refused_at'] ) . ' UTC'
+					);
+				}
 			}
 		} else {
 			$message = sprintf(
@@ -702,8 +709,8 @@ class Alert_Manager {
 		$error            = $payload['error'] ?? null;
 		$message          = is_wp_error( $error ) ? implode( '; ', $error->get_error_messages() ) : 'unknown error';
 
-		// The check sees a failure now, so reporting the account is its job.
-		self::drop_sync_refusal( $integration_id );
+		// The check sees a failure now, so a pass from before it proves nothing.
+		self::mark_sync_refusal( $integration_id, false );
 
 		$state = get_option( self::HEALTH_STATE_OPTION, [] );
 		if ( ! is_array( $state ) ) {
@@ -875,7 +882,7 @@ class Alert_Manager {
 	 */
 	public static function handle_health_check_passed( $payload ) {
 		$integration_id = (string) ( $payload['integration_id'] ?? 'unknown' );
-		self::note_check_passed_during_sync_refusal( $integration_id );
+		self::mark_sync_refusal( $integration_id, true );
 		$state = get_option( self::HEALTH_STATE_OPTION, [] );
 		if ( ! is_array( $state ) || ! isset( $state[ $integration_id ] ) ) {
 			return;
@@ -1071,16 +1078,17 @@ class Alert_Manager {
 	}
 
 	/**
-	 * Record a refused contact push, and say whether it is the one to alert
-	 * on: the first since a health check passed while pushes were already
-	 * being refused.
+	 * Record a refused contact push, and return its record when this refusal
+	 * is the one to alert on: the first since a health check passed while
+	 * pushes were already being refused.
 	 *
 	 * A refusal alone proves nothing about the check, which may simply not
 	 * have run since the account broke. Alerting then would repeat the
 	 * check's own report a few hours later, and skip the tracking issue a
 	 * publisher-side outage can get instead. So the first refusal opens a
 	 * record, a passing check marks it, and the next refusal alerts. A check
-	 * that fails in between takes the account over and drops the record.
+	 * that fails removes the mark, since it may be about to report the
+	 * account itself, and a later pass sets it again.
 	 *
 	 * One alert per record: later refusals reach the log until the record
 	 * ends, after SYNC_REFUSAL_MAX_GAP without a refusal.
@@ -1088,19 +1096,19 @@ class Alert_Manager {
 	 * Called at most once an hour per integration, behind the report's own
 	 * limit, so a failing account costs one option write an hour.
 	 *
+	 * The record is read and written without a lock. Two refusals handled at
+	 * the same moment can both alert, and one that overlaps a check can undo
+	 * the check's mark, which holds the alert back until the next check.
+	 *
 	 * @param string $integration_id The integration ID.
-	 * @return bool Whether to alert on this refusal.
+	 * @return array|null The record, as documented on get_sync_refusals(), when
+	 *                    this refusal alerts. Null otherwise.
 	 */
-	private static function is_sync_refusal_unseen_by_health_check( $integration_id ) {
+	private static function record_sync_refusal( $integration_id ): ?array {
 		$integration_id = (string) $integration_id;
-		if ( null !== self::get_current_health_record( $integration_id ) ) {
-			self::drop_sync_refusal( $integration_id );
-			return false;
-		}
-
-		$now    = time();
-		$state  = self::get_sync_refusals();
-		$record = $state[ $integration_id ] ?? [
+		$now            = time();
+		$state          = self::get_sync_refusals();
+		$record         = $state[ $integration_id ] ?? [
 			'first_refused_at' => $now,
 			'check_passed'     => false,
 			'alerted'          => false,
@@ -1115,56 +1123,50 @@ class Alert_Manager {
 		$state[ $integration_id ] = $record;
 		self::save_sync_refusals( $state );
 
-		return $should_alert;
+		return $should_alert ? $record : null;
 	}
 
 	/**
-	 * Mark an integration's refusal record when its health check passes: the
-	 * check ran while pushes were being refused, and saw nothing.
+	 * Note a health check's outcome on an integration's refusal record: a
+	 * pass means the check ran while pushes were being refused and saw
+	 * nothing, and a failure takes that back.
 	 *
 	 * With no record, the hourly steady state, this writes nothing.
 	 *
 	 * @param string $integration_id The integration ID.
+	 * @param bool   $check_passed   Whether the check passed.
 	 */
-	private static function note_check_passed_during_sync_refusal( $integration_id ) {
-		$state = self::get_sync_refusals();
-		if ( ! isset( $state[ $integration_id ] ) || ! empty( $state[ $integration_id ]['check_passed'] ) ) {
+	private static function mark_sync_refusal( $integration_id, bool $check_passed ): void {
+		$integration_id = (string) $integration_id;
+		$state          = self::get_sync_refusals();
+		if ( ! isset( $state[ $integration_id ] ) || ! empty( $state[ $integration_id ]['check_passed'] ) === $check_passed ) {
 			return;
 		}
-		$state[ $integration_id ]['check_passed'] = true;
-		self::save_sync_refusals( $state );
-	}
-
-	/**
-	 * Drop an integration's refusal record, if it has one.
-	 *
-	 * @param string $integration_id The integration ID.
-	 */
-	private static function drop_sync_refusal( $integration_id ) {
-		$state = self::get_sync_refusals();
-		if ( ! isset( $state[ $integration_id ] ) ) {
-			return;
-		}
-		unset( $state[ $integration_id ] );
+		$state[ $integration_id ]['check_passed'] = $check_passed;
 		self::save_sync_refusals( $state );
 	}
 
 	/**
 	 * The refusal records still in force: those whose last refusal is no
-	 * older than SYNC_REFUSAL_MAX_GAP.
+	 * older than SYNC_REFUSAL_MAX_GAP. Older ones are removed from the option.
 	 *
-	 * @return array Records keyed by integration ID.
+	 * @return array<string, array{first_refused_at: int, last_refused_at: int, check_passed: bool, alerted: bool}>
+	 *               Records keyed by integration ID.
 	 */
-	private static function get_sync_refusals() {
-		$state = get_option( self::SYNC_REFUSAL_OPTION, [] );
-		if ( ! is_array( $state ) ) {
+	private static function get_sync_refusals(): array {
+		$stored = get_option( self::SYNC_REFUSAL_OPTION, [] );
+		if ( ! is_array( $stored ) ) {
 			return [];
 		}
 		$oldest = time() - self::SYNC_REFUSAL_MAX_GAP;
-		return array_filter(
-			$state,
+		$state  = array_filter(
+			$stored,
 			fn( $record ) => is_array( $record ) && (int) ( $record['last_refused_at'] ?? 0 ) >= $oldest
 		);
+		if ( count( $state ) < count( $stored ) ) {
+			self::save_sync_refusals( $state );
+		}
+		return $state;
 	}
 
 	/**
@@ -1172,7 +1174,7 @@ class Alert_Manager {
 	 *
 	 * @param array $state Records keyed by integration ID.
 	 */
-	private static function save_sync_refusals( $state ) {
+	private static function save_sync_refusals( $state ): void {
 		if ( empty( $state ) ) {
 			delete_option( self::SYNC_REFUSAL_OPTION );
 		} else {
