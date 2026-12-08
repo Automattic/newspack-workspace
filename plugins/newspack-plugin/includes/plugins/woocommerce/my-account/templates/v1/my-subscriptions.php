@@ -18,16 +18,16 @@ namespace Newspack;
 
 defined( 'ABSPATH' ) || exit;
 
-$user_id          = get_current_user_id();
-$listed           = My_Account_Subscriptions::get_page( $user_id, $current_page ?? 1 );
-$current_page     = $listed['current_page'];
-$max_num_pages    = $listed['max_num_pages'];
-$has_one_time     = 1 === $current_page && ! empty( My_Account_One_Time_Access::get_active_entries( $user_id ) );
-$has_institutions = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
-$can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $has_one_time && ! $has_institutions;
+$user_id             = get_current_user_id();
+$listed              = My_Account_Subscriptions::get_page( $user_id, $current_page ?? 1 );
+$current_page        = $listed['current_page'];
+$max_num_pages       = $listed['max_num_pages'];
+$has_active_one_time = 1 === $current_page && ! empty( My_Account_One_Time_Access::get_active_entries( $user_id ) );
+$has_institutions    = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
+$can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $has_active_one_time && ! $has_institutions;
 $lead_ended          = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $listed['previous'], $user_id ) : null;
 if ( $lead_ended ) {
-	array_shift( $listed['previous'] );
+	$listed['previous'] = array_values( array_filter( $listed['previous'], fn( $row ) => $row !== $lead_ended ) );
 }
 ?>
 <?php if ( ! empty( $listed['current'] ) ) : ?>
@@ -69,7 +69,7 @@ if ( $lead_ended ) {
 <?php endif; ?>
 
 <?php
-if ( $has_one_time ) {
+if ( $has_active_one_time ) {
 	My_Account_One_Time_Access::render_section( $user_id );
 }
 if ( $has_institutions ) {
@@ -79,7 +79,7 @@ if ( $has_institutions ) {
 
 <?php if ( ! empty( $listed['previous'] ) || $lead_ended ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--previous">
-	<h2><?php $listed['has_one_time'] ? esc_html_e( 'Previous purchases', 'newspack-plugin' ) : esc_html_e( 'Previous subscriptions', 'newspack-plugin' ); ?></h2>
+	<h2><?php echo esc_html( $listed['has_ended_purchases'] ? __( 'Previous purchases', 'newspack-plugin' ) : __( 'Previous subscriptions', 'newspack-plugin' ) ); ?></h2>
 	<?php
 	if ( $lead_ended ) :
 		?>
@@ -114,7 +114,7 @@ if ( $has_institutions ) {
 		<tbody>
 			<?php
 			foreach ( $listed['previous'] as $previous_row ) :
-				if ( is_array( $previous_row ) ) :
+				if ( ! $previous_row instanceof \WC_Subscription ) :
 					?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-expired">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Product', 'newspack-plugin' ); ?>">
@@ -127,7 +127,7 @@ if ( $has_institutions ) {
 					<?php echo esc_html( My_Account_Donations::format_timestamp( (int) $previous_row['ends'] ) ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total" data-title="<?php echo esc_attr_x( 'Total', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo wp_kses_post( My_Account_One_Time_Access::get_formatted_total( $previous_row ) ); ?>
+					<?php echo wp_kses( My_Account_One_Time_Access::get_formatted_total( $previous_row ), My_Account_Subscriptions::get_allowed_html() ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions"></td>
 			</tr>
@@ -152,7 +152,7 @@ if ( $has_institutions ) {
 					<?php echo esc_html( $ended_on ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-total<?php echo $hide_billing ? ' newspack-my-account__cell--empty' : ''; ?>" data-title="<?php echo esc_attr_x( 'Total', 'table heading', 'newspack-plugin' ); ?>">
-					<?php echo $hide_billing ? esc_html( '—' ) : wp_kses_post( $subscription->get_formatted_order_total() ); ?>
+					<?php echo $hide_billing ? esc_html( '—' ) : wp_kses( $subscription->get_formatted_order_total(), My_Account_Subscriptions::get_allowed_html() ); ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-actions">
 					<?php do_action( 'woocommerce_my_subscriptions_actions', $subscription ); ?>
@@ -175,7 +175,7 @@ if ( $has_institutions ) {
 </section>
 <?php endif; ?>
 
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $has_one_time && ! $has_institutions ) : ?>
+<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $has_active_one_time && ! $has_institutions ) : ?>
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
 		<?php

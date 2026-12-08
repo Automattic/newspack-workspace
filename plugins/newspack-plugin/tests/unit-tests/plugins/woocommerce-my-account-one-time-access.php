@@ -277,7 +277,6 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 	 * recently ended first.
 	 */
 	public function test_history_merges_ended_purchases_with_previous_subscriptions() {
-		$per_page = get_option( 'posts_per_page' );
 		update_option( 'posts_per_page', 2 );
 		$older        = $this->buy( self::MONTH_PASS, '-200 days' );
 		$newer        = $this->buy( self::MONTH_PASS, '-45 days' );
@@ -303,9 +302,8 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 
 		$first  = My_Account_Subscriptions::get_page( $this->reader_id, 1 );
 		$second = My_Account_Subscriptions::get_page( $this->reader_id, 2 );
-		update_option( 'posts_per_page', $per_page );
 
-		$this->assertTrue( $first['has_one_time'] );
+		$this->assertTrue( $first['has_ended_purchases'] );
 		$this->assertSame( 2, $first['max_num_pages'] );
 		$this->assertSame( $newer->get_id(), $first['previous'][0]['order']->get_id() );
 		$this->assertSame( $subscription, $first['previous'][1] );
@@ -413,5 +411,178 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 
 		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
 		$this->assertFalse( apply_filters( 'wcs_my_account_redirect_to_single_subscription', true ) );
+	}
+
+	/**
+	 * An expired subscription whose last renewal payment failed, with a resubscribe action.
+	 *
+	 * @param string $ended When the subscription ended, as strtotime() reads it.
+	 * @return WC_Subscription
+	 */
+	private function make_failed_payment_subscription( string $ended ): WC_Subscription {
+		$failed       = new WC_Order(
+			[
+				'status' => 'failed',
+				'total'  => 250,
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'expired',
+				'total'            => 12,
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'times'            => [ 'end' => strtotime( $ended ) ],
+				'related_orders'   => [ 'renewal' => [ $failed ] ],
+				'items'            => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::SUBSCRIPTION_PRODUCT,
+							'name'       => 'Digital Subscription',
+						]
+					),
+				],
+			]
+		);
+		add_filter(
+			'wcs_view_subscription_actions',
+			function ( $actions ) {
+				$actions['resubscribe'] = [
+					'url'  => 'https://example.test/?resubscribe=1',
+					'name' => 'Resubscribe',
+				];
+				return $actions;
+			}
+		);
+		My_Account_Donations::reset_cache();
+		return $subscription;
+	}
+
+	/**
+	 * The Subscriptions page markup.
+	 *
+	 * @return string
+	 */
+	private function render_page(): string {
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		return ob_get_clean();
+	}
+
+	/**
+	 * A pass that ended after the subscription's failed payment does not hide the
+	 * subscription's Subscribe again card.
+	 */
+	public function test_lead_card_shows_when_a_pass_ended_after_the_failed_payment() {
+		$this->make_failed_payment_subscription( '-100 days' );
+		$this->buy( self::MONTH_PASS, '-45 days' );
+
+		$output = $this->render_page();
+
+		$this->assertSame( 1, substr_count( $output, 'newspack-my-account__subscription-card"' ) );
+		$this->assertStringContainsString( 'Subscribe again', $output );
+		$this->assertSame( 1, substr_count( $output, 'woocommerce-orders-table__row ' ), 'Only the pass stays in the table.' );
+	}
+
+	/**
+	 * An older ended pass does not block the lead card either.
+	 */
+	public function test_lead_card_shows_with_an_older_ended_pass() {
+		$this->make_failed_payment_subscription( '-10 days' );
+		$this->buy( self::MONTH_PASS, '-200 days' );
+
+		$this->assertStringContainsString( 'Subscribe again', $this->render_page() );
+	}
+
+	/**
+	 * No lead card while an active pass is listed.
+	 */
+	public function test_lead_card_hides_while_a_pass_is_active() {
+		$this->make_failed_payment_subscription( '-10 days' );
+		$this->buy( self::MONTH_PASS, '-5 days' );
+
+		$this->assertStringNotContainsString( 'Subscribe again', $this->render_page() );
+	}
+
+	/**
+	 * A purchase sharing its order with another item shows what the reader paid for its
+	 * line: after discounts, less refunds, with tax only when prices are shown with tax.
+	 */
+	public function test_formatted_total_of_a_line_is_what_the_reader_paid() {
+		$order = wc_create_order(
+			[
+				'customer_id'    => $this->reader_id,
+				'status'         => 'completed',
+				'total'          => 20,
+				'currency'       => 'USD',
+				'date_created'   => gmdate( 'Y-m-d H:i:s', strtotime( '-5 days' ) ),
+				'refunded_items' => [ 71 => 3 ],
+				'items'          => [
+					new WC_Order_Item_Product(
+						[
+							'id'         => 70,
+							'product_id' => 9399,
+							'name'       => 'Tote bag',
+							'subtotal'   => 10,
+							'total'      => 10,
+						]
+					),
+					new WC_Order_Item_Product(
+						[
+							'id'         => 71,
+							'product_id' => self::MONTH_PASS,
+							'name'       => 'Pass',
+							'subtotal'   => 10,
+							'total'      => 8,
+							'taxes'      => [
+								'total'    => [ 1 => 1 ],
+								'subtotal' => [ 1 => 1 ],
+							],
+						]
+					),
+				],
+			]
+		);
+		$entry = My_Account_One_Time_Access::get_entries( $this->reader_id )[0];
+		$this->assertSame( $order->get_id(), $entry['order']->get_id() );
+
+		update_option( 'woocommerce_tax_display_cart', 'excl' );
+		$this->assertStringContainsString( '5.00', My_Account_One_Time_Access::get_formatted_total( $entry ) );
+
+		update_option( 'woocommerce_tax_display_cart', 'incl' );
+		$this->assertStringContainsString( '6.00', My_Account_One_Time_Access::get_formatted_total( $entry ) );
+	}
+
+	/**
+	 * A reader's order IDs are read once and held per reader, and an order change for
+	 * that customer drops them.
+	 */
+	public function test_order_ids_are_cached_per_reader_until_their_order_changes() {
+		$other_reader = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->buy( self::MONTH_PASS, '-45 days' );
+		$this->buy( self::MONTH_PASS, '-5 days', $other_reader );
+		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $other_reader ) );
+
+		$new = $this->buy( self::MONTH_PASS, '-1 days' );
+		My_Account_One_Time_Access::reset_cache();
+		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $this->reader_id ), 'The cached order IDs are served.' );
+
+		do_action( 'woocommerce_update_order', $new->get_id() );
+		$this->assertCount( 2, My_Account_One_Time_Access::get_entries( $this->reader_id ) );
+		$this->assertCount( 1, My_Account_One_Time_Access::get_entries( $other_reader ), 'Another reader is untouched.' );
+	}
+
+	/**
+	 * A yes or no answer reads one order rather than the history.
+	 */
+	public function test_existence_check_stops_at_the_first_match() {
+		$this->assertFalse( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+		$this->buy( self::MONTH_PASS, '-45 days' );
+		My_Account_One_Time_Access::reset_cache();
+
+		$this->assertTrue( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ), 'A partial read is not cached.' );
 	}
 }
