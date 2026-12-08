@@ -103,29 +103,27 @@ class Test_Newsletters_Access extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Regression: verify() must handle base64url-encoded tokens whose
-	 * length is not a multiple of 4 (i.e., would require padding "=" in
-	 * strict-mode base64_decode). base64url_encode strips padding, so
-	 * decoding has to re-pad before strict decode.
+	 * Regression: verify() accepts the tokens sign() produces whose length
+	 * is not a multiple of 4, since base64url_encode strips the "=" padding.
 	 */
 	public function test_verify_handles_unpadded_base64url_token() {
-		$post_id = $this->create_newsletter( time() );
-		// Whether a token needs re-padding depends only on the ID's digit
-		// count: a 4-digit ID's never does, but one of any two adjacent digit
-		// counts always does.
-		$found_unpadded = false;
-		foreach ( [ $post_id, $post_id * 10 ] as $test_id ) {
-			update_post_meta( $test_id, 'newsletter_sent', time() );
-			$token = Newsletters_Access::sign( $test_id );
-			if ( 0 !== strlen( $token ) % 4 ) {
-				$found_unpadded = true;
-				$result         = Newsletters_Access::verify( $token );
-				$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
-				$this->assertSame( $test_id, $result['newsletter_id'] );
-				break;
-			}
+		// A token encodes "<id>|<64-char hmac>", which needs padding unless that
+		// string's length is a multiple of 3, so whether it does depends only on
+		// how many digits the ID has. Of an ID and one with one more digit, at
+		// least one gives a token that needs padding. verify() reads only the
+		// sent meta, so the wider ID needs no post, which keeps the posts
+		// table's ID counter where later tests expect it.
+		$newsletter_id = $this->create_newsletter( time() );
+		if ( 0 === strlen( Newsletters_Access::sign( $newsletter_id ) ) % 4 ) {
+			$newsletter_id *= 10;
+			update_post_meta( $newsletter_id, 'newsletter_sent', time() );
 		}
-		$this->assertTrue( $found_unpadded, 'failed to find an unpadded token to test' );
+		$token = Newsletters_Access::sign( $newsletter_id );
+		$this->assertNotSame( 0, strlen( $token ) % 4, 'the token must need padding for this test to mean anything' );
+
+		$result = Newsletters_Access::verify( $token );
+		$this->assertIsArray( $result, 'unpadded base64url token must decode and verify' );
+		$this->assertSame( $newsletter_id, $result['newsletter_id'] );
 	}
 
 	/**

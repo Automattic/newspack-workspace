@@ -224,7 +224,7 @@ class Email_Preview {
 				'*PRODUCT_NAME*'          => __( 'Monthly Membership', 'newspack-plugin' ),
 				'*BILLING_FREQUENCY*'     => __( 'monthly', 'newspack-plugin' ),
 				'*DATE*'                  => wp_date( get_option( 'date_format', 'F j, Y' ) ),
-				'*CANCELLATION_TITLE*'    => __( 'Subscription Cancelled', 'newspack-plugin' ),
+				'*CANCELLATION_TITLE*'    => __( 'Subscription Canceled', 'newspack-plugin' ),
 				'*CANCELLATION_TYPE*'     => __( 'subscription', 'newspack-plugin' ),
 				'*BUTTON_TEXT*'           => __( 'Manage subscription', 'newspack-plugin' ),
 

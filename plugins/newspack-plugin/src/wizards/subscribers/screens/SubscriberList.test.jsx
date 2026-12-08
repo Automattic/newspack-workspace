@@ -710,13 +710,13 @@ describe( 'the status cell', () => {
 
 		expect( statusText( { ...subscriber( 1 ), status: '' } ) ).toBe( 'No subscription' );
 		expect( statusText( { ...subscriber( 2 ), status: 'active' } ) ).toBe( 'Active' );
-		expect( statusText( { ...subscriber( 3 ), status: 'cancelled', subscriptions: [ { status: 'cancelled' } ] } ) ).toBe( 'Cancelled' );
+		expect( statusText( { ...subscriber( 3 ), status: 'cancelled', subscriptions: [ { status: 'cancelled' } ] } ) ).toBe( 'Canceled' );
 	} );
 
 	it( 'filters by subscription statuses alone', async () => {
 		const status = await renderStatusField();
 
-		expect( status.elements.map( ( { label } ) => label ) ).toEqual( [ 'Active', 'Pending', 'On hold', 'Cancelled' ] );
+		expect( status.elements.map( ( { label } ) => label ) ).toEqual( [ 'Active', 'Pending', 'On hold', 'Canceled' ] );
 	} );
 } );
 
@@ -791,7 +791,7 @@ describe( 'the Support, Subscription and Donation columns', () => {
 
 	it.each( [
 		[ 'active', 'Active', 'active' ],
-		[ 'cancelled', 'Cancelled', 'cancelled' ],
+		[ 'cancelled', 'Canceled', 'cancelled' ],
 		[ 'lapsed', 'Lapsed', 'attention' ],
 	] )( 'shows %s support as one badge', async ( support, label, status ) => {
 		await mount( PLAN_LIST );
@@ -815,7 +815,7 @@ describe( 'the Support, Subscription and Donation columns', () => {
 				plan( 8, 'cancelled', 'cancelled', null ),
 				plan( 2, 'cancelled', 'cancelled', '2026-05-01' ),
 			],
-			[ 'Plan 2', 'Cancelled May 1, 2026', 'Plan 3', 'Lapsed December 31, 2025', 'Plan 9', 'Lapsed', 'Plan 8', 'Cancelled' ],
+			[ 'Plan 2', 'Canceled May 1, 2026', 'Plan 3', 'Lapsed December 31, 2025', 'Plan 9', 'Lapsed', 'Plan 8', 'Canceled' ],
 		],
 	] )( 'lists %s', async ( _, subscriptions, lines ) => {
 		await mount( PLAN_LIST );
@@ -832,7 +832,7 @@ describe( 'the Support, Subscription and Donation columns', () => {
 		const ended = { ...plan( 1, 'cancelled', 'cancelled', '2026-05-01' ), managedOn: { name: 'Riverbend Daily' } };
 		const item = { ...subscriber( 1 ), subscriptions: [ donation, ended ] };
 
-		expect( linesIn( renderCell( 'plans', item ).container ) ).toEqual( [ 'Plan 1', 'Cancelled May 1, 2026' ] );
+		expect( linesIn( renderCell( 'plans', item ).container ) ).toEqual( [ 'Plan 1', 'Canceled May 1, 2026' ] );
 		expect( field( 'plans' ).getValue( { item } ) ).toEqual( [ 'Plan 1' ] );
 		expect( field( 'access' ).getValue( { item } ) ).toBe( '' );
 		expect( field( 'managedOn' ).getValue( { item } ) ).toEqual( [ 'Riverbend Daily' ] );
@@ -867,7 +867,7 @@ describe( 'the Support, Subscription and Donation columns', () => {
 	} );
 
 	it.each( [
-		[ 'support', 'Support', { active: 'Active', cancelled: 'Cancelled', lapsed: 'Lapsed', never: 'Never' }, [ 'isAny', 'isNone' ] ],
+		[ 'support', 'Support', { active: 'Active', cancelled: 'Canceled', lapsed: 'Lapsed', never: 'Never' }, [ 'isAny', 'isNone' ] ],
 		[ 'plans', 'Subscription', { Digital: 'Digital', Print: 'Print', [ NEVER_SUBSCRIBED ]: 'Never subscribed' }, [ 'isAny', 'isNone' ] ],
 		[
 			'donation',
@@ -875,7 +875,7 @@ describe( 'the Support, Subscription and Donation columns', () => {
 			{ 'one-time': 'One-time', recurring: 'Recurring', former: 'Former', never: 'Never donated' },
 			[ 'isAny', 'isNone' ],
 		],
-		[ 'status', 'Plan status', { active: 'Active', pending: 'Pending', 'on-hold': 'On hold', cancelled: 'Cancelled' }, [ 'isAny' ] ],
+		[ 'status', 'Plan status', { active: 'Active', pending: 'Pending', 'on-hold': 'On hold', cancelled: 'Canceled' }, [ 'isAny' ] ],
 	] )( 'filters by %s', async ( id, label, options, operators ) => {
 		await mount( PLAN_LIST );
 

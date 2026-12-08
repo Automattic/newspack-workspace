@@ -50,6 +50,10 @@
 		padding: var(--newspack-ui-spacer-3);
 	}
 
+	.newspack-my-account__gift-allowance .newspack-ui__box {
+		padding: var(--newspack-ui-spacer-5);
+	}
+
 	.newspack-my-account__subscription-card__details.newspack-ui__stack {
 		gap: 0;
 	}
@@ -61,6 +65,12 @@
 
 @include mixins.media-below( mobile ) {
 	.newspack-my-account {
+		.newspack-my-account__gift-allowance .newspack-ui__box {
+			background: none;
+			border-radius: 0;
+			padding: 0;
+		}
+
 		.newspack-my-account__subscription-list {
 			border-top: 1px solid var(--newspack-ui-color-border);
 			gap: 0;
