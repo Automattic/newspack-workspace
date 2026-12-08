@@ -7,6 +7,8 @@ export { default as appearance } from './src/appearance';
 export { default as aspectPortrait } from './src/aspect-portrait';
 export { default as aspectSquare } from './src/aspect-square';
 export { default as ballotBox } from './src/ballot-box';
+export { default as bookmark } from './src/bookmark';
+export { default as bookmarkFilled } from './src/bookmark-filled';
 export { default as broadcast } from './src/broadcast';
 export { default as browser } from './src/browser';
 export { default as chartReport } from './src/chart-report';

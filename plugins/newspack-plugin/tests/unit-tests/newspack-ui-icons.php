@@ -20,6 +20,26 @@ class Newspack_Test_UI_Icons extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The bookmark pair shares one silhouette, outlined for "Save" and filled for "Saved".
+	 */
+	public function test_bookmark_icons_share_a_silhouette(): void {
+		$outline = \Newspack\Newspack_UI_Icons::get_svg( 'bookmark' );
+		$filled  = \Newspack\Newspack_UI_Icons::get_svg( 'bookmarkFilled' );
+		$this->assertNotEmpty( $outline, 'bookmark icon should be registered' );
+		$this->assertNotEmpty( $filled, 'bookmarkFilled icon should be registered' );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark"', $outline );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--bookmark-filled"', $filled );
+
+		preg_match( '/\sd="([^"]+)"/', $outline, $outline_path );
+		preg_match( '/\sd="([^"]+)"/', $filled, $filled_path );
+		$this->assertSame( $outline_path[1], $filled_path[1], 'both icons draw the same path' );
+		$this->assertStringNotContainsString( 'fill="currentColor"', $outline );
+
+		$clean = wp_kses( $filled, \Newspack\Newspack_UI_Icons::sanitize_svgs() );
+		$this->assertStringContainsString( 'fill="currentColor"', $clean, 'the filled bookmark keeps its fill through the sanitizer' );
+	}
+
+	/**
 	 * Stroked icons keep their stroke and fill attributes through the sanitizer.
 	 */
 	public function test_stroked_icons_survive_kses(): void {

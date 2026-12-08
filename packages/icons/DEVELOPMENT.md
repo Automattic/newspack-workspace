@@ -44,7 +44,7 @@ All icons in this package are designed on a **24×24 grid/viewbox**. This ensure
 
 ## Available Icons
 
-This package includes 42 custom icons:
+This package includes 44 custom icons:
 
 - `accessibility` - Accessibility icon
 - `activity` - Activity icon
@@ -55,6 +55,8 @@ This package includes 42 custom icons:
 - `aspectPortrait` - Portrait aspect ratio icon
 - `aspectSquare` - Square aspect ratio icon
 - `ballotBox` - Ballot box icon
+- `bookmark` - Bookmark (save) icon, pairs with `bookmarkFilled`
+- `bookmarkFilled` - Filled bookmark (saved) icon
 - `broadcast` - Broadcast icon
 - `browser` - Browser icon
 - `chartReport` - Chart report icon
