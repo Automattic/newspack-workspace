@@ -33,10 +33,6 @@ class WooCommerce_My_Account {
 		self::CANCEL_EMAIL_CHANGE_PARAM,
 		self::VERIFY_EMAIL_CHANGE_PARAM,
 	];
-	private const SIGN_IN_RETURN_PARAMS    = [
-		'wcs_redirect',
-		'wcs_redirect_id',
-	];
 
 	/**
 	 * Memoized nonce for account deletion.
@@ -72,7 +68,6 @@ class WooCommerce_My_Account {
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_password_reset_request' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_delete_account' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'handle_magic_link_request' ] );
-			\add_action( 'template_redirect', [ __CLASS__, 'redirect_after_sign_in' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'redirect_to_account_details' ] );
 			\add_action( 'template_redirect', [ __CLASS__, 'edit_account_prevent_email_update' ] );
 			\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'rest_prevent_email_update' ], 10, 3 );
@@ -756,55 +751,6 @@ class WooCommerce_My_Account {
 			return false;
 		}
 		return ! self::is_user_verified( $user_id );
-	}
-
-	/**
-	 * Get the query args a signed-out reader must keep through sign-in on the account page.
-	 *
-	 * WooCommerce Subscriptions sends a signed-out reader who opens a renewal order's
-	 * payment link to the account page with these args, and resolves them to the payment
-	 * page through `woocommerce_login_redirect` once they sign in.
-	 *
-	 * @param array<string, mixed> $query Unslashed query args, such as those of the current request.
-	 * @return array<string, string> Sanitized args to add to the post-sign-in destination.
-	 */
-	public static function get_sign_in_return_args( array $query ): array {
-		$args = [];
-		foreach ( self::SIGN_IN_RETURN_PARAMS as $param ) {
-			if ( isset( $query[ $param ] ) && is_string( $query[ $param ] ) && '' !== \sanitize_key( $query[ $param ] ) ) {
-				$args[ $param ] = \sanitize_key( $query[ $param ] );
-			}
-		}
-		return $args;
-	}
-
-	/**
-	 * Send a reader who signed in from a WooCommerce Subscriptions payment link on to
-	 * that payment, as WooCommerce's own login form does. Subscriptions decides, through
-	 * `woocommerce_login_redirect`, whether the order is theirs to pay.
-	 */
-	public static function redirect_after_sign_in(): void {
-		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
-			return;
-		}
-		$return_args = self::get_sign_in_return_args( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( 'pay_for_order' !== ( $return_args['wcs_redirect'] ?? '' ) || ! ctype_digit( $return_args['wcs_redirect_id'] ?? '' ) ) {
-			return;
-		}
-		$account_url = \wc_get_page_permalink( 'myaccount' );
-		$redirect    = \apply_filters( 'woocommerce_login_redirect', $account_url, \wp_get_current_user() );
-		if ( ! is_string( $redirect ) || '' === $redirect ) {
-			return;
-		}
-		// Filtered on the account page, the payment URL picks up the My Account checkout
-		// marker; a reader who was already signed in gets the plain checkout.
-		$redirect = \wp_validate_redirect( \remove_query_arg( 'my_account_checkout', $redirect ), $account_url );
-		// A destination still carrying the return args would bring the reader back here.
-		if ( $redirect === $account_url || ! empty( self::get_sign_in_return_args( \wp_parse_args( (string) \wp_parse_url( $redirect, PHP_URL_QUERY ) ) ) ) ) {
-			return;
-		}
-		\wp_safe_redirect( $redirect );
-		exit;
 	}
 
 	/**

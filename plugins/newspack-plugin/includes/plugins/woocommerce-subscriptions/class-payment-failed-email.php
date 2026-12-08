@@ -363,15 +363,15 @@ final class Payment_Failed_Email {
 	}
 
 	/**
-	 * Where the reader pays: the failed order's payment page while it still awaits
-	 * payment, otherwise the subscription in My Account.
+	 * Where the reader pays: the failed order, in the modal checkout where the site
+	 * has one, while it still awaits payment, otherwise the subscription in My Account.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param \WC_Order        $order        The renewal order that failed.
 	 * @return string
 	 */
 	public static function get_payment_url( $subscription, $order ): string {
-		return $order->needs_payment() ? $order->get_checkout_payment_url() : $subscription->get_view_order_url();
+		return $order->needs_payment() ? Renewal_Payment_Link::get_payment_url( $order ) : $subscription->get_view_order_url();
 	}
 
 	/**

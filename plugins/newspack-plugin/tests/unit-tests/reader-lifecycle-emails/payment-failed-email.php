@@ -101,7 +101,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The first failure of a renewal order sends one email, worded for a donation, linking to the payment page.
+	 * The first failure of a renewal order sends one email, worded for a donation, linking to the payment in the modal checkout.
 	 */
 	public function test_first_failure_sends_once() {
 		$subscription = $this->create_subscription( [], true );
@@ -114,7 +114,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertSame( "Your payment didn\u{2019}t go through", $sent->subject );
 		$this->assertStringContainsString( 'donation|', $sent->body );
 		$this->assertStringContainsString( '12.00', $sent->body );
-		$this->assertStringContainsString( esc_url( $order->get_checkout_payment_url() ), $sent->body );
+		$this->assertStringContainsString( esc_url( home_url( '/?pay_order=' . $order->get_id() . '&order_key=wc_order_' . $order->get_id() ) ), $sent->body );
 		$this->assertStringContainsString( '|Sam</p>', $sent->body );
 		$this->assertStringContainsString( 'for your donation to ' . get_bloginfo( 'name' ) . '. This often happens', $sent->body );
 		$this->assertStringContainsString( '<p>To keep your donation going, update your payment details.</p>', $sent->body );

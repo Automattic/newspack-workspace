@@ -1544,7 +1544,6 @@ final class Reader_Activation {
 				if ( $endpoint && 'lost-password' !== $endpoint ) {
 					$auth_callback_url = \wc_get_endpoint_url( $endpoint, \get_query_var( $endpoint ), $auth_callback_url );
 				}
-				$auth_callback_url = \add_query_arg( WooCommerce_My_Account::get_sign_in_return_args( \wp_unslash( $_GET ) ), $auth_callback_url ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			} elseif ( class_exists( 'Newspack\My_Account' ) && My_Account::is_account_page() ) {
 				// Native (WooCommerce-less) account page: likewise return the
 				// signed-in reader to the endpoint they asked for.
@@ -2240,7 +2239,7 @@ final class Reader_Activation {
 
 		$redirect = ! empty( $redirect_url ) ? $redirect_url : $current_page_url;
 		if ( empty( $redirect_url ) && \is_string( $current_page_url ) ) {
-			$redirect = \add_query_arg( WooCommerce_My_Account::get_sign_in_return_args( $query_params ), $current_page_url );
+			$redirect = \add_query_arg( Renewal_Payment_Link::get_link_args( $query_params ), $current_page_url );
 		}
 
 		// Honeypot trap.

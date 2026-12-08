@@ -1343,7 +1343,10 @@ class WC_Order {
 		return in_array( $this->data['status'], [ 'pending', 'failed' ], true ) && (float) $this->get_total() > 0;
 	}
 	public function get_checkout_payment_url() {
-		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=wc_order_' . $this->get_id();
+		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=' . $this->get_order_key();
+	}
+	public function get_order_key() {
+		return $this->data['order_key'] ?? 'wc_order_' . $this->get_id();
 	}
 	public function get_order_number() {
 		// Real WC filters the number (woocommerce_order_number), which sequential
