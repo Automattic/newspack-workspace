@@ -310,7 +310,7 @@ export default function LocalListModal( { list = null, kind = 'local', onClose, 
 							className="newspack-newsletters-local-list-modal__image-upload"
 							withMargin={ false }
 							label={ __( 'Image', 'newspack-newsletters' ) }
-							help={ __( 'Shown as a square on the Newsletters page in My Account.', 'newspack-newsletters' ) }
+							help={ __( 'Readers see this as a square on their Newsletters page in My Account.', 'newspack-newsletters' ) }
 							image={ imageId > 0 && imageUrl ? { id: imageId, url: imageUrl } : null }
 							buttonLabel={ __( 'Upload Image', 'newspack-newsletters' ) }
 							actionLabels={ {
