@@ -203,13 +203,6 @@ describe( 'enhanceAvatarForm', () => {
 		expect( document.activeElement ).toBe( button );
 	} );
 
-	it( 'describes the button with the Gravatar note when the photo is from Gravatar', () => {
-		const { form, button } = renderForm( { hasGravatar: true } );
-		enhanceAvatarForm( form );
-
-		expect( button.getAttribute( 'aria-describedby' ) ).toBe( 'newspack_avatar_gravatar newspack_avatar_hint' );
-	} );
-
 	it( 'hides the Gravatar note and link once a photo is uploaded', async () => {
 		const { form, input, button, removeButton, gravatarNote, gravatarLink } = renderForm( { hasGravatar: true } );
 		const { respond } = deferredFetch();

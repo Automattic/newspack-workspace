@@ -142,7 +142,7 @@ final class My_Account_Avatar {
 	 * Seconds to wait for Gravatar before showing the photo row as if the reader
 	 * had none.
 	 */
-	const GRAVATAR_TIMEOUT = 2;
+	const GRAVATAR_TIMEOUT = 1;
 
 	/**
 	 * How long each Gravatar check result is kept, in seconds. A reader who has no
@@ -381,17 +381,19 @@ final class My_Account_Avatar {
 		}
 
 		$key    = md5( $url );
-		$cached = \get_user_meta( $user_id, self::GRAVATAR_META_KEY, true );
+		$cached = \get_user_option( self::GRAVATAR_META_KEY, $user_id );
 		if (
 			is_array( $cached )
-			&& isset( $cached['key'], $cached['status'], $cached['expires'], self::GRAVATAR_CACHE_TTL[ $cached['status'] ] )
+			&& isset( $cached['key'], $cached['status'], $cached['expires'] )
+			&& is_string( $cached['status'] )
+			&& isset( self::GRAVATAR_CACHE_TTL[ $cached['status'] ] )
 			&& $key === $cached['key']
 			&& (int) $cached['expires'] > time()
 		) {
 			$status = $cached['status'];
 		} else {
 			$status = self::request_gravatar_status( $url );
-			\update_user_meta(
+			\update_user_option(
 				$user_id,
 				self::GRAVATAR_META_KEY,
 				[
@@ -466,14 +468,11 @@ final class My_Account_Avatar {
 		if ( \is_wp_error( $response ) ) {
 			return 'unknown';
 		}
-		switch ( (int) \wp_remote_retrieve_response_code( $response ) ) {
-			case 200:
-				return 'found';
-			case 404:
-				return 'missing';
-			default:
-				return 'unknown';
-		}
+		return match ( (int) \wp_remote_retrieve_response_code( $response ) ) {
+			200     => 'found',
+			404     => 'missing',
+			default => 'unknown',
+		};
 	}
 
 	/**
@@ -620,7 +619,7 @@ final class My_Account_Avatar {
 			'success'      => 'success' === $result['type'],
 			'message'      => $result['message'],
 			'has_avatar'   => $user_id && self::has_avatar( $user_id ),
-			'has_gravatar' => $user_id && true === self::has_gravatar( $user_id ),
+			'has_gravatar' => $user_id && 'success' === $result['type'] && true === self::has_gravatar( $user_id ),
 			'avatar_urls'  => $avatar_urls,
 		];
 	}
@@ -1527,11 +1526,9 @@ final class My_Account_Avatar {
 	public static function erase_personal_data( $email_address ): array {
 		$user    = \get_user_by( 'email', (string) $email_address );
 		$removed = $user ? self::remove_avatar( (int) $user->ID ) : 0;
-		if ( $user ) {
-			\delete_user_meta( (int) $user->ID, self::GRAVATAR_META_KEY );
-		}
+		$cleared = $user && \delete_user_option( (int) $user->ID, self::GRAVATAR_META_KEY );
 		return [
-			'items_removed'  => $removed > 0,
+			'items_removed'  => $removed > 0 || $cleared,
 			'items_retained' => false,
 			'messages'       => [],
 			'done'           => true,
