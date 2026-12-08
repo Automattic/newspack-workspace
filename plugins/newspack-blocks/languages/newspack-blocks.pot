@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the Newspack Blocks plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Blocks 4.36.14\n"
+"Project-Id-Version: Newspack Blocks 4.37.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-blocks\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T11:24:07+00:00\n"
+"POT-Creation-Date: 2026-12-07T18:49:15+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-blocks\n"
@@ -35,235 +35,227 @@ msgstr ""
 msgid "Automattic"
 msgstr ""
 
-#: includes/class-modal-checkout.php:421
-#: includes/class-modal-checkout.php:1001
+#: includes/class-modal-checkout.php:527
+#: includes/class-modal-checkout.php:1107
 msgid "Invalid nonce."
 msgstr ""
 
-#: includes/class-modal-checkout.php:946
+#: includes/class-modal-checkout.php:1052
 msgid "Complete your purchase"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1011
+#: includes/class-modal-checkout.php:1117
 msgid "Cart has been emptied."
 msgstr ""
 
 #. Translators: %s is the maximum price.
-#: includes/class-modal-checkout.php:1128
+#: includes/class-modal-checkout.php:1234
 #, php-format
 msgid "Adjusted price must be less than the maximum of %s."
 msgstr ""
 
 #. Translators: %s is the name-your-price custom price.
-#: includes/class-modal-checkout.php:1157
+#: includes/class-modal-checkout.php:1264
 #, php-format
 msgid "Adjusted price must be greater than base price of %s."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1184
-#: includes/class-modal-checkout.php:1288
+#: includes/class-modal-checkout.php:1291
+#: includes/class-modal-checkout.php:1395
 msgid "This product could not be added to the cart."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1247
+#: includes/class-modal-checkout.php:1354
 msgid "Go back and choose the number you want before changing your subscription."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1264
+#: includes/class-modal-checkout.php:1371
 msgid "This product is not in the cart."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1350
+#: includes/class-modal-checkout.php:1457
 msgid "Updated."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1405
-#: includes/class-modal-checkout.php:1485
+#: includes/class-modal-checkout.php:1512
+#: includes/class-modal-checkout.php:1592
 msgid "Close"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1427
+#: includes/class-modal-checkout.php:1534
 msgid "per"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1539
+#: includes/class-modal-checkout.php:1646
 msgid "Something went wrong. Please try again."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1543
+#: includes/class-modal-checkout.php:1650
 msgid "Or"
 msgstr ""
 
-#: includes/class-modal-checkout.php:1777
-#: includes/class-modal-checkout.php:1781
+#: includes/class-modal-checkout.php:1885
+#: includes/class-modal-checkout.php:1889
 msgid "Processing payment..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1785
+#: includes/class-modal-checkout.php:1893
 msgid "Verifying details..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1789
+#: includes/class-modal-checkout.php:1897
 msgid "Finalizing transaction..."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1845
+#: includes/class-modal-checkout.php:1958
 msgid "We're sorry, there was an unexpected error. Please try again in a few minutes."
 msgstr ""
 
-#: includes/class-modal-checkout.php:1857
+#: includes/class-modal-checkout.php:1970
 msgid "Go back"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2300
+#: includes/class-modal-checkout.php:2463
 msgid "Password mismatch"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2301
+#: includes/class-modal-checkout.php:2464
 msgid "Password strength: Very weak"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2302
+#: includes/class-modal-checkout.php:2465
 msgid "Password strength: Weak"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2303
+#: includes/class-modal-checkout.php:2466
 msgid "Password strength: Medium"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2304
+#: includes/class-modal-checkout.php:2467
 msgid "Password strength: Strong"
 msgstr ""
 
-#: includes/class-modal-checkout.php:2684
+#: includes/class-modal-checkout.php:2847
 msgid "Please enter someone else' email address to receive this gift."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2685
+#: includes/class-modal-checkout.php:2848
 msgid "Please enter a valid email address to receive this gift."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2816
+#: includes/class-modal-checkout.php:2979
 msgid "Close window"
 msgstr ""
 
 #. translators: %s: Site name.
-#: includes/class-modal-checkout.php:2916
+#: includes/class-modal-checkout.php:3079
 #, php-format
 msgid "You're already a subscriber! You can only have one active subscription at a time. Thank you for supporting %s."
 msgstr ""
 
-#: includes/class-modal-checkout.php:2927
+#: includes/class-modal-checkout.php:3090
 msgid "You're already a subscriber! You can only have one subscription at a time. If you wish to renew an expired subscription, please sign in and visit the subscriptions page on your account."
 msgstr ""
 
 #. translators: 1: Checkout button confirmation text. 2: Order total.
 #. translators: 1 is the name of the item. 2 is the price of the item.
-#: includes/class-modal-checkout.php:3081
+#: includes/class-modal-checkout.php:3284
 #: includes/modal-checkout/class-checkout-data.php:72
 #, php-format
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3264
-#: dist/editor.js:67
+#: includes/class-modal-checkout.php:3467
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:153
 msgid "Update"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3581
+#: includes/class-modal-checkout.php:3784
 msgid "Billing details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3582
+#: includes/class-modal-checkout.php:3785
 msgid "Shipping details"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3583
+#: includes/class-modal-checkout.php:3786
 msgid "Gift recipient"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3584
-#: includes/class-modal-checkout.php:3585
-#: includes/class-modal-checkout.php:3586
+#: includes/class-modal-checkout.php:3787
+#: includes/class-modal-checkout.php:3788
+#: includes/class-modal-checkout.php:3789
 msgid "Complete your transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3587
-msgctxt "Login modal title when logged out user attempts to checkout."
-msgid "Sign in to complete transaction"
+#: includes/class-modal-checkout.php:3790
+msgctxt "Title of the email step shown when a logged-out reader starts checkout. The same step signs in existing readers and registers new ones."
+msgid "Sign in or create an account to continue"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3592
+#: includes/class-modal-checkout.php:3795
 msgctxt "Login modal title when unregistered user attempts to checkout"
 msgid "Register to complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3597
+#: includes/class-modal-checkout.php:3800
 msgid "Continue browsing"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3598
+#: includes/class-modal-checkout.php:3801
 msgid "This donation is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3603
+#: includes/class-modal-checkout.php:3806
 msgid "This purchase is a gift"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3605
+#: includes/class-modal-checkout.php:3808
 msgid "Complete transaction"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3606
+#: includes/class-modal-checkout.php:3809
 msgid "Purchase"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3607
+#: includes/class-modal-checkout.php:3810
 msgid "Edit billing information"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3608
-#: dist/editor.js:40
-#: dist/editor.js:43
-#: src/blocks/checkout-button/coupon-control.js:145
-#: src/blocks/checkout-button/edit.js:198
-msgid "Cancel"
-msgstr ""
-
-#: includes/class-modal-checkout.php:3609
+#: includes/class-modal-checkout.php:3811
 msgid "Transaction successful"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3610
+#: includes/class-modal-checkout.php:3812
 msgid "Your contribution directly funds our work. If you're moved to do so, you can opt to pay more than the standard rate."
 msgstr ""
 
-#: includes/class-modal-checkout.php:3611
+#: includes/class-modal-checkout.php:3813
 msgid "Thank you for your generosity! We couldn't do this without you!"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3612
+#: includes/class-modal-checkout.php:3814
 msgid "Increase your support"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3613
+#: includes/class-modal-checkout.php:3815
 #: src/modal-checkout/templates/form-coupon.php:29
 msgid "Apply"
 msgstr ""
 
-#: includes/class-modal-checkout.php:3614
+#: includes/class-modal-checkout.php:3816
 msgid "We ran into a problem processing this request. Please try again."
 msgstr ""
 
 #. Translators: %s is the site name.
-#: includes/class-modal-checkout.php:3752
+#: includes/class-modal-checkout.php:3954
 #, php-format
 msgid "Thank you for supporting %s. Your transaction was completed successfully."
 msgstr ""
 
 #: includes/class-newspack-blocks-api.php:283
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/homepage-articles/store.js:182
 msgid "The posts for this block could not be loaded."
 msgstr ""
@@ -296,57 +288,57 @@ msgstr ""
 msgid "Newspack Subscribe"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:1302
+#: includes/class-newspack-blocks.php:1300
 msgid "Common"
 msgstr ""
 
 #. translators: separates last two sponsor names; needs a space on either side.
-#: includes/class-newspack-blocks.php:1403
+#: includes/class-newspack-blocks.php:1401
 msgid " and "
 msgstr ""
 
 #. translators: separates all but the last two sponsor names; needs a space at the end.
-#: includes/class-newspack-blocks.php:1406
+#: includes/class-newspack-blocks.php:1404
 msgid ", "
 msgstr ""
 
-#: includes/class-newspack-blocks.php:1754
+#: includes/class-newspack-blocks.php:1752
 msgid "Jetpack donations is disabled in favour of Newspack donations."
 msgstr ""
 
 #: includes/class-newspack-blocks.php:1802
-#: dist/editor.js:26
-#: dist/editor.js:30
+#: dist/editor.js:25
+#: dist/editor.js:29
 #: src/components/query-controls.js:32
 #: src/shared/js/utils.js:49
 msgid "Draft"
 msgstr ""
 
 #: includes/class-newspack-blocks.php:1803
-#: dist/editor.js:26
-#: dist/editor.js:30
+#: dist/editor.js:25
+#: dist/editor.js:29
 #: src/components/query-controls.js:33
 #: src/shared/js/utils.js:49
 msgid "Scheduled"
 msgstr ""
 
 #. Translators: %s is the %s is the frequency.
-#: includes/class-newspack-blocks.php:2044
-#: dist/editor.js:52
+#: includes/class-newspack-blocks.php:2084
+#: dist/editor.js:51
 #, php-format,js-format
 msgid "per %s"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:2075
+#: includes/class-newspack-blocks.php:2115
 msgid " once"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:2078
+#: includes/class-newspack-blocks.php:2118
 msgid " per "
 msgstr ""
 
 #: includes/modal-checkout/class-checkout-data.php:392
-#: dist/editor.js:52
+#: dist/editor.js:51
 #: src/blocks/donate/index.js:31
 msgid "Donate"
 msgstr ""
@@ -525,18 +517,18 @@ msgstr ""
 
 #. translators: 1: title of the moved item. 2: its new position. 3: total number of items.
 #: src/blocks/author-profile/view.php:25
-#: dist/editor.js:19
+#: dist/editor.js:18
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/edit.js:64
-#: src/blocks/author-profile/edit.js:616
-#: src/blocks/author-profile/edit.js:670
-#: src/blocks/author-profile/edit.js:691
-#: src/blocks/author-profile/edit.js:737
-#: src/blocks/author-profile/edit.js:793
-#: src/blocks/author-profile/edit.js:884
-#: src/blocks/author-profile/edit.js:918
+#: src/blocks/author-profile/edit.js:617
+#: src/blocks/author-profile/edit.js:671
+#: src/blocks/author-profile/edit.js:692
+#: src/blocks/author-profile/edit.js:738
+#: src/blocks/author-profile/edit.js:794
+#: src/blocks/author-profile/edit.js:888
+#: src/blocks/author-profile/edit.js:922
 #: src/blocks/author-profile/index.js:30
 msgid "Author Profile"
 msgstr ""
@@ -544,9 +536,9 @@ msgstr ""
 #. translators: %s: author name
 #. translators: %s: author name.
 #: src/blocks/author-profile/view.php:62
-#: dist/editor.js:20
-#: dist/editor.js:24
-#: dist/editor.js:40
+#: dist/editor.js:19
+#: dist/editor.js:23
+#: dist/editor.js:39
 #: src/blocks/author-profile/edit.js:90
 #: src/blocks/author-profile/single-author.js:79
 #: src/blocks/author-profile/templates.js:126
@@ -555,8 +547,8 @@ msgid "More by %s"
 msgstr ""
 
 #: src/blocks/author-profile/view.php:112
-#: dist/editor.js:30
-#: dist/editor.js:64
+#: dist/editor.js:29
+#: dist/editor.js:63
 #: src/blocks/author-list/index.js:51
 #: src/blocks/homepage-articles/index.js:52
 msgctxt "block style"
@@ -564,7 +556,7 @@ msgid "Default"
 msgstr ""
 
 #: src/blocks/author-profile/view.php:120
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/blocks/author-list/index.js:52
 msgctxt "block style"
 msgid "Centered"
@@ -601,7 +593,7 @@ msgid "Whether the product is sold per seat, so a seat count can be chosen for i
 msgstr ""
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:30
-#: dist/editor.js:46
+#: dist/editor.js:45
 msgid "once"
 msgstr ""
 
@@ -618,28 +610,28 @@ msgid "Could not retrieve donation settings."
 msgstr ""
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:117
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "One-time"
 msgstr ""
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:118
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Monthly"
 msgstr ""
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:119
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Annually"
 msgstr ""
 
-#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:190
-#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:285
-#: dist/editor.js:52
+#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:202
+#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:303
+#: dist/editor.js:51
 msgid "Donation amount"
 msgstr ""
 
-#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:279
-#: dist/editor.js:52
+#: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:297
+#: dist/editor.js:51
 msgid "Other"
 msgstr ""
 
@@ -649,21 +641,21 @@ msgstr ""
 msgid "Updated %s"
 msgstr ""
 
-#: src/blocks/homepage-articles/view.php:415
-#: dist/editor.js:64
+#: src/blocks/homepage-articles/view.php:479
+#: dist/editor.js:63
 msgid "Load more posts"
 msgstr ""
 
-#: src/blocks/homepage-articles/view.php:422
+#: src/blocks/homepage-articles/view.php:486
 msgid "Something went wrong. Please refresh the page and/or try again."
 msgstr ""
 
-#: src/blocks/homepage-articles/view.php:497
+#: src/blocks/homepage-articles/view.php:561
 msgctxt "post author"
 msgid "by"
 msgstr ""
 
-#: src/blocks/homepage-articles/view.php:514
+#: src/blocks/homepage-articles/view.php:578
 msgctxt "post author"
 msgid " and "
 msgstr ""
@@ -729,18 +721,15 @@ msgid "Apply coupon"
 msgstr ""
 
 #: src/modal-checkout/templates/form-gift-subscription.php:23
-msgid "Recipient’s Email Address"
-msgstr ""
-
 #: src/modal-checkout/templates/form-gift-subscription.php:25
-msgid "recipient@example.com"
+msgid "Recipient’s email address"
 msgstr ""
 
 #: src/modal-checkout/templates/form-gift-subscription.php:29
 msgid "Recipient: "
 msgstr ""
 
-#: src/modal-checkout/templates/thankyou.php:101
+#: src/modal-checkout/templates/thankyou.php:100
 msgid "Unfortunately your order cannot be processed. Please attempt your purchase again."
 msgstr ""
 
@@ -748,7 +737,7 @@ msgstr ""
 msgid "Pay"
 msgstr ""
 
-#: src/modal-checkout/templates/thankyou.php:106
+#: src/modal-checkout/templates/thankyou.php:107
 msgid "My account"
 msgstr ""
 
@@ -760,675 +749,675 @@ msgstr ""
 
 #. translators: %s: indicates which slide the slider is on.
 #: dist/carousel/view.js:2
-#: dist/editor.js:25
-#: src/blocks/carousel/create-swiper.js:104
+#: dist/editor.js:24
+#: src/blocks/carousel/create-swiper.js:109
 #, js-format
 msgid "Slide %s"
 msgstr ""
 
 #. translators: %1$s: current slide number, %2$s: total number of slides
 #: dist/carousel/view.js:3
-#: dist/editor.js:26
-#: src/blocks/carousel/create-swiper.js:156
+#: dist/editor.js:25
+#: src/blocks/carousel/create-swiper.js:162
 #, js-format
 msgid "Slide %1$s of %2$s"
 msgstr ""
 
 #. translators: %s: the title of the image.
 #: dist/carousel/view.js:3
-#: dist/editor.js:26
-#: src/blocks/carousel/create-swiper.js:164
+#: dist/editor.js:25
+#: src/blocks/carousel/create-swiper.js:170
 #, js-format
 msgid "Image: %s,"
 msgstr ""
 
 #: dist/carousel/view.js:3
-#: dist/editor.js:26
-#: src/blocks/carousel/create-swiper.js:213
+#: dist/editor.js:25
+#: src/blocks/carousel/create-swiper.js:318
 msgid "Playing"
 msgstr ""
 
 #: dist/carousel/view.js:3
-#: dist/editor.js:26
-#: src/blocks/carousel/create-swiper.js:218
+#: dist/editor.js:25
+#: src/blocks/carousel/create-swiper.js:326
 msgid "Paused"
 msgstr ""
 
 #. translators: label for small text size option
 #. translators: label for small avatar size option
 #. translators: label for small size option
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:141
-#: src/blocks/author-profile/edit.js:165
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:142
+#: src/blocks/author-profile/edit.js:166
 msgid "Small"
 msgstr ""
 
 #. translators: abbreviation for small text size option
 #. translators: abbreviation for small avatar size option
 #. translators: abbreviation for small size
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:142
-#: src/blocks/author-profile/edit.js:166
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:143
+#: src/blocks/author-profile/edit.js:167
 msgid "S"
 msgstr ""
 
 #. translators: label for medium text size option
 #. translators: label for medium avatar size option
 #. translators: label for medium size option
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:146
-#: src/blocks/author-profile/edit.js:170
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:147
+#: src/blocks/author-profile/edit.js:171
 msgid "Medium"
 msgstr ""
 
 #. translators: abbreviation for medium text size option
 #. translators: abbreviation for medium avatar size option
 #. translators: abbreviation for medium size
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:147
-#: src/blocks/author-profile/edit.js:171
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:148
+#: src/blocks/author-profile/edit.js:172
 msgid "M"
 msgstr ""
 
 #. translators: label for small text size option
 #. translators: label for large avatar size option
 #. translators: label for large size option
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:151
-#: src/blocks/author-profile/edit.js:175
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:152
+#: src/blocks/author-profile/edit.js:176
 msgid "Large"
 msgstr ""
 
 #. translators: abbreviation for large text size option
 #. translators: abbreviation for large avatar size option
 #. translators: abbreviation for large size
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:152
-#: src/blocks/author-profile/edit.js:176
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:153
+#: src/blocks/author-profile/edit.js:177
 msgid "L"
 msgstr ""
 
 #. translators: label for extra-large text size option
 #. translators: label for extra large size option
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:156
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:157
 msgid "Extra Large"
 msgstr ""
 
 #. translators: abbreviation for small text size option
 #. translators: abbreviation for extra-large avatar size option
 #. translators: abbreviation for extra large size
-#: dist/editor.js:20
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:157
-#: src/blocks/author-profile/edit.js:181
+#: dist/editor.js:19
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:158
+#: src/blocks/author-profile/edit.js:182
 msgid "XL"
 msgstr ""
 
 #. translators: label for extra-large avatar size option
-#: dist/editor.js:20
-#: src/blocks/author-profile/edit.js:180
+#: dist/editor.js:19
+#: src/blocks/author-profile/edit.js:181
 msgid "Extra-large"
 msgstr ""
 
-#: dist/editor.js:20
-#: src/blocks/author-profile/edit.js:210
+#: dist/editor.js:19
+#: src/blocks/author-profile/edit.js:211
 msgid "Select a layout to start with:"
 msgstr ""
 
 #. translators: %s: error text for when no authors are found.
+#: dist/editor.js:20
 #: dist/editor.js:21
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:417
-#: src/blocks/author-profile/edit.js:428
+#: src/blocks/author-profile/edit.js:418
+#: src/blocks/author-profile/edit.js:429
 #, js-format
 msgid "No authors or guest authors found for ID %s."
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:461
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:462
 msgid "Error fetching authors for this post."
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:487
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:488
 msgid "Error fetching byline authors."
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:26
-#: dist/editor.js:58
-#: src/blocks/author-profile/edit.js:538
-#: src/blocks/carousel/edit.js:246
+#: dist/editor.js:21
+#: dist/editor.js:25
+#: dist/editor.js:57
+#: src/blocks/author-profile/edit.js:539
+#: src/blocks/carousel/edit.js:247
 msgid "Display"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:540
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:541
 msgid "Show authors without bio"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:541
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:542
 msgid "Display author profiles even if their bio is empty."
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:26
-#: dist/editor.js:43
-#: dist/editor.js:58
-#: dist/editor.js:70
-#: src/blocks/author-profile/edit.js:549
-#: src/blocks/carousel/edit.js:217
+#: dist/editor.js:21
+#: dist/editor.js:25
+#: dist/editor.js:42
+#: dist/editor.js:57
+#: dist/editor.js:69
+#: src/blocks/author-profile/edit.js:550
+#: src/blocks/carousel/edit.js:218
 #: src/blocks/checkout-button/edit.js:324
 #: src/blocks/video-playlist/edit.js:191
 msgid "Settings"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:551
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:552
 msgid "Text size"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:277
-#: src/blocks/author-profile/edit.js:566
+#: src/blocks/author-profile/edit.js:567
 msgid "Avatar"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:279
-#: src/blocks/author-profile/edit.js:568
+#: src/blocks/author-profile/edit.js:569
 msgid "Display avatar"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:285
-#: src/blocks/author-profile/edit.js:575
+#: src/blocks/author-profile/edit.js:576
 msgid "Hide default avatar"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
-#: dist/editor.js:64
+#: dist/editor.js:21
+#: dist/editor.js:38
+#: dist/editor.js:63
 #: src/blocks/author-list/edit.js:292
-#: src/blocks/author-profile/edit.js:583
+#: src/blocks/author-profile/edit.js:584
 msgid "Size"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:293
-#: src/blocks/author-profile/edit.js:584
+#: src/blocks/author-profile/edit.js:585
 msgid "Avatar size"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:306
-#: src/blocks/author-profile/edit.js:597
+#: src/blocks/author-profile/edit.js:598
 msgid "Border radius"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:307
-#: src/blocks/author-profile/edit.js:598
+#: src/blocks/author-profile/edit.js:599
 msgid "Avatar border radius"
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:446
-#: src/blocks/author-profile/edit.js:619
-#: src/blocks/author-profile/edit.js:927
+#: src/blocks/author-profile/edit.js:620
+#: src/blocks/author-profile/edit.js:931
 msgid "Fetching authors…"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:345
-#: src/blocks/author-profile/edit.js:633
+#: src/blocks/author-profile/edit.js:634
 msgid "Show avatar on left"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:351
-#: src/blocks/author-profile/edit.js:639
+#: src/blocks/author-profile/edit.js:640
 msgid "Show avatar on right"
 msgstr ""
 
-#: dist/editor.js:22
-#: dist/editor.js:39
+#: dist/editor.js:21
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:362
-#: src/blocks/author-profile/edit.js:651
+#: src/blocks/author-profile/edit.js:652
 msgid "Edit selection"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:671
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:672
 msgid "Select a type:"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:674
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:675
 msgid "Contextual"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:677
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:678
 msgid "Specific"
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:693
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:694
 msgid "This block was created with a block theme and is not supported in the current theme. It will render using the classic layout on the frontend."
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: src/blocks/author-profile/edit.js:725
-#: src/blocks/author-profile/edit.js:872
+#: src/blocks/author-profile/edit.js:726
+#: src/blocks/author-profile/edit.js:876
 msgid "Author bio is hidden because Custom Byline is active on this post."
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: src/blocks/author-profile/edit.js:744
-#: src/blocks/author-profile/edit.js:932
+#: src/blocks/author-profile/edit.js:745
+#: src/blocks/author-profile/edit.js:936
 msgid "Search for an author to display"
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: src/blocks/author-profile/edit.js:745
-#: src/blocks/author-profile/edit.js:933
+#: src/blocks/author-profile/edit.js:746
+#: src/blocks/author-profile/edit.js:937
 msgid "Begin typing name, click autocomplete result to select."
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: dist/editor.js:27
-#: dist/editor.js:39
+#: dist/editor.js:26
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:249
-#: src/blocks/author-profile/edit.js:757
-#: src/blocks/author-profile/edit.js:952
+#: src/blocks/author-profile/edit.js:758
+#: src/blocks/author-profile/edit.js:956
 #: src/components/query-controls.js:115
 #: src/components/query-controls.js:130
 msgid "(no name)"
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: dist/editor.js:30
+#: dist/editor.js:29
+#: dist/editor.js:38
 #: dist/editor.js:39
-#: dist/editor.js:40
 #: src/blocks/author-list/edit.js:256
 #: src/blocks/author-list/index.js:48
-#: src/blocks/author-profile/edit.js:779
-#: src/blocks/author-profile/edit.js:979
+#: src/blocks/author-profile/edit.js:780
+#: src/blocks/author-profile/edit.js:983
 #: src/blocks/author-profile/index.js:50
 msgid "author"
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:257
-#: src/blocks/author-profile/edit.js:780
-#: src/blocks/author-profile/edit.js:980
+#: src/blocks/author-profile/edit.js:781
+#: src/blocks/author-profile/edit.js:984
 msgid "authors"
 msgstr ""
 
+#: dist/editor.js:21
 #: dist/editor.js:22
-#: dist/editor.js:23
-#: src/blocks/author-profile/edit.js:794
-#: src/blocks/author-profile/edit.js:885
+#: src/blocks/author-profile/edit.js:795
+#: src/blocks/author-profile/edit.js:889
 msgid "No authors found for this post."
 msgstr ""
 
-#: dist/editor.js:22
-#: src/blocks/author-profile/edit.js:823
+#: dist/editor.js:21
+#: src/blocks/author-profile/edit.js:827
 msgid "Preview author"
 msgstr ""
 
 #. translators: %d: number of authors
-#: dist/editor.js:23
-#: src/blocks/author-profile/edit.js:832
+#: dist/editor.js:22
+#: src/blocks/author-profile/edit.js:836
 #, js-format
 msgid "Previewing 1 of %d authors. All authors display on frontend."
 msgstr ""
 
 #. translators: label for square aspect ratio option
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:189
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:190
 msgid "Square"
 msgstr ""
 
 #. translators: abbreviation for 1:1 aspect ratio
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:190
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:191
 msgid "1:1"
 msgstr ""
 
 #. translators: label for 4:3 aspect ratio option
 #. translators: abbreviation for 4:3 aspect ratio
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:194
+#: dist/editor.js:25
 #: src/blocks/carousel/edit.js:195
+#: src/blocks/carousel/edit.js:196
 msgid "4:3"
 msgstr ""
 
 #. translators: label for 16:9 aspect ratio option
 #. translators: abbreviation for 16:9 aspect ratio
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:199
+#: dist/editor.js:25
 #: src/blocks/carousel/edit.js:200
+#: src/blocks/carousel/edit.js:201
 msgid "16:9"
 msgstr ""
 
 #. translators: label for 3:4 aspect ratio option
 #. translators: abbreviation for 3:4 aspect ratio
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:204
+#: dist/editor.js:25
 #: src/blocks/carousel/edit.js:205
+#: src/blocks/carousel/edit.js:206
 msgid "3:4"
 msgstr ""
 
 #. translators: label for 9:16 aspect ratio option
 #. translators: abbreviation for 9:16 aspect ratio
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:209
+#: dist/editor.js:25
 #: src/blocks/carousel/edit.js:210
+#: src/blocks/carousel/edit.js:211
 msgid "9:16"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:248
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:249
 msgid "Hide Controls"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:249
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:250
 msgid "Remove navigation indicators from view."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:256
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:257
 msgid "Autoplay"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:257
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:258
 msgid "Automatically advance through slides."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:265
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:266
 msgid "Transition delay"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:272
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:273
 msgid "Set the waiting time between automatic slide transitions in seconds."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:278
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:279
 msgid "Slides per view"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:287
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:288
 msgid "Choose how many slides appear on screen simultaneously."
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:292
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:293
 msgid "Featured Image"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:294
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:295
 msgid "Aspect ratio"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:295
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:296
 msgid "All slides will share the same aspect ratio, for consistency."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:306
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:307
 msgid "Fit"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:309
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:310
 msgid "The image will fill the entire slide and will be cropped if necessary."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:310
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:311
 msgid "The image will be resized to fit inside the slide without being cropped."
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:317
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:318
 msgid "Cover"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:318
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:319
 msgid "Contain"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:321
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:322
 msgid "Show caption"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:326
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:327
 msgid "Show credit"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:331
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:332
 msgid "Post Meta"
 msgstr ""
 
-#: dist/editor.js:26
-#: src/blocks/carousel/edit.js:333
+#: dist/editor.js:25
+#: src/blocks/carousel/edit.js:334
 msgid "Show title"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:338
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:339
 msgid "Show date"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:343
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:344
 msgid "Show category"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:348
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:349
 msgid "Show tag labels"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:353
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:354
 msgid "Show author"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
-#: src/blocks/carousel/edit.js:358
+#: dist/editor.js:25
+#: dist/editor.js:63
+#: src/blocks/carousel/edit.js:359
 msgid "Show avatar"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/carousel/index.js:28
 msgid "Content Carousel"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
+#: dist/editor.js:25
+#: dist/editor.js:63
 #: src/blocks/carousel/index.js:40
 #: src/blocks/homepage-articles/index.js:42
 msgid "posts"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
+#: dist/editor.js:25
+#: dist/editor.js:63
 #: src/blocks/carousel/index.js:41
 #: src/blocks/homepage-articles/index.js:43
 msgid "articles"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
+#: dist/editor.js:25
+#: dist/editor.js:63
 #: src/blocks/carousel/index.js:42
 #: src/blocks/homepage-articles/index.js:44
 msgid "latest"
 msgstr ""
 
-#: dist/editor.js:26
-#: dist/editor.js:64
+#: dist/editor.js:25
+#: dist/editor.js:63
 #: src/blocks/carousel/index.js:43
 #: src/blocks/homepage-articles/index.js:46
 msgid "query"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/carousel/index.js:45
 msgid "An advanced block that displays content in a carousel format with customizable parameters and visual configurations."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "The post content."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "The post excerpt."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "Full post content."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "Post Subtitle"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "Post Title"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "by"
 msgstr ""
 
+#: dist/editor.js:25
 #: dist/editor.js:26
-#: dist/editor.js:27
 #: src/components/query-controls.js:360
 msgid "Category"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 msgid "Featured image caption"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/shared/author.js:14
 msgid "Biographical info"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/shared/author.js:18
 msgid "Social links"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/shared/author.js:22
 msgid "Email address"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/shared/author.js:26
 msgid "Link to author archive"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/blocks/shared/author.js:33
 msgid "Display the following fields:"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/editor-panels.js:44
 msgid "Listings"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/editor-panels.js:63
 msgid "Post Types"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/editor-panels.js:76
 msgid "Additional Post Statuses"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/editor-panels.js:78
 msgid "Selection here has effect only for editors, regular users will only see published posts."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/specific-posts-control.js:29
 msgid "Reorder Content"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/specific-posts-control.js:61
 msgid "Content"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/specific-posts-control.js:62
 msgid "Begin typing any word in a title. Click on an autocomplete result to select it."
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/specific-posts-control.js:75
 msgid "Pick at least two items to reorder them."
 msgstr ""
 
+#: dist/editor.js:25
 #: dist/editor.js:26
-#: dist/editor.js:27
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/video-playlist/edit.js:137
 #: src/blocks/video-playlist/edit.js:158
 #: src/components/query-controls.js:27
@@ -1442,984 +1431,991 @@ msgstr ""
 msgid "(no title)"
 msgstr ""
 
-#: dist/editor.js:26
+#: dist/editor.js:25
 #: src/components/query-controls.js:31
 msgid "Published"
 msgstr ""
 
 #. translators: %d: numeric ID of content that could not be found.
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:94
 #, js-format
 msgid "Unavailable content (%d)"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:182
 msgid "Deleted category"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:223
 msgid "Deleted tag"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:324
 msgid "Mode"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:336
 msgid "The block will display only the specifically selected content."
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:337
 msgid "The block will display content based on the filtering settings below."
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:341
 msgid "Dynamic"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:342
 msgid "Static"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:365
 msgid "is one of"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:366
 msgid "is all of"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:389
 msgid "Include subcategories"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:398
 msgid "Tags"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:407
 msgid "Authors"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:429
 msgid "Excluded categories"
 msgstr ""
 
-#: dist/editor.js:27
+#: dist/editor.js:26
 #: src/components/query-controls.js:438
 msgid "Excluded tags"
 msgstr ""
 
 #. translators: %s is the custom taxonomy label.
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/components/query-controls.js:450
 #, js-format
 msgid "Excluded %s"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/components/query-controls.js:463
 msgid "Allow duplicate content"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/components/query-controls.js:464
 msgid "Exclude this block from the page's deduplication logic."
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Post-Checkout Button"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "After a successful purchase, a button will be presented to finish the process."
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Close the modal"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Go to a custom URL"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Go to the previous page"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Button Label"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "Custom URL"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 msgid "https://example.com"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/shared/js/utils.js:40
 msgctxt "post author"
 msgid "and"
 msgstr ""
 
-#: dist/editor.js:30
-#: dist/editor.js:39
+#: dist/editor.js:29
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:437
 #: src/blocks/author-list/index.js:28
 msgid "Author List"
 msgstr ""
 
-#: dist/editor.js:30
-#: dist/editor.js:40
+#: dist/editor.js:29
+#: dist/editor.js:39
 #: src/blocks/author-list/index.js:48
 #: src/blocks/author-profile/index.js:50
 msgid "profile"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/blocks/author-list/index.js:49
 msgid "Display a list of author profile cards."
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/blocks/author-list/edit.js:107
 #: src/blocks/author-list/edit.js:111
 msgid "Error fetching authors."
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/blocks/author-list/edit.js:132
 msgid "Author List Settings"
 msgstr ""
 
-#: dist/editor.js:30
+#: dist/editor.js:29
 #: src/blocks/author-list/edit.js:136
 msgid "Author Type"
 msgstr ""
 
 #. translators: %s: help text for author type selection.
-#: dist/editor.js:33
+#: dist/editor.js:32
 #: src/blocks/author-list/edit.js:139
 #, js-format
 msgid "%s will be displayed."
 msgstr ""
 
-#: dist/editor.js:33
+#: dist/editor.js:32
 #: src/blocks/author-list/edit.js:141
 msgid "Both guest authors and WP users"
 msgstr ""
 
 #. translators: %s: currently selected author type option.
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:144
 #, js-format
 msgid "%s only"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:146
 #: src/blocks/author-list/edit.js:153
 msgid "Guest authors"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:147
 #: src/blocks/author-list/edit.js:154
 msgid "WP users"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:152
 msgid "All authors"
 msgstr ""
 
-#: dist/editor.js:36
-#: dist/editor.js:39
-#: dist/editor.js:58
+#: dist/editor.js:35
+#: dist/editor.js:38
+#: dist/editor.js:57
 #: src/blocks/author-list/edit.js:163
 #: src/blocks/author-list/edit.js:332
 msgid "Columns"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:174
 msgid "WP User Roles"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:195
 msgid "Display alphabetical separators"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:196
 msgid "Chunk authors alphabetically."
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:204
 msgid "Group authors by alphabet"
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:205
 msgid "Display each alphabetical chunk as a discrete section."
 msgstr ""
 
-#: dist/editor.js:36
+#: dist/editor.js:35
 #: src/blocks/author-list/edit.js:215
 msgid "Exclude authors with 0 posts"
 msgstr ""
 
 #. translators: %s: help message for "include empty authors" toggle.
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:218
 #, js-format
 msgid "Authors with no published posts will be %s."
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:219
 msgid "hidden"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:219
 msgid "displayed"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:227
 msgid "Search by author name"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:228
 msgid "Authors selected here will not be displayed."
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:263
 msgid "Author Profile Settings"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:265
 msgid "Text Size"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-list/edit.js:324
 msgid "List"
 msgstr ""
 
+#: dist/editor.js:38
 #: dist/editor.js:39
-#: dist/editor.js:40
 #: src/blocks/author-profile/templates.js:72
 #: src/blocks/author-profile/templates.js:81
 #: src/blocks/author-profile/templates.js:127
 msgid "Author Name"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-profile/templates.js:92
 #: src/blocks/author-profile/templates.js:101
 msgid "Job Title"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-profile/templates.js:120
 msgid "Role"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-profile/templates.js:121
 msgid "Employer"
 msgstr ""
 
-#: dist/editor.js:39
+#: dist/editor.js:38
 #: src/blocks/author-profile/templates.js:122
 msgid "Biography"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:49
 msgid "Avatar left"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:50
 msgid "Avatar on the left, content on the right."
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:59
 msgid "Avatar right"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:60
 msgid "Content on the left, avatar on the right."
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:68
 msgid "Centered"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:69
 msgid "Large centered avatar with center-aligned text."
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:77
 msgid "Compact"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/variations.js:78
 msgid "No avatar, vertical stack."
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/author-profile/index.js:51
 msgid "Display an author profile card."
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/checkout-button/coupon-control.js:103
 #: src/blocks/checkout-button/coupon-control.js:133
 msgid "Coupon"
 msgstr ""
 
-#: dist/editor.js:40
-#: dist/editor.js:43
+#: dist/editor.js:39
+#: dist/editor.js:42
 #: src/blocks/checkout-button/coupon-control.js:108
 #: src/blocks/checkout-button/edit.js:177
 msgid "Edit"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/checkout-button/coupon-control.js:120
 msgid "Remove"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/checkout-button/coupon-control.js:131
 msgid "Coupons are not available"
 msgstr ""
 
-#: dist/editor.js:40
+#: dist/editor.js:39
 #: src/blocks/checkout-button/coupon-control.js:131
 msgid "Type to search for a coupon…"
 msgstr ""
 
-#: dist/editor.js:40
-#: dist/editor.js:67
+#: dist/editor.js:39
+#: dist/editor.js:42
+#: src/blocks/checkout-button/coupon-control.js:145
+#: src/blocks/checkout-button/edit.js:198
+msgid "Cancel"
+msgstr ""
+
+#: dist/editor.js:39
+#: dist/editor.js:66
 #: src/blocks/checkout-button/edit.js:75
 #: src/blocks/iframe/edit.js:181
 msgid "Width"
 msgstr ""
 
 #. translators: %s: product ID.
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:129
 #, js-format
 msgid "Could not find a product with ID %s. Please select a different product."
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:170
 #: src/blocks/checkout-button/edit.js:187
 msgid "Product"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:175
 msgid "Change the selected product"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:186
 msgid "Type to search for a product…"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:334
 msgid "Allow the reader to select the variation before checkout."
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:346
 msgid "Variation"
 msgstr ""
 
-#: dist/editor.js:43
+#: dist/editor.js:42
 #: src/blocks/checkout-button/edit.js:347
 msgid "Select the product variation to be added to cart."
 msgstr ""
 
 #. translators: %s: the coupon code stored on the block.
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:378
 #, js-format
 msgid "Donation products do not support coupons. \"%s\" will not be applied."
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:381
 msgid "Donation products do not support coupons."
 msgstr ""
 
 #. translators: %s is either 'enabled' or 'disabled'.
-#: dist/editor.js:46
-#: dist/editor.js:58
+#: dist/editor.js:45
+#: dist/editor.js:57
 #: src/blocks/checkout-button/edit.js:389
 msgid "After purchase"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:393
 msgid "Name Your Price"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:395
 msgid "This product has \"Name Your Price\" toggled on. You can set the custom price for this checkout."
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:401
 msgid "Suggested price:"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:405
 msgid "Minimum price:"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:411
 msgid "Maximum price:"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:417
 msgid "Custom Price"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:428
 msgid "Seats"
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:429
 msgid "Optional. Pre-fill the number of seats. Readers can change it before paying."
 msgstr ""
 
-#: dist/editor.js:46
+#: dist/editor.js:45
 #: src/blocks/checkout-button/edit.js:432
 msgid "Default seats"
 msgstr ""
 
 #. Translators: %s is the frequency (e.g. per month, per year).
-#: dist/editor.js:49
+#: dist/editor.js:48
 #, js-format
 msgctxt "per `Frequency`"
 msgid "per %s"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Frequency"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Tiers"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Heading…"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "…"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Button text…"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Description…"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Thank you text…"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Low-tier"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Mid-tier"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "High-tier"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 #: src/blocks/donate/index.js:41
 msgid "donate"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 #: src/blocks/donate/index.js:41
 msgid "memberships"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 #: src/blocks/donate/index.js:41
 msgid "subscriptions"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 #: src/blocks/donate/index.js:44
 msgid "Manually place a donation block on any post or page on your site."
 msgstr ""
 
-#: dist/editor.js:52
-#: dist/editor.js:67
+#: dist/editor.js:51
+#: dist/editor.js:66
 #: src/blocks/donate/index.js:46
 #: src/blocks/iframe/index.js:43
 msgid "Support reference"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Could not fetch the donation settings."
 msgstr ""
 
-#: dist/editor.js:52
-#: dist/editor.js:67
+#: dist/editor.js:51
+#: dist/editor.js:66
 #: src/blocks/video-playlist/edit.js:107
 #: src/blocks/video-playlist/edit.js:112
 msgid "Error"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Go to checkout & payment settings to troubleshoot."
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "The Donate block will not be rendered."
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "The Reader Revenue platform is set to \"other\"."
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Go to checkout & payment settings to update the platform."
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "Grid View"
 msgstr ""
 
-#: dist/editor.js:52
+#: dist/editor.js:51
 msgid "List View"
 msgstr ""
 
 #. translators: %1$s: currency symbol, %2$d: minimum donation amount.
-#: dist/editor.js:55
+#: dist/editor.js:54
 #, js-format
 msgid "Warning: suggested donations should be at least the minimum donation amount (%1$s%2$d)."
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Layout"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Tiers layout is disabled if the block is set to render untiered."
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Default Tab"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Suggested Donations"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Configure manually"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Tiered"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Minimum donation"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Leave empty to use the site-wide minimum donation."
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "The Donate Block allows you to collect donations from readers. The fields are automatically defined based on your donation settings."
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Edit donation settings"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Styling"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Button Color"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "RevEngine Settings"
 msgstr ""
 
-#: dist/editor.js:55
+#: dist/editor.js:54
 msgid "Campaign ID"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 #: src/blocks/donate/index.js:61
 msgid "Alternate"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 #: src/blocks/donate/index.js:66
 msgid "Minimal"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 #: src/blocks/donate/index.js:71
 msgid "Modern"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Grid"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Show \"Load more posts\" button"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "This site is private, therefore this feature is not active."
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Infinite scroll"
 msgstr ""
 
-#: dist/editor.js:58
-#: dist/editor.js:64
+#: dist/editor.js:57
+#: dist/editor.js:63
 msgid "Text"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "None"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Excerpt"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Full Post"
 msgstr ""
 
-#: dist/editor.js:58
+#: dist/editor.js:57
 msgid "Max number of words in excerpt"
 msgstr ""
 
 #. translators: %s is the read more label'.
-#: dist/editor.js:61
-#: dist/editor.js:64
+#: dist/editor.js:60
+#: dist/editor.js:63
 msgid "Keep reading"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show featured image"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Stack on mobile"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Minimum height"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Sets a minimum height for the block, using a percentage of the screen's current height."
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show subtitle"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Color"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Typography"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Type Scale"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Dimensions"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Grid Spacing"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "List view"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Grid view"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show media on top"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show media on left"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show media on right"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Show media behind"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Landscape image shape"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "portrait image shape"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Square image shape"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Uncropped"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Write header…"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 msgid "Sorry, no posts were found."
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 #: src/blocks/homepage-articles/index.js:30
 msgid "Content Loop"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 #: src/blocks/homepage-articles/index.js:45
 msgid "homepage"
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 #: src/blocks/homepage-articles/index.js:48
 msgid "An advanced block that allows displaying content based on different parameters and visual configurations."
 msgstr ""
 
-#: dist/editor.js:64
+#: dist/editor.js:63
 #: src/blocks/homepage-articles/index.js:57
 msgctxt "block style"
 msgid "Borders"
 msgstr ""
 
 #. Translators: %s: describes what kinds of files/embeds the current user can use.
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:121
 #, js-format
 msgid "Upload a document file (PDF, Word, Excel sheet, or a PPT), choose one from the media library, %s."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:123
 msgid "embed from a URL, or upload a .zip archive containing HTML assets"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:124
 msgid "or embed from a URL"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:153
 msgid "Upload"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:85
 msgid "Media Library"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:99
 msgid "Update from URL"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/iframe-placeholder.js:99
 msgid "Embed from URL"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/index.js:25
 msgid "Iframe"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/index.js:38
 msgid "iframe"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/index.js:38
 msgid "project iframe"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/index.js:41
 msgid "Embed an iframe."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:155
 msgid "Hide iframe preview"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:155
 msgid "Show iframe preview"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:168
 msgid "Iframe Settings"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:171
 msgid "Fullscreen"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:172
 msgid "If enabled, the iframe will be full screen and hide all the post content."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:187
 msgid "Height"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:200
 msgid "This block will take over the page content."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:206
 msgid "Newspack embedded iframe"
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:69
 #: src/blocks/iframe/edit.js:102
 msgid "An error occured when uploading the iframe archive."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/iframe/edit.js:133
 msgid "An error occured when setting the iframe from the archive media."
 msgstr ""
 
-#: dist/editor.js:67
+#: dist/editor.js:66
 #: src/blocks/video-playlist/edit.js:112
 msgid "No videos found"
 msgstr ""
 
 #. translators: %1$s is the link to Google's help doc on creating YouTube playlists. %2$s is the link to the help doc on embedding playlists.
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/edit.js:176
 #, js-format
 msgid "Consider using <a href=\"%1$s\">YouTube Playlists</a> instead, which can be <a href=\"%2$s\">embedded</a> into post or page content."
 msgstr ""
 
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/index.js:23
 msgid "YouTube Video Playlist (DEPRECATED)"
 msgstr ""
 
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/index.js:33
 msgid "video"
 msgstr ""
 
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/index.js:33
 msgid "playlist"
 msgstr ""
 
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/index.js:33
 msgid "youtube"
 msgstr ""
 
-#: dist/editor.js:70
+#: dist/editor.js:69
 #: src/blocks/video-playlist/index.js:34
 msgid "Embed a playlist of latest YouTube videos."
 msgstr ""

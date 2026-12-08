@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Multibranded Site 2.4.13\n"
+"Project-Id-Version: Newspack Multibranded Site 2.5.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-multibranded-site\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-10T18:39:46+00:00\n"
+"POT-Creation-Date: 2026-12-07T18:50:29+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-multibranded-site\n"
@@ -62,6 +62,119 @@ msgstr ""
 
 #: includes/admin/class-user-primary-brand.php:63
 msgid "The user primary brand defines what brand will be applied to the user's archive."
+msgstr ""
+
+#: includes/block-theme/class-api.php:97
+msgid "That brand does not exist."
+msgstr ""
+
+#: includes/block-theme/class-api.php:118
+msgid "The copy could not be made."
+msgstr ""
+
+#: includes/block-theme/class-api.php:150
+#: includes/block-theme/class-editor-notices.php:71
+msgid "(no title)"
+msgstr ""
+
+#: includes/block-theme/class-block-theme.php:69
+msgid "Desktop header"
+msgstr ""
+
+#: includes/block-theme/class-block-theme.php:70
+msgid "Mobile header"
+msgstr ""
+
+#: includes/block-theme/class-block-theme.php:71
+msgid "Desktop footer"
+msgstr ""
+
+#: includes/block-theme/class-block-theme.php:72
+msgid "Mobile footer"
+msgstr ""
+
+#: includes/block-theme/class-block-theme.php:73
+msgid "Sidebar"
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:56
+msgid "Manage brands"
+msgstr ""
+
+#. translators: 1: menu or template part title, 2: list of brand names.
+#: includes/block-theme/class-editor-notices.php:104
+#, php-format
+msgid "“%1$s” is shared: it appears on the main site and on the %2$s brand. Changes here affect all of them."
+msgid_plural "“%1$s” is shared: it appears on the main site and on the %2$s brands. Changes here affect all of them."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: menu or template part title.
+#: includes/block-theme/class-editor-notices.php:120
+#, php-format
+msgid "“%s” appears on the main site only. Every brand uses its own version."
+msgstr ""
+
+#. translators: 1: menu or template part title, 2: list of brand names.
+#: includes/block-theme/class-editor-notices.php:130
+#, php-format
+msgid "“%1$s” is used by the %2$s brands. Changes here affect all of them."
+msgstr ""
+
+#. translators: 1: menu or template part title, 2: brand name.
+#: includes/block-theme/class-editor-notices.php:140
+#, php-format
+msgid "“%1$s” is used by the %2$s brand. Changes here only affect %2$s pages."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:162
+msgid "Brands can use their own desktop and mobile footers inside this footer. Everything else here is shared by every brand."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:163
+msgid "This footer doesn’t load a desktop footer part anymore, so every custom brand shows the blocks here, even brands with their own footer template parts set. To fix it, reset this footer or put a desktop footer part back."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:164
+msgid "This footer doesn’t load a mobile footer part anymore, so every custom brand shows the blocks here, even brands with their own footer template parts set. To fix it, reset this footer or put a mobile footer part back."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:165
+msgid "This footer doesn’t load desktop and mobile footer parts anymore, so every custom brand shows the blocks here, even brands with their own footer template parts set. To fix it, reset this footer or put those parts back."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:168
+msgid "Brands can use their own desktop and mobile headers inside this header. Everything else here is shared by every brand."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:169
+msgid "This header doesn’t load a desktop header part anymore, so every custom brand shows the blocks here, even brands with their own header template parts set. To fix it, reset this header or put a desktop header part back."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:170
+msgid "This header doesn’t load a mobile header part anymore, so every custom brand shows the blocks here, even brands with their own header template parts set. To fix it, reset this header or put a mobile header part back."
+msgstr ""
+
+#: includes/block-theme/class-editor-notices.php:171
+msgid "This header doesn’t load desktop and mobile header parts anymore, so every custom brand shows the blocks here, even brands with their own header template parts set. To fix it, reset this header or put those parts back."
+msgstr ""
+
+#: includes/block-theme/class-layouts.php:262
+msgid "That menu does not exist."
+msgstr ""
+
+#. translators: 1: name of the menu or template part copied, 2: brand name.
+#: includes/block-theme/class-layouts.php:287
+#, php-format
+msgid "%1$s [%2$s]"
+msgstr ""
+
+#: includes/block-theme/class-layouts.php:305
+msgid "The main template part for this slot could not be found."
+msgstr ""
+
+#: includes/block-theme/class-layouts.php:311
+msgid "This brand has no earlier copy to replace."
 msgstr ""
 
 #: includes/class-admin.php:58
@@ -122,6 +235,18 @@ msgstr ""
 msgid "Content within specific brands."
 msgstr ""
 
+#: includes/meta/class-block-theme-menus.php:32
+msgid "On block themes, the menu this brand shows in place of each main site menu, keyed by the main menu ID"
+msgstr ""
+
+#: includes/meta/class-block-theme-palette.php:32
+msgid "On block themes, the title of the style variation whose colors this brand starts from. Empty for the main site colors"
+msgstr ""
+
+#: includes/meta/class-block-theme-parts.php:32
+msgid "On block themes, the template part this brand shows in each header, footer and sidebar slot, keyed by slot"
+msgstr ""
+
 #: includes/meta/class-category-primary-brand.php:42
 msgid "The primary brand for a category"
 msgstr ""
@@ -156,112 +281,112 @@ msgid "The primary brand for a user"
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:137
 msgid "Brand"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:138
 msgid "Set your brand identity"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:143
 msgid "Name"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:152
 msgid "Logo"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:161
 msgid "Colors"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:162
 msgid "These are the colors you can customize for this brand in the active theme"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:177
 msgid "Reset default color"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:189
 msgid "Settings"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:193
 msgid "URL Base"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:196
 msgid "Homepage"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:197
 msgid "Default"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:205
 msgid "Slug"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:217
 msgid "Show on Front"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:220
 msgid "Latest posts"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:221
 msgid "A page"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:227
 msgid "Homepage URL"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:231
 msgid "Select a Page"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:247
 msgid "Menus"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:248
 msgid "Customize the menus for this brand"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:258
 msgid "Same as site"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:270
 msgid "Save"
 msgstr ""
 
-#: dist/admin.js:16
+#: dist/admin.js:15
 #: src/admin/views/brands/Brand.js:273
 msgid "Cancel"
 msgstr ""

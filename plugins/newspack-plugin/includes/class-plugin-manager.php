@@ -24,9 +24,9 @@ class Plugin_Manager {
 	public static $required_plugins = [
 		'akismet',
 		'jetpack',
-		'pwa',
 		'google-site-kit',
 		'newspack-blocks',
+		'newspack-content-blocks',
 		'wp-parsely',
 		'perfmatters',
 	];
@@ -113,6 +113,14 @@ class Plugin_Manager {
 				'PluginURI'   => \esc_url( 'https://newspack.com' ),
 				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
 				'Download'    => 'https://newspack.com/downloads/newspack-blocks/latest',
+			],
+			'newspack-content-blocks'     => [
+				'Name'        => \esc_html__( 'Newspack Content Blocks', 'newspack-plugin' ),
+				'Description' => \esc_html__( 'Content Loop and Carousel blocks.', 'newspack-plugin' ),
+				'Author'      => \esc_html__( 'Automattic', 'newspack-plugin' ),
+				'PluginURI'   => \esc_url( 'https://newspack.com' ),
+				'AuthorURI'   => \esc_url( 'https://automattic.com' ),
+				'Download'    => 'https://newspack.com/downloads/newspack-content-blocks/latest',
 			],
 			'newspack-content-converter'  => [
 				'Name'        => \esc_html__( 'Newspack Content Converter', 'newspack-plugin' ),
@@ -214,14 +222,6 @@ class Plugin_Manager {
 					'filename'   => 'class-publish-to-apple-news-configuration-manager.php',
 					'class_name' => 'Publish_To_Apple_News_Configuration_Manager',
 				],
-			],
-			'pwa'                         => [
-				'Name'        => \esc_html__( 'PWA', 'newspack-plugin' ),
-				'Description' => \esc_html__( 'Feature plugin to bring Progressive Web App (PWA) capabilities to Core.', 'newspack-plugin' ),
-				'Author'      => \esc_html__( 'PWA Plugin Contributors', 'newspack-plugin' ),
-				'AuthorURI'   => \esc_url( 'https://github.com/xwp/pwa-wp/graphs/contributors' ),
-				'PluginURI'   => \esc_url( 'https://github.com/xwp/pwa-wp' ),
-				'Download'    => 'wporg',
 			],
 			'redirection'                 => [
 				'Name'        => \esc_html__( 'Redirection', 'newspack-plugin' ),
