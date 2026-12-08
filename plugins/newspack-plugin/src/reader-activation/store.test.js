@@ -245,6 +245,36 @@ describe( 'Store', () => {
 		expect( warn ).toHaveBeenCalledWith( expect.stringContaining( 'merged' ), expect.any( Error ) );
 		warn.mockRestore();
 	} );
+	it( 'should keep the browser value when a merge strategy fails on a null server value', () => {
+		localStorage.setItem( 'np_reader_merged_blank', '"client"' );
+		window.newspack_reader_data = {
+			items: {
+				merged_blank: 'null',
+			},
+		};
+		const [ store ] = Store();
+		store.register( 'merged_blank', {
+			merge: () => {
+				throw new Error( 'boom' );
+			},
+		} );
+		const warn = jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		expect( () => store.rehydrate() ).not.toThrow();
+		expect( store.get( 'merged_blank' ) ).toEqual( 'client' );
+		warn.mockRestore();
+	} );
+	it( 'should not remove internal keys when the server sends a null for one', () => {
+		window.newspack_reader_data = {
+			items: {
+				_unsynced: 'null',
+			},
+		};
+		const warn = jest.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		const [ store ] = Store();
+		store.rehydrate();
+		expect( localStorage.getItem( 'np_reader__unsynced' ) ).toEqual( '[]' );
+		warn.mockRestore();
+	} );
 	it( 'should rehydrate remaining items when one value cannot be written', () => {
 		window.newspack_reader_data = {
 			items: {

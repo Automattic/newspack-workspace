@@ -112,9 +112,9 @@ function getUnsyncedKeys(): string[] {
  * A null server value means the server holds the key with nothing in it, which
  * is how an integration pull stores a field the reader left blank. The store
  * cannot hold null, so the key is removed instead, which also clears a value an
- * earlier page load left in the browser. A merge strategy cannot ask for that
- * removal: its key may be pending sync, and a removed pending key is sent to
- * the server as a delete.
+ * earlier page load left in the browser. A key whose merge strategy failed is
+ * the exception and keeps its browser value: such a key may be pending sync,
+ * and a removed pending key is sent to the server as a delete.
  *
  * @param {string} key         Store key.
  * @param {any}    serverValue Decoded value from the server.
@@ -133,11 +133,17 @@ function rehydrateItem( key: string, serverValue: unknown ): void {
 			// A failing merge strategy must not block the server value.
 			// eslint-disable-next-line no-console
 			console.warn( `Unable to rehydrate ${ key }`, err );
+			if ( serverValue === undefined || serverValue === null ) {
+				return;
+			}
 		}
 	}
 	// One key that cannot be written must not stop the keys after it.
 	try {
 		if ( value === undefined || value === null ) {
+			if ( '_' === key[ 0 ] ) {
+				throw new Error( 'Key cannot start with an underscore.' );
+			}
 			const storageKey = getStoreItemKey( key );
 			if ( config.storage.getItem( storageKey ) !== null ) {
 				config.storage.removeItem( storageKey );
