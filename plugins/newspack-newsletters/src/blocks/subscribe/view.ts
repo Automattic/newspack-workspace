@@ -201,9 +201,11 @@ domReady( function () {
 			form.classList.remove( 'in-progress' );
 			messageNode.innerHTML = wasSubscribed ? container.getAttribute( 'data-success-message' )! : message;
 			messageNode.className = `message status-${ status }`;
+			messageNode.id = messageId;
 			if ( status !== 200 ) {
-				messageNode.id = messageId;
 				messageNode.setAttribute( 'role', 'alert' );
+			} else {
+				messageNode.tabIndex = -1;
 			}
 			messageContainer.appendChild( messageNode );
 			setEmailError( isEmailError );
@@ -211,6 +213,13 @@ domReady( function () {
 				container.replaceChild( responseContainer, form );
 				form.dispatchEvent( successEvent );
 				maybeRenderAfterSuccessButton( container, responseContainer, submit );
+				const continueButton = responseContainer.querySelector< HTMLElement >( '.newspack-newsletters-subscribe__continue' );
+				if ( continueButton ) {
+					continueButton.setAttribute( 'aria-describedby', messageId );
+				} else {
+					// A live region inserted with its text is often not announced, and the form that held focus is gone. Focusing the message makes screen readers read it.
+					messageNode.focus();
+				}
 				window.newspackRAS = window.newspackRAS || [];
 				const formData = new FormData( form );
 				const lists = formData.getAll( 'lists[]' );
