@@ -23,9 +23,14 @@ defined( 'ABSPATH' ) || exit;
  */
 class My_Account_One_Time_Access {
 	/**
-	 * Most orders read for one reader.
+	 * Most purchases listed for one reader. The oldest are dropped first.
 	 */
 	const MAX_ORDERS = 50;
+
+	/**
+	 * Object cache group for each reader's matching order IDs.
+	 */
+	const CACHE_GROUP = 'newspack_one_time_access';
 
 	/**
 	 * Per-request memo of each reader's entries.
@@ -35,18 +40,115 @@ class My_Account_One_Time_Access {
 	private static array $entries_cache = [];
 
 	/**
+	 * Per-request memo of whether each reader has any entry.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $has_entries_cache = [];
+
+	/**
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
 		// After WooCommerce_My_Account's own filter, which answers without reading the value it is given.
 		\add_filter( 'wcs_my_account_redirect_to_single_subscription', [ __CLASS__, 'filter_redirect_to_single_subscription' ], 20 );
+		foreach ( [ 'woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_order_status_changed', 'woocommerce_order_refunded', 'woocommerce_trash_order', 'woocommerce_before_delete_order' ] as $hook ) {
+			\add_action( $hook, [ __CLASS__, 'flush_order_ids' ] );
+		}
+	}
+
+	/**
+	 * Drop the cached order IDs of the customer an order belongs to.
+	 *
+	 * @param int|\WC_Order $order Order or order ID.
+	 */
+	public static function flush_order_ids( $order ): void {
+		if ( ! function_exists( 'wc_get_order' ) ) {
+			return;
+		}
+		$order = $order instanceof \WC_Order ? $order : \wc_get_order( (int) $order );
+		if ( $order ) {
+			\wp_cache_delete( self::get_cache_key( (int) $order->get_customer_id() ), self::CACHE_GROUP );
+		}
+		self::reset_cache();
+	}
+
+	/**
+	 * Object cache key of a reader's matching order IDs.
+	 *
+	 * @param int $user_id User ID.
+	 * @return string
+	 */
+	private static function get_cache_key( int $user_id ): string {
+		return 'user_' . $user_id;
+	}
+
+	/**
+	 * The reader's paid orders holding one of the products, newest first, from the
+	 * object cache when it holds them. Only a full read is cached, under the reader's
+	 * own key, and the products it was read for must match.
+	 *
+	 * @param int   $user_id     User ID.
+	 * @param int[] $product_ids Product IDs of the one-time purchase rules.
+	 * @param int   $max_matches Stop after this many orders, for a yes or no answer; 0 for every purchase listed.
+	 * @return \WC_Order[]
+	 */
+	private static function get_orders( int $user_id, array $product_ids, int $max_matches = 0 ): array {
+		$key    = self::get_cache_key( $user_id );
+		$hash   = md5( \wp_json_encode( $product_ids ) );
+		$cached = \wp_cache_get( $key, self::CACHE_GROUP );
+		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash ) {
+			$orders = [];
+			foreach ( $cached['ids'] as $order_id ) {
+				$order = \wc_get_order( (int) $order_id );
+				if ( $order && (int) $order->get_customer_id() === $user_id && $order->is_paid() ) {
+					$orders[] = $order;
+				}
+			}
+			return $max_matches > 0 ? array_slice( $orders, 0, $max_matches ) : $orders;
+		}
+		$orders = Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, null, $max_matches > 0 ? $max_matches : self::MAX_ORDERS );
+		if ( 0 === $max_matches ) {
+			\wp_cache_set(
+				$key,
+				[
+					'hash' => $hash,
+					'ids'  => array_map( fn( $order ) => (int) $order->get_id(), $orders ),
+				],
+				self::CACHE_GROUP,
+				HOUR_IN_SECONDS
+			);
+		}
+		return $orders;
+	}
+
+	/**
+	 * The product IDs the one-time purchase rules name, or an empty list when the
+	 * reader cannot have an entry.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{0: array[], 1: int[]} Rules, and their product IDs.
+	 */
+	private static function get_rules_and_products( int $user_id ): array {
+		if ( ! $user_id || ! self::is_enabled() || ! function_exists( 'wc_get_orders' ) ) {
+			return [ [], [] ];
+		}
+		$rules = self::get_rules();
+		$ids   = [];
+		foreach ( $rules as $rule ) {
+			$ids = array_merge( $ids, $rule['product_ids'] );
+		}
+		$ids = array_values( array_unique( $ids ) );
+		sort( $ids );
+		return [ $rules, $ids ];
 	}
 
 	/**
 	 * Clear the per-request memo.
 	 */
 	public static function reset_cache(): void {
-		self::$entries_cache = [];
+		self::$entries_cache     = [];
+		self::$has_entries_cache = [];
 	}
 
 	/**
@@ -69,7 +171,15 @@ class My_Account_One_Time_Access {
 	 * @return bool
 	 */
 	public static function user_has_entries( int $user_id ): bool {
-		return ! empty( self::get_entries( $user_id ) );
+		if ( isset( self::$entries_cache[ $user_id ] ) ) {
+			return ! empty( self::$entries_cache[ $user_id ] );
+		}
+		if ( isset( self::$has_entries_cache[ $user_id ] ) ) {
+			return self::$has_entries_cache[ $user_id ];
+		}
+		[ $rules, $product_ids ] = self::get_rules_and_products( $user_id );
+		self::$has_entries_cache[ $user_id ] = ! empty( $rules ) && ! empty( self::get_orders( $user_id, $product_ids, 1 ) );
+		return self::$has_entries_cache[ $user_id ];
 	}
 
 	/**
@@ -141,10 +251,10 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
-	 * The reader's one-time purchases that give access, each one listed whether its access
-	 * is active or has ended, so buying a pass again adds a purchase rather than replacing
-	 * the one before. Active ones come first, soonest to end first; ended ones follow,
-	 * most recently ended first.
+	 * Every purchase a gate grants access for, listed whether its access is active or has
+	 * ended, so buying a pass again adds a purchase rather than replacing the one before.
+	 * Active ones come first, soonest to end first; ended ones follow, most recently ended
+	 * first. At most MAX_ORDERS purchases are read, the newest first.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array[] {
@@ -161,24 +271,16 @@ class My_Account_One_Time_Access {
 			return self::$entries_cache[ $user_id ];
 		}
 		self::$entries_cache[ $user_id ] = [];
-		if ( ! $user_id || ! self::is_enabled() || ! function_exists( 'wc_get_orders' ) ) {
-			return [];
-		}
-		$rules = self::get_rules();
+		[ $rules, $product_ids ]         = self::get_rules_and_products( $user_id );
 		if ( empty( $rules ) ) {
 			return [];
 		}
 
-		$now         = time();
-		$product_ids = [];
-		foreach ( $rules as $rule ) {
-			$product_ids = array_merge( $product_ids, $rule['product_ids'] );
-		}
-		$product_ids = array_values( array_unique( $product_ids ) );
+		$now = time();
 
 		$active = [];
 		$ended  = [];
-		foreach ( Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, null, self::MAX_ORDERS ) as $order ) {
+		foreach ( self::get_orders( $user_id, $product_ids ) as $order ) {
 			$date_created = $order->get_date_created();
 			if ( ! $date_created ) {
 				continue;
@@ -260,7 +362,8 @@ class My_Account_One_Time_Access {
 
 	/**
 	 * What the reader paid for a one-time purchase: the order's total when the purchase
-	 * is all the order holds, so discounts and tax count, else the line's own total.
+	 * is all the order holds, so discounts and tax count, else the line's total after
+	 * discounts, less what was refunded on it, with tax when the shop shows prices with tax.
 	 *
 	 * @param array $entry An entry, as get_entries() returns it.
 	 * @return string Price markup.
@@ -270,7 +373,16 @@ class My_Account_One_Time_Access {
 		if ( 1 === count( $order->get_items() ) ) {
 			return (string) $order->get_formatted_order_total();
 		}
-		return (string) $order->get_formatted_line_subtotal( $entry['item'] );
+		$item    = $entry['item'];
+		$item_id = $item->get_id();
+		$amount  = (float) $item->get_total() - (float) $order->get_total_refunded_for_item( $item_id );
+		if ( 'incl' === \get_option( 'woocommerce_tax_display_cart' ) ) {
+			$amount += (float) $item->get_total_tax();
+			foreach ( array_keys( (array) ( $item->get_taxes()['total'] ?? [] ) ) as $tax_id ) {
+				$amount -= (float) $order->get_tax_refunded_for_item( $item_id, $tax_id );
+			}
+		}
+		return \wc_price( $amount, [ 'currency' => $order->get_currency() ] );
 	}
 
 	/**
