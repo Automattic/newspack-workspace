@@ -186,12 +186,9 @@ if ( $giving_summary ) :
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php
 					if ( $is_subscription ) {
-						My_Account_UI_V1::render_subscription_status( $donation );
+						My_Account_UI_V1::render_subscription_status_inline( $donation );
 					} else {
-						My_Account_UI_V1::render_state_badge( $donation->get_status(), My_Account_UI_V1::get_order_status_label( $donation ) );
-						if ( My_Account_UI_V1::order_can_be_paid( $donation ) ) {
-							My_Account_UI_V1::render_order_pay_link( $donation );
-						}
+						My_Account_UI_V1::render_order_status( $donation, My_Account_UI_V1::get_order_status_label( $donation ), My_Account_UI_V1::order_can_be_paid( $donation ) );
 					}
 					?>
 				</td>

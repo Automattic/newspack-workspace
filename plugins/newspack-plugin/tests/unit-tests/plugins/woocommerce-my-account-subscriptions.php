@@ -930,4 +930,34 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'We email you when each donation is due', My_Account_Subscriptions::get_payment_method_label( $donation, $user_id ) );
 		$this->assertSame( 'We email you when each payment is due', My_Account_Subscriptions::get_payment_method_label( $digital, $user_id ) );
 	}
+
+	/**
+	 * Every status in the Previous subscriptions and Related subscriptions tables is an icon and its label, never a badge.
+	 */
+	public function test_tables_show_statuses_as_icon_and_text() {
+		$user_id = $this->sign_in_reader();
+		$expired = $this->make_subscription( $user_id, self::DIGITAL, 'expired', [ 'end' => strtotime( '2026-02-01 10:00:00 UTC' ) ] );
+
+		ob_start();
+		wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] );
+		$previous = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $previous, $table ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status', $table[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
+
+		ob_start();
+		wc_get_template(
+			'myaccount/related-subscriptions.php',
+			[
+				'subscriptions' => [ $expired->get_id() => $expired ],
+				'order_id'      => 1,
+			]
+		);
+		$related = ob_get_clean();
+
+		$this->assertSame( 1, preg_match( '/<table\b.*?<\/table>/s', $related, $table ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status', $table[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $table[0] );
+	}
 }

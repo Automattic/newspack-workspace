@@ -270,6 +270,9 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'woocommerce-orders-table__row--status-expired', $output );
 		$this->assertStringContainsString( 'Expired', $output );
 		$this->assertStringNotContainsString( 'Ended:', $output );
+		$this->assertSame( 1, preg_match( '/<tr\b[^>]*woocommerce-orders-table__row--status-expired.*?<\/tr>/s', $output, $row ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--error"', $row[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__badge', $row[0] );
 	}
 
 	/**

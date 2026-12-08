@@ -1676,7 +1676,8 @@ class My_Account_UI_V1 {
 	/**
 	 * The icon that marks an order or subscription status: a tick for settled
 	 * states, a crossed circle for ended ones, the warning notice's triangle for
-	 * a failed payment, and a clock or part-filled circle for states still in progress.
+	 * a failed payment, a back arrow for a refund, and a clock or part-filled
+	 * circle for states still in progress.
 	 *
 	 * @param string $status Order or subscription status, without the `wc-` prefix.
 	 * @return string A `Newspack_UI_Icons` icon name.
@@ -1690,6 +1691,7 @@ class My_Account_UI_V1 {
 			'expired'        => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
+			'refunded'       => 'arrowLeft',
 		];
 		return $icons[ $status ] ?? 'pending';
 	}
@@ -1702,6 +1704,15 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_status( string $status, string $label ): void {
 		self::print_status( self::get_status_modifier( $status ), self::get_status_icon( $status ), $label );
+	}
+
+	/**
+	 * Render an in-progress status with no severity: the pending icon and a label.
+	 *
+	 * @param string $label Label to show.
+	 */
+	public static function render_neutral_status( string $label ): void {
+		self::print_status( '', 'pending', $label );
 	}
 
 	/**
@@ -1814,6 +1825,18 @@ class My_Account_UI_V1 {
 	 */
 	public static function render_subscription_status( $subscription ): void {
 		self::print_badge( self::get_subscription_status_modifier( $subscription ), self::get_subscription_status_label( $subscription ) );
+	}
+
+	/**
+	 * Render a subscription's state as an icon and its label, for a table cell. It has the
+	 * label and severity of the card's badge.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 */
+	public static function render_subscription_status_inline( $subscription ): void {
+		$payment_failed = self::subscription_payment_failed( $subscription );
+		$icon_status    = $payment_failed ? 'failed' : $subscription->get_status();
+		self::print_status( self::get_subscription_status_modifier( $subscription ), self::get_status_icon( $icon_status ), self::get_subscription_status_label( $subscription, $payment_failed ) );
 	}
 
 	/**
