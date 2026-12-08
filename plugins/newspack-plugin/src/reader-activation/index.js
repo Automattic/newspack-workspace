@@ -633,7 +633,7 @@ export function register( email, integrationId, profileFields = {}, options = {}
 			if ( Array.isArray( data.skipped_metadata_keys ) && data.skipped_metadata_keys.length ) {
 				// eslint-disable-next-line no-console
 				console.warn(
-					`[Newspack] Registration metadata keys not stored for the "${ integrationId }" integration, which has to declare them on the server:`,
+					`[Newspack] The server did not store these registration metadata keys for the "${ integrationId }" integration. It stores only keys the integration declares, and never reserved ones:`,
 					data.skipped_metadata_keys
 				);
 			}
