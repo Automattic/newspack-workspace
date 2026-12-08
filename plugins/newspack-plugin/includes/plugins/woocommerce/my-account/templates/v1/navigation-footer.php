@@ -28,7 +28,10 @@ $signed_in_as = $reader->user_email;
 $shows_name   = ! \Newspack\Reader_Activation::has_email_derived_display_name( $reader );
 $shown_text   = $shows_name ? $reader->display_name : $signed_in_as;
 $sign_out_words = preg_split( '/\s+/u', trim( (string) $sign_out_label ) );
-$sign_out_last  = (string) array_pop( $sign_out_words );
+if ( false === $sign_out_words ) {
+	$sign_out_words = [];
+}
+$sign_out_last = (string) array_pop( $sign_out_words );
 ?>
 <div class="newspack-my-account__navigation-footer">
 	<?php if ( ! empty( $footer_items ) ) : ?>
