@@ -232,7 +232,7 @@ class Newspack_Newsletters_Settings {
 						'value' => 'grid',
 					],
 				],
-				'help'              => __( "Grid shows each newsletter's image above its name. It works best when every newsletter has one.", 'newspack-newsletters' ),
+				'help'              => __( "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.", 'newspack-newsletters' ),
 				'group'             => 'my_account',
 				'onboarding'        => false,
 			),

@@ -38,7 +38,7 @@ const NEWSLETTERS_SETTINGS = {
 			type: 'toggle',
 			group: 'my_account',
 			value: 'list',
-			help: "Grid shows each newsletter's image above its name. It works best when every newsletter has one.",
+			help: "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.",
 			options: [
 				{ name: 'List', value: 'list' },
 				{ name: 'Grid', value: 'grid' },
