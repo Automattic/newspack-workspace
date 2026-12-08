@@ -201,117 +201,121 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 		$password_helper = __( "Use a password you don't use on other sites.", 'newspack-plugin' );
 	}
 	?>
-	<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-3">
-		<div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-			<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Password', 'newspack-plugin' ); ?></h2>
-			<p class="newspack-ui__helper-text"><?php echo \esc_html( $password_helper ); ?></p>
+	<div class="newspack-ui__box newspack-ui__box--border newspack-my-account__settings-card">
+		<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
+			<div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+				<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Password', 'newspack-plugin' ); ?></h2>
+				<p class="newspack-ui__helper-text"><?php echo \esc_html( $password_helper ); ?></p>
+			</div>
+			<?php if ( ! $has_password_form ) : ?>
+			<a id="newspack-my-account__reset-password" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small" href="<?php echo '?' . \esc_attr( $newspack_reset_password_arg ) . '=' . \esc_attr( \wp_create_nonce( $newspack_reset_password_arg ) ); ?>">
+				<?php echo \esc_html( $without_password ? __( 'Create a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ) ); ?>
+			</a>
+			<?php else : ?>
+			<a
+				class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
+				href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
+				role="button"
+				aria-expanded="<?php echo $is_password_open ? 'true' : 'false'; ?>"
+				aria-controls="newspack-my-account__password-form"
+				data-password-toggle
+				<?php echo $is_password_open ? 'hidden' : ''; ?>
+			>
+				<?php \esc_html_e( 'Change password', 'newspack-plugin' ); ?>
+			</a>
+			<?php endif; ?>
 		</div>
-		<?php if ( ! $has_password_form ) : ?>
-		<a id="newspack-my-account__reset-password" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small" href="<?php echo '?' . \esc_attr( $newspack_reset_password_arg ) . '=' . \esc_attr( \wp_create_nonce( $newspack_reset_password_arg ) ); ?>">
-			<?php echo \esc_html( $without_password ? __( 'Create a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ) ); ?>
-		</a>
-		<?php else : ?>
-		<a
-			class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small"
-			href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url( true ) ); ?>"
-			role="button"
-			aria-expanded="<?php echo $is_password_open ? 'true' : 'false'; ?>"
-			aria-controls="newspack-my-account__password-form"
-			data-password-toggle
-			<?php echo $is_password_open ? 'hidden' : ''; ?>
-		>
-			<?php \esc_html_e( 'Change password', 'newspack-plugin' ); ?>
-		</a>
+		<?php if ( $has_password_form ) : ?>
+		<form method="post" id="newspack-my-account__password-form" class="woocommerce-ResetPassword lost_reset_password newspack-my-account__password-form" <?php echo $is_password_open ? '' : 'hidden'; ?>>
+			<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
+				<span class="newspack-ui__label-row newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-2 newspack-ui__spacing-bottom--1">
+					<label for="current_password"><?php esc_html_e( 'Current password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
+					<a id="newspack-my-account__reset-password" class="newspack-ui__link newspack-ui--block-on-interaction" href="<?php echo '?' . \esc_attr( $newspack_reset_password_arg ) . '=' . \esc_attr( \wp_create_nonce( $newspack_reset_password_arg ) ); ?>"><?php \esc_html_e( 'Forgot password', 'newspack-plugin' ); ?></a>
+				</span>
+				<div class="newspack-ui__password-field">
+					<input
+						type="password"
+						class="woocommerce-Input--text input-text"
+						name="current_password"
+						id="current_password"
+						<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'current_password' ); ?>
+						required
+						aria-required="true"
+					/>
+					<?php Newspack_UI::print_password_toggle(); ?>
+				</div>
+				<?php My_Account_UI_V1_Passwords::print_field_error( 'current_password' ); ?>
+			</div>
+			<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
+				<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
+				<div class="newspack-ui__password-field">
+					<input
+						type="password"
+						class="woocommerce-Input--text input-text"
+						name="password_1"
+						id="password_1"
+						autocomplete="new-password"
+						<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_1' ); ?>
+						required
+						aria-required="true"
+					/>
+					<?php Newspack_UI::print_password_toggle(); ?>
+				</div>
+				<?php My_Account_UI_V1_Passwords::print_field_error( 'password_1' ); ?>
+			</div>
+			<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
+				<label for="password_2"><?php esc_html_e( 'Re-enter new password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
+				<div class="newspack-ui__password-field">
+					<input
+						type="password"
+						class="woocommerce-Input--text input-text"
+						name="password_2"
+						id="password_2"
+						autocomplete="new-password"
+						<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_2' ); ?>
+						required
+						aria-required="true"
+					/>
+					<?php Newspack_UI::print_password_toggle(); ?>
+				</div>
+				<?php My_Account_UI_V1_Passwords::print_field_error( 'password_2' ); ?>
+			</div>
+
+			<?php do_action( 'newspack_woocommerce_resetpassword_form' ); ?>
+
+			<p class="woocommerce-buttons-card">
+				<input type="hidden" name="wc_reset_password" value="true" />
+				<input type="hidden" name="action" value="newspack_my_account_reset_password" />
+				<button
+					type="submit"
+					class="woocommerce-Button button primary newspack-ui__button--wide-on-mobile newspack-ui--block-on-interaction"
+					value="<?php esc_attr_e( 'Save', 'newspack-plugin' ); ?>"
+				>
+					<?php esc_html_e( 'Save password', 'newspack-plugin' ); ?>
+				</button>
+				<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" role="button" data-password-cancel>
+					<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
+				</a>
+			</p>
+
+			<?php wp_nonce_field( 'reset_password', 'woocommerce-reset-password-nonce' ); ?>
+
+		</form>
 		<?php endif; ?>
 	</div>
-	<?php if ( $has_password_form ) : ?>
-	<form method="post" id="newspack-my-account__password-form" class="woocommerce-ResetPassword lost_reset_password newspack-my-account__password-form" <?php echo $is_password_open ? '' : 'hidden'; ?>>
-		<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
-			<span class="newspack-ui__label-row newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-2 newspack-ui__spacing-bottom--1">
-				<label for="current_password"><?php esc_html_e( 'Current password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
-				<a id="newspack-my-account__reset-password" class="newspack-ui__link newspack-ui--block-on-interaction" href="<?php echo '?' . \esc_attr( $newspack_reset_password_arg ) . '=' . \esc_attr( \wp_create_nonce( $newspack_reset_password_arg ) ); ?>"><?php \esc_html_e( 'Forgot password', 'newspack-plugin' ); ?></a>
-			</span>
-			<div class="newspack-ui__password-field">
-				<input
-					type="password"
-					class="woocommerce-Input--text input-text"
-					name="current_password"
-					id="current_password"
-					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'current_password' ); ?>
-					required
-					aria-required="true"
-				/>
-				<?php Newspack_UI::print_password_toggle(); ?>
-			</div>
-			<?php My_Account_UI_V1_Passwords::print_field_error( 'current_password' ); ?>
-		</div>
-		<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
-			<label for="password_1"><?php esc_html_e( 'New password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
-			<div class="newspack-ui__password-field">
-				<input
-					type="password"
-					class="woocommerce-Input--text input-text"
-					name="password_1"
-					id="password_1"
-					autocomplete="new-password"
-					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_1' ); ?>
-					required
-					aria-required="true"
-				/>
-				<?php Newspack_UI::print_password_toggle(); ?>
-			</div>
-			<?php My_Account_UI_V1_Passwords::print_field_error( 'password_1' ); ?>
-		</div>
-		<div class="woocommerce-form-row woocommerce-form-row--wide form-row form-row-wide">
-			<label for="password_2"><?php esc_html_e( 'Re-enter new password', 'newspack-plugin' ); ?>&nbsp;<span class="required" aria-hidden="true">*</span><span class="screen-reader-text"><?php esc_html_e( 'Required', 'newspack-plugin' ); ?></span></label>
-			<div class="newspack-ui__password-field">
-				<input
-					type="password"
-					class="woocommerce-Input--text input-text"
-					name="password_2"
-					id="password_2"
-					autocomplete="new-password"
-					<?php My_Account_UI_V1_Passwords::print_field_error_attributes( 'password_2' ); ?>
-					required
-					aria-required="true"
-				/>
-				<?php Newspack_UI::print_password_toggle(); ?>
-			</div>
-			<?php My_Account_UI_V1_Passwords::print_field_error( 'password_2' ); ?>
-		</div>
-
-		<?php do_action( 'newspack_woocommerce_resetpassword_form' ); ?>
-
-		<p class="woocommerce-buttons-card">
-			<input type="hidden" name="wc_reset_password" value="true" />
-			<input type="hidden" name="action" value="newspack_my_account_reset_password" />
-			<button
-				type="submit"
-				class="woocommerce-Button button primary newspack-ui__button--wide-on-mobile newspack-ui--block-on-interaction"
-				value="<?php esc_attr_e( 'Save', 'newspack-plugin' ); ?>"
-			>
-				<?php esc_html_e( 'Save password', 'newspack-plugin' ); ?>
-			</button>
-			<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( My_Account_UI_V1_Passwords::get_password_section_url() ); ?>" role="button" data-password-cancel>
-				<?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?>
-			</a>
-		</p>
-
-		<?php wp_nonce_field( 'reset_password', 'woocommerce-reset-password-nonce' ); ?>
-
-	</form>
-	<?php endif; ?>
 </section>
 
 <section id="delete-account" class="newspack-my-account__settings-row">
-	<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-3">
-		<div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-			<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h2>
-			<p class="newspack-ui__helper-text"><?php echo \esc_html( My_Account_UI_V1::get_delete_account_summary( (int) $user->ID ) ); ?></p>
+	<div class="newspack-ui__box newspack-ui__box--border newspack-my-account__settings-card">
+		<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
+			<div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+				<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h2>
+				<p class="newspack-ui__helper-text"><?php echo \esc_html( My_Account_UI_V1::get_delete_account_summary( (int) $user->ID ) ); ?></p>
+			</div>
+			<a class="newspack-ui__button newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small" href="<?php echo '?' . \esc_attr( $newspack_delete_account_arg ) . '=' . \esc_attr( WooCommerce_My_Account::get_delete_account_nonce() ); ?>">
+				<?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?>
+			</a>
 		</div>
-		<a class="newspack-ui__button newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small" href="<?php echo '?' . \esc_attr( $newspack_delete_account_arg ) . '=' . \esc_attr( WooCommerce_My_Account::get_delete_account_nonce() ); ?>">
-			<?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?>
-		</a>
 	</div>
 </section>
 <?php endif; ?>

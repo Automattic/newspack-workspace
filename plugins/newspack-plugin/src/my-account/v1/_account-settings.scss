@@ -1,7 +1,7 @@
 @use "../../newspack-ui/scss/mixins";
 
 .newspack-my-account {
-	.newspack-ui__box.newspack-my-account__profile-card {
+	.newspack-ui__box:is(.newspack-my-account__profile-card, .newspack-my-account__settings-card) {
 		margin-bottom: 0;
 
 		@include mixins.media-below( mobile ) {
@@ -9,16 +9,23 @@
 			border-radius: 0;
 			padding: 0;
 		}
+	}
 
-		> h2 {
-			margin: 0 0 var(--newspack-ui-spacer-4);
+	.newspack-ui__box.newspack-my-account__profile-card > h2 {
+		margin: 0 0 var(--newspack-ui-spacer-4);
+	}
+
+	.woocommerce-MyAccount-content > :is(.newspack-my-account__profile, .newspack-my-account__settings-row) + .newspack-my-account__settings-row {
+		@include mixins.media( mobile ) {
+			border-top: 0;
+			margin-top: var(--newspack-ui-spacer-3);
+			padding-top: 0;
 		}
 	}
 
-	.woocommerce-MyAccount-content > .newspack-my-account__profile + .newspack-my-account__settings-row {
-		@include mixins.media( mobile ) {
-			border-top: 0;
-			padding-top: 0;
+	.newspack-my-account__settings-row-header.newspack-ui__stack {
+		@include mixins.media-below( mobile ) {
+			align-items: flex-start;
 		}
 	}
 

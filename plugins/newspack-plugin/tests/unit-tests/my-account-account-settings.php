@@ -433,11 +433,11 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Password and Delete account are two rows of the same kind: the same header
-	 * markup, then a small button. Delete account keeps the link the delete
-	 * dialog opens from.
+	 * Password and Delete account are bordered cards like Profile, with the same
+	 * header markup and a small button. The change password form sits inside the
+	 * Password card, and Delete account keeps the link the delete dialog opens from.
 	 */
-	public function test_delete_row_matches_password_row() {
+	public function test_password_and_delete_sit_in_cards() {
 		$user = $this->sign_in_reader();
 		$html = $this->render_template( $user );
 
@@ -447,10 +447,14 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		];
 		foreach ( $rows as $section_id => $heading ) {
 			$this->assertMatchesRegularExpression(
-				'#<section id="' . $section_id . '" class="newspack-my-account__settings-row"><div class="newspack-my-account__settings-row-header [^"]*"><div class="newspack-my-account__settings-row-text [^"]*"><h2 class="newspack-ui__font--m">' . $heading . '</h2><p class="newspack-ui__helper-text">#',
+				'#<section id="' . $section_id . '" class="newspack-my-account__settings-row"><div class="newspack-ui__box newspack-ui__box--border newspack-my-account__settings-card"><div class="newspack-my-account__settings-row-header [^"]*"><div class="newspack-my-account__settings-row-text [^"]*"><h2 class="newspack-ui__font--m">' . $heading . '</h2><p class="newspack-ui__helper-text">#',
 				$html
 			);
 		}
+
+		$password = substr( $html, strpos( $html, '<section id="account-password"' ) );
+		$password = substr( $password, 0, strpos( $password, '</section>' ) );
+		$this->assertMatchesRegularExpression( '#<form[^>]*id="newspack-my-account__password-form"[^>]*>.*</form></div>$#s', $password );
 
 		$button = $this->tag( '/<a class="newspack-ui__button newspack-ui__button--destructive[^"]*"[^>]*>/', $html );
 		$this->assertStringContainsString( 'newspack-ui__button--outline newspack-ui__button--small', $button );
