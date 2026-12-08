@@ -288,6 +288,7 @@ class Newspack_Test_My_Account_Delete_Account_Modal extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Manage donations', $donor_modal );
 		$this->assertStringNotContainsString( 'Manage subscriptions', $donor_modal );
+		$this->assertStringContainsString( 'recurring payments will be canceled', $donor_modal );
 		$this->assertStringContainsString( 'Manage subscriptions', $mixed_modal );
 		$this->assertStringContainsString( 'Manage donations', $mixed_modal );
 	}
