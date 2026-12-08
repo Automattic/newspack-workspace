@@ -137,7 +137,7 @@ final class Reader_Registration {
 	 * @param string $integration_id Integration ID.
 	 * @return string[] Sanitized meta keys, none of them reserved.
 	 */
-	public static function get_registration_meta_keys( string $integration_id ): array {
+	public static function get_frontend_registration_meta_keys( string $integration_id ): array {
 		$integration = Integrations::get_integration( $integration_id );
 		// The condition the endpoint uses to run the class's validator, so a
 		// declaration never covers a request that validator did not check.
@@ -732,7 +732,7 @@ final class Reader_Registration {
 		// may be one another plugin reads as proof of something, so the rest is
 		// skipped rather than checked against a list of known ones.
 		$user_metadata = $request->get_param( 'metadata' );
-		$declared_keys = self::get_registration_meta_keys( $integration_id );
+		$declared_keys = self::get_frontend_registration_meta_keys( $integration_id );
 		$skipped_keys  = [];
 		if ( ! empty( $user_metadata ) && is_array( $user_metadata ) ) {
 			foreach ( $user_metadata as $meta_key => $meta_value ) {

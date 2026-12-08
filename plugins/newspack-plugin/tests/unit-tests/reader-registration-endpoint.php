@@ -1647,7 +1647,7 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 	public function test_get_registration_meta_keys() {
 		$this->assertSame(
 			[],
-			Reader_Registration::get_registration_meta_keys( self::$integration_id ),
+			Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id ),
 			'An integration that declares nothing accepts no metadata keys.'
 		);
 
@@ -1657,14 +1657,14 @@ class Newspack_Test_Frontend_Registration_Endpoint extends WP_UnitTestCase {
 			return [ 'Partner_Member_ID', 'np_reader_email_verified', 123, [ 'nested' ], '', 'partner_member_id', 'crm_contact_id' ];
 		};
 		add_filter( 'newspack_frontend_registration_meta_keys', $declare, 10, 2 );
-		$keys = Reader_Registration::get_registration_meta_keys( self::$integration_id );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
 		remove_filter( 'newspack_frontend_registration_meta_keys', $declare, 10 );
 
 		$this->assertSame( [ 'partner_member_id', 'crm_contact_id' ], $keys );
 		$this->assertSame( self::$integration_id, $seen_id );
 
 		add_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
-		$keys = Reader_Registration::get_registration_meta_keys( self::$integration_id );
+		$keys = Reader_Registration::get_frontend_registration_meta_keys( self::$integration_id );
 		remove_filter( 'newspack_frontend_registration_meta_keys', '__return_false' );
 		$this->assertSame( [], $keys, 'A filter that returns a non-array declares nothing.' );
 	}
