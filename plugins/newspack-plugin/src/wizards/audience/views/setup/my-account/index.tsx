@@ -275,11 +275,11 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						description={
 							isBlockTheme
 								? __(
-										'Set the page My Account opens on, add your own links to its menu, and choose whether to warn readers about payment problems.',
+										'Choose which page My Account starts on, which links its menu shows and whether it alerts readers to payment problems.',
 										'newspack-plugin'
 								  )
 								: __(
-										'How readers open My Account and where they start, the extra links it shows, and whether it warns them about payment problems.',
+										'Choose how readers open My Account, which page it starts on, which links its menu shows and whether it alerts them to payment problems.',
 										'newspack-plugin'
 								  )
 						}

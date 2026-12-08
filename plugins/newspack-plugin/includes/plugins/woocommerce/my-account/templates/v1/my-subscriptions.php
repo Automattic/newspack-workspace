@@ -182,12 +182,12 @@ if ( $has_institutions ) {
 		if ( 1 < $current_page ) :
 			printf(
 				// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
-				esc_html__( 'You have reached the end of subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
+				esc_html__( 'You\'ve reached the end of your subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
 				'<a href="' . esc_url( wc_get_endpoint_url( 'subscriptions', 1 ) ) . '">',
 				'</a>'
 			);
 		else :
-			esc_html_e( 'You have no active subscriptions.', 'newspack-plugin' );
+			esc_html_e( 'You don\'t have any active subscriptions.', 'newspack-plugin' );
 			?>
 			<a class="woocommerce-Button button" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); ?>">
 				<?php esc_html_e( 'Browse products', 'newspack-plugin' ); ?>

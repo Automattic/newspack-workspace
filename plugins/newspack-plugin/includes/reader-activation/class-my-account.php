@@ -314,7 +314,7 @@ class My_Account {
 		$pass2 = isset( $_POST['password_2'] ) && \is_string( $_POST['password_2'] ) ? \wp_unslash( $_POST['password_2'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passwords are not sanitized.
 
 		if ( '' === $pass1 || $pass1 !== $pass2 ) {
-			self::set_notice( \__( 'Passwords do not match. Please try again.', 'newspack-plugin' ), 'error' );
+			self::set_notice( \__( 'Enter the same new password in both fields.', 'newspack-plugin' ), 'error' );
 			return false;
 		}
 		// Require the current password unless the reader has none yet. An explicit
@@ -380,7 +380,7 @@ class My_Account {
 		if ( 'newspack_my_account_save_account' === $action ) {
 			$saved = self::handle_save_account();
 			self::set_notice(
-				$saved ? self::get_save_account_message() : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+				$saved ? self::get_save_account_message() : \__( 'We couldn\'t save your profile. Try again.', 'newspack-plugin' ),
 				$saved ? 'success' : 'error'
 			);
 			\wp_safe_redirect( self::get_endpoint_url( self::ENDPOINT_EDIT_ACCOUNT ) );
@@ -834,7 +834,7 @@ class My_Account {
 	 * Render the dashboard landing. Stub; refined in a later task.
 	 */
 	protected static function render_dashboard(): void {
-		echo '<p>' . \esc_html__( 'Welcome to your account.', 'newspack-plugin' ) . '</p>';
+		echo '<p>' . \esc_html__( 'Use the menu to view or change your account.', 'newspack-plugin' ) . '</p>';
 	}
 
 	/**
@@ -864,7 +864,7 @@ class My_Account {
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_email"><?php \esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
 					<input type="email" class="woocommerce-Input input-text" name="account_email" id="account_email" value="<?php echo \esc_attr( $user->user_email ); ?>" autocomplete="email" readonly disabled />
-					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address cannot be changed here.', 'newspack-plugin' ); ?></span>
+					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address can\'t be changed here.', 'newspack-plugin' ); ?></span>
 				</p>
 				<?php
 				/** Lets integrations add fields, mirroring the Woo template hook. */
@@ -906,7 +906,7 @@ class My_Account {
 		</section>
 		<section id="delete-account">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Please note, account deletion is final, and there will be no way to restore your account.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'Deletes your account and all your data. You can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<p class="woocommerce-buttons-card">
 				<a class="newspack-ui__button newspack-ui__button--destructive" href="<?php echo \esc_url( self::get_endpoint_url( self::ENDPOINT_DELETE_ACCOUNT ) ); ?>"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></a>
 			</p>
@@ -935,7 +935,7 @@ class My_Account {
 		?>
 		<section id="delete-account-confirm">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'This action is permanent. To confirm, submit the request below and follow the link we email you.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'We\'ll email you a link. Your account is deleted when you open it, and you can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<form method="post" action="">
 				<?php \wp_nonce_field( 'newspack_my_account_delete', 'newspack_my_account_delete_nonce' ); ?>
 				<input type="hidden" name="action" value="newspack_my_account_request_delete" />

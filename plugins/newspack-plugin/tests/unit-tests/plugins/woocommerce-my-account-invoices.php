@@ -1106,7 +1106,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * The cancel message is plain text, and falls back to the default when empty.
 	 */
 	public function test_cancel_message_is_plain_text_with_a_default() {
-		$default = 'We appreciate your generous support, even if you can no longer donate at this time.';
+		$default = 'Thank you for your support, even if you can\'t keep donating right now.';
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
 		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
 		$this->assertSame( '', My_Account_Invoices::get_settings()['cancel_message'] );

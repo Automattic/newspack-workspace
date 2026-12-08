@@ -566,15 +566,15 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertSame( [ 'donation', 'newsletters', 'account' ], array_column( $cards, 'key' ) );
 		$this->assertSame( '$12.00', $cards[0]['title'], 'Titled by its amount, as the Donations page titles it.' );
 		$this->assertSame( 'Next donation: January 14, 2027', $cards[0]['lines'][0] );
-		$this->assertSame( 'You have given $15.00 this year. · View your ' . $year . ' statement (opens in a new tab)', self::text( $cards[0]['lines'][1] ) );
+		$this->assertSame( 'You\'ve given $15.00 this year. · View your ' . $year . ' statement (opens in a new tab)', self::text( $cards[0]['lines'][1] ) );
 		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_statement_url( (string) $year ) ) . '"', $cards[0]['lines'][1] );
 		$this->assertSame( [ 'Manage donation' ], array_column( $cards[0]['actions'], 'label' ) );
 		$this->assertSame( 'Donor since January ' . $year, $cards[2]['lines'][1] );
-		$this->assertStringContainsString( 'You have given <span class="woocommerce-Price-amount amount"><bdi>', $this->overview_html( $user_id ), 'Amounts keep their bdi.' );
+		$this->assertStringContainsString( 'You\'ve given <span class="woocommerce-Price-amount amount"><bdi>', $this->overview_html( $user_id ), 'Amounts keep their bdi.' );
 
 		My_Account_Invoices::update_settings( [ 'statements' => false ] );
 		$cards = $this->cards( $user_id );
-		$this->assertSame( 'You have given $15.00 this year.', self::text( $cards[0]['lines'][1] ), 'No statement link while the publisher offers no statements.' );
+		$this->assertSame( 'You\'ve given $15.00 this year.', self::text( $cards[0]['lines'][1] ), 'No statement link while the publisher offers no statements.' );
 		$this->assertStringNotContainsString( My_Account_Invoices::STATEMENT_ENDPOINT, $cards[0]['lines'][1] );
 	}
 

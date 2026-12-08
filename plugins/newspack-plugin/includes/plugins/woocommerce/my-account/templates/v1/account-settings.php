@@ -130,7 +130,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 						echo \wp_kses_post(
 							sprintf(
 								// Translators: %s is the account's current email address.
-								__( 'This email address is pending verification. Please verify to complete the change request, or cancel the change to retain the current account email: %s', 'newspack-plugin' ),
+								__( 'We sent a link to this address. Open it to confirm the change. Until then, your account email stays %s.', 'newspack-plugin' ),
 								"<a href='mailto:$user->user_email'>$user->user_email</a>"
 							)
 						);

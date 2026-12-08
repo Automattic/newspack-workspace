@@ -226,7 +226,7 @@ if ( $giving_summary ) :
 	<?php
 	printf(
 		// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
-		esc_html__( 'You have reached the end of your donations. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
+		esc_html__( 'You\'ve reached the end of your donations. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
 		'<a href="' . esc_url( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), 1 ) ) . '">',
 		'</a>'
 	);

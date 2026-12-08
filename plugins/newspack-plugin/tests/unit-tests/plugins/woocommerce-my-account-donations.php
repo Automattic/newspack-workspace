@@ -1101,7 +1101,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<h2>Previous donations</h2>', $second_page );
 		$this->assertStringContainsString( 'woocommerce-Button--next', $second_page );
-		$this->assertStringContainsString( 'You have reached the end of your donations', $fourth_page );
+		$this->assertStringContainsString( 'You&#039;ve reached the end of your donations', $fourth_page );
 	}
 
 	/**
@@ -1411,7 +1411,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		My_Account_UI_V1::cancel_subscription_modal( $sub );
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( 'No more payments will be taken, including the one due on <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>.', $html );
+		$this->assertStringContainsString( 'We won\'t take any more payments, including the one due on <strong>' . wp_date( 'd/m/Y', $next ) . '</strong>.', $html );
 		$this->assertStringNotContainsString( 'continue until', $html );
 		$this->assertStringNotContainsString( 'In 3 days', $html );
 	}
@@ -1509,7 +1509,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Your last donation was on 05/11/2026.', $paid );
 		$this->assertStringNotContainsString( 'Your last donation', $unpaid );
-		$this->assertStringContainsString( 'No more payments will be taken', $unpaid );
+		$this->assertStringContainsString( 'We won\'t take any more payments', $unpaid );
 	}
 
 	/**
@@ -1526,7 +1526,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'continue until', $html );
-		$this->assertStringContainsString( 'no further payments will be taken', $html );
+		$this->assertStringContainsString( 'we won&#039;t take any more payments', $html );
 	}
 
 	/**
