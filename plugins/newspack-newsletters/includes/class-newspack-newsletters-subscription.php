@@ -69,7 +69,9 @@ class Newspack_Newsletters_Subscription {
 
 		/** User email verification for subscription management. */
 		add_action( 'resetpass_form', [ __CLASS__, 'set_current_user_email_verified' ] );
-		// Newspack Plugin removes this callback by name for its My Account "Update password" form.
+		// Newspack Plugin removes this callback by class name, at the default priority, when a reader changes
+		// their password from My Account "Change password" rather than an emailed reset link. Renaming it
+		// or changing its priority keeps that change verifying the email.
 		add_action( 'password_reset', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_magic_link_authenticated', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_reader_verified', [ __CLASS__, 'set_user_email_verified' ] );

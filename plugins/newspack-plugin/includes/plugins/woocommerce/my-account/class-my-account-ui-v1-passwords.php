@@ -174,7 +174,8 @@ class My_Account_UI_V1_Passwords {
 			return;
 		}
 
-		// Email verification belongs to the emailed reset flow, not to a change made while signed in.
+		// Only the reader's own emailed reset link proves they control the address, so a change
+		// from Account settings doesn't verify it.
 		if ( ! self::is_reset_flow() ) {
 			\remove_action( 'password_reset', [ Reader_Activation::class, 'set_reader_verified' ] );
 			\remove_action( 'password_reset', [ 'Newspack_Newsletters_Subscription', 'set_current_user_email_verified' ] );
