@@ -274,9 +274,12 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						title={ __( 'Navigation', 'newspack-plugin' ) }
 						description={
 							isBlockTheme
-								? __( 'Choose which page My Account starts on and which links its menu shows.', 'newspack-plugin' )
+								? __(
+										'Choose which page My Account starts on, which links its menu shows and whether it alerts readers to payment problems.',
+										'newspack-plugin'
+								  )
 								: __(
-										'Choose how readers open My Account, which page it starts on and which links its menu shows.',
+										'Choose how readers open My Account, which page it starts on, which links its menu shows and whether it alerts them to payment problems.',
 										'newspack-plugin'
 								  )
 						}

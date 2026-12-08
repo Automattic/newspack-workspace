@@ -432,7 +432,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 					<?php // Step 1: the list. The server parses it, so the review below shows exactly what it will send. ?>
 					<form
 						class="newspack-my-account__group_subscription__invite-bulk__input"
-						data-error-text="<?php echo esc_attr( __( 'Something went wrong. Please try again.', 'newspack-plugin' ) ); ?>"
+						data-error-text="<?php echo esc_attr( __( 'Couldn\'t invite these people. Try again.', 'newspack-plugin' ) ); ?>"
 						data-unfinished-text="<?php echo esc_attr( __( 'The request didn\'t finish, so some invitations may have been sent. Check the Invitations tab before trying again.', 'newspack-plugin' ) ); ?>"
 					>
 						<p>

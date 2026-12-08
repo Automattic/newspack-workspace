@@ -343,7 +343,7 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->submit_password_form( 'Example&Password1', 'New-Password1', 'New-Password2' );
 
 		$this->assertSame( [], $this->process_submission( $user ) );
-		$this->assertSame( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ], My_Account_UI_V1_Passwords::get_field_errors() );
+		$this->assertSame( [ 'password_2' => [ 'Enter the same new password in both fields.' ] ], My_Account_UI_V1_Passwords::get_field_errors() );
 	}
 
 	/**

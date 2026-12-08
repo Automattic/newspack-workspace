@@ -712,13 +712,14 @@ class My_Account_UI_V1 {
 		?>
 		<p>
 			<?php
-			echo esc_html(
-				sprintf(
-					// Translators: %s will be displayed only if the user has active subscriptions or newsletter subscriptions.
-					__( 'Deleting your account is permanent. All your data will be removed from our systems. %s', 'newspack-plugin' ),
-					$has_alternatives ? __( 'Your newsletter subscriptions and recurring payments will be canceled.', 'newspack-plugin' ) : ''
-				)
-			);
+			$delete_sentences = [ __( 'Deleting your account is permanent. All your data will be removed from our systems.', 'newspack-plugin' ) ];
+			if ( ! empty( $newsletter_subscriptions ) ) {
+				$delete_sentences[] = __( 'Your newsletter subscriptions will be canceled.', 'newspack-plugin' );
+			}
+			if ( $pays_for_subscription || $active_donations ) {
+				$delete_sentences[] = __( 'Your recurring payments will be canceled.', 'newspack-plugin' );
+			}
+			echo esc_html( implode( ' ', $delete_sentences ) );
 			?>
 		</p>
 		<p><?php esc_html_e( "We'll email you a link, and your account is deleted when you open it.", 'newspack-plugin' ); ?></p>
@@ -741,7 +742,7 @@ class My_Account_UI_V1 {
 		) {
 			$alternative_rows[] = [
 				'title'       => __( 'Donations', 'newspack-plugin' ),
-				'description' => __( 'Cancel a recurring donation.', 'newspack-plugin' ),
+				'description' => __( 'View or cancel your recurring donations.', 'newspack-plugin' ),
 				'button'      => __( 'Manage donations', 'newspack-plugin' ),
 				'href'        => My_Account::get_endpoint_url( My_Account_Donations::get_host_endpoint() ),
 			];

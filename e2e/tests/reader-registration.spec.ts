@@ -85,7 +85,7 @@ test("Register on the site", {
   await expect(
     getSnackbar(
       page,
-      "Check your email for a link to set a new password."
+      "Please check your email inbox for instructions on how to set a new password."
     )
   ).toBeVisible();
   await openEmail(page, "Set a new password", emailAddress);
@@ -127,12 +127,12 @@ test("Register on the site", {
   const newEmailAddress = randomEmailAddress();
   await page.locator("#newspack_account_email").fill(newEmailAddress);
   await page.getByRole("button", { name: "Update profile" }).click();
-  const expectedNotification = `We sent a link to ${newEmailAddress}. Open it to confirm your new email address.`;
+  const expectedNotification = `A verification email has been sent to ${newEmailAddress}. Please verify to complete the change.`;
   await expect(getSnackbar(page, expectedNotification)).toBeVisible();
   await openEmail(page, "Confirm email change", newEmailAddress);
   await clickLinkURL(page, "Confirm email change");
   await expect(
-    getSnackbar(page, "Email address updated.")
+    getSnackbar(page, "Your email address has been successfully updated.")
   ).toBeVisible();
   await expect(page.locator("#newspack_account_email")).toHaveValue(
     newEmailAddress

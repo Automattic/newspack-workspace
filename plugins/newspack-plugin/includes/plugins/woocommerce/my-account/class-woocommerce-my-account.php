@@ -687,7 +687,7 @@ class WooCommerce_My_Account {
 					$is_error = true;
 				}
 			} else {
-				$message  = __( 'This link has expired. Try again.', 'newspack-plugin' );
+				$message  = __( 'This page has expired. Try again.', 'newspack-plugin' );
 				$is_error = true;
 			}
 			wp_safe_redirect(
@@ -1098,7 +1098,7 @@ class WooCommerce_My_Account {
 		if ( $memberships_without_subs ) {
 			echo '<div class="woocommerce-memberships-without-subs">';
 			echo '<h2>' . esc_html__( 'Active memberships', 'newspack-plugin' ) . '</h2>';
-			echo '<p>' . esc_html__( 'These memberships aren\'t part of a subscription, so they don\'t renew automatically. Renew each one before it expires.', 'newspack-plugin' ) . '</p>';
+			echo '<p>' . esc_html__( 'These memberships aren\'t part of a subscription, so they don\'t renew automatically.', 'newspack-plugin' ) . '</p>';
 			wc_get_template(
 				'myaccount/my-memberships.php',
 				array(
@@ -1553,7 +1553,7 @@ class WooCommerce_My_Account {
 			if ( self::is_current_email_change_request( $user_id, $tokens ) ) {
 				self::clear_pending_email_change( $user_id );
 			}
-			return new \WP_Error( 'newspack_email_change_not_sent', __( 'We couldn\'t send the verification email. Try again.', 'newspack-plugin' ) );
+			return new \WP_Error( 'newspack_email_change_not_sent', __( 'We couldn\'t send the verification email. Try again, or contact us if this keeps happening.', 'newspack-plugin' ) );
 		}
 		if ( ! self::is_current_email_change_request( $user_id, $tokens ) ) {
 			return true;

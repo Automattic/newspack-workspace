@@ -906,7 +906,7 @@ class My_Account {
 		</section>
 		<section id="delete-account">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Removes your profile and sign-in. You can\'t undo this.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'Deletes your account and all your data. You can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<p class="woocommerce-buttons-card">
 				<a class="newspack-ui__button newspack-ui__button--destructive" href="<?php echo \esc_url( self::get_endpoint_url( self::ENDPOINT_DELETE_ACCOUNT ) ); ?>"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></a>
 			</p>

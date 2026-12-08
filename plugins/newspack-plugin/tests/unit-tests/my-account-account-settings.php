@@ -10,6 +10,7 @@ use Newspack\My_Account_Donations;
 use Newspack\My_Account_UI_V1;
 use Newspack\My_Account_UI_V1_Passwords;
 use Newspack\Reader_Activation;
+use Newspack\Reader_Data;
 use Newspack\WooCommerce_My_Account;
 use Newspack\WooCommerce_Products;
 
@@ -301,7 +302,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
 			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
 		];
-		$this->set_field_errors( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ] );
+		$this->set_field_errors( [ 'password_2' => [ 'Enter the same new password in both fields.' ] ] );
 		$html = $this->render_template( $user );
 		$this->assertStringContainsString( 'data-state="closed"', $this->tag( $dialog, $html ) );
 		$this->assertStringContainsString( 'data-open-on-load', $this->tag( $toggle, $html ) );
@@ -365,7 +366,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->set_field_errors(
 			[
 				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
-				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+				'password_2'       => [ 'Enter the same new password in both fields.' ],
 			]
 		);
 		$html = $this->render_template( $user );
@@ -407,7 +408,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 			'action'                           => My_Account_UI_V1_Passwords::RESET_PASSWORD_ACTION,
 			'woocommerce-reset-password-nonce' => wp_create_nonce( 'reset_password' ),
 		];
-		$this->set_field_errors( [ 'password_2' => [ "This doesn't match your new password. Type it again." ] ] );
+		$this->set_field_errors( [ 'password_2' => [ 'Enter the same new password in both fields.' ] ] );
 		$html = $this->render_template( $user );
 
 		$modal   = $this->get_modal( $html );
@@ -435,7 +436,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->set_field_errors(
 			[
 				'password_1' => [ 'Enter a new password.', 'Use at least 12 characters.' ],
-				'password_2' => [ "This doesn't match your new password. Type it again." ],
+				'password_2' => [ 'Enter the same new password in both fields.' ],
 			]
 		);
 		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->get_modal( $this->render_template( $user ) ) );
@@ -445,7 +446,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->set_field_errors(
 			[
 				'current_password' => [ "That password didn't work. Try again, or use Forgot password if you can't remember it." ],
-				'password_2'       => [ "This doesn't match your new password. Type it again." ],
+				'password_2'       => [ 'Enter the same new password in both fields.' ],
 			]
 		);
 		$current = $this->tag( '/<input[^>]*id="current_password"[^>]*>/', $this->get_modal( $this->render_template( $user ) ) );
@@ -644,6 +645,34 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->add_subscription( $user_id, self::DIGITAL, 'on-hold' );
 
 		$this->assertSame( "Cancels your subscription and removes your profile and sign-in. You can't undo this.", My_Account_UI_V1::get_delete_account_summary( $user_id ) );
+	}
+
+	/**
+	 * The delete modal only says newsletters or recurring payments are canceled
+	 * when the reader has them.
+	 */
+	public function test_delete_modal_names_only_what_it_cancels() {
+		$this->create_products();
+		$user_id = $this->sign_in_reader()->ID;
+		$render  = function () {
+			ob_start();
+			My_Account_UI_V1::delete_account_modal();
+			return ob_get_clean();
+		};
+
+		$html = $render();
+		$this->assertStringContainsString( 'All your data will be removed from our systems.', $html );
+		$this->assertStringNotContainsString( 'will be canceled.', $html );
+
+		update_user_meta( $user_id, 'newspack_reader_data_keys', [ 'newsletter_subscribed_lists' ] );
+		update_user_meta( $user_id, Reader_Data::get_meta_key_name( 'newsletter_subscribed_lists' ), '["list-1"]' );
+		$html = $render();
+		$this->assertStringContainsString( 'Your newsletter subscriptions will be canceled.', $html );
+		$this->assertStringNotContainsString( 'recurring payments will be canceled.', $html );
+
+		$this->add_subscription( $user_id, self::DIGITAL );
+		$html = $render();
+		$this->assertStringContainsString( 'Your newsletter subscriptions will be canceled. Your recurring payments will be canceled.', $html );
 	}
 
 	/**

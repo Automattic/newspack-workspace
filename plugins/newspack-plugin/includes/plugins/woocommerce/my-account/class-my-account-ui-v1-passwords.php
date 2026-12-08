@@ -318,7 +318,7 @@ class My_Account_UI_V1_Passwords {
 			self::add_field_error( 'password_1', __( 'Enter a new password.', 'newspack-plugin' ), __( 'Please enter your password.', 'woocommerce' ) ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice, matched to remove it.
 		}
 		if ( $password_1 !== $password_2 ) {
-			self::add_field_error( 'password_2', __( "This doesn't match your new password. Type it again.", 'newspack-plugin' ), __( 'Passwords do not match.', 'woocommerce' ) ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice, matched to remove it.
+			self::add_field_error( 'password_2', __( 'Enter the same new password in both fields.', 'newspack-plugin' ), __( 'Passwords do not match.', 'woocommerce' ) ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WooCommerce's own notice, matched to remove it.
 		}
 
 		foreach ( $errors->get_error_codes() as $code ) {

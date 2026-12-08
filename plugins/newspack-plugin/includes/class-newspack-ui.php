@@ -686,7 +686,7 @@ class Newspack_UI {
 			[
 				'id'      => 'ui-demo-confirm',
 				'title'   => 'Cancel subscription',
-				'content' => '<p>If you cancel now, your subscription will remain active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After this, your subscription access will end unless you choose to renew.</p>',
+				'content' => '<p>If you cancel now, your subscription stays active until <strong>November 8, 2026</strong>.</p><p class="newspack-ui__color-text-gray">After that, your access ends unless you renew.</p>',
 				'actions' => [
 					'confirm' => [
 						'label'  => 'Cancel subscription',
