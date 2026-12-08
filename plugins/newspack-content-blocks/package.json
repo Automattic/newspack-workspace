@@ -1,6 +1,6 @@
 {
 	"name": "newspack-content-blocks",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "Content Loop and Carousel blocks by Newspack. https://newspack.com",
 	"bugs": {
 		"url": "https://github.com/Automattic/newspack-workspace/issues"
