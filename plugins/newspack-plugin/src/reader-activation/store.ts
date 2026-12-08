@@ -109,10 +109,12 @@ function getUnsyncedKeys(): string[] {
  * Rehydrate a single item from server data, using the registered merge
  * strategy if one exists. Falls back to a direct overwrite.
  *
- * A null value means the server holds the key with nothing in it, which is how
- * an integration pull stores a field the reader left blank. The store cannot
- * hold null, so the key is removed instead, which also clears a value an
- * earlier page load left in the browser.
+ * A null server value means the server holds the key with nothing in it, which
+ * is how an integration pull stores a field the reader left blank. The store
+ * cannot hold null, so the key is removed instead, which also clears a value an
+ * earlier page load left in the browser. A merge strategy cannot ask for that
+ * removal: its key may be pending sync, and a removed pending key is sent to
+ * the server as a delete.
  *
  * @param {string} key         Store key.
  * @param {any}    serverValue Decoded value from the server.
@@ -122,24 +124,32 @@ function rehydrateItem( key: string, serverValue: unknown ): void {
 	let value = serverValue;
 	if ( merge ) {
 		try {
-			value = merge( serverValue, _get( key ) );
+			const merged = merge( serverValue, _get( key ) );
+			if ( merged === undefined || merged === null ) {
+				throw new Error( 'Merge strategy returned no value.' );
+			}
+			value = merged;
 		} catch ( err ) {
+			// A failing merge strategy must not block the server value.
 			// eslint-disable-next-line no-console
 			console.warn( `Unable to rehydrate ${ key }`, err );
-			// Fall back to the server value so a failing merge strategy can't
-			// leave the store in an inconsistent/missing state.
-			value = serverValue;
 		}
 	}
-	if ( value === undefined || value === null ) {
-		const storageKey = getStoreItemKey( key );
-		if ( config.storage.getItem( storageKey ) !== null ) {
-			config.storage.removeItem( storageKey );
-			emit( EVENTS.data, { key, value: undefined } );
+	// One key that cannot be written must not stop the keys after it.
+	try {
+		if ( value === undefined || value === null ) {
+			const storageKey = getStoreItemKey( key );
+			if ( config.storage.getItem( storageKey ) !== null ) {
+				config.storage.removeItem( storageKey );
+				emit( EVENTS.data, { key, value: undefined } );
+			}
+			return;
 		}
-		return;
+		_set( key, value );
+	} catch ( err ) {
+		// eslint-disable-next-line no-console
+		console.warn( `Unable to store ${ key } for rehydration`, err );
 	}
-	_set( key, value );
 }
 
 /**
