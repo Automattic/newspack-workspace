@@ -342,8 +342,8 @@ final class Newspack_Popups_Inserter {
 	 * Ranking the versions together means another overlay beats both or neither,
 	 * but only for versions sorted in the same call and tier. Versions with
 	 * different segment counts, or different trigger types (time-triggered
-	 * overlays are sorted with the header markup, others with the content), are
-	 * ranked apart and can still be split.
+	 * overlays are sorted with the header markup, others with the page content,
+	 * or after the header on archives), are ranked apart and can still be split.
 	 * A version only carries `ab_test_id` while A/B testing is on and its test is
 	 * running, so with the feature off, overlays in a tier stay newest first.
 	 *
