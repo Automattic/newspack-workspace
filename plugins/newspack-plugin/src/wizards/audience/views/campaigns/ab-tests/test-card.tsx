@@ -207,8 +207,8 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 						return;
 					}
 					setStats( response );
-					// Final counts come back cached on every request, however old,
-					// so they never mean the 15-minute window held a refresh back.
+					// Final counts never change, so a refresh that returns them has
+					// nothing to wait for, however old they are.
 					const isHeldBack = refresh && !! response.source?.cached && ! response.source?.final;
 					setHeldBack( isHeldBack );
 					if ( isHeldBack ) {
