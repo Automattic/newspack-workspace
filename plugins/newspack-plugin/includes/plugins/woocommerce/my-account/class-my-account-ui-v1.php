@@ -1824,7 +1824,11 @@ class My_Account_UI_V1 {
 			}
 			return __( 'Payment failed', 'newspack-plugin' );
 		}
-		return \wcs_get_subscription_status_name( $subscription->get_status() );
+		return match ( $subscription->get_status() ) {
+			'pending-cancel' => __( 'Pending cancellation', 'newspack-plugin' ),
+			'cancelled'      => __( 'Canceled', 'newspack-plugin' ),
+			default          => \wcs_get_subscription_status_name( $subscription->get_status() ),
+		};
 	}
 
 	/**
@@ -1856,7 +1860,11 @@ class My_Account_UI_V1 {
 	 */
 	public static function get_order_status_label( $order ): string {
 		$status = $order->get_status();
-		return 'completed' === $status ? __( 'Paid', 'newspack-plugin' ) : \wc_get_order_status_name( $status );
+		return match ( $status ) {
+			'completed' => __( 'Paid', 'newspack-plugin' ),
+			'cancelled' => __( 'Canceled', 'newspack-plugin' ),
+			default     => \wc_get_order_status_name( $status ),
+		};
 	}
 
 	/**

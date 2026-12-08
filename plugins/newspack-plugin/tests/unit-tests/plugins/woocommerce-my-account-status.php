@@ -204,8 +204,8 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'payment due'           => [ 'pending', 'on-hold', 'warning', 'Payment due', 'error' ],
 			'payment failed'        => [ 'failed', 'on-hold', 'warning', 'Payment failed', 'error' ],
 			'pending'               => [ null, 'pending', 'warning', 'Pending', 'pending' ],
-			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending-cancel', 'scheduled' ],
-			'cancelled'             => [ null, 'cancelled', 'error', 'Cancelled', 'not-allowed' ],
+			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending cancellation', 'scheduled' ],
+			'cancelled'             => [ null, 'cancelled', 'error', 'Canceled', 'not-allowed' ],
 			'expired'               => [ null, 'expired', 'error', 'Expired', 'not-allowed' ],
 		];
 	}
