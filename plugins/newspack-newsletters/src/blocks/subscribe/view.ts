@@ -3,6 +3,7 @@
  * Internal dependencies
  */
 import './style.scss';
+import { shouldOfferVerification } from './utils';
 
 /** Activity metadata echoed back by the subscribe endpoint. */
 interface SubscribeMetadata {
@@ -293,16 +294,7 @@ domReady( function () {
 						// that reach here; passed through unchanged, as in the original.
 						form.endFlow( message!, res.status, wasSubscribed, metadata, 'invalid_email' === code );
 
-						// Only inside a content gate: a gate that requires verification stays closed until
-						// the reader verifies, and its layout may offer no other way to. Elsewhere the
-						// reader verifies later from My Account.
-						if (
-							res.status === 200 &&
-							metadata?.gate_post_id &&
-							data?.registered &&
-							data?.verified !== true &&
-							data?.verification_nonce
-						) {
+						if ( shouldOfferVerification( res.status, data, !! document.querySelector( '.newspack-content-gate__gate' ) ) ) {
 							window.newspackRAS = window.newspackRAS || [];
 							window.newspackRAS.push( ras => {
 								if ( typeof ras?.openVerificationModal !== 'function' ) {
