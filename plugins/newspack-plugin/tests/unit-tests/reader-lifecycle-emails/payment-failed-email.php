@@ -180,7 +180,8 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 
 	/**
 	 * The button says "Pay now" when it pays the order, and "Update payment method"
-	 * when it links to the subscription.
+	 * when it links to the subscription, including when WooCommerce Subscriptions
+	 * would refuse the payment of an order still awaiting it.
 	 */
 	public function test_button_label_follows_where_it_links() {
 		$subscription = $this->create_subscription();
@@ -194,6 +195,20 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$order        = $this->create_failed_renewal( $subscription );
 		$order->data['status'] = 'processing';
 		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Update payment method</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Pay now', $this->last_sent()->body );
+
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$no_pay       = function ( $actions ) {
+			unset( $actions['pay'] );
+			return $actions;
+		};
+		add_filter( 'woocommerce_my_account_my_orders_actions', $no_pay );
+		$this->assertTrue( $order->needs_payment() );
+		$this->assertSame( $subscription->get_view_order_url(), Payment_Failed_Email::get_payment_url( $subscription, $order ) );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		remove_filter( 'woocommerce_my_account_my_orders_actions', $no_pay );
 		$this->assertStringContainsString( '>Update payment method</a>', $this->last_sent()->body );
 		$this->assertStringNotContainsString( 'Pay now', $this->last_sent()->body );
 	}

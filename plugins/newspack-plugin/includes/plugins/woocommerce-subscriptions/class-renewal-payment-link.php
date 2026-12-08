@@ -127,8 +127,11 @@ final class Renewal_Payment_Link {
 		}
 		// WooCommerce builds the Pay action's URL through this same filter.
 		self::$is_filtering = true;
-		$can_link           = self::can_link( $order );
-		self::$is_filtering = false;
+		try {
+			$can_link = self::can_link( $order );
+		} finally {
+			self::$is_filtering = false;
+		}
 		return $can_link ? self::get_link( $order ) : $url;
 	}
 
@@ -210,7 +213,13 @@ final class Renewal_Payment_Link {
 		\wp_localize_script(
 			'newspack-renewal-payment-link',
 			'newspackRenewalPaymentLink',
-			array_merge( self::$checkout, [ 'params' => [ self::ORDER_PARAM, self::KEY_PARAM ] ] )
+			array_merge(
+				self::$checkout,
+				[
+					'params'       => [ self::ORDER_PARAM, self::KEY_PARAM ],
+					'loadingLabel' => __( 'Opening your payment…', 'newspack-plugin' ),
+				]
+			)
 		);
 	}
 
@@ -232,7 +241,7 @@ final class Renewal_Payment_Link {
 	 * @param \WC_Order $order The order.
 	 * @return bool
 	 */
-	private static function can_be_paid( \WC_Order $order ): bool {
+	public static function can_be_paid( \WC_Order $order ): bool {
 		return isset( \wc_get_account_orders_actions( $order )['pay'] );
 	}
 
@@ -260,7 +269,7 @@ final class Renewal_Payment_Link {
 	 */
 	private static function is_readers_order( \WC_Order $order ): bool {
 		$user_id = \get_current_user_id();
-		return $user_id > 0 && (int) $order->get_customer_id() === $user_id && \current_user_can( 'pay_for_order', $order->get_id() );
+		return $user_id > 0 && (int) $order->get_customer_id() === $user_id && \current_user_can( 'pay_for_order', $order->get_id() ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the order-pay endpoint.
 	}
 
 	/**

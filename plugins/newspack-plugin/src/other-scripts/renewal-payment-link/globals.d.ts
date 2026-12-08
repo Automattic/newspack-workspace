@@ -17,6 +17,8 @@ interface NewspackRenewalPaymentLinkConfig {
 	subscriptionId?: string;
 	/** The link's query args, the order first, removed from the address bar once the payment opens. */
 	params?: string[];
+	/** Announced to screen readers while the payment loads. */
+	loadingLabel?: string;
 }
 
 interface Window {

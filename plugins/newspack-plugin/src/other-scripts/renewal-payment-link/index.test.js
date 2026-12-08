@@ -96,8 +96,9 @@ describe( 'renewal-payment-link', () => {
 		let respond;
 		global.fetch = jest.fn( () => new Promise( resolve => ( respond = resolve ) ) );
 		window.newspackOpenModalCheckout = jest.fn();
-		init( { paymentUrl: PAYMENT_URL, params: PARAMS } );
+		init( { paymentUrl: PAYMENT_URL, params: PARAMS, loadingLabel: 'Opening your payment…' } );
 		expect( spinner() ).not.toBeNull();
+		expect( document.querySelector( '[role="status"]' ).textContent ).toBe( 'Opening your payment…' );
 		expect( window.newspackOpenModalCheckout ).not.toHaveBeenCalled();
 
 		respond( { url: CHECKOUT_URL } );

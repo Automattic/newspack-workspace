@@ -365,14 +365,14 @@ final class Payment_Failed_Email {
 
 	/**
 	 * Where the reader pays: the failed order, in the modal checkout where the site
-	 * has one, while it still awaits payment, otherwise the subscription in My Account.
+	 * has one, while My Account would offer to pay it, otherwise the subscription in My Account.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
 	 * @param \WC_Order        $order        The renewal order that failed.
 	 * @return string
 	 */
 	public static function get_payment_url( $subscription, $order ): string {
-		return $order->needs_payment() ? Renewal_Payment_Link::get_payment_url( $order ) : $subscription->get_view_order_url();
+		return Renewal_Payment_Link::can_be_paid( $order ) ? Renewal_Payment_Link::get_payment_url( $order ) : $subscription->get_view_order_url();
 	}
 
 	/**
@@ -387,7 +387,7 @@ final class Payment_Failed_Email {
 		$label = __( 'Update payment method', 'newspack-plugin' );
 		return [
 			'template' => '>' . $label . '</a>',
-			'value'    => $order->needs_payment() ? '>' . __( 'Pay now', 'newspack-plugin' ) . '</a>' : '>' . $label . '</a>',
+			'value'    => Renewal_Payment_Link::can_be_paid( $order ) ? '>' . __( 'Pay now', 'newspack-plugin' ) . '</a>' : '>' . $label . '</a>',
 		];
 	}
 

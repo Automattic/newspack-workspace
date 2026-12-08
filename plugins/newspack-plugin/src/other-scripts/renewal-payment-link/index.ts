@@ -67,7 +67,17 @@ export function openPayment( config: NewspackRenewalPaymentLinkConfig ): boolean
 	const actionType = config.actionType || 'pay_order';
 	const spinner = document.createElement( 'div' );
 	spinner.classList.add( 'newspack-ui' );
-	spinner.innerHTML = '<div class="newspack-ui__spinner"><span></span></div>';
+	spinner.setAttribute( 'role', 'status' );
+	const spinnerIcon = document.createElement( 'div' );
+	spinnerIcon.classList.add( 'newspack-ui__spinner' );
+	spinnerIcon.appendChild( document.createElement( 'span' ) );
+	spinner.appendChild( spinnerIcon );
+	if ( config.loadingLabel ) {
+		const label = document.createElement( 'span' );
+		label.classList.add( 'screen-reader-text' );
+		label.textContent = config.loadingLabel;
+		spinner.appendChild( label );
+	}
 	document.body.appendChild( spinner );
 	const open = ( url: string ) => {
 		openModalCheckout( {
