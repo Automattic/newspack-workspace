@@ -449,9 +449,9 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * The menu order with the Overview: the Overview first, then what the reader has
-	 * (subscriptions with their group page, donations and newsletters), then the
-	 * records and billing behind them, and Account settings last.
+	 * The menu order with the Overview: the Overview first, then Newsletters, then what
+	 * the reader has (subscriptions with their group page, donations), then the records
+	 * and billing behind them, and Account settings last.
 	 *
 	 * @param array $items Menu items.
 	 * @return array Menu items.
@@ -459,10 +459,10 @@ class My_Account_UI_V1 {
 	private static function order_overview_menu( array $items ): array {
 		$order = [
 			'dashboard',
+			'newsletters',
 			'subscriptions',
 			'group',
 			My_Account_Donations::get_host_endpoint(),
-			'newsletters',
 			'orders',
 			'payment-methods',
 		];

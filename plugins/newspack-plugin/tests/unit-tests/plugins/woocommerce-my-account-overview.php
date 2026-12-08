@@ -461,9 +461,9 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Off, the menu is today's: no Overview, Account settings first, Donations before
-	 * Subscriptions. On, the Overview leads, Subscription comes before Donations, then
-	 * Newsletters, Orders, Payment information, and Account settings last.
+	 * Off, no Overview: Account settings first, then Newsletters, with Donations
+	 * before Subscriptions. On, the Overview leads, then Newsletters, Subscription before
+	 * Donations, Orders, Payment information, and Account settings last.
 	 */
 	public function test_menu_order_follows_the_setting() {
 		$user_id = $this->sign_in_reader();
@@ -478,7 +478,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 		$menu = $this->menu();
 		$this->assertSame(
-			[ 'dashboard', 'subscriptions', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
+			[ 'dashboard', 'newsletters', 'subscriptions', 'donations', 'payment-methods', 'edit-account' ],
 			array_keys( $menu )
 		);
 		$this->assertSame( 'Overview', $menu['dashboard'] );
@@ -492,7 +492,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 		$this->set_overview( true );
 
-		$this->assertSame( [ 'dashboard', 'donations', 'newsletters', 'payment-methods', 'edit-account' ], array_keys( $this->menu() ) );
+		$this->assertSame( [ 'dashboard', 'newsletters', 'donations', 'payment-methods', 'edit-account' ], array_keys( $this->menu() ) );
 	}
 
 	/**
@@ -933,7 +933,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->set_overview( true );
 
 		$this->assertSame(
-			[ 'dashboard', 'subscriptions', 'group', 'donations', 'newsletters', 'payment-methods', 'edit-account' ],
+			[ 'dashboard', 'newsletters', 'subscriptions', 'group', 'donations', 'payment-methods', 'edit-account' ],
 			array_keys( $this->menu() )
 		);
 	}
