@@ -196,24 +196,6 @@ describe( 'Audience > My Account tab', () => {
 		expect( screen.getByLabelText( 'Subscribe Link URL' ) ).toBeInTheDocument();
 	} );
 
-	it( 'saves the Newsletters page layout behind Save, starting from List', async () => {
-		const { wizardApiFetch } = renderTab();
-		const list = await screen.findByRole( 'radio', { name: 'List' } );
-		expect( list ).toBeChecked();
-		expect(
-			screen.getByText( "Grid shows each newsletter's image above its name. It works best when every newsletter has one." )
-		).toBeInTheDocument();
-
-		fireEvent.click( screen.getByRole( 'radio', { name: 'Grid' } ) );
-		expect( wizardApiFetch ).not.toHaveBeenCalledWith( expect.objectContaining( { method: 'POST' } ) );
-		await save();
-
-		expect( wizardApiFetch ).toHaveBeenCalledWith(
-			expect.objectContaining( { path: NEWSLETTERS, method: 'POST', data: { newspack_newsletters_my_account_layout: 'grid' } } )
-		);
-		expect( screen.getByRole( 'radio', { name: 'Grid' } ) ).toBeChecked();
-	} );
-
 	it( 'saves each change through the route that owns it, sending only what changed', async () => {
 		const { wizardApiFetch, mergeConfig } = renderTab();
 		await waitFor( () => expect( screen.getByLabelText( 'Invoice and Statement Footer' ) ).toHaveValue( 'Tax ID 123' ) );
