@@ -369,31 +369,39 @@ class Newspack_Test_My_Account_Institution_Access extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An institution matched by network is listed for the visitor on it, and for no one else.
+	 * An institution that applies to the reader only through its network is never listed,
+	 * on the network or off it, and does not create the Subscriptions page.
 	 */
-	public function test_lists_an_ip_range_institution_only_for_the_current_user() {
+	public function test_leaves_out_an_institution_matched_only_by_network() {
 		$network_id = Institution::create( 'Example Network', '', [ 'ip_range' => '203.0.113.0/24' ] );
 		$this->create_gate( [ [ self::institution_rule( $network_id ) ] ] );
-		$this->set_visitor_ip( '203.0.113.7' );
 		$other_reader = $this->create_reader( 'sam@example.test' );
-		$this->reset_caches();
+		wp_set_current_user( $other_reader );
 
-		$this->assertSame(
-			[
-				[
-					'id'    => $network_id,
-					'name'  => 'Example Network',
-					'match' => 'ip_range',
-				],
-			],
-			array_values( array_filter( My_Account_Institution_Access::get_entries( $this->reader_id ), fn( $entry ) => $entry['id'] === $network_id ) )
-		);
-		$this->assertSame( [], My_Account_Institution_Access::get_entries( $other_reader ) );
+		foreach ( [ '203.0.113.7', '198.51.100.7' ] as $ip ) {
+			$this->set_visitor_ip( $ip );
+			$this->reset_caches();
 
-		$this->set_visitor_ip( '198.51.100.7' );
-		$this->reset_caches();
+			$this->assertSame( '203.0.113.7' === $ip, Institution::user_matches_institution( $other_reader, Institution::get_cached_institutions()[ $network_id ] ) );
+			$this->assertSame( [], My_Account_Institution_Access::get_entries( $other_reader ) );
+			$this->assertFalse( My_Account_Institution_Access::user_has_entries( $other_reader ) );
+			$this->assertFalse( My_Account_Donations::current_user_has_subscriptions_page() );
+		}
+	}
 
-		$this->assertNotContains( $network_id, array_column( My_Account_Institution_Access::get_entries( $this->reader_id ), 'id' ) );
+	/**
+	 * An institution the reader matches by network and by email domain is listed as
+	 * matched by email, on the network or off it.
+	 */
+	public function test_names_the_email_match_when_the_network_also_matches() {
+		update_post_meta( $this->university_id, Institution::META_PREFIX . 'ip_range', '203.0.113.0/24' );
+
+		foreach ( [ '203.0.113.7', '198.51.100.7' ] as $ip ) {
+			$this->set_visitor_ip( $ip );
+			$this->reset_caches();
+
+			$this->assertSame( [ 'email_domain' ], array_column( My_Account_Institution_Access::get_entries( $this->reader_id ), 'match' ) );
+		}
 	}
 
 	/**
