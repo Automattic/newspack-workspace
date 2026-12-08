@@ -72,6 +72,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'failed' ) );
 		$this->assertSame( 'error', My_Account_UI_V1::get_status_modifier( 'expired' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'on-hold' ) );
+		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'refunded' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'pending-cancel' ) );
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'pending' ) );
 	}
@@ -119,7 +120,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'failed'         => 'error',
 			'pending-cancel' => 'scheduled',
 			'pending'        => 'pending',
-			'refunded'       => 'arrow-left',
+			'refunded'       => 'published',
 			'unknown-status' => 'pending',
 		];
 		foreach ( $icons as $status => $icon ) {
