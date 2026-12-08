@@ -896,7 +896,8 @@ class Subscribe_Block_Render_Test extends WP_UnitTestCase {
 		$html = $this->render( $this->get_attrs( [ 'lists' => [ $this->get_list( 'only_mailchimp' )->get_public_id() ] ] ) );
 
 		remove_filter( 'newspack_newsletters_add_contact_reader_error_message', $custom );
-		$this->assertStringContainsString( '>Signups are paused. <a href="/help">Get help</a>alert(1)</p>', $html );
+		$this->assertStringContainsString( '>Signups are paused. <a href="/help">Get help</a>', $html );
+		$this->assertStringNotContainsString( '<script', $html );
 	}
 
 	/**
