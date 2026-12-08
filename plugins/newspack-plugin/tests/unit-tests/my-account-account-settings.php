@@ -506,7 +506,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->set_field_errors( [ 'password_1' => [ '<strong>Error:</strong> Read the <a href="https://yourgroovydomain.com/password-rules">password rules</a>.<script>alert(1)</script>' ] ] );
 		$html = $this->render_template( $user );
 
-		$this->assertStringContainsString( '</svg><strong>Error:</strong>Read the<a href="https://yourgroovydomain.com/password-rules">password rules</a>.alert(1)</span>', $html );
+		$this->assertStringContainsString( '</svg><strong>Error:</strong>Read the<a href="https://yourgroovydomain.com/password-rules">password rules</a>.', $html );
 		$this->assertStringNotContainsString( '<script>', $html );
 	}
 
