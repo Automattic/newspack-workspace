@@ -111,10 +111,13 @@ function getUnsyncedKeys(): string[] {
  *
  * A null server value means the server holds the key with nothing in it, which
  * is how an integration pull stores a field the reader left blank. The store
- * cannot hold null, so the key is removed instead, which also clears a value an
- * earlier page load left in the browser. A key whose merge strategy failed is
- * the exception and keeps its browser value: such a key may be pending sync,
- * and a removed pending key is sent to the server as a delete.
+ * cannot hold null, so a key without a merge strategy is removed instead, which
+ * also clears a value an earlier page load left in the browser. A key with a
+ * merge strategy takes the merged value, and keeps its browser value if the
+ * strategy fails: such a key may be pending sync, and a removed pending key is
+ * sent to the server as a delete.
+ *
+ * Callers must leave out a null that means "no answer" rather than "blank".
  *
  * @param {string} key         Store key.
  * @param {any}    serverValue Decoded value from the server.
