@@ -1738,6 +1738,8 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>.*?<\/a>/s', $html, $link );
 		$this->assertNotEmpty( $link );
 		$this->assertStringContainsString( 'href="' . My_Account_Avatar::GRAVATAR_MANAGE_URL . '"', $link[0] );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--arrow-up-right', $link[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__svg-icon--arrow-up-left', $link[0] );
 		$this->assertStringContainsString( 'target="_blank"', $link[0] );
 		$this->assertStringContainsString( 'rel="noopener"', $link[0] );
 		$this->assertStringContainsString( 'newspack-ui__link', $link[0] );
@@ -1766,6 +1768,20 @@ class Newspack_Test_My_Account_Avatar extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Upload photo', $html );
 		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>/', $html, $link );
 		$this->assertMatchesRegularExpression( '/\shidden(\s|>)/', $link[0] );
+	}
+
+	/**
+	 * The link's arrow points the other way in a right-to-left language.
+	 */
+	public function test_render_settings_gravatar_link_arrow_in_rtl() {
+		$this->mock_gravatar( 200 );
+		$GLOBALS['wp_locale']->text_direction = 'rtl';
+		ob_start();
+		My_Account_Avatar::render_settings( get_userdata( $this->user_id ) );
+		$html = ob_get_clean();
+		$GLOBALS['wp_locale']->text_direction = 'ltr';
+		preg_match( '/<a[^>]*newspack-my-account__avatar-gravatar-link[^>]*>.*?<\/a>/s', $html, $link );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--arrow-up-left', $link[0] );
 	}
 
 	/**

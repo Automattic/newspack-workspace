@@ -28,6 +28,13 @@
 
 	.newspack-my-account__avatar-gravatar-link {
 		margin-inline-start: var(--newspack-ui-spacer-1);
+
+		svg {
+			display: inline-block;
+			height: 1em;
+			vertical-align: -0.125em;
+			width: 1em;
+		}
 	}
 
 	.newspack-my-account__avatar-input {

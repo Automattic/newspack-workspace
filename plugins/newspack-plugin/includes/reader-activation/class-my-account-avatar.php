@@ -968,6 +968,7 @@ final class My_Account_Avatar {
 								'Gravatar'
 							)
 						);
+						Newspack_UI_Icons::print_svg( \is_rtl() ? 'arrowUpLeft' : 'arrowUpRight' );
 						?>
 						<span class="screen-reader-text"><?php \esc_html_e( '(opens in a new tab)', 'newspack-plugin' ); ?></span>
 					</a>
