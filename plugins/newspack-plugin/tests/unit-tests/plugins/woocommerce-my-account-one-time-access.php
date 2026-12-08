@@ -618,6 +618,98 @@ class Newspack_Test_My_Account_One_Time_Access extends WP_UnitTestCase {
 
 		WC_Order_Factory::$requested = [];
 		$this->assertTrue( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
-		$this->assertCount( 5, WC_Order_Factory::$requested );
+		$this->assertCount( My_Account_One_Time_Access::BATCH_SIZE, WC_Order_Factory::$requested );
+	}
+
+	/**
+	 * A cached ID whose order was deleted makes the batch read throw; the read falls back to
+	 * one order at a time and keeps the others, in order.
+	 */
+	public function test_a_deleted_cached_order_does_not_break_the_read() {
+		$first  = $this->buy( self::MONTH_PASS, '-5 days' );
+		$second = $this->buy( self::MONTH_PASS, '-3 days' );
+		wp_cache_set(
+			'user_' . $this->reader_id,
+			[
+				'hash' => md5( wp_json_encode( [ self::MONTH_PASS, self::LIFETIME_PASS, self::CALENDAR_PASS ] ) ),
+				'ids'  => [ $second->get_id(), 999999, $first->get_id() ],
+			],
+			My_Account_One_Time_Access::CACHE_GROUP
+		);
+
+		WC_Order_Factory::$throw_on_missing = true;
+		try {
+			$entries = My_Account_One_Time_Access::get_entries( $this->reader_id );
+		} finally {
+			WC_Order_Factory::$throw_on_missing = false;
+		}
+		$this->assertCount( 2, $entries );
+	}
+
+	/**
+	 * Cache a reader's empty answer.
+	 */
+	private function cache_empty_answer(): void {
+		$this->assertFalse( My_Account_One_Time_Access::user_has_entries( $this->reader_id ) );
+		$this->assertIsArray( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+		My_Account_One_Time_Access::reset_cache();
+	}
+
+	/**
+	 * A status change flushes the customer of the order the hook passes as its fourth argument.
+	 */
+	public function test_status_change_flushes_the_customer_of_the_order() {
+		$this->cache_empty_answer();
+		$order = $this->buy( self::MONTH_PASS, '-1 days' );
+		do_action( 'woocommerce_order_status_changed', $order->get_id(), 'pending', 'completed', $order );
+		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+	}
+
+	/**
+	 * A hook that passes only an ID resolves the order to find its customer.
+	 */
+	public function test_trash_order_flushes_from_the_id_alone() {
+		$this->cache_empty_answer();
+		$order = $this->buy( self::MONTH_PASS, '-1 days' );
+		do_action( 'woocommerce_trash_order', $order->get_id() );
+		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+	}
+
+	/**
+	 * A guest order has no reader, so no reader's cache is dropped.
+	 */
+	public function test_guest_order_flushes_nobody() {
+		$this->cache_empty_answer();
+		$order = $this->buy( self::MONTH_PASS, '-1 days' );
+		$order->set_customer_id( 0 );
+		do_action( 'woocommerce_update_order', $order->get_id(), $order );
+		$this->assertIsArray( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+	}
+
+	/**
+	 * An ID that resolves to a refund, not an order, leaves the cached IDs in place.
+	 */
+	public function test_refund_id_flushes_nobody() {
+		$this->cache_empty_answer();
+		$order  = $this->buy( self::MONTH_PASS, '-1 days' );
+		$refund = new WC_Order_Refund( [ 'parent_id' => $order->get_id() ] );
+		do_action( 'woocommerce_trash_order', $refund->get_id() );
+		$this->assertIsArray( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
+	}
+
+	/**
+	 * Restoring an order post from the legacy orders screen flushes its customer; other posts do not.
+	 */
+	public function test_untrashed_order_post_flushes_the_customer() {
+		$this->cache_empty_answer();
+		$order = $this->buy( self::MONTH_PASS, '-1 days' );
+		$post  = $this->factory->post->create( [ 'post_type' => 'post' ] );
+		do_action( 'untrashed_post', $post, 'publish' );
+		$this->assertIsArray( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ), 'A non-order post is ignored.' );
+
+		$order_post       = $this->factory->post->create( [ 'post_type' => 'shop_order' ] );
+		$order->data['id'] = $order_post;
+		do_action( 'untrashed_post', $order_post, 'wc-completed' );
+		$this->assertFalse( wp_cache_get( 'user_' . $this->reader_id, My_Account_One_Time_Access::CACHE_GROUP ) );
 	}
 }

@@ -28,6 +28,17 @@ class My_Account_One_Time_Access {
 	const MAX_ORDERS = 50;
 
 	/**
+	 * Orders read in one batch.
+	 */
+	const BATCH_SIZE = 5;
+
+	/**
+	 * How long a reader's empty answer is cached, short so that one read overlapping
+	 * the flush of a new payment cannot hide the purchase for long.
+	 */
+	const EMPTY_CACHE_TTL = 5 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Object cache group for each reader's matching order IDs.
 	 */
 	const CACHE_GROUP = 'newspack_one_time_access';
@@ -58,6 +69,9 @@ class My_Account_One_Time_Access {
 		\add_action( 'woocommerce_order_status_changed', [ __CLASS__, 'flush_for_status_change' ], 10, 4 );
 		\add_action( 'woocommerce_order_refunded', [ __CLASS__, 'flush_for_order_id' ], 10, 1 );
 		\add_action( 'woocommerce_trash_order', [ __CLASS__, 'flush_for_order_id' ], 10, 1 );
+		\add_action( 'untrashed_post', [ __CLASS__, 'flush_for_post' ], 10, 1 );
+		\add_action( 'wp_trash_post', [ __CLASS__, 'flush_for_post' ], 10, 1 );
+		\add_action( 'before_delete_post', [ __CLASS__, 'flush_for_post' ], 10, 1 );
 	}
 
 	/**
@@ -95,6 +109,20 @@ class My_Account_One_Time_Access {
 	}
 
 	/**
+	 * Drop the cached order IDs of the customer an order post belongs to, for the posts
+	 * that the legacy orders screen trashes, restores and deletes without a WooCommerce hook.
+	 *
+	 * @param int $post_id Post ID.
+	 */
+	public static function flush_for_post( $post_id = 0 ): void {
+		$order_types = function_exists( 'wc_get_order_types' ) ? \wc_get_order_types() : [ 'shop_order' ];
+		if ( ! in_array( \get_post_type( (int) $post_id ), $order_types, true ) ) {
+			return;
+		}
+		self::flush_for_order_id( (int) $post_id );
+	}
+
+	/**
 	 * Drop a customer's cached order IDs. Guest orders have no reader, and an ID can resolve
 	 * to a refund rather than an order.
 	 *
@@ -119,8 +147,9 @@ class My_Account_One_Time_Access {
 
 	/**
 	 * The reader's paid orders holding one of the products, newest first, from the
-	 * object cache when it holds them. Only a full read is cached, under the reader's
-	 * own key, and the products it was read for must match.
+	 * object cache when it holds them. A full read is cached under the reader's own key,
+	 * and so is a limited read that finds nothing, which is a complete answer. The
+	 * products it was read for must match.
 	 *
 	 * @param int   $user_id     User ID.
 	 * @param int[] $product_ids Product IDs of the one-time purchase rules.
@@ -133,7 +162,7 @@ class My_Account_One_Time_Access {
 		$cached = \wp_cache_get( $key, self::CACHE_GROUP );
 		if ( is_array( $cached ) && ( $cached['hash'] ?? '' ) === $hash ) {
 			$orders = [];
-			$chunk  = $max_matches > 0 ? max( $max_matches, 5 ) : max( 1, count( $cached['ids'] ) );
+			$chunk  = $max_matches > 0 ? max( $max_matches, self::BATCH_SIZE ) : max( 1, count( $cached['ids'] ) );
 			foreach ( array_chunk( $cached['ids'], $chunk ) as $ids ) {
 				foreach ( self::read_orders( $ids ) as $order ) {
 					if ( (int) $order->get_customer_id() === $user_id && $order->is_paid() ) {
@@ -148,6 +177,7 @@ class My_Account_One_Time_Access {
 		}
 		$orders = Access_Rules::get_paid_orders_with_products( [ $user_id ], $product_ids, null, $max_matches > 0 ? $max_matches : self::MAX_ORDERS );
 		if ( 0 === $max_matches || empty( $orders ) ) {
+			$ttl = empty( $orders ) ? self::EMPTY_CACHE_TTL : HOUR_IN_SECONDS;
 			\wp_cache_set(
 				$key,
 				[
@@ -155,7 +185,7 @@ class My_Account_One_Time_Access {
 					'ids'  => array_map( fn( $order ) => (int) $order->get_id(), $orders ),
 				],
 				self::CACHE_GROUP,
-				HOUR_IN_SECONDS
+				$ttl // phpcs:ignore WordPressVIPMinimum.Performance.LowExpiryCacheTime.CacheTimeUndetermined -- Both lifetimes are constants of 300 seconds or more.
 			);
 		}
 		return $orders;
@@ -169,9 +199,9 @@ class My_Account_One_Time_Access {
 	 */
 	private static function read_orders( array $ids ): array {
 		$ids = array_map( 'intval', $ids );
-		if ( class_exists( '\WC_Order_Factory' ) ) {
-			$orders = \WC_Order_Factory::get_orders( $ids, true );
-		} else {
+		try {
+			$orders = class_exists( '\WC_Order_Factory' ) ? \WC_Order_Factory::get_orders( $ids, true ) : array_map( 'wc_get_order', $ids );
+		} catch ( \Throwable $e ) {
 			$orders = array_map( 'wc_get_order', $ids );
 		}
 		return array_values( array_filter( (array) $orders, fn( $order ) => $order instanceof \WC_Order ) );

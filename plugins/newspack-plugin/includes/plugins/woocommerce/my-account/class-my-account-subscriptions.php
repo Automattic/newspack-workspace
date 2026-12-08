@@ -389,10 +389,10 @@ class My_Account_Subscriptions {
 
 	/**
 	 * The previous subscription the Subscriptions or Donations page leads with when the
-	 * reader has no current one: the most recently ended subscription in the first page of the history, when
-	 * it ended because a renewal payment didn't go through and the reader can subscribe
-	 * again. Ended one-time purchases in the history, which the Subscriptions page lists
-	 * with them, are passed over.
+	 * reader has no current one: the most recently ended subscription in the first page
+	 * of the history, when it ended because a renewal payment didn't go through and the
+	 * reader can subscribe again. Ended one-time purchases in the history, which the
+	 * Subscriptions page lists with them, are passed over.
 	 *
 	 * @param array $previous Previous subscriptions, and any ended one-time purchases, most recent first.
 	 * @param int   $user_id  User ID.
