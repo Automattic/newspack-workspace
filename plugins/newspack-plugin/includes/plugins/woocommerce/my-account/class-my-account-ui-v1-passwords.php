@@ -82,6 +82,7 @@ class My_Account_UI_V1_Passwords {
 		if ( ! empty( filter_input( INPUT_GET, self::RESET_PASSWORD_URL_PARAM, FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ) ) {
 			$key = self::get_password_reset_cookie_key();
 			if ( ! $key ) {
+				unset( $_POST['reset_key'], $_POST['reset_login'] );
 				My_Account::add_notice( __( 'This password reset link is no longer valid. Please request a new one.', 'newspack-plugin' ), 'error' );
 				return;
 			}

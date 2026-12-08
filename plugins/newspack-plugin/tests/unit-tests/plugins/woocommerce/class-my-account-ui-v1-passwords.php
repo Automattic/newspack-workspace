@@ -222,9 +222,12 @@ class Newspack_Test_My_Account_UI_V1_Passwords extends WP_UnitTestCase {
 		$this->set_reset_cookie( $owner );
 		$this->create_reader( 'Other&Password1' );
 		$this->submit_new_password( true );
+		$_POST['reset_key']   = 'posted-key';
+		$_POST['reset_login'] = 'posted-login';
 
 		My_Account_UI_V1_Passwords::maybe_generate_password_reset_key();
 
+		// Posted reset fields are cleared, so nothing reaches WooCommerce's reset handler.
 		$this->assertSame(
 			[
 				'key'   => null,
