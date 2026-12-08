@@ -1,3 +1,10 @@
+## newspack-newsletters [3.46.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.1...newspack-newsletters@3.46.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **newspack-newsletters:** stop My Account newsletters page 404 ([#1789](https://github.com/Automattic/newspack-workspace/issues/1789)) ([45e130e](https://github.com/Automattic/newspack-workspace/commit/45e130e24365e50d87aa9ba5eb1954e546693ef9))
+
 ## newspack-newsletters [3.46.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.0...newspack-newsletters@3.46.1) (2026-12-08)
 
 

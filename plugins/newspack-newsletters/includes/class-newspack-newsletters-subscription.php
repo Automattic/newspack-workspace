@@ -757,10 +757,35 @@ class Newspack_Newsletters_Subscription {
 		if ( empty( $provider ) ) {
 			return false;
 		}
-		if ( ! method_exists( $provider, 'get_contact_lists' ) || ! method_exists( $provider, 'update_contact_lists' ) ) {
-			return false;
+		return self::supports_subscription_management( $provider );
+	}
+
+	/**
+	 * Whether a provider can read and update a contact's lists.
+	 *
+	 * @param object|string $provider Provider instance or class name.
+	 *
+	 * @return boolean
+	 */
+	private static function supports_subscription_management( object|string $provider ): bool {
+		return method_exists( $provider, 'get_contact_lists' ) && method_exists( $provider, 'update_contact_lists' );
+	}
+
+	/**
+	 * Whether the selected provider supports subscription management, answered
+	 * from the provider's class so it holds before the provider is loaded.
+	 *
+	 * Safe before `init` priority 10, when no provider instance exists and
+	 * has_subscription_management() is false.
+	 *
+	 * @return boolean
+	 */
+	private static function selected_provider_supports_subscription_management(): bool {
+		if ( Newspack_Newsletters::get_service_provider() ) {
+			return self::has_subscription_management();
 		}
-		return true;
+		$provider_class = Newspack_Newsletters::get_provider_class( Newspack_Newsletters::service_provider() );
+		return ! empty( $provider_class ) && self::supports_subscription_management( $provider_class );
 	}
 
 	/**
@@ -1423,11 +1448,19 @@ class Newspack_Newsletters_Subscription {
 	 * Add the Newsletters endpoint to the native My Account nav (used when
 	 * WooCommerce is not active). Mirrors add_menu_item()'s gating.
 	 *
+	 * The check must not need a provider instance: newspack-plugin builds its
+	 * rewrite rules from this list before the provider is loaded, and without
+	 * the rule the Newsletters tab links to a 404.
+	 *
+	 * A provider must be registered before those rules are built to get one,
+	 * so one added to `newspack_newsletters_registered_providers` on `init`
+	 * at priority 7 or later still gets the tab without a working link.
+	 *
 	 * @param array $endpoints Map of slug => label.
 	 * @return array
 	 */
 	public static function add_native_my_account_endpoint( $endpoints ) {
-		if ( self::has_subscription_management() ) {
+		if ( self::selected_provider_supports_subscription_management() ) {
 			$endpoints[ self::WC_ENDPOINT ] = __( 'Newsletters', 'newspack-newsletters' );
 		}
 		return $endpoints;
