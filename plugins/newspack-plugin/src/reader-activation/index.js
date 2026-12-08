@@ -526,7 +526,7 @@ function acquireV2InvisibleToken( siteKey ) {
  * @param {string}  email                  Reader email address.
  * @param {string}  integrationId          Registered integration ID.
  * @param {Object}  profileFields          Optional profile fields: { first_name, last_name, metadata }.
- * @param {Object}  profileFields.metadata Optional arbitrary key-value pairs to store as user meta.
+ * @param {Object}  profileFields.metadata Optional key-value pairs to store as user meta. The server stores only the keys the integration declares.
  * @param {Object}  options                Optional transport options.
  * @param {boolean} options.keepalive      Keep the request alive through page navigation.
  * @param {string}  options.captchaToken   Pre-acquired reCAPTCHA token, skips acquisition.
