@@ -357,7 +357,7 @@ final class Donation_Statement_Email {
 	 * @return bool Whether the email was sent.
 	 */
 	public static function send_to_reader( int $user_id, int $year ): bool {
-		if ( ! My_Account_Invoices::offers_statements() ) {
+		if ( ! self::is_offered() ) {
 			return false;
 		}
 		$previous = (int) get_user_meta( $user_id, self::SENT_META, true );
