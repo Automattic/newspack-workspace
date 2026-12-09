@@ -231,7 +231,7 @@ log_success "$THEME activated"
     exit 1
 }
 log_info "Activating Newspack plugins..."
-$WP plugin activate newspack-plugin newspack-blocks newspack-content-blocks newspack-popups || {
+$WP plugin activate newspack-plugin newspack-content-blocks newspack-popups || {
     log_error "Failed to activate Newspack plugins"
     exit 1
 }
