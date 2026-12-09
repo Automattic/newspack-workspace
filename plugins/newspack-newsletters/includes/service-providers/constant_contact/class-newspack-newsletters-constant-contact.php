@@ -330,7 +330,7 @@ final class Newspack_Newsletters_Constant_Contact extends \Newspack_Newsletters_
 	private function set_access_token( $access_token = '', $refresh_token = '' ) {
 		if ( empty( $access_token ) ) {
 			throw new Exception(
-				esc_html__( 'Access token is required.', 'newspack-newsletter' )
+				esc_html__( 'Access token is required.', 'newspack-newsletters' )
 			);
 		}
 		$update_access_token  = update_option( 'newspack_newsletters_constant_contact_api_access_token', $access_token );

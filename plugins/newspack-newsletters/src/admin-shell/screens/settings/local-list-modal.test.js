@@ -78,10 +78,73 @@ describe( 'LocalListModal — ESP mode', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/newspack-newsletters/v1/lists/17',
 			method: 'PATCH',
-			data: { title: 'Newsletter A — renamed', description: 'fresh desc' },
+			data: { title: 'Newsletter A — renamed', description: 'fresh desc', frequency: '', section_id: 0, image_id: 0 },
 		} );
 		expect( onSaved ).toHaveBeenCalledWith( { list: saved, mode: 'edit', kind: 'esp' } );
 		expect( onClose ).toHaveBeenCalled();
+	} );
+
+	it( 'sends frequency, the chosen section and image with the PATCH and offers image actions', async () => {
+		const list = { db_id: 17, title: 'A', description: '', frequency: 'Weekly', section_id: 3, image_id: 5, image_url: 'http://x/a.jpg' };
+		apiFetch.mockImplementation( opts =>
+			Promise.resolve(
+				opts.path === '/newspack-newsletters/v1/lists/sections'
+					? [
+							{ id: 3, name: 'News', description: '', order: 1 },
+							{ id: 4, name: 'Sports', description: '', order: 2 },
+					  ]
+					: list
+			)
+		);
+		render( <LocalListModal list={ list } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );
+
+		expect( await screen.findByLabelText( /Frequency/ ) ).toHaveValue( 'Weekly' );
+		await screen.findByRole( 'option', { name: 'Sports' } );
+		expect( screen.getByLabelText( /^Section$/ ) ).toHaveValue( '3' );
+		expect( screen.getByRole( 'option', { name: 'No section' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'button', { name: /^Replace Image$/ } ) ).toBeInTheDocument();
+
+		fireEvent.change( screen.getByLabelText( /Frequency/ ), { target: { value: ' Daily ' } } );
+		fireEvent.change( screen.getByLabelText( /^Section$/ ), { target: { value: '4' } } );
+		fireEvent.click( screen.getByRole( 'button', { name: /^Remove Image$/ } ) );
+		expect( screen.getByRole( 'button', { name: /^Upload Image$/ } ) ).toBeInTheDocument();
+		fireEvent.click( screen.getByRole( 'button', { name: /^Save changes$/ } ) );
+
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/newspack-newsletters/v1/lists/17',
+				method: 'PATCH',
+				data: { title: 'A', description: '', frequency: 'Daily', section_id: 4, image_id: 0 },
+			} )
+		);
+	} );
+
+	it( 'keeps the section picker disabled until the sections load, and the list in its section when they fail', async () => {
+		const list = { db_id: 17, title: 'A', description: '', frequency: '', section_id: 3, image_id: 0 };
+		let failSections;
+		apiFetch.mockImplementation( opts =>
+			opts.path === '/newspack-newsletters/v1/lists/sections'
+				? new Promise( ( resolve, reject ) => {
+						failSections = reject;
+				  } )
+				: Promise.resolve( list )
+		);
+		render( <LocalListModal list={ list } kind="esp" onClose={ jest.fn() } onSaved={ jest.fn() } /> );
+
+		await screen.findByLabelText( /Frequency/ );
+		expect( screen.getByLabelText( /^Section$/ ) ).toBeDisabled();
+		expect( screen.queryByRole( 'option', { name: 'No section' } ) ).not.toBeInTheDocument();
+
+		failSections( { message: 'Sections are unavailable.' } );
+		await screen.findByRole( 'option', { name: 'Couldn’t load the sections' } );
+		expect( screen.getByLabelText( /^Section$/ ) ).toBeDisabled();
+
+		fireEvent.click( screen.getByRole( 'button', { name: /^Save changes$/ } ) );
+		await waitFor( () =>
+			expect( apiFetch ).toHaveBeenCalledWith(
+				expect.objectContaining( { method: 'PATCH', data: expect.objectContaining( { section_id: 3 } ) } )
+			)
+		);
 	} );
 
 	it( 'never fetches the audiences endpoint in ESP mode', async () => {

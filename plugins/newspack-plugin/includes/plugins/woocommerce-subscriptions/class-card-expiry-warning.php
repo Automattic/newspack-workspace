@@ -568,6 +568,142 @@ class Card_Expiry_Warning {
 	}
 
 	/**
+	 * A card's expiry month as `Y-m`, read the way the scan's query reads it, with
+	 * a two-digit year as 20YY.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return string The month, or an empty string when the expiry date can't be read.
+	 */
+	public static function get_card_expiry_month( $token ): string {
+		$month = (int) $token->get_expiry_month();
+		$year  = (string) $token->get_expiry_year();
+		if ( $month < 1 || $month > 12 || ! preg_match( '/^[0-9]{2}([0-9]{2})?$/', $year ) ) {
+			return '';
+		}
+		if ( 2 === strlen( $year ) ) {
+			$year = '20' . $year;
+		}
+		return sprintf( '%s-%02d', $year, $month );
+	}
+
+	/**
+	 * Whether a card's expiry month has passed, in the site's timezone.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return bool
+	 */
+	public static function is_card_expired( $token ): bool {
+		$expiry_month = self::get_card_expiry_month( $token );
+		return '' !== $expiry_month && $expiry_month < \wp_date( 'Y-m' );
+	}
+
+	/**
+	 * The last moment a card can be charged: the end of its expiry month, in UTC.
+	 *
+	 * @param \WC_Payment_Token_CC $token The card.
+	 * @return int Timestamp, or 0 when the expiry date can't be read.
+	 */
+	public static function get_card_expiry_timestamp( $token ): int {
+		$expiry_month = self::get_card_expiry_month( $token );
+		if ( '' === $expiry_month ) {
+			return 0;
+		}
+		[ $year, $month ] = array_map( 'intval', explode( '-', $expiry_month ) );
+		return gmmktime( 0, 0, 0, $month + 1, 1, $year ) - 1;
+	}
+
+	/**
+	 * The saved card a subscription renews with: a card of the subscription's
+	 * gateway, saved by its customer, whose token is the Stripe source stored on
+	 * the subscription, else any other value in its meta, as
+	 * `WCS_Payment_Tokens::get_subscriptions_from_token()` matches them, else the
+	 * last token stored on the subscription itself, as WooPayments does. Reads the
+	 * meta already loaded rather than the gateway's payment meta filter, which can
+	 * write to the subscription, and the saved cards straight from the store, since
+	 * the customer tokens filter lets Stripe sync and delete them.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return \WC_Payment_Token_CC|null The card, or null when it renews some other way.
+	 */
+	public static function get_renewal_card( $subscription ) {
+		if ( ! class_exists( 'WC_Payment_Tokens' ) ) {
+			return null;
+		}
+		$gateway_id  = (string) $subscription->get_payment_method();
+		$customer_id = (int) $subscription->get_customer_id();
+		if ( '' === $gateway_id || $customer_id < 1 ) {
+			return null;
+		}
+		$cards = [];
+		foreach (
+			\WC_Payment_Tokens::get_tokens(
+				[
+					'user_id'    => $customer_id,
+					'gateway_id' => $gateway_id,
+					'type'       => 'CC',
+					'limit'      => 100,
+				]
+			) as $token
+		) {
+			if ( $token instanceof \WC_Payment_Token_CC ) {
+				$cards[ (string) $token->get_token() ] = $token;
+			}
+		}
+		$source_id = (string) $subscription->get_meta( '_stripe_source_id' );
+		if ( '' !== $source_id && isset( $cards[ $source_id ] ) ) {
+			return $cards[ $source_id ];
+		}
+		foreach ( $subscription->get_meta_data() as $meta ) {
+			$value = $meta->value ?? null;
+			if ( is_scalar( $value ) && '' !== (string) $value && isset( $cards[ (string) $value ] ) ) {
+				return $cards[ (string) $value ];
+			}
+		}
+		$token_ids = (array) $subscription->get_payment_tokens();
+		if ( empty( $token_ids ) ) {
+			return null;
+		}
+		$token = \WC_Payment_Tokens::get( (int) end( $token_ids ) );
+		if ( $token instanceof \WC_Payment_Token_CC && (int) $token->get_user_id() === $customer_id && $token->get_gateway_id() === $gateway_id ) {
+			return $token;
+		}
+		return null;
+	}
+
+	/**
+	 * The card an active, automatically renewing subscription will charge next,
+	 * when that card expires before the month of the next payment, in the site's
+	 * timezone, as the reader sees that date. A card that has already expired
+	 * counts too, unless a payment has gone through since it expired: Stripe's
+	 * card account updater can renew a card under the same payment method without
+	 * the saved card's expiry date changing.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return \WC_Payment_Token_CC|null The card, or null when the next payment isn't at risk.
+	 */
+	public static function get_card_expiring_before_renewal( $subscription ) {
+		if ( ! $subscription->has_status( 'active' ) || $subscription->is_manual() ) {
+			return null;
+		}
+		$next_payment = (int) $subscription->get_time( 'next_payment' );
+		if ( $next_payment <= 0 ) {
+			return null;
+		}
+		$token = self::get_renewal_card( $subscription );
+		if ( ! $token ) {
+			return null;
+		}
+		$expiry_month = self::get_card_expiry_month( $token );
+		if ( '' === $expiry_month || $expiry_month >= \wp_date( 'Y-m', $next_payment ) ) {
+			return null;
+		}
+		if ( (int) $subscription->get_time( 'last_order_date_paid' ) > self::get_card_expiry_timestamp( $token ) ) {
+			return null;
+		}
+		return $token;
+	}
+
+	/**
 	 * Whether this (subscription, token, expiry) tuple has already been
 	 * processed and should be skipped.
 	 *
@@ -589,9 +725,9 @@ class Card_Expiry_Warning {
 	 * Value-match against `$expiry_key` (not mere key-existence) is intentional
 	 * and lives in `Idempotent_Send::is_claimed()` for SENT/PENDING and here
 	 * for SEEDED: a token's `expiry_month`/`expiry_year` meta can change in
-	 * place — e.g. a Stripe Card Account Updater webhook reissues the same
-	 * `token_id` with a new expiry — and the value-match invalidates the stale
-	 * mark so the next expiry cycle gets warned. Do NOT simplify to
+	 * place — e.g. when the reader saves the same card again and the gateway
+	 * rewrites the `token_id`'s expiry — and the value-match invalidates the
+	 * stale mark so the next expiry cycle gets warned. Do NOT simplify to
 	 * existence-only.
 	 *
 	 * @internal Public so the WP-CLI backfill's --dry-run path can

@@ -2,6 +2,15 @@
  * Components
  */
 
+.newspack-my-account__subscription-list.newspack-ui__stack,
+.newspack-my-account__overview.newspack-ui__stack,
+.newspack-my-account__overview-grid.newspack-ui__grid,
+.newspack-my-account__payment-methods.newspack-ui__grid,
+.newspack-my-account__addresses.newspack-ui__grid,
+.newspack-my-account__group-picker > .newspack-ui__grid {
+	gap: var(--newspack--my-account--card-gap);
+}
+
 .newspack-my-account {
 	.woocommerce-buttons-card {
 		clear: both;

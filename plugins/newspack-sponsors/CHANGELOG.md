@@ -1,3 +1,15 @@
+## newspack-sponsors [2.2.5](https://github.com/Automattic/newspack-workspace/compare/newspack-sponsors@2.2.4...newspack-sponsors@2.2.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **sponsors:** remove sponsor archive pages and sitemap ([#1555](https://github.com/Automattic/newspack-workspace/issues/1555)) ([491098d](https://github.com/Automattic/newspack-workspace/commit/491098d326e45c0fc669382c2b0d2f5f0cf4f1b3))
+
+
+### Dependencies
+
+* **newspack-scripts:** upgraded to 5.13.0
+
 ## newspack-sponsors [2.2.4](https://github.com/Automattic/newspack-workspace/compare/newspack-sponsors@2.2.3...newspack-sponsors@2.2.4) (2026-10-12)
 
 

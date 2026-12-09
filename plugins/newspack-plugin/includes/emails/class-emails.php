@@ -704,7 +704,7 @@ class Emails {
 		try {
 			$email_send_result = wp_mail( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail
 				$to,
-				$email_config['subject'],
+				self::get_email_subject( $email_config['subject'], $placeholders ),
 				self::get_email_payload( $config_name, $placeholders ),
 				$headers
 			);
@@ -726,6 +726,36 @@ class Emails {
 		}
 
 		return $email_send_result;
+	}
+
+	/**
+	 * An email's subject with its placeholders filled in, as plain text. The site's own
+	 * placeholders are filled first, in the same order as the body.
+	 *
+	 * @param string $subject      Subject, as saved on the email post.
+	 * @param array  $placeholders Dynamic content substitutions.
+	 * @return string
+	 */
+	public static function get_email_subject( $subject, $placeholders = [] ) {
+		$placeholders = array_merge(
+			[
+				[
+					'template' => '*SITE_TITLE*',
+					'value'    => get_bloginfo( 'name' ),
+				],
+				[
+					'template' => '*SITE_URL*',
+					'value'    => get_bloginfo( 'wpurl' ),
+				],
+			],
+			(array) $placeholders
+		);
+		foreach ( $placeholders as $placeholder ) {
+			if ( isset( $placeholder['template'], $placeholder['value'] ) && is_scalar( $placeholder['value'] ) ) {
+				$subject = str_replace( $placeholder['template'], wp_strip_all_tags( (string) $placeholder['value'] ), $subject );
+			}
+		}
+		return html_entity_decode( $subject, ENT_QUOTES, 'UTF-8' );
 	}
 
 	/**

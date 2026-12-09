@@ -7,6 +7,7 @@
  */
 
 use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_MyAccount;
 use Newspack\Group_Subscription_Settings;
 
@@ -914,5 +915,40 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		// And the nonce WooCommerce Subscriptions' switch handler refuses a request
 		// without, so the link still works for a reader with JavaScript off.
 		$this->assertStringContainsString( '_wcsnonce=', $html );
+	}
+
+	/**
+	 * The invites table shows an expired invitation as an error status and an outstanding one as a neutral pending status, each an icon and its label.
+	 */
+	public function test_invites_table_shows_statuses_as_icon_and_text() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_meta_data(
+			Group_Subscription_Invite::META,
+			[
+				'pending-key' => [
+					'email'      => 'waiting@test.com',
+					'expiration' => time() + DAY_IN_SECONDS,
+				],
+				'expired-key' => [
+					'email'      => 'late@test.com',
+					'expiration' => time() - DAY_IN_SECONDS,
+				],
+			]
+		);
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<table[^>]*newspack-my-account__group_subscription__invites.*?<\/table>/s', $html, $table ) );
+		$this->assertSame( 1, preg_match( '/<tr[^>]*data-search-text="waiting@test.com".*?<\/tr>/s', $table[0], $pending ) );
+		$this->assertSame( 1, preg_match( '/<tr[^>]*data-search-text="late@test.com".*?<\/tr>/s', $table[0], $expired ) );
+		$this->assertStringContainsString( 'class="newspack-ui__status"', $pending[0] );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--pending"', $pending[0] );
+		$this->assertMatchesRegularExpression( '/<\/svg>Pending<\/span>/', $pending[0] );
+		$this->assertStringContainsString( 'class="newspack-ui__status newspack-ui__status--error"', $expired[0] );
+		$this->assertStringContainsString( 'newspack-ui__svg-icon--not-allowed"', $expired[0] );
+		$this->assertMatchesRegularExpression( '/<\/svg>Expired<\/span>/', $expired[0] );
 	}
 }

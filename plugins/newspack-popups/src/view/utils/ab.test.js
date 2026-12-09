@@ -1,4 +1,4 @@
-import { computeBucket, getAbOverride, getAssignedBucket, getReaderId, hashString } from './index.js';
+import { computeBucket, getAbOverride, getAssignedBucket, getReaderId, hashString } from './index';
 import parity from '../../../tests/fixtures/ab-bucket-parity.json';
 
 const makePrompt = ( testId = null, variant = null ) => {

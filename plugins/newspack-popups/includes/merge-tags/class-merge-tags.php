@@ -76,6 +76,9 @@ class Merge_Tags {
 	/**
 	 * Registers a merge tag.
 	 *
+	 * The callback's return value and the criteria value are shown to readers as
+	 * plain text, so a tag cannot add markup such as a link.
+	 *
 	 * @param string $tag  Tag name.
 	 * @param array  $args Tag arguments.
 	 */

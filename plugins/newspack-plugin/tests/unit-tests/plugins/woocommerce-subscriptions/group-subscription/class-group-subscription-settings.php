@@ -106,6 +106,98 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/*
+	 * --- Turning groups on or off ---
+	 */
+
+	/**
+	 * Settings saves, as [ group on before, settings saved, whether its members are announced ].
+	 *
+	 * @return array[]
+	 */
+	public function data_group_setting_saves() {
+		return [
+			'turned off'    => [ 'yes', [ 'enabled' => false ], true ],
+			'turned on'     => [ 'no', [ 'enabled' => true ], true ],
+			'limit changed' => [ 'yes', [ 'limit' => 5 ], false ],
+		];
+	}
+
+	/**
+	 * Turning a group on or off announces its members, read from the group itself
+	 * since a group that is off lists none, and says it was a toggle. Other settings
+	 * announce no one.
+	 *
+	 * @dataProvider data_group_setting_saves
+	 *
+	 * @param string $enabled   The group's setting before the save.
+	 * @param array  $settings  Settings saved.
+	 * @param bool   $announced Whether the members are announced.
+	 */
+	public function test_group_toggle_announces_its_members( $enabled, $settings, $announced ) {
+		$subscription = $this->make_subscription_with_product( [], [ 'enabled' => $enabled ] );
+		$member_id    = self::factory()->user->create();
+		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		$calls = [];
+		add_action(
+			'newspack_subscription_readers_changed',
+			function ( $user_ids, $announced_subscription, $is_group_toggle = null ) use ( &$calls ) {
+				$calls[] = [ $user_ids, $is_group_toggle ];
+			},
+			10,
+			3
+		);
+
+		Group_Subscription_Settings::update_subscription_settings( $subscription, $settings );
+
+		$this->assertSame( $announced ? [ [ [ $member_id ], true ] ] : [], $calls );
+	}
+
+	/**
+	 * Post meta writes, as [ post type, meta key suffix, write, whether recorded ].
+	 *
+	 * @return array[]
+	 */
+	public function data_product_meta_writes() {
+		return [
+			'toggle added on variation'   => [ 'product_variation', 'enabled', 'add', true ],
+			'toggle changed'              => [ 'product', 'enabled', 'update', true ],
+			'toggle removed'              => [ 'product', 'enabled', 'delete', true ],
+			'toggle saved unchanged'      => [ 'product', 'enabled', 'same', false ],
+			'other product meta'          => [ 'product', 'limit', 'update', false ],
+			'subscription stored as post' => [ 'shop_subscription', 'enabled', 'add', false ],
+		];
+	}
+
+	/**
+	 * A write to a product's group toggle is recorded site-wide, because the groups
+	 * that inherit it turn on or off with no event naming them. Other writes are not.
+	 *
+	 * @dataProvider data_product_meta_writes
+	 *
+	 * @param string $post_type Post type written to.
+	 * @param string $key       Meta key, without the group prefix.
+	 * @param string $write     How the meta is written.
+	 * @param bool   $recorded  Whether the write is recorded.
+	 */
+	public function test_product_toggle_write_is_recorded( $post_type, $key, $write, $recorded ) {
+		$post_id  = self::factory()->post->create( [ 'post_type' => $post_type ] );
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . $key;
+		if ( 'add' !== $write ) {
+			add_post_meta( $post_id, $meta_key, 'yes' );
+		}
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, 0 );
+
+		match ( $write ) {
+			'add'    => add_post_meta( $post_id, $meta_key, 'yes' ),
+			'update' => update_post_meta( $post_id, $meta_key, 'no' ),
+			'same'   => update_post_meta( $post_id, $meta_key, 'yes' ),
+			'delete' => delete_post_meta( $post_id, $meta_key ),
+		};
+
+		$this->assertSame( $recorded, Group_Subscription_Settings::get_products_changed_at() > 0 );
+	}
+
+	/*
 	 * --- 'limit' setting ---
 	 */
 

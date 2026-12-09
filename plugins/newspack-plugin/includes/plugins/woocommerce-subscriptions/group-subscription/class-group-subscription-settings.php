@@ -56,6 +56,12 @@ class Group_Subscription_Settings {
 	const NAME_FROM_BILLING_OPTION = 'newspack_group_subscription_name_from_billing';
 
 	/**
+	 * Option holding when a product's group subscription toggle last changed, as a
+	 * Unix timestamp. Groups inherit it, so reader data computed earlier may be stale.
+	 */
+	const PRODUCTS_CHANGED_AT_OPTION = 'newspack_group_subscription_products_changed_at';
+
+	/**
 	 * Initialize hooks and filters.
 	 */
 	public static function init() {
@@ -87,6 +93,11 @@ class Group_Subscription_Settings {
 
 		// Clear group subscription IDs cache when product group settings change.
 		\add_action( 'woocommerce_process_product_meta', [ __CLASS__, 'maybe_clear_cache_on_product_save' ] );
+
+		// A product's group toggle turns inheriting groups on or off with no event naming them.
+		\add_action( 'added_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'updated_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
+		\add_action( 'deleted_post_meta', [ __CLASS__, 'maybe_record_product_change' ], 10, 3 );
 
 		// Clear group subscription IDs cache when a subscription is trashed or deleted.
 		\add_action( 'wp_trash_post', [ __CLASS__, 'maybe_clear_cache_on_subscription_delete' ] );
@@ -1314,25 +1325,7 @@ class Group_Subscription_Settings {
 		$meta_key = self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled';
 
 		// 1. Subscription IDs with group enabled meta set directly.
-		// Uses wcs_get_subscriptions which properly handles meta_query in both
-		// CPT and HPOS modes (via wcs_get_orders_with_meta_query internally).
-		$enabled_ids = [];
-		if ( function_exists( 'wcs_get_subscriptions' ) ) {
-			$enabled_ids = array_keys(
-				\wcs_get_subscriptions(
-					[
-						'subscriptions_per_page' => -1,
-						'subscription_status'    => 'any',
-						'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-							[
-								'key'   => $meta_key,
-								'value' => 'yes',
-							],
-						],
-					]
-				)
-			);
-		}
+		$enabled_ids = self::subscription_ids_with_meta( $meta_key, 'yes' );
 
 		// 2. Subscription IDs whose product has group subscriptions enabled.
 		$product_ids = \get_posts( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts
@@ -1366,23 +1359,7 @@ class Group_Subscription_Settings {
 
 		// 3. Remove subscriptions that explicitly opted out via an 'enabled = no' override.
 		// A subscription's own meta takes precedence over product inheritance.
-		$opted_out_ids = [];
-		if ( ! empty( $product_sub_ids ) && function_exists( 'wcs_get_subscriptions' ) ) {
-			$opted_out_ids = array_keys(
-				\wcs_get_subscriptions(
-					[
-						'subscriptions_per_page' => -1,
-						'subscription_status'    => 'any',
-						'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-							[
-								'key'   => $meta_key,
-								'value' => 'no',
-							],
-						],
-					]
-				)
-			);
-		}
+		$opted_out_ids = empty( $product_sub_ids ) ? [] : self::subscription_ids_with_meta( $meta_key, 'no' );
 
 		$product_sub_ids = array_diff( $product_sub_ids, $opted_out_ids );
 
@@ -1391,6 +1368,40 @@ class Group_Subscription_Settings {
 		\set_transient( self::GROUP_SUBSCRIPTION_IDS_TRANSIENT, $result, 5 * MINUTE_IN_SECONDS );
 
 		return $result;
+	}
+
+	/**
+	 * IDs of the subscriptions, in any subscription status, carrying a meta value.
+	 *
+	 * Returns IDs only. A site can hold thousands of group subscriptions, and
+	 * loading each as a WC_Subscription to read its ID runs the request out of
+	 * memory. wcs_get_orders_with_meta_query() applies the meta query in both the
+	 * HPOS and the posts order stores.
+	 *
+	 * @param string $meta_key   Meta key.
+	 * @param string $meta_value Meta value.
+	 *
+	 * @return int[]
+	 */
+	private static function subscription_ids_with_meta( string $meta_key, string $meta_value ): array {
+		if ( ! function_exists( 'wcs_get_orders_with_meta_query' ) || ! function_exists( 'wcs_get_subscription_statuses' ) ) {
+			return [];
+		}
+		$ids = \wcs_get_orders_with_meta_query(
+			[
+				'type'       => 'shop_subscription',
+				'status'     => array_keys( \wcs_get_subscription_statuses() ),
+				'limit'      => -1,
+				'return'     => 'ids',
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => $meta_key,
+						'value' => $meta_value,
+					],
+				],
+			]
+		);
+		return array_map( 'intval', (array) $ids );
 	}
 
 	/**
@@ -1414,6 +1425,34 @@ class Group_Subscription_Settings {
 		if ( isset( $_POST[ self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' ] ) || \get_post_meta( $product_id, self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true ) ) {
 			self::clear_group_subscription_ids_cache();
 		}
+	}
+
+	/**
+	 * Record when a product's group subscription toggle is added, changed or removed.
+	 * Core fires `updated_post_meta` only for a changed value, so a save that leaves
+	 * the toggle alone records nothing. Subscriptions stored as posts carry the same
+	 * key but announce their changes with `newspack_group_subscription_settings_updated`.
+	 *
+	 * @param int|int[] $meta_ids Meta ID(s).
+	 * @param int       $post_id  Post ID.
+	 * @param string    $meta_key Meta key.
+	 */
+	public static function maybe_record_product_change( $meta_ids, $post_id, $meta_key ) {
+		// The key first: these hooks fire for every post meta write on the site.
+		if ( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled' !== $meta_key || ! in_array( \get_post_type( $post_id ), [ 'product', 'product_variation' ], true ) ) {
+			return;
+		}
+		// Autoloaded: reader data reads it on every logged-in page view.
+		\update_option( self::PRODUCTS_CHANGED_AT_OPTION, time(), true );
+	}
+
+	/**
+	 * When a product's group subscription toggle last changed.
+	 *
+	 * @return int Unix timestamp, or 0 if no change was ever recorded.
+	 */
+	public static function get_products_changed_at(): int {
+		return (int) \get_option( self::PRODUCTS_CHANGED_AT_OPTION, 0 );
 	}
 
 	/**

@@ -39,7 +39,7 @@ export default function RuleEdit( { match }: { match: { params: { id?: string; g
 		setIsLoading( true );
 		let cancelled = false;
 		// The list endpoint also returns the vocab (strategies/scopes/calc_types/currency).
-		Promise.all< any >( [
+		Promise.all( [
 			apiFetch< PricingRulesResponse >( { path: API_PATH } ),
 			isNew ? Promise.resolve( null ) : apiFetch< PricingRuleRow >( { path: `${ API_PATH }/${ id }` } ),
 		] )

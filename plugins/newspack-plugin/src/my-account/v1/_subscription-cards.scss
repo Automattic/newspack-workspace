@@ -1,0 +1,177 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account__subscription-card {
+	&__details {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: break-word;
+
+		@include mixins.media-below( mobile ) {
+			align-self: stretch;
+			flex: none;
+		}
+	}
+
+	&__title,
+	&__meta {
+		small,
+		br {
+			display: none;
+		}
+	}
+
+	&__meta {
+		color: var(--newspack-ui-color-text-muted);
+	}
+
+	.newspack-ui__button {
+		flex: none;
+	}
+
+	&__actions {
+		flex: none;
+		position: relative;
+		z-index: 1;
+	}
+
+	.newspack-ui__notice.newspack-my-account__subscription-card__notice {
+		margin: 0 0 var(--newspack-ui-spacer-3);
+
+		a {
+			position: relative;
+			z-index: 1;
+		}
+	}
+}
+
+@include mixins.media( mobile ) {
+	.newspack-ui__box.newspack-my-account__subscription-card,
+	.newspack-my-account__donations--summary .newspack-ui__box {
+		padding: var(--newspack-ui-spacer-3);
+	}
+
+	.newspack-my-account__gift-allowance .newspack-ui__box {
+		padding: var(--newspack-ui-spacer-5);
+	}
+
+	.newspack-my-account__subscription-card__details.newspack-ui__stack {
+		gap: 0;
+	}
+}
+
+.woocommerce-account.newspack-my-account.newspack-ui .newspack-my-account__subscription-list + table.woocommerce-orders-table {
+	margin-top: var(--newspack-ui-spacer-5);
+}
+
+@include mixins.media-below( mobile ) {
+	.newspack-my-account {
+		.newspack-my-account__gift-allowance .newspack-ui__box {
+			background: none;
+			border-radius: 0;
+			padding: 0;
+		}
+
+		.newspack-my-account__subscription-list {
+			border-top: 1px solid var(--newspack-ui-color-border);
+			gap: 0;
+		}
+
+		&.woocommerce-account.newspack-ui .newspack-my-account__subscription-list + table.woocommerce-orders-table {
+			border-top: 0;
+			margin-top: 0;
+		}
+
+		.newspack-ui__box.newspack-my-account__subscription-card {
+			border: 0;
+			border-bottom: 1px solid var(--newspack-ui-color-border);
+			border-radius: 0;
+			padding-block: calc(var(--newspack-ui-spacer-1) * 1.75);
+			padding-inline: 0 var(--newspack-ui-spacer-6);
+			position: relative;
+
+			&:has(> .newspack-ui__stack > :is(.newspack-ui__button, .newspack-my-account__row-link):focus-visible) {
+				@include mixins.focus-edge;
+			}
+
+			> .newspack-ui__stack {
+				gap: 0;
+			}
+
+			> .newspack-my-account__subscription-card__notice {
+				margin-inline-end: calc(var(--newspack-ui-spacer-6) * -1);
+			}
+
+			.newspack-my-account__subscription-card__title {
+				font-weight: var(--newspack-ui-font-weight-medium);
+			}
+
+			> .newspack-ui__stack > :is(.newspack-ui__button, .newspack-my-account__row-link) {
+				background: none;
+				font-size: 0;
+				min-height: 0;
+				padding: 0;
+				position: static;
+				transform: none;
+				width: 0;
+
+				&::after {
+					content: "";
+					inset: 0;
+					position: absolute;
+				}
+
+				&:focus-visible {
+					box-shadow: none;
+					outline: 0;
+				}
+
+				> svg {
+					color: var(--newspack-ui-color-text-subtle);
+					height: var(--newspack-ui-spacer-4);
+					inset-inline-end: 0;
+					margin: calc(var(--newspack-ui-spacer-4) / -2) 0 0;
+					position: absolute;
+					top: 50%;
+					width: var(--newspack-ui-spacer-4);
+				}
+			}
+
+			&:has(> .newspack-my-account__subscription-card__notice) > .newspack-ui__stack {
+				align-items: center;
+				flex-flow: row wrap;
+
+				> .newspack-my-account__subscription-card__details {
+					flex: 1;
+				}
+
+				> .newspack-my-account__subscription-card__actions {
+					flex-basis: 100%;
+				}
+
+				> .newspack-ui__button {
+					gap: 0;
+					justify-content: flex-start;
+
+					> svg {
+						flex: none;
+						margin: 0;
+						margin-inline-start: calc(var(--newspack-ui-spacer-6) - var(--newspack-ui-spacer-4));
+						position: static;
+					}
+				}
+			}
+		}
+	}
+}
+
+.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations + :is(.newspack-my-account__donations, .newspack-my-account__billing-history),
+.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__donations--hosted,
+.newspack-my-account .woocommerce-MyAccount-content > .newspack-my-account__subscriptions + .newspack-my-account__subscriptions {
+	border-top: 0;
+	margin-top: var(--newspack-ui-spacer-9);
+	padding-top: 0;
+}
+
+.newspack-my-account .woocommerce-MyAccount-content > :is(h1.newspack-my-account__page-title, h1.newspack-my-account__page-title + .newspack-ui__notice, .woocommerce-notices-wrapper) + .newspack-my-account__donations--hosted {
+	margin-top: 0;
+}

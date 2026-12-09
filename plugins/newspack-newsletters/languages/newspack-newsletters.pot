@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Newsletters 3.44.0\n"
+"Project-Id-Version: Newspack Newsletters 3.46.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-newsletters\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-26T18:21:03+00:00\n"
+"POT-Creation-Date: 2026-12-08T19:05:53+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-newsletters\n"
@@ -45,7 +45,7 @@ msgstr ""
 msgid "per_page must be %d or fewer."
 msgstr ""
 
-#: includes/admin/class-admin-shell-preferences.php:248
+#: includes/admin/class-admin-shell-preferences.php:256
 msgid "Invalid preference value."
 msgstr ""
 
@@ -58,7 +58,7 @@ msgid "An advertiser cannot be its own parent."
 msgstr ""
 
 #: includes/admin/class-settings-rest.php:125
-#: includes/class-newspack-newsletters.php:1138
+#: includes/class-newspack-newsletters.php:1157
 msgid "Please select a newsletter service provider."
 msgstr ""
 
@@ -67,12 +67,12 @@ msgid "Unknown service provider."
 msgstr ""
 
 #: includes/admin/class-settings-rest.php:145
-#: includes/class-newspack-newsletters.php:1163
+#: includes/class-newspack-newsletters.php:1182
 msgid "The selected service provider is not available on this site."
 msgstr ""
 
 #: includes/admin/class-settings-rest.php:158
-#: includes/class-newspack-newsletters.php:1152
+#: includes/class-newspack-newsletters.php:1171
 msgid "Please input credentials."
 msgstr ""
 
@@ -87,16 +87,16 @@ msgstr ""
 msgid "Manual / Other"
 msgstr ""
 
-#: includes/admin/class-settings-rest.php:418
+#: includes/admin/class-settings-rest.php:419
 msgid "Track the impressions of ads in your newsletter"
 msgstr ""
 
-#: includes/admin/class-settings-rest.php:429
+#: includes/admin/class-settings-rest.php:430
 msgid "Track the clicks on ads in your newsletter"
 msgstr ""
 
 #: includes/admin/pages/class-ads-list-page.php:41
-#: dist/admin-shell.js:216
+#: dist/admin-shell.js:41
 #: src/admin-shell/screens/index.js:22
 msgid "Newsletter Ads"
 msgstr ""
@@ -106,8 +106,8 @@ msgstr ""
 #: includes/admin/pages/class-layouts-list-page.php:92
 #: includes/admin/pages/class-newsletters-list-page.php:102
 #: includes/admin/pages/class-settings-page.php:59
-#: includes/class-newspack-newsletters-subscription.php:1411
-#: includes/class-newspack-newsletters-subscription.php:1424
+#: includes/class-newspack-newsletters-subscription.php:1418
+#: includes/class-newspack-newsletters-subscription.php:1431
 msgid "Newsletters"
 msgstr ""
 
@@ -119,15 +119,15 @@ msgid "Advertising"
 msgstr ""
 
 #: includes/admin/pages/class-ads-list-page.php:92
-#: includes/ads/class-ads.php:223
+#: includes/ads/class-ads.php:307
 #: src/editor/blocks/ad/edit.js:87
 msgid "Ads"
 msgstr ""
 
 #: includes/admin/pages/class-advertisers-list-page.php:37
 #: includes/admin/pages/class-advertisers-list-page.php:93
-#: includes/ads/class-ads.php:314
-#: dist/admin-shell.js:218
+#: includes/ads/class-ads.php:398
+#: dist/admin-shell.js:44
 #: src/admin-shell/screens/index.js:26
 msgid "Advertisers"
 msgstr ""
@@ -135,23 +135,23 @@ msgstr ""
 #: includes/admin/pages/class-layouts-list-page.php:39
 #: includes/admin/pages/class-layouts-list-page.php:93
 #: includes/class-newspack-newsletters-layouts.php:58
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/index.js:30
 msgid "Layouts"
 msgstr ""
 
 #: includes/admin/pages/class-newsletters-list-page.php:35
 #: includes/admin/pages/class-newsletters-list-page.php:103
-#: includes/class-newspack-newsletters.php:653
-#: dist/admin-shell.js:211
+#: includes/class-newspack-newsletters.php:660
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/index.js:18
 msgid "All Newsletters"
 msgstr ""
 
 #: includes/admin/pages/class-settings-page.php:38
 #: includes/admin/pages/class-settings-page.php:60
-#: includes/class-newspack-newsletters-settings.php:248
-#: dist/admin-shell.js:219
+#: includes/class-newspack-newsletters-settings.php:272
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/index.js:34
 msgid "Settings"
 msgstr ""
@@ -228,207 +228,211 @@ msgstr ""
 msgid "Filter by ad placement"
 msgstr ""
 
-#: includes/ads/class-ads.php:222
+#: includes/ads/class-ads.php:146
+msgid "Sorry, you are not allowed to view newsletter ad data."
+msgstr ""
+
+#: includes/ads/class-ads.php:306
 msgid "Newsletters Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:262
+#: includes/ads/class-ads.php:346
 msgid "Sorry, you are not allowed to manage newsletter advertisers."
 msgstr ""
 
-#: includes/ads/class-ads.php:263
+#: includes/ads/class-ads.php:347
 msgid "You need permission to manage newsletter ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:275
+#: includes/ads/class-ads.php:359
 msgctxt "post type general name"
 msgid "Newsletter Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:276
+#: includes/ads/class-ads.php:360
 msgctxt "post type singular name"
 msgid "Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:277
+#: includes/ads/class-ads.php:361
 msgctxt "admin menu"
 msgid "Newsletter Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:278
+#: includes/ads/class-ads.php:362
 msgctxt "add new on admin bar"
 msgid "Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:279
+#: includes/ads/class-ads.php:363
 msgctxt "popup"
 msgid "Add New"
 msgstr ""
 
-#: includes/ads/class-ads.php:280
-#: dist/admin-shell.js:216
-#: src/admin-shell/screens/ads-list/index.js:149
-#: src/admin-shell/screens/ads-list/index.js:175
+#: includes/ads/class-ads.php:364
+#: dist/admin-shell.js:40
+#: src/admin-shell/screens/ads-list/index.js:154
+#: src/admin-shell/screens/ads-list/index.js:180
 msgid "Add Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:281
+#: includes/ads/class-ads.php:365
 msgid "New Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:282
+#: includes/ads/class-ads.php:366
 msgid "Edit Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:283
+#: includes/ads/class-ads.php:367
 msgid "View Newsletter Ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:284
+#: includes/ads/class-ads.php:368
 msgid "View Newsletter Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:285
+#: includes/ads/class-ads.php:369
 msgid "All Newsletter Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:286
+#: includes/ads/class-ads.php:370
 msgid "Search Newsletter Ads"
 msgstr ""
 
-#: includes/ads/class-ads.php:287
+#: includes/ads/class-ads.php:371
 msgid "Parent Newsletter Ads:"
 msgstr ""
 
-#: includes/ads/class-ads.php:288
+#: includes/ads/class-ads.php:372
 msgid "No Newsletter Ads found."
 msgstr ""
 
-#: includes/ads/class-ads.php:289
+#: includes/ads/class-ads.php:373
 msgid "No Newsletter Ads found in Trash."
 msgstr ""
 
-#: includes/ads/class-ads.php:290
+#: includes/ads/class-ads.php:374
 msgid "Newsletter Ads list"
 msgstr ""
 
-#: includes/ads/class-ads.php:291
+#: includes/ads/class-ads.php:375
 msgid "Newsletter Ad published"
 msgstr ""
 
-#: includes/ads/class-ads.php:292
+#: includes/ads/class-ads.php:376
 msgid "Newsletter Ad published privately"
 msgstr ""
 
-#: includes/ads/class-ads.php:293
+#: includes/ads/class-ads.php:377
 msgid "Newsletter Ad reverted to draft"
 msgstr ""
 
-#: includes/ads/class-ads.php:294
+#: includes/ads/class-ads.php:378
 msgid "Newsletter Ad scheduled"
 msgstr ""
 
-#: includes/ads/class-ads.php:295
+#: includes/ads/class-ads.php:379
 msgid "Newsletter Ad updated"
 msgstr ""
 
-#: includes/ads/class-ads.php:315
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:180
+#: includes/ads/class-ads.php:399
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:212
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:246
 msgid "Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:316
+#: includes/ads/class-ads.php:400
 msgid "Search Advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:317
+#: includes/ads/class-ads.php:401
 msgid "Popular Advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:318
+#: includes/ads/class-ads.php:402
 msgid "All Advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:319
+#: includes/ads/class-ads.php:403
 msgid "Parent Advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:320
+#: includes/ads/class-ads.php:404
 msgid "Parent Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:321
+#: includes/ads/class-ads.php:405
 msgid "The advertiser name"
 msgstr ""
 
-#: includes/ads/class-ads.php:323
+#: includes/ads/class-ads.php:407
 msgid "Assign a parent advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:324
+#: includes/ads/class-ads.php:408
 msgid "Optional description for this advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:325
+#: includes/ads/class-ads.php:409
 msgid "Edit Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:326
+#: includes/ads/class-ads.php:410
 msgid "View Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:327
+#: includes/ads/class-ads.php:411
 msgid "Update Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:328
+#: includes/ads/class-ads.php:412
 msgid "Add New Advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:329
+#: includes/ads/class-ads.php:413
 msgid "New Advertiser Name"
 msgstr ""
 
-#: includes/ads/class-ads.php:330
+#: includes/ads/class-ads.php:414
 msgid "No advertisers found"
 msgstr ""
 
-#: includes/ads/class-ads.php:331
+#: includes/ads/class-ads.php:415
 msgid "No advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:332
+#: includes/ads/class-ads.php:416
 msgid "Filter by advertiser"
 msgstr ""
 
-#: includes/ads/class-ads.php:334
+#: includes/ads/class-ads.php:418
 msgid "Newspack Newsletters Ads Advertisers"
 msgstr ""
 
-#: includes/ads/class-ads.php:561
+#: includes/ads/class-ads.php:645
 msgid "promotion"
 msgstr ""
 
-#: includes/ads/class-ads.php:561
+#: includes/ads/class-ads.php:645
 msgid "ad"
 msgstr ""
 
-#: includes/ads/class-ads.php:766
+#: includes/ads/class-ads.php:850
 msgid "Start Date"
 msgstr ""
 
-#: includes/ads/class-ads.php:767
-#: dist/adsEditor.js:34
+#: includes/ads/class-ads.php:851
+#: dist/adsEditor.js:33
 #: src/ads/editor/index.js:333
 msgid "Expiration Date"
 msgstr ""
 
-#: includes/ads/class-ads.php:768
-#: dist/admin-shell.js:200
-#: dist/adsEditor.js:28
-#: src/admin-shell/screens/ads-list/fields.js:242
+#: includes/ads/class-ads.php:852
+#: dist/admin-shell.js:23
+#: dist/adsEditor.js:27
+#: src/admin-shell/screens/ads-list/fields.js:270
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:318
 #: src/ads/editor/index.js:166
 msgid "Price"
@@ -464,52 +468,110 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-contacts.php:442
 #: includes/class-newspack-newsletters-contacts.php:477
-#: includes/class-newspack-newsletters-subscription.php:1097
+#: includes/class-newspack-newsletters-subscription.php:1098
 msgid "Not supported for this provider"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:313
-#: includes/class-newspack-newsletters-editor.php:367
+#: includes/class-newspack-newsletters-editor.php:122
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: src/admin-shell/screens/newsletters-list/fields.js:228
+#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:218
+#: src/editor/blocks/visibility-attribute/index.js:70
+#: src/editor/blocks/visibility-attribute/index.js:99
+#: src/newsletter-editor/public/index.js:42
+msgid "Visibility"
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:130
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: src/admin-shell/screens/newsletters-list/fields.js:131
+#: src/admin-shell/screens/newsletters-list/fields.js:230
+#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:222
+#: src/newsletter-editor/public/index.js:25
+#: src/newsletter-editor/public/index.js:68
+msgid "Email and web"
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:132
+#: dist/admin-shell.js:21
+#: src/utils/service-provider.js:48
+msgid "Published as an article on your site."
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:133
+#: dist/admin-shell.js:21
+#: src/utils/service-provider.js:49
+msgid "Sent by email and published as an article on your site."
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:137
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: src/admin-shell/screens/newsletters-list/fields.js:131
+#: src/admin-shell/screens/newsletters-list/fields.js:231
+#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:227
+#: src/editor/blocks/visibility-attribute/index.js:33
+#: src/newsletter-editor/public/index.js:25
+#: src/newsletter-editor/public/index.js:73
+msgid "Email only"
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:139
+#: dist/admin-shell.js:21
+#: src/utils/service-provider.js:51
+msgid "Not visible on your site."
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:140
+#: dist/admin-shell.js:21
+#: src/utils/service-provider.js:52
+msgid "Sent by email only; not visible on your site."
+msgstr ""
+
+#: includes/class-newspack-newsletters-editor.php:406
+#: includes/class-newspack-newsletters-editor.php:460
 #: includes/email-renderers/class-theme-json-builder.php:332
 msgctxt "font size name"
 msgid "Small"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:318
-#: includes/class-newspack-newsletters-editor.php:373
+#: includes/class-newspack-newsletters-editor.php:411
+#: includes/class-newspack-newsletters-editor.php:466
 #: includes/email-renderers/class-theme-json-builder.php:334
 msgctxt "font size name"
 msgid "Medium"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:323
-#: includes/class-newspack-newsletters-editor.php:379
+#: includes/class-newspack-newsletters-editor.php:416
+#: includes/class-newspack-newsletters-editor.php:472
 #: includes/email-renderers/class-theme-json-builder.php:335
 msgctxt "font size name"
 msgid "Large"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:328
-#: includes/class-newspack-newsletters-editor.php:385
+#: includes/class-newspack-newsletters-editor.php:421
+#: includes/class-newspack-newsletters-editor.php:478
 #: includes/email-renderers/class-theme-json-builder.php:337
 msgctxt "font size name"
 msgid "Extra Large"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:592
+#: includes/class-newspack-newsletters-editor.php:685
 msgid "Continue reading…"
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:593
+#: includes/class-newspack-newsletters-editor.php:686
 msgid "By "
 msgstr ""
 
-#: includes/class-newspack-newsletters-editor.php:594
+#: includes/class-newspack-newsletters-editor.php:687
 msgid "and "
 msgstr ""
 
 #: includes/class-newspack-newsletters-layouts.php:59
-#: src/newsletter-editor/index.js:144
+#: src/newsletter-editor/index.js:150
 msgid "Layout"
 msgstr ""
 
@@ -599,14 +661,14 @@ msgid "Make newsletter page public?"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:79
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:88
 #: src/components/init-modal/screens/api-keys/index.js:95
 msgid "Service Provider"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:86
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:7
 msgid "Mailchimp API Key"
 msgstr ""
@@ -624,82 +686,103 @@ msgid "Shown to readers who unsubscribed from Mailchimp and try to resubscribe o
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:124
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:16
 msgid "Constant Contact API Key"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:131
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:20
 #: src/components/init-modal/screens/api-keys/index.js:156
 msgid "Constant Contact API Secret"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:138
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:26
 #: src/components/init-modal/screens/api-keys/index.js:211
 msgid "ActiveCampaign API URL"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:145
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:30
 #: src/components/init-modal/screens/api-keys/index.js:220
 msgid "ActiveCampaign API Key"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:153
-msgid "Public Newsletter Posts Slug"
+#: includes/class-newspack-newsletters-settings.php:152
+#: src/service-providers/active_campaign/ProviderSidebar.js:64
+msgid "ActiveCampaign campaign archive"
+msgstr ""
+
+#: includes/class-newspack-newsletters-settings.php:157
+msgid "Same as newsletter visibility"
+msgstr ""
+
+#: includes/class-newspack-newsletters-settings.php:161
+msgid "Always public"
+msgstr ""
+
+#: includes/class-newspack-newsletters-settings.php:165
+msgid "Always private"
 msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:171
+msgid "Public campaigns appear in the ActiveCampaign campaign archive. “Same as newsletter visibility” makes “Email and web” newsletters public and “Email only” newsletters private. Each newsletter can override this before it is sent; ActiveCampaign does not allow changing it afterwards. Changing this also affects drafts and scheduled newsletters that have no choice of their own."
+msgstr ""
+
+#: includes/class-newspack-newsletters-settings.php:177
+msgid "Public Newsletter Posts Slug"
+msgstr ""
+
+#: includes/class-newspack-newsletters-settings.php:195
 msgid "Letterhead API Key"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:184
+#: includes/class-newspack-newsletters-settings.php:208
 msgid "Allow comments to be enabled for public Newsletters"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:194
+#: includes/class-newspack-newsletters-settings.php:218
 msgid "Disable Related Posts on public newsletter posts?"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:247
-#: includes/class-newspack-newsletters-settings.php:262
+#: includes/class-newspack-newsletters-settings.php:271
+#: includes/class-newspack-newsletters-settings.php:286
 msgid "Newsletters Settings"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:265
+#: includes/class-newspack-newsletters-settings.php:289
 msgid "Campaign Monitor support will be deprecated"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:266
+#: includes/class-newspack-newsletters-settings.php:290
 msgid "Please connect a different service provider to ensure continued support."
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:296
+#: includes/class-newspack-newsletters-settings.php:320
 msgid "Authorize the application"
 msgstr ""
 
 #. translators: %s: email service provider name
-#: includes/class-newspack-newsletters-settings.php:301
+#: includes/class-newspack-newsletters-settings.php:325
 #, php-format
 msgid "Authorize %s to connect to Newspack."
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:306
-#: dist/admin-shell.js:206
+#: includes/class-newspack-newsletters-settings.php:330
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:81
 msgid "Authorize"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:319
+#: includes/class-newspack-newsletters-settings.php:343
 msgid "No list data found."
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:326
+#: includes/class-newspack-newsletters-settings.php:350
 #: includes/class-subscription-lists.php:161
 #: includes/class-subscription-lists.php:162
 #: includes/class-subscription-lists.php:163
@@ -708,32 +791,32 @@ msgstr ""
 msgid "Subscription Lists"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:328
+#: includes/class-newspack-newsletters-settings.php:352
 msgid "Add new"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:331
+#: includes/class-newspack-newsletters-settings.php:355
 msgid "Save changes to display the selected provider lists."
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:333
+#: includes/class-newspack-newsletters-settings.php:357
 msgid "Manage the lists available for subscription."
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:337
+#: includes/class-newspack-newsletters-settings.php:361
 msgid "List name"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:338
+#: includes/class-newspack-newsletters-settings.php:362
 msgid "List details"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:368
-#: dist/admin-shell.js:201
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
-#: dist/admin-shell.js:216
-#: dist/adsEditor.js:16
+#: includes/class-newspack-newsletters-settings.php:392
+#: dist/admin-shell.js:24
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
+#: dist/admin-shell.js:41
+#: dist/adsEditor.js:15
 #: src/admin-shell/screens/ads-list/actions.js:39
 #: src/admin-shell/screens/advertisers-list/actions.js:21
 #: src/admin-shell/screens/layouts-list/actions.js:81
@@ -744,331 +827,331 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:379
-#: dist/admin-shell.js:206
+#: includes/class-newspack-newsletters-settings.php:403
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:177
 msgid "List title"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:380
-#: dist/admin-shell.js:206
+#: includes/class-newspack-newsletters-settings.php:404
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:185
 msgid "List description"
 msgstr ""
 
-#: includes/class-newspack-newsletters-settings.php:488
-#: includes/class-newspack-newsletters-settings.php:494
-#: includes/class-newspack-newsletters-subscription.php:1248
-#: includes/class-newspack-newsletters-subscription.php:1349
-#: includes/class-newspack-newsletters-subscription.php:1352
+#: includes/class-newspack-newsletters-settings.php:512
+#: includes/class-newspack-newsletters-settings.php:518
+#: includes/class-newspack-newsletters-subscription.php:1255
+#: includes/class-newspack-newsletters-subscription.php:1356
+#: includes/class-newspack-newsletters-subscription.php:1359
 msgid "Invalid request."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:262
+#: includes/class-newspack-newsletters-subscription.php:263
 msgid "Sorry, you are not allowed to edit posts."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:300
+#: includes/class-newspack-newsletters-subscription.php:301
 msgid "The \"lists\" parameter must be an array."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:331
+#: includes/class-newspack-newsletters-subscription.php:332
 msgid "Local lists are not available for the configured provider."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:384
+#: includes/class-newspack-newsletters-subscription.php:385
 #: includes/class-subscription-lists.php:766
 #: includes/class-subscription-lists.php:967
 msgid "Subscription list not found."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:409
+#: includes/class-newspack-newsletters-subscription.php:410
 msgid "Local lists must be edited via /lists/local/{id}."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:420
+#: includes/class-newspack-newsletters-subscription.php:421
 #: includes/class-subscription-lists.php:702
 #: includes/class-subscription-lists.php:784
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:86
 msgid "List title is required."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:466
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2503
+#: includes/class-newspack-newsletters-subscription.php:467
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2670
 #: includes/service-providers/class-newspack-newsletters-service-provider.php:574
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:32
 msgid "List"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:667
-#: includes/class-newspack-newsletters-subscription.php:707
-#: includes/class-newspack-newsletters-subscription.php:780
+#: includes/class-newspack-newsletters-subscription.php:668
+#: includes/class-newspack-newsletters-subscription.php:708
+#: includes/class-newspack-newsletters-subscription.php:781
 msgid "Provider is not set."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:711
+#: includes/class-newspack-newsletters-subscription.php:712
 #: includes/class-subscription-lists.php:878
 #: includes/class-subscription-lists.php:917
 msgid "Invalid list configuration."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:775
+#: includes/class-newspack-newsletters-subscription.php:776
 msgid "Missing email address."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:784
+#: includes/class-newspack-newsletters-subscription.php:785
 msgid "Provider does not handle the contact-exists check."
 msgstr ""
 
 #. translators: %s: User display name.
-#: includes/class-newspack-newsletters-subscription.php:1280
+#: includes/class-newspack-newsletters-subscription.php:1287
 #, php-format
 msgid "Hello, %s!"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1281
+#: includes/class-newspack-newsletters-subscription.php:1288
 msgid "Verify your email address by visiting the following address:"
 msgstr ""
 
 #. translators: %s Site title.
-#: includes/class-newspack-newsletters-subscription.php:1298
+#: includes/class-newspack-newsletters-subscription.php:1305
 #, php-format
 msgid "[%s] Verify your email"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1331
+#: includes/class-newspack-newsletters-subscription.php:1338
 msgid "Check your email address for a verification link."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1344
+#: includes/class-newspack-newsletters-subscription.php:1351
 msgid "You're not logged in."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1359
+#: includes/class-newspack-newsletters-subscription.php:1366
 msgid "Your email has been verified."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1485
+#: includes/class-newspack-newsletters-subscription.php:1492
 msgid "Please verify your email address before managing your newsletters subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1489
+#: includes/class-newspack-newsletters-subscription.php:1496
 msgid "Verify Email"
 msgstr ""
 
 #. translators: %s: Error message.
-#: includes/class-newspack-newsletters-subscription.php:1510
+#: includes/class-newspack-newsletters-subscription.php:1517
 #, php-format
 msgid "Error while attempting to subscribe: %s"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1518
+#: includes/class-newspack-newsletters-subscription.php:1525
 msgid "Manage your newsletter preferences."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1552
+#: includes/class-newspack-newsletters-subscription.php:1559
 msgid "Update subscriptions"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1577
+#: includes/class-newspack-newsletters-subscription.php:1584
 msgid "You must be logged in and verified to update your subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1606
+#: includes/class-newspack-newsletters-subscription.php:1613
 msgid "You must select newsletters to update."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1608
+#: includes/class-newspack-newsletters-subscription.php:1615
 msgid "Your subscriptions were updated."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:258
+#: includes/class-newspack-newsletters.php:265
 msgid "No newsletter service provider configured."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:643
+#: includes/class-newspack-newsletters.php:650
 msgctxt "post type general name"
 msgid "Newsletters"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:644
+#: includes/class-newspack-newsletters.php:651
 msgctxt "post type singular name"
 msgid "Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:645
+#: includes/class-newspack-newsletters.php:652
 msgctxt "admin menu"
 msgid "Newsletters"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:646
+#: includes/class-newspack-newsletters.php:653
 msgctxt "add new on admin bar"
 msgid "Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:647
+#: includes/class-newspack-newsletters.php:654
 msgctxt "newsletter"
 msgid "Add New"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:648
-#: dist/admin-shell.js:211
-#: src/admin-shell/screens/newsletters-list/index.js:75
-#: src/admin-shell/screens/newsletters-list/index.js:101
+#: includes/class-newspack-newsletters.php:655
+#: dist/admin-shell.js:34
+#: src/admin-shell/screens/newsletters-list/index.js:77
+#: src/admin-shell/screens/newsletters-list/index.js:100
 msgid "Add Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:649
+#: includes/class-newspack-newsletters.php:656
 msgid "New Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:650
+#: includes/class-newspack-newsletters.php:657
 msgid "Edit Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:651
+#: includes/class-newspack-newsletters.php:658
 msgid "View Newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:652
+#: includes/class-newspack-newsletters.php:659
 msgid "View Newsletters"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:654
+#: includes/class-newspack-newsletters.php:661
 msgid "Search Newsletters"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:655
+#: includes/class-newspack-newsletters.php:662
 msgid "Parent Newsletters:"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:656
+#: includes/class-newspack-newsletters.php:663
 msgid "No newsletters found."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:657
+#: includes/class-newspack-newsletters.php:664
 msgid "No newsletters found in Trash."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:658
+#: includes/class-newspack-newsletters.php:665
 msgid "Newsletter Archives"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:659
+#: includes/class-newspack-newsletters.php:666
 msgid "Newsletter Attributes"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:660
+#: includes/class-newspack-newsletters.php:667
 msgid "Insert into newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:661
+#: includes/class-newspack-newsletters.php:668
 msgid "Uploaded to this newsletter"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:662
+#: includes/class-newspack-newsletters.php:669
 msgid "Filter newsletters list"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:663
+#: includes/class-newspack-newsletters.php:670
 msgid "Newsletters list navigation"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:664
+#: includes/class-newspack-newsletters.php:671
 msgid "Newsletters list"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:665
+#: includes/class-newspack-newsletters.php:672
 msgid "Newsletter sent."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:666
+#: includes/class-newspack-newsletters.php:673
 msgid "Newsletter published privately."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:667
+#: includes/class-newspack-newsletters.php:674
 msgid "Newsletter reverted to draft."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:668
+#: includes/class-newspack-newsletters.php:675
 msgid "Newsletter scheduled."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:669
-#: dist/admin-shell.js:197
+#: includes/class-newspack-newsletters.php:676
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:157
 msgid "Newsletter updated."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:670
+#: includes/class-newspack-newsletters.php:677
 msgid "Newsletter Link"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:671
+#: includes/class-newspack-newsletters.php:678
 msgid "A link to a newsletter."
 msgstr ""
 
 #. translators: Relative time stamp of sent/published date
-#: includes/class-newspack-newsletters.php:812
+#: includes/class-newspack-newsletters.php:831
 #, php-format
 msgid "Sent %1$s ago"
 msgstr ""
 
 #. translators:  Absolute time stamp of sent/published date
-#: includes/class-newspack-newsletters.php:815
+#: includes/class-newspack-newsletters.php:834
 #, php-format
 msgid "Sent %1$s"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:830
+#: includes/class-newspack-newsletters.php:849
 msgid "Public page"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:857
+#: includes/class-newspack-newsletters.php:876
 msgid "No"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:857
+#: includes/class-newspack-newsletters.php:876
 msgid "Yes"
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:915
+#: includes/class-newspack-newsletters.php:934
 msgid "When true, return only the bundled prebuilt layouts and skip the saved-posts query."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:1058
+#: includes/class-newspack-newsletters.php:1077
 #: includes/service-providers/campaign_monitor/class-newspack-newsletters-campaign-monitor.php:539
 msgid "Newsletter not found."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:1066
+#: includes/class-newspack-newsletters.php:1085
 msgid "Failed to render the newsletter."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:1230
 #: includes/class-newspack-newsletters.php:1249
-#: includes/class-newspack-newsletters.php:1274
-#: includes/class-newspack-newsletters.php:1299
+#: includes/class-newspack-newsletters.php:1268
+#: includes/class-newspack-newsletters.php:1293
+#: includes/class-newspack-newsletters.php:1323
 msgid "You cannot use this resource."
 msgstr ""
 
 #. translators: urge users to input their API credentials on settings page.
-#: includes/class-newspack-newsletters.php:1401
+#: includes/class-newspack-newsletters.php:1451
 #, php-format
 msgid "Thank you for activating Newspack Newsletters. Please <a href=\"%s\">head to settings</a> to set up your API credentials."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:1567
+#: includes/class-newspack-newsletters.php:1672
 msgid "Lists not available while using manual configuration."
 msgstr ""
 
-#: includes/class-newspack-newsletters.php:1573
+#: includes/class-newspack-newsletters.php:1678
 msgid "Lists not available for the current Newsletters setup."
 msgstr ""
 
@@ -1220,8 +1303,8 @@ msgid "Could not delete the subscription list."
 msgstr ""
 
 #: includes/class-subscription-lists.php:1032
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/advertisers-list/fields.js:54
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/advertisers-list/fields.js:47
 #: src/admin-shell/screens/advertisers-list/modal.js:173
 msgid "Description"
 msgstr ""
@@ -1283,419 +1366,419 @@ msgctxt "font size name"
 msgid "XXXXXX Large"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:183
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:222
 msgid "personalization tag"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:189
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:228
 msgid "Inserts the contact's email address."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:193
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:232
 msgid "Inserts the contact's first name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:198
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:237
 msgid "Inserts the contact's last name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:203
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:242
 msgid "Inserts the contact's full name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:208
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:247
 msgid "Inserts the contact's phone number."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:213
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:252
 msgid "Inserts the contact's organization name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:219
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:258
 msgid "Inserts the date the contact subscribed to the list."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:223
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:262
 msgid "Inserts the time the contact subscribed to the list."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:228
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:267
 msgid "Inserts the unsubscribe link required in every email."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:232
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:271
 msgid "Inserts a link to view this campaign in a web browser (web copy link)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:237
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:276
 msgid "Inserts a web copy link without social-share links."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:241
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:280
 msgid "Inserts a link to the contact's subscription preferences page."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:246
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:285
 msgid "Inserts a link that lets the contact forward this email to a friend."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:252
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:291
 msgid "Inserts the deal owner's first name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:256
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:295
 msgid "Inserts the deal owner's last name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:260
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:299
 msgid "Inserts the deal owner's email address."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:264
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:303
 msgid "Inserts the deal title."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:268
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:307
 msgid "Inserts the deal description."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:272
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:311
 msgid "Inserts the deal value."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:276
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:315
 msgid "Inserts the deal status."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:280
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:319
 msgid "Inserts the deal pipeline."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:284
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:323
 msgid "Inserts the deal stage."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:288
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:327
 msgid "Inserts the deal created date."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:292
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:331
 msgid "Inserts the deal last-updated date."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:297
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:336
 msgid "Inserts the account name."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:302
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:341
 msgid "Inserts the account URL."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:306
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:345
 msgid "Inserts the account created date."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:310
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:349
 msgid "Inserts the account last-updated date."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:314
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:353
 msgid "Inserts the account address line 1."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:318
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:357
 msgid "Inserts the account address line 2."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:322
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:361
 msgid "Inserts the account city."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:326
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:365
 msgid "Inserts the account state or province."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:331
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:370
 msgid "Inserts the account postal code."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:336
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:375
 msgid "Inserts the account number of employees."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:340
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:379
 msgid "Inserts the account annual revenue."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:344
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:383
 msgid "Inserts the account industry or vertical."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:348
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:387
 msgid "Inserts the account country."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:353
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:392
 msgid "Inserts the full set of social-share submit links."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:358
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:397
 msgid "Inserts a Facebook Like button."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:363
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:402
 msgid "Inserts a Share on Facebook link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:368
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:407
 msgid "Inserts a Share on Facebook link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:373
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:412
 msgid "Inserts a Share on X (formerly Twitter) link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:378
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:417
 msgid "Inserts a Share on X (formerly Twitter) link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:383
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:422
 msgid "Inserts a Share on Digg link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:388
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:427
 msgid "Inserts a Share on Digg link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:393
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:432
 msgid "Inserts a Share on Reddit link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:398
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:437
 msgid "Inserts a Share on Reddit link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:403
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:442
 msgid "Inserts a Share on del.icio.us link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:408
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:447
 msgid "Inserts a Share on del.icio.us link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:413
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:452
 msgid "Inserts a Share on Google+ link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:418
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:457
 msgid "Inserts a Share on Google+ link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:423
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:462
 msgid "Inserts a Share on StumbleUpon link/icon."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:428
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:467
 msgid "Inserts a Share on StumbleUpon link (no icon)."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:434
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:473
 msgid "Inserts today's date."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:439
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:478
 msgid "Inserts today's date plus N days. Replace 1 with the number of days you want to add."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:444
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:483
 msgid "Inserts today's date minus N days. Replace 1 with the number of days you want to subtract."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:450
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:489
 msgid "Inserts the sender / list contact info."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:455
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:494
 msgid "Inserts the sender / list contact info on a single line."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:460
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:499
 msgid "Inserts the list's permission reminder."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:466
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:505
 msgid "Inserts the contact's IP address."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:471
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:510
 msgid "Inserts the name of the contact's list."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:476
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:515
 msgid "Inserts the contact's unique ID."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:481
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:520
 msgid "Inserts the campaign's unique ID."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:485
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:524
 msgid "Inserts the message's unique ID."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:517
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:556
 msgid "Active Campaign API credentials are missing."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:594
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:633
 msgid "ActiveCampaign did not respond in time. This is usually a temporary issue on ActiveCampaign's end. Please wait a few minutes and try again; if the problem continues, try sending a fresh copy of the newsletter."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:620
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1435
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1599
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:659
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1474
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1638
 msgid "ActiveCampaign API credentials are missing."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:685
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:690
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:724
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:729
 msgid "An error occurred while communicating with ActiveCampaign."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1000
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1039
 msgid "Please input ActiveCampaign API URL and Key."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1085
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1124
 msgid "ActiveCampaign supports searching by a single search term only."
 msgstr ""
 
 #. Translators: %s is the segment ID.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1126
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1165
 #, php-format
 msgid "Untitled %s"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1316
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1355
 msgid "Missing or invalid ActiveCampign credentials."
 msgstr ""
 
 #. translators: %d is the maximum number of test email recipients.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1444
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1483
 #, php-format
 msgid "ActiveCampaign test emails can be sent to up to %d addresses."
 msgstr ""
 
 #. translators: %s are the failed emails, each with the reason.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1550
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1589
 #, php-format
 msgid "Sending test campaign failed: %s"
 msgstr ""
 
 #. translators: %s are comma-separated emails.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1556
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1595
 #, php-format
 msgid "Not sent to: %s."
 msgstr ""
 
 #. translators: %s are comma-separated emails.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1565
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1604
 #, php-format
 msgid "ActiveCampaign test message sent successfully to %s."
 msgstr ""
 
 #. translators: %s are the failed emails, each with the reason.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1571
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1610
 #, php-format
 msgid "Sending failed for: %s"
 msgstr ""
 
 #. translators: %s are comma-separated emails.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1578
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1617
 #, php-format
 msgid "Not sent to: %s. Try these again."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1605
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1644
 #: includes/service-providers/campaign_monitor/class-newspack-newsletters-campaign-monitor.php:572
 #: includes/service-providers/constant_contact/class-newspack-newsletters-constant-contact.php:890
 #: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1191
 msgid "The newsletter subject cannot be empty."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1645
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1684
 msgid "Please input sender name and email address."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1651
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1690
 msgid "Please select a list."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1680
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1719
 msgid "ActiveCampaign sync error: "
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1711
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1799
 msgid "Error creating campaign: Message HTML is missing. Campaign not sent."
 msgstr ""
 
 #. Translators: %s is the upstream error message from ActiveCampaign.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1749
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1837
 #, php-format
 msgid "Could not verify the selected segment with ActiveCampaign (%s). Sending was aborted to avoid sending to the entire audience."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1757
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1845
 msgid "The selected segment could not be found in ActiveCampaign. Sending was aborted to avoid sending to the entire audience. Please re-select a segment and try again."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1829
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1916
 msgid "Campaign is not deletable."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1908
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1995
 msgid "Newspack could not confirm with ActiveCampaign whether this newsletter had already started sending, so it was not resent (to avoid a duplicate). Please wait a few minutes and try again, or check the campaign status in ActiveCampaign."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:1975
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2062
 msgid "This newsletter's ActiveCampaign campaign is in an unexpected state (paused or stopped) and may have already partially sent. To avoid sending it twice, Newspack did not resend it. Please review the campaign in ActiveCampaign before trying again."
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2498
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2665
 msgid "Active Campaign List"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2499
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2666
 msgid "Active Campaign Tag"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2500
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2667
 #: includes/service-providers/class-newspack-newsletters-service-provider.php:571
 #: src/newsletter-editor/sidebar/send-to.js:44
 #: src/newsletter-editor/utils.js:104
 msgid "list"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2501
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2668
 #: includes/service-providers/class-newspack-newsletters-service-provider.php:572
 msgid "lists"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2502
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2669
 msgid "segment"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2504
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2671
 #: includes/service-providers/class-newspack-newsletters-service-provider.php:575
 msgid "Lists"
 msgstr ""
 
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2505
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2672
 msgid "Segments"
 msgstr ""
 
 #. translators: %1$s and %2$s are opening and closing link tag to Active Campaign documentation.
-#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2524
+#: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2691
 #, php-format
 msgid "Note for Active Campaign: You need to manually create a segment using the above tag to be able to send campaigns to this list. %1$sLearn more%2$s"
 msgstr ""
@@ -1841,15 +1924,15 @@ msgstr ""
 msgid "Tag created for this list"
 msgstr ""
 
-#: includes/service-providers/class-newspack-newsletters-service-provider.php:674
+#: includes/service-providers/class-newspack-newsletters-service-provider.php:691
 msgid "Sorry, an error has occurred. Please try again later or contact us for support."
 msgstr ""
 
-#: includes/service-providers/class-newspack-newsletters-service-provider.php:796
+#: includes/service-providers/class-newspack-newsletters-service-provider.php:813
 msgid "Local list not properly configured for the provider"
 msgstr ""
 
-#: includes/service-providers/class-newspack-newsletters-service-provider.php:822
+#: includes/service-providers/class-newspack-newsletters-service-provider.php:839
 msgid "Local list not found"
 msgstr ""
 
@@ -1998,8 +2081,8 @@ msgstr ""
 #: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:382
 #: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:422
 #: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:984
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1442
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1525
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1484
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1567
 msgid "Mailchimp campaign ID not found."
 msgstr ""
 
@@ -2046,362 +2129,362 @@ msgstr ""
 msgid "Unrecognized Mailchimp sublist type \"%s\". Sending was aborted to avoid sending to the entire audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1434
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1476
 msgid "Unable to synchronize with Mailchimp."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1532
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1574
 msgid "Invalid Mailchimp Interest."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1547
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1589
 msgid "Mailchimp list ID not found."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1574
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1616
 msgid "The selected segment could not be found in Mailchimp. The audience was not updated to avoid sending to the entire list."
 msgstr ""
 
 #. Translators: %s is the unrecognized segment type returned by Mailchimp.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1598
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1640
 #, php-format
 msgid "Unrecognized Mailchimp segment type \"%s\". The audience was not updated to avoid sending to the entire list."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1645
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1687
 msgid "We'll need to subscribe this email address manually. Please contact our support team."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1680
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1722
 msgid "An unknown Mailchimp error occurred."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1846
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1889
 msgid "Response returned no merge_fields"
 msgstr ""
 
 #. Translators: %1$s is the merge field key, %2$s is the error message.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1924
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1968
 #, php-format
 msgid "Failed to create merge field %1$s. Error response: %2$s"
 msgstr ""
 
 #. Translators: %1$s is the merge field key, %2$s is the merge field tag.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1931
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:1975
 #, php-format
 msgid "Created merge field %1$s with tag %2$s."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2107
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2161
 msgid "Error upserting contact to Mailchimp."
 msgstr ""
 
 #. Translators: 1 is a hash value representing the contact's new ID. 2 is the contact's new email address.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2117
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2171
 #, php-format
 msgid "Contact requested email change. Migrated to %1$s (%2$s)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2123
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2177
 msgid "Error adding migration note to existing contact."
 msgstr ""
 
 #. Translators: 1 is a hash value representing the contact's previous ID. 2 is the contact's previous email address.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2131
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2185
 #, php-format
 msgid "Contact requested email change. Migrated from %1$s (%2$s)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2137
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2191
 msgid "Error adding migration note to new contact."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2141
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2195
 msgid "Error deleting existing contact."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2298
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2356
 msgid "Error reaching to search-members endpoint"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2303
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2361
 msgid "Contact not found"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2445
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2503
 msgid "audience"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2446
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2504
 msgid "audiences"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2447
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2505
 msgid "group, segment, or tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2448
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2506
 msgid "Audience"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2449
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2507
 msgid "Audiences"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2450
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2508
 msgid "Group, Segment, or Tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2451
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2509
 msgid "Mailchimp Audience"
 msgstr ""
 
 #. translators: %s is the name of the group category. "Newspack newsletters" by default.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2453
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2511
 #, php-format
 msgid "Mailchimp Group under the %s category"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2455
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2513
 msgid "Once this list is saved, a Group will be created for it."
 msgstr ""
 
 #. translators: %s is the name of the group category. "Newspack newsletters" by default.
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2457
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2515
 #, php-format
 msgid "Group created for this list under %s:"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2460
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2518
 msgid "Mailchimp Group"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2463
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2521
 msgid "Mailchimp Tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2475
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2533
 #: src/editor/blocks/merge-tags/utils.js:28
 msgid "merge tag"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2481
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2539
 msgid "Creates a \"View this email in your browser link\" to your campaign page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2485
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2543
 msgid "Displays the unique ID for your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2489
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2547
 msgid "Adds the Referral badge to your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2493
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2551
 msgid "Adds a text-only version of the Rewards link."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2497
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2555
 msgid "Inserts links to translate your sent campaign into different languages."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2501
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2559
 msgid "Adds a list of links to translate the content in your campaign. Replace xx with the code for the language your campaign is written in, and we'll display other available languages."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2505
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2563
 msgid "Displays the language code for a particular subscriber. For example, if your subscriber's language is set to English, the merge tag output will display the code en."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2509
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2567
 msgid "Displays the plain-text language for a particular subscriber. All languages are written English, so if your subscriber's language is set to German we'll display \"German\" instead of Deutsch."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2513
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2571
 msgid "Use to show the current date in a given format. Replace X with the format of your choice."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2517
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2575
 msgid "Displays a list of links to recent campaigns sent to the audience indicated. Replace X with the number of campaigns to show."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2521
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2579
 msgid "Creates a linked table of contents in your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2525
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2583
 msgid "Creates a table of contents in your campaigns as plain-text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2529
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2587
 msgid "Use this merge tag to generate preview text in a custom-coded campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2533
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2591
 msgid "Creates a poll to record subscriber ratings of 1–10."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2537
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2595
 msgid "Creates a one-question survey with a set number of responses that subscribers can choose from."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2541
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2599
 msgid "Use this tag to include a promo code in a campaign. Replace the \"x\" variables in your Promo Code merge tag to specify what promo code to display."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2546
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2604
 msgid "Inserts your subscriber's first name if it's available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2551
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2609
 msgid "Inserts your subscriber's last name if it's available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2556
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2614
 msgid "Inserts your subscriber's email address."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2560
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2618
 msgid "Inserts your subscriber’s phone number if it’s available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2564
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2622
 msgid "Inserts your subscriber’s address if it’s available in your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2569
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2627
 msgid "Inserts the name of your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2573
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2631
 msgid "Inserts the name of your company or organization that's listed in the required email footer content for your audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2577
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2635
 msgid "Inserts the number of subscribers in your audience in plain-text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2581
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2639
 msgid "Inserts the company or organization name listed under Primary Account Contact info in your Mailchimp account."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2585
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2643
 msgid "Displays MM/DD/YYYY or DD/MM/YYYY based on your settings in your account Details."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2589
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2647
 msgid "Displays the current year. This is great if you include a copyright date in your campaign, because it will update automatically every year."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2594
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2652
 msgid "Gives your subscribers the opportunity to unsubscribe from your emails. (Required by law and Mailchimp's Terms of Use.)"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2598
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2656
 msgid "Inserts your audience's permission reminder"
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2602
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2660
 msgid "Inserts in your mailing address and the \"Add us to your address book\" link that points to the vcard (.vcf) file with your address details."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2606
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2664
 msgid "Inserts an \"Add us to your address book\" link to your campaign."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2610
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2668
 msgid "Inserts a text URL that points to your vcard (.vcf) file of your address details. Use this as a link's Web Address to create a linked version."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2614
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2672
 msgid "Creates a link to the About Your List page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2618
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2676
 msgid "Inserts your audience's unique ID from your audience's hosted forms."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2622
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2680
 msgid "Inserts the website URL set in the Required Email Footer Content for this audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2626
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2684
 msgid "Inserts your company or organization postal mailing address or P.O. Box as plain text."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2630
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2688
 msgid "Inserts your mailing address as plain text on a single line."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2634
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2692
 msgid "Inserts your company or organization telephone number."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2638
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2696
 msgid "Inserts the email address located in the Required Email Footer Content for this audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2642
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2700
 msgid "Inserts the URL for your audience's hosted signup form."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2646
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2704
 msgid "Inserts a link to the contact's update profile page."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2650
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2708
 msgid "Inserts the URL to your audience's Forward to a Friend form."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2655
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2713
 msgid "Inserts your X (formerly Twitter) avatar, follower, post, and following counts; a follow link; and your latest posts."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2660
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2718
 msgid "Inserts your X (formerly Twitter) avatar, follower, post, and following counts, and a follow link. Excludes your latest posts."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2665
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2723
 msgid "Displays your X (formerly Twitter) profile URL."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2670
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2728
 msgid "Sets the number of X (formerly Twitter) posts to show. Replace 2 with the number you'd like to display."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2675
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2733
 msgid "Inserts another user's X (formerly Twitter) profile. Replace TWITTERUSERNAME with their handle."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2680
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2738
 msgid "Adds a Share button that lets subscribers post a link to your campaign on X (formerly Twitter)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2685
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2743
 msgid "Posts custom text (instead of your subject line) alongside a link to your campaign on X (formerly Twitter)."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2703
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2761
 msgid "Note for Mailchimp: The group is a subset of the Audience selected above. When a reader subscribes to this List, they will also be subscribed to the selected Audience."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2718
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2776
 msgid "Error sending test email. Please enter a name and email in the \"FROM\" section."
 msgstr ""
 
-#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2740
+#: includes/service-providers/mailchimp/class-newspack-newsletters-mailchimp.php:2798
 msgid "List ID is required."
 msgstr ""
 
 #: includes/tracking/class-admin.php:63
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:228
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:256
 msgid "Impressions"
 msgstr ""
 
 #: includes/tracking/class-admin.php:64
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:235
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:263
 msgid "Clicks"
 msgstr ""
 
@@ -2413,80 +2496,129 @@ msgstr ""
 msgid "Error loading the reCaptcha library."
 msgstr ""
 
+#: src/blocks/subscribe/index.php:150
+#: src/blocks/subscribe/index.php:372
+#: dist/blocks.js:7
+#: dist/blocks.js:11
+#: src/blocks/subscribe/edit.js:271
+#: src/blocks/subscribe/edit.js:582
+msgid "Your email address"
+msgstr ""
+
 #. translators: %s: label marking a premium list, such as "Premium".
 #: src/blocks/subscribe/index.php:188
 #: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:510
+#: src/blocks/subscribe/edit.js:516
 #, php-format,js-format
 msgid "(%s)"
 msgstr ""
 
-#: src/blocks/subscribe/index.php:774
+#: src/blocks/subscribe/index.php:373
+#: dist/blocks.js:11
+#: src/blocks/subscribe/edit.js:576
+msgid "Email address"
+msgstr ""
+
+#: src/blocks/subscribe/index.php:374
+#: dist/blocks.js:7
+#: dist/blocks.js:11
+#: src/blocks/subscribe/edit.js:284
+#: src/blocks/subscribe/edit.js:549
+msgid "Your name"
+msgstr ""
+
+#: src/blocks/subscribe/index.php:375
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:23
+#: dist/blocks.js:11
+#: src/admin-shell/components/rename-form/index.js:55
+#: src/admin-shell/screens/advertisers-list/fields.js:39
+#: src/admin-shell/screens/advertisers-list/modal.js:165
+#: src/blocks/subscribe/edit.js:543
+#: src/newsletter-editor/sidebar/sender.js:56
+msgid "Name"
+msgstr ""
+
+#: src/blocks/subscribe/index.php:376
+#: dist/blocks.js:7
+#: dist/blocks.js:11
+#: src/blocks/subscribe/edit.js:296
+#: src/blocks/subscribe/edit.js:565
+msgid "Your last name"
+msgstr ""
+
+#: src/blocks/subscribe/index.php:377
+#: dist/blocks.js:11
+#: src/blocks/subscribe/edit.js:557
+msgid "Last name"
+msgstr ""
+
+#: src/blocks/subscribe/index.php:815
 msgid "You must enter a valid email address."
 msgstr ""
 
-#: src/blocks/subscribe/index.php:778
+#: src/blocks/subscribe/index.php:819
 msgid "You must select a list."
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/components/items-per-page/index.js:28
 msgid "All"
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/components/items-per-page/index.js:89
 msgid "Items per page"
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/hooks/use-persisted-view.js:306
 msgid "Your view settings could not be saved, so they will not be restored next time."
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/hooks/use-collection-data.js:115
 msgid "Loading all items. This may take a moment."
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/hooks/use-collection-data.js:159
 msgid "Only some items could be loaded. Reload the page to try again."
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/hooks/use-collection-data.js:183
 msgid "Stopped loading items before the end of the list."
 msgstr ""
 
-#: dist/admin-shell.js:191
+#: dist/admin-shell.js:18
 #: src/admin-shell/hooks/use-collection-data.js:184
 msgid "Finished loading items."
 msgstr ""
 
 #. translators: %s: number of items shown
-#: dist/admin-shell.js:192
+#: dist/admin-shell.js:19
 #: src/admin-shell/hooks/use-collection-data.js:196
 #, js-format
 msgid "Showing the first %s items. Use search or filters to narrow the list."
 msgstr ""
 
-#: dist/admin-shell.js:192
+#: dist/admin-shell.js:19
 #: src/admin-shell/screens/newsletters-list/status-label.js:15
 #: src/components/send-button/index.js:218
 msgid "Published"
 msgstr ""
 
-#: dist/admin-shell.js:192
+#: dist/admin-shell.js:19
 #: src/admin-shell/screens/newsletters-list/status-label.js:15
 #: src/components/send-button/index.js:220
 msgid "Sent"
 msgstr ""
 
-#: dist/admin-shell.js:192
-#: dist/admin-shell.js:197
-#: dist/editorBlocks.js:16
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/editorBlocks.js:15
 #: src/admin-shell/screens/ads-list/status-label.js:15
 #: src/admin-shell/screens/newsletters-list/status-label.js:16
 #: src/components/send-button/index.js:228
@@ -2494,17 +2626,17 @@ msgstr ""
 msgid "Scheduled"
 msgstr ""
 
-#: dist/admin-shell.js:192
-#: dist/editorBlocks.js:16
+#: dist/admin-shell.js:19
+#: dist/editorBlocks.js:15
 #: src/admin-shell/screens/newsletters-list/status-label.js:17
 #: src/editor/blocks/posts-inserter/post-search.js:74
 msgid "Draft"
 msgstr ""
 
-#: dist/admin-shell.js:192
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:84
 #: src/admin-shell/screens/ads-list/status-label.js:19
 #: src/admin-shell/screens/newsletters-list/actions.js:186
@@ -2512,139 +2644,77 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
-#: dist/admin-shell.js:192
-#: dist/admin-shell.js:197
-#: src/admin-shell/screens/newsletters-list/fields.js:64
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: src/admin-shell/screens/newsletters-list/fields.js:55
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:165
 msgid "(no subject)"
 msgstr ""
 
-#. translators: %s: formatted publish date
-#: dist/admin-shell.js:194
-#: src/admin-shell/screens/newsletters-list/fields.js:89
-#, js-format
-msgid "Published %s"
-msgstr ""
-
-#. translators: %s: formatted send date
-#: dist/admin-shell.js:194
-#: src/admin-shell/screens/newsletters-list/fields.js:92
-#, js-format
-msgid "Sent %s"
-msgstr ""
-
-#. translators: %s: formatted scheduled date
-#: dist/admin-shell.js:195
-#: src/admin-shell/screens/newsletters-list/fields.js:98
-#, js-format
-msgid "Scheduled for %s"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: src/admin-shell/screens/newsletters-list/fields.js:144
-#: src/admin-shell/screens/newsletters-list/fields.js:248
-#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:222
-#: src/newsletter-editor/public/index.js:25
-#: src/newsletter-editor/public/index.js:68
-msgid "Email and web"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: src/admin-shell/screens/newsletters-list/fields.js:144
-#: src/admin-shell/screens/newsletters-list/fields.js:249
-#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:227
-#: src/editor/blocks/visibility-attribute/index.js:33
-#: src/newsletter-editor/public/index.js:25
-#: src/newsletter-editor/public/index.js:73
-msgid "Email only"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/actions.js:122
-#: src/admin-shell/screens/newsletters-list/fields.js:169
-#: src/newsletter-editor/sidebar/index.js:206
+#: src/admin-shell/screens/newsletters-list/fields.js:159
+#: src/newsletter-editor/sidebar/index.js:179
 msgid "Subject"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:200
-#: dist/adsEditor.js:28
-#: src/admin-shell/screens/ads-list/fields.js:166
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:23
+#: dist/adsEditor.js:27
+#: src/admin-shell/screens/ads-list/fields.js:198
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:236
-#: src/admin-shell/screens/newsletters-list/fields.js:176
+#: src/admin-shell/screens/newsletters-list/fields.js:166
 #: src/ads/editor/index.js:150
 msgid "Status"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: src/admin-shell/screens/newsletters-list/fields.js:191
-msgid "Publish date"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: src/admin-shell/screens/newsletters-list/fields.js:191
-msgid "Send date"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: src/admin-shell/screens/newsletters-list/fields.js:198
+#: dist/admin-shell.js:19
+#: src/admin-shell/screens/newsletters-list/fields.js:180
 msgid "Send list"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/layouts-list/fields.js:150
-#: src/admin-shell/screens/newsletters-list/fields.js:210
+#: src/admin-shell/screens/newsletters-list/fields.js:192
 #: src/components/init-modal/screens/layout-picker/index.js:151
 msgid "Author"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:249
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:277
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:282
-#: src/admin-shell/screens/newsletters-list/fields.js:222
+#: src/admin-shell/screens/newsletters-list/fields.js:204
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:180
 msgid "Categories"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: dist/editorBlocks.js:17
-#: src/admin-shell/screens/newsletters-list/fields.js:234
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/editorBlocks.js:16
+#: src/admin-shell/screens/newsletters-list/fields.js:216
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:200
 #: src/editor/blocks/posts-inserter/query-controls.js:276
 msgid "Tags"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: src/admin-shell/screens/newsletters-list/fields.js:246
-#: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:218
-#: src/editor/blocks/visibility-attribute/index.js:70
-#: src/editor/blocks/visibility-attribute/index.js:99
-#: src/newsletter-editor/public/index.js:42
-msgid "Visibility"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:200
-#: dist/editorBlocks.js:21
-#: src/admin-shell/screens/ads-list/fields.js:260
-#: src/admin-shell/screens/newsletters-list/fields.js:257
-#: src/editor/blocks/posts-inserter/index.js:203
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:23
+#: dist/editorBlocks.js:20
+#: src/admin-shell/screens/ads-list/fields.js:288
+#: src/admin-shell/screens/newsletters-list/fields.js:239
+#: src/editor/blocks/posts-inserter/index.js:204
 msgid "Date"
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
-#: dist/admin-shell.js:206
-#: dist/adsEditor.js:16
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
+#: dist/admin-shell.js:29
+#: dist/adsEditor.js:15
 #: dist/wizard-bridge.js:1
 #: dist/wizard-bridge.js:4
 #: src/admin-shell/components/confirm-modal/index.js:28
@@ -2662,37 +2732,26 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: dist/admin-shell.js:195
+#: dist/admin-shell.js:19
 #: src/admin-shell/components/rename-form/index.js:42
 msgid "Renamed."
 msgstr ""
 
-#: dist/admin-shell.js:195
+#: dist/admin-shell.js:19
 #: src/admin-shell/components/rename-form/index.js:47
 msgid "Could not rename. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:200
-#: dist/blocks.js:11
-#: src/admin-shell/components/rename-form/index.js:55
-#: src/admin-shell/screens/advertisers-list/fields.js:46
-#: src/admin-shell/screens/advertisers-list/modal.js:165
-#: src/blocks/subscribe/edit.js:537
-#: src/newsletter-editor/sidebar/sender.js:56
-msgid "Name"
-msgstr ""
-
-#: dist/admin-shell.js:195
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
-#: dist/admin-shell.js:206
-#: dist/adsEditor.js:16
+#: dist/admin-shell.js:19
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
+#: dist/admin-shell.js:29
+#: dist/adsEditor.js:15
 #: src/admin-shell/components/quick-edit-panel/index.js:96
 #: src/admin-shell/components/rename-form/index.js:66
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:233
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:177
-#: src/admin-shell/screens/settings/options-section.js:27
+#: src/admin-shell/screens/settings/options-section.js:28
 #: src/admin-shell/screens/settings/provider-section.js:71
 #: src/components/ad-placements/index.js:62
 #: src/newsletter-editor/layout/index.js:242
@@ -2700,7 +2759,7 @@ msgid "Save"
 msgstr ""
 
 #. translators: %d: number of newsletters updated
-#: dist/admin-shell.js:196
+#: dist/admin-shell.js:20
 #: src/admin-shell/screens/newsletters-list/actions.js:73
 #, js-format
 msgid "Visibility updated for %d newsletter."
@@ -2709,7 +2768,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of newsletters that failed
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/actions.js:80
 #, js-format
 msgid "Failed to update visibility for %d newsletter."
@@ -2717,88 +2776,68 @@ msgid_plural "Failed to update visibility for %d newsletters."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/components/quick-edit-panel/index.js:46
 msgid "Discard unsaved changes?"
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/components/quick-edit-panel/index.js:82
 #: src/newsletter-editor/public/index.js:60
 msgid "Close"
 msgstr ""
 
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:151
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:121
 msgid "Loading categories…"
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:122
 msgid "Loading tags…"
 msgstr ""
 
-#: dist/admin-shell.js:197
-#: src/utils/service-provider.js:46
-msgid "Published as an article on your site."
-msgstr ""
-
-#: dist/admin-shell.js:197
-#: src/utils/service-provider.js:47
-msgid "Sent by email and published as an article on your site."
-msgstr ""
-
-#: dist/admin-shell.js:197
-#: src/utils/service-provider.js:49
-msgid "Not visible on your site."
-msgstr ""
-
-#: dist/admin-shell.js:197
-#: src/utils/service-provider.js:50
-msgid "Sent by email only; not visible on your site."
-msgstr ""
-
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:225
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:170
 msgid "Quick edit"
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:161
 msgid "Could not update newsletter. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:196
 msgid "Categories could not be loaded. Edit this newsletter to change them."
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/newsletters-list/quick-edit-panel.js:215
 msgid "Tags could not be loaded. Edit this newsletter to change them."
 msgstr ""
 
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
-#: dist/adsEditor.js:28
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
+#: dist/adsEditor.js:27
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:239
 #: src/admin-shell/screens/ads-list/status-label.js:14
 #: src/ads/editor/index.js:153
 msgid "Active"
 msgstr ""
 
-#: dist/admin-shell.js:197
+#: dist/admin-shell.js:21
 #: src/admin-shell/screens/ads-list/status-label.js:16
 msgid "Expired"
 msgstr ""
 
-#: dist/admin-shell.js:197
-#: dist/admin-shell.js:200
-#: dist/adsEditor.js:28
+#: dist/admin-shell.js:21
+#: dist/admin-shell.js:23
+#: dist/adsEditor.js:27
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:240
 #: src/admin-shell/screens/ads-list/status-label.js:18
 #: src/ads/editor/index.js:154
@@ -2806,17 +2845,17 @@ msgid "Inactive"
 msgstr ""
 
 #. translators: PHP date format for an ad's start/expiration day. Date tokens only — these values have no time.
-#: dist/admin-shell.js:197
-#: src/admin-shell/screens/ads-list/fields.js:42
+#: dist/admin-shell.js:21
+#: src/admin-shell/screens/ads-list/fields.js:43
 msgid "F j, Y"
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/admin-shell.js:198
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:22
+#: dist/admin-shell.js:23
+#: dist/editorBlocks.js:15
 #: dist/editorBlocks.js:16
-#: dist/editorBlocks.js:17
-#: src/admin-shell/screens/ads-list/fields.js:79
+#: src/admin-shell/screens/ads-list/fields.js:88
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:221
 #: src/admin-shell/screens/layouts-list/fields.js:121
 #: src/components/init-modal/screens/layout-picker/index.js:136
@@ -2829,275 +2868,268 @@ msgstr ""
 msgid "(no title)"
 msgstr ""
 
-#. translators: %s: formatted expiry date
-#: dist/admin-shell.js:199
-#: src/admin-shell/screens/ads-list/fields.js:97
-#, js-format
-msgid "Expired %s"
-msgstr ""
-
 #. translators: %s: formatted start date
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:106
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:117
 #, js-format
 msgid "Starts %s"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:47
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:48
 msgid "Runs from this day, in the site timezone."
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:48
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:49
 msgid "Runs through the end of this day, in the site timezone."
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:23
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:74
-#: src/admin-shell/screens/ads-list/fields.js:159
+#: src/admin-shell/screens/ads-list/fields.js:191
 #: src/admin-shell/screens/layouts-list/fields.js:168
 #: src/components/init-modal/screens/layout-picker/index.js:131
 #: src/newsletter-editor/layout/index.js:235
 msgid "Title"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:196
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:224
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:264
 msgid "Ad placement"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:212
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:240
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:301
 msgid "Start date"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/ads-list/fields.js:220
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/ads-list/fields.js:248
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:309
 msgid "Expiration date"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:149
 msgid "Loading advertisers…"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:150
 msgid "Loading ad placements…"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:213
 msgid "Ad updated."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:217
 msgid "Could not update ad. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: dist/adsEditor.js:28
+#: dist/admin-shell.js:23
+#: dist/adsEditor.js:27
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:243
 #: src/ads/editor/index.js:158
 msgid "Active ads run according to their start and expiration dates. Inactive ads are never shown."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:261
 msgid "Advertisers could not be loaded. Edit this ad to change them."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:279
 msgid "Ad placements could not be loaded. Edit this ad to change them."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:297
 msgid "Categories could not be loaded. Edit this ad to change them."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:312
 msgid "Expiration date must be on or after the start date."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/ads-list/quick-edit-panel.js:323
 msgid "Price must be a non-negative finite number."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:153
 msgid "Edit advertiser"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: dist/admin-shell.js:218
-#: src/admin-shell/screens/advertisers-list/index.js:93
-#: src/admin-shell/screens/advertisers-list/index.js:121
+#: dist/admin-shell.js:23
+#: dist/admin-shell.js:43
+#: src/admin-shell/screens/advertisers-list/index.js:99
+#: src/admin-shell/screens/advertisers-list/index.js:124
 #: src/admin-shell/screens/advertisers-list/modal.js:153
 msgid "Add Advertiser"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:106
 msgid "Name is required."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:146
 msgid "Failed to save advertiser. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:174
 msgid "Optional description for this advertiser."
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/advertisers-list/fields.js:60
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/advertisers-list/fields.js:54
 #: src/admin-shell/screens/advertisers-list/modal.js:180
 msgid "Slug"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:181
 msgid "Leave blank to auto-generate from the name."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:188
 msgid "Parent advertiser"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:189
 msgid "— None —"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:23
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/advertisers-list/modal.js:201
 #: src/admin-shell/screens/settings/local-list-modal.js:212
 msgid "Save changes"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/modal.js:201
 msgid "Add advertiser"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/advertisers-list/fields.js:12
 msgid "(no name)"
 msgstr ""
 
-#: dist/admin-shell.js:200
-#: src/admin-shell/screens/advertisers-list/fields.js:66
+#: dist/admin-shell.js:23
+#: src/admin-shell/screens/advertisers-list/fields.js:60
 msgid "Count"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: dist/editorBlocks.js:1
-#: src/editor/blocks/posts-inserter/utils.js:183
+#: src/editor/blocks/posts-inserter/utils.js:200
 msgctxt "comma separator for multiple authors"
 msgid ","
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:25
 msgid "A compelling headline for the lead story"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:26
 msgid "Sample excerpt — replace this with a brief teaser that gives readers a reason to keep reading. Two short sentences usually does the job."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:34
 msgid "Second story, a notable update from the week"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:35
 msgid "Sample excerpt — the second post often pairs with the lead to round out the top of the newsletter. Keep the tone consistent with the lead."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:43
 msgid "Third pick, something readers might have missed"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:44
 msgid "Sample excerpt — a third entry to flesh out the section, useful when a layout shows multiple posts side by side."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:52
 msgid "A fourth article to fill out the grid"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/editor/blocks/posts-inserter/sample-posts.js:53
 msgid "Sample excerpt — additional padding for grid layouts that ask for four posts. The first three are usually plenty."
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/layouts-list/fields.js:177
 #: src/components/init-modal/screens/layout-picker/index.js:140
 msgid "Preview"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/layouts-list/fields.js:185
 msgid "Last modified"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/layouts-list/fields.js:220
 msgid "Empty layout"
 msgstr ""
 
-#: dist/admin-shell.js:200
+#: dist/admin-shell.js:23
 #: src/admin-shell/screens/layouts-list/actions.js:26
 msgid "Untitled"
 msgstr ""
 
 #. translators: %s: original layout title
-#: dist/admin-shell.js:201
+#: dist/admin-shell.js:24
 #: src/admin-shell/screens/layouts-list/actions.js:29
 #, js-format
 msgid "Copy of %s"
 msgstr ""
 
-#: dist/admin-shell.js:201
+#: dist/admin-shell.js:24
 #: src/admin-shell/screens/layouts-list/actions.js:95
 msgid "Duplicate"
 msgstr ""
 
-#: dist/admin-shell.js:201
+#: dist/admin-shell.js:24
 #: src/admin-shell/screens/layouts-list/actions.js:104
 msgid "Layout duplicated."
 msgstr ""
 
-#: dist/admin-shell.js:201
+#: dist/admin-shell.js:24
 #: src/admin-shell/screens/layouts-list/actions.js:106
 msgid "Failed to duplicate layout."
 msgstr ""
 
-#: dist/admin-shell.js:201
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:24
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:66
 #: src/admin-shell/screens/ads-list/actions.js:67
 #: src/admin-shell/screens/layouts-list/actions.js:113
@@ -3106,10 +3138,10 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-#: dist/admin-shell.js:201
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:216
-#: dist/adsEditor.js:16
+#: dist/admin-shell.js:24
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:41
+#: dist/adsEditor.js:15
 #: src/admin-shell/screens/advertisers-list/actions.js:34
 #: src/admin-shell/screens/layouts-list/actions.js:126
 #: src/admin-shell/screens/settings/lists-section.js:191
@@ -3117,94 +3149,94 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: dist/admin-shell.js:201
-#: dist/admin-shell.js:209
-#: dist/admin-shell.js:214
-#: dist/admin-shell.js:216
+#: dist/admin-shell.js:24
+#: dist/admin-shell.js:32
+#: dist/admin-shell.js:38
+#: dist/admin-shell.js:41
 #: src/admin-shell/screens/ads-list/actions.js:153
 #: src/admin-shell/screens/ads-list/actions.js:161
 #: src/admin-shell/screens/advertisers-list/actions.js:41
-#: src/admin-shell/screens/layouts-list/actions.js:135
+#: src/admin-shell/screens/layouts-list/actions.js:134
 #: src/admin-shell/screens/newsletters-list/actions.js:255
 #: src/admin-shell/screens/newsletters-list/actions.js:263
 msgid "Delete permanently"
 msgstr ""
 
-#: dist/admin-shell.js:201
-#: dist/admin-shell.js:209
-#: dist/admin-shell.js:214
-#: dist/admin-shell.js:216
+#: dist/admin-shell.js:24
+#: dist/admin-shell.js:32
+#: dist/admin-shell.js:38
+#: dist/admin-shell.js:41
 #: src/admin-shell/screens/ads-list/actions.js:162
 #: src/admin-shell/screens/advertisers-list/actions.js:42
-#: src/admin-shell/screens/layouts-list/actions.js:136
+#: src/admin-shell/screens/layouts-list/actions.js:135
 #: src/admin-shell/screens/newsletters-list/actions.js:264
 msgid "Deleting…"
 msgstr ""
 
 #. translators: %d: number of layouts
-#: dist/admin-shell.js:202
-#: src/admin-shell/screens/layouts-list/actions.js:139
+#: dist/admin-shell.js:25
+#: src/admin-shell/screens/layouts-list/actions.js:138
 #, js-format
 msgid "Permanently delete %d layout? Newsletters created from it keep their content; only the saved layout entry is removed. This cannot be undone."
 msgid_plural "Permanently delete %d layouts? Newsletters created from them keep their content; only the saved layout entries are removed. This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:202
-#: src/admin-shell/screens/layouts-list/actions.js:151
+#: dist/admin-shell.js:25
+#: src/admin-shell/screens/layouts-list/actions.js:150
 msgid "Layout deleted."
 msgid_plural "Layouts deleted."
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:203
-#: src/admin-shell/screens/layouts-list/actions.js:155
+#: dist/admin-shell.js:26
+#: src/admin-shell/screens/layouts-list/actions.js:154
 #, js-format
 msgid "Failed to delete %d layout. Please try again."
 msgid_plural "Failed to delete %d layouts. Please try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:203
+#: dist/admin-shell.js:26
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-delete-modal.js:15
 msgid "Delete local list"
 msgstr ""
 
 #. translators: %s is the title of the local list being deleted.
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:4
 #: src/admin-shell/screens/settings/local-list-delete-modal.js:26
 #, js-format
 msgid "Delete the local list \"%s\"? This cannot be undone."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:4
 #: src/admin-shell/screens/settings/local-list-delete-modal.js:35
 msgid "Delete list"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:76
 msgid "Configure later"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:148
 msgid "Edit subscription list"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:150
 msgid "Edit local list"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/lists-section.js:117
 #: src/admin-shell/screens/settings/lists-section.js:140
@@ -3212,49 +3244,49 @@ msgstr ""
 msgid "Add new local list"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:91
 msgid "Missing list reference."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:127
 msgid "A modal extension failed after save."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:135
 msgid "Could not update subscription list. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:137
 msgid "Could not update local list. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:139
 msgid "Could not create local list. Please try again."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:186
 msgid "Optional description for this list."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:1
 #: src/admin-shell/screens/settings/local-list-modal.js:212
 msgid "Add list"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:68
 #: src/admin-shell/screens/settings/lists-section.js:83
 #: src/admin-shell/screens/settings/lists-section.js:114
@@ -3262,115 +3294,115 @@ msgstr ""
 msgid "Subscription lists"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:72
 msgid "Could not load lists from the configured provider."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:86
 msgid "Loading lists…"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:146
 msgid "Manage which lists are available for subscription."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:158
 msgid "(unnamed list)"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:54
 msgid "Could not update the subscription list."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:169
 msgid "Configure an audience to enable this list."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: dist/wizard-bridge.js:4
 #: src/admin-shell/screens/settings/lists-section.js:43
 #: src/wizard-bridge/local-list-modal-host.js:75
 msgid "Could not delete the local list."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/lists-section.js:123
 msgid "No lists found for the configured provider yet. Save provider settings first if you have just connected."
 msgstr ""
 
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:171
-#: src/admin-shell/screens/settings/options-section.js:13
+#: src/admin-shell/screens/settings/options-section.js:14
 msgid "Newsletter options"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-credentials-schema.js:8
 #: src/components/init-modal/screens/api-keys/index.js:138
 msgid "Find or generate your API key"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:69
 msgid "Service provider"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:78
 msgid "Authorize this site to connect to the configured provider."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:48
 msgid "Could not open the authorisation window. Allow popups for this site and try again."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/settings/provider-section.js:105
 msgid "Set — enter a new value to replace."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/use-newsletters-data.js:16
 msgid "Failed to load newsletters. Please refresh the page."
 msgstr ""
 
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:51
 #: src/admin-shell/screens/newsletters-list/actions.js:99
 msgid "Quick Edit"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/actions.js:123
 msgid "Newsletter renamed."
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/actions.js:132
 msgid "View public page"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/actions.js:148
 msgid "Set visibility to Email and web"
 msgstr ""
 
-#: dist/admin-shell.js:206
+#: dist/admin-shell.js:29
 #: src/admin-shell/screens/newsletters-list/actions.js:168
 msgid "Set visibility to Email only"
 msgstr ""
 
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:86
 #: src/admin-shell/screens/ads-list/actions.js:94
 #: src/admin-shell/screens/newsletters-list/actions.js:188
@@ -3378,15 +3410,15 @@ msgstr ""
 msgid "Move to trash"
 msgstr ""
 
-#: dist/admin-shell.js:206
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:29
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:95
 #: src/admin-shell/screens/newsletters-list/actions.js:197
 msgid "Moving…"
 msgstr ""
 
 #. translators: %d: number of newsletters
-#: dist/admin-shell.js:207
+#: dist/admin-shell.js:30
 #: src/admin-shell/screens/newsletters-list/actions.js:200
 #, js-format
 msgid "Move %d newsletter to the trash? You can restore it from the Trash filter later."
@@ -3394,7 +3426,7 @@ msgid_plural "Move %d newsletters to the trash? You can restore them from the Tr
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:207
+#: dist/admin-shell.js:30
 #: src/admin-shell/screens/newsletters-list/actions.js:212
 msgid "Newsletter moved to trash."
 msgid_plural "Newsletters moved to trash."
@@ -3402,7 +3434,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:208
+#: dist/admin-shell.js:31
 #: src/admin-shell/screens/newsletters-list/actions.js:216
 #, js-format
 msgid "Failed to trash %d newsletter. Please try again."
@@ -3410,14 +3442,14 @@ msgid_plural "Failed to trash %d newsletters. Please try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:208
-#: dist/admin-shell.js:213
+#: dist/admin-shell.js:31
+#: dist/admin-shell.js:37
 #: src/admin-shell/screens/ads-list/actions.js:130
 #: src/admin-shell/screens/newsletters-list/actions.js:232
 msgid "Restore"
 msgstr ""
 
-#: dist/admin-shell.js:208
+#: dist/admin-shell.js:31
 #: src/admin-shell/screens/newsletters-list/actions.js:242
 msgid "Newsletter restored."
 msgid_plural "Newsletters restored."
@@ -3425,7 +3457,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:209
+#: dist/admin-shell.js:32
 #: src/admin-shell/screens/newsletters-list/actions.js:246
 #, js-format
 msgid "Failed to restore %d newsletter."
@@ -3434,7 +3466,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of newsletters
-#: dist/admin-shell.js:210
+#: dist/admin-shell.js:33
 #: src/admin-shell/screens/newsletters-list/actions.js:267
 #, js-format
 msgid "Permanently delete %d newsletter? This cannot be undone."
@@ -3442,7 +3474,7 @@ msgid_plural "Permanently delete %d newsletters? This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:210
+#: dist/admin-shell.js:33
 #: src/admin-shell/screens/newsletters-list/actions.js:279
 msgid "Newsletter deleted."
 msgid_plural "Newsletters deleted."
@@ -3450,7 +3482,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:34
 #: src/admin-shell/screens/newsletters-list/actions.js:283
 #, js-format
 msgid "Failed to delete %d newsletter."
@@ -3458,33 +3490,42 @@ msgid_plural "Failed to delete %d newsletters."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:211
-#: src/admin-shell/screens/newsletters-list/index.js:93
-msgid "Get started with newsletters"
-msgstr ""
-
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:34
 #: src/admin-shell/screens/newsletters-list/index.js:94
-msgid "Compose, schedule, and send newsletters to your subscribers via your connected ESP."
+msgid "No newsletters yet"
 msgstr ""
 
-#: dist/admin-shell.js:211
-#: src/admin-shell/screens/newsletters-list/index.js:84
+#: dist/admin-shell.js:34
+#: src/admin-shell/screens/newsletters-list/index.js:96
+msgid "Write a newsletter here and send it to subscribers through the connected email service."
+msgstr ""
+
+#. translators: %s: number of newsletters.
+#: dist/admin-shell.js:35
+#: src/admin-shell/screens/newsletters-list/index.js:116
+#, js-format
+msgid "%s newsletter"
+msgid_plural "%s newsletters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: dist/admin-shell.js:35
+#: src/admin-shell/screens/newsletters-list/index.js:86
 msgid "Fetching newsletters…"
 msgstr ""
 
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/use-ads-data.js:16
 msgid "Failed to load ads. Please refresh the page."
 msgstr ""
 
-#: dist/admin-shell.js:211
+#: dist/admin-shell.js:35
 #: src/admin-shell/screens/ads-list/actions.js:75
 msgid "Ad renamed."
 msgstr ""
 
 #. translators: %d: number of ads
-#: dist/admin-shell.js:212
+#: dist/admin-shell.js:36
 #: src/admin-shell/screens/ads-list/actions.js:98
 #, js-format
 msgid "Move %d ad to the trash? You can restore it from the Trash filter later."
@@ -3492,7 +3533,7 @@ msgid_plural "Move %d ads to the trash? You can restore them from the Trash filt
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:212
+#: dist/admin-shell.js:36
 #: src/admin-shell/screens/ads-list/actions.js:110
 msgid "Ad moved to trash."
 msgid_plural "Ads moved to trash."
@@ -3500,7 +3541,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:213
+#: dist/admin-shell.js:37
 #: src/admin-shell/screens/ads-list/actions.js:114
 #, js-format
 msgid "Failed to trash %d ad. Please try again."
@@ -3508,7 +3549,7 @@ msgid_plural "Failed to trash %d ads. Please try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:213
+#: dist/admin-shell.js:37
 #: src/admin-shell/screens/ads-list/actions.js:140
 msgid "Ad restored."
 msgid_plural "Ads restored."
@@ -3516,7 +3557,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:214
+#: dist/admin-shell.js:38
 #: src/admin-shell/screens/ads-list/actions.js:144
 #, js-format
 msgid "Failed to restore %d ad."
@@ -3525,7 +3566,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of ads
-#: dist/admin-shell.js:215
+#: dist/admin-shell.js:39
 #: src/admin-shell/screens/ads-list/actions.js:165
 #, js-format
 msgid "Permanently delete %d ad? This cannot be undone."
@@ -3533,7 +3574,7 @@ msgid_plural "Permanently delete %d ads? This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:215
+#: dist/admin-shell.js:39
 #: src/admin-shell/screens/ads-list/actions.js:177
 msgid "Ad deleted."
 msgid_plural "Ads deleted."
@@ -3541,7 +3582,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:216
+#: dist/admin-shell.js:40
 #: src/admin-shell/screens/ads-list/actions.js:181
 #, js-format
 msgid "Failed to delete %d ad."
@@ -3549,28 +3590,37 @@ msgid_plural "Failed to delete %d ads."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:216
-#: src/admin-shell/screens/ads-list/index.js:167
-msgid "Get started with newsletter ads"
+#: dist/admin-shell.js:40
+#: src/admin-shell/screens/ads-list/index.js:171
+msgid "No newsletter ads yet"
 msgstr ""
 
-#: dist/admin-shell.js:216
-#: src/admin-shell/screens/ads-list/index.js:168
-msgid "Monetise newsletters with sponsored or house ads. Schedule by date, target by placement or category."
+#: dist/admin-shell.js:40
+#: src/admin-shell/screens/ads-list/index.js:173
+msgid "Run sponsored or house ads in newsletters. Each ad runs on the dates you set, in the placements or categories you pick."
 msgstr ""
 
-#: dist/admin-shell.js:216
-#: src/admin-shell/screens/ads-list/index.js:158
+#. translators: %s: number of ads.
+#: dist/admin-shell.js:41
+#: src/admin-shell/screens/ads-list/index.js:195
+#, js-format
+msgid "%s ad"
+msgid_plural "%s ads"
+msgstr[0] ""
+msgstr[1] ""
+
+#: dist/admin-shell.js:41
+#: src/admin-shell/screens/ads-list/index.js:163
 msgid "Fetching ads…"
 msgstr ""
 
-#: dist/admin-shell.js:216
+#: dist/admin-shell.js:41
 #: src/admin-shell/screens/advertisers-list/use-advertisers-data.js:22
 msgid "Failed to load advertisers. Please refresh the page."
 msgstr ""
 
 #. translators: %d: number of advertisers
-#: dist/admin-shell.js:217
+#: dist/admin-shell.js:42
 #: src/admin-shell/screens/advertisers-list/actions.js:45
 #, js-format
 msgid "Permanently delete %d advertiser? Ads referencing it will lose the assignment. This cannot be undone."
@@ -3578,7 +3628,7 @@ msgid_plural "Permanently delete %d advertisers? Ads referencing them will lose 
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:217
+#: dist/admin-shell.js:42
 #: src/admin-shell/screens/advertisers-list/actions.js:62
 msgid "Advertiser deleted."
 msgid_plural "Advertisers deleted."
@@ -3586,7 +3636,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number that failed
-#: dist/admin-shell.js:218
+#: dist/admin-shell.js:43
 #: src/admin-shell/screens/advertisers-list/actions.js:66
 #, js-format
 msgid "Failed to delete %d advertiser. Please try again."
@@ -3594,237 +3644,255 @@ msgid_plural "Failed to delete %d advertisers. Please try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/admin-shell.js:218
-#: src/admin-shell/screens/advertisers-list/index.js:113
-msgid "Get started with advertisers"
+#: dist/admin-shell.js:43
+#: src/admin-shell/screens/advertisers-list/index.js:118
+msgid "No advertisers yet"
 msgstr ""
 
-#: dist/admin-shell.js:218
-#: src/admin-shell/screens/advertisers-list/index.js:114
-msgid "Group ads by the advertiser they belong to so you can track and report on each one separately."
+#: dist/admin-shell.js:43
+#: src/admin-shell/screens/advertisers-list/index.js:120
+msgid "Add the businesses that buy ad space, then keep each advertiser’s ads together."
 msgstr ""
 
-#: dist/admin-shell.js:218
-#: src/admin-shell/screens/advertisers-list/index.js:102
+#. translators: %s: number of advertisers.
+#: dist/admin-shell.js:44
+#: src/admin-shell/screens/advertisers-list/index.js:134
+#, js-format
+msgid "%s advertiser"
+msgid_plural "%s advertisers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: dist/admin-shell.js:44
+#: src/admin-shell/screens/advertisers-list/index.js:108
 msgid "Fetching advertisers…"
 msgstr ""
 
-#: dist/admin-shell.js:218
-#: src/admin-shell/screens/layouts-list/index.js:44
+#: dist/admin-shell.js:44
+#: src/admin-shell/screens/layouts-list/index.js:45
 msgid "Paragraph"
 msgstr ""
 
 #. translators: %d: 1-based prebuilt index.
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:45
 #: src/admin-shell/screens/layouts-list/use-prebuilt-layouts.js:31
 #, js-format
 msgid "Prebuilt %d"
 msgstr ""
 
-#: dist/admin-shell.js:219
-#: src/admin-shell/screens/layouts-list/index.js:186
+#: dist/admin-shell.js:45
+#: src/admin-shell/screens/layouts-list/index.js:170
 #: src/admin-shell/screens/layouts-list/use-prebuilt-layouts.js:50
 msgid "Newspack"
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:45
 #: src/admin-shell/screens/layouts-list/use-layouts-data.js:43
 msgid "Failed to load layouts. Please refresh the page."
 msgstr ""
 
-#: dist/admin-shell.js:219
-#: src/admin-shell/screens/layouts-list/index.js:242
+#: dist/admin-shell.js:45
+#: src/admin-shell/screens/layouts-list/index.js:224
 msgid "Layout renamed."
 msgstr ""
 
-#: dist/admin-shell.js:219
-#: src/admin-shell/screens/layouts-list/index.js:244
+#: dist/admin-shell.js:45
+#: src/admin-shell/screens/layouts-list/index.js:226
 msgid "Failed to rename layout."
 msgstr ""
 
-#: dist/admin-shell.js:219
-#: src/admin-shell/screens/layouts-list/index.js:262
+#: dist/admin-shell.js:45
+#: src/admin-shell/screens/layouts-list/index.js:244
 msgid "Add Layout"
 msgstr ""
 
-#: dist/admin-shell.js:219
-#: src/admin-shell/screens/layouts-list/index.js:286
+#. translators: %s: number of layouts.
+#: dist/admin-shell.js:46
+#: src/admin-shell/screens/layouts-list/index.js:278
+#, js-format
+msgid "%s layout"
+msgid_plural "%s layouts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: dist/admin-shell.js:46
+#: src/admin-shell/screens/layouts-list/index.js:268
 msgid "Fetching layouts…"
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:34
 msgid "Provider connected."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:97
 msgid "Provider settings saved."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:101
 msgid "Could not save settings. Check the credentials and try again."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:124
 msgid "Could not save settings."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:133
 msgid "Newsletter options saved."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:137
 msgid "Letterhead saved."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:142
 msgid "Fetching settings…"
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:149
 msgid "Could not load settings. Refresh the page to try again."
 msgstr ""
 
-#: dist/admin-shell.js:219
+#: dist/admin-shell.js:46
 #: src/admin-shell/screens/settings/index.js:183
 msgid "Letterhead"
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/adsEditor.js:16
+#: dist/adsEditor.js:15
 #: src/components/ad-placements/index.js:55
 msgid "Placement Name"
 msgstr ""
 
-#: dist/adsEditor.js:16
+#: dist/adsEditor.js:15
 #: src/components/ad-placements/index.js:86
 msgid "Are you sure you want to delete this placement?"
 msgstr ""
 
-#: dist/adsEditor.js:16
+#: dist/adsEditor.js:15
 #: src/components/ad-placements/index.js:99
 msgid "Tip: Use the \"Newsletter Ad\" block to insert the ad placements into your newsletter content."
 msgstr ""
 
-#: dist/adsEditor.js:16
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:15
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:219
 #: src/components/ad-placements/index.js:103
 msgid "New Placement"
 msgstr ""
 
-#: dist/adsEditor.js:16
+#: dist/adsEditor.js:15
 #: src/ads/editor/index.js:83
 msgid "The expiration date is set in the past. This ad will not be displayed."
 msgstr ""
 
 #. translators: %s: date.
-#: dist/adsEditor.js:19
+#: dist/adsEditor.js:18
 #: src/ads/editor/index.js:89
 #, js-format
 msgid "The expiration date is set before the start date (%s). This ad will not be displayed."
 msgstr ""
 
 #. translators: %1$s: date, %2$s: date.
-#: dist/adsEditor.js:22
+#: dist/adsEditor.js:21
 #: src/ads/editor/index.js:98
 #, js-format
 msgid "This ad will be displayed between %1$s and %2$s."
 msgstr ""
 
 #. translators: %s: date.
-#: dist/adsEditor.js:25
+#: dist/adsEditor.js:24
 #: src/ads/editor/index.js:105
 #, js-format
 msgid "This ad will be displayed starting %s."
 msgstr ""
 
 #. translators: %s: date.
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:111
 #, js-format
 msgid "This ad will be displayed until %s."
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:147
 msgid "Ad settings"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:174
 msgid "Insertion strategy"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:175
 msgid "Whether to insert the ad at a percentage or block count of the newsletter content or assigned to a placement."
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:184
 msgid "Percentage"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:188
 msgid "Block count"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:192
 #: src/ads/editor/index.js:199
 #: src/editor/blocks/ad/edit.js:63
 msgid "Placement"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:215
 msgid "Select a placement"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:229
 msgid "New Placement Name"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:230
 msgid "Press Enter to save the new placement."
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:263
 msgid "Manage placements"
 msgstr ""
 
-#: dist/adsEditor.js:28
+#: dist/adsEditor.js:27
 #: src/ads/editor/index.js:267
 msgid "Manage Ad Placements"
 msgstr ""
 
 #. translators: %s: percentage.
-#: dist/adsEditor.js:31
+#: dist/adsEditor.js:30
 #: src/ads/editor/index.js:288
 #, js-format
 msgid "The ad will be automatically inserted about %s into the newsletter content."
 msgstr ""
 
 #. translators: %d: number.
-#: dist/adsEditor.js:34
+#: dist/adsEditor.js:33
 #: src/ads/editor/index.js:306
 #, js-format
 msgid "The ad will be automatically inserted after %d blocks of newsletter content."
 msgstr ""
 
-#: dist/adsEditor.js:34
+#: dist/adsEditor.js:33
 #: src/ads/editor/index.js:314
 msgid "Custom Start Date"
 msgstr ""
@@ -3841,589 +3909,579 @@ msgid "Success"
 msgstr ""
 
 #: dist/blocks.js:4
-#: src/blocks/subscribe/edit.js:193
+#: src/blocks/subscribe/edit.js:196
 msgid "Edit Lists"
 msgstr ""
 
 #: dist/blocks.js:4
-#: src/blocks/subscribe/edit.js:194
+#: src/blocks/subscribe/edit.js:197
 msgid "Premium"
 msgstr ""
 
 #. translators: %s: names of the access gates restricting a list, separated by commas.
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:206
+#: src/blocks/subscribe/edit.js:209
 #, js-format
 msgid "Gated by %s"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:228
+#: src/blocks/subscribe/edit.js:231
 msgid "Form"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:235
+#: src/blocks/subscribe/edit.js:238
 msgid "You must enable lists for subscription."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:240
+#: src/blocks/subscribe/edit.js:243
 msgid "You must select at least one list."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:251
+#: src/blocks/subscribe/edit.js:254
 msgid "List position"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:252
+#: src/blocks/subscribe/edit.js:255
 msgid "Show lists before or after the email input field."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:256
+#: src/blocks/subscribe/edit.js:259
 msgid "Before"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:257
+#: src/blocks/subscribe/edit.js:260
 msgid "After"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:261
+#: src/blocks/subscribe/edit.js:264
 msgid "Display input labels"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:266
+#: src/blocks/subscribe/edit.js:269
 msgid "Email placeholder"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:271
+#: src/blocks/subscribe/edit.js:275
 msgid "Display name field"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:278
+#: src/blocks/subscribe/edit.js:282
 #: src/service-providers/example/index.js:32
 msgid "Name placeholder"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:283
-msgid "Display \"Last Name\" field"
+#: src/blocks/subscribe/edit.js:288
+msgid "Display \"Last name\" field"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:289
-msgid "\"Last Name\" placeholder"
+#: src/blocks/subscribe/edit.js:294
+msgid "\"Last name\" placeholder"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:298
+#: src/blocks/subscribe/edit.js:304
 msgid "Display list description"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:306
+#: src/blocks/subscribe/edit.js:312
 msgid "Always show premium lists"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:307
+#: src/blocks/subscribe/edit.js:313
 msgid "Readers without access see premium lists, but can’t sign up for them."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:312
+#: src/blocks/subscribe/edit.js:318
 msgid "Premium list label"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:330
+#: src/blocks/subscribe/edit.js:336
 msgid "Manage your subscription lists"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:338
+#: src/blocks/subscribe/edit.js:344
 msgid "Turn on the lists readers can sign up for in this form, and put them in the order they appear."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:342
+#: src/blocks/subscribe/edit.js:348
 msgid "Turn on at least one list to save."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:353
+#: src/blocks/subscribe/edit.js:359
 msgid "After subscribe"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:355
+#: src/blocks/subscribe/edit.js:361
 msgid "Post-signup button"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:356
+#: src/blocks/subscribe/edit.js:362
 msgid "After a successful signup, present a button that sends the reader to another page."
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:359
+#: src/blocks/subscribe/edit.js:365
 msgid "Show the success message"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:360
+#: src/blocks/subscribe/edit.js:366
 msgid "Go to a custom URL"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:361
+#: src/blocks/subscribe/edit.js:367
 msgid "Go to the previous page"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:367
+#: src/blocks/subscribe/edit.js:373
 msgid "Button label"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:374
+#: src/blocks/subscribe/edit.js:380
 msgid "Custom URL"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:375
+#: src/blocks/subscribe/edit.js:381
 msgid "https://example.com"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:381
+#: src/blocks/subscribe/edit.js:387
 msgid "Styles"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:383
+#: src/blocks/subscribe/edit.js:389
 msgid "Make sure to pick a color that will contrast against the rest of your site's color scheme, to help this block stand out!"
 msgstr ""
 
 #: dist/blocks.js:7
-#: dist/editorBlocks.js:21
-#: src/blocks/subscribe/edit.js:394
-#: src/editor/blocks/posts-inserter/index.js:262
+#: dist/editorBlocks.js:20
+#: src/blocks/subscribe/edit.js:400
+#: src/editor/blocks/posts-inserter/index.js:263
 #: src/newsletter-editor/styling/index.js:338
 msgid "Text"
 msgstr ""
 
 #: dist/blocks.js:7
-#: dist/editorBlocks.js:21
-#: src/blocks/subscribe/edit.js:399
+#: dist/editorBlocks.js:20
+#: src/blocks/subscribe/edit.js:405
 #: src/newsletter-editor/styling/index.js:343
 msgid "Background"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:405
+#: src/blocks/subscribe/edit.js:411
 msgid "Mailchimp Settings"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:407
+#: src/blocks/subscribe/edit.js:413
 msgid "Enable double opt-in"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:408
+#: src/blocks/subscribe/edit.js:414
 msgid "Whether the new contact will have its status as \"pending\" until email confirmation"
 msgstr ""
 
 #: dist/blocks.js:7
-#: src/blocks/subscribe/edit.js:418
+#: src/blocks/subscribe/edit.js:424
 msgid "Spam protection"
 msgstr ""
 
 #. translators: %s is either 'enabled' or 'disabled'.
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:422
+#: src/blocks/subscribe/edit.js:428
 #, js-format
 msgid "reCAPTCHA is currently %s."
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:424
+#: src/blocks/subscribe/edit.js:430
 msgid "enabled"
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:425
+#: src/blocks/subscribe/edit.js:431
 msgid "disabled"
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:430
+#: src/blocks/subscribe/edit.js:436
 msgid "It's highly recommended that you enable reCAPTCHA protection to prevent spambots from using this form!"
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:438
+#: src/blocks/subscribe/edit.js:444
 msgid "Configure your reCAPTCHA settings."
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:446
+#: src/blocks/subscribe/edit.js:452
 msgid "Edited State"
 msgstr ""
 
 #: dist/blocks.js:10
-#: src/blocks/subscribe/edit.js:475
+#: src/blocks/subscribe/edit.js:481
 msgid "A previously selected list is no longer available. Please, revise the subscription lists selection."
 msgstr ""
 
 #: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:551
-msgid "Last Name"
-msgstr ""
-
-#: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:567
-msgid "Email Address"
-msgstr ""
-
-#: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:577
+#: src/blocks/subscribe/edit.js:586
 msgid "Sign up"
 msgstr ""
 
 #: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:591
+#: src/blocks/subscribe/edit.js:600
 msgid "Success message"
 msgstr ""
 
 #: dist/blocks.js:11
-#: src/blocks/subscribe/edit.js:606
+#: src/blocks/subscribe/edit.js:617
 msgid "Continue"
 msgstr ""
 
-#: dist/editorBlocks.js:16
+#: dist/editorBlocks.js:15
 #: src/editor/blocks/posts-inserter/query-controls.js:215
 msgid "Post type"
 msgstr ""
 
-#: dist/editorBlocks.js:16
+#: dist/editorBlocks.js:15
 #: src/editor/blocks/posts-inserter/query-controls.js:222
 msgid "Display specific posts"
 msgstr ""
 
-#: dist/editorBlocks.js:16
+#: dist/editorBlocks.js:15
 #: src/editor/blocks/posts-inserter/query-controls.js:228
 msgid "Display sponsored posts"
 msgstr ""
 
-#: dist/editorBlocks.js:16
+#: dist/editorBlocks.js:15
 #: src/editor/blocks/posts-inserter/query-controls.js:237
 msgid "Add posts"
 msgstr ""
 
-#: dist/editorBlocks.js:16
+#: dist/editorBlocks.js:15
 #: src/editor/blocks/posts-inserter/post-search.js:76
 msgid "Pending"
 msgstr ""
 
 #. translators: 1: post title. 2: post status, such as Draft or Scheduled.
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/post-search.js:99
 #, js-format
 msgctxt "post title with status"
 msgid "%1$s — %2$s"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:264
 msgid "Hide Advanced Filters"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:265
 msgid "Show Advanced Filters"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:285
 msgid "Excluded Categories"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:294
 msgid "Excluded Tags"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:299
 msgid "Order by"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:303
 msgid "Newest to oldest"
 msgstr ""
 
-#: dist/editorBlocks.js:17
+#: dist/editorBlocks.js:16
 #: src/editor/blocks/posts-inserter/query-controls.js:307
 msgid "Oldest to newest"
 msgstr ""
 
 #. translators: label for ordering posts by title in ascending order
-#: dist/editorBlocks.js:19
+#: dist/editorBlocks.js:18
 #: src/editor/blocks/posts-inserter/query-controls.js:312
 msgid "A → Z"
 msgstr ""
 
 #. translators: label for ordering posts by title in descending order
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/editor/blocks/posts-inserter/query-controls.js:317
 msgid "Z → A"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:28
 msgid "Sans Serif"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:32
 msgid "Arial"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:36
 msgid "Tahoma"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:40
 msgid "Trebuchet"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:44
 msgid "Verdana"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:50
 msgid "Serif"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:54
 msgid "Georgia"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:58
 msgid "Palatino"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:62
 msgid "Times New Roman"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:68
 msgid "Monospace"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:72
 msgid "Courier"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:250
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:251
 #: src/newsletter-editor/styling/index.js:332
 msgid "Color"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:266
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:267
 #: src/newsletter-editor/styling/index.js:347
 msgid "Typography"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:350
 msgid "Headings font"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:359
 msgid "Body font"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:369
 #: src/newsletter-editor/styling/index.js:373
 #: src/newsletter-editor/styling/index.js:384
 msgid "Custom CSS"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:374
 msgid "This is an advanced feature and may result in unpredictable behavior. Custom CSS will be appended to default styles in sent emails only."
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/newsletter-editor/styling/index.js:385
 msgid "Write custom CSS…"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/editor/blocks/posts-inserter/posts-preview.js:161
 msgid "No posts found"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/editor/blocks/posts-inserter/posts-preview.js:162
 msgid "Verify filter settings."
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/editor/blocks/posts-inserter/index.js:74
 msgid "Subtitle"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:143
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:144
 msgid "Show image on top"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:149
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:150
 msgid "Show image on left"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:155
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:156
 msgid "Show image on right"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:164
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:165
 msgctxt "image size abbreviation"
 msgid "S"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:165
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:166
 msgid "Small"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:169
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:170
 msgctxt "image size abbreviation"
 msgid "M"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:170
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:171
 msgid "Medium"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:174
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:175
 msgctxt "image size abbreviation"
 msgid "L"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:175
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:176
 msgid "Large"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:182
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:183
 msgid "Post Content"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:184
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:185
 msgid "Post subtitle"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:189
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:190
 msgid "Post excerpt"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:195
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:196
 msgid "Max number of words in excerpt"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:208
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:209
 msgid "Featured image"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:213
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:214
 msgid "Author's name"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:218
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:219
 msgid "\"Continue reading…\" link"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:225
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:226
 msgid "Image size"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:244
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:245
 msgid "Sorting & Filtering"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:256
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:257
 msgid "Heading"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:269
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:270
 msgid "Heading size"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:282
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:283
 msgid "Subtitle size"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:295
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:296
 msgid "Text size"
 msgstr ""
 
-#: dist/editorBlocks.js:21
+#: dist/editorBlocks.js:20
 #: src/editor/blocks/posts-inserter/index.js:314
 msgid "Insert posts"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:413
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:411
 msgid "Posts Inserter"
 msgstr ""
 
-#: dist/editorBlocks.js:21
-#: src/editor/blocks/posts-inserter/index.js:414
+#: dist/editorBlocks.js:20
+#: src/editor/blocks/posts-inserter/index.js:412
 msgid "Lets you insert posts into your newsletter."
 msgstr ""
 
@@ -4844,19 +4902,19 @@ msgstr ""
 msgid "Only visible in the sent email."
 msgstr ""
 
-#: src/editor/index.js:111
+#: src/editor/index.js:113
 msgid "Circle Black"
 msgstr ""
 
-#: src/editor/index.js:116
+#: src/editor/index.js:118
 msgid "Circle White"
 msgstr ""
 
-#: src/editor/index.js:121
+#: src/editor/index.js:123
 msgid "Black"
 msgstr ""
 
-#: src/editor/index.js:126
+#: src/editor/index.js:128
 msgid "White"
 msgstr ""
 
@@ -4904,23 +4962,23 @@ msgstr ""
 msgid "Email content is too long and may get clipped by email clients."
 msgstr ""
 
-#: src/newsletter-editor/index.js:94
+#: src/newsletter-editor/index.js:95
 msgid "Error communicating with service provider."
 msgstr ""
 
-#: src/newsletter-editor/index.js:111
+#: src/newsletter-editor/index.js:112
 msgid "Layout Global Styles"
 msgstr ""
 
-#: src/newsletter-editor/index.js:111
+#: src/newsletter-editor/index.js:112
 msgid "Newsletter Global Styles"
 msgstr ""
 
-#: src/newsletter-editor/index.js:127
+#: src/newsletter-editor/index.js:133
 msgid "Newsletter Campaign"
 msgstr ""
 
-#: src/newsletter-editor/index.js:138
+#: src/newsletter-editor/index.js:144
 msgid "Testing"
 msgstr ""
 
@@ -5017,31 +5075,31 @@ msgstr ""
 msgid "Error fetching send lists."
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:146
+#: src/newsletter-editor/sidebar/index.js:119
 msgid "You must authorize your account before publishing your newsletter."
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:165
+#: src/newsletter-editor/sidebar/index.js:138
 msgid "There was an error retrieving campaign data. Please try again."
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:185
+#: src/newsletter-editor/sidebar/index.js:158
 msgid "Retrieving campaign data…"
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:197
+#: src/newsletter-editor/sidebar/index.js:170
 msgid "Campaign has been sent."
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:215
+#: src/newsletter-editor/sidebar/index.js:188
 msgid "Preview text"
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:216
+#: src/newsletter-editor/sidebar/index.js:189
 msgid "Shown in the inbox after the subject line. Around 50–100 characters works best across email clients."
 msgstr ""
 
-#: src/newsletter-editor/sidebar/index.js:227
+#: src/newsletter-editor/sidebar/index.js:200
 msgid "Campaign Name"
 msgstr ""
 
@@ -5178,16 +5236,36 @@ msgstr ""
 msgid "Missing required list."
 msgstr ""
 
-#: src/service-providers/active_campaign/index.js:35
+#: src/service-providers/active_campaign/index.js:40
 msgid "You’re about to send an ActiveCampaign newsletter to the following list:"
 msgstr ""
 
-#: src/service-providers/active_campaign/index.js:39
+#: src/service-providers/active_campaign/index.js:44
 msgid ", segmented to:"
 msgstr ""
 
-#: src/service-providers/active_campaign/index.js:43
+#: src/service-providers/active_campaign/index.js:48
 msgid "Are you sure you want to proceed?"
+msgstr ""
+
+#: src/service-providers/active_campaign/ProviderSidebar.js:41
+msgid "Force include in campaign archive"
+msgstr ""
+
+#: src/service-providers/active_campaign/ProviderSidebar.js:42
+msgid "Include in campaign archive"
+msgstr ""
+
+#: src/service-providers/active_campaign/ProviderSidebar.js:48
+msgid "Force exclude from campaign archive"
+msgstr ""
+
+#: src/service-providers/active_campaign/ProviderSidebar.js:49
+msgid "Exclude from campaign archive"
+msgstr ""
+
+#: src/service-providers/active_campaign/ProviderSidebar.js:65
+msgid "Campaigns in the archive are public in ActiveCampaign. This can’t be changed after the newsletter is sent."
 msgstr ""
 
 #: src/service-providers/campaign_monitor/index.js:41

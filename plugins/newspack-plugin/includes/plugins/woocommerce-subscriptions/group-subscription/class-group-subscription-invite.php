@@ -451,6 +451,47 @@ class Group_Subscription_Invite {
 	}
 
 	/**
+	 * Re-attribute the invite links one person minted to another, keeping their keys.
+	 *
+	 * A legacy per-manager link validates only while its creator manages the group, so a
+	 * link minted by an owner who steps down would otherwise stop working. Moving it to the
+	 * new owner keeps it live. When the new owner already holds a legacy link of their own,
+	 * the moved key takes the subscription-wide slot instead, if that is free. When both are
+	 * taken, which needs a subscription holding both storage shapes at once, the key stays
+	 * with its creator and stops working once they no longer manage the group. The
+	 * current-shape link already belongs to the subscription, so only its `created_by` changes.
+	 *
+	 * Changes the meta in memory; the caller saves the subscription.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $from_user_id The user the links are attributed to.
+	 * @param int              $to_user_id   The user to attribute them to.
+	 */
+	public static function reassign_link_invites( \WC_Subscription $subscription, int $from_user_id, int $to_user_id ): void {
+		$stored = $subscription->get_meta( self::LINK_META, true );
+		if ( ! $from_user_id || ! is_array( $stored ) || empty( $stored ) ) {
+			return;
+		}
+		$has_current_link = array_key_exists( 'key', $stored );
+		if ( $has_current_link && (int) ( $stored['created_by'] ?? 0 ) === $from_user_id ) {
+			$stored['created_by'] = $to_user_id;
+		}
+		if ( isset( $stored[ $from_user_id ] ) && is_array( $stored[ $from_user_id ] ) ) {
+			$legacy_entry = $stored[ $from_user_id ];
+			if ( ! isset( $stored[ $to_user_id ] ) ) {
+				unset( $stored[ $from_user_id ] );
+				$stored[ $to_user_id ] = $legacy_entry;
+			} elseif ( ! $has_current_link && ! empty( $legacy_entry['key'] ) ) {
+				unset( $stored[ $from_user_id ] );
+				$stored['key']        = $legacy_entry['key'];
+				$stored['created_at'] = $legacy_entry['created_at'] ?? time();
+				$stored['created_by'] = $to_user_id;
+			}
+		}
+		$subscription->update_meta_data( self::LINK_META, $stored );
+	}
+
+	/**
 	 * Delete a subscription's invite link.
 	 *
 	 * `$is_store_admin` is the one way in without a manager to act as. The link belongs to the
@@ -641,7 +682,16 @@ class Group_Subscription_Invite {
 		);
 		$seat_limit = Group_Subscription::get_member_seat_limit( $subscription );
 		if ( null !== $seat_limit && $pending_invites_count + count( Group_Subscription::get_members( $subscription ) ) >= $seat_limit ) {
-			return new \WP_Error( 'newspack_group_subscription_invite_limit_reached', __( 'You have reached the group member limit for this subscription. Please remove some members or cancel pending invitations before inviting more group members.', 'newspack-plugin' ) );
+			$label = Group_Subscription::get_label_lower( 'singular' );
+			return new \WP_Error(
+				'newspack_group_subscription_invite_limit_reached',
+				sprintf(
+					// translators: 1: lowercase singular group label, 2: lowercase singular group label (again).
+					__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
+					$label,
+					$label
+				)
+			);
 		}
 
 		// Add the new invite.
