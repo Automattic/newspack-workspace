@@ -226,7 +226,10 @@ log_success "$THEME activated"
 # Activate Newspack plugins. Refresh the plugin symlinks first: the container
 # only creates them at startup, so one started before a plugin was added
 # (e.g. newspack-content-blocks) would not have it yet.
-/var/scripts/link-repos.sh "$WP_PATH/wp-content" > /dev/null
+/var/scripts/link-repos.sh "$WP_PATH/wp-content" > /dev/null || {
+    log_error "Failed to link Newspack plugins"
+    exit 1
+}
 log_info "Activating Newspack plugins..."
 $WP plugin activate newspack-plugin newspack-blocks newspack-content-blocks newspack-popups || {
     log_error "Failed to activate Newspack plugins"
