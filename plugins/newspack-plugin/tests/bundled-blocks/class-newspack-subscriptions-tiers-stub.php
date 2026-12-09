@@ -2,11 +2,10 @@
 /**
  * Test stub for \Newspack\Subscriptions_Tiers.
  *
- * The newspack-blocks test suite runs without newspack-plugin loaded, so the
- * real class is absent. This stub returns the tiers a test sets, so the
- * Checkout Button's tier checks can run in isolation. It leaves out
- * render_form(), so the modal picker still skips itself as it does without
- * newspack-plugin.
+ * The bundled-blocks test suite loads only the bundled blocks, so the real
+ * class is absent. This stub returns the tiers a test sets, so the Checkout
+ * Button's tier checks can run in isolation. It leaves out render_form(), so
+ * the modal picker skips itself.
  *
  * @package Newspack_Blocks
  */
