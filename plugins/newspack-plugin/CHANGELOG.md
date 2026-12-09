@@ -1,3 +1,10 @@
+## newspack [6.61.3](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.2...newspack@6.61.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **recaptcha:** keep the notice below the Teams join form's name fields ([#1851](https://github.com/Automattic/newspack-workspace/issues/1851)) ([b43ec21](https://github.com/Automattic/newspack-workspace/commit/b43ec21a8373c603868b34f135fd2529759f89c3))
+
 ## newspack [6.61.2](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.1...newspack@6.61.2) (2026-12-08)
 
 
