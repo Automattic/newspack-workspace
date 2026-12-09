@@ -785,9 +785,7 @@ final class Reader_Activation {
 	 * WooCommerce and Woo Subscriptions are required for Newspack, but not for RevEngine.
 	 */
 	public static function get_reader_revenue_required_plugins() {
-		$required_plugins = [
-			'newspack-blocks' => class_exists( '\Newspack_Blocks' ),
-		];
+		$required_plugins = [];
 
 		if ( Donations::is_platform_wc() ) {
 			$required_plugins['woocommerce'] = class_exists( 'WooCommerce' );
