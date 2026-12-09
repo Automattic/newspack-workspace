@@ -1,3 +1,17 @@
+## newspack-newsletters [3.46.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.1...newspack-newsletters@3.46.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **newspack-newsletters:** stop My Account newsletters page 404 ([#1789](https://github.com/Automattic/newspack-workspace/issues/1789)) ([45e130e](https://github.com/Automattic/newspack-workspace/commit/45e130e24365e50d87aa9ba5eb1954e546693ef9))
+
+## newspack-newsletters [3.46.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.0...newspack-newsletters@3.46.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **my-account:** refine password reset form handling ([#1793](https://github.com/Automattic/newspack-workspace/issues/1793)) ([fdd0105](https://github.com/Automattic/newspack-workspace/commit/fdd01051972793a9fe3183879a7800aa251ba75d))
+
 # newspack-newsletters [3.46.0](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.2...newspack-newsletters@3.46.0) (2026-12-07)
 
 

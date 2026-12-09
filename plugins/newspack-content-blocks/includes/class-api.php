@@ -101,7 +101,7 @@ class API {
 
 		// Use Yoast primary category if set.
 		if ( class_exists( 'WPSEO_Primary_Term' ) ) {
-			$primary_term = new WPSEO_Primary_Term( 'category', $object_info['id'] );
+			$primary_term = new \WPSEO_Primary_Term( 'category', $object_info['id'] );
 			$category_id  = $primary_term->get_primary_term();
 			if ( $category_id ) {
 				$category = get_term( $category_id );

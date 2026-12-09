@@ -2,14 +2,14 @@
 # This file is distributed under the GPL2.
 msgid ""
 msgstr ""
-"Project-Id-Version: Newspack Newsletters 3.46.0\n"
+"Project-Id-Version: Newspack Newsletters 3.46.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-newsletters\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-07T18:50:58+00:00\n"
+"POT-Creation-Date: 2026-12-08T19:46:16+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-newsletters\n"
@@ -106,8 +106,8 @@ msgstr ""
 #: includes/admin/pages/class-layouts-list-page.php:92
 #: includes/admin/pages/class-newsletters-list-page.php:102
 #: includes/admin/pages/class-settings-page.php:59
-#: includes/class-newspack-newsletters-subscription.php:1411
-#: includes/class-newspack-newsletters-subscription.php:1424
+#: includes/class-newspack-newsletters-subscription.php:1443
+#: includes/class-newspack-newsletters-subscription.php:1464
 msgid "Newsletters"
 msgstr ""
 
@@ -468,7 +468,7 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-contacts.php:442
 #: includes/class-newspack-newsletters-contacts.php:477
-#: includes/class-newspack-newsletters-subscription.php:1097
+#: includes/class-newspack-newsletters-subscription.php:1123
 msgid "Not supported for this provider"
 msgstr ""
 
@@ -843,35 +843,35 @@ msgstr ""
 
 #: includes/class-newspack-newsletters-settings.php:512
 #: includes/class-newspack-newsletters-settings.php:518
-#: includes/class-newspack-newsletters-subscription.php:1248
-#: includes/class-newspack-newsletters-subscription.php:1349
-#: includes/class-newspack-newsletters-subscription.php:1352
+#: includes/class-newspack-newsletters-subscription.php:1280
+#: includes/class-newspack-newsletters-subscription.php:1381
+#: includes/class-newspack-newsletters-subscription.php:1384
 msgid "Invalid request."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:262
+#: includes/class-newspack-newsletters-subscription.php:263
 msgid "Sorry, you are not allowed to edit posts."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:300
+#: includes/class-newspack-newsletters-subscription.php:301
 msgid "The \"lists\" parameter must be an array."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:331
+#: includes/class-newspack-newsletters-subscription.php:332
 msgid "Local lists are not available for the configured provider."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:384
+#: includes/class-newspack-newsletters-subscription.php:385
 #: includes/class-subscription-lists.php:766
 #: includes/class-subscription-lists.php:967
 msgid "Subscription list not found."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:409
+#: includes/class-newspack-newsletters-subscription.php:410
 msgid "Local lists must be edited via /lists/local/{id}."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:420
+#: includes/class-newspack-newsletters-subscription.php:421
 #: includes/class-subscription-lists.php:702
 #: includes/class-subscription-lists.php:784
 #: dist/admin-shell.js:29
@@ -880,7 +880,7 @@ msgstr ""
 msgid "List title is required."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:466
+#: includes/class-newspack-newsletters-subscription.php:467
 #: includes/service-providers/active_campaign/class-newspack-newsletters-active-campaign.php:2670
 #: includes/service-providers/class-newspack-newsletters-service-provider.php:574
 #: dist/admin-shell.js:29
@@ -889,85 +889,85 @@ msgstr ""
 msgid "List"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:667
-#: includes/class-newspack-newsletters-subscription.php:707
-#: includes/class-newspack-newsletters-subscription.php:780
+#: includes/class-newspack-newsletters-subscription.php:668
+#: includes/class-newspack-newsletters-subscription.php:708
+#: includes/class-newspack-newsletters-subscription.php:806
 msgid "Provider is not set."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:711
+#: includes/class-newspack-newsletters-subscription.php:712
 #: includes/class-subscription-lists.php:878
 #: includes/class-subscription-lists.php:917
 msgid "Invalid list configuration."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:775
+#: includes/class-newspack-newsletters-subscription.php:801
 msgid "Missing email address."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:784
+#: includes/class-newspack-newsletters-subscription.php:810
 msgid "Provider does not handle the contact-exists check."
 msgstr ""
 
 #. translators: %s: User display name.
-#: includes/class-newspack-newsletters-subscription.php:1280
+#: includes/class-newspack-newsletters-subscription.php:1312
 #, php-format
 msgid "Hello, %s!"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1281
+#: includes/class-newspack-newsletters-subscription.php:1313
 msgid "Verify your email address by visiting the following address:"
 msgstr ""
 
 #. translators: %s Site title.
-#: includes/class-newspack-newsletters-subscription.php:1298
+#: includes/class-newspack-newsletters-subscription.php:1330
 #, php-format
 msgid "[%s] Verify your email"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1331
+#: includes/class-newspack-newsletters-subscription.php:1363
 msgid "Check your email address for a verification link."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1344
+#: includes/class-newspack-newsletters-subscription.php:1376
 msgid "You're not logged in."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1359
+#: includes/class-newspack-newsletters-subscription.php:1391
 msgid "Your email has been verified."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1485
+#: includes/class-newspack-newsletters-subscription.php:1525
 msgid "Please verify your email address before managing your newsletters subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1489
+#: includes/class-newspack-newsletters-subscription.php:1529
 msgid "Verify Email"
 msgstr ""
 
 #. translators: %s: Error message.
-#: includes/class-newspack-newsletters-subscription.php:1510
+#: includes/class-newspack-newsletters-subscription.php:1550
 #, php-format
 msgid "Error while attempting to subscribe: %s"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1518
+#: includes/class-newspack-newsletters-subscription.php:1558
 msgid "Manage your newsletter preferences."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1552
+#: includes/class-newspack-newsletters-subscription.php:1592
 msgid "Update subscriptions"
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1577
+#: includes/class-newspack-newsletters-subscription.php:1617
 msgid "You must be logged in and verified to update your subscriptions."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1606
+#: includes/class-newspack-newsletters-subscription.php:1646
 msgid "You must select newsletters to update."
 msgstr ""
 
-#: includes/class-newspack-newsletters-subscription.php:1608
+#: includes/class-newspack-newsletters-subscription.php:1648
 msgid "Your subscriptions were updated."
 msgstr ""
 

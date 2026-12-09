@@ -8,7 +8,7 @@
  * License: GPL2
  * Text Domain:     newspack-newsletters
  * Domain Path:     /languages
- * Version:         3.46.0
+ * Version:         3.46.2
  * Requires PHP:    8.1
  *
  * @package         Newspack_Newsletters
