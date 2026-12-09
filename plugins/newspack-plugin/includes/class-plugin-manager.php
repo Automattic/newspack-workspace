@@ -25,7 +25,6 @@ class Plugin_Manager {
 		'akismet',
 		'jetpack',
 		'google-site-kit',
-		'newspack-blocks',
 		'newspack-content-blocks',
 		'wp-parsely',
 		'perfmatters',
