@@ -31,7 +31,7 @@ Each plugin/theme directory is standalone and can be zipped and installed on its
 | Plugin | Purpose |
 | --- | --- |
 | `newspack-plugin` | **Foundation.** Setup wizard, reader activation, donations, Data Events API, webhooks, content gating, and the configuration managers other plugins consume. |
-| `newspack-blocks` | **Being retired.** Its blocks now live elsewhere: Content Loop and Carousel in `newspack-content-blocks`, the rest bundled into `newspack-plugin`. Don't add new work here; change those copies instead. |
+| `newspack-blocks` | **Being retired.** Its blocks now live elsewhere: Content Loop and Carousel in `newspack-content-blocks`, the rest bundled into `newspack-plugin`. Put new work in those copies. Until newspack-blocks is deactivated on a site it is still the copy running there, so a fix that site needs now goes here too. |
 | `newspack-popups` | Campaigns/prompts; uses reader data from newspack-plugin for targeting |
 | `newspack-newsletters` | Newsletter authoring and ESP integrations (Mailchimp, ActiveCampaign…) |
 | `newspack-ads` | Google Ad Manager integration and ad placements |
