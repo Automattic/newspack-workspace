@@ -1,7 +1,7 @@
 /**
  * The subscriber list publishes its row count to the wizard header. A read still
  * in flight, or one that never landed, has no count to publish: "(0)" would
- * assert the site has no subscribers.
+ * assert the site has no readers.
  */
 
 /**
@@ -43,6 +43,7 @@ jest.mock( '../../../../packages/components/src', () => ( {
 		require( 'react' ).createElement( 'button', { ...props, ref }, children )
 	),
 	Notice: () => null,
+	StatusBadge: ( { status, children } ) => require( 'react' ).createElement( 'span', { 'data-status': status }, children ),
 	Waiting: () => null,
 	Router: { useHistory: () => ( { push: jest.fn() } ), useLocation: () => ( { pathname: '/' } ) },
 } ) );
@@ -96,13 +97,13 @@ describe( 'the subscriber list header count', () => {
 		apiFetch.mockReset();
 	} );
 
-	it( 'publishes the count once the subscribers land', async () => {
+	it( 'publishes the count once the readers land', async () => {
 		apiFetch.mockResolvedValue( page( 2 ) );
 		await act( async () => {
 			render( <SubscriberList /> );
 		} );
 
-		expect( publishedSection().label ).toBe( 'Subscribers' );
+		expect( publishedSection().label ).toBe( 'Readers' );
 		expect( publishedSection().count ).toBe( 2 );
 	} );
 
@@ -115,7 +116,7 @@ describe( 'the subscriber list header count', () => {
 		);
 		render( <SubscriberList /> );
 
-		expect( publishedSection().label ).toBe( 'Subscribers' );
+		expect( publishedSection().label ).toBe( 'Readers' );
 		expect( publishedSection().count ).toBeUndefined();
 
 		await act( async () => {
@@ -131,7 +132,7 @@ describe( 'the subscriber list header count', () => {
 			render( <SubscriberList /> );
 		} );
 
-		expect( publishedSection().label ).toBe( 'Subscribers' );
+		expect( publishedSection().label ).toBe( 'Readers' );
 		expect( publishedSection().count ).toBeUndefined();
 	} );
 
@@ -140,14 +141,14 @@ describe( 'the subscriber list header count', () => {
 		await act( async () => {
 			render( <SubscriberList /> );
 		} );
-		expect( publishedSection().countLabel ).toBe( '1 subscriber' );
+		expect( publishedSection().countLabel ).toBe( '1 reader' );
 
 		headerCalls = [];
 		apiFetch.mockResolvedValue( page( 2 ) );
 		await act( async () => {
 			render( <SubscriberList /> );
 		} );
-		expect( publishedSection().countLabel ).toBe( '2 subscribers' );
+		expect( publishedSection().countLabel ).toBe( '2 readers' );
 	} );
 } );
 
@@ -157,7 +158,7 @@ describe( 'the subscriber list width override', () => {
 		apiFetch.mockReset();
 	} );
 
-	it( 'leaves the section width alone once the subscribers land', async () => {
+	it( 'leaves the section width alone once the readers land', async () => {
 		apiFetch.mockResolvedValue( page( 1 ) );
 		await act( async () => {
 			render( <SubscriberList /> );
@@ -191,7 +192,7 @@ describe( 'the SubscriberList load-failure announcement', () => {
 			render( <SubscriberList /> );
 		} );
 
-		expect( speak ).toHaveBeenCalledWith( 'Could not load subscribers: nope', 'assertive' );
+		expect( speak ).toHaveBeenCalledWith( 'Could not load readers: nope', 'assertive' );
 	} );
 
 	it( 'says nothing when the read succeeds', async () => {
@@ -681,5 +682,220 @@ describe( 'the subscriber column', () => {
 		const { container } = render( name.render( { item: subscriber( 4 ) } ) );
 
 		expect( container.querySelector( '[data-subscriber-id="4"]' ).textContent ).toBe( 'Reader 4' );
+	} );
+} );
+
+/**
+ * The list holds every reader account, so most rows can be readers who never
+ * subscribed. Their status cell says so: an empty one reads as missing data.
+ */
+describe( 'the status cell', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		mockDataViewsProps = null;
+		apiFetch.mockReset();
+	} );
+
+	const renderStatusField = async () => {
+		apiFetch.mockResolvedValue( page( 1 ) );
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+		return mockDataViewsProps.fields.find( field => 'status' === field.id );
+	};
+
+	it( 'says "No subscription" only for a reader who holds none, not for a lapsed subscriber', async () => {
+		const status = await renderStatusField();
+		const statusText = item => render( status.render( { item } ) ).container.textContent;
+
+		expect( statusText( { ...subscriber( 1 ), status: '' } ) ).toBe( 'No subscription' );
+		expect( statusText( { ...subscriber( 2 ), status: 'active' } ) ).toBe( 'Active' );
+		expect( statusText( { ...subscriber( 3 ), status: 'cancelled', subscriptions: [ { status: 'cancelled' } ] } ) ).toBe( 'Canceled' );
+	} );
+
+	it( 'filters by subscription statuses alone', async () => {
+		const status = await renderStatusField();
+
+		expect( status.elements.map( ( { label } ) => label ) ).toEqual( [ 'Active', 'Pending', 'On hold', 'Canceled' ] );
+	} );
+} );
+
+describe( 'the Support, Subscription and Donation columns', () => {
+	beforeEach( () => {
+		headerCalls = [];
+		mockDataViewsProps = null;
+		apiFetch.mockReset();
+	} );
+
+	afterEach( () => {
+		delete window.newspackSubscribers;
+	} );
+
+	const NEVER_SUBSCRIBED = 'newspack-never-subscribed';
+	const PLAN_LIST = { items: [ 'Digital', 'Print' ], sites: [ 'Riverbend Daily' ] };
+
+	/** Mount the list. No plan list means it fails to load. */
+	const mount = async planList => {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.includes( '/plans' ) ) {
+				return planList ? Promise.resolve( planList ) : Promise.reject( new Error( 'nope' ) );
+			}
+			return Promise.resolve( page( 1 ) );
+		} );
+		await act( async () => {
+			render( <SubscriberList /> );
+		} );
+	};
+
+	const field = id => mockDataViewsProps.fields.find( f => id === f.id );
+	const renderCell = ( id, values ) => render( field( id ).render( { item: { ...subscriber( 1 ), ...values } } ) );
+
+	/** A cell's links and the muted lines under them, in order. */
+	const linesIn = container => [ ...container.querySelectorAll( 'a, .newspack-subscribers__muted' ) ].map( node => node.textContent );
+
+	const plan = ( id, status = 'active', reason, date ) => ( {
+		id,
+		plan: `Plan ${ id }`,
+		status,
+		ended: reason ? { reason, date } : null,
+		editUrl: `/edit/${ id }`,
+		isDonation: false,
+	} );
+
+	it( 'shows the columns in order, with Plan status hidden', async () => {
+		await mount( PLAN_LIST );
+
+		expect( mockDataViewsProps.view.fields.map( id => field( id ).label ) ).toEqual( [
+			'Support',
+			'Subscription',
+			'Donation',
+			'Last payment',
+			'Registered',
+		] );
+		expect( mockDataViewsProps.fitColumns ).toEqual( [ 'support', 'status' ] );
+	} );
+
+	// A site with no Subscription filter has no use for the notice about its options.
+	it.each( [
+		[ 'hasPlans', 'plans', 0 ],
+		[ 'tracksDonations', 'donation', 1 ],
+	] )( 'leaves a column out when %s is false', async ( setting, id, planNotices ) => {
+		window.newspackSubscribers = { [ setting ]: false };
+		await mount();
+		const shown = [ 'support', 'plans', 'donation', 'lastPayment', 'memberSince' ].filter( column => column !== id );
+
+		expect( mockDataViewsProps.view.fields ).toEqual( shown );
+		expect( field( id ) ).toBeUndefined();
+		expect( screen.queryAllByText( /Could not load the plan list/ ) ).toHaveLength( planNotices );
+	} );
+
+	it.each( [
+		[ 'active', 'Active', 'active' ],
+		[ 'cancelled', 'Canceled', 'cancelled' ],
+		[ 'lapsed', 'Lapsed', 'attention' ],
+	] )( 'shows %s support as one badge', async ( support, label, status ) => {
+		await mount( PLAN_LIST );
+		const { container } = renderCell( 'support', { support, subscriptions: [ plan( 1 ), plan( 2, 'on-hold' ) ] } );
+
+		expect( container.textContent ).toBe( label );
+		expect( container.querySelectorAll( `[data-status="${ status }"]` ) ).toHaveLength( 1 );
+	} );
+
+	it.each( [
+		[
+			'live plans by status, newest first, without the ended ones',
+			[ plan( 3, 'on-hold' ), plan( 2, 'pending' ), plan( 5, 'on-hold' ), plan( 1 ), plan( 4 ), plan( 9, 'cancelled', 'cancelled' ) ],
+			[ 'Plan 4', 'Plan 1', 'Plan 5', 'On hold', 'Plan 3', 'On hold', 'Plan 2', 'Pending' ],
+		],
+		[
+			'ended plans, most recently ended first',
+			[
+				plan( 9, 'cancelled', 'lapsed', null ),
+				plan( 3, 'cancelled', 'lapsed', '2025-12-31' ),
+				plan( 8, 'cancelled', 'cancelled', null ),
+				plan( 2, 'cancelled', 'cancelled', '2026-05-01' ),
+			],
+			[ 'Plan 2', 'Canceled May 1, 2026', 'Plan 3', 'Lapsed December 31, 2025', 'Plan 9', 'Lapsed', 'Plan 8', 'Canceled' ],
+		],
+	] )( 'lists %s', async ( _, subscriptions, lines ) => {
+		await mount( PLAN_LIST );
+		// A group sorts among the rest.
+		const { container, getByRole } = renderCell( 'plans', { subscriptions: subscriptions.slice( 1 ), groups: subscriptions.slice( 0, 1 ) } );
+		fireEvent.click( getByRole( 'button', { name: /^Show \d more$/ } ) );
+
+		expect( linesIn( container ) ).toEqual( lines );
+	} );
+
+	it( 'leaves donations to the Donation column and Plan status', async () => {
+		await mount( PLAN_LIST );
+		const donation = { ...plan( 2 ), isComplimentary: true, isDonation: true };
+		const ended = { ...plan( 1, 'cancelled', 'cancelled', '2026-05-01' ), managedOn: { name: 'Riverbend Daily' } };
+		const item = { ...subscriber( 1 ), subscriptions: [ donation, ended ] };
+
+		expect( linesIn( renderCell( 'plans', item ).container ) ).toEqual( [ 'Plan 1', 'Canceled May 1, 2026' ] );
+		expect( field( 'plans' ).getValue( { item } ) ).toEqual( [ 'Plan 1' ] );
+		expect( field( 'access' ).getValue( { item } ) ).toBe( '' );
+		expect( field( 'managedOn' ).getValue( { item } ) ).toEqual( [ 'Riverbend Daily' ] );
+		expect( field( 'status' ).getValue( { item } ) ).toEqual( [ 'active' ] );
+		expect( renderCell( 'plans', { subscriptions: [ donation ] } ).container.textContent ).toBe( '—' );
+	} );
+
+	it.each( [
+		[ { kind: 'one-time', date: '2026-06-01' }, 'One-time donation, June 1, 2026, view order', [ 'One-time', 'June 1, 2026' ] ],
+		[ { kind: 'one-time', date: null }, 'One-time donation, view order', [ 'One-time' ] ],
+		[ { kind: 'recurring', date: null, onHold: false }, 'Recurring donation, view subscription', [ 'Recurring' ] ],
+		[ { kind: 'recurring', date: null, onHold: true }, 'Recurring donation, view subscription', [ 'Recurring', 'On hold' ] ],
+		[ { kind: 'former', date: '2026-05-01' }, 'Former donation, ended May 1, 2026, view subscription', [ 'Former', 'Ended May 1, 2026' ] ],
+		[ { kind: 'former', date: null }, 'Former donation, view subscription', [ 'Former' ] ],
+	] )( 'shows and names the donation %j', async ( donation, name, lines ) => {
+		await mount( PLAN_LIST );
+		const linked = renderCell( 'donation', { donation: { ...donation, editUrl: '/edit/7' } } );
+
+		expect( linked.getByRole( 'link', { name } ) ).toHaveAttribute( 'href', '/edit/7' );
+		expect( linesIn( linked.container ) ).toEqual( lines );
+
+		const unlinked = renderCell( 'donation', { donation: { ...donation, editUrl: '' } } );
+
+		expect( unlinked.container.querySelector( 'a' ) ).toBeNull();
+		expect( unlinked.container.textContent ).toBe( lines.join( '' ) );
+	} );
+
+	it( 'shows a dash for a reader who never donated', async () => {
+		await mount( PLAN_LIST );
+
+		expect( renderCell( 'donation', { donation: null } ).container.textContent ).toBe( '—' );
+	} );
+
+	it.each( [
+		[ 'support', 'Support', { active: 'Active', cancelled: 'Canceled', lapsed: 'Lapsed', never: 'Never' }, [ 'isAny', 'isNone' ] ],
+		[ 'plans', 'Subscription', { Digital: 'Digital', Print: 'Print', [ NEVER_SUBSCRIBED ]: 'Never subscribed' }, [ 'isAny', 'isNone' ] ],
+		[
+			'donation',
+			'Donation',
+			{ 'one-time': 'One-time', recurring: 'Recurring', former: 'Former', never: 'Never donated' },
+			[ 'isAny', 'isNone' ],
+		],
+		[ 'status', 'Plan status', { active: 'Active', pending: 'Pending', 'on-hold': 'On hold', cancelled: 'Canceled' }, [ 'isAny' ] ],
+	] )( 'filters by %s', async ( id, label, options, operators ) => {
+		await mount( PLAN_LIST );
+
+		expect( field( id ).label ).toBe( label );
+		expect( field( id ).elements ).toEqual( Object.entries( options ).map( ( [ value, text ] ) => ( { value, label: text } ) ) );
+		expect( field( id ).filterBy.operators ).toEqual( operators );
+	} );
+
+	it.each( [
+		[ 'loads', PLAN_LIST, [ 'Digital', 'Print', 'Retired', NEVER_SUBSCRIBED ] ],
+		[ 'fails to load', null, [ 'Retired', NEVER_SUBSCRIBED ] ],
+	] )( 'keeps the options a Subscription filter selects when the plan list %s', async ( _, planList, values ) => {
+		await mount( planList );
+		await act( async () => {
+			mockDataViewsProps.onChangeView( {
+				...mockDataViewsProps.view,
+				filters: [ { field: 'plans', operator: 'isNone', value: [ NEVER_SUBSCRIBED, 'Retired' ] } ],
+			} );
+		} );
+
+		expect( field( 'plans' ).elements.map( ( { value } ) => value ) ).toEqual( values );
 	} );
 } );

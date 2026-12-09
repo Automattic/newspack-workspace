@@ -343,7 +343,7 @@ p.has-background {
 	}
 
 	//! Newspack Donate Block
-	.wpbnbd {
+	.wpbnbd:where(:not(.is-style-modern)) {
 		&.tiered .tiers {
 			margin-left: #{0.62 * structure.$size__spacing-unit};
 			margin-right: #{0.62 * structure.$size__spacing-unit};
@@ -361,7 +361,7 @@ p.has-background {
 	font-size: 1em;
 }
 
-.site-info .widget .wpbnbd .thanks {
+.site-info .widget .wpbnbd:where(:not(.is-style-modern)) .thanks {
 	margin: 0.5rem 1.5rem;
 }
 
@@ -1396,10 +1396,16 @@ hr {
 
 	.wp-block-accordion-heading {
 		font-size: var(--newspack-theme-font-size-base);
+		margin: 0;
 	}
 
-	.wp-block-accordion-heading__toggle:hover .wp-block-accordion-heading__toggle-title {
-		text-decoration: none;
+	.wp-block-accordion-heading__toggle:is(:hover, :active, :focus) {
+		background: transparent;
+		color: inherit;
+
+		.wp-block-accordion-heading__toggle-title {
+			text-decoration: none;
+		}
 	}
 }
 
@@ -1437,6 +1443,29 @@ hr {
 	}
 }
 
+//! Tabs block
+.wp-block-tabs {
+	.wp-block-tab-list {
+		border-bottom: 1px solid var(--newspack-theme-color-border);
+		gap: 0;
+
+		button {
+			background: transparent;
+			border-radius: 0;
+			color: inherit;
+			transition: box-shadow 125ms ease-in-out;
+
+			&[aria-selected="true"]::before {
+				border-bottom-width: 4px;
+			}
+
+			&:is(:hover, :active, :focus) {
+				box-shadow: inset 0 -4px 0 0 var(--newspack-theme-color-border-light);
+			}
+		}
+	}
+}
+
 //! Footnote styles
 .wp-block-footnotes li:focus {
 	outline: thin dotted;
@@ -1445,6 +1474,21 @@ hr {
 //! Navigtation block
 .wp-block-navigation a {
 	text-decoration: none;
+}
+
+//! Catchlight Photo Carousel block
+.wp-block-catchlight-features-photo-carousel {
+	button:hover,
+	button:focus,
+	button:active {
+		background: #f0f0f0;
+		color: var(--newspack-theme-color-text-main);
+	}
+
+	.wp-block-catchlight-features-photo-carousel__caption {
+		color: var(--newspack-theme-color-text-light);
+		font-size: unset;
+	}
 }
 
 //! Mailchimp block

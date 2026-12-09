@@ -32,6 +32,13 @@ class Audience_Content_Gates extends Wizard {
 	protected $parent_slug = 'newspack-audience';
 
 	/**
+	 * Capability required to use this wizard. See Capabilities::MANAGE_ACCESS_CONTROL.
+	 *
+	 * @var string
+	 */
+	protected $capability = Capabilities::MANAGE_ACCESS_CONTROL;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -100,6 +107,9 @@ class Audience_Content_Gates extends Wizard {
 					'api'                                 => '/' . NEWSPACK_API_NAMESPACE . '/wizard/' . $this->slug,
 					'available_access_rules'              => Access_Rules::get_access_rules_for_client(),
 					'available_content_rules'             => Content_Rules::get_content_rules(),
+					// Rules stored on gates (any status) that the editor doesn't offer, so it can show them.
+					'extra_content_rules'                 => Content_Rules::get_unoffered_content_rules( Content_Gate::get_gates() ),
+					'available_archive_rules'             => Content_Rules::get_archive_rules(),
 					'edit_gate_layout_url'                => Content_Gate::get_edit_gate_layout_url(),
 					'presave_checks_enabled'              => Content_Gate::get_presave_checks_enabled(),
 					'default_gate_status'                 => Content_Gate::get_default_new_gate_status(),
@@ -283,6 +293,17 @@ class Audience_Content_Gates extends Wizard {
 						'type'    => 'string',
 						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
 					],
+					'text_color'           => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_text_color'    => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'shadow'               => [
+						'type' => 'boolean',
+					],
 				],
 			]
 		);
@@ -319,35 +340,46 @@ class Audience_Content_Gates extends Wizard {
 				'callback'            => [ $this, 'update_countdown_banner' ],
 				'permission_callback' => [ $this, 'api_permissions_check' ],
 				'args'                => [
-					'button_label'   => [
+					'button_label'      => [
 						'type' => 'string',
 					],
-					'cta_label'      => [
+					'cta_label'         => [
 						'type' => 'string',
 					],
-					'cta_product_id' => [
+					'cta_product_id'    => [
 						'type' => 'integer',
 					],
-					'cta_type'       => [
+					'cta_type'          => [
 						'type' => 'string',
 					],
-					'cta_url'        => [
+					'cta_url'           => [
 						'type' => 'string',
 					],
-					'enabled'        => [
+					'enabled'           => [
 						'type' => 'boolean',
 					],
-					'style'          => [
+					'style'             => [
 						'type' => 'string',
 						'enum' => Content_Banner_Style::STYLES,
 					],
-					'bg_color'       => [
+					'bg_color'          => [
 						'type'    => 'string',
 						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
 					],
-					'button_color'   => [
+					'button_color'      => [
 						'type'    => 'string',
 						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'text_color'        => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'button_text_color' => [
+						'type'    => 'string',
+						'pattern' => '^(#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?)?$',
+					],
+					'shadow'            => [
+						'type' => 'boolean',
 					],
 				],
 			]
@@ -585,6 +617,15 @@ class Audience_Content_Gates extends Wizard {
 		}
 		if ( isset( $args['button_color'] ) ) {
 			Content_Gifting_CTA::set_button_color( $args['button_color'] );
+		}
+		if ( isset( $args['text_color'] ) ) {
+			Content_Gifting_CTA::set_text_color( $args['text_color'] );
+		}
+		if ( isset( $args['button_text_color'] ) ) {
+			Content_Gifting_CTA::set_button_text_color( $args['button_text_color'] );
+		}
+		if ( isset( $args['shadow'] ) ) {
+			Content_Gifting_CTA::set_shadow( $args['shadow'] );
 		}
 		return rest_ensure_response( Content_Gifting::get_settings() );
 	}

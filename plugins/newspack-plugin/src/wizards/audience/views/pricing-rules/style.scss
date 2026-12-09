@@ -68,11 +68,6 @@
 
 	&__empty {
 		margin-top: wp-vars.$grid-unit-30;
-
-		&-header {
-			margin: 0 auto;
-			max-width: 48ch;
-		}
 	}
 
 	&__schedule-empty {
@@ -85,6 +80,16 @@
 
 	&__price-steps {
 		white-space: nowrap;
+
+		// Columns that split the width evenly can be narrower than the steps, so they
+		// wrap between steps. A cycle stays beside its price.
+		.newspack-dataviews--fixed & {
+			white-space: normal;
+
+			> span {
+				white-space: nowrap;
+			}
+		}
 	}
 
 	&__impact-table,
@@ -188,9 +193,10 @@
 
 				.newspack-card--core__icon {
 					background: var(--wpds-color-background-interactive-neutral-strong-disabled, #{wp-colors.$gray-200});
+					color: wp-colors.$gray-700;
 
 					svg {
-						fill: wp-colors.$gray-700;
+						color: wp-colors.$gray-700;
 					}
 				}
 			}

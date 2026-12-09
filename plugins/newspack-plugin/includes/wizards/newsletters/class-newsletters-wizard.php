@@ -346,7 +346,9 @@ class Newsletters_Wizard extends Wizard {
 			true
 		);
 
-		$data = [];
+		$data = [
+			'is_audience_management_enabled' => (bool) Reader_Activation::get_setting( 'enabled' ),
+		];
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {
 			$data['new_subscription_lists_url'] = \Newspack\Newsletters\Subscription_Lists::get_add_new_url();
 		}
@@ -465,7 +467,7 @@ class Newsletters_Wizard extends Wizard {
 	 * @return bool Is current wizard page or not.
 	 */
 	public function is_wizard_page() {
-		return isset( $this->admin_screens[ $this->get_screen_slug() ] );
+		return isset( $this->admin_screens[ $this->get_screen_slug() ] ) || parent::is_wizard_page();
 	}
 
 	/**

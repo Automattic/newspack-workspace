@@ -1,3 +1,44 @@
+# newspack-ads [3.16.0](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.15.9...newspack-ads@3.16.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* **icons:** replace plugins' hand-drawn copies with the shared icons ([#1684](https://github.com/Automattic/newspack-workspace/issues/1684)) ([d57a7d8](https://github.com/Automattic/newspack-workspace/commit/d57a7d89ea352f192244d270e541a7a77a8c334f))
+* **newspack-ads:** remove deprecated props from the Tabs block ([#1687](https://github.com/Automattic/newspack-workspace/issues/1687)) ([0f2bab3](https://github.com/Automattic/newspack-workspace/commit/0f2bab3b0906af257a8ab9969bc2dc4663f82886))
+* **reader-data:** count gift recipients and group seats as subscribers ([#1463](https://github.com/Automattic/newspack-workspace/issues/1463)) ([e55e755](https://github.com/Automattic/newspack-workspace/commit/e55e755b5e4a18a43c59532f8ae78208c92190cf))
+
+
+### Features
+
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-ads [3.15.9](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.15.8...newspack-ads@3.15.9) (2026-11-23)
+
+
+### Bug Fixes
+
+* **ads:** move Ad Manager API from v202511 to v202608 ([#1397](https://github.com/Automattic/newspack-workspace/issues/1397)) ([eed6bc6](https://github.com/Automattic/newspack-workspace/commit/eed6bc609fdc630a44b6942ca031bf0ee47db0e8))
+* version plugin scripts and styles by file content (NPPM-3618) ([#1305](https://github.com/Automattic/newspack-workspace/issues/1305)) ([12ec555](https://github.com/Automattic/newspack-workspace/commit/12ec555ceaf06596045911a44eb36620cf21c3d8))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-ads [3.15.8](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.15.7...newspack-ads@3.15.8) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
 ## newspack-ads [3.15.7](https://github.com/Automattic/newspack-workspace/compare/newspack-ads@3.15.6...newspack-ads@3.15.7) (2026-11-10)
 
 

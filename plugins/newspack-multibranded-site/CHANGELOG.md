@@ -1,3 +1,32 @@
+# newspack-multibranded-site [2.5.0](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.13...newspack-multibranded-site@2.5.0) (2026-12-07)
+
+
+### Features
+
+* **block-theme:** header/footer template part starter content ([#1419](https://github.com/Automattic/newspack-workspace/issues/1419)) ([9c73564](https://github.com/Automattic/newspack-workspace/commit/9c735646bbc6fe5837c6b8a38ce8ff8bb451f282))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **multibranded-site:** block theme colors, menus and template parts ([#1600](https://github.com/Automattic/newspack-workspace/issues/1600)) ([7f3a690](https://github.com/Automattic/newspack-workspace/commit/7f3a690832e4a8e4fc6321b743c23ef327d2b44d))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-multibranded-site [2.4.13](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.12...newspack-multibranded-site@2.4.13) (2026-11-23)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-multibranded-site [2.4.12](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.11...newspack-multibranded-site@2.4.12) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
 ## newspack-multibranded-site [2.4.11](https://github.com/Automattic/newspack-workspace/compare/newspack-multibranded-site@2.4.10...newspack-multibranded-site@2.4.11) (2026-11-10)
 
 

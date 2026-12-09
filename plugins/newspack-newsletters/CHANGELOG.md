@@ -1,3 +1,98 @@
+## newspack-newsletters [3.46.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.46.0...newspack-newsletters@3.46.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **my-account:** refine password reset form handling ([#1793](https://github.com/Automattic/newspack-workspace/issues/1793)) ([fdd0105](https://github.com/Automattic/newspack-workspace/commit/fdd01051972793a9fe3183879a7800aa251ba75d))
+
+# newspack-newsletters [3.46.0](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.2...newspack-newsletters@3.46.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* align the remaining front-end states with newspack-ui ([#1483](https://github.com/Automattic/newspack-workspace/issues/1483)) ([5dcd2fc](https://github.com/Automattic/newspack-workspace/commit/5dcd2fccc5da8389d286dbc2de69eec22396611b))
+* follow the site's date and time settings in lists (DSGNEWS-281) ([#1543](https://github.com/Automattic/newspack-workspace/issues/1543)) ([6d9048d](https://github.com/Automattic/newspack-workspace/commit/6d9048dfd1822565ebd7f7bfe03cc73c88ac85a9))
+* **icons:** replace plugins' hand-drawn copies with the shared icons ([#1684](https://github.com/Automattic/newspack-workspace/issues/1684)) ([d57a7d8](https://github.com/Automattic/newspack-workspace/commit/d57a7d89ea352f192244d270e541a7a77a8c334f))
+* make admin list columns readable and aligned (DSGNEWS-277) ([#1528](https://github.com/Automattic/newspack-workspace/issues/1528)) ([d006970](https://github.com/Automattic/newspack-workspace/commit/d0069702e08c1fe6412fcfe995985633685d11f9))
+* **newsletters:** apply layout sender defaults with the panel collapsed ([#1487](https://github.com/Automattic/newspack-workspace/issues/1487)) ([dd4232a](https://github.com/Automattic/newspack-workspace/commit/dd4232a2719d829cb55ca6eee871527493dd5f07))
+* **newsletters:** check list access for the address being subscribed ([#1235](https://github.com/Automattic/newspack-workspace/issues/1235)) ([d30dac9](https://github.com/Automattic/newspack-workspace/commit/d30dac97e68c5fc65db943cee0e8aee569a50fb3))
+* **newsletters:** limit ad REST reads to users who can edit ads ([#1179](https://github.com/Automattic/newspack-workspace/issues/1179)) ([35ab00e](https://github.com/Automattic/newspack-workspace/commit/35ab00e97d4c8e9af093496d1500bdc6acb42580))
+* **newsletters:** limit first My Account subscription to offered lists ([#1184](https://github.com/Automattic/newspack-workspace/issues/1184)) ([0bd0175](https://github.com/Automattic/newspack-workspace/commit/0bd01757fa4321681c7954e8573901549634f2f6))
+* **newsletters:** mark an invalid Subscribe block email (NPPM-4067) ([#1809](https://github.com/Automattic/newspack-workspace/issues/1809)) ([970e5ec](https://github.com/Automattic/newspack-workspace/commit/970e5ec72911448cc6db1876fa1140736a276f59))
+* **newsletters:** use the WordPress empty state on list screens (DSGNEWS-287) ([#1587](https://github.com/Automattic/newspack-workspace/issues/1587)) ([3f19bf6](https://github.com/Automattic/newspack-workspace/commit/3f19bf6d52586d689454a5c1d08a58d4d21d29fc))
+* **newspack-newsletters:** fix Constant Contact API path ([c750536](https://github.com/Automattic/newspack-workspace/commit/c750536c548afd8bb749a8c45c1d6a6667435392))
+* **newspack-newsletters:** insert posts that have custom bylines ([#1499](https://github.com/Automattic/newspack-workspace/issues/1499)) ([22f80d8](https://github.com/Automattic/newspack-workspace/commit/22f80d8e519596b7c4435878d7f9a3049d6ce463))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+* polish Audience, Newsletters and Story Budget lists (DSGNEWS-281) ([#1547](https://github.com/Automattic/newspack-workspace/issues/1547)) ([369defc](https://github.com/Automattic/newspack-workspace/commit/369defc86fdc24ae00ae4763b5d54ecdccf7c4a8))
+* rewrite the empty state copy across admin screens (DSGNEWS-287) ([#1590](https://github.com/Automattic/newspack-workspace/issues/1590)) ([c4b2ef5](https://github.com/Automattic/newspack-workspace/commit/c4b2ef55f69dcc66f5692859aa9c96604e366183))
+* tidy list counts, columns and Story Budget (DSGNEWS-281) ([#1546](https://github.com/Automattic/newspack-workspace/issues/1546)) ([6f096d8](https://github.com/Automattic/newspack-workspace/commit/6f096d832e730b462240e2f82b55938b4d85c402))
+* tidy names, toggles and dates in admin lists (DSGNEWS-281) ([#1544](https://github.com/Automattic/newspack-workspace/issues/1544)) ([7b42b76](https://github.com/Automattic/newspack-workspace/commit/7b42b768dffe0d5b3bcbd5bc8cbb2ba5df1bf008))
+
+
+### Features
+
+* **components:** color-coded statuses and consistent admin list layouts ([#1517](https://github.com/Automattic/newspack-workspace/issues/1517)) ([8bc4be8](https://github.com/Automattic/newspack-workspace/commit/8bc4be82b7e3879e2cd232f85dc6f7d82a2a6e60))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **newsletters:** ActiveCampaign campaign archive setting ([#1427](https://github.com/Automattic/newspack-workspace/issues/1427)) ([cad0cf2](https://github.com/Automattic/newspack-workspace/commit/cad0cf2475d8e17a4ee842cffa00d15a73891585))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+* **newspack-ui:** use one focus style across every control ([#1450](https://github.com/Automattic/newspack-workspace/issues/1450)) ([2960d04](https://github.com/Automattic/newspack-workspace/commit/2960d049105c0d5a6f1c23a2388649f3b25ce684))
+* show list filters as inline chips (DSGNEWS-253) ([#1519](https://github.com/Automattic/newspack-workspace/issues/1519)) ([caf42c1](https://github.com/Automattic/newspack-workspace/commit/caf42c1b3109324886460b0deb39fdb8298f4227))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-icons:** upgraded to 1.5.1
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-newsletters [3.45.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.1...newspack-newsletters@3.45.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **newsletters:** show Visibility as a WordPress 7.2 sidebar field ([#1775](https://github.com/Automattic/newspack-workspace/issues/1775)) ([17928a8](https://github.com/Automattic/newspack-workspace/commit/17928a8b22909ef74a022fe4f8bc2d9021eb41b3))
+
+## newspack-newsletters [3.45.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.45.0...newspack-newsletters@3.45.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **newsletters:** hide text shadow option in the newsletter editor ([#1746](https://github.com/Automattic/newspack-workspace/issues/1746)) ([96ad705](https://github.com/Automattic/newspack-workspace/commit/96ad705fe070fef97f539b1399045f7c3818c655))
+
+# newspack-newsletters [3.45.0](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.44.2...newspack-newsletters@3.45.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **components:** tighten the gap below the page header on mobile ([#1323](https://github.com/Automattic/newspack-workspace/issues/1323)) ([153e91e](https://github.com/Automattic/newspack-workspace/commit/153e91efb00c49516f2740a8197253c9ebe330ed))
+* **content-gate:** treat authors and contributors as readers ([#1302](https://github.com/Automattic/newspack-workspace/issues/1302)) ([d3e31fc](https://github.com/Automattic/newspack-workspace/commit/d3e31fc84ac88d8d14285fd012b2b22de7379e2c))
+* **newsletters:** sync Mailchimp contacts when no field can be added ([#1324](https://github.com/Automattic/newspack-workspace/issues/1324)) ([b662fd5](https://github.com/Automattic/newspack-workspace/commit/b662fd50b319760eb66f32b0154c8bac7c68bafb))
+* **newspack-ui:** announce loading on submit buttons (DSGNEWS-244) ([#1332](https://github.com/Automattic/newspack-workspace/issues/1332)) ([e8e0dd1](https://github.com/Automattic/newspack-workspace/commit/e8e0dd173128d0530b9c73c3685ceadebf8a908d))
+* **newspack-ui:** make form control states readable (DSGNEWS-242) ([#1329](https://github.com/Automattic/newspack-workspace/issues/1329)) ([ea3e321](https://github.com/Automattic/newspack-workspace/commit/ea3e321bebfa4a0bb3431d39e801169d597aee0b))
+* **sync:** show fields Mailchimp could not save in sync activity ([#1325](https://github.com/Automattic/newspack-workspace/issues/1325)) ([892bf40](https://github.com/Automattic/newspack-workspace/commit/892bf40fa55567b11cfecd65d8b1fc7cb743a1e4))
+* version plugin scripts and styles by file content (NPPM-3618) ([#1305](https://github.com/Automattic/newspack-workspace/issues/1305)) ([12ec555](https://github.com/Automattic/newspack-workspace/commit/12ec555ceaf06596045911a44eb36620cf21c3d8))
+
+
+### Features
+
+* **campaigns:** segment logged-out readers from newsletter links ([#1279](https://github.com/Automattic/newspack-workspace/issues/1279)) ([8ee2322](https://github.com/Automattic/newspack-workspace/commit/8ee2322c7c79d2ce3d607dd057dea6cf542c84c6))
+* **newsletters:** show Memberships-restricted lists as premium ([#1366](https://github.com/Automattic/newspack-workspace/issues/1366)) ([168c28a](https://github.com/Automattic/newspack-workspace/commit/168c28a59c3446fadfd44a9d049482f4e291d743))
+* **premium-newsletters:** set auto-signup and hide lists per gate ([#1371](https://github.com/Automattic/newspack-workspace/issues/1371)) ([aa45560](https://github.com/Automattic/newspack-workspace/commit/aa45560ef515f3bbd5c752308fda6fd134d1f683))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+* **newspack-icons:** upgraded to 1.4.0
+
+## newspack-newsletters [3.44.2](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.44.1...newspack-newsletters@3.44.2) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
 ## newspack-newsletters [3.44.1](https://github.com/Automattic/newspack-workspace/compare/newspack-newsletters@3.44.0...newspack-newsletters@3.44.1) (2026-11-10)
 
 

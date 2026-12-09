@@ -219,6 +219,45 @@ class ABDashboardTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Point prompts at a legacy Test ID with percent-encoded octets, as
+	 * sanitize_title() stored one it couldn't transliterate.
+	 *
+	 * @param int[] $prompt_ids Prompt IDs.
+	 */
+	private function store_percent_encoded_id( $prompt_ids ) {
+		global $wpdb;
+		foreach ( $prompt_ids as $prompt_id ) {
+			// The current sanitizer can't write this value, so write it as a legacy save left it.
+			$wpdb->update( // phpcs:ignore WordPress.DB
+				$wpdb->postmeta,
+				[ 'meta_value' => 'caf%c3%a9' ], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				[
+					'post_id'  => $prompt_id,
+					'meta_key' => Newspack_Popups_AB_Tests::META_TEST_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				]
+			);
+			wp_cache_delete( $prompt_id, 'post_meta' );
+		}
+	}
+
+	/**
+	 * A legacy Test ID with percent-encoded octets reaches the stats route in
+	 * both forms the page's encoded request arrives in: undecoded through
+	 * /wp-json/, decoded once through ?rest_route=. It isn't decoded further,
+	 * into the separate test its transliteration names.
+	 */
+	public function test_stats_route_finds_a_percent_encoded_legacy_test_id() {
+		$this->as_admin();
+		$this->store_percent_encoded_id( $this->create_running_test( 'legacy-cafe' ) );
+		$this->create_running_test( 'cafe' );
+		foreach ( [ 'caf%25c3%25a9', 'caf%c3%a9' ] as $route_id ) {
+			$response = $this->stats_request( $route_id );
+			$this->assertSame( 200, $response->get_status(), $route_id );
+			$this->assertSame( 'caf%c3%a9', $response->get_data()['test_id'], $route_id );
+		}
+	}
+
+	/**
 	 * Sign in as an administrator.
 	 */
 	private function as_admin() {
@@ -378,6 +417,62 @@ class ABDashboardTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * A running comparison estimates the readers and days left to each label,
+	 * at the pair's pace across every day of the window.
+	 */
+	public function test_comparison_estimates_readers_and_days_left() {
+		$this->as_admin();
+		// Ten counted days, today included: 800 readers is 80 a day.
+		$this->create_running_test( 't', gmdate( 'Y-m-d', time() - 9 * DAY_IN_SECONDS ) );
+		$this->use_provider( $this->counts( 400, 8, 400, 11 ) );
+		$estimate = $this->stats_request( 't' )->get_data()['comparisons']['b']['estimate'];
+		$this->assertSame(
+			[
+				'readers' => 368,
+				'days'    => 5,
+			],
+			$estimate['directional']
+		);
+		$this->assertSame(
+			[
+				'readers' => 3662,
+				'days'    => 46,
+			],
+			$estimate['reliable']
+		);
+	}
+
+	/**
+	 * A label already reached has no estimate, and level rates have none at all.
+	 */
+	public function test_comparison_estimate_is_null_where_nothing_is_left_to_project() {
+		$this->as_admin();
+		$this->create_running_test();
+		$this->use_provider( $this->counts( 1000, 19, 1000, 27 ) );
+		$estimate = $this->stats_request( 't' )->get_data()['comparisons']['b']['estimate'];
+		$this->assertNull( $estimate['directional'] );
+		$this->assertSame( 1800, $estimate['reliable']['readers'] );
+
+		$level = $this->use_provider( $this->counts( 1000, 50, 1000, 50 ) );
+		$this->age_cached_counts( 't', $level, Newspack_Popups_AB_Dashboard::MIN_REFRESH_AGE );
+		$estimate = $this->stats_request( 't', [ 'refresh' => '1' ] )->get_data()['comparisons']['b']['estimate'];
+		$this->assertNull( $estimate['directional'] );
+		$this->assertNull( $estimate['reliable'] );
+	}
+
+	/**
+	 * An ended test has nothing left to wait for, so it carries no estimate.
+	 */
+	public function test_ended_test_has_no_estimate() {
+		$this->as_admin();
+		$this->create_running_test();
+		$this->use_provider( $this->counts( 400, 8, 400, 11 ) );
+		$this->assertNotWPError( Newspack_Popups_AB_Tests::end_test( 't', 'a' ) );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		$this->assertNull( $this->stats_request( 't' )->get_data()['comparisons']['b']['estimate'] );
+	}
+
+	/**
 	 * The provider's variants are matched to discovery's, not trusted as the list.
 	 */
 	public function test_unknown_variants_are_dropped_and_missing_ones_zero_filled() {
@@ -454,9 +549,9 @@ class ABDashboardTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
-	 * Counts are cached for an hour; refresh asks the provider again.
+	 * Counts are cached for an hour.
 	 */
-	public function test_counts_are_cached_and_refresh_bypasses() {
+	public function test_counts_are_cached() {
 		$this->as_admin();
 		$this->create_running_test();
 		$stub = $this->use_provider( $this->counts( 100, 5, 100, 6 ) );
@@ -466,9 +561,80 @@ class ABDashboardTest extends WP_UnitTestCase_PageWithPopups {
 		$this->assertFalse( $first['source']['cached'] );
 		$this->assertTrue( $second['source']['cached'] );
 		$this->assertSame( $first['source']['fetched_at'], $second['source']['fetched_at'] );
-		$third = $this->stats_request( 't', [ 'refresh' => '1' ] )->get_data();
+	}
+
+	/**
+	 * A refresh soon after the last fetch is answered from the cache, so
+	 * repeated refreshes can't spend the stats source's quota.
+	 */
+	public function test_refresh_within_the_minimum_age_is_served_from_the_cache() {
+		$this->as_admin();
+		$this->create_running_test();
+		$stub  = $this->use_provider( $this->counts( 100, 5, 100, 6 ) );
+		$first = $this->stats_request( 't' )->get_data();
+		$this->age_cached_counts( 't', $stub, Newspack_Popups_AB_Dashboard::MIN_REFRESH_AGE - MINUTE_IN_SECONDS );
+		$refreshed = $this->stats_request( 't', [ 'refresh' => '1' ] )->get_data();
+		$this->assertCount( 1, $stub->calls );
+		$this->assertTrue( $refreshed['source']['cached'] );
+		$this->assertSame( 'ok', $refreshed['source']['state'] );
+		$this->assertNotSame( $first['source']['fetched_at'], $refreshed['source']['fetched_at'] );
+	}
+
+	/**
+	 * A refresh once the cached counts are old enough asks the provider again.
+	 */
+	public function test_refresh_after_the_minimum_age_asks_the_provider_again() {
+		$this->as_admin();
+		$this->create_running_test();
+		$stub = $this->use_provider( $this->counts( 100, 5, 100, 6 ) );
+		$this->stats_request( 't' );
+		$this->age_cached_counts( 't', $stub, Newspack_Popups_AB_Dashboard::MIN_REFRESH_AGE + MINUTE_IN_SECONDS );
+		$refreshed = $this->stats_request( 't', [ 'refresh' => '1' ] )->get_data();
 		$this->assertCount( 2, $stub->calls );
-		$this->assertFalse( $third['source']['cached'] );
+		$this->assertFalse( $refreshed['source']['cached'] );
+	}
+
+	/**
+	 * A cached copy whose fetch time can't be read is treated as old enough.
+	 */
+	public function test_refresh_of_a_copy_with_an_unreadable_fetch_time_asks_the_provider_again() {
+		$this->as_admin();
+		$this->create_running_test();
+		$stub = $this->use_provider( $this->counts( 100, 5, 100, 6 ) );
+		$this->stats_request( 't' );
+		$key = $this->stats_cache_key( 't', $stub );
+		set_transient( $key, [ 'fetched_at' => 'not a date' ] + get_transient( $key ), HOUR_IN_SECONDS );
+		$this->stats_request( 't', [ 'refresh' => '1' ] );
+		$this->assertCount( 2, $stub->calls );
+	}
+
+	/**
+	 * The stats cache key for a test, as the dashboard computes it.
+	 *
+	 * @param string           $test_id Test ID.
+	 * @param AB_Stub_Provider $stub    Provider the counts were fetched from.
+	 * @return string
+	 */
+	private function stats_cache_key( $test_id, $stub ) {
+		$tests = array_column( Newspack_Popups_AB_Tests::get_tests(), null, 'test_id' );
+		$key   = new ReflectionMethod( 'Newspack_Popups_AB_Dashboard', 'cache_key' );
+		$key->setAccessible( true );
+		return $key->invoke( null, $tests[ $test_id ], $stub->get_slug() );
+	}
+
+	/**
+	 * Backdate a test's cached counts, as time passing would.
+	 *
+	 * @param string           $test_id Test ID.
+	 * @param AB_Stub_Provider $stub    Provider the counts were fetched from.
+	 * @param int              $age     Seconds since the fetch.
+	 */
+	private function age_cached_counts( $test_id, $stub, $age ) {
+		$key    = $this->stats_cache_key( $test_id, $stub );
+		$cached = get_transient( $key );
+		$this->assertIsArray( $cached );
+		$cached['fetched_at'] = gmdate( 'c', time() - $age );
+		set_transient( $key, $cached, HOUR_IN_SECONDS );
 	}
 
 	/**

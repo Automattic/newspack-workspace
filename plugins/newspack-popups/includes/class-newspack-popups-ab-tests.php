@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
  * reader bucket assignment.
  *
  * Two prompts (or more, post-v1) sharing a `newspack_ab_test_id` form a test.
- * Variant selection happens client-side in the view engine (src/view/utils/ab.js)
+ * Variant selection happens client-side in the view engine (src/view/utils/ab.ts)
  * using the config this class localizes; logged-in readers get a server-computed
  * bucket persisted in user meta so assignment is stable across devices.
  */
@@ -352,8 +352,9 @@ final class Newspack_Popups_AB_Tests {
 	 * on, the test hasn't ended, and its control and at least one challenger
 	 * are published. Results count from then on.
 	 *
-	 * This is the dashboard's rule, not the editor panel's, which also waits
-	 * for every other prompt in the test to be published.
+	 * The editor panel applies the same check to the versions, so it shows the
+	 * goal and split as locked when a save here would drop them. It needs no
+	 * ended check: ending a test removes its keys from every prompt.
 	 *
 	 * @param string $test_id Test ID as stored.
 	 * @return bool
@@ -867,7 +868,7 @@ final class Newspack_Popups_AB_Tests {
 			$test_id = (string) $test_id; // PHP stores an integer-like key as an int; get_stats() compares the ID strictly.
 			$test    = [
 				'test_id'       => $test_id,
-				'name'          => $names[ $test_id ] ?? $test_id,
+				'name'          => $names[ $test_id ] ?? self::unnamed_test_name( $test_id ),
 				'goal'          => '',
 				'goal_label'    => '',
 				'control_share' => self::DEFAULT_CONTROL_SHARE,
@@ -1015,7 +1016,7 @@ final class Newspack_Popups_AB_Tests {
 	/**
 	 * The goal to suggest for a new test, from the blocks in a prompt.
 	 *
-	 * Mirrors suggestGoal() in src/editor/ab-utils.js, which the editor runs on
+	 * Mirrors suggestGoal() in src/editor/ab-utils.ts, which the editor runs on
 	 * the blocks it has loaded; keep the order in step. The most specific goal
 	 * wins, so GOAL_BLOCKS can't be read in order: it lists the Checkout Button
 	 * under form submissions too.
@@ -1092,7 +1093,26 @@ final class Newspack_Popups_AB_Tests {
 		if ( '' === $test_id ) {
 			return '';
 		}
-		return self::get_test_names( [ $test_id ] )[ $test_id ] ?? $test_id;
+		return self::get_test_names( [ $test_id ] )[ $test_id ] ?? self::unnamed_test_name( $test_id );
+	}
+
+	/**
+	 * The name shown for a test that was never named: its Test ID, readable. A
+	 * legacy ID keeps what sanitize_title() couldn't transliterate as
+	 * percent-encoded octets (caf%c3%a9), which reads as café once decoded.
+	 * Decoded bytes that aren't valid UTF-8, such as an octet sequence cut off
+	 * where sanitize_title() truncated the ID, would break the JSON response, so
+	 * those keep the ID as stored.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return string
+	 */
+	private static function unnamed_test_name( $test_id ) {
+		if ( false === strpos( $test_id, '%' ) ) {
+			return $test_id;
+		}
+		$decoded = rawurldecode( $test_id );
+		return '' === wp_check_invalid_utf8( $decoded ) ? $test_id : $decoded;
 	}
 
 	/**
@@ -2268,7 +2288,7 @@ final class Newspack_Popups_AB_Tests {
 
 	/**
 	 * The djb2 (xor variant) string hash, bit-for-bit identical to the client-side
-	 * hash in src/view/utils/ab.js. Server and client MUST use the same hash on
+	 * hash in src/view/utils/ab.ts. Server and client MUST use the same hash on
 	 * the same identity (the client ID cookie) or a reader can land in different
 	 * arms anonymous vs. logged-in. Parity is pinned by tests on both sides.
 	 *

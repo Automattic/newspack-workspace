@@ -30,6 +30,19 @@ class Audience_Wizard extends Wizard {
 	protected $slug = 'newspack-audience';
 
 	/**
+	 * Capability required to open the Audience Management setup screen. Screens
+	 * that link to it read this to decide whether to offer the link.
+	 */
+	const CAPABILITY = 'manage_options';
+
+	/**
+	 * See {@see self::CAPABILITY}.
+	 *
+	 * @var string
+	 */
+	protected $capability = self::CAPABILITY;
+
+	/**
 	 * The parent menu item name.
 	 *
 	 * @var string
@@ -83,12 +96,17 @@ class Audience_Wizard extends Wizard {
 		parent::enqueue_scripts_and_styles();
 		$salesforce_settings = Salesforce::get_salesforce_settings();
 		$data = [
-			'has_memberships'         => Memberships::is_active(),
-			'reader_activation_url'   => admin_url( 'admin.php?page=newspack-audience#/' ),
-			'esp_metadata_fields'     => Reader_Activation\Sync\Metadata::get_default_fields(),
-			'can_use_salesforce'      => ! empty( $salesforce_settings['client_id'] ),
-			'salesforce_redirect_url' => Salesforce::get_redirect_url(),
-			'available_products'      => Content_Gate::get_purchasable_product_options(),
+			'has_memberships'           => Memberships::is_active(),
+			'reader_activation_url'     => admin_url( 'admin.php?page=newspack-audience#/' ),
+			'esp_metadata_fields'       => Reader_Activation\Sync\Metadata::get_default_fields(),
+			'can_use_salesforce'        => ! empty( $salesforce_settings['client_id'] ),
+			'salesforce_redirect_url'   => Salesforce::get_redirect_url(),
+			'available_products'        => Content_Gate::get_purchasable_product_options(),
+			'my_account_links_menus'    => My_Account_Links::get_choices(),
+			'is_block_theme'            => wp_is_block_theme(),
+			'show_avatars'              => (bool) get_option( 'show_avatars' ),
+			'can_use_reader_avatars'    => My_Account_Avatar::is_available(),
+			'can_use_billing_documents' => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 
 		if ( method_exists( 'Newspack\Newsletters\Subscription_Lists', 'get_add_new_url' ) ) {
@@ -735,6 +753,15 @@ class Audience_Wizard extends Wizard {
 			}
 			if ( isset( $args['content_gifting']['button_color'] ) ) {
 				Content_Gifting_CTA::set_button_color( $args['content_gifting']['button_color'] );
+			}
+			if ( isset( $args['content_gifting']['text_color'] ) ) {
+				Content_Gifting_CTA::set_text_color( $args['content_gifting']['text_color'] );
+			}
+			if ( isset( $args['content_gifting']['button_text_color'] ) ) {
+				Content_Gifting_CTA::set_button_text_color( $args['content_gifting']['button_text_color'] );
+			}
+			if ( isset( $args['content_gifting']['shadow'] ) ) {
+				Content_Gifting_CTA::set_shadow( $args['content_gifting']['shadow'] );
 			}
 		}
 		if ( isset( $args['newsletter_link_bypass_enabled'] ) ) {

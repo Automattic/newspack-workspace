@@ -1,6 +1,6 @@
 {
 	"name": "newspack-block-theme",
-	"version": "1.33.1",
+	"version": "1.34.0",
 	"description": "A forward-looking news theme designed and developed to be highly customizable with the WordPress block editor. Brought to you by Newspack: https://newspack.com",
 	"repository": {
 		"type": "git",
@@ -29,10 +29,10 @@
 		"build": "npm run clean && newspack-scripts wp-scripts build",
 		"watch": "npm run clean && newspack-scripts wp-scripts start",
 		"lint": "npm run lint:scss && npm run lint:js",
-		"lint:js": "newspack-scripts wp-scripts lint-js '**/src/**/*.{js,jsx}'",
-		"lint:js:staged": "newspack-scripts wp-scripts lint-js --ext .js,.jsx",
-		"fix:js": "newspack-scripts wp-scripts lint-js --fix '**/src/**/*.{js,jsx}'",
-		"format:js": "newspack-scripts wp-scripts format '**/src/**/*.{js,jsx}'",
+		"lint:js": "newspack-scripts wp-scripts lint-js '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
+		"lint:js:staged": "newspack-scripts wp-scripts lint-js --ext .js,.jsx,.ts,.tsx",
+		"fix:js": "newspack-scripts wp-scripts lint-js --fix '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
+		"format:js": "newspack-scripts wp-scripts format '**/{src,includes}/**/*.{js,jsx,ts,tsx}'",
 		"lint:php": "./vendor/bin/phpcs",
 		"lint:php:staged": "./vendor/bin/phpcs --filter=GitStaged",
 		"fix:php": "./vendor/bin/phpcbf",

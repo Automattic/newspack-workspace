@@ -14,25 +14,28 @@
 		}
 	}
 
-	&__base-url-radio-control {
-		margin-bottom: 16px;
-
-		.components-base-control__field > div {
-			justify-content: flex-start;
-			flex-direction: row;
-
-			.components-radio-control__option {
-				margin-right: 32px;
-
-				&:last-child {
-					margin-right: 0;
-				}
-			}
-		}
+	&__colors {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
 	}
 
-	&__base-url-component {
-		display: flex;
-		align-items: baseline;
+	&__color-toggle.components-button {
+		border-radius: 50%;
+		height: 28px;
+		min-width: 0;
+		padding: 0;
+		width: 28px;
+
+		.component-color-indicator {
+			display: block;
+			height: 100%;
+			width: 100%;
+		}
+
+		&.is-changed {
+			outline: var(--wpds-border-width-focus, #{wp-vars.$border-width-focus-fallback}) solid var(--wp-admin-theme-color);
+			outline-offset: 2px;
+		}
 	}
 }

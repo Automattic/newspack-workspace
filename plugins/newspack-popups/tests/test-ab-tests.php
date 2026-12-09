@@ -1087,6 +1087,56 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Render a page with an overlay published between a test's two versions, and
+	 * return the three overlays' element IDs in page order.
+	 *
+	 * @param string $test_id Test ID for the two versions.
+	 * @return array{order: string[], a: string, b: string, other: string}
+	 */
+	private function render_overlay_between_versions( $test_id ) {
+		$overlay_options = [
+			'frequency' => 'always',
+			'placement' => 'center',
+		];
+		$version_a = $this->create_test_variant( $test_id, 'a', $overlay_options, [ 'post_date' => '2026-01-01 00:00:00' ], 50 );
+		$other     = $this->createPopup( null, $overlay_options, [ 'post_date' => '2026-01-02 00:00:00' ] );
+		$version_b = $this->create_test_variant( $test_id, 'b', $overlay_options, [ 'post_date' => '2026-01-03 00:00:00' ] );
+		$this->renderPost();
+
+		$ids   = [
+			'a'     => Newspack_Popups_Model::canonize_popup_id( $version_a ),
+			'b'     => Newspack_Popups_Model::canonize_popup_id( $version_b ),
+			'other' => Newspack_Popups_Model::canonize_popup_id( $other ),
+		];
+		$order = [];
+		foreach ( self::$dom_xpath->query( '//*[contains(@class,"newspack-popup-container")]' ) as $node ) {
+			if ( in_array( $node->getAttribute( 'id' ), $ids, true ) ) {
+				$order[] = $node->getAttribute( 'id' );
+			}
+		}
+		return [ 'order' => $order ] + $ids;
+	}
+
+	/**
+	 * An overlay published between a test's versions comes ahead of both on the
+	 * page, so it takes the overlay slot from readers of either version alike.
+	 */
+	public function test_overlay_between_versions_renders_ahead_of_both() {
+		$rendered = $this->render_overlay_between_versions( 'between-on' );
+		self::assertSame( [ $rendered['other'], $rendered['b'], $rendered['a'] ], $rendered['order'] );
+	}
+
+	/**
+	 * With A/B testing off, the versions are plain prompts and keep the newest-first
+	 * order every other overlay has.
+	 */
+	public function test_flag_off_leaves_overlay_order_by_date() {
+		add_filter( 'newspack_popups_ab_testing_enabled', '__return_false' );
+		$rendered = $this->render_overlay_between_versions( 'between-off' );
+		self::assertSame( [ $rendered['b'], $rendered['other'], $rendered['a'] ], $rendered['order'] );
+	}
+
+	/**
 	 * Save a prompt through REST the way the block editor does: the stored meta
 	 * object sent back whole, with the changes merged in.
 	 *
@@ -2040,7 +2090,7 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 		self::assertSame( [ 50, 50 ], wp_list_pluck( $response->get_data(), 'control_share' ) );
 
 		self::assertSame( [], rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/no-such-test' ) )->get_data() );
-		self::assertSame( 404, rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/Not%20A%20Slug' ) )->get_status() );
+		self::assertSame( 404, rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/not.a.slug' ) )->get_status() );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		self::assertSame( 403, rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/lookup-test' ) )->get_status() );
@@ -2078,6 +2128,34 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 		// Nor does an underscore ID with no stored match borrow the hyphenated test.
 		$this->create_test_variant( 'header-test', 'a' );
 		self::assertSame( [], rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/header_test' ) )->get_data() );
+	}
+
+	/**
+	 * A legacy Test ID with percent-encoded octets reaches the prompts route
+	 * through the encoded form the page sends.
+	 */
+	public function test_test_prompts_route_finds_a_percent_encoded_legacy_test_id() {
+		global $wpdb;
+		$control = $this->create_test_variant( 'legacy-cafe', 'a' );
+		// The current sanitizer can't write this value, so write it as a legacy save left it.
+		$wpdb->update( // phpcs:ignore WordPress.DB
+			$wpdb->postmeta,
+			[ 'meta_value' => 'caf%c3%a9' ], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			[
+				'post_id'  => $control,
+				'meta_key' => Newspack_Popups_AB_Tests::META_TEST_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			]
+		);
+		wp_cache_delete( $control, 'post_meta' );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		global $wp_rest_server;
+		$wp_rest_server = new WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		do_action( 'rest_api_init' );
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/newspack-popups/v1/ab-tests/caf%25c3%25a9' ) );
+		self::assertSame( 200, $response->get_status() );
+		self::assertSame( [ $control ], wp_list_pluck( $response->get_data(), 'id' ) );
 	}
 
 	/**
@@ -2283,6 +2361,40 @@ class ABTestsTest extends WP_UnitTestCase_PageWithPopups {
 		$untested_id = $this->createPopup( null, [ 'placement' => 'inline' ] );
 		self::assertNotWPError( Newspack_Popups_Model::set_popup_options( $untested_id, [ 'placement' => 'manual' ] ) );
 		self::assertSame( 'manual', get_post_meta( $untested_id, 'placement', true ) );
+	}
+
+	/**
+	 * The wizard's save can't change a test's setup, whether or not the prompt is
+	 * in a test, and the save's other options still land.
+	 */
+	public function test_wizard_save_skips_test_keys() {
+		$prompt_id = $this->create_test_variant( 'wizard-keys', 'a', [ 'placement' => 'inline' ], [], 60 );
+		update_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_GOAL, 'link_click' );
+		update_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_REVISION, 'kept-revision' );
+		$untested_id = $this->createPopup( null, [ 'placement' => 'inline' ] );
+
+		$sent = [
+			Newspack_Popups_AB_Tests::META_TEST_ID       => 'other-test',
+			Newspack_Popups_AB_Tests::META_VARIANT       => 'b',
+			Newspack_Popups_AB_Tests::META_GOAL          => 'donation',
+			Newspack_Popups_AB_Tests::META_CONTROL_SHARE => 10,
+			Newspack_Popups_AB_Tests::META_REVISION      => 'sent-revision',
+			'frequency'                                  => 'once',
+		];
+		self::assertNotWPError( Newspack_Popups_Model::set_popup_options( $prompt_id, $sent ) );
+		self::assertNotWPError( Newspack_Popups_Model::set_popup_options( $untested_id, $sent ) );
+
+		self::assertSame( 'wizard-keys', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_TEST_ID, true ) );
+		self::assertSame( 'a', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_VARIANT, true ) );
+		self::assertSame( 'link_click', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_GOAL, true ) );
+		self::assertSame( '60', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_CONTROL_SHARE, true ) );
+		self::assertSame( 'kept-revision', get_post_meta( $prompt_id, Newspack_Popups_AB_Tests::META_REVISION, true ) );
+		self::assertSame( 'once', get_post_meta( $prompt_id, 'frequency', true ) );
+
+		foreach ( array_merge( Newspack_Popups_AB_Tests::META_KEYS, [ Newspack_Popups_AB_Tests::META_REVISION ] ) as $meta_key ) {
+			self::assertFalse( metadata_exists( 'post', $untested_id, $meta_key ), $meta_key );
+		}
+		self::assertSame( 'once', get_post_meta( $untested_id, 'frequency', true ) );
 	}
 
 	/**

@@ -1,4 +1,5 @@
 @use "../../newspack-ui/scss/mixins";
+@use "navigation-items";
 
 .newspack-my-account {
 	&--logged-in.admin-bar {
@@ -45,7 +46,7 @@
 		display: flex;
 		flex-direction: column;
 		float: none;
-		font-family: var(--newspack-ui-font-family);
+		font-family: var(--newspack-ui-font-family-control);
 		font-size: var(--newspack-ui-font-size-body);
 		line-height: var(--newspack-ui-line-height-body);
 		width: auto;
@@ -62,34 +63,25 @@
 			margin: 0;
 		}
 
+		@include navigation-items.navigation-items;
+
 		.newspack-my-account__site-logo {
-			background-color: var(--newspack-ui-color-surface);
-			border: 1px solid var(--newspack-ui-color-border);
-			border-radius: var(--newspack-ui-radius-control);
 			display: none;
-			height: var(--newspack-ui-spacer-9);
+			height: var(--newspack-ui-spacer-8);
 			margin-block: 0 var(--newspack-ui-spacer-5);
 			margin-inline: var(--newspack-ui-spacer-3) 0;
-			padding: calc(var(--newspack-ui-spacer-half) / 2);
 			place-items: center;
-			transition: border-color var(--newspack-ui-duration-color) var(--newspack-ui-ease-color);
-			width: var(--newspack-ui-spacer-9);
+			transition: box-shadow var(--newspack-ui-duration-color) var(--newspack-ui-ease-color);
+			width: var(--newspack-ui-spacer-8);
 
 			img {
-				height: auto;
-				max-height: 100%;
-				max-width: 100%;
-				width: auto;
-			}
-
-			@media ( hover: hover ) and ( pointer: fine ) {
-				&:hover {
-					border-color: var(--newspack-ui-color-border-hover);
-				}
+				height: 100%;
+				object-fit: contain;
+				width: 100%;
 			}
 
 			&:focus-visible {
-				@include mixins.focus-edge;
+				@include mixins.focus-line( $inner: 0 0 0 calc(var(--newspack-ui-spacer-half) / 2) var(--newspack-ui-color-surface), $width: var(--newspack-ui-spacer-half) );
 			}
 		}
 
@@ -97,9 +89,9 @@
 		.newspack-my-account__navigation-sign-out {
 			align-items: center;
 			display: inline-flex;
+			font-family: var(--newspack-ui-font-family-control);
 
 			svg {
-				fill: currentcolor;
 				height: var(--newspack-ui-spacer-3);
 				width: var(--newspack-ui-spacer-3);
 			}
@@ -117,51 +109,8 @@
 			gap: calc(var(--newspack-ui-spacer-1) * 0.75);
 		}
 
-		.newspack-my-account__navigation-list .newspack-ui__button,
-		.woocommerce-MyAccount-navigation-link--customer-logout .newspack-ui__button {
-			--newspack-ui-button-height: var(--newspack-ui-spacer-8);
-			--newspack-ui-button-padding-block: var(--newspack-ui-spacer-1);
-			--newspack-ui-button-padding-inline: var(--newspack-ui-spacer-3);
-
-			font-weight: var(--newspack-ui-font-weight-medium);
-			margin: 0;
-			width: 100%;
-		}
-
-		.newspack-my-account__navigation-list .newspack-ui__button {
-			justify-content: flex-start;
-			white-space: normal;
-
-			&[aria-current="page"] {
-				font-weight: var(--newspack-ui-font-weight-strong);
-			}
-		}
-
 		.newspack-my-account__navigation-tabs {
 			display: none;
-		}
-
-		.newspack-my-account__navigation-footer {
-			.newspack-my-account__navigation-footer-item .newspack-ui__link {
-				display: inline-block;
-				margin: var(--newspack-ui-spacer-half) var(--newspack-ui-spacer-3);
-			}
-
-			.woocommerce-MyAccount-navigation-link--customer-logout {
-				border-top: 1px solid var(--newspack-ui-color-border);
-				margin-top: var(--newspack-ui-spacer-3);
-				padding-top: var(--newspack-ui-spacer-3);
-
-				.newspack-ui__button {
-					justify-content: space-between;
-
-					svg {
-						height: var(--newspack-ui-spacer-4);
-						margin: 0;
-						width: var(--newspack-ui-spacer-4);
-					}
-				}
-			}
 		}
 
 		@include mixins.media( tablet ) {
@@ -204,6 +153,7 @@
 		@include mixins.media-below( tablet ) {
 			display: contents;
 
+			.newspack-my-account__navigation-pages,
 			.newspack-my-account__navigation-header {
 				display: contents;
 			}
@@ -249,7 +199,7 @@
 
 			&:has(.newspack-my-account__navigation-tabs) {
 				.newspack-my-account__navigation-list,
-				.newspack-my-account__navigation-footer .woocommerce-MyAccount-navigation-link--customer-logout {
+				.newspack-my-account__navigation-footer .newspack-my-account__account {
 					display: none;
 				}
 

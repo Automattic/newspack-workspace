@@ -111,6 +111,41 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Point prompts at a legacy Test ID with percent-encoded octets, as
+	 * sanitize_title() stored one it couldn't transliterate.
+	 *
+	 * @param int[] $prompt_ids Prompt IDs.
+	 */
+	private function store_percent_encoded_id( $prompt_ids ) {
+		global $wpdb;
+		foreach ( $prompt_ids as $prompt_id ) {
+			// The current sanitizer can't write this value, so write it as a legacy save left it.
+			$wpdb->update( // phpcs:ignore WordPress.DB
+				$wpdb->postmeta,
+				[ 'meta_value' => 'caf%c3%a9' ], // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				[
+					'post_id'  => $prompt_id,
+					'meta_key' => Newspack_Popups_AB_Tests::META_TEST_ID, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				]
+			);
+			wp_cache_delete( $prompt_id, 'post_meta' );
+		}
+	}
+
+	/**
+	 * A legacy Test ID with percent-encoded octets can be ended through the
+	 * encoded form the page sends.
+	 */
+	public function test_percent_encoded_legacy_test_can_be_ended() {
+		$this->sign_in();
+		$ids = $this->create_running_test( 'legacy-cafe' );
+		$this->store_percent_encoded_id( $ids );
+
+		$this->assertSame( 200, $this->end_request( 'caf%25c3%25a9', 'b' )->get_status() );
+		$this->assertSame( 'draft', get_post_status( $ids['a'] ) );
+	}
+
+	/**
 	 * Send an end through the route.
 	 *
 	 * @param string      $test_id Test ID.
@@ -175,7 +210,7 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 		$this->assertSame( 'draft', get_post_status( $ids['a'] ) );
 		foreach ( $ids as $id ) {
 			foreach ( [ Newspack_Popups_AB_Tests::META_TEST_ID, Newspack_Popups_AB_Tests::META_VARIANT, Newspack_Popups_AB_Tests::META_GOAL, Newspack_Popups_AB_Tests::META_CONTROL_SHARE ] as $key ) {
-				$this->assertSame( '', get_post_meta( $id, $key, true ), "$key on prompt $id" );
+				$this->assertFalse( metadata_exists( 'post', $id, $key ), "$key on prompt $id" );
 			}
 		}
 		$this->assertArrayNotHasKey( 't', Newspack_Popups_AB_Tests::get_tests_config() );
@@ -515,6 +550,36 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 			[
 				'counts'     => $this->counts( 1000, 19, 1000, 20 ),
 				'fetched_at' => $ended_at,
+			],
+			HOUR_IN_SECONDS
+		);
+
+		$fresh = $this->use_provider( $this->counts( 1000, 19, 1000, 27 ) );
+		$stats = $this->stats_request( 't' )->get_data();
+		$this->assertCount( 1, $fresh->calls );
+		$this->assertSame( 27, $stats['variants']['b']['conversions'] );
+		$this->assertTrue( $stats['source']['final'] );
+	}
+
+	/**
+	 * The fetch before freezing isn't held back by the refresh limit: a copy
+	 * cached minutes before the end settled is still fetched again.
+	 */
+	public function test_a_copy_cached_just_before_settling_is_fetched_again() {
+		$this->sign_in();
+		$this->create_running_test();
+		$this->end_request( 't', 'b' );
+		$ended_at = gmdate( 'Y-m-d\TH:i:s\Z', time() - Newspack_Popups_AB_Dashboard::SETTLE_SECONDS - MINUTE_IN_SECONDS );
+		$this->backdate_end( 't', $ended_at );
+		$test  = $this->rows( 't' )[0];
+		$key   = new ReflectionMethod( 'Newspack_Popups_AB_Dashboard', 'cache_key' );
+		$key->setAccessible( true );
+		$stale = $this->use_provider( $this->counts( 1000, 19, 1000, 20 ) );
+		set_transient(
+			$key->invoke( null, $test, $stale->get_slug() ),
+			[
+				'counts'     => $this->counts( 1000, 19, 1000, 20 ),
+				'fetched_at' => gmdate( 'c', time() - 2 * MINUTE_IN_SECONDS ),
 			],
 			HOUR_IN_SECONDS
 		);

@@ -10,7 +10,7 @@ import { statusGlyph } from '../../../packages/components/src/status-indicator';
 // resolves against the same rule, so the badge and the filter must agree.
 describe( 'displayStatuses', () => {
 	it( 'orders distinct statuses active-first', () => {
-		expect( displayStatuses( [ 'on-hold', 'active', 'pending' ], '' ) ).toEqual( [ 'active', 'pending', 'on-hold' ] );
+		expect( displayStatuses( [ 'pending', 'active', 'on-hold' ], '' ) ).toEqual( [ 'active', 'on-hold', 'pending' ] );
 	} );
 
 	it( 'collapses duplicates', () => {
@@ -29,7 +29,7 @@ describe( 'displayStatuses', () => {
 
 	it( 'falls back to the stored status when no subscription statuses are on file', () => {
 		expect( displayStatuses( [], 'active' ) ).toEqual( [ 'active' ] );
-		// A free reader has neither, and gets no badge at all.
+		// A free reader has neither, so there is no status to show.
 		expect( displayStatuses( [], '' ) ).toEqual( [] );
 	} );
 
