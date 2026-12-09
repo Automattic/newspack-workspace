@@ -573,6 +573,8 @@ class Subscriptions_Tiers {
 	/**
 	 * Whether a product is Name Your Price with neither a suggested nor a minimum price.
 	 *
+	 * Prices are stored as strings, so they're compared as numbers: "0.00" isn't a price.
+	 *
 	 * @param \WC_Product $product Product.
 	 *
 	 * @return bool
@@ -580,12 +582,12 @@ class Subscriptions_Tiers {
 	private static function is_unpriced_nyp( $product ) {
 		if ( class_exists( '\WC_Name_Your_Price_Helpers' ) ) {
 			return \WC_Name_Your_Price_Helpers::is_nyp( $product )
-				&& ! \WC_Name_Your_Price_Helpers::get_suggested_price( $product )
-				&& ! \WC_Name_Your_Price_Helpers::get_minimum_price( $product );
+				&& (float) \WC_Name_Your_Price_Helpers::get_suggested_price( $product ) <= 0
+				&& (float) \WC_Name_Your_Price_Helpers::get_minimum_price( $product ) <= 0;
 		}
 		return 'yes' === $product->get_meta( '_nyp' )
-			&& ! $product->get_meta( '_suggested_price' )
-			&& ! $product->get_meta( '_min_price' );
+			&& (float) $product->get_meta( '_suggested_price' ) <= 0
+			&& (float) $product->get_meta( '_min_price' ) <= 0;
 	}
 
 	/**

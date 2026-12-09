@@ -1417,12 +1417,29 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	/**
 	 * A new purchase leaves out a Name Your Price tier with no suggested or
 	 * minimum price, which has nothing to charge.
+	 *
+	 * @dataProvider unpriced_nyp_meta
+	 *
+	 * @param array $nyp_meta Meta that leaves the tier without a price.
 	 */
-	public function test_purchase_form_leaves_out_unpriced_nyp_tier() {
-		$html = $this->render_tier_form( $this->make_group_with_nyp_tier() );
+	public function test_purchase_form_leaves_out_unpriced_nyp_tier( $nyp_meta ) {
+		$html = $this->render_tier_form( $this->make_group_with_nyp_tier( $nyp_meta ) );
 
 		$this->assertStringContainsString( 'value="701"', $html );
 		$this->assertStringNotContainsString( 'value="702"', $html );
+	}
+
+	/**
+	 * Meta that leaves a Name Your Price tier without a price.
+	 *
+	 * @return array
+	 */
+	public function unpriced_nyp_meta() {
+		return [
+			'no prices'            => [ [] ],
+			'0.00 suggested price' => [ [ '_suggested_price' => '0.00' ] ],
+			'0.00 minimum price'   => [ [ '_min_price' => '0.00' ] ],
+		];
 	}
 
 	/**
@@ -1446,8 +1463,14 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	 */
 	public function priced_nyp_meta() {
 		return [
-			'suggested price' => [ [ '_suggested_price' => '5' ] ],
-			'minimum price'   => [ [ '_min_price' => '3' ] ],
+			'suggested price'                     => [ [ '_suggested_price' => '5' ] ],
+			'minimum price'                       => [ [ '_min_price' => '3' ] ],
+			'suggested price with a 0.00 minimum' => [
+				[
+					'_suggested_price' => '5',
+					'_min_price'       => '0.00',
+				],
+			],
 		];
 	}
 
