@@ -18,9 +18,9 @@ import { NEWSPACK, NRH, OTHER } from '../../constants';
 const PAYMENT_WIZARD_SLUG = 'newspack-audience/payment';
 
 export const PLATFORM_PLUGINS = {
-	[ NEWSPACK ]: [ 'woocommerce', 'woocommerce-subscriptions', 'newspack-blocks' ],
-	[ NRH ]: [ 'newspack-blocks' ],
-	[ OTHER ]: [ 'newspack-blocks' ],
+	[ NEWSPACK ]: [ 'woocommerce', 'woocommerce-subscriptions' ],
+	[ NRH ]: [],
+	[ OTHER ]: [],
 };
 
 export const OPTIONS = [
