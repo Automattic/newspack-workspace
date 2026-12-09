@@ -1023,8 +1023,8 @@ class Newspack_UI {
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>On hold</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Payment failed</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'pending' ); ?>Pending payment</span>
-					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancel</span>
-					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Cancelled</span>
+					<span class="newspack-ui__status"><?php Newspack_UI_Icons::print_svg( 'scheduled' ); ?>Pending cancellation</span>
+					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Canceled</span>
 					<span class="newspack-ui__status newspack-ui__status--warning"><?php Newspack_UI_Icons::print_svg( 'caution' ); ?>Failed</span>
 					<span class="newspack-ui__status newspack-ui__status--error"><?php Newspack_UI_Icons::print_svg( 'notAllowed' ); ?>Expired</span>
 					<span class="newspack-ui__status newspack-ui__status--live">Live</span>

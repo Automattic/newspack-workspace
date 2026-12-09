@@ -447,7 +447,8 @@ function checkNewsletterSubscription() {
 			}
 			const items: Record< string, unknown > = {};
 			for ( const [ key, value ] of Object.entries( body?.items || {} ) ) {
-				// rehydrate() cannot store a null, and a key the server omitted stays as it was.
+				// A null here means the server has no answer, so the key stays as it was.
+				// rehydrate() would read it as a blank value and remove the key.
 				if ( null !== value && undefined !== value ) {
 					items[ key ] = value;
 				}

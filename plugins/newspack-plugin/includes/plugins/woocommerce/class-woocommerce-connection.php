@@ -1151,7 +1151,7 @@ class WooCommerce_Connection {
 				],
 				[
 					'template' => '*CANCELLATION_TITLE*',
-					'value'    => $is_donation ? __( 'Donation Cancelled', 'newspack-plugin' ) : __( 'Subscription Cancelled', 'newspack-plugin' ),
+					'value'    => $is_donation ? __( 'Donation Canceled', 'newspack-plugin' ) : __( 'Subscription Canceled', 'newspack-plugin' ),
 				],
 				[
 					'template' => '*CANCELLATION_TYPE*',

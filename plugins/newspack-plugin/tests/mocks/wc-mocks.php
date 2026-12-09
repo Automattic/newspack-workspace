@@ -1343,7 +1343,10 @@ class WC_Order {
 		return in_array( $this->data['status'], [ 'pending', 'failed' ], true ) && (float) $this->get_total() > 0;
 	}
 	public function get_checkout_payment_url() {
-		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=wc_order_' . $this->get_id();
+		return 'https://example.test/checkout/order-pay/' . $this->get_id() . '/?pay_for_order=true&key=' . $this->get_order_key();
+	}
+	public function get_order_key() {
+		return $this->data['order_key'] ?? 'wc_order_' . $this->get_id();
 	}
 	public function get_order_number() {
 		// Real WC filters the number (woocommerce_order_number), which sequential
@@ -3216,12 +3219,19 @@ function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
 function wcs_get_subscription_status_name( $status ) {
+	if ( 'cancelled' === $status ) {
+		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
+	if ( 'pending-cancel' === $status ) {
+		return _x( 'Pending Cancellation', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
+	}
 	return ucfirst( $status );
 }
 if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_account_orders_actions(): Pay for an order awaiting
-	 * payment, View for every order, then the filter plugins use to change them.
+	 * payment, its URL filtered as real WC_Order::get_checkout_payment_url() filters it,
+	 * View for every order, then the filter plugins use to change them.
 	 *
 	 * @param WC_Order $order Order.
 	 * @return array[]
@@ -3230,7 +3240,7 @@ if ( ! function_exists( 'wc_get_account_orders_actions' ) ) {
 		$actions = [];
 		if ( $order->needs_payment() ) {
 			$actions['pay'] = [
-				'url'  => $order->get_checkout_payment_url(),
+				'url'  => apply_filters( 'woocommerce_get_checkout_payment_url', $order->get_checkout_payment_url(), $order ),
 				'name' => 'Pay',
 			];
 		}
@@ -3621,7 +3631,6 @@ function wc_get_template( $template_name, $args = [] ) {
 		'myaccount/group.php'                      => $templates_dir . 'group.php',
 		'myaccount/my-donations.php'               => $templates_dir . 'my-donations.php',
 		'myaccount/my-subscriptions.php'           => $templates_dir . 'my-subscriptions.php',
-		'myaccount/related-subscriptions.php'      => $templates_dir . 'related-subscriptions.php',
 	];
 	if ( isset( $map[ $template_name ] ) && file_exists( $map[ $template_name ] ) ) {
 		// phpcs:ignore WordPress.PHP.DontExtract.extract_extract

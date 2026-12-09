@@ -258,6 +258,7 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/<template class="newspack-reader-account-drawer__alert-template" data-type="warning">\s*<div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning">.*<p><\/p>.*<a class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile" href=""><\/a>/s', $html );
 		$this->assertStringContainsString( 'class="newspack-my-account__navigation-footer"', $html );
 		$this->assertStringContainsString( 'class="newspack-ui__link newspack-ui__font--xs newspack-my-account__sign-out-link"', $html );
+		$this->assertMatchesRegularExpression( '/<span class="newspack-my-account__sign-out-link-end">out<svg[^>]*newspack-ui__svg-icon--logout/', $html );
 		$nav = substr( $html, strpos( $html, 'newspack-reader-account-drawer__nav' ) );
 		$this->assertStringNotContainsString( '<li', substr( $nav, 0, strpos( $nav, '</nav>' ) ) );
 	}

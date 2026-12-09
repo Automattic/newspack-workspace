@@ -975,6 +975,7 @@ class WooCommerce_Subscriptions {
 		include_once __DIR__ . '/class-subscriptions-tiers.php';
 		include_once __DIR__ . '/class-card-expiry-warning.php';
 		include_once __DIR__ . '/class-payment-failed-email.php';
+		include_once __DIR__ . '/class-renewal-payment-link.php';
 		include_once __DIR__ . '/class-access-ending-email.php';
 		include_once __DIR__ . '/class-subscription-restarted-email.php';
 		include_once __DIR__ . '/class-subscription-update-emails.php';
@@ -989,6 +990,7 @@ class WooCommerce_Subscriptions {
 		Subscriptions_Confirmation::init();
 		Card_Expiry_Warning::init();
 		Payment_Failed_Email::init();
+		Renewal_Payment_Link::init();
 		Access_Ending_Email::init();
 		Subscription_Restarted_Email::init();
 		Subscription_Update_Emails::init();

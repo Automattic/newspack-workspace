@@ -69,7 +69,7 @@ function renderLazyPage() {
 				</nav>
 				<template class="newspack-reader-account-drawer__alert-template" data-type="warning"><div class="newspack-ui__notice newspack-my-account__alert newspack-ui__notice--warning"><svg></svg><div><p></p><div><a class="newspack-ui__button newspack-ui__button--outline" href=""></a></div></div></div></template>
 				<template class="newspack-reader-account-drawer__list-template"><ul class="newspack-my-account__navigation-list newspack-ui__stack"><li class="woocommerce-MyAccount-navigation-link"><a href="" class="newspack-ui__button newspack-ui__button--ghost"></a></li></ul></template>
-				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign out</span></a></div></div>
+				<div class="newspack-my-account__navigation-footer"><div class="newspack-my-account__account"><a class="newspack-my-account__sign-out-link" href="https://example.test/sign-out/"><span class="newspack-my-account__sign-out-label">Sign <span class="newspack-my-account__sign-out-link-end">out<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" style="fill:none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false" class="newspack-ui__svg-icon--logout"><path d="M16.25 6.5V6C16.25 5.30964 15.6904 4.75 15 4.75H6C5.30964 4.75 4.75 5.30964 4.75 6V18C4.75 18.6904 5.30964 19.25 6 19.25H15C15.6904 19.25 16.25 18.6904 16.25 18V17.5M9.5 12H19M16 9L19 12L16 15" /></svg></span></span></a></div></div>
 			</div>
 		</dialog>
 	`;
@@ -280,6 +280,19 @@ describe( 'account pages', () => {
 
 		const label = getDrawer().querySelector( '.newspack-my-account__sign-out-label' );
 		expect( label ? label.textContent : null ).toBe( expected );
+	} );
+
+	it( 'keeps the Sign out icon after relabelling', async () => {
+		renderLazyPage();
+		const request = deferFetch();
+		initAccountDrawer( ACCOUNT_URL );
+		click( document.querySelector( '.newspack-reader__account-link' ) );
+		request.resolve( { items: ITEMS, sign_out: 'Log out' } );
+		await loadAccountItems( getDrawer() );
+
+		const end = getDrawer().querySelector( '.newspack-my-account__sign-out-link-end' );
+		expect( end.textContent ).toBe( 'out' );
+		expect( end.querySelector( 'svg.newspack-ui__svg-icon--logout' ) ).not.toBeNull();
 	} );
 
 	it.each( [

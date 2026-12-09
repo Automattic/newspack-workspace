@@ -1526,7 +1526,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'continue until', $html );
-		$this->assertStringContainsString( 'we won&#039;t take any more payments', $html );
+		$this->assertStringContainsString( "we won't take any more payments", html_entity_decode( $html, ENT_QUOTES ) );
 	}
 
 	/**

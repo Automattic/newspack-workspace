@@ -32,6 +32,19 @@ if ( ! function_exists( 'wc_set_notices' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_order_status_name' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_order_status_name().
+	 *
+	 * @param string $status Status, without the `wc-` prefix.
+	 * @return string
+	 */
+	function wc_get_order_status_name( $status ) {
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
+	}
+}
+
 if ( ! function_exists( 'wc_get_notice_data_attr' ) ) {
 	/**
 	 * Stub for WooCommerce wc_get_notice_data_attr().
@@ -72,6 +85,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'failed' ) );
 		$this->assertSame( 'error', My_Account_UI_V1::get_status_modifier( 'expired' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'on-hold' ) );
+		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'refunded' ) );
 		$this->assertSame( '', My_Account_UI_V1::get_status_modifier( 'pending-cancel' ) );
 		$this->assertSame( 'warning', My_Account_UI_V1::get_status_modifier( 'pending' ) );
 	}
@@ -119,7 +133,7 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'failed'         => 'error',
 			'pending-cancel' => 'scheduled',
 			'pending'        => 'pending',
-			'refunded'       => 'arrow-left',
+			'refunded'       => 'published',
 			'unknown-status' => 'pending',
 		];
 		foreach ( $icons as $status => $icon ) {
@@ -203,8 +217,8 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 			'payment due'           => [ 'pending', 'on-hold', 'warning', 'Payment due', 'error' ],
 			'payment failed'        => [ 'failed', 'on-hold', 'warning', 'Payment failed', 'error' ],
 			'pending'               => [ null, 'pending', 'warning', 'Pending', 'pending' ],
-			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending-cancel', 'scheduled' ],
-			'cancelled'             => [ null, 'cancelled', 'error', 'Cancelled', 'not-allowed' ],
+			'pending cancellation'  => [ null, 'pending-cancel', '', 'Pending cancellation', 'scheduled' ],
+			'cancelled'             => [ null, 'cancelled', 'error', 'Canceled', 'not-allowed' ],
 			'expired'               => [ null, 'expired', 'error', 'Expired', 'not-allowed' ],
 		];
 	}
@@ -518,5 +532,79 @@ class Newspack_Test_My_Account_Status extends WP_UnitTestCase {
 
 		$this->assertSame( '', trim( $inline ) );
 		$this->assertMatchesRegularExpression( '/<div id="newspack-ui__notices" class="newspack-ui">.*data-type="error".*Invalid username or email\./s', $snackbars );
+	}
+
+	/**
+	 * Order status labels read as paid and canceled, and other statuses fall through to WooCommerce's name.
+	 *
+	 * @dataProvider order_status_label_cases
+	 *
+	 * @param string $status   The order status.
+	 * @param string $expected The expected label.
+	 */
+	public function test_order_status_label( $status, $expected ) {
+		$order = $this->createMock( WC_Order::class );
+		$order->method( 'get_status' )->willReturn( $status );
+		$this->assertSame( $expected, My_Account_UI_V1::get_order_status_label( $order ) );
+	}
+
+	/**
+	 * Order statuses and their expected labels.
+	 *
+	 * @return array[]
+	 */
+	public function order_status_label_cases(): array {
+		return [
+			'completed' => [ 'completed', 'Paid' ],
+			'cancelled' => [ 'cancelled', 'Canceled' ],
+			'other'     => [ 'processing', 'Processing' ],
+		];
+	}
+
+	/**
+	 * A translated upstream label is kept instead of Newspack's English wording.
+	 *
+	 * @dataProvider translated_status_label_cases
+	 *
+	 * @param string $kind       Which label: subscription or order.
+	 * @param string $status     The status.
+	 * @param string $source     The upstream English source.
+	 * @param string $domain     The upstream text domain.
+	 * @param string $translated The translated upstream label.
+	 */
+	public function test_translated_status_label_is_kept( $kind, $status, $source, $domain, $translated ) {
+		$filter = function( $translation, $text, $context, $text_domain ) use ( $source, $domain, $translated ) {
+			return $domain === $text_domain && $source === $text ? $translated : $translation;
+		};
+		add_filter( 'gettext_with_context', $filter, 10, 4 );
+		if ( 'order' === $kind ) {
+			$order = $this->createMock( WC_Order::class );
+			$order->method( 'get_status' )->willReturn( $status );
+			$label = My_Account_UI_V1::get_order_status_label( $order );
+		} else {
+			$label = My_Account_UI_V1::get_subscription_status_label(
+				new WC_Subscription(
+					[
+						'id'     => 367,
+						'status' => $status,
+					]
+				)
+			);
+		}
+		remove_filter( 'gettext_with_context', $filter, 10 );
+		$this->assertSame( $translated, $label );
+	}
+
+	/**
+	 * Translated upstream labels.
+	 *
+	 * @return array[]
+	 */
+	public function translated_status_label_cases(): array {
+		return [
+			'cancelled subscription'      => [ 'subscription', 'cancelled', 'Cancelled', 'woocommerce-subscriptions', 'Annulé' ],
+			'pending cancel subscription' => [ 'subscription', 'pending-cancel', 'Pending Cancellation', 'woocommerce-subscriptions', 'Annulation en attente' ],
+			'cancelled order'             => [ 'order', 'cancelled', 'Cancelled', 'woocommerce', 'Annulée' ],
+		];
 	}
 }

@@ -101,7 +101,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The first failure of a renewal order sends one email, worded for a donation, linking to the payment page.
+	 * The first failure of a renewal order sends one email, worded for a donation, linking to the payment in the modal checkout.
 	 */
 	public function test_first_failure_sends_once() {
 		$subscription = $this->create_subscription( [], true );
@@ -114,7 +114,7 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$this->assertSame( "Your payment didn\u{2019}t go through", $sent->subject );
 		$this->assertStringContainsString( 'donation|', $sent->body );
 		$this->assertStringContainsString( '12.00', $sent->body );
-		$this->assertStringContainsString( esc_url( $order->get_checkout_payment_url() ), $sent->body );
+		$this->assertStringContainsString( esc_url( home_url( '/?np_pay_order=' . $order->get_id() . '&np_order_key=wc_order_' . $order->get_id() ) ), $sent->body );
 		$this->assertStringContainsString( '|Sam</p>', $sent->body );
 		$this->assertStringContainsString( 'for your donation to ' . get_bloginfo( 'name' ) . '. This often happens', $sent->body );
 		$this->assertStringContainsString( '<p>To keep your donation going, update your payment details.</p>', $sent->body );
@@ -161,6 +161,67 @@ class Newspack_Test_Payment_Failed_Email extends WP_UnitTestCase {
 		$order        = $this->create_failed_renewal( $subscription );
 		$order->data['status'] = 'processing';
 		$this->assertSame( $subscription->get_view_order_url(), Payment_Failed_Email::get_payment_url( $subscription, $order ) );
+	}
+
+	/**
+	 * Set the saved email's content to a button with the given label.
+	 *
+	 * @param string $label Button label.
+	 */
+	private function set_button_label( string $label ) {
+		wp_update_post(
+			[
+				'ID'           => $this->lifecycle_email_posts[0],
+				'post_content' => '<p><a href="*PAYMENT_URL*">' . $label . '</a></p>',
+			]
+		);
+		update_post_meta( $this->lifecycle_email_posts[0], \Newspack_Newsletters::EMAIL_HTML_META, '<a href="*PAYMENT_URL*">' . $label . '</a>' );
+	}
+
+	/**
+	 * The button says "Pay now" when it pays the order, and "Update payment method"
+	 * when it links to the subscription, including when WooCommerce Subscriptions
+	 * would refuse the payment of an order still awaiting it.
+	 */
+	public function test_button_label_follows_where_it_links() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$this->set_button_label( 'Update payment method' );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Pay now</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Update payment method', $this->last_sent()->body );
+
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$order->data['status'] = 'processing';
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Update payment method</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Pay now', $this->last_sent()->body );
+
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$no_pay       = function ( $actions ) {
+			unset( $actions['pay'] );
+			return $actions;
+		};
+		add_filter( 'woocommerce_my_account_my_orders_actions', $no_pay );
+		$this->assertTrue( $order->needs_payment() );
+		$this->assertSame( $subscription->get_view_order_url(), Payment_Failed_Email::get_payment_url( $subscription, $order ) );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		remove_filter( 'woocommerce_my_account_my_orders_actions', $no_pay );
+		$this->assertStringContainsString( '>Update payment method</a>', $this->last_sent()->body );
+		$this->assertStringNotContainsString( 'Pay now', $this->last_sent()->body );
+	}
+
+	/**
+	 * A button the publisher reworded keeps their wording.
+	 */
+	public function test_customised_button_label_is_kept() {
+		$subscription = $this->create_subscription();
+		$order        = $this->create_failed_renewal( $subscription );
+		$this->set_button_label( 'Fix my card' );
+		Payment_Failed_Email::handle_payment_failed( $subscription, $order );
+		$this->assertStringContainsString( '>Fix my card</a>', $this->last_sent()->body );
 	}
 
 	/**
