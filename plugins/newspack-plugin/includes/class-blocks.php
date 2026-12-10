@@ -71,8 +71,8 @@ final class Blocks {
 	/**
 	 * Keep the blocks in BLOCK_THEME_INSERTER_BLOCKS out of the inserter on classic themes.
 	 *
-	 * @param array $metadata Block metadata read from block.json.
-	 * @return array Metadata with `supports.inserter` off on classic themes.
+	 * @param mixed $metadata Block metadata read from block.json.
+	 * @return mixed Metadata with `supports.inserter` off on classic themes.
 	 */
 	public static function hide_classic_theme_blocks_from_inserter( mixed $metadata ): mixed {
 		if (
