@@ -74,7 +74,7 @@ final class Blocks {
 	 * @param array $metadata Block metadata read from block.json.
 	 * @return array Metadata with `supports.inserter` off on classic themes.
 	 */
-	public static function hide_classic_theme_blocks_from_inserter( $metadata ) {
+	public static function hide_classic_theme_blocks_from_inserter( mixed $metadata ): mixed {
 		if (
 			! is_array( $metadata )
 			|| ! in_array( $metadata['name'] ?? '', self::BLOCK_THEME_INSERTER_BLOCKS, true )
@@ -170,6 +170,7 @@ final class Blocks {
 			'has_recaptcha'                    => Recaptcha::can_use_captcha(),
 			'recaptcha_url'                    => admin_url( 'admin.php?page=newspack-settings' ),
 			'is_block_theme'                   => wp_is_block_theme(),
+			'block_theme_inserter_blocks'      => self::BLOCK_THEME_INSERTER_BLOCKS,
 			'corrections_enabled'              => wp_is_block_theme() && class_exists( 'Newspack\Corrections' ),
 			'collections_enabled'              => Collections::is_module_active(),
 			'has_memberships'                  => Memberships::is_active(),
@@ -216,9 +217,11 @@ final class Blocks {
 	 *
 	 * Called from render callbacks too, for blocks rendered outside the post
 	 * content (templates, or markup another plugin renders), which
-	 * should_load_block_assets() cannot see.
+	 * should_load_block_assets() cannot see. That covers blocks rendered while
+	 * the page is built; a plugin that renders these blocks later (for example
+	 * over REST) should call this itself up front.
 	 */
-	public static function enqueue_frontend_style() {
+	public static function enqueue_frontend_style(): void {
 		\wp_enqueue_style(
 			'newspack-blocks-frontend',
 			Newspack::plugin_url() . '/dist/blocks.css',

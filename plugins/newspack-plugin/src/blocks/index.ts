@@ -78,8 +78,6 @@ const readerActivationBlocks = [ 'newspack/reader-registration', 'newspack/my-ac
 const correctionBlocks = [ 'newspack/correction-box', 'newspack/correction-item' ];
 const collectionsBlocks = [ 'newspack/collections' ];
 const contentGateBlocks = [ 'newspack/content-gate-countdown', 'newspack/content-gate-countdown-box' ];
-// Other plugins insert these on classic themes too, so they stay registered there, out of the inserter.
-const blockThemeInserterBlocks = [ 'newspack/avatar', 'newspack/byline' ];
 const blockThemeBlocks = [
 	'newspack/author-profile-social',
 	'newspack/author-social-link',
@@ -131,7 +129,8 @@ const registerBlock = ( block: BlockModule ) => {
 		return;
 	}
 
-	if ( blockThemeInserterBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
+	// Fallback for when the server definition, which already hides these blocks, isn't bootstrapped.
+	if ( newspack_blocks.block_theme_inserter_blocks?.includes( name ) && ! newspack_blocks.is_block_theme ) {
 		blockMetadata = {
 			...blockMetadata,
 			supports: { ...( metadata?.supports as Record< string, unknown > | undefined ), inserter: false },
