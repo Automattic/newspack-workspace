@@ -109,8 +109,21 @@
 		width: var(--newspack-ui-spacer-8);
 	}
 
-	&__back:dir(rtl) .newspack-ui__svg-icon--arrow-left {
-		transform: scaleX(-1);
+	&__back {
+		align-items: center;
+		display: inline-flex;
+		font-family: var(--newspack-ui-font-family-control);
+		gap: var(--newspack-ui-spacer-1);
+
+		svg {
+			height: var(--newspack-ui-spacer-3);
+			margin-inline-start: calc(var(--newspack-ui-spacer-half) / -2);
+			width: var(--newspack-ui-spacer-3);
+		}
+
+		&:dir(rtl) .newspack-ui__svg-icon--chevron-left {
+			transform: scaleX(-1);
+		}
 	}
 
 	&__parties {
