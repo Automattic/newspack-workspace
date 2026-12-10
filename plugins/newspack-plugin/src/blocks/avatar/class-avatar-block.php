@@ -93,13 +93,9 @@ final class Avatar_Block {
 			return '';
 		}
 
+		$wrapper_attributes = get_block_wrapper_attributes( [ 'style' => '--avatar-size: ' . esc_attr( $image_size ) . 'px;' ] );
+		// Set on each avatar, as in the editor: get_block_wrapper_attributes() strips url() values.
 		$overlap_mask_style = self::get_overlap_mask_style( $attributes );
-		$wrapper_style      = '--avatar-size: ' . esc_attr( $image_size ) . 'px;';
-		if ( $overlap_mask_style ) {
-			$wrapper_style .= ' ' . $overlap_mask_style;
-		}
-
-		$wrapper_attributes = get_block_wrapper_attributes( [ 'style' => $wrapper_style ] );
 
 		ob_start();
 		?>
@@ -116,7 +112,8 @@ final class Avatar_Block {
 					get_author_posts_url( $author->ID ),
 					$image_size,
 					$link_to_author,
-					$attributes
+					$attributes,
+					$overlap_mask_style
 				);
 			endforeach;
 			?>
@@ -189,10 +186,11 @@ final class Avatar_Block {
 	 * @param int    $image_size      Avatar size in pixels.
 	 * @param bool   $link_to_author  Whether to wrap the image in a link.
 	 * @param array  $attributes      Block attributes (for border props).
+	 * @param string $mask_style      Overlap mask declaration for the avatar wrapper, or empty.
 	 *
 	 * @return void Outputs directly (callers are inside ob_start).
 	 */
-	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes ): void {
+	private static function render_avatar_image( string $avatar_url, string $author_name, string $author_url, int $image_size, bool $link_to_author, array $attributes, string $mask_style = '' ): void {
 		$border_attributes = function_exists( 'get_block_core_avatar_border_attributes' )
 			? get_block_core_avatar_border_attributes( $attributes )
 			: [
@@ -203,7 +201,7 @@ final class Avatar_Block {
 		$class     = 'avatar avatar-' . esc_attr( $image_size ) . ' photo wp-block-newspack-avatar__image ' . ( $border_attributes['class'] ?? '' );
 		$show_link = $link_to_author && ! empty( $author_url );
 		?>
-		<div class="newspack-avatar-wrapper">
+		<div class="newspack-avatar-wrapper"<?php echo $mask_style ? ' style="' . esc_attr( $mask_style ) . '"' : ''; ?>>
 			<?php if ( $show_link ) : ?>
 				<a href="<?php echo esc_url( $author_url ); ?>" class="wp-block-newspack-avatar__link">
 			<?php endif; ?>

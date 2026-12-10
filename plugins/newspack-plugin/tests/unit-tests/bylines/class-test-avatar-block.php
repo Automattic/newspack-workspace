@@ -288,6 +288,65 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Render the avatar block through core's render_block() for two co-authors.
+	 *
+	 * @param array $attributes Block attributes.
+	 * @return string[] The style attribute of each avatar wrapper, in order.
+	 */
+	private function get_coauthor_avatar_wrapper_styles( array $attributes ): array {
+		require_once NEWSPACK_ABSPATH . 'tests/mocks/co-authors-plus-mocks.php';
+		$second_author_id               = self::factory()->user->create( [ 'display_name' => 'Second Author' ] );
+		$GLOBALS['_test_cap_coauthors'] = [ get_userdata( self::$author_id ), get_userdata( $second_author_id ) ];
+		$GLOBALS['post']                = get_post( self::$post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$output = render_block(
+			[
+				'blockName'    => 'newspack/avatar',
+				'attrs'        => $attributes,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		unset( $GLOBALS['_test_cap_coauthors'], $GLOBALS['post'] );
+
+		$styles    = [];
+		$processor = new \WP_HTML_Tag_Processor( $output );
+		while ( $processor->next_tag( [ 'class_name' => 'newspack-avatar-wrapper' ] ) ) {
+			$styles[] = (string) $processor->get_attribute( 'style' );
+		}
+		return $styles;
+	}
+
+	/**
+	 * The Overlapped style's notch mask reaches each avatar on the front end,
+	 * where block wrapper styles go through safecss_filter_attr().
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_overlapped_style_mask_survives_render() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles( [ 'className' => 'is-style-overlapped' ] );
+
+		$this->assertCount( 2, $styles, 'Should render both co-author avatars.' );
+		foreach ( $styles as $style ) {
+			$this->assertStringStartsWith( '--overlap-mask: url(data:image/svg+xml,', $style );
+			$this->assertStringContainsString( "<mask id='m'>", rawurldecode( $style ) );
+		}
+	}
+
+	/**
+	 * Avatars without the Overlapped style carry no mask.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_default_style_has_no_mask() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles( [] );
+
+		$this->assertSame( [ '', '' ], $styles );
+	}
+
+	/**
 	 * Test render_block returns empty when byline references a deleted user.
 	 *
 	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
