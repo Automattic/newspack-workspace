@@ -1,4 +1,5 @@
 @use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/mixins" as wp-mixins;
 @use "~@wordpress/base-styles/variables" as wp-vars;
 
 :root {
@@ -40,7 +41,6 @@
 
 		&.is-refreshing .block-editor-block-preview__container {
 			opacity: 0.5;
-			transition: opacity 0.2s ease;
 		}
 
 		&:empty {
@@ -52,6 +52,8 @@
 			&__container {
 				overflow-x: hidden;
 				overflow-y: scroll;
+				transition: opacity 0.2s ease;
+				@include wp-mixins.reduce-motion("transition");
 			}
 
 			&__content {
