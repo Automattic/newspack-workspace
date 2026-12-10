@@ -79,7 +79,7 @@ final class Patterns {
 	 *
 	 * @param string $name Template path under templates/, without the extension, such as `single/large-image`.
 	 */
-	public static function render_template( $name ) {
+	public static function render_template( string $name ): void {
 		if ( ! preg_match( '#^[a-z0-9-]+(/[a-z0-9-]+)?$#', $name ) ) {
 			return;
 		}
