@@ -98,6 +98,10 @@
 		}
 
 		.newspack-my-account__home-link {
+			--newspack-ui-color-link: var(--newspack-ui-color-text);
+			--newspack-ui-color-link-hover: var(--newspack-ui-color-text);
+			--newspack-ui-link-font-weight: var(--newspack-ui-font-weight-regular);
+
 			gap: var(--newspack-ui-spacer-1);
 
 			svg {
