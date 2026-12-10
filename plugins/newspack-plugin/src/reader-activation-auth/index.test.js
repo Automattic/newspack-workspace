@@ -84,8 +84,16 @@ describe( 'reader-auth account link', () => {
 		expect( authModal.openAuthModal ).not.toHaveBeenCalled();
 	} );
 
-	it( 'still opens the sign-in modal for a signed-out visitor', () => {
+	it( 'still opens the sign-in modal for a signed-out visitor, without loading the drawer', () => {
 		const authModal = boot( false );
+		window.newspack_ras_config.account_drawer_url = 'https://example.test/wp-json/newspack/v1/my-account/drawer';
+		window.newspack_reader_data = { nonce_url: 'https://example.test/wp-admin/admin-ajax.php?action=newspack_reader_nonce' };
+		window.newspackUI.setupModal = jest.fn();
+		global.fetch = jest.fn();
+		const onReader = window.newspackReaderActivation.on.mock.calls.find( ( [ name ] ) => 'reader' === name )[ 1 ];
+		onReader();
+		expect( global.fetch ).not.toHaveBeenCalled();
+
 		const event = clickAccountLink();
 		expect( event.defaultPrevented ).toBe( true );
 		expect( authModal.openAuthModal ).toHaveBeenCalledTimes( 1 );

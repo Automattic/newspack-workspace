@@ -503,7 +503,7 @@ describe( 'drawer for a reader who signs in on the page', () => {
 
 	it.each( [
 		[ 'without a nonce', () => Promise.resolve( { user_id: 7 } ) ],
-		[ 'that is not JSON', () => Promise.reject( new SyntaxError( 'Unexpected token' ) ) ],
+		[ 'as something other than JSON', () => Promise.reject( new SyntaxError( 'Unexpected token' ) ) ],
 	] )( 'keeps the account link going to the page when the nonce response comes %s', async ( _, json ) => {
 		global.fetch = jest.fn( () => Promise.resolve( { ok: true, status: 200, json } ) );
 		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
