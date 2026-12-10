@@ -46,11 +46,11 @@
 #              Needs only git; use it to audit domain/path resolution.
 #   --strict   Exit 1 if any unit failed to regenerate or was skipped.
 #
-# Requires php and wp (WP-CLI) on PATH unless --dry-run, plus msgmerge and
-# msgfmt for the units that ship .po files (newspack-plugin, newspack-blocks,
-# newspack-content-blocks and the classic newspack-theme). On macOS:
-# `brew install wp-cli gettext`, and gettext is keg-only so its bin directory
-# needs adding to PATH.
+# Requires php and wp (WP-CLI) on PATH unless --dry-run, plus msgmerge, msgfmt
+# and msgattrib for the units that ship .po files (newspack-plugin,
+# newspack-blocks, newspack-content-blocks and the classic newspack-theme).
+# On macOS: `brew install wp-cli gettext`, and gettext is keg-only so its bin
+# directory needs adding to PATH.
 
 set -euo pipefail
 shopt -s nullglob
@@ -251,7 +251,7 @@ generate_unit() {
 	local pos=( "$UNIT_LANGDIR"/*.po )
 	if [ ${#pos[@]} -gt 0 ]; then
 		local tool
-		for tool in msgmerge msgfmt; do
+		for tool in msgmerge msgfmt msgattrib; do
 			if ! type -P "$tool" > /dev/null; then
 				echo "ERROR: '$tool' not found on PATH; $UNIT_ROOT ships .po files and needs gettext" >&2
 				return 1
