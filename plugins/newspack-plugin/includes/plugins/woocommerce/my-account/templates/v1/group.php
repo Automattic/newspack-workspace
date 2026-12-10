@@ -109,7 +109,7 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
 								</li>
 								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Could not copy. Please try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 								</li>
 								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
@@ -153,7 +153,7 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 			<form
 				class="newspack-ui__modal__content newspack-my-account__group--rename-form"
 				data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>"
-				data-error-text="<?php echo esc_attr( __( 'Could not rename. Please try again.', 'newspack-plugin' ) ); ?>"
+				data-error-text="<?php echo esc_attr( __( 'Couldn\'t rename. Try again.', 'newspack-plugin' ) ); ?>"
 			>
 				<p>
 					<label for="newspack-my-account__group--rename-input" class="screen-reader-text">

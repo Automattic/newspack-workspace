@@ -4,6 +4,7 @@
 .newspack-my-account {
 	.newspack-my-account__avatar-form {
 		margin: 0 0 var(--newspack-ui-spacer-5);
+		row-gap: var(--newspack-ui-spacer-3);
 	}
 
 	.newspack-my-account__avatar-preview {
@@ -17,8 +18,46 @@
 	}
 
 	.newspack-my-account__avatar-control {
-		flex: 1;
+		flex: 1 1 0;
+		max-width: 100%;
 		min-width: 0;
+
+		> .newspack-ui__inline-error {
+			contain: inline-size;
+		}
+	}
+
+	.newspack-my-account__avatar-secondary {
+		align-items: center;
+		display: inline-grid;
+		justify-items: start;
+
+		&:not(:has(> :not([hidden]))) {
+			display: none;
+		}
+
+		> * {
+			grid-area: 1 / 1;
+		}
+
+		> [hidden].hidden {
+			display: block;
+			pointer-events: none;
+			visibility: hidden;
+		}
+	}
+
+	.newspack-my-account__avatar-gravatar-link {
+		&-end {
+			white-space: nowrap;
+		}
+
+		svg {
+			height: 1.25em;
+			margin-inline-start: var(--newspack-ui-spacer-half);
+			vertical-align: middle;
+			width: 1.25em;
+		}
 	}
 
 	.newspack-my-account__avatar-input {

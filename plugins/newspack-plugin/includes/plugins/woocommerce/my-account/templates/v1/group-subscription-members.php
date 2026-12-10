@@ -101,7 +101,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 				echo esc_html(
 					sprintf(
 						/* translators: %s: lowercase singular group label. */
-						__( 'Invite friends, family, or colleagues to share your %s. They get full access — at no extra cost to them.', 'newspack-plugin' ),
+						__( 'Invite people to share your %s. They get full access at no extra cost.', 'newspack-plugin' ),
 						$group_label_lower
 					)
 				);
@@ -111,7 +111,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-my-account__group_subscription__empty-actions">
 					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide newspack-my-account__subscription--invite-member"><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Could not copy. Please try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate <?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable <?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
 				</div>
@@ -290,7 +290,15 @@ $render_search_field = static function ( string $list, string $label, string $st
 			?>
 			<tr data-search-text="<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>">
 				<td data-title="<?php esc_attr_e( 'Sent to', 'newspack-plugin' ); ?>"><a href="mailto:<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>"><?php echo esc_html( sanitize_email( $invite['email'] ) ); ?></a></td>
-				<td data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>"><?php echo esc_html( Group_Subscription_Invite::is_invite_expired( $invite ) ? __( 'Expired', 'newspack-plugin' ) : __( 'Pending', 'newspack-plugin' ) ); ?></td>
+				<td data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
+					<?php
+					if ( Group_Subscription_Invite::is_invite_expired( $invite ) ) {
+						My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) );
+					} else {
+						My_Account_UI_V1::render_neutral_status( __( 'Pending', 'newspack-plugin' ) );
+					}
+					?>
+				</td>
 				<td class="newspack-my-account__group_subscription__invites--actions order-actions">
 					<div class="newspack-ui__dropdown">
 						<button class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__dropdown__toggle newspack-ui__button--icon" aria-expanded="false">
@@ -366,7 +374,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 							echo esc_html(
 								sprintf(
 									/* translators: 1: lowercase singular group label, 2: lowercase singular group label (again). */
-									__( 'You have reached the member limit for this %1$s. Please remove some members or cancel pending invitations before inviting more %2$s members.', 'newspack-plugin' ),
+									__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
 									$group_label_lower,
 									$group_label_lower
 								)
@@ -420,7 +428,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 						echo esc_html(
 							sprintf(
 								/* translators: 1: lowercase singular group label, 2: lowercase singular group label (again). */
-								__( 'You have reached the member limit for this %1$s. Please remove some members or cancel pending invitations before inviting more %2$s members.', 'newspack-plugin' ),
+								__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
 								$group_label_lower,
 								$group_label_lower
 							)
@@ -432,7 +440,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 					<?php // Step 1: the list. The server parses it, so the review below shows exactly what it will send. ?>
 					<form
 						class="newspack-my-account__group_subscription__invite-bulk__input"
-						data-error-text="<?php echo esc_attr( __( 'Something went wrong. Please try again.', 'newspack-plugin' ) ); ?>"
+						data-error-text="<?php echo esc_attr( __( 'Couldn\'t process that list. Try again.', 'newspack-plugin' ) ); ?>"
 						data-unfinished-text="<?php echo esc_attr( __( 'The request didn\'t finish, so some invitations may have been sent. Check the Invitations tab before trying again.', 'newspack-plugin' ) ); ?>"
 					>
 						<p>
@@ -501,7 +509,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 							<?php esc_html_e( 'Any invite link for this group will stop working. You\'ll get a new link to share, and anyone who hasn\'t joined yet will need the new link.', 'newspack-plugin' ); ?>
 						</p>
 
-						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__regenerate" data-error-text="<?php echo esc_attr( __( 'Could not regenerate. Please try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Regenerate link', 'newspack-plugin' ); ?></span></button>
+						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__regenerate" data-error-text="<?php echo esc_attr( __( 'Couldn\'t regenerate. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Regenerate link', 'newspack-plugin' ); ?></span></button>
 						<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--wide newspack-ui__modal__close"><?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?></button>
 				</section>
 			</div><!-- .newspack-ui__modal__small -->
@@ -570,10 +578,10 @@ $render_search_field = static function ( string $list, string $label, string $st
 
 				<section class="newspack-ui__modal__content">
 						<p>
-							<?php esc_html_e( 'Any invite link for this group will stop working. Anyone who hasn\'t joined yet will no longer be able to. You can create a new link at any time.', 'newspack-plugin' ); ?>
+							<?php esc_html_e( 'Any invite link for this group will stop working, and people who haven\'t joined yet won\'t be able to use it. You can create a new link any time.', 'newspack-plugin' ); ?>
 						</p>
 
-						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__disable" data-error-text="<?php echo esc_attr( __( 'Could not disable. Please try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Disable link', 'newspack-plugin' ); ?></span></button>
+						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__disable" data-error-text="<?php echo esc_attr( __( 'Couldn\'t disable. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Disable link', 'newspack-plugin' ); ?></span></button>
 						<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--wide newspack-ui__modal__close"><?php esc_html_e( 'Cancel', 'newspack-plugin' ); ?></button>
 				</section>
 			</div><!-- .newspack-ui__modal__small -->

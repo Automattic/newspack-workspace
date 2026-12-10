@@ -297,6 +297,22 @@ abstract class Integration {
 	}
 
 	/**
+	 * User meta keys a frontend registration request may set through its
+	 * `metadata` param when it names this integration.
+	 *
+	 * The endpoint stores no other key from the request. It takes requests from
+	 * visitors with no account, and whoever sends the request chooses the value.
+	 * Declare a key only when nothing reads its value as verified, or when
+	 * validate_registration_request() rejects a request whose value it cannot
+	 * confirm.
+	 *
+	 * @return string[] User meta keys.
+	 */
+	public function get_registration_meta_keys(): array {
+		return [];
+	}
+
+	/**
 	 * Option prefix for the per-integration registration key seed.
 	 */
 	const REGISTRATION_SEED_OPTION_PREFIX = 'newspack_integration_registration_seed_';
@@ -904,6 +920,13 @@ abstract class Integration {
 	 * what Newspack appends. Before printing an empty state, a host checks
 	 * `\Newspack\My_Account_Donations::appends_donations_to( $slug, $user_id )`,
 	 * which is true when Newspack will list that reader's donations below it.
+	 *
+	 * A host that wants to hold those donations back, such as while its page asks
+	 * the reader to confirm their email, returns `false` from the
+	 * `newspack_my_account_append_donations` filter (`$append`, `$endpoint`,
+	 * `$user_id`). Add the filter before Newspack renders them, at priority 20
+	 * on the endpoint's action, and before any `appends_donations_to()` call:
+	 * hooking it on `init` covers both.
 	 *
 	 * The slug must not collide with a core My Account endpoint or one owned by
 	 * another plugin's My Account bridge — `newsletters` is reserved by

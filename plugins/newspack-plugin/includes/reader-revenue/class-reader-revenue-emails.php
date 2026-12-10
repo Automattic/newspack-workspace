@@ -174,11 +174,11 @@ class Reader_Revenue_Emails {
 				$available_placeholders,
 				[
 					[
-						'label'    => __( 'the email title containing the specific type of recurring subscription being cancelled', 'newspack-plugin' ),
+						'label'    => __( 'the email title containing the specific type of recurring subscription being canceled', 'newspack-plugin' ),
 						'template' => '*CANCELLATION_TITLE*',
 					],
 					[
-						'label'    => __( 'the type of recurring subscription being cancelled', 'newspack-plugin' ),
+						'label'    => __( 'the type of recurring subscription being canceled', 'newspack-plugin' ),
 						'template' => '*CANCELLATION_TYPE*',
 					],
 					[

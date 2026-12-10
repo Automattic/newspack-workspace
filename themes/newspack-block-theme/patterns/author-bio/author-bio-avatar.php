@@ -3,7 +3,7 @@
  * Title: Author Bio with Avatar
  * Slug: newspack-block-theme/author-bio-avatar
  * Categories: newspack-block-theme-author-bio
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  * Block Types: newspack-blocks/author-profile, core/avatar, core/post-author-name, core/post-author-biography
  *

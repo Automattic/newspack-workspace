@@ -583,6 +583,36 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * The fetch before freezing isn't held back by the refresh limit: a copy
+	 * cached minutes before the end settled is still fetched again.
+	 */
+	public function test_a_copy_cached_just_before_settling_is_fetched_again() {
+		$this->sign_in();
+		$this->create_running_test();
+		$this->end_request( 't', 'b' );
+		$ended_at = gmdate( 'Y-m-d\TH:i:s\Z', time() - Newspack_Popups_AB_Dashboard::SETTLE_SECONDS - MINUTE_IN_SECONDS );
+		$this->backdate_end( 't', $ended_at );
+		$test  = $this->rows( 't' )[0];
+		$key   = new ReflectionMethod( 'Newspack_Popups_AB_Dashboard', 'cache_key' );
+		$key->setAccessible( true );
+		$stale = $this->use_provider( $this->counts( 1000, 19, 1000, 20 ) );
+		set_transient(
+			$key->invoke( null, $test, $stale->get_slug() ),
+			[
+				'counts'     => $this->counts( 1000, 19, 1000, 20 ),
+				'fetched_at' => gmdate( 'c', time() - 2 * MINUTE_IN_SECONDS ),
+			],
+			HOUR_IN_SECONDS
+		);
+
+		$fresh = $this->use_provider( $this->counts( 1000, 19, 1000, 27 ) );
+		$stats = $this->stats_request( 't' )->get_data();
+		$this->assertCount( 1, $fresh->calls );
+		$this->assertSame( 27, $stats['variants']['b']['conversions'] );
+		$this->assertTrue( $stats['source']['final'] );
+	}
+
+	/**
 	 * When that second fetch fails, the cached copy is still shown, unfrozen.
 	 */
 	public function test_a_failed_refetch_keeps_the_cached_results() {

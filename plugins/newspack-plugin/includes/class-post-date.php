@@ -228,7 +228,7 @@ class Post_Date {
 	 * @return string Block content with time-ago applied, or unchanged.
 	 */
 	private static function maybe_apply_time_ago_to_block( $block_content ) {
-		if ( ! get_theme_mod( 'post_time_ago', false ) ) {
+		if ( ! get_theme_mod( 'post_time_ago', false ) || str_contains( $block_content, 'data-newspack-absolute-date' ) ) {
 			return $block_content;
 		}
 
@@ -250,6 +250,11 @@ class Post_Date {
 	/**
 	 * Filter the render output of core/post-date blocks.
 	 * Handles time-ago conversion, modified date visibility, and "Updated" label.
+	 *
+	 * Other plugins can keep a block's absolute date by putting a data-newspack-absolute-date
+	 * attribute on the block's wrapper or its <time> element in a render_block_core/post-date
+	 * filter that runs before this one (priority 10). The relative-time script honors the
+	 * same attribute on cached pages.
 	 *
 	 * @param string $block_content Rendered block content.
 	 * @param array  $block         Block data.
