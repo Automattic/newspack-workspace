@@ -944,6 +944,121 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An invoice names a donation line as the Donations page does, by how often it recurs,
+	 * and a line that is not a donation by its product name.
+	 */
+	public function test_invoice_names_donations_as_my_account_does() {
+		wp_set_current_user( $this->reader_id );
+		$yearly_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $yearly_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		foreach ( [
+			$this->monthly_product_id => 'month',
+			$yearly_product_id        => 'year',
+		] as $product_id => $period ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'subscription',
+					'meta' => [ '_subscription_period' => $period ],
+				]
+			);
+		}
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+
+		$names = [
+			'Monthly donation'  => $this->monthly_product_id,
+			'Yearly donation'   => $yearly_product_id,
+			'One-time donation' => $this->once_product_id,
+		];
+		foreach ( $names as $expected => $product_id ) {
+			$order = $this->create_invoice_order(
+				[],
+				[
+					'items' => [
+						new WC_Order_Item_Product(
+							[
+								'product_id' => $product_id,
+								'name'       => 'Donate: ' . $expected,
+							] 
+						),
+					],
+				]
+			);
+			$html  = My_Account_Invoices::render_invoice( $order );
+			$this->assertStringContainsString( $expected, $html );
+			$this->assertStringNotContainsString( 'Donate:', $html );
+		}
+
+		$order = $this->create_invoice_order(
+			[],
+			[
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => $this->other_product_id,
+							'name'       => 'Print edition',
+						] 
+					),
+				],
+			]
+		);
+		$this->assertStringContainsString( 'Print edition', My_Account_Invoices::render_invoice( $order ) );
+	}
+
+	/**
+	 * A donation that renews at an interval other than one period reads as recurring, and a
+	 * donation whose subscription holds a simple product is named from that subscription.
+	 */
+	public function test_invoice_names_other_donation_schedules() {
+		wc_create_mock_product(
+			[
+				'id'   => $this->monthly_product_id,
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'          => 'month',
+					'_subscription_period_interval' => 3,
+				],
+			]
+		);
+		$item = new WC_Order_Item_Product(
+			[
+				'product_id' => $this->monthly_product_id,
+				'name'       => 'Donate: Quarterly',
+			] 
+		);
+		$this->assertSame( 'Recurring donation', My_Account_Invoices::get_item_name( $this->create_order( [ 'items' => [ $item ] ] ), $item ) );
+
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'week',
+				'billing_interval' => 1,
+				'products'         => [ $this->once_product_id ],
+			]
+		);
+		$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$item         = new WC_Order_Item_Product(
+			[
+				'product_id' => $this->once_product_id,
+				'name'       => 'Donate',
+			] 
+		);
+		$this->assertSame( 'Weekly donation', My_Account_Invoices::get_item_name( $renewal, $item ) );
+	}
+
+	/**
 	 * Amounts in different currencies are totalled apart, the store's currency first.
 	 */
 	public function test_statement_totals_by_currency() {
