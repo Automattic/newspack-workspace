@@ -11,13 +11,14 @@
 #      the two are not always the same (super-cool-ad-inserter's domain is
 #      `scaip`), and extracting with the wrong domain yields a template holding
 #      only the file-header strings while looking perfectly healthy.
-#   2. Where the unit ships .po translations (newspack-plugin, newspack-blocks
-#      and the classic newspack-theme), folds the new template into each .po
-#      with msgmerge, rebuilds the .mo with msgfmt, and, for units that load
-#      script translations, regenerates the JS translation JSON with
-#      `wp i18n make-json --no-purge` (no-purge so translations for JS
-#      files absent from this build survive for the next run, mirroring the
-#      legacy workflow and newspack-blocks/bin/update-translations.sh).
+#   2. Where the unit ships .po translations (newspack-plugin, newspack-blocks,
+#      newspack-content-blocks and the classic newspack-theme), folds the new
+#      template into each .po with msgmerge, rebuilds the .mo with msgfmt, and,
+#      for units that load script translations, regenerates the JS
+#      translation JSON with `wp i18n make-json --no-purge` (no-purge so
+#      translations for JS files absent from this build survive for the next
+#      run, mirroring the legacy workflow and
+#      newspack-blocks/bin/update-translations.sh).
 #   3. Reverts units whose only change is header churn. Regenerating always
 #      rewrites POT-Creation-Date, and rewrites Project-Id-Version whenever the
 #      unit released since the last run, so a no-op regeneration still produces
@@ -46,9 +47,10 @@
 #   --strict   Exit 1 if any unit failed to regenerate or was skipped.
 #
 # Requires php and wp (WP-CLI) on PATH unless --dry-run, plus msgmerge and
-# msgfmt for the units that ship .po files (newspack-plugin, newspack-blocks and
-# the classic newspack-theme). On macOS: `brew install wp-cli gettext`, and
-# gettext is keg-only so its bin directory needs adding to PATH.
+# msgfmt for the units that ship .po files (newspack-plugin, newspack-blocks,
+# newspack-content-blocks and the classic newspack-theme). On macOS:
+# `brew install wp-cli gettext`, and gettext is keg-only so its bin directory
+# needs adding to PATH.
 
 set -euo pipefail
 shopt -s nullglob
@@ -150,8 +152,9 @@ resolve_unit() {
 	# make-json would write a new JSON file for every new hash and, with
 	# --no-purge, never remove the old one, so each release would commit
 	# another batch of files nothing reads. UNIT_JSON_SCRIPTS limits the JSON
-	# kept to the listed scripts; empty keeps all of it.
-	UNIT_MAKE_JSON=true
+	# kept to the listed scripts; empty keeps all of it. The list mirrors the
+	# wp_set_script_translations() calls in
+	# plugins/newspack-plugin/includes/class-newspack-blocks.php.
 	UNIT_JSON_SCRIPTS=()
 	if [ "$unit" = "plugins/newspack-plugin" ]; then
 		UNIT_JSON_SCRIPTS=( dist/editor.js dist/placeholder_blocks.js )
@@ -273,23 +276,31 @@ generate_unit() {
 			msgmerge --quiet "$base" "$(basename "$UNIT_POT")" -o "$base.tmp"
 			mv "$base.tmp" "$base"
 			msgfmt "$base" -o "${base%.po}.mo"
-			if $UNIT_MAKE_JSON && [ ${#UNIT_JSON_SCRIPTS[@]} -eq 0 ]; then
-				php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$base" .
-			elif $UNIT_MAKE_JSON; then
+
+			# make-json copies fuzzy entries into the JSON, where msgfmt
+			# leaves them out of the .mo, so a guess msgmerge made would show
+			# in the editor. Build the JSON from a copy without them.
+			local json_tmp script json
+			json_tmp=$(mktemp -d)
+			trap 'rm -rf "$json_tmp"' EXIT
+			mkdir "$json_tmp/src" "$json_tmp/out"
+			msgattrib --no-fuzzy "$base" -o "$json_tmp/src/$base"
+			php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$json_tmp/src/$base" "$json_tmp/out"
+			if [ ${#UNIT_JSON_SCRIPTS[@]} -eq 0 ]; then
+				for json in "$json_tmp"/out/*.json; do
+					mv "$json" .
+				done
+			else
 				# WordPress names a script's translation file
-				# <domain>-<locale>-<md5 of the script's relative path>.json,
-				# so write everything to a scratch directory and keep only
-				# the listed scripts' files.
-				local json_tmp script json
-				json_tmp=$(mktemp -d)
-				php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$base" "$json_tmp"
+				# <domain>-<locale>-<md5 of the script's relative path>.json.
 				for script in "${UNIT_JSON_SCRIPTS[@]}"; do
 					json="${base%.po}-$(php -r 'echo md5( $argv[1] );' "$script").json"
-					if [ -f "$json_tmp/$json" ]; then
-						mv "$json_tmp/$json" "$json"
+					if [ -f "$json_tmp/out/$json" ]; then
+						mv "$json_tmp/out/$json" "$json"
+					else
+						echo "WARNING: $UNIT_ROOT: no translations for $script in $base; check UNIT_JSON_SCRIPTS still matches the enqueued scripts" >&2
 					fi
 				done
-				rm -rf "$json_tmp"
 			fi
 		)
 	done
