@@ -72,6 +72,26 @@ final class Patterns {
 	}
 
 	/**
+	 * Outputs the markup of one of the theme's template files, so a pattern can offer a
+	 * template's design without a second copy of it. Template Types patterns use this to
+	 * appear when a template is created in the Site Editor.
+	 *
+	 * @param string $name Template path under templates/, without the extension, such as `single/large-image`.
+	 */
+	public static function render_template( $name ) {
+		if ( ! preg_match( '#^[a-z0-9-]+(/[a-z0-9-]+)?$#', $name ) ) {
+			return;
+		}
+
+		$file = \get_theme_file_path( 'templates/' . $name . '.html' );
+		if ( ! is_readable( $file ) ) {
+			return;
+		}
+
+		echo file_get_contents( $file ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+	}
+
+	/**
 	 * Add block pattern categories.
 	 *
 	 * @since Newspack Block Theme 1.0

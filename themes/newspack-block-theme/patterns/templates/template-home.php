@@ -1,0 +1,12 @@
+<?php
+/**
+ * Title: Blog Home
+ * Slug: newspack-block-theme/template-home
+ * Template Types: home
+ * Viewport Width: 1400
+ * Inserter: no
+ *
+ * @package Newspack_Block_Theme
+ */
+
+\Newspack_Block_Theme\Patterns::render_template( 'home' );
