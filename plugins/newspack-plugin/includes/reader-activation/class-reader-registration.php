@@ -201,8 +201,7 @@ final class Reader_Registration {
 		}
 
 		$reserved_keys = [
-			// Other systems' identifiers, read via get_user_option(), which falls back
-			// to the unprefixed key. WooPayments needs all three.
+			// Other systems' identifiers. WooPayments needs all three of its keys.
 			'wpcom_user_id',
 			'_stripe_customer_id',
 			'_wcpay_customer_id',
@@ -227,10 +226,8 @@ final class Reader_Registration {
 			return true;
 		}
 
-		// get_user_option() reads the blog-prefixed form of a key (wp__stripe_customer_id)
-		// ahead of the unprefixed one, so a prefixed alias is read back as the reserved
-		// key itself. A bare-key match alone would let that alias through; treat any
-		// table-prefixed form of a reserved key, or of a reserved prefix, as reserved too.
+		// A table-prefixed alias is read back as the key it stands for, so it is
+		// reserved whenever that key, or its prefix, is.
 		foreach ( self::strip_table_prefix( $key ) as $unprefixed ) {
 			if ( in_array( $unprefixed, $reserved_keys, true ) ) {
 				return true;

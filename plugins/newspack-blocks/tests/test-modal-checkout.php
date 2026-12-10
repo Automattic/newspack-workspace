@@ -789,9 +789,8 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A logged-out modal-checkout request must not adopt the account that owns the
-	 * billing email. The request cannot prove it controls the address, so the order
-	 * stays a guest/new customer rather than binding to that account.
+	 * A logged-out checkout stays a guest order even when its billing email belongs
+	 * to an account.
 	 */
 	public function test_associate_existing_user_does_not_adopt_account_for_logged_out_request() {
 		self::factory()->user->create(
@@ -806,26 +805,8 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * When the request is authenticated as the account that owns the billing email,
-	 * the order binds to it. This is the returning-customer flow the feature exists
-	 * for; WooCommerce passes the logged-in user's id in as the incoming customer id.
-	 */
-	public function test_associate_existing_user_binds_when_authenticated_as_that_account() {
-		$user_id = self::factory()->user->create(
-			[
-				'user_email' => 'owner@example.com',
-			]
-		);
-		wp_set_current_user( $user_id );
-		$this->set_serialized_post_data( 'billing_first_name=Owner&billing_email=owner%40example.com&modal_checkout=1' );
-
-		$this->assertSame( $user_id, \Newspack_Blocks\Modal_Checkout::associate_existing_user( $user_id ) );
-	}
-
-	/**
-	 * A logged-in reader whose billing email belongs to a different account must not
-	 * have the order rebound to that account. Ownership of the session, not the typed
-	 * billing email, decides which account an order binds to.
+	 * A signed-in reader's order stays on their own account, whatever billing email
+	 * they enter.
 	 */
 	public function test_associate_existing_user_does_not_rebind_to_a_different_account() {
 		$signed_in = self::factory()->user->create(

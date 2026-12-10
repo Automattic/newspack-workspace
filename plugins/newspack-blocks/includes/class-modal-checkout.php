@@ -3627,17 +3627,15 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Associate a modal-checkout order with the existing account that owns the
-	 * billing email, but only when the request is authenticated as that account.
+	 * Use the account that owns the billing email as the order's customer, but only
+	 * when the session is signed in as that account.
 	 *
-	 * The billing email in a modal-checkout request is attacker-controlled and the
-	 * request can be anonymous, so a logged-out request cannot establish that the
-	 * sender owns the named account. Binding the order to it anyway would attach the
-	 * order, and the billing-profile write WooCommerce performs on the resolved
-	 * customer, to an account the sender does not control. So the order is bound only
-	 * when the current session is already authenticated as that account; otherwise it
-	 * proceeds as a guest or new customer, and a returning reader is reunited with
-	 * their account through Reader Activation's authenticated path instead.
+	 * The billing email is a submitted field, so it says nothing about who is checking
+	 * out. Binding on it alone would put the order, and the billing details WooCommerce
+	 * saves to its customer, on an account the shopper may not own. A logged-out
+	 * checkout on an email that already has an account therefore becomes a guest
+	 * order, and nothing joins it to that account afterwards. Access granted for a
+	 * one-time purchase is looked up by customer, so that reader doesn't receive it.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
@@ -3655,7 +3653,7 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Don't force account registration/login on Woo purchases for existing users.
+	 * Decide whether a modal checkout has to create or sign in to an account.
 	 *
 	 * @param array $data Array of Woo checkout data.
 	 *
@@ -3673,12 +3671,12 @@ final class Modal_Checkout {
 			return $data;
 		}
 
-		// A logged-out reader buying a subscription has to authenticate first. WooCommerce
-		// Subscriptions needs a customer on the order, and a subscription is bound to an
-		// account only when the session is signed in as it (see associate_existing_user()),
-		// so a guest subscription order has no customer to attach and cannot complete. Require
-		// registration/login here rather than let it reach that failure. The modal routes
-		// these readers to the auth prompt first; this backstops a request that skips it.
+		// A logged-out reader buying a subscription has to sign in or register first: a
+		// subscription needs a customer, and a logged-out session is never bound to an
+		// existing account (see associate_existing_user()). With Reader Activation on, the
+		// modal asks the reader to sign in before checkout opens, and this covers a request
+		// that skipped that step. With it off there is no sign-in step, so a reader whose
+		// email already has an account can't complete this checkout.
 		if ( ! \is_user_logged_in() && self::cart_contains_subscription() ) {
 			\add_filter( 'woocommerce_checkout_registration_required', '__return_true', 9999 );
 			return $data;
@@ -3702,7 +3700,7 @@ final class Modal_Checkout {
 	 *
 	 * @return bool
 	 */
-	private static function cart_contains_subscription() {
+	private static function cart_contains_subscription(): bool {
 		return class_exists( 'WC_Subscriptions_Cart' )
 			&& method_exists( 'WC_Subscriptions_Cart', 'cart_contains_subscription' )
 			&& \WC_Subscriptions_Cart::cart_contains_subscription();
