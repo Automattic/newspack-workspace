@@ -295,13 +295,21 @@ domReady( () => {
 			}
 
 			// Update the modal title and width to reflect the transaction's result.
-			const isSuccess = !! container.querySelector( '.modal-checkout-thankyou' );
+			const thankyou = container.querySelector( '.modal-checkout-thankyou' );
+			const isSuccess = !! thankyou;
+			const giftTitle = thankyou?.dataset.modalTitle || '';
 			setModalSize( 'small' );
-			setModalTitle( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : checkoutTitle );
-			setModalHeaderHidden( isSuccess );
+			setModalTitle( giftTitle || ( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : checkoutTitle ) );
+			setModalHeaderHidden( isSuccess && ! giftTitle );
 			setModalReady( container );
 			hideProcessingPaymentScreen();
-			focusCheckout( container.querySelector( 'h2#modal-checkout-product-details' ) );
+			if ( giftTitle ) {
+				const header = modalCheckout.querySelector( `.${ MODAL_CLASS_PREFIX }__header h2` );
+				header?.setAttribute( 'tabindex', '-1' );
+				focusCheckout( header );
+			} else {
+				focusCheckout( container.querySelector( 'h2#modal-checkout-product-details' ) );
+			}
 		} );
 
 		// Resubmit modal checkout form if an unrecoverable error is encountered.
