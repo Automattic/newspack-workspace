@@ -185,7 +185,7 @@ class Test_Elevation extends WP_UnitTestCase {
 	 * keeps the light theme.json defaults in its settings and still gets the dark tokens.
 	 */
 	public function test_user_origin_nocturne_copy_gets_dark_tokens() {
-		$nocturne = wp_json_file_decode( get_theme_file_path( 'styles/10-nocturne.json' ), [ 'associative' => true ] );
+		$nocturne = wp_json_file_decode( get_theme_file_path( 'styles/05-nocturne.json' ), [ 'associative' => true ] );
 		$settings = $nocturne['settings'];
 		unset( $settings['custom']['elevation'] );
 
