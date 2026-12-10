@@ -265,7 +265,34 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 		$output = $this->render_byline_block( [ 'prefix' => '' ] );
 
 		$this->assertStringContainsString( 'Test Author', $output, 'Should contain author name.' );
-		$this->assertStringNotContainsString( 'By ', $output, 'Should not contain a prefix.' );
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $output, 'Should render nothing before the author.' );
+	}
+
+	/**
+	 * Test that a saved empty prefix stays empty through core's block rendering, while an omitted one gets the default.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::get_translated_prefix
+	 */
+	public function test_core_render_distinguishes_empty_and_omitted_prefix() {
+		global $post;
+		$post = get_post( self::$post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$render = static function ( array $attrs ) {
+			return render_block(
+				[
+					'blockName'    => 'newspack/byline',
+					'attrs'        => $attrs,
+					'innerBlocks'  => [],
+					'innerHTML'    => '',
+					'innerContent' => [],
+				]
+			);
+		};
+
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $render( [ 'prefix' => '' ] ), 'A saved empty prefix should render no prefix.' );
+		$this->assertStringContainsString( '<span class="byline">By <span class="author vcard">', $render( [] ), 'An omitted prefix should take the default.' );
+		$this->assertStringContainsString( '<span class="byline"><span class="author vcard">', $render( [ 'prefix' => '  ' ] ), 'A whitespace-only prefix should render no prefix, as in the editor.' );
 	}
 
 	/**

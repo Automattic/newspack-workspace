@@ -139,7 +139,7 @@ final class Byline_Block {
 		return sprintf(
 			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
 			$wrapper_attributes,
-			! empty( $prefix ) ? esc_html( $prefix ) . ' ' : '',
+			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$byline_content
 		);
 	}
@@ -230,7 +230,7 @@ final class Byline_Block {
 		return sprintf(
 			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
 			$wrapper_attributes,
-			! empty( $prefix ) ? esc_html( $prefix ) . ' ' : '',
+			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$author_html
 		);
 	}
@@ -247,6 +247,7 @@ final class Byline_Block {
 	 * @return string The translated or custom prefix.
 	 */
 	private static function get_translated_prefix( string $prefix ) {
+		$prefix = trim( $prefix );
 		// Translate the English default while preserving an explicitly empty prefix.
 		if ( 'By' === $prefix ) {
 			return __( 'By', 'newspack-plugin' );
