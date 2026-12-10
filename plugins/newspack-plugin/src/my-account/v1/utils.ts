@@ -1,15 +1,19 @@
 /* global newspackMyAccountV1 */
 
-import { onOverlaysClose, queuePageReload } from '../../reader-activation/utils';
+import { getPaymentReturnUrl, onOverlaysClose, queuePageReload } from '../../reader-activation/utils';
 
 window.newspackRAS = window.newspackRAS || [];
 
 let modalCheckoutRedirectUrl: string | null = null;
 
+const PAYMENT_RETURN_ACTIONS = [ 'resubscribe', 'renewal_early', 'donation_renewal', 'subscription_renewal', 'pay_order' ];
+
 /**
- * Where to send the reader once a modal checkout closes: the subscription it paid for,
- * the Donations page after a donation is restarted, or the order's page. Null reloads
- * the current page instead, as after paying for a donation the reader is already on.
+ * Where to send the reader once a modal checkout closes. A payment toward a donation or
+ * subscription returns through My Account, which leads to what was paid for and says
+ * what changed. Otherwise: the subscription it paid for, the Donations page after a
+ * donation is bought again, or the order's page. Null reloads the current page instead,
+ * as after paying for a donation the reader is already on.
  *
  * @param data       The order details object.
  * @param actionType The action of the button that opened the checkout.
@@ -17,6 +21,9 @@ let modalCheckoutRedirectUrl: string | null = null;
  */
 export function getCheckoutRedirectUrl( data: NewspackModalCheckoutOrderDetails, actionType: string ): string | null {
 	const { subscription_renewal, subscription_ids, order_id, product_type } = data;
+	if ( order_id && newspackMyAccountV1.paymentReturnUrl && PAYMENT_RETURN_ACTIONS.includes( actionType ) ) {
+		return getPaymentReturnUrl( newspackMyAccountV1.paymentReturnUrl, order_id );
+	}
 	if ( subscription_ids?.length ) {
 		return `${ newspackMyAccountV1.myAccountUrl }/view-subscription/${ subscription_ids[ 0 ] }`;
 	}

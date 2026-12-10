@@ -1155,8 +1155,9 @@ class Subscriptions_Tiers {
 		// tell one plan from another: with more than one plan on offer, the frequency
 		// control is what posts the choice, even when each bucket holds a single tier.
 		$should_render_tabs = ! $is_single_tier || $is_nyp || ( $plan_fields && count( $frequencies ) > 1 );
+		$payment_return_url = $switch_data && function_exists( 'is_account_page' ) && \is_account_page() ? My_Account_Payment_Return::get_base_url() : '';
 		?>
-		<form class="newspack__subscription-tiers__form <?php echo esc_attr( $is_nyp ? 'nyp' : '' ); ?>" target="newspack_modal_checkout_iframe" data-title="<?php echo esc_attr( $title ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>">
+		<form class="newspack__subscription-tiers__form <?php echo esc_attr( $is_nyp ? 'nyp' : '' ); ?>" target="newspack_modal_checkout_iframe" data-title="<?php echo esc_attr( $title ); ?>" data-product-id="<?php echo esc_attr( $product ? $product->get_id() : '' ); ?>" data-payment-return-url="<?php echo esc_url( $payment_return_url ); ?>">
 			<?php if ( $should_render_tabs ) : ?>
 				<div class="newspack-ui__segmented-control">
 					<?php

@@ -2586,6 +2586,19 @@ function wcs_order_contains_renewal( $order ) {
 	return (int) $order->get_meta( '_subscription_renewal' ) > 0;
 }
 /**
+ * Real WCS reads the `_subscription_renewal_early` meta it stores on an early renewal order.
+ *
+ * @param WC_Order|int $order Order or order ID.
+ *
+ * @return bool
+ */
+function wcs_order_contains_early_renewal( $order ) {
+	if ( is_int( $order ) ) {
+		$order = wc_get_order( $order );
+	}
+	return $order instanceof \WC_Order && wcs_order_contains_renewal( $order ) && (bool) $order->get_meta( '_subscription_renewal_early' );
+}
+/**
  * Real WCS accepts a type or a list of types, with 'any' standing for all four.
  * Renewal, resubscribe and switch orders are linked by the `_subscription_<type>`
  * meta real WCS stores on them; a parent order is one a subscription names as
