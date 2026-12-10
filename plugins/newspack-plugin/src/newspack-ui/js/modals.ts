@@ -484,7 +484,7 @@ function keepSelect2InDialogs() {
 	} );
 }
 
-const setUpModals = new WeakSet< HTMLElement >();
+const modalsSetUp = new WeakSet< HTMLElement >();
 
 /**
  * Set a newspack-ui modal up. The page's modals are set up once the page is ready;
@@ -493,10 +493,10 @@ const setUpModals = new WeakSet< HTMLElement >();
  * @param modal The modal container.
  */
 export function setupModal( modal: NewspackModalElement ) {
-	if ( setUpModals.has( modal ) ) {
+	if ( modalsSetUp.has( modal ) ) {
 		return;
 	}
-	setUpModals.add( modal );
+	modalsSetUp.add( modal );
 
 	// Assumed present in every modal container; the fetch-button handlers below rely on it.
 	const content = modal.querySelector( '.newspack-ui__modal__content' ) as Element;
