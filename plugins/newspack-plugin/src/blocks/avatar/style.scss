@@ -27,6 +27,11 @@
 			border-radius: 50%;
 			display: flex;
 		}
+
+		img {
+			height: var(--avatar-size);
+			width: var(--avatar-size);
+		}
 	}
 
 	.newspack-avatar-wrapper--placeholder {
