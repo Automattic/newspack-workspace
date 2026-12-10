@@ -95,13 +95,34 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
-	 * The test's competitors, keyed by prompt ID, each its segment names.
+	 * A test's row in the tab's list.
+	 *
+	 * @param string $test_id Test ID.
+	 * @return array
+	 */
+	private function listed( $test_id ) {
+		return array_values( array_filter( Newspack_Popups_AB_Dashboard::get_list_data()['tests'], fn( $test ) => $test_id === $test['test_id'] ) )[0];
+	}
+
+	/**
+	 * The test's competitors as the tab lists them, keyed by prompt ID, each its
+	 * segment names.
 	 *
 	 * @return array
 	 */
 	private function competitors() {
-		$test = array_values( array_filter( Newspack_Popups_AB_Tests::get_tests(), fn( $test ) => 'test' === $test['test_id'] ) )[0];
-		return array_column( $test['competitors'], 'segments', 'id' );
+		return array_column( $this->listed( 'test' )['competitors'], 'segments', 'id' );
+	}
+
+	/**
+	 * Only the tab's list works competitors out; the other get_tests() callers,
+	 * such as the stats route and ending a test, don't pay for them.
+	 */
+	public function test_only_the_list_works_out_competitors() {
+		$this->running_test();
+		$newer = $this->prompt( '2026-01-03 00:00:00' );
+		self::assertSame( [ $newer => [] ], $this->competitors() );
+		self::assertSame( [], Newspack_Popups_AB_Tests::get_tests()[0]['competitors'] );
 	}
 
 	/**
@@ -193,6 +214,8 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 	/**
 	 * The page order the time-trigger rule rests on: an unsegmented,
 	 * time-triggered overlay renders ahead of a segmented, scroll-triggered one.
+	 * This pins the inserter's behavior rather than this branch's code, so the
+	 * ranking breaks loudly if that order ever changes.
 	 */
 	public function test_page_renders_time_trigger_first() {
 		$members = $this->segment( 'Members' );
@@ -227,20 +250,40 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
-	 * Overlays in different categories never share a page; one with no
-	 * categories shows on any.
+	 * Overlays in different categories meet on a post filed under both; one
+	 * with no categories shows wherever the test does.
 	 */
 	public function test_categories_decide_shared_pages() {
 		$news   = self::factory()->category->create();
 		$sports = self::factory()->category->create();
 		$this->running_test();
-		wp_set_post_categories( array_column( Newspack_Popups_AB_Tests::get_test_prompts( 'test' ), 'id' )[0], [ $news ] );
-		wp_set_post_categories( array_column( Newspack_Popups_AB_Tests::get_test_prompts( 'test' ), 'id' )[1], [ $news ] );
+		foreach ( Newspack_Popups_AB_Tests::get_test_prompts( 'test' ) as $version ) {
+			wp_set_post_categories( $version['id'], [ $news ] );
+		}
 		$newer = $this->prompt( '2026-01-03 00:00:00' );
 		wp_set_post_categories( $newer, [ $sports ] );
-		self::assertSame( [], $this->competitors(), 'Different categories.' );
+		self::assertSame( [], $this->competitors(), 'No post is filed under both.' );
+		self::factory()->post->create( [ 'post_category' => [ $news, $sports ] ] );
+		self::assertSame( [ $newer => [] ], $this->competitors(), 'A post is filed under both.' );
 		wp_set_post_categories( $newer, [] );
 		self::assertSame( [ $newer => [] ], $this->competitors(), 'No categories.' );
+	}
+
+	/**
+	 * Another running test's versions rank at that test's oldest version, as
+	 * the inserter places them, not at their own dates.
+	 */
+	public function test_other_running_test_ranks_at_its_oldest_version() {
+		$this->running_test();
+		$this->prompt( '2025-12-01 00:00:00', [], [], 'other', 'a' );
+		$this->prompt( '2026-01-03 00:00:00', [], [], 'other', 'b' );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		self::assertSame( [], $this->competitors(), 'The other test started first.' );
+
+		$this->prompt( '2026-01-04 00:00:00', [], [], 'newer', 'a' );
+		$newer_b = $this->prompt( '2026-01-05 00:00:00', [], [], 'newer', 'b' );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		self::assertArrayHasKey( $newer_b, $this->competitors(), 'The other test started later.' );
 	}
 
 	/**
@@ -265,7 +308,6 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 
 		$this->prompt( '2026-01-01 00:00:00', [ 'placement' => 'inline' ], [], 'inline-test', 'a' );
 		$this->prompt( '2026-01-02 00:00:00', [ 'placement' => 'inline' ], [], 'inline-test', 'b' );
-		$inline = array_values( array_filter( Newspack_Popups_AB_Tests::get_tests(), fn( $test ) => 'inline-test' === $test['test_id'] ) )[0];
-		self::assertSame( [], $inline['competitors'], 'An inline test.' );
+		self::assertSame( [], $this->listed( 'inline-test' )['competitors'], 'An inline test.' );
 	}
 }
