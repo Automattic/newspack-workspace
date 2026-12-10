@@ -175,17 +175,15 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	/**
 	 * Every template file has a pattern, except the ones listed in NOT_OFFERED.
 	 */
-	public function test_every_creatable_template_has_a_pattern() {
-		$offered = [];
-		foreach ( $this->get_template_patterns() as $pattern ) {
-			$offered[] = $this->normalize( $pattern['content'] );
-		}
+	public function test_every_template_has_a_pattern_or_a_reason_not_to() {
+		$offered = wp_list_pluck( $this->pattern_map(), 0 );
 
 		foreach ( $this->get_template_names() as $name ) {
 			if ( in_array( $name, self::NOT_OFFERED, true ) ) {
-				continue;
+				$this->assertNotContains( $name, $offered, $name . ' is listed as not offered but has a pattern.' );
+			} else {
+				$this->assertContains( $name, $offered, $name . ' has no template pattern.' );
 			}
-			$this->assertContains( $this->get_template_markup( $name ), $offered, $name . ' has no template pattern.' );
 		}
 	}
 
