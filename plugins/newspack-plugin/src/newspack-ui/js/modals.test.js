@@ -640,4 +640,37 @@ describe( 'newspack-ui drawers', () => {
 		expect( drawer.dataset.state ).toBe( 'closed' );
 		expect( trigger.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
 	} );
+
+	it( 'sets up a drawer added after the page loaded, once', async () => {
+		document.body.innerHTML =
+			'<a id="trigger" href="https://example.test/my-account/" aria-controls="drawer" aria-expanded="false">My Account</a>';
+		let setupModal;
+		jest.isolateModules( () => {
+			( { setupModal } = require( './modals' ) );
+		} );
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			`<div id="drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed">
+				<div class="newspack-ui__modal-container__overlay"></div>
+				<div class="newspack-ui__modal"><section class="newspack-ui__modal__content"></section></div>
+			</div>`
+		);
+		const drawer = document.getElementById( 'drawer' );
+		const trigger = document.getElementById( 'trigger' );
+		setupModal( drawer );
+		setupModal( drawer );
+
+		expect( drawer.hasAttribute( 'data-drawer-ready' ) ).toBe( true );
+		drawer.setAttribute( 'data-state', 'open' );
+		await nextTask();
+		expect( trigger.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+
+		const closed = jest.fn();
+		drawer.addEventListener( 'closeModal', closed );
+		drawer.querySelector( '.newspack-ui__modal-container__overlay' ).click();
+		await nextTask();
+		expect( drawer.dataset.state ).toBe( 'closed' );
+		expect( trigger.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+		expect( closed ).toHaveBeenCalledTimes( 1 );
+	} );
 } );

@@ -290,6 +290,71 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A signed-out visitor's page says where to fetch the drawer once they sign in on
+	 * it, unless the drawer is off.
+	 */
+	public function test_signed_out_page_points_to_the_drawer_markup() {
+		$url = rest_url( NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE );
+		$this->assertSame( $url, My_Account_Drawer::get_markup_url() );
+
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		remove_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, false );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		Reader_Activation::update_setting( My_Account_Drawer::SETTING, true );
+
+		$this->sign_in_reader();
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
+	 * The My Account page has no drawer, so it never fetches one.
+	 */
+	public function test_account_page_does_not_point_to_the_drawer_markup() {
+		if ( My_Account::woocommerce_owns_shell() ) {
+			$this->markTestSkipped( 'WooCommerce is active; native path not exercised.' );
+		}
+		$this->go_to( get_permalink( $this->account_page_id ) );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
+	 * Request the drawer's markup.
+	 *
+	 * @return WP_REST_Response
+	 */
+	private function request_markup() {
+		return rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) );
+	}
+
+	/**
+	 * Only a signed-in visitor gets the drawer's markup.
+	 */
+	public function test_markup_route_requires_sign_in() {
+		$this->assertSame( 401, $this->request_markup()->get_status() );
+	}
+
+	/**
+	 * A reader who signed in on the page gets the drawer the next page would render
+	 * for them, never stored by a cache, and none when the drawer is off for them.
+	 */
+	public function test_markup_route_gives_the_readers_drawer() {
+		$this->sign_in_reader();
+		$response = $this->request_markup();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
+		$this->assertSame( $this->render(), $response->get_data()['html'] );
+		$this->assertStringContainsString( 'id="' . My_Account_Drawer::ELEMENT_ID . '"', $response->get_data()['html'] );
+
+		add_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+		$this->assertSame( '', $this->request_markup()->get_data()['html'] );
+		remove_filter( 'newspack_my_account_drawer_enabled', '__return_false' );
+	}
+
+	/**
 	 * Only a signed-in visitor can list account pages.
 	 */
 	public function test_items_route_requires_sign_in() {

@@ -45,6 +45,8 @@ const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
 
 const stateObservers = new WeakMap< HTMLElement, MutationObserver >();
 
+let drawerRequest: Promise< HTMLElement | null > | null = null;
+
 /**
  * The My Account drawer, if this page has one.
  *
@@ -311,4 +313,69 @@ export function initAccountDrawer( accountUrl?: string ) {
 		trigger.addEventListener( 'focus', handleTriggerIntent );
 		trigger.addEventListener( 'touchstart', handleTriggerIntent, { passive: true } );
 	} );
+}
+
+/**
+ * Add the drawer to a page that was rendered for a signed-out visitor who has now
+ * signed in, so their account links open it, as they would on the next page. The
+ * page's REST nonce was made for the signed-out visitor, so a fresh one is fetched
+ * first. A failed request leaves the account links going to the My Account page,
+ * and is tried again on the next call.
+ *
+ * @param drawerUrl  The REST URL of the drawer's markup.
+ * @param nonceUrl   The URL that gives the signed-in user a REST nonce.
+ * @param accountUrl The My Account page URL, so other links to it open the drawer too.
+ * @return Settles with the drawer, or null when there is none for the reader.
+ */
+export function loadAccountDrawer( drawerUrl: string, nonceUrl: string, accountUrl?: string ): Promise< HTMLElement | null > {
+	if ( getAccountDrawer() ) {
+		return Promise.resolve( getAccountDrawer() );
+	}
+	if ( drawerRequest ) {
+		return drawerRequest;
+	}
+	const setupModal = window.newspackUI?.setupModal;
+	if ( ! drawerUrl || ! nonceUrl || ! setupModal ) {
+		return Promise.resolve( null );
+	}
+	const request = fetch( nonceUrl, { credentials: 'same-origin' } )
+		.then( response => {
+			if ( ! response.ok ) {
+				throw new Error( String( response.status ) );
+			}
+			return response.text();
+		} )
+		.then( nonce =>
+			fetch( drawerUrl, {
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': nonce.trim() },
+			} )
+		)
+		.then( response => {
+			if ( ! response.ok ) {
+				throw new Error( String( response.status ) );
+			}
+			return response.json() as Promise< { html?: string } >;
+		} )
+		.then( data => {
+			if ( getAccountDrawer() ) {
+				return getAccountDrawer();
+			}
+			const template = document.createElement( 'template' );
+			template.innerHTML = typeof data?.html === 'string' ? data.html : '';
+			const drawer = template.content.querySelector< HTMLElement >( `#${ ACCOUNT_DRAWER_ID }` );
+			if ( ! drawer ) {
+				return null;
+			}
+			document.body.appendChild( drawer );
+			setupModal( drawer );
+			initAccountDrawer( accountUrl );
+			return drawer;
+		} )
+		.catch( () => null )
+		.finally( () => {
+			drawerRequest = null;
+		} );
+	drawerRequest = request;
+	return request;
 }

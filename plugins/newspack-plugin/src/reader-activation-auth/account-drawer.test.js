@@ -6,7 +6,7 @@
  * page stands in when they can't be loaded.
  */
 
-import { initAccountDrawer, isPlainClick, loadAccountItems } from './account-drawer';
+import { initAccountDrawer, isPlainClick, loadAccountDrawer, loadAccountItems } from './account-drawer';
 import { connectDrawerTrigger, openDrawer } from '../newspack-ui/js/drawers';
 
 window.newspackUI = { connectDrawerTrigger, openDrawer };
@@ -412,5 +412,86 @@ describe( 'account pages', () => {
 		getDrawer().setAttribute( 'data-state', 'open' );
 		await Promise.resolve();
 		expect( payment.style.display ).toBe( hides ? 'none' : '' );
+	} );
+} );
+
+describe( 'drawer for a reader who signs in on the page', () => {
+	const DRAWER_URL = 'https://example.test/wp-json/newspack/v1/my-account/drawer';
+	const NONCE_URL = 'https://example.test/wp-admin/admin-ajax.php?action=rest-nonce';
+	const DRAWER_HTML = `<dialog id="newspack-reader-account-drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed"><div class="newspack-ui__modal"></div></dialog>`;
+
+	/**
+	 * Answer the nonce request, then the drawer request.
+	 *
+	 * @param {Object} drawer The drawer response: its body, or a failing status.
+	 */
+	function mockRequests( drawer = { body: { html: DRAWER_HTML } } ) {
+		global.fetch = jest.fn( url =>
+			Promise.resolve(
+				url === NONCE_URL
+					? { ok: true, text: () => Promise.resolve( 'fresh-nonce\n' ) }
+					: { ok: ! drawer.status, status: drawer.status, json: () => Promise.resolve( drawer.body || {} ) }
+			)
+		);
+	}
+
+	beforeEach( () => {
+		window.newspackUI.setupModal = jest.fn( modal => modal.setAttribute( 'data-drawer-ready', '' ) );
+		document.body.innerHTML = `<a class="newspack-reader__account-link" href="${ ACCOUNT_URL }">My Account</a>`;
+	} );
+
+	afterEach( () => {
+		delete window.newspackUI.setupModal;
+	} );
+
+	it( 'adds the drawer with a fresh nonce, sets it up, and opens it from the account link', async () => {
+		mockRequests();
+		const drawer = await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
+		expect( global.fetch.mock.calls[ 1 ][ 0 ] ).toBe( DRAWER_URL );
+		expect( global.fetch.mock.calls[ 1 ][ 1 ].headers[ 'X-WP-Nonce' ] ).toBe( 'fresh-nonce' );
+		expect( drawer ).toBe( getDrawer() );
+		expect( window.newspackUI.setupModal ).toHaveBeenCalledWith( drawer );
+
+		const event = click( document.querySelector( '.newspack-reader__account-link' ) );
+		expect( event.defaultPrevented ).toBe( true );
+		expect( drawer.dataset.state ).toBe( 'open' );
+	} );
+
+	it( 'asks once while a request is out, and not at all once the page has the drawer', async () => {
+		mockRequests();
+		const first = loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL );
+		const second = loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL );
+		expect( second ).toBe( first );
+		await first;
+		await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL );
+
+		expect( global.fetch ).toHaveBeenCalledTimes( 2 );
+		expect( document.querySelectorAll( '#newspack-reader-account-drawer' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'leaves the account link going to the page when the drawer is off for the reader', async () => {
+		mockRequests( { body: { html: '' } } );
+		expect( await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL ) ).toBeNull();
+
+		expect( getDrawer() ).toBeNull();
+		expect( click( document.querySelector( '.newspack-reader__account-link' ) ).defaultPrevented ).toBe( false );
+	} );
+
+	it( 'tries again after a failed request', async () => {
+		mockRequests( { status: 403 } );
+		expect( await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( getDrawer() ).toBeNull();
+
+		mockRequests();
+		expect( await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL ) ).toBe( getDrawer() );
+	} );
+
+	it( 'asks for nothing without the newspack-ui script to set the drawer up', async () => {
+		delete window.newspackUI.setupModal;
+		mockRequests();
+		expect( await loadAccountDrawer( DRAWER_URL, NONCE_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
 } );

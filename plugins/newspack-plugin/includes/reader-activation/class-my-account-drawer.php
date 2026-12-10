@@ -25,6 +25,12 @@ final class My_Account_Drawer {
 	const REST_ROUTE = '/my-account/drawer-items';
 
 	/**
+	 * REST route, under NEWSPACK_API_NAMESPACE, that gives the drawer's markup to a
+	 * reader who signed in on a page that was rendered for them signed out.
+	 */
+	const MARKUP_ROUTE = '/my-account/drawer';
+
+	/**
 	 * Object cache group for a reader's My Account pages.
 	 */
 	const CACHE_GROUP = 'newspack';
@@ -86,6 +92,35 @@ final class My_Account_Drawer {
 				'permission_callback' => 'is_user_logged_in',
 			]
 		);
+		\register_rest_route(
+			NEWSPACK_API_NAMESPACE,
+			self::MARKUP_ROUTE,
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ __CLASS__, 'api_get_markup' ],
+				'permission_callback' => 'is_user_logged_in',
+			]
+		);
+	}
+
+	/**
+	 * The drawer's markup, for a reader who signed in without leaving the page, so
+	 * the account link opens the drawer rather than the My Account page. Empty when
+	 * the drawer is off for them. Never cached, as it carries the reader's own
+	 * details and nonces.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public static function api_get_markup(): \WP_REST_Response {
+		$html = '';
+		if ( self::is_available() ) {
+			ob_start();
+			self::print_markup();
+			$html = (string) ob_get_clean();
+		}
+		$response = new \WP_REST_Response( [ 'html' => $html ] );
+		$response->header( 'Cache-Control', 'no-store, private' );
+		return $response;
 	}
 
 	/**
@@ -238,13 +273,43 @@ final class My_Account_Drawer {
 	 * @return bool
 	 */
 	public static function should_render(): bool {
-		if ( \is_admin() || ! \is_user_logged_in() || ! Reader_Activation::is_enabled() ) {
+		return \is_user_logged_in() && self::is_available_on_page();
+	}
+
+	/**
+	 * Where a signed-out visitor's page can fetch the drawer from once they sign in
+	 * without leaving it, or an empty string when the page would have no drawer for
+	 * them. The page is the same for every signed-out visitor, so it can be cached.
+	 *
+	 * @return string
+	 */
+	public static function get_markup_url(): string {
+		if ( \is_user_logged_in() || ! self::is_available_on_page() ) {
+			return '';
+		}
+		return \rest_url( NEWSPACK_API_NAMESPACE . self::MARKUP_ROUTE );
+	}
+
+	/**
+	 * Whether the current page gets the drawer once someone is signed in.
+	 *
+	 * @return bool
+	 */
+	private static function is_available_on_page(): bool {
+		if ( \is_admin() || ! Reader_Activation::should_render_auth_modal() || My_Account::is_account_page() ) {
 			return false;
 		}
-		if ( ! Reader_Activation::should_render_auth_modal() ) {
-			return false;
-		}
-		if ( My_Account::is_account_page() || empty( My_Account::get_endpoint_url() ) ) {
+		return self::is_available();
+	}
+
+	/**
+	 * Whether Audience Management, the My Account page and the setting give the
+	 * drawer, whatever the page.
+	 *
+	 * @return bool
+	 */
+	private static function is_available(): bool {
+		if ( ! Reader_Activation::is_enabled() || empty( My_Account::get_endpoint_url() ) ) {
 			return false;
 		}
 		/**
@@ -328,6 +393,13 @@ final class My_Account_Drawer {
 		if ( function_exists( 'batcache_cancel' ) ) {
 			\batcache_cancel();
 		}
+		self::print_markup();
+	}
+
+	/**
+	 * Print the drawer's markup for the signed-in user.
+	 */
+	private static function print_markup(): void {
 		?>
 		<dialog id="<?php echo \esc_attr( self::ELEMENT_ID ); ?>" class="newspack-ui newspack-ui__modal-container newspack-ui__modal-container--drawer newspack-reader-account-drawer" data-state="closed" aria-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>">
 			<div class="newspack-ui__modal-container__overlay"></div>
