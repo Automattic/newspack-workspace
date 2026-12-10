@@ -43,13 +43,13 @@ final class Byline_Block {
 	/**
 	 * Block render callback.
 	 *
-	 * @param array  $attributes The block attributes.
-	 * @param string $content    The block content.
-	 * @param object $block      The block.
+	 * @param array     $attributes The block attributes.
+	 * @param string    $content    The block content.
+	 * @param \WP_Block $block      The block.
 	 *
 	 * @return string The block HTML.
 	 */
-	public static function render_block( array $attributes, string $content, $block ) {
+	public static function render_block( array $attributes, string $content, \WP_Block $block ) {
 		$post_id = $block->context['postId'] ?? get_the_ID();
 
 		if ( empty( $post_id ) ) {

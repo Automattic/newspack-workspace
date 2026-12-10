@@ -96,8 +96,16 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 			'attrs'     => $attributes,
 		];
 
-		$block          = new \stdClass();
-		$block->context = [ 'postId' => $post_id ];
+		$block = new \WP_Block(
+			[
+				'blockName'    => 'newspack/byline',
+				'attrs'        => $attributes,
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			],
+			[ 'postId' => $post_id ]
+		);
 
 		$output = Byline_Block::render_block( $attributes, '', $block );
 
