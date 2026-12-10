@@ -400,7 +400,7 @@ class WooCommerce_Connection {
 		if ( ! $user_id ) {
 			return $rate_limited;
 		}
-		$hashed_user_id = \wp_hash( $user_id, 'nonce' );
+		$hashed_user_id = \wp_hash( $user_id, 'nonce', 'sha256' );
 		$user_action    = "{$action_name}_{$hashed_user_id}";
 		$rate_limited   = \WC_Rate_Limiter::retried_too_soon( $user_action );
 		if ( $rate_limited ) {

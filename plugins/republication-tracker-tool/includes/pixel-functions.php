@@ -182,10 +182,10 @@ function wprtt_get_dedup_identity(): string {
 	}
 	// Accept-Language adds entropy the reduced modern UA no longer carries, so
 	// readers behind a shared egress IP (CGNAT, offices, schools) don't all
-	// collapse into one identity. wp_hash() is HMAC-MD5 keyed on the auth salt;
+	// collapse into one identity. The HMAC is keyed on the auth salt;
 	// rotating the site's salts resets every dedup identity and restarts the
 	// window — harmless, it fails open.
-	return 'ipua_' . wp_hash( $ip . '|' . $ua . '|' . $lang );
+	return 'ipua_' . wp_hash( $ip . '|' . $ua . '|' . $lang, 'auth', 'sha256' );
 }
 
 /**
