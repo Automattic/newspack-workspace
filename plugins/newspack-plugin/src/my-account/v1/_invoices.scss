@@ -322,6 +322,10 @@
 			display: none !important;
 		}
 
+		&__brand:not(:has(.newspack-billing-document__site-icon)) {
+			display: none;
+		}
+
 		&__header,
 		&__parties,
 		&__summary,
