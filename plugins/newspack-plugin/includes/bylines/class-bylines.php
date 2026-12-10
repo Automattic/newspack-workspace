@@ -73,7 +73,7 @@ class Bylines {
 	 *
 	 * @return string[] Post type slugs.
 	 */
-	public static function get_post_types() {
+	public static function get_post_types(): array {
 		/**
 		 * Filters the post types that support custom bylines.
 		 *
@@ -95,7 +95,7 @@ class Bylines {
 			return;
 		}
 		$screen = \get_current_screen();
-		if ( ! $screen || ! $screen->is_block_editor() || ! in_array( $screen->post_type, self::get_post_types(), true ) ) {
+		if ( ! $screen || ! $screen->is_block_editor() || ! \registered_meta_key_exists( 'post', self::META_KEY_ACTIVE, $screen->post_type ) ) {
 			return;
 		}
 		\wp_enqueue_script(
