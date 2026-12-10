@@ -40,11 +40,11 @@ final class Template_Picker {
 	const THEME_DEFAULT = 'default';
 
 	/**
-	 * Post types that open their own starter modal on creation.
+	 * Custom templates by post type, cached for the request.
 	 *
-	 * @var string[]
+	 * @var array<string, array<string, string>>
 	 */
-	const EXCLUDED_POST_TYPES = [ 'newspack_nl_cpt' ];
+	private static array $templates = [];
 
 	/**
 	 * Initializer.
@@ -53,6 +53,19 @@ final class Template_Picker {
 		\add_action( 'wp_insert_post', [ __CLASS__, 'apply_default_template' ], 10, 3 );
 		\add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
 		\add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_assets' ] );
+		\add_action( 'clean_post_cache', [ __CLASS__, 'flush_templates' ], 10, 2 );
+	}
+
+	/**
+	 * Forget the cached templates when a template changes.
+	 *
+	 * @param int      $post_id Post ID.
+	 * @param \WP_Post $post    Post object.
+	 */
+	public static function flush_templates( int $post_id, \WP_Post $post ): void {
+		if ( 'wp_template' === $post->post_type ) {
+			self::$templates = [];
+		}
 	}
 
 	/**
@@ -86,7 +99,14 @@ final class Template_Picker {
 	 * @return bool
 	 */
 	public static function is_supported_post_type( string $post_type ): bool {
-		if ( in_array( $post_type, self::EXCLUDED_POST_TYPES, true ) ) {
+		/**
+		 * Filters the post types that never get the template picker, such as
+		 * those that open their own starter modal on creation.
+		 *
+		 * @param string[] $post_types Post type slugs.
+		 */
+		$excluded = (array) \apply_filters( 'newspack_block_theme_template_picker_excluded_post_types', [ 'newspack_nl_cpt' ] );
+		if ( in_array( $post_type, $excluded, true ) ) {
 			return false;
 		}
 		if ( ! \post_type_exists( $post_type ) || ! \is_post_type_viewable( $post_type ) || ! \post_type_supports( $post_type, 'editor' ) ) {
@@ -260,7 +280,10 @@ final class Template_Picker {
 	 * @return array<string, string>
 	 */
 	private static function get_templates( string $post_type ): array {
-		return \wp_get_theme()->get_page_templates( null, $post_type );
+		if ( ! isset( self::$templates[ $post_type ] ) ) {
+			self::$templates[ $post_type ] = \wp_get_theme()->get_page_templates( null, $post_type );
+		}
+		return self::$templates[ $post_type ];
 	}
 
 	/**

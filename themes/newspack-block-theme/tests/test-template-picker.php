@@ -52,6 +52,7 @@ class Test_Template_Picker extends WP_UnitTestCase {
 	 * Remove anything a test registered.
 	 */
 	public function tear_down() {
+		remove_filter( 'newspack_block_theme_template_picker_excluded_post_types', '__return_empty_array' );
 		remove_action( 'wp_insert_post', [ 'Newspack\Default_Templates', 'maybe_set_default_template' ], 10 );
 		unregister_post_type( 'np_test_type' );
 		unregister_post_type( 'newspack_nl_cpt' );
@@ -89,6 +90,7 @@ class Test_Template_Picker extends WP_UnitTestCase {
 			]
 		);
 		wp_set_post_terms( $template_id, get_stylesheet(), 'wp_theme' );
+		clean_post_cache( $template_id );
 	}
 
 	/**
@@ -144,8 +146,10 @@ class Test_Template_Picker extends WP_UnitTestCase {
 				'supports' => [ 'title', 'editor' ],
 			]
 		);
-		$this->assertTrue( is_post_type_viewable( 'newspack_nl_cpt' ) );
 		$this->assertFalse( Template_Picker::is_supported_post_type( 'newspack_nl_cpt' ) );
+
+		add_filter( 'newspack_block_theme_template_picker_excluded_post_types', '__return_empty_array' );
+		$this->assertTrue( Template_Picker::is_supported_post_type( 'newspack_nl_cpt' ) );
 	}
 
 	/**
