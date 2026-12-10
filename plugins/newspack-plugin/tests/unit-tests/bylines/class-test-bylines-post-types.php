@@ -128,4 +128,17 @@ class Test_Bylines_Post_Types extends \WP_UnitTestCase {
 		Bylines::enqueue_block_editor_assets();
 		$this->assertTrue( wp_script_is( 'newspack-bylines', 'enqueued' ) );
 	}
+
+	/**
+	 * Saving the byline meta requires editing that post, not just the generic capability.
+	 */
+	public function test_auth_callback_checks_the_post() {
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$other_id  = self::factory()->user->create( [ 'role' => 'author' ] );
+		$post_id   = self::factory()->post->create( [ 'post_author' => $author_id ] );
+
+		$this->assertTrue( Bylines::auth_callback( false, Bylines::META_KEY_BYLINE, $post_id, $author_id ) );
+		$this->assertFalse( Bylines::auth_callback( false, Bylines::META_KEY_BYLINE, $post_id, $other_id ) );
+		$this->assertFalse( Bylines::auth_callback( false, Bylines::META_KEY_BYLINE, $post_id, self::factory()->user->create( [ 'role' => 'subscriber' ] ) ) );
+	}
 }

@@ -175,10 +175,20 @@ class Bylines {
 	/**
 	 * Auth callback for custom post meta.
 	 *
-	 * @return bool True if current user can access, false otherwise.
+	 * Checks the post itself, so post types with their own capabilities are respected.
+	 *
+	 * @param bool   $allowed   Whether the user can add the post meta.
+	 * @param string $meta_key  The meta key.
+	 * @param int    $object_id Post ID.
+	 * @param int    $user_id   User ID.
+	 *
+	 * @return bool True if the user can edit the post, false otherwise.
 	 */
-	public static function auth_callback() {
-		return \current_user_can( 'edit_posts' );
+	public static function auth_callback( $allowed = false, $meta_key = '', $object_id = 0, $user_id = 0 ): bool {
+		if ( empty( $object_id ) ) {
+			return \user_can( $user_id ?: \get_current_user_id(), 'edit_posts' );
+		}
+		return \user_can( $user_id ?: \get_current_user_id(), 'edit_post', $object_id );
 	}
 
 	/**
