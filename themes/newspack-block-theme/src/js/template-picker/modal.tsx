@@ -10,7 +10,7 @@ import { store as editorStore } from '@wordpress/editor';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
-import { Badge, Field, Fieldset, Radio, RadioGroup, Stack } from '@wordpress/ui';
+import { Badge, Field, Fieldset, Radio, RadioGroup, Skeleton, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -30,7 +30,9 @@ interface TemplatePickerModalProps {
 function TemplatePreview( { blocks }: { blocks: Block[] } ) {
 	return (
 		<span className="newspack-block-theme-template-picker__preview" aria-hidden="true">
-			<BlockPreview blocks={ blocks } viewportWidth={ 1200 } />
+			<BlockPreview.Async placeholder={ <Skeleton className="newspack-block-theme-template-picker__placeholder" /> }>
+				<BlockPreview blocks={ blocks } viewportWidth={ 1200 } />
+			</BlockPreview.Async>
 		</span>
 	);
 }

@@ -27,6 +27,10 @@
 		position: relative;
 	}
 
+	&__placeholder {
+		height: 100%;
+	}
+
 	&__option:hover &__preview {
 		box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral-strong, #{wp-colors.$gray-600});
 	}
