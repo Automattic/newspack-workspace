@@ -23,7 +23,7 @@ $registry = WP_Block_Type_Registry::get_instance();
 	<!-- wp:group {"metadata":{"name":"Avatar + Byline"},"style":{"spacing":{"blockGap":"var:preset|spacing|20"}},"layout":{"type":"flex","flexWrap":"nowrap"}} -->
 	<div class="wp-block-group">
 
-	<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->
+	<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 
 	<!-- wp:newspack/byline /-->
 
