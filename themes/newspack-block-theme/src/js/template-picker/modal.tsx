@@ -50,6 +50,19 @@ function saveDefaultTemplate( postType: string, template: string ) {
 	} );
 }
 
+function getSaveDefaultErrorMessage( postType: string, title: string ) {
+	if ( postType === 'post' ) {
+		// translators: %s: template name.
+		return sprintf( __( 'Couldn’t make “%s” the default for new posts. This post still uses it.', 'newspack-block-theme' ), title );
+	}
+	if ( postType === 'page' ) {
+		// translators: %s: template name.
+		return sprintf( __( 'Couldn’t make “%s” the default for new pages. This page still uses it.', 'newspack-block-theme' ), title );
+	}
+	// translators: %s: template name.
+	return sprintf( __( 'Couldn’t make “%s” the default for this content type. This item still uses it.', 'newspack-block-theme' ), title );
+}
+
 function getDefaultCheckboxLabel( postType: string ) {
 	if ( postType === 'post' ) {
 		return __( 'Start all new posts with this template', 'newspack-block-theme' );
@@ -92,12 +105,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			return;
 		}
 		const title = options.find( option => option.id === selection )?.title || '';
-		const showError = () =>
-			createErrorNotice(
-				// translators: %s: template name.
-				sprintf( __( 'Couldn’t save “%s” as the default template. This post still uses it.', 'newspack-block-theme' ), title ),
-				{ type: 'snackbar' }
-			);
+		const showError = () => createErrorNotice( getSaveDefaultErrorMessage( postType, title ), { type: 'snackbar' } );
 		saveDefaultTemplate( postType, selection )
 			.then( saved => {
 				if ( saved?.template !== selection ) {
