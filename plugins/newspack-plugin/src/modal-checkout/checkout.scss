@@ -24,10 +24,10 @@
 		opacity: 1;
 	}
 
-	a,
-	a:hover {
-	  text-decoration: none;
-    }
+	a:not(.newspack-ui__link),
+	a:not(.newspack-ui__link):hover {
+		text-decoration: none;
+	}
 
 	form p {
 		margin: 0 0 var(--newspack-ui-spacer-5, 24px);
@@ -278,6 +278,10 @@
 	.newspack-wcsg {
 		&--wrapper {
 			margin: var(--newspack-ui-spacer-5, 24px) 0 0;
+		}
+
+		&--gift-mode {
+			margin: 0 0 var(--newspack-ui-spacer-5, 24px);
 		}
 
 		&--gift-toggle {
@@ -1120,13 +1124,18 @@
 }
 
 // stylelint-disable-next-line selector-id-pattern
-#newspack_modal_checkout_container:has(.modal-checkout-thankyou) {
+#newspack_modal_checkout_container:has(.modal-checkout-thankyou:not(.modal-checkout-thankyou--gift)) {
 	padding-top: 0;
 }
 
 .modal-checkout-thankyou {
 	text-align: center;
 	text-wrap: balance;
+
+	&--gift {
+		text-align: start;
+		text-wrap: pretty;
+	}
 
 	h2[tabindex="-1"]:focus {
 		outline: none;

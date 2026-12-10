@@ -8,22 +8,64 @@
 
 defined( 'ABSPATH' ) || exit;
 
+$is_gift_mode = ! empty( $is_gift_mode );
+$note_max     = class_exists( '\Newspack\Gift_Subscriptions' ) ? \Newspack\Gift_Subscriptions::NOTE_MAX_LENGTH : 500;
+$required_tag = '<abbr class="required" title="' . esc_attr__( 'required', 'newspack-plugin' ) . '">*</abbr>';
+$allowed_tags = [
+	'abbr' => [
+		'class' => true,
+		'title' => true,
+	],
+];
 ?>
-<div class="woocommerce-additional-fields newspack-wcsg--wrapper">
+<div class="newspack-wcsg--wrapper<?php echo $is_gift_mode ? ' newspack-wcsg--gift-mode' : ''; ?>">
 	<div class="woocommerce-additional-fields__field-wrapper">
-		<?php if ( ! $is_renewal ) : ?>
+		<?php if ( $is_gift_mode ) : ?>
+		<h3><?php esc_html_e( 'Who’s it for?', 'newspack-plugin' ); ?></h3>
+		<input type="hidden" name="newspack_wcsg_is_gift" value="1" />
+		<?php elseif ( ! $is_renewal ) : ?>
 		<p class="newspack-wcsg--gift-toggle form-row form-row-wide">
 			<label for="newspack_wcsg_is_gift">
 				<input type="checkbox" id="newspack_wcsg_is_gift" name="newspack_wcsg_is_gift" />
 				<?php echo \esc_html( \Newspack_Blocks\Modal_Checkout::subscriptions_gifting_label() ); ?>
 			</label>
 		</p>
-		<p id="wcsg_gift_recipients_email_field" class="newspack-wcsg--gift-email form-row form-row-wide">
-			<label for="wcsg_gift_recipients_email">
-				<?php esc_html_e( 'Recipient’s email address', 'newspack-plugin' ); ?>
-			</label>
-			<input type="email" class="input-text" name="wcsg_gift_recipients_email" placeholder="<?php echo esc_attr( __( 'Recipient’s email address', 'newspack-plugin' ) ); ?>" value="<?php echo esc_attr( $email ); ?>"/>
-		</p>
+		<?php endif; ?>
+		<?php if ( ! $is_renewal ) : ?>
+		<div class="<?php echo $is_gift_mode ? 'newspack-wcsg--gift-fields' : 'newspack-wcsg--gift-email'; ?>">
+			<?php if ( $is_gift_mode ) : ?>
+			<p id="newspack_gift_recipient_name_field" class="form-row form-row-wide<?php echo $is_gift_mode ? ' validate-required' : ''; ?>">
+				<label for="newspack_gift_recipient_name">
+					<?php esc_html_e( 'Their name', 'newspack-plugin' ); ?>
+					<?php echo $is_gift_mode ? wp_kses( $required_tag, $allowed_tags ) : ''; ?>
+				</label>
+				<span class="woocommerce-input-wrapper">
+					<input type="text" class="input-text" id="newspack_gift_recipient_name" name="newspack_gift_recipient_name" autocomplete="off" aria-required="true" />
+				</span>
+			</p>
+			<?php endif; ?>
+			<p id="wcsg_gift_recipients_email_field" class="form-row form-row-wide<?php echo $is_gift_mode ? ' validate-required validate-email' : ''; ?>">
+				<label for="wcsg_gift_recipients_email">
+					<?php echo $is_gift_mode ? esc_html__( 'Their email', 'newspack-plugin' ) : esc_html__( 'Recipient’s email address', 'newspack-plugin' ); ?>
+					<?php echo $is_gift_mode ? wp_kses( $required_tag, $allowed_tags ) : ''; ?>
+				</label>
+				<span class="woocommerce-input-wrapper">
+					<input type="email" class="input-text" id="wcsg_gift_recipients_email" name="wcsg_gift_recipients_email" autocomplete="off" <?php echo $is_gift_mode ? 'aria-required="true" aria-describedby="wcsg_gift_recipients_email_help" data-helper-text="wcsg_gift_recipients_email_help"' : 'placeholder="' . esc_attr__( 'Recipient’s email address', 'newspack-plugin' ) . '"'; ?> value="<?php echo esc_attr( $email ); ?>"/>
+				</span>
+				<?php if ( $is_gift_mode ) : ?>
+				<span id="wcsg_gift_recipients_email_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll email them a link to their gift.', 'newspack-plugin' ); ?></span>
+				<?php endif; ?>
+			</p>
+			<?php if ( $is_gift_mode ) : ?>
+			<p id="newspack_gift_note_field" class="form-row form-row-wide">
+				<label for="newspack_gift_note"><?php esc_html_e( 'Note to them (optional)', 'newspack-plugin' ); ?></label>
+				<span class="woocommerce-input-wrapper">
+					<textarea class="input-text" id="newspack_gift_note" name="newspack_gift_note" rows="3" maxlength="<?php echo esc_attr( $note_max ); ?>" aria-describedby="newspack_gift_note_help" data-helper-text="newspack_gift_note_help"></textarea>
+				</span>
+				<span id="newspack_gift_note_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll add this to the email they get.', 'newspack-plugin' ); ?></span>
+			</p>
+			<?php endif; ?>
+		</div>
 		<?php else : ?>
 			<label class="woocommerce_subscriptions_gifting_recipient_email">
 				<?php esc_html_e( 'Recipient: ', 'newspack-plugin' ); ?>

@@ -701,3 +701,29 @@ export function afterModalExit( el, callback ) {
 	Promise.allSettled( animations.map( animation => animation.finished ) ).then( finish );
 	return finish;
 }
+
+/**
+ * Keep every field with a `data-helper-text` attribute described by that helper text.
+ * WooCommerce's checkout validation sets a field's `aria-describedby` to its error alone
+ * and removes it once the field is valid, which would drop the helper text.
+ *
+ * @param {HTMLElement} root Element holding the fields.
+ */
+export function keepHelperTextDescribed( root ) {
+	const describe = field => {
+		const helperId = field.getAttribute( 'data-helper-text' );
+		if ( ! helperId ) {
+			return;
+		}
+		const ids = ( field.getAttribute( 'aria-describedby' ) || '' ).split( /\s+/ ).filter( Boolean );
+		if ( ! ids.includes( helperId ) ) {
+			field.setAttribute( 'aria-describedby', [ ...ids, helperId ].join( ' ' ) );
+		}
+	};
+	root.querySelectorAll( '[data-helper-text]' ).forEach( describe );
+	new MutationObserver( records => records.forEach( record => describe( record.target ) ) ).observe( root, {
+		subtree: true,
+		attributes: true,
+		attributeFilter: [ 'aria-describedby' ],
+	} );
+}
