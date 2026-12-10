@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack 6.56.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-10T21:54:44+00:00\n"
+"POT-Creation-Date: 2026-12-10T22:21:12+00:00\n"
 "PO-Revision-Date: 2026-11-12 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: German (Formal)\n"
@@ -127,7 +127,7 @@ msgstr "Standard"
 #: includes/modal-checkout/class-checkout-data.php:392 dist/editor.js:42
 #: src/blocks/donate/index.js:31
 msgid "Donate"
-msgstr ""
+msgstr "Spenden"
 
 #: includes/class-donations.php:1472
 msgid "Donate now"
@@ -355,45 +355,43 @@ msgstr "Ungültige Nonce."
 
 #: includes/class-modal-checkout.php:1052
 msgid "Complete your purchase"
-msgstr ""
+msgstr "Kauf abschließen"
 
 #: includes/class-modal-checkout.php:1117
-#, fuzzy
 msgid "Cart has been emptied."
-msgstr "Ihr Konto wurde gelöscht."
+msgstr "Der Warenkorb wurde geleert."
 
 #. Translators: %s is the maximum price.
 #: includes/class-modal-checkout.php:1234
 #, php-format
 msgid "Adjusted price must be less than the maximum of %s."
-msgstr ""
+msgstr "Der angepasste Preis muss unter dem Höchstbetrag von %s liegen."
 
 #. Translators: %s is the name-your-price custom price.
 #: includes/class-modal-checkout.php:1264
 #, php-format
 msgid "Adjusted price must be greater than base price of %s."
-msgstr ""
+msgstr "Der angepasste Preis muss über dem Grundpreis von %s liegen."
 
 #: includes/class-modal-checkout.php:1291
 #: includes/class-modal-checkout.php:1395
-#, fuzzy
 msgid "This product could not be added to the cart."
-msgstr "Diese Sperre kann nicht dupliziert werden."
+msgstr "Dieses Produkt konnte nicht in den Warenkorb gelegt werden."
 
 #: includes/class-modal-checkout.php:1354
 msgid ""
 "Go back and choose the number you want before changing your subscription."
 msgstr ""
+"Gehen Sie zurück und wählen Sie die gewünschte Anzahl, bevor Sie Ihr "
+"Abonnement ändern."
 
 #: includes/class-modal-checkout.php:1371
-#, fuzzy
 msgid "This product is not in the cart."
-msgstr "Dieser Beitrag hat keine Zugangsbeschränkungen."
+msgstr "Dieses Produkt befindet sich nicht im Warenkorb."
 
 #: includes/class-modal-checkout.php:1457
-#, fuzzy
 msgid "Updated."
-msgstr "Name aktualisiert."
+msgstr "Aktualisiert."
 
 #: includes/class-modal-checkout.php:1512
 #: includes/class-modal-checkout.php:1592 includes/class-newspack-ui.php:104
@@ -430,7 +428,7 @@ msgstr "Schließen"
 
 #: includes/class-modal-checkout.php:1534
 msgid "per"
-msgstr ""
+msgstr "pro"
 
 #: includes/class-modal-checkout.php:1646
 #: includes/content-gate/class-email-verification-prompt.php:353
@@ -458,22 +456,23 @@ msgstr "Oder"
 #: includes/class-modal-checkout.php:1885
 #: includes/class-modal-checkout.php:1889
 msgid "Processing payment..."
-msgstr ""
+msgstr "Zahlung wird verarbeitet …"
 
 #: includes/class-modal-checkout.php:1893
-#, fuzzy
 msgid "Verifying details..."
-msgstr "Zugang wird geprüft"
+msgstr "Angaben werden geprüft …"
 
 #: includes/class-modal-checkout.php:1897
 msgid "Finalizing transaction..."
-msgstr ""
+msgstr "Transaktion wird abgeschlossen..."
 
 #: includes/class-modal-checkout.php:1958
 msgid ""
 "We're sorry, there was an unexpected error. Please try again in a few "
 "minutes."
 msgstr ""
+"Leider ist ein unerwarteter Fehler aufgetreten. Bitte versuchen Sie es in "
+"ein paar Minuten erneut."
 
 #: includes/class-modal-checkout.php:1970
 #: includes/reader-activation/class-reader-activation.php:331
@@ -491,39 +490,40 @@ msgid "Go back"
 msgstr "Zurück"
 
 #: includes/class-modal-checkout.php:2463
-#, fuzzy
 msgid "Password mismatch"
-msgstr "Passwort aktualisiert."
+msgstr "Die Passwörter stimmen nicht überein"
 
 #: includes/class-modal-checkout.php:2464
 msgid "Password strength: Very weak"
-msgstr ""
+msgstr "Passwortstärke: Sehr schwach"
 
 #: includes/class-modal-checkout.php:2465
 msgid "Password strength: Weak"
-msgstr ""
+msgstr "Passwortstärke: Schwach"
 
 #: includes/class-modal-checkout.php:2466
 msgid "Password strength: Medium"
-msgstr ""
+msgstr "Passwortstärke: Mittel"
 
 #: includes/class-modal-checkout.php:2467
 msgid "Password strength: Strong"
-msgstr ""
+msgstr "Passwortstärke: Stark"
 
 #: includes/class-modal-checkout.php:2847
-#, fuzzy
 msgid "Please enter someone else' email address to receive this gift."
-msgstr "Bitte geben Sie eine gültige E-Mail-Adresse ein."
+msgstr ""
+"Bitte geben Sie die E-Mail-Adresse einer anderen Person ein, die dieses "
+"Geschenk erhalten soll."
 
 #: includes/class-modal-checkout.php:2848
-#, fuzzy
 msgid "Please enter a valid email address to receive this gift."
-msgstr "Bitte geben Sie eine gültige E-Mail-Adresse ein."
+msgstr ""
+"Bitte geben Sie eine gültige E-Mail-Adresse für den Empfang dieses Geschenks "
+"ein."
 
 #: includes/class-modal-checkout.php:2979
 msgid "Close window"
-msgstr ""
+msgstr "Fenster schließen"
 
 #. translators: %s: Site name.
 #: includes/class-modal-checkout.php:3079
@@ -532,6 +532,8 @@ msgid ""
 "You're already a subscriber! You can only have one active subscription at a "
 "time. Thank you for supporting %s."
 msgstr ""
+"Sie haben bereits ein Abonnement! Sie können jeweils nur ein aktives "
+"Abonnement haben. Vielen Dank, dass Sie %s unterstützen."
 
 #: includes/class-modal-checkout.php:3090
 msgid ""
@@ -539,6 +541,9 @@ msgid ""
 "If you wish to renew an expired subscription, please sign in and visit the "
 "subscriptions page on your account."
 msgstr ""
+"Sie haben bereits ein Abonnement! Sie können jeweils nur ein Abonnement "
+"haben. Wenn Sie ein abgelaufenes Abonnement verlängern möchten, melden Sie "
+"sich bitte an und rufen Sie in Ihrem Konto die Seite „Abonnements“ auf."
 
 #. translators: 1: Checkout button confirmation text. 2: Order total.
 #. translators: 1 is the name of the item. 2 is the price of the item.
@@ -556,7 +561,7 @@ msgstr ""
 #: src/wizards/audience/views/campaigns/utils.js:493
 #, php-format
 msgid "%1$s: %2$s"
-msgstr ""
+msgstr "%1$s: %2$s"
 
 #: includes/class-modal-checkout.php:3467
 #: dist/audience-wizards.954b114fa49853368915.js:377
@@ -569,21 +574,19 @@ msgstr ""
 #: src/wizards/audience/views/integrations/constants.js:41
 #: src/wizards/componentsDemo/index.js:1313
 msgid "Update"
-msgstr ""
+msgstr "Aktualisieren"
 
 #: includes/class-modal-checkout.php:3784
-#, fuzzy
 msgid "Billing details"
-msgstr "Zahlungsverlauf"
+msgstr "Rechnungsdaten"
 
 #: includes/class-modal-checkout.php:3785
-#, fuzzy
 msgid "Shipping details"
-msgstr "Kontodetails"
+msgstr "Lieferdaten"
 
 #: includes/class-modal-checkout.php:3786
 msgid "Gift recipient"
-msgstr ""
+msgstr "Geschenkempfänger:in"
 
 #: includes/class-modal-checkout.php:3787
 #: includes/class-modal-checkout.php:3788
@@ -591,7 +594,7 @@ msgstr ""
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:848
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:958
 msgid "Complete your transaction"
-msgstr ""
+msgstr "Kauf abschließen"
 
 #: includes/class-modal-checkout.php:3790
 #, fuzzy
@@ -604,24 +607,23 @@ msgstr "Wird gesendet, wenn eine Kundin oder ein Kunde ein neues Konto anlegt."
 #: includes/class-modal-checkout.php:3795
 msgctxt "Login modal title when unregistered user attempts to checkout"
 msgid "Register to complete transaction"
-msgstr ""
+msgstr "Registrieren Sie sich, um den Kauf abzuschließen"
 
 #: includes/class-modal-checkout.php:3800
-#, fuzzy
 msgid "Continue browsing"
-msgstr "Weiter zur Website"
+msgstr "Weiter stöbern"
 
 #: includes/class-modal-checkout.php:3801
 msgid "This donation is a gift"
-msgstr ""
+msgstr "Diese Spende ist ein Geschenk"
 
 #: includes/class-modal-checkout.php:3806
 msgid "This purchase is a gift"
-msgstr ""
+msgstr "Dieser Kauf ist ein Geschenk"
 
 #: includes/class-modal-checkout.php:3808
 msgid "Complete transaction"
-msgstr ""
+msgstr "Kauf abschließen"
 
 #: includes/class-modal-checkout.php:3809
 #: includes/plugins/woocommerce-subscriptions/class-subscriptions-tiers.php:849
@@ -630,40 +632,40 @@ msgid "Purchase"
 msgstr "Kaufen"
 
 #: includes/class-modal-checkout.php:3810
-#, fuzzy
 msgid "Edit billing information"
-msgstr "Zahlungsinformationen"
+msgstr "Rechnungsdaten bearbeiten"
 
 #: includes/class-modal-checkout.php:3811
-#, fuzzy
 msgid "Transaction successful"
-msgstr "Anmeldung erfolgreich!"
+msgstr "Zahlung erfolgreich"
 
 #: includes/class-modal-checkout.php:3812
 msgid ""
 "Your contribution directly funds our work. If you're moved to do so, you can "
 "opt to pay more than the standard rate."
 msgstr ""
+"Ihr Beitrag finanziert unsere Arbeit direkt. Wenn Sie möchten, können Sie "
+"mehr als den Standardpreis zahlen."
 
 #: includes/class-modal-checkout.php:3813
 msgid "Thank you for your generosity! We couldn't do this without you!"
 msgstr ""
+"Vielen Dank für Ihre Großzügigkeit! Ohne Sie könnten wir das nicht leisten!"
 
 #: includes/class-modal-checkout.php:3814
 msgid "Increase your support"
-msgstr ""
+msgstr "Unterstützung erhöhen"
 
 #: includes/class-modal-checkout.php:3815
 #: src/modal-checkout/templates/form-coupon.php:29
 msgid "Apply"
-msgstr ""
+msgstr "Anwenden"
 
 #: includes/class-modal-checkout.php:3816
-#, fuzzy
 msgid "We ran into a problem processing this request. Please try again."
 msgstr ""
-"Die Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es später "
-"erneut."
+"Bei der Bearbeitung Ihrer Anfrage ist ein Problem aufgetreten. Bitte "
+"versuchen Sie es erneut."
 
 #. Translators: %s is the site name.
 #. Translators: %s is the name of the site.
@@ -715,23 +717,23 @@ msgstr "Newspack-E-Mails"
 msgid "Newspack Subscribe"
 msgstr "Newspack"
 
-#: includes/class-newspack-blocks.php:552
+#: includes/class-newspack-blocks.php:554
 msgid "Jetpack donations is disabled in favour of Newspack donations."
 msgstr ""
 
 #. Translators: %s is the %s is the frequency.
-#: includes/class-newspack-blocks.php:743 dist/editor.js:42
-#, fuzzy, php-format
+#: includes/class-newspack-blocks.php:745 dist/editor.js:42
+#, php-format
 msgid "per %s"
-msgstr "Ihr %s"
+msgstr "pro %s"
 
-#: includes/class-newspack-blocks.php:774
+#: includes/class-newspack-blocks.php:776
 msgid " once"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:777
+#: includes/class-newspack-blocks.php:779
 msgid " per "
-msgstr ""
+msgstr " pro "
 
 #: includes/class-newspack-ui.php:302
 msgid "Show password"
@@ -2490,7 +2492,7 @@ msgstr ""
 #: dist/newsletters-wizards.d9ccc98023bce409be95.js:69
 #: dist/newsletters-wizards.d9ccc98023bce409be95.js:72
 msgid "Content"
-msgstr ""
+msgstr "Inhalt"
 
 #. translators: 1: number of free articles, 2: period label such as "month" or "week".
 #: includes/content-gate/block-patterns/pay-wall-one-tier-metering-wide.php:47
@@ -2709,7 +2711,7 @@ msgstr ""
 #: includes/content-gate/block-patterns/pay-wall-two-tiers.php:112
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:32
 msgid "per month"
-msgstr ""
+msgstr "pro Monat"
 
 #: includes/content-gate/block-patterns/pay-wall-three-tiers-alt.php:86
 #: includes/content-gate/block-patterns/pay-wall-three-tiers.php:86
@@ -8583,7 +8585,7 @@ msgstr ""
 #: src/modal-checkout/templates/form-gift-subscription.php:23
 #: src/modal-checkout/templates/form-gift-subscription.php:25
 msgid "Recipient’s email address"
-msgstr ""
+msgstr "E-Mail-Adresse der Empfängerin oder des Empfängers"
 
 #: includes/plugins/woocommerce/my-account/templates/v1/group-subscription-members.php:436
 msgid ""
@@ -12953,7 +12955,6 @@ msgstr ""
 
 #: src/blocks/author-profile/view.php:112 dist/editor.js:20
 #: src/blocks/author-list/index.js:51
-#, fuzzy
 msgctxt "block style"
 msgid "Default"
 msgstr "Standard"
@@ -12980,12 +12981,14 @@ msgstr " und "
 
 #: src/blocks/checkout-button/view.php:49
 msgid "Whether the product is treated as a donation by Newspack."
-msgstr ""
+msgstr "Ob Newspack das Produkt als Spende behandelt."
 
 #: src/blocks/checkout-button/view.php:80
 msgid ""
 "Whether the product is sold per seat, so a seat count can be chosen for it."
 msgstr ""
+"Ob das Produkt pro Platz verkauft wird, sodass eine Anzahl an Plätzen "
+"gewählt werden kann."
 
 #: src/blocks/comments-panel/content/class-comments-panel-content-block.php:71
 msgid ""
@@ -13078,16 +13081,15 @@ msgstr ""
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:30
 #: dist/editor.js:36
 msgid "once"
-msgstr ""
+msgstr "einmalig"
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:34
-#, fuzzy
 msgid "per year"
-msgstr "nächstes Jahr"
+msgstr "pro Jahr"
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:50
 msgid "Could not retrieve donation settings."
-msgstr ""
+msgstr "Die Spendeneinstellungen konnten nicht abgerufen werden."
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-base.php:119
 #: dist/audience-wizards.954b114fa49853368915.js:443 dist/editor.js:42
@@ -13097,9 +13099,8 @@ msgstr "Jährlich"
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:202
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:303
 #: dist/editor.js:42
-#, fuzzy
 msgid "Donation amount"
-msgstr "Spende gekündigt"
+msgstr "Spendenbetrag"
 
 #: src/blocks/donate/frontend/class-newspack-blocks-donate-renderer-frequency-based.php:297
 #: dist/audience-wizards.954b114fa49853368915.js:427
@@ -13107,7 +13108,7 @@ msgstr "Spende gekündigt"
 #: src/wizards/audience/components/platform-selection/index.js:39
 #: src/wizards/audience/views/setup/setup.js:115
 msgid "Other"
-msgstr ""
+msgstr "Andere"
 
 #. Translators: %s is a list of supported file extensions for uploading.
 #: src/blocks/iframe/class-wp-rest-newspack-iframe-controller.php:368
@@ -13216,40 +13217,39 @@ msgid "Please visit %s to manage your account."
 msgstr "Bitte besuchen Sie %s, um Ihr Konto zu verwalten."
 
 #: src/modal-checkout/templates/form-checkout.php:22
-#, fuzzy
 msgid "You must be logged in to checkout."
-msgstr "Sie müssen angemeldet sein, um Inhalte zu verschenken."
+msgstr "Sie müssen angemeldet sein, um zur Kasse zu gehen."
 
 #: src/modal-checkout/templates/form-coupon.php:26
 msgid "Apply a coupon code"
-msgstr ""
+msgstr "Gutscheincode einlösen"
 
 #: src/modal-checkout/templates/form-coupon.php:28
 #: dist/audience-wizards.954b114fa49853368915.js:444
 msgid "Coupon code"
-msgstr ""
+msgstr "Gutscheincode"
 
 #: src/modal-checkout/templates/form-coupon.php:29
 msgid "Apply coupon"
-msgstr ""
+msgstr "Gutschein anwenden"
 
 #: src/modal-checkout/templates/form-gift-subscription.php:29
 msgid "Recipient: "
-msgstr ""
+msgstr "Empfänger:in: "
 
 #: src/modal-checkout/templates/thankyou.php:100
 msgid ""
 "Unfortunately your order cannot be processed. Please attempt your purchase "
 "again."
 msgstr ""
+"Leider kann Ihre Bestellung nicht verarbeitet werden. Bitte versuchen Sie "
+"den Kauf erneut."
 
 #: src/modal-checkout/templates/thankyou.php:104
-#, fuzzy
 msgid "Pay"
-msgstr "Tag"
+msgstr "Bezahlen"
 
 #: src/modal-checkout/templates/thankyou.php:107
-#, fuzzy
 msgid "My account"
 msgstr "Mein Konto"
 
@@ -15987,7 +15987,7 @@ msgstr ""
 #: dist/newsletters-wizards.d9ccc98023bce409be95.js:94
 #: dist/newsletters-wizards.d9ccc98023bce409be95.js:97
 msgid "posts"
-msgstr ""
+msgstr "Beiträge"
 
 #: dist/audience-wizards.954b114fa49853368915.js:213
 #: dist/newsletters-wizards.d9ccc98023bce409be95.js:37
@@ -16024,7 +16024,7 @@ msgstr ""
 #: src/blocks/author-list/edit.js:249 src/blocks/author-profile/edit.js:758
 #: src/blocks/author-profile/edit.js:956
 msgid "(no name)"
-msgstr ""
+msgstr "(kein Name)"
 
 #. translators: 1: rule name, 2: includes or excludes
 #: dist/audience-wizards.954b114fa49853368915.js:219
@@ -18033,7 +18033,7 @@ msgstr ""
 #: src/blocks/video-playlist/edit.js:107 src/blocks/video-playlist/edit.js:112
 #: src/wizards/audience/views/integrations/sync-activity-details.js:53
 msgid "Error"
-msgstr ""
+msgstr "Fehler"
 
 #: dist/audience-wizards.954b114fa49853368915.js:383
 #: src/wizards/audience/views/integrations/sync-activity-details.js:55
@@ -21301,7 +21301,7 @@ msgstr ""
 #: src/wizards/advertising/components/suppression/index.js:101
 #: src/wizards/subscribers/screens/SubscriberList.jsx:440
 msgid "Tags"
-msgstr ""
+msgstr "Schlagwörter"
 
 #: dist/billboard.js:20
 #: src/wizards/advertising/components/suppression/index.js:103
@@ -21946,7 +21946,7 @@ msgstr ""
 #: src/wizards/componentsDemo/index.js:854
 #: src/wizards/componentsDemo/index.js:924
 msgid "Small"
-msgstr ""
+msgstr "Klein"
 
 #: dist/blocks.js:6 src/blocks/author-profile-social/utils.js:15
 msgid "Normal"
@@ -21964,7 +21964,7 @@ msgstr ""
 #: src/blocks/overlay-menu/panel/edit.js:42
 #: src/content-gate/editor/editor.js:37 src/wizards/componentsDemo/index.js:387
 msgid "Large"
-msgstr ""
+msgstr "Groß"
 
 #: dist/blocks.js:6 src/blocks/author-profile-social/utils.js:17
 msgid "Huge"
@@ -22032,7 +22032,7 @@ msgstr ""
 #: src/blocks/author-list/edit.js:163 src/blocks/author-list/edit.js:332
 #: src/blocks/collections/components/InspectorPanel.jsx:139
 msgid "Columns"
-msgstr ""
+msgstr "Spalten"
 
 #: dist/blocks.js:6 src/blocks/collections/components/InspectorPanel.jsx:149
 msgid "Featured Image"
@@ -22081,7 +22081,7 @@ msgstr ""
 #: src/blocks/contribution-meter/components/InspectorPanel.jsx:169
 #: src/blocks/overlay-menu/panel/edit.js:40
 msgid "S"
-msgstr ""
+msgstr "S"
 
 #. translators: abbreviation for medium text size option
 #. translators: abbreviation for medium avatar size option
@@ -22092,7 +22092,7 @@ msgstr ""
 #: src/blocks/contribution-meter/components/InspectorPanel.jsx:170
 #: src/blocks/overlay-menu/panel/edit.js:41
 msgid "M"
-msgstr ""
+msgstr "M"
 
 #. translators: label for medium text size option
 #. translators: label for medium avatar size option
@@ -22105,7 +22105,7 @@ msgstr ""
 #: src/blocks/overlay-menu/panel/edit.js:41
 #: src/content-gate/editor/editor.js:36 src/wizards/componentsDemo/index.js:386
 msgid "Medium"
-msgstr ""
+msgstr "Mittel"
 
 #. translators: abbreviation for large text size option
 #. translators: abbreviation for large avatar size option
@@ -22116,7 +22116,7 @@ msgstr ""
 #: src/blocks/contribution-meter/components/InspectorPanel.jsx:171
 #: src/blocks/overlay-menu/panel/edit.js:42
 msgid "L"
-msgstr ""
+msgstr "L"
 
 #: dist/blocks.js:6 src/blocks/collections/components/InspectorPanel.jsx:208
 msgid "Collection Meta"
@@ -22198,7 +22198,7 @@ msgstr ""
 
 #: dist/blocks.js:6 src/blocks/collections/index.js:35
 msgid "latest"
-msgstr ""
+msgstr "letzten"
 
 #: dist/blocks.js:6 src/blocks/collections/index.js:38
 msgid ""
@@ -22333,7 +22333,7 @@ msgstr ""
 #: src/blocks/author-profile/edit.js:158 src/blocks/author-profile/edit.js:182
 #: src/blocks/overlay-menu/panel/edit.js:43
 msgid "XL"
-msgstr ""
+msgstr "XL"
 
 #: dist/blocks.js:6 dist/newspack-wizards.6e11f457f17cf2c30a67.js:58
 #: dist/setup.js:2 src/blocks/overlay-menu/panel/edit.js:43
@@ -24603,12 +24603,12 @@ msgstr ""
 #. translators: label for extra-large text size option
 #: dist/editor.js:16 src/blocks/author-profile/edit.js:157
 msgid "Extra Large"
-msgstr ""
+msgstr "Extra Groß"
 
 #. translators: label for extra-large avatar size option
 #: dist/editor.js:16 src/blocks/author-profile/edit.js:181
 msgid "Extra-large"
-msgstr ""
+msgstr "Extra Groß"
 
 #: dist/editor.js:16 src/blocks/author-profile/edit.js:211
 msgid "Select a layout to start with:"
@@ -25044,10 +25044,9 @@ msgstr "Standard"
 
 #. Translators: %s is the frequency (e.g. per month, per year).
 #: dist/editor.js:39
-#, fuzzy
 msgctxt "per `Frequency`"
 msgid "per %s"
-msgstr "Ihr %s"
+msgstr "pro %s"
 
 #: dist/editor.js:42
 #, fuzzy
@@ -25085,19 +25084,16 @@ msgid "High-tier"
 msgstr ""
 
 #: dist/editor.js:42 src/blocks/donate/index.js:41
-#, fuzzy
 msgid "donate"
-msgstr "Jetzt spenden"
+msgstr "Spenden"
 
 #: dist/editor.js:42 src/blocks/donate/index.js:41
-#, fuzzy
 msgid "memberships"
-msgstr "Aktive Mitgliedschaften"
+msgstr "Mitgliedschaften"
 
 #: dist/editor.js:42 src/blocks/donate/index.js:41
-#, fuzzy
 msgid "subscriptions"
-msgstr "Ihr Abonnement"
+msgstr "Abonnements"
 
 #: dist/editor.js:42 src/blocks/donate/index.js:44
 msgid "Manually place a donation block on any post or page on your site."
@@ -30137,3 +30133,52 @@ msgstr ""
 msgctxt "block description"
 msgid "A single view (desktop or mobile) within a Responsive Container."
 msgstr ""
+
+#, php-format
+#~ msgid "Go to slide %d"
+#~ msgstr "Zu Folie %d wechseln"
+
+#~ msgid "Previous Slide"
+#~ msgstr "Vorherige Folie"
+
+#~ msgid "Next Slide"
+#~ msgstr "Nächste Folie"
+
+#~ msgid "Pause Slideshow"
+#~ msgstr "Diashow pausieren"
+
+#~ msgid "Play Slideshow"
+#~ msgstr "Diashow abspielen"
+
+#~ msgid "Load more posts"
+#~ msgstr "Mehr Beiträge laden"
+
+#~ msgctxt "post author"
+#~ msgid "by"
+#~ msgstr "von"
+
+#~ msgctxt "post author"
+#~ msgid " and "
+#~ msgstr " und "
+
+#~ msgid "Autoplay"
+#~ msgstr "Autoplay"
+
+#~ msgid "articles"
+#~ msgstr "Artikel"
+
+#~ msgid "by"
+#~ msgstr "von"
+
+#~ msgid "Authors"
+#~ msgstr "Autoren"
+
+#~ msgid "Minimum height"
+#~ msgstr "Mindesthöhe"
+
+#~ msgid "Sorry, no posts were found."
+#~ msgstr "Entschuldigung, wir konnten keine Beiträge finden."
+
+#~ msgctxt "block style"
+#~ msgid "Borders"
+#~ msgstr "Rahmen"

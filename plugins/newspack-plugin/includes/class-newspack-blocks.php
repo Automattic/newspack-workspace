@@ -248,6 +248,7 @@ class Newspack_Blocks {
 				$script_data['version'],
 				true
 			);
+			// Keep UNIT_JSON_SCRIPTS in .github/scripts/update-translations.sh in sync.
 			wp_set_script_translations(
 				'newspack-blocks-placeholder-blocks',
 				'newspack-plugin',
@@ -321,6 +322,7 @@ class Newspack_Blocks {
 				'before'
 			);
 
+			// Keep UNIT_JSON_SCRIPTS in .github/scripts/update-translations.sh in sync.
 			wp_set_script_translations(
 				'newspack-blocks-editor',
 				'newspack-plugin',
