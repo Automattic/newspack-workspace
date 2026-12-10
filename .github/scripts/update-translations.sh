@@ -15,10 +15,8 @@
 #      newspack-content-blocks and the classic newspack-theme), folds the new
 #      template into each .po with msgmerge, rebuilds the .mo with msgfmt, and,
 #      for units that load script translations, regenerates the JS
-#      translation JSON with `wp i18n make-json --no-purge` (no-purge so
-#      translations for JS files absent from this build survive for the next
-#      run, mirroring the legacy workflow and
-#      newspack-blocks/bin/update-translations.sh).
+#      translation JSON with `wp i18n make-json`, run on a scratch copy of
+#      each .po so the committed one keeps its JS strings.
 #   3. Reverts units whose only change is header churn. Regenerating always
 #      rewrites POT-Creation-Date, and rewrites Project-Id-Version whenever the
 #      unit released since the last run, so a no-op regeneration still produces
@@ -149,8 +147,8 @@ resolve_unit() {
 	# newspack-plugin registers script translations only for the blocks it
 	# bundles from newspack-blocks, whose editor bundles have stable names. Its
 	# .po also references content-hashed bundles (dist/<name>.<hash>.js):
-	# make-json would write a new JSON file for every new hash and, with
-	# --no-purge, never remove the old one, so each release would commit
+	# make-json would write a new JSON file for every new hash and nothing
+	# would remove the old one, so each release would commit
 	# another batch of files nothing reads. UNIT_JSON_SCRIPTS limits the JSON
 	# kept to the listed scripts; empty keeps all of it. The list mirrors the
 	# wp_set_script_translations() calls in
@@ -285,7 +283,7 @@ generate_unit() {
 			trap 'rm -rf "$json_tmp"' EXIT
 			mkdir "$json_tmp/src" "$json_tmp/out"
 			msgattrib --no-fuzzy "$base" -o "$json_tmp/src/$base"
-			php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$json_tmp/src/$base" "$json_tmp/out"
+			php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json "$json_tmp/src/$base" "$json_tmp/out"
 			if [ ${#UNIT_JSON_SCRIPTS[@]} -eq 0 ]; then
 				for json in "$json_tmp"/out/*.json; do
 					mv "$json" .
@@ -298,7 +296,10 @@ generate_unit() {
 					if [ -f "$json_tmp/out/$json" ]; then
 						mv "$json_tmp/out/$json" "$json"
 					else
-						echo "WARNING: $UNIT_ROOT: no translations for $script in $base; check UNIT_JSON_SCRIPTS still matches the enqueued scripts" >&2
+						# make-json writes a file for every script the .po
+						# references, translated or not, so a missing one
+						# means the list no longer matches the enqueued scripts.
+						echo "::warning title=i18n::$UNIT_ROOT: $base references no $script; UNIT_JSON_SCRIPTS may not match the wp_set_script_translations() calls"
 					fi
 				done
 			fi
