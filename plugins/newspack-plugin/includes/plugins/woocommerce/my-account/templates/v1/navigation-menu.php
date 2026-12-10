@@ -31,7 +31,7 @@ $site_name     = get_bloginfo( 'name' );
 			<?php endif; ?>
 
 			<div class="newspack-my-account__navigation-back newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
-				<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__home-link newspack-ui__link newspack-ui__link--muted">
+				<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__home-link newspack-ui__link">
 					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
 					<?php echo esc_html( $back_link['label'] ); ?>
 				</a>
