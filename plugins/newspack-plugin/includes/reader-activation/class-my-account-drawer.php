@@ -317,6 +317,11 @@ final class My_Account_Drawer {
 		 * My Account Side Panel setting, and has the final say. When false, the account
 		 * link and the My Account button go to the My Account page.
 		 *
+		 * It also runs with no one signed in, to decide whether a page can load the
+		 * drawer once a visitor signs in on it. A callback that decides per reader
+		 * should return true then; the drawer's route runs it again for the reader
+		 * who signed in.
+		 *
 		 * @param bool $should_render Whether to render the drawer.
 		 */
 		return (bool) \apply_filters( 'newspack_my_account_drawer_enabled', self::is_setting_enabled() );
