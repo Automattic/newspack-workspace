@@ -107,6 +107,7 @@ class Gift_Subscriptions {
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
+		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
 	}
 
 	/**
@@ -1067,6 +1068,31 @@ class Gift_Subscriptions {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * On the invoice for a gift, name the line item as a gift and say who it's for, as
+	 * the giver entered them at checkout.
+	 *
+	 * @param string[]       $lines Lines for the line item.
+	 * @param \WC_Order_Item $item  Line item.
+	 * @param \WC_Order      $order Order.
+	 * @return string[]
+	 */
+	public static function filter_invoice_item_lines( $lines, $item, $order ) {
+		if ( ! $item instanceof \WC_Order_Item_Product || ! $item->get_meta( self::META_GIFT ) ) {
+			return $lines;
+		}
+		$gift = self::get_order_gift( $order );
+		if ( ! $gift ) {
+			return $lines;
+		}
+		return [
+			/* translators: %s: what the gift is, such as "Digital access, 1 year". */
+			sprintf( __( 'Gift: %s', 'newspack-plugin' ), self::get_title( $gift ) ),
+			/* translators: %s: name or email address of the person the gift is for, as the giver entered it. */
+			sprintf( __( 'For %s', 'newspack-plugin' ), html_entity_decode( self::get_recipient_name( $gift ), ENT_QUOTES, 'UTF-8' ) ),
+		];
 	}
 
 	/**

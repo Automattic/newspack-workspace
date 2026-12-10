@@ -243,7 +243,8 @@
 			white-space: nowrap;
 		}
 
-		.newspack-billing-document__refund {
+		.newspack-billing-document__refund,
+		.newspack-billing-document__item-detail {
 			color: var(--newspack-ui-color-text-muted);
 			display: block;
 			font-size: var(--newspack-ui-font-size-2xs);
