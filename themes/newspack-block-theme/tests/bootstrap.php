@@ -24,6 +24,15 @@ if ( ! file_exists( $_tests_dir . '/includes/functions.php' ) ) {
 
 require_once $_tests_dir . '/includes/functions.php';
 
+/*
+ * style.css is compiled and gitignored. Without it WordPress treats the theme
+ * as broken and reports no page templates, so an unbuilt checkout such as CI's
+ * gets the header the build would write.
+ */
+if ( ! file_exists( dirname( __DIR__ ) . '/style.css' ) ) {
+	copy( dirname( __DIR__ ) . '/src/scss/_theme-description.scss', dirname( __DIR__ ) . '/style.css' );
+}
+
 /**
  * Activate the theme under test, so its functions.php and theme.json load.
  */

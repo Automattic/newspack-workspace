@@ -43,6 +43,7 @@ class Test_Template_Picker extends WP_UnitTestCase {
 		remove_theme_mod( 'post_template_default' );
 		remove_theme_mod( 'page_template_default' );
 		remove_theme_mod( 'np_test_type_template_default' );
+		( new ReflectionProperty( Template_Picker::class, 'templates' ) )->setValue( null, [] );
 		global $wp_rest_server;
 		$wp_rest_server = new Spy_REST_Server();
 		do_action( 'rest_api_init', $wp_rest_server );
