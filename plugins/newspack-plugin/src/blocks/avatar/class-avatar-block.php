@@ -33,7 +33,7 @@ final class Avatar_Block {
 	 * @return void
 	 */
 	public static function register_block_styles(): void {
-		if ( is_plugin_active( 'co-authors-plus/co-authors-plus.php' ) && function_exists( 'get_coauthors' ) ) {
+		if ( function_exists( 'get_coauthors' ) ) {
 			register_block_style(
 				'newspack/avatar',
 				[
