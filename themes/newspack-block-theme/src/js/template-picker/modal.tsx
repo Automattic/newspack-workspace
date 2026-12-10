@@ -4,13 +4,14 @@
 import apiFetch from '@wordpress/api-fetch';
 import { BlockPreview } from '@wordpress/block-editor';
 import type { Block } from '@wordpress/blocks';
-import { Modal } from '@wordpress/components';
+import { Composite, Modal } from '@wordpress/components';
+import { useInstanceId } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
-import { Badge, Button, CheckboxControl, Field, Fieldset, Radio, RadioGroup, Skeleton, Stack } from '@wordpress/ui';
+import { Badge, Button, CheckboxControl, Skeleton, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -29,11 +30,11 @@ interface TemplatePickerModalProps {
 
 function TemplatePreview( { blocks }: { blocks: Block[] } ) {
 	return (
-		<span className="newspack-block-theme-template-picker__preview" aria-hidden="true">
+		<div className="newspack-block-theme-template-picker__preview" aria-hidden="true">
 			<BlockPreview.Async placeholder={ <Skeleton className="newspack-block-theme-template-picker__placeholder" /> }>
 				<BlockPreview blocks={ blocks } viewportWidth={ 1200 } />
 			</BlockPreview.Async>
-		</span>
+		</div>
 	);
 }
 
@@ -95,6 +96,8 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 	const { editPost } = useDispatch( editorStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
 	const canMakeDefault = canSetDefault && selection !== defaultTemplate;
+	const instanceId = useInstanceId( TemplatePickerModal, 'newspack-block-theme-template-picker' );
+	const getItemId = ( index: number ) => `${ instanceId }-${ index }`;
 
 	const onConfirm = () => {
 		if ( selection !== currentTemplate ) {
@@ -124,33 +127,34 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			focusOnMount="firstContentElement"
 			onRequestClose={ onClose }
 		>
-			<Field.Root className="newspack-block-theme-template-picker__field">
-				<Fieldset.Root
-					render={
-						<RadioGroup
-							value={ selection }
-							onValueChange={ value => setSelection( value as string ) }
-							render={ <div className="newspack-block-theme-template-picker__grid" /> }
-						/>
-					}
-				>
-					<Fieldset.Legend hideFromVision>{ __( 'Templates', 'newspack-block-theme' ) }</Fieldset.Legend>
-					{ options.map( option => (
-						<Field.Item key={ option.id } render={ <div className="newspack-block-theme-template-picker__option" /> }>
-							<Field.Label variant="plain" className="newspack-block-theme-template-picker__label">
-								<TemplatePreview blocks={ option.blocks } />
-								<Stack direction="row" gap="sm" align="center" className="newspack-block-theme-template-picker__title">
-									<Radio value={ option.id } />
-									<span>{ option.title }</span>
-									{ option.id === defaultTemplate && (
-										<Badge intent="informational">{ __( 'Default', 'newspack-block-theme' ) }</Badge>
-									) }
-								</Stack>
-							</Field.Label>
-						</Field.Item>
-					) ) }
-				</Fieldset.Root>
-			</Field.Root>
+			<Composite
+				role="radiogroup"
+				aria-label={ __( 'Templates', 'newspack-block-theme' ) }
+				className="newspack-block-theme-template-picker__grid"
+				defaultActiveId={ getItemId( options.findIndex( option => option.id === selection ) ) }
+			>
+				{ options.map( ( option, index ) => {
+					const isSelected = option.id === selection;
+					return (
+						<Composite.Item
+							key={ option.id }
+							id={ getItemId( index ) }
+							render={ <div /> }
+							role="radio"
+							aria-checked={ isSelected }
+							className={ `newspack-block-theme-template-picker__option${ isSelected ? ' is-selected' : '' }` }
+							onFocus={ () => setSelection( option.id ) }
+							onClick={ () => setSelection( option.id ) }
+						>
+							<TemplatePreview blocks={ option.blocks } />
+							<Stack direction="row" gap="sm" align="center" className="newspack-block-theme-template-picker__title">
+								<span>{ option.title }</span>
+								{ option.id === defaultTemplate && <Badge intent="informational">{ __( 'Default', 'newspack-block-theme' ) }</Badge> }
+							</Stack>
+						</Composite.Item>
+					);
+				} ) }
+			</Composite>
 			<Stack direction="row" gap="md" align="center" justify="space-between" className="newspack-block-theme-template-picker__footer">
 				<div>
 					{ canMakeDefault && (

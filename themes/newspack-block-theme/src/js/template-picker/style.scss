@@ -9,39 +9,49 @@
 		padding-bottom: var(--wpds-dimension-padding-2xl, #{wp-vars.$grid-unit-30});
 	}
 
-	&__label {
-		cursor: pointer;
+	&__option {
+		cursor: var(--wpds-cursor-control, pointer);
 		display: flex;
 		flex-direction: column;
-		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+		outline: none;
 	}
 
 	&__preview {
 		aspect-ratio: 4 / 3;
 		background: var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
 		border-radius: var(--wpds-border-radius-md, 4px);
-		box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
-		display: block;
 		overflow: hidden;
 		pointer-events: none;
 		position: relative;
+
+		&::after {
+			border-radius: var(--wpds-border-radius-md, 4px);
+			box-shadow: inset 0 0 0 var(--wpds-border-width-xs, 1px) var(--wpds-color-stroke-surface-neutral-weak, #{wp-colors.$gray-200});
+			content: "";
+			inset: 0;
+			pointer-events: none;
+			position: absolute;
+		}
 	}
 
 	&__placeholder {
 		height: 100%;
 	}
 
-	&__option:hover &__preview {
-		box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral-strong, #{wp-colors.$gray-600});
+	&__option.is-selected &__preview::after {
+		box-shadow:
+			inset 0 0 0 var(--wpds-border-width-xs, 1px) var(--wpds-color-stroke-interactive-brand, var(--wp-admin-theme-color)),
+			inset 0 0 0 var(--wpds-border-width-sm, 2px) var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
 	}
 
-	&__option:has([role="radio"][aria-checked="true"]) &__preview {
-		box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 2px) var(--wp-admin-theme-color, #{wp-colors.$gray-900});
+	&__option:focus-visible &__preview::after {
+		box-shadow: inset 0 0 0 var(--wp-admin-border-width-focus, 2px) var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
 	}
 
-	&__option:has(:focus-visible) &__preview {
-		outline: var(--wp-admin-border-width-focus, 2px) solid var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
-		outline-offset: var(--wpds-dimension-padding-xs, 4px);
+	&__title {
+		font-weight: var(--wpds-typography-font-weight-emphasis, 500);
+		min-height: var(--wpds-dimension-size-sm, #{wp-vars.$grid-unit-40});
+		padding: var(--wpds-dimension-padding-sm, #{wp-vars.$grid-unit-10}) 0 var(--wpds-dimension-padding-xs, #{wp-vars.$grid-unit-05});
 	}
 
 	&__footer {
