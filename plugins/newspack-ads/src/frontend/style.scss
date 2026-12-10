@@ -219,20 +219,26 @@
 	// render as a padded colored gap. In browsers without :has() support the
 	// unknown selector drops just this rule (filled ads lose the decoration
 	// there; cosmetic degradation only).
-	// The same filled-zone test is duplicated in the theme
-	// (newspack-theme/inc/color-patterns.php) — keep the two selectors in
-	// sync (NPPM-2975).
+	// Every rule below shares this filled-zone test. The theme duplicates it
+	// in newspack-theme/inc/color-patterns.php, which can't read this
+	// variable — keep the two files in sync (NPPM-2975).
+	$broadstreet-zone-filled: "broadstreet-zone div *, a, iframe, img, video";
 	/* stylelint-disable selector-type-no-unknown */
-	broadstreet-zone-container:has(broadstreet-zone div *, a, iframe, img, video) {
+	broadstreet-zone-container:has(#{$broadstreet-zone-filled}) {
 		align-items: center;
 		display: flex;
 		justify-content: center;
 		padding: 8px;
 	}
 	// Collapse the painted placement and Ad Unit block wrappers, and hide the
-	// ad label, while the zone is unfilled (same test as above). Not
-	// display: none, so street.js can still fill the zone (NPPM-3096).
-	.newspack_global_ad:has(.newspack-broadstreet-ad):not(:has(broadstreet-zone div *, a, iframe, img, video)) {
+	// ad label, while no ad shows. Not display: none, so street.js can still
+	// fill the zone. Only two markups qualify: a default <broadstreet-zone>,
+	// and an empty wrapper (ads disabled on the post leave only an HTML
+	// comment, which :empty ignores). With Broadstreet's custom selector or
+	// old ad tags the filled test can miss the creative, and a showing ad
+	// must keep its label (NPPM-3096).
+	$broadstreet-collapsible: ".newspack-broadstreet-ad broadstreet-zone, .newspack-broadstreet-ad:empty";
+	.newspack_global_ad:has(#{$broadstreet-collapsible}):not(:has(#{$broadstreet-zone-filled})) {
 		padding-bottom: 0;
 		padding-top: 0;
 		> .newspack-broadstreet-ad {
@@ -243,7 +249,7 @@
 			}
 		}
 	}
-	.wp-block-newspack-blocks-wp-block-newspack-ads-blocks-ad-unit:has(.newspack-broadstreet-ad):not(:has(broadstreet-zone div *, a, iframe, img, video)) {
+	.wp-block-newspack-blocks-wp-block-newspack-ads-blocks-ad-unit:has(#{$broadstreet-collapsible}):not(:has(#{$broadstreet-zone-filled})) {
 		padding-bottom: 0;
 		padding-top: 0;
 	}
