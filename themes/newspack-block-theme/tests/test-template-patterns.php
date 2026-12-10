@@ -76,26 +76,100 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every pattern is a template: it declares the template types it fits and holds the
-	 * markup of one of the theme's template files.
+	 * Each pattern's template file and the template types it is offered for.
+	 *
+	 * @return array[] Pattern name suffix => template file name and template types.
 	 */
-	public function test_each_pattern_declares_template_types_and_matches_a_template() {
-		$patterns = $this->get_template_patterns();
-		$this->assertNotEmpty( $patterns );
+	public function pattern_map() {
+		$page    = [ 'page', 'privacy-policy' ];
+		$archive = [ 'archive', 'category', 'tag', 'taxonomy', 'date' ];
+		$post    = [ 'single-post' ];
+		return [
+			'template-archive'                             => [ 'archive', $archive ],
+			'template-author'                              => [ 'author', [ 'author' ] ],
+			'template-page-default'                        => [ 'page', $page ],
+			'template-page-wide'                           => [ 'page/wide', $page ],
+			'template-page-blank'                          => [ 'page/blank', $page ],
+			'template-page-blank-footer'                   => [ 'page/blank-footer', $page ],
+			'template-page-no-title'                       => [ 'page/no-title', $page ],
+			'template-page-no-title-wide'                  => [ 'page/no-title--wide', $page ],
+			'template-single-default'                      => [ 'single', $post ],
+			'template-single-no-featured-image'            => [ 'single/no-featured-image', $post ],
+			'template-single-large-image'                  => [ 'single/large-image', $post ],
+			'template-single-large-image-no-featured-image' => [ 'single/large-image--no-featured-image', $post ],
+			'template-single-wide-image'                   => [ 'single/wide-image', $post ],
+			'template-single-wide-image-no-featured-image' => [ 'single/wide-image--no-featured-image', $post ],
+			'template-single-full-width-image'             => [ 'single/full-width-image', $post ],
+			'template-single-full-width-image-no-featured-image' => [ 'single/full-width-image--no-featured-image', $post ],
+			'template-single-50-50-image'                  => [ 'single/50-50-image', $post ],
+			'template-single-50-50-image-no-featured-image' => [ 'single/50-50-image--no-featured-image', $post ],
+			'template-single-sidebar-layout'               => [ 'single/sidebar-layout', $post ],
+			'template-single-sidebar-layout-no-featured-image' => [ 'single/sidebar-layout--no-featured-image', $post ],
+			'template-single-newsletter-no-featured-image' => [ 'single/newsletter--no-featured-image', [ 'single-newspack_nl_cpt' ] ],
+		];
+	}
 
-		$names = $this->get_template_names();
-		foreach ( $patterns as $pattern ) {
-			$this->assertNotEmpty( $pattern['templateTypes'], $pattern['name'] . ' declares no template types.' );
-			$this->assertFalse( $pattern['inserter'], $pattern['name'] . ' should stay out of the block inserter.' );
+	/**
+	 * Every registered template pattern is in the map, and the other way round.
+	 */
+	public function test_pattern_map_covers_every_pattern() {
+		$registered = array_map(
+			function ( $pattern ) {
+				return substr( $pattern['name'], strlen( 'newspack-block-theme/' ) );
+			},
+			$this->get_template_patterns()
+		);
+		$this->assertEqualSets( array_keys( $this->pattern_map() ), $registered );
+	}
 
-			$matches = array_filter(
-				$names,
-				function ( $name ) use ( $pattern ) {
-					return $this->get_template_markup( $name ) === $this->normalize( $pattern['content'] );
-				}
-			);
-			$this->assertNotEmpty( $matches, $pattern['name'] . ' does not hold the markup of a template file.' );
+	/**
+	 * Each pattern holds the markup of its own template file, is offered for the template
+	 * types it fits, and keeps out of the block inserter.
+	 *
+	 * @dataProvider pattern_data
+	 *
+	 * @param string   $suffix Pattern name without the theme prefix.
+	 * @param string   $file   Template file name.
+	 * @param string[] $types  Expected template types.
+	 */
+	public function test_pattern_matches_its_template( $suffix, $file, $types ) {
+		$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack-block-theme/' . $suffix );
+		$this->assertNotNull( $pattern, $suffix . ' is not registered.' );
+		$this->assertSame( $this->get_template_markup( $file ), $this->normalize( $pattern['content'] ) );
+		$this->assertEqualSets( $types, $pattern['templateTypes'] );
+		$this->assertFalse( $pattern['inserter'] );
+	}
+
+	/**
+	 * Data provider for test_pattern_matches_its_template.
+	 *
+	 * @return array[] Data sets.
+	 */
+	public function pattern_data() {
+		$sets = [];
+		foreach ( $this->pattern_map() as $suffix => $entry ) {
+			$sets[ $suffix ] = [ $suffix, $entry[0], $entry[1] ];
 		}
+		return $sets;
+	}
+
+	/**
+	 * A pattern is titled like the custom template it offers, so the template picker and
+	 * the Design panel use the names the template list already shows.
+	 */
+	public function test_pattern_titles_match_custom_template_titles() {
+		$theme_json = json_decode( file_get_contents( dirname( __DIR__ ) . '/theme.json' ), true ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$titles     = wp_list_pluck( $theme_json['customTemplates'], 'title', 'name' );
+		$checked    = 0;
+		foreach ( $this->pattern_map() as $suffix => $entry ) {
+			if ( ! isset( $titles[ $entry[0] ] ) ) {
+				continue;
+			}
+			$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( 'newspack-block-theme/' . $suffix );
+			$this->assertSame( $titles[ $entry[0] ], $pattern['title'], $suffix );
+			++$checked;
+		}
+		$this->assertGreaterThan( 10, $checked );
 	}
 
 	/**
@@ -120,7 +194,7 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	 */
 	public function test_render_template_rejects_paths_outside_templates() {
 		ob_start();
-		\Newspack_Block_Theme\Patterns::render_template( '../style' );
+		\Newspack_Block_Theme\Patterns::render_template( '../parts/header' );
 		\Newspack_Block_Theme\Patterns::render_template( 'missing' );
 		$this->assertSame( '', ob_get_clean() );
 	}
