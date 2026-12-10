@@ -35,7 +35,8 @@ final class Patterns {
 
 		// Clean up any remaining unwanted patterns.
 		\add_filter( 'rest_dispatch_request', [ __CLASS__, 'restrict_patterns' ], 12, 3 );
-		\add_action( 'init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
+		\add_action( 'admin_init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
+		\add_action( 'rest_api_init', [ __CLASS__, 'remove_registered_patterns' ], 999 );
 	}
 
 	/**
@@ -204,7 +205,9 @@ final class Patterns {
 	}
 
 	/**
-	 * Remove any registered patterns that match our blacklist.
+	 * Remove any registered patterns that match our blacklist. Reading the registry loads
+	 * every pattern file, so this only runs where patterns are listed: wp-admin and the
+	 * REST API. The front end renders only the theme's own patterns.
 	 *
 	 * @since Newspack Block Theme 1.0
 	 */
