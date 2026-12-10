@@ -645,9 +645,16 @@ describe( 'newspack-ui drawers', () => {
 		document.body.innerHTML =
 			'<a id="trigger" href="https://example.test/my-account/" aria-controls="drawer" aria-expanded="false">My Account</a>';
 		let setupModal;
+		let setupDrawer;
 		jest.isolateModules( () => {
+			jest.doMock( './drawers', () => {
+				const actual = jest.requireActual( './drawers' );
+				return { ...actual, setupDrawer: jest.fn( actual.setupDrawer ) };
+			} );
+			( { setupDrawer } = require( './drawers' ) );
 			( { setupModal } = require( './modals' ) );
 		} );
+		jest.dontMock( './drawers' );
 		document.body.insertAdjacentHTML(
 			'beforeend',
 			`<div id="drawer" class="newspack-ui__modal-container newspack-ui__modal-container--drawer" data-state="closed">
@@ -660,6 +667,7 @@ describe( 'newspack-ui drawers', () => {
 		setupModal( drawer );
 		setupModal( drawer );
 
+		expect( setupDrawer ).toHaveBeenCalledTimes( 1 );
 		expect( drawer.hasAttribute( 'data-drawer-ready' ) ).toBe( true );
 		drawer.setAttribute( 'data-state', 'open' );
 		await nextTask();
