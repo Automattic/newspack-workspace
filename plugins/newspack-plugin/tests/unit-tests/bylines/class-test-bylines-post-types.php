@@ -100,6 +100,7 @@ class Test_Bylines_Post_Types extends \WP_UnitTestCase {
 	 */
 	public function test_editor_panel_loads_for_filtered_post_type() {
 		$this->opt_in();
+		Bylines::register_post_meta();
 		$this->open_block_editor( self::POST_TYPE );
 		Bylines::enqueue_block_editor_assets();
 		$this->assertTrue( wp_script_is( 'newspack-bylines', 'enqueued' ) );

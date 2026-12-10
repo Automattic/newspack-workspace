@@ -185,10 +185,11 @@ class Bylines {
 	 * @return bool True if the user can edit the post, false otherwise.
 	 */
 	public static function auth_callback( $allowed = false, $meta_key = '', $object_id = 0, $user_id = 0 ): bool {
+		$user_id = $user_id > 0 ? $user_id : \get_current_user_id();
 		if ( empty( $object_id ) ) {
-			return \user_can( $user_id ?: \get_current_user_id(), 'edit_posts' );
+			return \user_can( $user_id, 'edit_posts' );
 		}
-		return \user_can( $user_id ?: \get_current_user_id(), 'edit_post', $object_id );
+		return \user_can( $user_id, 'edit_post', $object_id );
 	}
 
 	/**
