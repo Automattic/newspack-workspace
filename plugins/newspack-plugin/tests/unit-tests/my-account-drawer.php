@@ -310,6 +310,17 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page without the sign-in modal has no way to sign in on it, so it never
+	 * fetches the drawer.
+	 */
+	public function test_page_without_the_sign_in_modal_does_not_point_to_the_drawer_markup() {
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		$this->assertSame( '', My_Account_Drawer::get_markup_url() );
+		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		$this->assertNotSame( '', My_Account_Drawer::get_markup_url() );
+	}
+
+	/**
 	 * The My Account page has no drawer, so it never fetches one.
 	 */
 	public function test_account_page_does_not_point_to_the_drawer_markup() {
