@@ -1,3 +1,10 @@
+## newspack-content-blocks [1.0.2](https://github.com/Automattic/newspack-workspace/compare/newspack-content-blocks@1.0.1...newspack-content-blocks@1.0.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* ship translations for the blocks that left newspack-blocks ([#1869](https://github.com/Automattic/newspack-workspace/issues/1869)) ([7125947](https://github.com/Automattic/newspack-workspace/commit/71259473bbbad3a5ee23848281cf9cb168c1fdbc))
+
 ## newspack-content-blocks [1.0.1](https://github.com/Automattic/newspack-workspace/compare/newspack-content-blocks@1.0.0...newspack-content-blocks@1.0.1) (2026-12-08)
 
 

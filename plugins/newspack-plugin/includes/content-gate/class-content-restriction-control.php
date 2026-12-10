@@ -71,6 +71,7 @@ class Content_Restriction_Control {
 		add_filter( 'newspack_post_has_restrictions', [ __CLASS__, 'post_has_restrictions' ], 10, 2 );
 		// Priority 20 so the fallback wins over the meta key's registered default.
 		add_filter( 'default_post_metadata', [ __CLASS__, 'filter_default_exemption_meta' ], 20, 4 );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'protect_exemption_meta' ], 10, 3 );
 	}
 
 	/**
@@ -701,6 +702,27 @@ class Content_Restriction_Control {
 	 */
 	public static function current_user_can_edit_exemption() {
 		return current_user_can( 'edit_others_posts' );
+	}
+
+	/**
+	 * Keep the exemption out of the block editor's Custom Fields panel.
+	 *
+	 * The panel posts the value each field had when the editor loaded, after the
+	 * post itself saves. Left unprotected, that stale value overwrites whatever the
+	 * toggle just saved. Protected meta is neither listed in the panel nor written
+	 * from its form, while the toggle's REST save still answers to the auth_callback
+	 * registered in register_meta().
+	 *
+	 * @param bool   $is_protected Whether the key is protected.
+	 * @param string $meta_key     Meta key.
+	 * @param string $meta_type    Object type the meta belongs to.
+	 * @return bool
+	 */
+	public static function protect_exemption_meta( $is_protected, $meta_key, $meta_type ) {
+		if ( 'post' === $meta_type && self::IS_EXEMPT_META_KEY === $meta_key ) {
+			return true;
+		}
+		return $is_protected;
 	}
 
 	/**

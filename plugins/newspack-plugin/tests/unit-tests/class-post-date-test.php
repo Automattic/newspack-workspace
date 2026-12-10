@@ -976,4 +976,71 @@ class Test_Post_Date extends \WP_UnitTestCase {
 		// Cleanup.
 		delete_option( "theme_mods_$old_theme_slug" );
 	}
+
+	/**
+	 * Each per-post toggle, in both directions.
+	 *
+	 * @return array
+	 */
+	public function data_updated_date_toggles() {
+		return [
+			'hide turned on'  => [ 'newspack_hide_updated_date', '', true ],
+			'hide turned off' => [ 'newspack_hide_updated_date', '1', false ],
+			'show turned on'  => [ 'newspack_show_updated_date', '', true ],
+			'show turned off' => [ 'newspack_show_updated_date', '1', false ],
+		];
+	}
+
+	/**
+	 * With the block editor's Custom Fields panel on, every save is followed by
+	 * a post of the panel's form, carrying each field's value from page load.
+	 * That stale value must not undo what the toggle just saved.
+	 *
+	 * @dataProvider data_updated_date_toggles
+	 *
+	 * @param string $meta_key  The toggle's meta key.
+	 * @param string $old_value The value stored when the editor loaded.
+	 * @param bool   $new_value The value the toggle saves.
+	 */
+	public function test_custom_fields_form_cannot_undo_the_toggle( $meta_key, $old_value, $new_value ) {
+		require_once ABSPATH . 'wp-admin/includes/post.php';
+		// The test framework unregisters all meta keys after each test.
+		Post_Date::register_meta();
+		$editor  = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$post_id = self::factory()->post->create( [ 'post_type' => 'post' ] );
+		wp_set_current_user( $editor );
+
+		// An earlier save left a row, which the panel lists on load.
+		$meta_id = add_post_meta( $post_id, $meta_key, $old_value );
+
+		// The toggle saves over REST.
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+		$request->set_body_params( [ 'meta' => [ $meta_key => $new_value ] ] );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame(
+			$new_value,
+			(bool) get_post_meta( $post_id, $meta_key, true ),
+			'The REST save should record the toggle.'
+		);
+
+		// Then the editor posts the panel's form with the row's page-load value.
+		edit_post(
+			[
+				'post_ID'   => $post_id,
+				'post_type' => 'post',
+				'meta'      => [
+					$meta_id => [
+						'key'   => $meta_key,
+						'value' => $old_value,
+					],
+				],
+			]
+		);
+
+		$this->assertSame(
+			$new_value,
+			(bool) get_post_meta( $post_id, $meta_key, true ),
+			'The Custom Fields form should not overwrite what the toggle saved.'
+		);
+	}
 }
