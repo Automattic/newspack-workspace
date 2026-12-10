@@ -925,9 +925,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$checkout->setAccessible( true );
 		$checkout->setValue( null, true );
 
-		$user_id = Gift_Subscriptions::create_recipient_account( 'new.reader@example.test', 'Sam Okafor' );
+		$user_id = Gift_Subscriptions::create_recipient_account( 'new.reader@example.test' );
 
 		$this->assertGreaterThan( 0, $user_id );
+		$this->assertSame( '', get_userdata( $user_id )->first_name, 'The account gets no name until its owner opens the gift.' );
 		$this->assertSame( 0, did_action( 'newspack_registered_reader_via_woo' ) );
 		$this->assertSame( Gift_Subscriptions::REGISTRATION_METHOD, get_user_meta( $user_id, \Newspack\Reader_Activation::REGISTRATION_METHOD, true ) );
 		$this->assertSame( 1, has_action( 'woocommerce_created_customer', [ \Newspack\Data_Events\Woo_User_Registration::class, 'created_customer' ] ), 'The buyer’s own account is still claimed.' );
@@ -1656,7 +1657,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 */
 	public function test_checkout_refuses_a_free_gift() {
 		Gift_Subscriptions::update_setting( true );
-		$_POST[ Gift_Subscriptions::FIELD_NAME ] = 'Sam Okafor';
+		$_POST[ Gift_Subscriptions::FIELD_FIRST_NAME ] = 'Sam';
+		$_POST[ Gift_Subscriptions::FIELD_LAST_NAME ]  = 'Okafor';
 
 		$this->stub_cart( [ $this->gift_cart_item() ], 8 );
 		$errors = new WP_Error();
@@ -2119,9 +2121,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 					[
 						'product_id' => self::MONTHLY,
 						'name'       => 'Digital access',
-					] 
-				) 
-			) 
+					]
+				)
+			)
 		);
 	}
 
@@ -2146,5 +2148,157 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Billing history', $recipient_page );
 		$this->assertStringNotContainsString( esc_url( $invoice ), $recipient_page );
 		remove_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10 );
+	}
+
+	/**
+	 * Checkout asks for the recipient's first and last names, and the gift keeps both.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_checkout_asks_for_first_and_last_name() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_cart( [ $this->gift_cart_item() ], 8 );
+
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [ 'newspack_gift_first_name', 'newspack_gift_last_name' ], $errors->get_error_codes() );
+
+		$_POST[ Gift_Subscriptions::FIELD_FIRST_NAME ] = ' Sam ';
+		$_POST[ Gift_Subscriptions::FIELD_LAST_NAME ]  = 'Okafor';
+		$errors = new WP_Error();
+		Gift_Subscriptions::validate_checkout( [], $errors );
+		$this->assertSame( [], $errors->get_error_codes() );
+
+		$subscription = $this->create_checkout_subscription( true );
+		Gift_Subscriptions::mark_gift( $subscription );
+		$this->assertSame( 'Sam', $subscription->get_meta( Gift_Subscriptions::META_RECIPIENT_FIRST ) );
+		$this->assertSame( 'Okafor', $subscription->get_meta( Gift_Subscriptions::META_RECIPIENT_LAST ) );
+		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $subscription ) );
+		$this->assertSame( 'Sam', Gift_Subscriptions::get_recipient_first_name( $subscription ) );
+	}
+
+	/**
+	 * A gift bought when checkout asked for one full name still shows it, and its first word
+	 * is the first name.
+	 */
+	public function test_single_name_gift_still_shows_its_name() {
+		$gift = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor Jr',
+				],
+			]
+		);
+
+		$this->assertSame( 'Sam Okafor Jr', Gift_Subscriptions::get_recipient_name( $gift ) );
+		$this->assertSame( 'Sam', Gift_Subscriptions::get_recipient_first_name( $gift ) );
+
+		$unnamed = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+				],
+			]
+		);
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_recipient_name( $unnamed ), 'A gift without a name falls back to the address.' );
+	}
+
+	/**
+	 * A gift for a recipient account, waiting to be opened.
+	 *
+	 * @param int   $recipient_id Recipient.
+	 * @param array $meta         Extra gift meta.
+	 * @return WC_Subscription
+	 */
+	private function create_named_gift_for( int $recipient_id, array $meta = [] ): WC_Subscription {
+		$gift = $this->create_waiting_gift(
+			[
+				'meta' => array_merge(
+					[
+						Gift_Subscriptions::META_GIFT => '1',
+						Gift_Subscriptions::META_PAID => time() - HOUR_IN_SECONDS,
+						Gift_Subscriptions::META_RECIPIENT_FIRST => 'Daniel',
+						Gift_Subscriptions::META_RECIPIENT_LAST => 'Brooks',
+						'_recipient_user'             => (string) $recipient_id,
+					],
+					$meta
+				),
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
+		return $gift;
+	}
+
+	/**
+	 * An account the gift created gets the recipient's names when its owner opens the gift,
+	 * and a display name made from them.
+	 */
+	public function test_opening_names_the_account_the_gift_created() {
+		$user_data = \Newspack\Reader_Activation::canonize_user_data( [ 'user_email' => 'daniel.brooks@yourgroovydomain.com' ] );
+		$user_id   = self::factory()->user->create( $user_data );
+		$gift      = $this->create_named_gift_for( $user_id, [ Gift_Subscriptions::META_CREATED_ACCOUNT => $user_id ] );
+		$this->assertSame( '', get_userdata( $user_id )->first_name );
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+
+		$user = get_userdata( $user_id );
+		$this->assertSame( 'Daniel', $user->first_name );
+		$this->assertSame( 'Brooks', $user->last_name );
+		$this->assertSame( 'Daniel Brooks', $user->display_name );
+	}
+
+	/**
+	 * An existing account without names gets the gift's names. Its display name changes
+	 * only while it's still the one made from the email address.
+	 */
+	public function test_opening_fills_an_existing_account_without_names() {
+		$generic = self::factory()->user->create( [ 'user_email' => 'daniel.brooks@yourgroovydomain.com' ] );
+		wp_update_user(
+			[
+				'ID'           => $generic,
+				'display_name' => \Newspack\Reader_Activation::generate_user_nicename( 'daniel.brooks@yourgroovydomain.com' ),
+			]
+		);
+		$this->assertTrue( Gift_Subscriptions::activate( $this->create_named_gift_for( $generic ) ) );
+		$user = get_userdata( $generic );
+		$this->assertSame( [ 'Daniel', 'Brooks', 'Daniel Brooks' ], [ $user->first_name, $user->last_name, $user->display_name ] );
+
+		$chosen = self::factory()->user->create(
+			[
+				'user_email'   => 'dan@yourgroovydomain.com',
+				'display_name' => 'Dan B',
+			]
+		);
+		$this->assertTrue( Gift_Subscriptions::activate( $this->create_named_gift_for( $chosen ) ) );
+		$user = get_userdata( $chosen );
+		$this->assertSame( [ 'Daniel', 'Brooks', 'Dan B' ], [ $user->first_name, $user->last_name, $user->display_name ], 'A display name the reader chose stays.' );
+	}
+
+	/**
+	 * Names the reader already has are never replaced, and a display name made from the
+	 * email address takes their own names.
+	 */
+	public function test_opening_keeps_the_names_a_reader_has() {
+		$user_id = self::factory()->user->create(
+			[
+				'user_email' => 'danny@yourgroovydomain.com',
+				'first_name' => 'Danny',
+				'last_name'  => 'Brookes',
+			]
+		);
+		wp_update_user(
+			[
+				'ID'           => $user_id,
+				'display_name' => \Newspack\Reader_Activation::generate_user_nicename( 'danny@yourgroovydomain.com' ),
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::activate( $this->create_named_gift_for( $user_id ) ) );
+
+		$user = get_userdata( $user_id );
+		$this->assertSame( [ 'Danny', 'Brookes', 'Danny Brookes' ], [ $user->first_name, $user->last_name, $user->display_name ] );
 	}
 }

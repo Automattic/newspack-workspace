@@ -485,12 +485,10 @@ import { initGroupSetup } from './group-setup';
 				 * Fill the recipient's first name into the gift summary note.
 				 */
 				const $giftSummaryNote = $( '.newspack-wcsg--summary-note' );
-				const $giftNameInput = $( '#newspack_gift_recipient_name' );
+				const $giftNameInput = $( '#newspack_gift_recipient_first_name' );
 				if ( $giftSummaryNote.length && $giftNameInput.length ) {
 					const syncGiftSummaryNote = () => {
-						const firstName = String( $giftNameInput.val() || '' )
-							.trim()
-							.split( /\s+/ )[ 0 ];
+						const firstName = String( $giftNameInput.val() || '' ).trim();
 						const template = String( $giftSummaryNote.data( 'template' ) || '' );
 						const unnamed = String( $giftSummaryNote.data( 'unnamed' ) || '' );
 						$giftSummaryNote.text( firstName ? template.replace( '{name}', firstName ) : unnamed );
@@ -1007,7 +1005,10 @@ import { initGroupSetup } from './group-setup';
 					if ( data.hasOwnProperty( 'newspack_wcsg_is_gift' ) && data.hasOwnProperty( 'wcsg_gift_recipients_email' ) ) {
 						if ( !! data.newspack_wcsg_is_gift && !! data.wcsg_gift_recipients_email ) {
 							const $gift = $( '<div class="gift-details" />' ).appendTo( $details );
-							const giftName = ( data.newspack_gift_recipient_name || '' ).trim();
+							const giftName = [ data.newspack_gift_recipient_first_name, data.newspack_gift_recipient_last_name ]
+								.map( part => ( part || '' ).trim() )
+								.filter( Boolean )
+								.join( ' ' );
 							$( '<h3 />' )
 								.text(
 									giftName

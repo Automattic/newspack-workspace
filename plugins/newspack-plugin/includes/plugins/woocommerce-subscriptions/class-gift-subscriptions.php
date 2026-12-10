@@ -24,6 +24,8 @@ class Gift_Subscriptions {
 	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
 	const META_GIFT             = '_newspack_gift';
 	const META_RECIPIENT_NAME   = '_newspack_gift_recipient_name';
+	const META_RECIPIENT_FIRST  = '_newspack_gift_recipient_first_name';
+	const META_RECIPIENT_LAST   = '_newspack_gift_recipient_last_name';
 	const META_RECIPIENT_EMAIL  = '_newspack_gift_recipient_email';
 	const META_NOTE             = '_newspack_gift_note';
 	const META_PAID             = '_newspack_gift_paid';
@@ -34,7 +36,8 @@ class Gift_Subscriptions {
 	const META_RESENDS          = '_newspack_gift_resends';
 	const META_BUYER_DELETED    = '_newspack_gift_buyer_deleted';
 	const CART_ITEM_KEY         = 'newspack_gift';
-	const FIELD_NAME            = 'newspack_gift_recipient_name';
+	const FIELD_FIRST_NAME      = 'newspack_gift_recipient_first_name';
+	const FIELD_LAST_NAME       = 'newspack_gift_recipient_last_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
 	const NOTE_MAX_LENGTH       = 500;
 	const RESEND_INTERVAL       = 5 * MINUTE_IN_SECONDS;
@@ -691,7 +694,7 @@ class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_recipient_name( \WC_Subscription $subscription ): string {
-		$name = trim( (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) );
+		$name = trim( self::get_entered_first_name( $subscription ) . ' ' . self::get_entered_last_name( $subscription ) );
 		return '' !== $name ? $name : self::get_gift_email( $subscription );
 	}
 
@@ -702,7 +705,49 @@ class Gift_Subscriptions {
 	 * @return string
 	 */
 	public static function get_recipient_first_name( \WC_Subscription $subscription ): string {
-		return self::get_first_word( self::get_recipient_name( $subscription ) );
+		$first_name = self::get_entered_first_name( $subscription );
+		return '' !== $first_name ? $first_name : self::get_first_word( self::get_recipient_name( $subscription ) );
+	}
+
+	/**
+	 * First name the giver entered for the recipient. A gift bought when checkout asked
+	 * for one full name gives its first word.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string Empty when the giver entered no name.
+	 */
+	private static function get_entered_first_name( \WC_Subscription $subscription ): string {
+		$first_name = trim( (string) $subscription->get_meta( self::META_RECIPIENT_FIRST ) );
+		if ( '' !== $first_name || '' !== trim( (string) $subscription->get_meta( self::META_RECIPIENT_LAST ) ) ) {
+			return $first_name;
+		}
+		return self::split_full_name( (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) )[0];
+	}
+
+	/**
+	 * Last name the giver entered for the recipient. A gift bought when checkout asked
+	 * for one full name gives what follows its first word.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string Empty when the giver entered no last name.
+	 */
+	private static function get_entered_last_name( \WC_Subscription $subscription ): string {
+		$last_name = trim( (string) $subscription->get_meta( self::META_RECIPIENT_LAST ) );
+		if ( '' !== $last_name || '' !== trim( (string) $subscription->get_meta( self::META_RECIPIENT_FIRST ) ) ) {
+			return $last_name;
+		}
+		return self::split_full_name( (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) )[1];
+	}
+
+	/**
+	 * A full name split at its first space, as Reader_Activation::canonize_user_data() does.
+	 *
+	 * @param string $name Full name.
+	 * @return array{0: string, 1: string} First and last name.
+	 */
+	private static function split_full_name( string $name ): array {
+		$parts = preg_split( '/\s+/', trim( $name ), 2 );
+		return [ (string) ( $parts[0] ?? '' ), (string) ( $parts[1] ?? '' ) ];
 	}
 
 	/**
@@ -1132,8 +1177,12 @@ class Gift_Subscriptions {
 		if ( ! self::is_gift_cart() ) {
 			return;
 		}
-		if ( '' === self::get_posted_fields()['name'] ) {
-			$errors->add( 'newspack_gift_name', __( 'Enter their name.', 'newspack-plugin' ) );
+		$fields = self::get_posted_fields();
+		if ( '' === $fields['first_name'] ) {
+			$errors->add( 'newspack_gift_first_name', __( 'Enter their first name.', 'newspack-plugin' ) );
+		}
+		if ( '' === $fields['last_name'] ) {
+			$errors->add( 'newspack_gift_last_name', __( 'Enter their last name.', 'newspack-plugin' ) );
 		}
 		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
 			$errors->add( 'newspack_gift_free', __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ) );
@@ -1170,18 +1219,20 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Name and note the giver entered at checkout.
+	 * The recipient's name and the note the giver entered at checkout.
 	 *
-	 * @return array{name: string, note: string}
+	 * @return array{first_name: string, last_name: string, note: string}
 	 */
 	public static function get_posted_fields(): array {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Read during WooCommerce checkout, which checks its own nonce.
-		$name = isset( $_POST[ self::FIELD_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_NAME ] ) ) : '';
-		$note = isset( $_POST[ self::FIELD_NOTE ] ) ? \sanitize_textarea_field( \wp_unslash( $_POST[ self::FIELD_NOTE ] ) ) : '';
+		$first_name = isset( $_POST[ self::FIELD_FIRST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_FIRST_NAME ] ) ) : '';
+		$last_name  = isset( $_POST[ self::FIELD_LAST_NAME ] ) ? \sanitize_text_field( \wp_unslash( $_POST[ self::FIELD_LAST_NAME ] ) ) : '';
+		$note       = isset( $_POST[ self::FIELD_NOTE ] ) ? \sanitize_textarea_field( \wp_unslash( $_POST[ self::FIELD_NOTE ] ) ) : '';
 		// phpcs:enable
 		return [
-			'name' => trim( $name ),
-			'note' => trim( mb_substr( $note, 0, self::NOTE_MAX_LENGTH ) ),
+			'first_name' => trim( $first_name ),
+			'last_name'  => trim( $last_name ),
+			'note'       => trim( mb_substr( $note, 0, self::NOTE_MAX_LENGTH ) ),
 		];
 	}
 
@@ -1206,8 +1257,11 @@ class Gift_Subscriptions {
 		$fields = self::get_posted_fields();
 		$subscription->update_meta_data( self::META_GIFT, '1' );
 		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, self::get_recipient_email( $subscription ) );
-		if ( '' !== $fields['name'] ) {
-			$subscription->update_meta_data( self::META_RECIPIENT_NAME, $fields['name'] );
+		if ( '' !== $fields['first_name'] ) {
+			$subscription->update_meta_data( self::META_RECIPIENT_FIRST, $fields['first_name'] );
+		}
+		if ( '' !== $fields['last_name'] ) {
+			$subscription->update_meta_data( self::META_RECIPIENT_LAST, $fields['last_name'] );
 		}
 		if ( '' !== $fields['note'] ) {
 			$subscription->update_meta_data( self::META_NOTE, $fields['note'] );
@@ -1314,7 +1368,7 @@ class Gift_Subscriptions {
 			}
 			$email = (string) $subscription->get_meta( '_recipient_user_email_address' );
 			if ( $email && ! \email_exists( $email ) ) {
-				$user_id = self::create_recipient_account( $email, (string) $subscription->get_meta( self::META_RECIPIENT_NAME ) );
+				$user_id = self::create_recipient_account( $email );
 				if ( $user_id ) {
 					$subscription->update_meta_data( self::META_CREATED_ACCOUNT, $user_id );
 					$subscription->save();
@@ -1344,29 +1398,30 @@ class Gift_Subscriptions {
 	/**
 	 * Create a reader account for a gift recipient. It has no password:
 	 * opening the gift from its email signs them in. The checkout that paid
-	 * for the gift doesn't claim it as the buyer's registration.
+	 * for the gift doesn't claim it as the buyer's registration. The account
+	 * gets the name the giver entered only once its owner opens the gift.
 	 *
 	 * @param string $email Email address.
-	 * @param string $name  Name the giver entered.
 	 * @return int User ID, or 0 on failure.
 	 */
-	public static function create_recipient_account( string $email, string $name = '' ): int {
+	public static function create_recipient_account( string $email ): int {
 		if ( ! function_exists( 'wc_create_new_customer' ) ) {
 			return 0;
 		}
-		$user_data = Reader_Activation::canonize_user_data(
-			[
-				'display_name' => $name,
-				'user_email'   => $email,
-			]
-		);
+		$user_data = Reader_Activation::canonize_user_data( [ 'user_email' => $email ] );
 		$claim     = [ Data_Events\Woo_User_Registration::class, 'created_customer' ];
 		$unhooked  = \remove_action( 'woocommerce_created_customer', $claim, 1 );
+		// Canonized once already: a second pass would turn the generated display name into a first name.
+		$canonize           = [ Reader_Activation::class, 'canonize_user_data' ];
+		$canonize_unhooked  = \remove_filter( 'woocommerce_new_customer_data', $canonize );
 		try {
 			$user_id = \wc_create_new_customer( $email, $user_data['user_login'], $user_data['user_pass'], $user_data );
 		} finally {
 			if ( $unhooked ) {
 				\add_action( 'woocommerce_created_customer', $claim, 1 );
+			}
+			if ( $canonize_unhooked ) {
+				\add_filter( 'woocommerce_new_customer_data', $canonize );
 			}
 		}
 		if ( \is_wp_error( $user_id ) ) {
@@ -1539,6 +1594,7 @@ class Gift_Subscriptions {
 			if ( ! $subscription->can_be_updated_to( 'active' ) ) {
 				return false;
 			}
+			self::apply_recipient_names( $subscription );
 			$now      = time();
 			$end      = self::get_end_time( $subscription, $now );
 			$previous = [
@@ -1586,6 +1642,41 @@ class Gift_Subscriptions {
 		 */
 		\do_action( 'newspack_gift_subscription_started', $subscription );
 		return true;
+	}
+
+	/**
+	 * Give the recipient's account the name the giver entered, as they open the gift. Only
+	 * empty first and last names are filled, and the display name changes only while it's
+	 * still the one made from the email address, so nothing the reader chose is replaced.
+	 * Billing names are left alone.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function apply_recipient_names( \WC_Subscription $subscription ): void {
+		$user = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		if ( ! $user ) {
+			return;
+		}
+		$first_name = '' !== trim( (string) $user->first_name ) ? (string) $user->first_name : self::get_entered_first_name( $subscription );
+		$last_name  = '' !== trim( (string) $user->last_name ) ? (string) $user->last_name : self::get_entered_last_name( $subscription );
+		$update     = [];
+		if ( $first_name !== (string) $user->first_name ) {
+			$update['first_name'] = $first_name;
+		}
+		if ( $last_name !== (string) $user->last_name ) {
+			$update['last_name'] = $last_name;
+		}
+		$display_name = trim( $first_name . ' ' . $last_name );
+		if ( '' !== $display_name && Reader_Activation::has_email_derived_display_name( $user ) ) {
+			$update['display_name'] = $display_name;
+		}
+		if ( empty( $update ) ) {
+			return;
+		}
+		$updated = \wp_update_user( array_merge( [ 'ID' => $user->ID ], $update ) );
+		if ( \is_wp_error( $updated ) ) {
+			Logger::error( 'Gift recipient name could not be saved: ' . $updated->get_error_message() );
+		}
 	}
 
 	/**
