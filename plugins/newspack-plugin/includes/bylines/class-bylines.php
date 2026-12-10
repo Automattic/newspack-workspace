@@ -69,10 +69,33 @@ class Bylines {
 
 
 	/**
+	 * Get the post types that support custom bylines.
+	 *
+	 * @return string[] Post type slugs.
+	 */
+	public static function get_post_types() {
+		/**
+		 * Filters the post types that support custom bylines.
+		 *
+		 * Runs on `init`, so add to it before then. A post type added here needs
+		 * `custom-fields` support for the editor to read and save the byline over
+		 * REST, and `author` support for the byline to start from the post author.
+		 *
+		 * @param string[] $post_types Post type slugs. Default `[ 'post' ]`.
+		 */
+		$post_types = \apply_filters( 'newspack_bylines_post_types', [ 'post' ] );
+		return array_values( array_unique( array_filter( (array) $post_types, 'is_string' ) ) );
+	}
+
+	/**
 	 * Enqueue block editor scripts and styles.
 	 */
 	public static function enqueue_block_editor_assets() {
-		if ( ! is_admin() || \get_current_screen()->id !== 'post' ) {
+		if ( ! is_admin() ) {
+			return;
+		}
+		$screen = \get_current_screen();
+		if ( ! $screen || ! $screen->is_block_editor() || ! in_array( $screen->post_type, self::get_post_types(), true ) ) {
 			return;
 		}
 		\wp_enqueue_script(
@@ -103,33 +126,35 @@ class Bylines {
 	 * Registers custom byline post meta.
 	 */
 	public static function register_post_meta() {
-		\register_post_meta(
-			'post',
-			self::META_KEY_ACTIVE,
-			[
-				'default'       => false,
-				'description'   => 'Whether custom bylines is enabled for the post.',
-				'show_in_rest'  => true,
-				'single'        => true,
-				'type'          => 'boolean',
-				'auth_callback' => [ __CLASS__, 'auth_callback' ],
-			]
-		);
-		\register_post_meta(
-			'post',
-			self::META_KEY_BYLINE,
-			[
-				'default'           => '',
-				'description'       => 'A custom byline for the post',
-				'show_in_rest'      => [
-					'prepare_callback' => [ __CLASS__, 'sanitize_byline' ],
-				],
-				'single'            => true,
-				'type'              => 'string',
-				'auth_callback'     => [ __CLASS__, 'auth_callback' ],
-				'sanitize_callback' => [ __CLASS__, 'sanitize_byline' ],
-			]
-		);
+		foreach ( self::get_post_types() as $post_type ) {
+			\register_post_meta(
+				$post_type,
+				self::META_KEY_ACTIVE,
+				[
+					'default'       => false,
+					'description'   => 'Whether custom bylines is enabled for the post.',
+					'show_in_rest'  => true,
+					'single'        => true,
+					'type'          => 'boolean',
+					'auth_callback' => [ __CLASS__, 'auth_callback' ],
+				]
+			);
+			\register_post_meta(
+				$post_type,
+				self::META_KEY_BYLINE,
+				[
+					'default'           => '',
+					'description'       => 'A custom byline for the post',
+					'show_in_rest'      => [
+						'prepare_callback' => [ __CLASS__, 'sanitize_byline' ],
+					],
+					'single'            => true,
+					'type'              => 'string',
+					'auth_callback'     => [ __CLASS__, 'auth_callback' ],
+					'sanitize_callback' => [ __CLASS__, 'sanitize_byline' ],
+				]
+			);
+		}
 	}
 
 	/**
