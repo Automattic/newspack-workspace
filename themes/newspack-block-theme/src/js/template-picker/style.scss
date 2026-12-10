@@ -1,0 +1,66 @@
+@use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/variables" as wp-vars;
+
+.newspack-block-theme-template-picker {
+	&__grid {
+		display: grid;
+		gap: var(--wpds-dimension-gap-2xl, #{wp-vars.$grid-unit-40}) var(--wpds-dimension-gap-xl, #{wp-vars.$grid-unit-30});
+		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		padding-bottom: var(--wpds-dimension-padding-2xl, #{wp-vars.$grid-unit-30});
+	}
+
+	&__label {
+		cursor: pointer;
+		display: flex;
+		flex-direction: column;
+		gap: var(--wpds-dimension-gap-md, #{wp-vars.$grid-unit-15});
+	}
+
+	&__preview {
+		aspect-ratio: 4 / 3;
+		background: var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
+		border-radius: var(--wpds-border-radius-md, 4px);
+		box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
+		display: block;
+		overflow: hidden;
+		pointer-events: none;
+		position: relative;
+
+		.block-editor-block-preview__container {
+			height: 100%;
+		}
+
+		.block-editor-block-preview__content {
+			left: 0;
+			margin: 0;
+			min-height: auto;
+			overflow: visible;
+			top: 0;
+			transform-origin: top left;
+			width: 100%;
+		}
+	}
+
+	&__option:hover &__preview {
+		box-shadow: 0 0 0 1px var(--wpds-color-stroke-surface-neutral-strong, #{wp-colors.$gray-600});
+	}
+
+	&__option:has([role="radio"][aria-checked="true"]) &__preview {
+		box-shadow: 0 0 0 var(--wp-admin-border-width-focus, 2px) var(--wp-admin-theme-color, #{wp-colors.$gray-900});
+	}
+
+	&__option:has(:focus-visible) &__preview {
+		outline: var(--wp-admin-border-width-focus, 2px) solid var(--wpds-color-stroke-focus, var(--wp-admin-theme-color));
+		outline-offset: var(--wpds-dimension-padding-xs, 4px);
+	}
+
+	&__footer {
+		background: var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
+		border-top: 1px solid var(--wpds-color-stroke-surface-neutral, #{wp-colors.$gray-300});
+		bottom: 0;
+		box-shadow: 0 wp-vars.$grid-unit-40 0 wp-vars.$grid-unit-10 var(--wpds-color-background-surface-neutral-strong, #{wp-colors.$white});
+		padding: var(--wpds-dimension-padding-lg, #{wp-vars.$grid-unit-20}) 0 0;
+		position: sticky;
+		z-index: 1;
+	}
+}

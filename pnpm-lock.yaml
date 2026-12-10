@@ -861,6 +861,10 @@ importers:
         version: link:../../packages/scripts
 
   themes/newspack-block-theme:
+    dependencies:
+      '@wordpress/ui':
+        specifier: ^0.26.0
+        version: 0.26.0(@date-fns/tz@1.5.0)(@types/react-dom@19.2.3(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     devDependencies:
       '@rushstack/eslint-patch':
         specifier: ^1.16.1

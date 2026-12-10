@@ -43,6 +43,9 @@
 		"release": "npm run build && npm run semantic-release",
 		"typescript:check": "newspack-scripts typescript-check"
 	},
+	"dependencies": {
+		"@wordpress/ui": "^0.26.0"
+	},
 	"devDependencies": {
 		"@rushstack/eslint-patch": "^1.16.1",
 		"newspack-components": "workspace:*",
