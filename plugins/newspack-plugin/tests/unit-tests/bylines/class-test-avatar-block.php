@@ -336,6 +336,86 @@ class Test_Avatar_Block extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The notch is the next avatar's shape grown by 2px on every side, placed where the next avatar overlaps.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_overlapped_style_notch_geometry() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles(
+			[
+				'className' => 'is-style-overlapped',
+				'size'      => 48,
+			]
+		);
+
+		$cutout = $this->get_overlap_cutout( $styles[0], '--overlap-mask' );
+		$this->assertSame(
+			[
+				'x'      => '37.6',
+				'y'      => '-2',
+				'width'  => '52',
+				'height' => '52',
+				'rx'     => '26',
+				'ry'     => '26',
+			],
+			$cutout
+		);
+	}
+
+	/**
+	 * On RTL sites the notch sits on the left edge, where the next avatar overlaps.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_overlapped_style_rtl_notch_is_mirrored() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles(
+			[
+				'className' => 'is-style-overlapped',
+				'size'      => 48,
+			]
+		);
+
+		$cutout = $this->get_overlap_cutout( $styles[0], '--overlap-mask-rtl' );
+		$this->assertSame( '-41.6', $cutout['x'] );
+		$this->assertSame( '-2', $cutout['y'] );
+		$this->assertSame( '52', $cutout['width'] );
+	}
+
+	/**
+	 * A radius the block cannot resolve to pixels, such as a preset, gets no notch.
+	 *
+	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block
+	 */
+	public function test_overlapped_style_preset_radius_has_no_mask() {
+		$styles = $this->get_coauthor_avatar_wrapper_styles(
+			[
+				'className' => 'is-style-overlapped',
+				'style'     => [ 'border' => [ 'radius' => 'var:preset|border-radius|medium' ] ],
+			]
+		);
+
+		$this->assertSame( [ '', '' ], $styles );
+	}
+
+	/**
+	 * Decode the cutout rectangle of one overlap mask custom property.
+	 *
+	 * @param string $style    Avatar wrapper style attribute.
+	 * @param string $property Custom property name.
+	 * @return array<string,string> The cutout rect's x, y, width, height, rx and ry.
+	 */
+	private function get_overlap_cutout( string $style, string $property ): array {
+		$this->assertSame( 1, preg_match( '/' . preg_quote( $property, '/' ) . ': url\(data:image\/svg\+xml,([^)]+)\);/', $style, $matches ), "Missing {$property}." );
+		$this->assertSame( 1, preg_match( "/<rect ([^>]*)fill='black'\/>/", rawurldecode( $matches[1] ), $rect ), 'Missing cutout rect.' );
+		preg_match_all( "/(\w+)='([^']*)'/", $rect[1], $pairs, PREG_SET_ORDER );
+		$cutout = [];
+		foreach ( $pairs as $pair ) {
+			$cutout[ $pair[1] ] = $pair[2];
+		}
+		return $cutout;
+	}
+
+	/**
 	 * Avatars without the Overlapped style carry no mask.
 	 *
 	 * @covers \Newspack\Blocks\Avatar\Avatar_Block::render_block

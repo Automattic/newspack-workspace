@@ -8,12 +8,16 @@
 		gap: 0;
 
 		.newspack-avatar-wrapper:not(:last-of-type) {
-			margin-right: calc(var(--avatar-size) * -0.175);
+			margin-inline-end: calc(var(--avatar-size) * -0.175);
 
 			img {
 				mask-image: var(--overlap-mask);
 				mask-size: 100% 100%;
 				mask-repeat: no-repeat;
+			}
+
+			&:dir(rtl) img {
+				mask-image: var(--overlap-mask-rtl);
 			}
 		}
 	}
