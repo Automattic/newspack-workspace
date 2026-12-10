@@ -374,6 +374,35 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * Where the invoice's back link goes, for the reader who owns the order: the page of
+	 * the donation or subscription it pays for, else the My Account list that holds it,
+	 * else the My Account dashboard. Only pages the reader can already open.
+	 *
+	 * @param \WC_Order $order The order, which must be the current reader's.
+	 * @return array{url: string, label: string}
+	 */
+	public static function get_back_link( \WC_Order $order ): array {
+		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
+		foreach ( $subscriptions as $subscription ) {
+			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				continue;
+			}
+			return [
+				'url'   => $subscription->get_view_order_url(),
+				'label' => My_Account_Donations::is_donation_subscription( $subscription ) ? __( 'Back to donation', 'newspack-plugin' ) : __( 'Back to subscription', 'newspack-plugin' ),
+			];
+		}
+		$list = My_Account_UI_V1::get_back_link( $order );
+		if ( $list ) {
+			return $list;
+		}
+		return [
+			'url'   => \wc_get_page_permalink( 'myaccount' ),
+			'label' => __( 'Back to My Account', 'newspack-plugin' ),
+		];
+	}
+
+	/**
 	 * Send a reader who opens the order page of their own donation or subscription payment
 	 * to get_order_destination(), and the order page of a subscription to the
 	 * subscription's own page. Someone else's donation or subscription payment answers
@@ -1530,6 +1559,7 @@ class My_Account_Invoices {
 				'totals'         => self::get_invoice_totals( $order ),
 				'page_footer'    => $number . ' · ' . self::price_text( \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ) ),
 				'order'          => $order,
+				'back_link'      => self::get_back_link( $order ),
 			]
 		);
 	}

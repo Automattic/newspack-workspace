@@ -3,8 +3,8 @@
  * Printable billing document: an invoice or a billing history statement, without the
  * site's header and footer. Shows the site icon, the title beside a print button, the
  * document's details, the publisher and who it is billed to, the document's body, then
- * its totals and the publisher's footer, which print together. It holds no links: it
- * is read on paper.
+ * its totals and the publisher's footer, which print together. It is read on paper, so
+ * its only links, the print button and the back link, are hidden when printed.
  *
  * @package Newspack
  */
@@ -27,8 +27,18 @@ $customer  = $args['customer'];
 <body <?php body_class( 'newspack-ui newspack-billing-document-page' ); ?>>
 <main class="newspack-billing-document">
 	<header class="newspack-billing-document__header">
-		<?php if ( ! empty( $args['site_icon_url'] ) ) : ?>
-			<img class="newspack-billing-document__site-icon" src="<?php echo \esc_url( $args['site_icon_url'] ); ?>" alt="" />
+		<?php if ( ! empty( $args['site_icon_url'] ) || ! empty( $args['back_link'] ) ) : ?>
+			<div class="newspack-billing-document__brand">
+				<?php if ( ! empty( $args['site_icon_url'] ) ) : ?>
+					<img class="newspack-billing-document__site-icon" src="<?php echo \esc_url( $args['site_icon_url'] ); ?>" alt="" />
+				<?php endif; ?>
+				<?php if ( ! empty( $args['back_link'] ) ) : ?>
+					<a class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-billing-document__back" href="<?php echo \esc_url( $args['back_link']['url'] ); ?>">
+						<?php Newspack_UI_Icons::print_svg( 'arrowLeft' ); ?>
+						<?php echo \esc_html( $args['back_link']['label'] ); ?>
+					</a>
+				<?php endif; ?>
+			</div>
 		<?php endif; ?>
 		<div class="newspack-billing-document__title-row newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--wrap newspack-ui__stack--gap-3">
 			<h1 class="newspack-billing-document__title"><?php echo \esc_html( $args['heading'] ); ?></h1>

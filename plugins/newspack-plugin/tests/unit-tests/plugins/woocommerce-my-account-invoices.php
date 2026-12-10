@@ -62,6 +62,33 @@ if ( ! function_exists( 'wc_format_datetime' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_menu_items().
+	 *
+	 * @return string[]
+	 */
+	function wc_get_account_menu_items() {
+		return $GLOBALS['newspack_test_account_menu'] ?? [
+			'donations'     => 'Donations',
+			'subscriptions' => 'Subscriptions',
+			'orders'        => 'Orders',
+		];
+	}
+}
+
+if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
+	/**
+	 * Stub for WooCommerce wc_get_account_endpoint_url().
+	 *
+	 * @param string $endpoint Endpoint.
+	 * @return string
+	 */
+	function wc_get_account_endpoint_url( $endpoint ) {
+		return 'https://example.test/my-account/' . $endpoint . '/';
+	}
+}
+
 /**
  * Invoices and statements: who may see an invoice, what a statement counts, how
  * the documents are titled and laid out, and the publisher's footer.
@@ -158,7 +185,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		global $wp, $wp_rewrite, $_wp_theme_features, $orders_database, $subscriptions_database, $products_database;
-		unset( $GLOBALS['newspack_test_is_account_page'], $GLOBALS['wc_mocks_get_orders_calls'] );
+		unset( $GLOBALS['newspack_test_is_account_page'], $GLOBALS['newspack_test_account_menu'], $GLOBALS['wc_mocks_get_orders_calls'] );
 		$wp->query_vars        = [];
 		$_GET                  = [];
 		$wp_rewrite->endpoints = $this->saved_globals['endpoints'];
@@ -677,6 +704,82 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
 			$this->assertSame( $label, My_Account_Invoices::get_frequency_label( $renewal ) );
 		}
+	}
+
+	/**
+	 * The invoice of a recurring donation's payment goes back to that donation, and a
+	 * subscription's payment to its subscription.
+	 */
+	public function test_back_link_points_to_the_donation_or_subscription() {
+		global $products_database;
+		foreach ( [ $this->monthly_product_id, $this->other_product_id ] as $product_id ) {
+			$products_database[ $product_id ] = new WC_Product( [ 'id' => $product_id ] );
+		}
+		wp_set_current_user( $this->reader_id );
+		$donation = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->monthly_product_id ] ) ],
+			]
+		);
+		$renewal  = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $donation->get_id() ] ] );
+		$link     = My_Account_Invoices::get_back_link( $renewal );
+		$this->assertSame( 'Back to donation', $link['label'] );
+		$this->assertSame( $donation->get_view_order_url(), $link['url'] );
+
+		$membership = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+			]
+		);
+		$renewal    = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $membership->get_id() ] ] );
+		$link       = My_Account_Invoices::get_back_link( $renewal );
+		$this->assertSame( 'Back to subscription', $link['label'] );
+		$this->assertSame( $membership->get_view_order_url(), $link['url'] );
+	}
+
+	/**
+	 * A subscription the reader can't open is never linked, so a group member's invoice
+	 * for the owner's subscription falls back to a list.
+	 */
+	public function test_back_link_skips_a_subscription_the_reader_cannot_open() {
+		wp_set_current_user( $this->reader_id );
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->other_reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+			]
+		);
+		$order        = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$link         = My_Account_Invoices::get_back_link( $order );
+		$this->assertNotSame( $subscription->get_view_order_url(), $link['url'] );
+	}
+
+	/**
+	 * Without a subscription the link goes to the list that holds the order, and to the
+	 * My Account dashboard when that list isn't in the menu.
+	 */
+	public function test_back_link_falls_back_to_the_list_then_the_dashboard() {
+		wp_set_current_user( $this->reader_id );
+		$donation = $this->create_order( [] );
+		$shop     = $this->create_order( [ 'product_id' => $this->other_product_id ] );
+		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
+		$this->assertSame( 'Back to orders', My_Account_Invoices::get_back_link( $shop )['label'] );
+
+		$GLOBALS['newspack_test_account_menu'] = [ 'dashboard' => 'Dashboard' ];
+		$link                                  = My_Account_Invoices::get_back_link( $shop );
+		$this->assertSame( 'Back to My Account', $link['label'] );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $link['url'] );
 	}
 
 	/**
@@ -1572,8 +1675,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The documents hold no links: the support email and invoice numbers are plain text,
-	 * and links in the publisher's footer keep only their text.
+	 * The documents hold no links besides the invoice's back link: the support email and
+	 * invoice numbers are plain text, and links in the publisher's footer keep only their text.
 	 */
 	public function test_documents_have_no_links() {
 		wp_set_current_user( $this->reader_id );
@@ -1583,7 +1686,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			return substr( $html, strpos( $html, '<main' ), strpos( $html, '</main>' ) - strpos( $html, '<main' ) );
 		};
 		foreach ( [ My_Account_Invoices::render_invoice( $order ), My_Account_Invoices::render_statement( $this->reader_id, '2025' ) ] as $html ) {
-			$this->assertStringNotContainsString( '<a ', $main( $html ) );
+			$this->assertStringNotContainsString( '<a ', preg_replace( '#<a class="[^"]*newspack-billing-document__back".*?</a>#s', '', $main( $html ) ) );
 			$this->assertStringContainsString( 'Read our terms.', $html );
 		}
 		$this->assertStringContainsString( '<td role="cell">#' . $order->get_order_number() . '</td>', My_Account_Invoices::render_statement( $this->reader_id, '2025' ) );
