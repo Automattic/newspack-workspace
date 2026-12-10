@@ -1172,7 +1172,7 @@ class My_Account_Invoices {
 		if ( ! $item instanceof \WC_Order_Item_Product || ! Donations::is_donation_product( $item->get_product_id() ) ) {
 			return (string) $item->get_name();
 		}
-		$product = method_exists( $item, 'get_product' ) ? $item->get_product() : null;
+		$product = $item->get_product();
 		if ( $product instanceof \WC_Product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product ) ) {
 			return self::get_donation_name( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) );
 		}
@@ -1191,7 +1191,7 @@ class My_Account_Invoices {
 	 * @return string
 	 */
 	private static function get_donation_name( string $period, int $interval ): string {
-		return My_Account_Donations::get_period_label( 1 === $interval ? $period : '' );
+		return My_Account_Donations::get_donation_label_for_period( 1 === $interval ? $period : '' );
 	}
 
 	/**

@@ -971,11 +971,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		);
 
 		$names = [
-			'Monthly donation'  => $this->monthly_product_id,
-			'Yearly donation'   => $yearly_product_id,
-			'One-time donation' => $this->once_product_id,
+			'Monthly donation'  => [ $this->monthly_product_id, 'Donate: Monthly' ],
+			'Yearly donation'   => [ $yearly_product_id, 'Donate: Yearly' ],
+			'One-time donation' => [ $this->once_product_id, 'Donate: One-Time' ],
 		];
-		foreach ( $names as $expected => $product_id ) {
+		foreach ( $names as $expected => [ $product_id, $item_name ] ) {
 			$order = $this->create_invoice_order(
 				[],
 				[
@@ -983,8 +983,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 						new WC_Order_Item_Product(
 							[
 								'product_id' => $product_id,
-								'name'       => 'Donate: ' . $expected,
-							] 
+								'name'       => $item_name,
+							]
 						),
 					],
 				]
@@ -1002,7 +1002,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 						[
 							'product_id' => $this->other_product_id,
 							'name'       => 'Print edition',
-						] 
+						]
 					),
 				],
 			]
@@ -1029,7 +1029,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			[
 				'product_id' => $this->monthly_product_id,
 				'name'       => 'Donate: Quarterly',
-			] 
+			]
 		);
 		$this->assertSame( 'Recurring donation', My_Account_Invoices::get_item_name( $this->create_order( [ 'items' => [ $item ] ] ), $item ) );
 
@@ -1053,7 +1053,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			[
 				'product_id' => $this->once_product_id,
 				'name'       => 'Donate',
-			] 
+			]
 		);
 		$this->assertSame( 'Weekly donation', My_Account_Invoices::get_item_name( $renewal, $item ) );
 	}
