@@ -3627,9 +3627,17 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * If a reader tries to make a purchase with an email address that
-	 * has been previously registered, automatically associate the transaction
-	 * with the user.
+	 * Associate a modal-checkout order with the existing account that owns the
+	 * billing email, but only when the request is authenticated as that account.
+	 *
+	 * The billing email in a modal-checkout request is attacker-controlled and the
+	 * request can be anonymous, so a logged-out request cannot establish that the
+	 * sender owns the named account. Binding the order to it anyway would attach the
+	 * order, and the billing-profile write WooCommerce performs on the resolved
+	 * customer, to an account the sender does not control. So the order is bound only
+	 * when the current session is already authenticated as that account; otherwise it
+	 * proceeds as a guest or new customer, and a returning reader is reunited with
+	 * their account through Reader Activation's authenticated path instead.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
@@ -3640,7 +3648,7 @@ final class Modal_Checkout {
 			return $customer_id;
 		}
 		$id_from_email = self::get_user_id_from_email();
-		if ( $id_from_email ) {
+		if ( $id_from_email && \get_current_user_id() === $id_from_email ) {
 			return $id_from_email;
 		}
 		return $customer_id;
@@ -3654,24 +3662,50 @@ final class Modal_Checkout {
 	 * @return array Modified $data.
 	 */
 	public static function skip_account_creation( $data ) {
-		$should_skip_account_creation = false;
-
-		// Always skip account creation during validation-only requests.
+		// A validation-only request never creates an order, so it always skips.
 		if ( self::is_validation_only() ) {
-			$should_skip_account_creation = true;
-		} elseif ( self::is_modal_checkout() && ! empty( $data['billing_email'] ) ) {
-			$customer = \get_user_by( 'email', $data['billing_email'] );
-			if ( $customer ) {
-				$should_skip_account_creation = true;
-			}
+			$data['createaccount'] = 0;
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
+			return $data;
 		}
 
-		if ( $should_skip_account_creation ) {
+		if ( ! self::is_modal_checkout() ) {
+			return $data;
+		}
+
+		// A logged-out reader buying a subscription has to authenticate first. WooCommerce
+		// Subscriptions needs a customer on the order, and a subscription is bound to an
+		// account only when the session is signed in as it (see associate_existing_user()),
+		// so a guest subscription order has no customer to attach and cannot complete. Require
+		// registration/login here rather than let it reach that failure. The modal routes
+		// these readers to the auth prompt first; this backstops a request that skips it.
+		if ( ! \is_user_logged_in() && self::cart_contains_subscription() ) {
+			\add_filter( 'woocommerce_checkout_registration_required', '__return_true', 9999 );
+			return $data;
+		}
+
+		// For everything else, an email that already has an account passes through as a guest
+		// order; the order joins that account only when the session owns it.
+		if ( ! empty( $data['billing_email'] ) && \get_user_by( 'email', $data['billing_email'] ) ) {
 			$data['createaccount'] = 0;
 			\add_filter( 'woocommerce_checkout_registration_required', '__return_false', 9999 );
 		}
 
 		return $data;
+	}
+
+	/**
+	 * Whether the current cart contains a subscription product.
+	 *
+	 * Recurring donations are subscription products, so this covers them too. A site without
+	 * WooCommerce Subscriptions can hold no subscription in its cart.
+	 *
+	 * @return bool
+	 */
+	private static function cart_contains_subscription() {
+		return class_exists( 'WC_Subscriptions_Cart' )
+			&& method_exists( 'WC_Subscriptions_Cart', 'cart_contains_subscription' )
+			&& \WC_Subscriptions_Cart::cart_contains_subscription();
 	}
 
 	/**
