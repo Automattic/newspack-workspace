@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-08T19:07:48+00:00\n"
+"POT-Creation-Date: 2026-12-10T22:21:12+00:00\n"
 "PO-Revision-Date: 2025-08-12T14:56:45+00:00\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -88,7 +88,7 @@ msgid "%s must be a same-site URL."
 msgstr ""
 
 #. translators: %s: Modified date.
-#: includes/class-blocks.php:151 includes/class-post-date.php:280
+#: includes/class-blocks.php:151 includes/class-post-date.php:281
 #, php-format
 msgid "Updated %s"
 msgstr ""
@@ -688,21 +688,21 @@ msgstr ""
 msgid "Newspack Subscribe"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:552
+#: includes/class-newspack-blocks.php:554
 msgid "Jetpack donations is disabled in favour of Newspack donations."
 msgstr ""
 
 #. Translators: %s is the %s is the frequency.
-#: includes/class-newspack-blocks.php:743 dist/editor.js:42
+#: includes/class-newspack-blocks.php:745 dist/editor.js:42
 #, php-format
 msgid "per %s"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:774
+#: includes/class-newspack-blocks.php:776
 msgid " once"
 msgstr ""
 
-#: includes/class-newspack-blocks.php:777
+#: includes/class-newspack-blocks.php:779
 msgid " per "
 msgstr ""
 
@@ -1222,12 +1222,12 @@ msgid ""
 msgstr ""
 
 #. translators: %s: Human-readable time difference.
-#: includes/class-post-date.php:85
+#: includes/class-post-date.php:86
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: includes/class-post-date.php:404
+#: includes/class-post-date.php:405
 msgid "Updated"
 msgstr ""
 
@@ -3147,11 +3147,11 @@ msgstr ""
 msgid "Invalid gate setting key."
 msgstr ""
 
-#: includes/content-gate/class-content-restriction-control.php:171
+#: includes/content-gate/class-content-restriction-control.php:172
 msgid "Content within specific categories."
 msgstr ""
 
-#: includes/content-gate/class-content-restriction-control.php:176
+#: includes/content-gate/class-content-restriction-control.php:177
 msgid "Content labeled with certain tags."
 msgstr ""
 
