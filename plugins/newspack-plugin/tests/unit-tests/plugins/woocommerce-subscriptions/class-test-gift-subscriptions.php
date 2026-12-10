@@ -8,6 +8,7 @@
 use Newspack\Emails;
 use Newspack\Gift_Subscriptions;
 use Newspack\My_Account_Gift_Subscriptions;
+use Newspack\My_Account_Invoices;
 use Newspack\Reader_Activation;
 use Newspack\WooCommerce_Connection;
 
@@ -2059,5 +2060,91 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Subscribe to keep reading', $template['post_content'] );
 		$this->assertStringContainsString( 'href="*SUBSCRIBE_URL*"', $template['post_content'] );
 		$this->assertStringContainsString( '>Subscribe</a>', $template['email_html'] );
+	}
+
+	/**
+	 * Grant view_order to an order's customer, as WooCommerce does.
+	 *
+	 * @param array  $caps    Primitive capabilities.
+	 * @param string $cap     Capability checked.
+	 * @param int    $user_id User ID.
+	 * @param array  $args    Arguments, the order ID first.
+	 * @return array
+	 */
+	public function grant_view_own_order( $caps, $cap, $user_id, $args ) {
+		if ( 'view_order' !== $cap ) {
+			return $caps;
+		}
+		$order = wc_get_order( (int) ( $args[0] ?? 0 ) );
+		return $order && (int) $order->get_customer_id() === (int) $user_id ? [ 'read' ] : [ 'manage_woocommerce' ];
+	}
+
+	/**
+	 * The giver can open the invoice for a gift they bought; its recipient can't.
+	 */
+	public function test_only_the_giver_can_open_the_gift_invoice() {
+		add_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10, 4 );
+		$gift  = $this->create_waiting_gift();
+		$order = $gift->get_parent();
+
+		wp_set_current_user( $this->giver_id );
+		$this->assertSame( $order, My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+
+		wp_set_current_user( $this->recipient_id );
+		$this->assertNull( My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+		remove_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10 );
+	}
+
+	/**
+	 * The invoice names a gift's line item as a gift, with who it's for as the giver
+	 * entered it. Other line items keep their name.
+	 */
+	public function test_invoice_names_the_gift_and_its_recipient() {
+		$gift  = $this->create_waiting_gift();
+		$order = $gift->get_parent();
+		$item  = new WC_Order_Item_Product(
+			[
+				'product_id' => self::MONTHLY,
+				'name'       => 'Digital access',
+				'meta'       => [ Gift_Subscriptions::META_GIFT => '1' ],
+			]
+		);
+
+		$this->assertSame( [ 'Gift: Digital access, 1 month', 'For Sam Okafor' ], My_Account_Invoices::get_item_lines( $order, $item ) );
+		$this->assertSame(
+			[ 'Digital access' ],
+			My_Account_Invoices::get_item_lines(
+				$order,
+				new WC_Order_Item_Product(
+					[
+						'product_id' => self::MONTHLY,
+						'name'       => 'Digital access',
+					] 
+				) 
+			) 
+		);
+	}
+
+	/**
+	 * The giver's gift page lists the gift's payment under Billing history, its number
+	 * opening the invoice. The recipient's page has no billing.
+	 */
+	public function test_gift_page_shows_billing_history_to_the_giver_only() {
+		add_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10, 4 );
+		$gift    = $this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$order   = $gift->get_parent();
+		$invoice = My_Account_Invoices::get_invoice_url( $order );
+		$render  = fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] );
+
+		wp_set_current_user( $this->giver_id );
+		$giver_page = $this->capture( $render );
+		$this->assertStringContainsString( 'Billing history', $giver_page );
+		$this->assertStringContainsString( 'href="' . esc_url( $invoice ) . '" target="_blank"', $giver_page );
+
+		wp_set_current_user( $this->recipient_id );
+		$recipient_page = $this->capture( $render );
+		$this->assertStringNotContainsString( 'Billing history', $recipient_page );
+		$this->assertStringNotContainsString( esc_url( $invoice ), $recipient_page );
+		remove_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10 );
 	}
 }

@@ -1580,6 +1580,28 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * The lines an invoice shows for a line item: its name, and any details below it.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line item.
+	 * @return string[] Plain text; the first line names the item.
+	 */
+	public static function get_item_lines( \WC_Order $order, $item ): array {
+		/**
+		 * Filters the lines an invoice shows for a line item. The first line names the
+		 * item, and any others show below it.
+		 *
+		 * @param string[]       $lines Plain text lines, the item's name by default.
+		 * @param \WC_Order_Item $item  The line item.
+		 * @param \WC_Order      $order The order.
+		 */
+		$name  = self::get_item_name( $order, $item );
+		$lines = (array) \apply_filters( 'newspack_my_account_invoice_item_lines', [ $name ], $item, $order );
+		$lines = array_values( array_filter( array_map( 'strval', $lines ), 'strlen' ) );
+		return $lines ? $lines : [ $name ];
+	}
+
+	/**
 	 * Render an order's invoice.
 	 *
 	 * @param \WC_Order $order The order.

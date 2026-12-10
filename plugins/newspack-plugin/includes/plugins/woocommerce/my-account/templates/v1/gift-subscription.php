@@ -136,3 +136,15 @@ elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
 		(string) ob_get_clean()
 	);
 endif;
+
+if ( $is_giver && $subscription->get_parent_id() ) {
+	\wc_get_template(
+		'myaccount/related-orders.php',
+		[
+			'subscription'        => $subscription,
+			'subscription_orders' => [ $subscription->get_parent_id() ],
+			'page'                => 1,
+			'max_num_pages'       => 1,
+		]
+	);
+}
