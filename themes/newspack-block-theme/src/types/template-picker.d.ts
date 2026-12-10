@@ -7,7 +7,6 @@ declare global {
 		newspackBlockThemeTemplatePicker?: {
 			defaultTemplate: string;
 			canSetDefault: boolean;
-			optionName: string;
 		};
 	}
 }

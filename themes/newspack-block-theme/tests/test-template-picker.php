@@ -8,7 +8,7 @@
 use Newspack_Block_Theme\Template_Picker;
 
 /**
- * Tests the default template option and its REST exposure.
+ * Tests the default template for new posts and the route that saves it.
  */
 class Test_Template_Picker extends WP_UnitTestCase {
 	/**
@@ -36,110 +36,256 @@ class Test_Template_Picker extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Register the setting and reset the option before each test.
+	 * Reset the stored defaults and set up REST routes before each test.
 	 */
 	public function set_up() {
 		parent::set_up();
-		Template_Picker::register_setting();
-		delete_option( Template_Picker::OPTION_NAME );
+		remove_theme_mod( 'post_template_default' );
+		remove_theme_mod( 'page_template_default' );
+		remove_theme_mod( 'np_test_type_template_default' );
+		global $wp_rest_server;
+		$wp_rest_server = new Spy_REST_Server();
+		do_action( 'rest_api_init', $wp_rest_server );
 	}
 
 	/**
-	 * The option is registered and shown in REST.
+	 * Remove anything a test registered.
 	 */
-	public function test_setting_is_registered_for_rest() {
-		$settings = get_registered_settings();
-		$this->assertArrayHasKey( Template_Picker::OPTION_NAME, $settings );
-		$this->assertNotEmpty( $settings[ Template_Picker::OPTION_NAME ]['show_in_rest'] );
+	public function tear_down() {
+		remove_action( 'wp_insert_post', [ 'Newspack\Default_Templates', 'maybe_set_default_template' ], 10 );
+		unregister_post_type( 'np_test_type' );
+		unregister_post_type( 'newspack_nl_cpt' );
+		global $wp_rest_server;
+		$wp_rest_server = null;
+		parent::tear_down();
 	}
 
 	/**
-	 * Posts and pages have custom templates; newsletters and attachments are skipped.
+	 * Register a public post type that takes the theme's templates.
+	 */
+	private function register_test_post_type() {
+		register_post_type(
+			'np_test_type',
+			[
+				'public'   => true,
+				'supports' => [ 'title', 'editor' ],
+			]
+		);
+	}
+
+	/**
+	 * Create a site template that applies to every post type.
+	 *
+	 * @param string $slug Template slug.
+	 */
+	private function create_site_template( string $slug ) {
+		$template_id = self::factory()->post->create(
+			[
+				'post_type'    => 'wp_template',
+				'post_name'    => $slug,
+				'post_title'   => 'Site template',
+				'post_status'  => 'publish',
+				'post_content' => '<!-- wp:post-content /-->',
+			]
+		);
+		wp_set_post_terms( $template_id, get_stylesheet(), 'wp_theme' );
+	}
+
+	/**
+	 * Create the auto-draft the editor makes for a new post.
+	 *
+	 * @param string $post_type Post type.
+	 * @return int Post ID.
+	 */
+	private function create_auto_draft( string $post_type ): int {
+		return self::factory()->post->create(
+			[
+				'post_type'   => $post_type,
+				'post_status' => 'auto-draft',
+			]
+		);
+	}
+
+	/**
+	 * Save a default through the REST route.
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $template  Template slug.
+	 * @return WP_REST_Response
+	 */
+	private function save_default( string $post_type, string $template ): WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/newspack-block-theme/v1/default-template' );
+		$request->set_body_params(
+			[
+				'post_type' => $post_type,
+				'template'  => $template,
+			]
+		);
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Posts and pages have custom templates; attachments are skipped.
 	 */
 	public function test_supported_post_types() {
 		$this->assertTrue( Template_Picker::is_supported_post_type( 'post' ) );
 		$this->assertTrue( Template_Picker::is_supported_post_type( 'page' ) );
 		$this->assertFalse( Template_Picker::is_supported_post_type( 'attachment' ) );
+	}
+
+	/**
+	 * Newsletters have templates but open their own starter modal, so they are skipped.
+	 */
+	public function test_newsletters_are_excluded() {
+		register_post_type(
+			'newspack_nl_cpt',
+			[
+				'public'   => true,
+				'supports' => [ 'title', 'editor' ],
+			]
+		);
+		$this->assertTrue( is_post_type_viewable( 'newspack_nl_cpt' ) );
 		$this->assertFalse( Template_Picker::is_supported_post_type( 'newspack_nl_cpt' ) );
 	}
 
 	/**
-	 * Sanitizing keeps existing post types and their templates only.
+	 * The stored default uses the Newspack theme mods, with 'default' as the theme template.
 	 */
-	public function test_sanitize_drops_unknown_post_types_and_templates() {
-		$this->assertSame(
-			[
-				'post' => 'single/large-image',
-				'page' => 'page/wide',
-			],
-			Template_Picker::sanitize_default_templates(
-				[
-					'post'    => 'single/large-image',
-					'page'    => 'page/wide',
-					'missing' => 'single/large-image',
-					'product' => '',
-				]
-			)
-		);
-		$this->assertSame( [], Template_Picker::sanitize_default_templates( [ 'post' => 'page/wide' ] ) );
-		$this->assertSame( [], Template_Picker::sanitize_default_templates( [ 'post' => '' ] ) );
-		$this->assertSame( [], Template_Picker::sanitize_default_templates( 'single/large-image' ) );
-	}
+	public function test_default_template_reads_theme_mods() {
+		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
 
-	/**
-	 * A stored template that no longer exists falls back to the theme default.
-	 */
-	public function test_stored_template_that_no_longer_exists_falls_back_to_theme_default() {
-		update_option( Template_Picker::OPTION_NAME, [ 'post' => 'single/large-image' ] );
+		set_theme_mod( 'post_template_default', 'default' );
+		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
+
+		set_theme_mod( 'post_template_default', 'single/large-image' );
 		$this->assertSame( 'single/large-image', Template_Picker::get_default_template( 'post' ) );
-		$this->assertSame( '', Template_Picker::get_default_template( 'page' ) );
 
-		add_filter(
-			'pre_option_' . Template_Picker::OPTION_NAME,
-			function () {
-				return [ 'post' => 'single/removed' ];
-			}
-		);
+		set_theme_mod( 'post_template_default', 'page/wide' );
+		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
+
+		set_theme_mod( 'post_template_default', 'single/removed' );
 		$this->assertSame( '', Template_Picker::get_default_template( 'post' ) );
 	}
 
 	/**
-	 * Administrators can save a default through the settings endpoint.
+	 * A new post of a supported type starts with the stored default.
 	 */
-	public function test_rest_update_as_admin() {
-		wp_set_current_user( self::$admin_id );
-		$request = new WP_REST_Request( 'POST', '/wp/v2/settings' );
-		$request->set_body_params(
-			[
-				Template_Picker::OPTION_NAME => [
-					'post'  => 'single/wide-image',
-					'bogus' => 'single/wide-image',
-				],
-			]
-		);
-		$response = rest_do_request( $request );
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'post' => 'single/wide-image' ], get_option( Template_Picker::OPTION_NAME ) );
-		$this->assertEquals( [ 'post' => 'single/wide-image' ], $response->get_data()[ Template_Picker::OPTION_NAME ] );
+	public function test_new_post_gets_default_template() {
+		set_theme_mod( 'post_template_default', 'single/large-image' );
+		$post_id = $this->create_auto_draft( 'post' );
+		$this->assertSame( 'single/large-image', get_post_meta( $post_id, '_wp_page_template', true ) );
+
+		$this->register_test_post_type();
+		$this->create_site_template( 'np-test-template' );
+		set_theme_mod( 'np_test_type_template_default', 'np-test-template' );
+		$post_id = $this->create_auto_draft( 'np_test_type' );
+		$this->assertSame( 'np-test-template', get_post_meta( $post_id, '_wp_page_template', true ) );
 	}
 
 	/**
-	 * Editors cannot change the default.
+	 * Updates, other statuses and the theme default leave the template alone.
 	 */
-	public function test_rest_update_forbidden_for_editor() {
+	public function test_default_template_only_applies_to_new_auto_drafts() {
+		set_theme_mod( 'page_template_default', 'page/wide' );
+
+		$draft_id = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			]
+		);
+		$this->assertSame( '', get_post_meta( $draft_id, '_wp_page_template', true ) );
+
+		$post_id = $this->create_auto_draft( 'page' );
+		update_post_meta( $post_id, '_wp_page_template', 'page/blank' );
+		wp_update_post(
+			[
+				'ID'          => $post_id,
+				'post_status' => 'auto-draft',
+			]
+		);
+		$this->assertSame( 'page/blank', get_post_meta( $post_id, '_wp_page_template', true ) );
+
+		set_theme_mod( 'page_template_default', 'default' );
+		$post_id = $this->create_auto_draft( 'page' );
+		$this->assertSame( '', get_post_meta( $post_id, '_wp_page_template', true ) );
+	}
+
+	/**
+	 * When Newspack applies defaults to posts and pages, the theme leaves those to it.
+	 */
+	public function test_newspack_applies_post_and_page_defaults() {
+		require_once __DIR__ . '/mocks/class-default-templates.php';
+		add_action( 'wp_insert_post', [ 'Newspack\Default_Templates', 'maybe_set_default_template' ], 10, 3 );
+
+		set_theme_mod( 'post_template_default', 'single/large-image' );
+		$post_id = $this->create_auto_draft( 'post' );
+		$this->assertSame( '', get_post_meta( $post_id, '_wp_page_template', true ) );
+
+		$this->register_test_post_type();
+		$this->create_site_template( 'np-test-template' );
+		set_theme_mod( 'np_test_type_template_default', 'np-test-template' );
+		$post_id = $this->create_auto_draft( 'np_test_type' );
+		$this->assertSame( 'np-test-template', get_post_meta( $post_id, '_wp_page_template', true ) );
+	}
+
+	/**
+	 * Administrators save a default, and the route returns the stored value.
+	 */
+	public function test_rest_saves_default_as_admin() {
+		wp_set_current_user( self::$admin_id );
+
+		$response = $this->save_default( 'post', 'single/wide-image' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'single/wide-image', $response->get_data()['template'] );
+		$this->assertSame( 'single/wide-image', get_theme_mod( 'post_template_default' ) );
+
+		$response = $this->save_default( 'post', '' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '', $response->get_data()['template'] );
+		$this->assertSame( 'default', get_theme_mod( 'post_template_default' ) );
+	}
+
+	/**
+	 * Unknown templates and post types are rejected.
+	 */
+	public function test_rest_rejects_unknown_template_and_post_type() {
+		wp_set_current_user( self::$admin_id );
+
+		$this->assertSame( 400, $this->save_default( 'post', 'page/wide' )->get_status() );
+		$this->assertSame( 400, $this->save_default( 'post', 'single/removed' )->get_status() );
+		$this->assertSame( 400, $this->save_default( 'attachment', 'single/wide-image' )->get_status() );
+		$this->assertSame( 400, $this->save_default( 'missing', 'single/wide-image' )->get_status() );
+		$this->assertFalse( get_theme_mod( 'post_template_default' ) );
+	}
+
+	/**
+	 * Users who can't edit theme options can't change the default.
+	 */
+	public function test_rest_forbidden_without_edit_theme_options() {
 		wp_set_current_user( self::$editor_id );
-		$request = new WP_REST_Request( 'POST', '/wp/v2/settings' );
-		$request->set_body_params( [ Template_Picker::OPTION_NAME => [ 'post' => 'single/wide-image' ] ] );
-		$response = rest_do_request( $request );
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( [], get_option( Template_Picker::OPTION_NAME ) );
+		$this->assertSame( 403, $this->save_default( 'post', 'single/wide-image' )->get_status() );
+		$this->assertFalse( get_theme_mod( 'post_template_default' ) );
+	}
+
+	/**
+	 * A slug with percent-encoded characters is stored as is.
+	 */
+	public function test_rest_keeps_percent_encoded_slug() {
+		$this->create_site_template( 'caf%c3%a9' );
+		wp_set_current_user( self::$admin_id );
+
+		$response = $this->save_default( 'post', 'caf%c3%a9' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'caf%c3%a9', $response->get_data()['template'] );
+		$this->assertSame( 'caf%c3%a9', get_theme_mod( 'post_template_default' ) );
 	}
 
 	/**
 	 * Only users who can save the default are offered the choice.
 	 */
 	public function test_script_data_capabilities() {
-		update_option( Template_Picker::OPTION_NAME, [ 'page' => 'page/blank' ] );
+		set_theme_mod( 'page_template_default', 'page/blank' );
 
 		wp_set_current_user( self::$admin_id );
 		$data = Template_Picker::get_script_data( 'page' );

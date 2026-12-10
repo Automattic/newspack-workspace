@@ -10,23 +10,34 @@ namespace Newspack_Block_Theme;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Offers a choice of template when a new post is created, and stores a default
- * template per post type.
+ * Offers a choice of template when a new post is created, and applies the
+ * default template stored for each post type.
+ *
+ * Defaults are stored in the `{post_type}_template_default` theme mods, the
+ * same ones Newspack > Settings > Advanced uses for posts and pages, with
+ * 'default' meaning the theme's own template.
  */
 final class Template_Picker {
-	/**
-	 * Option holding the default template slug for each post type.
-	 *
-	 * @var string
-	 */
-	const OPTION_NAME = 'newspack_block_theme_default_templates';
-
 	/**
 	 * Script handle.
 	 *
 	 * @var string
 	 */
 	const SCRIPT_HANDLE = 'newspack-block-theme-template-picker';
+
+	/**
+	 * REST namespace.
+	 *
+	 * @var string
+	 */
+	const REST_NAMESPACE = 'newspack-block-theme/v1';
+
+	/**
+	 * Stored value meaning the theme's own template.
+	 *
+	 * @var string
+	 */
+	const THEME_DEFAULT = 'default';
 
 	/**
 	 * Post types that open their own starter modal on creation.
@@ -38,60 +49,20 @@ final class Template_Picker {
 	/**
 	 * Initializer.
 	 */
-	public static function init() {
-		\add_action( 'init', [ __CLASS__, 'register_setting' ] );
+	public static function init(): void {
+		\add_action( 'wp_insert_post', [ __CLASS__, 'apply_default_template' ], 10, 3 );
+		\add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
 		\add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_assets' ] );
 	}
 
 	/**
-	 * Register the default templates option, exposed through the settings REST endpoint.
-	 */
-	public static function register_setting() {
-		\register_setting(
-			'options',
-			self::OPTION_NAME,
-			[
-				'type'              => 'object',
-				'description'       => \__( 'Default template for new posts, by post type.', 'newspack-block-theme' ),
-				'default'           => [],
-				'sanitize_callback' => [ __CLASS__, 'sanitize_default_templates' ],
-				'show_in_rest'      => [
-					'schema' => [
-						'type'                 => 'object',
-						'additionalProperties' => [
-							'type' => 'string',
-						],
-					],
-				],
-			]
-		);
-	}
-
-	/**
-	 * Keep only entries that name an existing post type and one of its templates.
+	 * Name of the theme mod holding a post type's default template.
 	 *
-	 * An empty template means the theme default, so it is dropped rather than stored.
-	 *
-	 * @param mixed $value Raw option value.
-	 * @return array<string, string> Template slugs keyed by post type.
+	 * @param string $post_type Post type.
+	 * @return string
 	 */
-	public static function sanitize_default_templates( $value ) {
-		if ( ! is_array( $value ) ) {
-			return [];
-		}
-		$sanitized = [];
-		foreach ( $value as $post_type => $template ) {
-			$post_type = \sanitize_key( (string) $post_type );
-			if ( ! is_string( $template ) || ! \post_type_exists( $post_type ) ) {
-				continue;
-			}
-			$template = \sanitize_text_field( $template );
-			if ( '' === $template || ! self::is_available_template( $post_type, $template ) ) {
-				continue;
-			}
-			$sanitized[ $post_type ] = $template;
-		}
-		return $sanitized;
+	public static function get_theme_mod_name( string $post_type ): string {
+		return $post_type . '_template_default';
 	}
 
 	/**
@@ -100,12 +71,11 @@ final class Template_Picker {
 	 * @param string $post_type Post type.
 	 * @return string Template slug, or an empty string for the theme default.
 	 */
-	public static function get_default_template( $post_type ) {
-		$defaults = \get_option( self::OPTION_NAME, [] );
-		if ( ! is_array( $defaults ) || empty( $defaults[ $post_type ] ) || ! is_string( $defaults[ $post_type ] ) ) {
+	public static function get_default_template( string $post_type ): string {
+		$template = \get_theme_mod( self::get_theme_mod_name( $post_type ), self::THEME_DEFAULT );
+		if ( ! is_string( $template ) || self::THEME_DEFAULT === $template ) {
 			return '';
 		}
-		$template = $defaults[ $post_type ];
 		return self::is_available_template( $post_type, $template ) ? $template : '';
 	}
 
@@ -115,7 +85,7 @@ final class Template_Picker {
 	 * @param string $post_type Post type.
 	 * @return bool
 	 */
-	public static function is_supported_post_type( $post_type ) {
+	public static function is_supported_post_type( string $post_type ): bool {
 		if ( in_array( $post_type, self::EXCLUDED_POST_TYPES, true ) ) {
 			return false;
 		}
@@ -126,9 +96,102 @@ final class Template_Picker {
 	}
 
 	/**
+	 * Give a new post its post type's default template.
+	 *
+	 * Runs only for the auto-draft the editor creates, so imports and posts
+	 * created through the API keep the template they were given. Newspack applies
+	 * the default to posts and pages itself when it is active.
+	 *
+	 * @param int      $post_id Post ID.
+	 * @param \WP_Post $post    Post object.
+	 * @param bool     $update  Whether this is an update to an existing post.
+	 */
+	public static function apply_default_template( int $post_id, \WP_Post $post, bool $update ): void {
+		if ( $update || 'auto-draft' !== $post->post_status ) {
+			return;
+		}
+		if ( in_array( $post->post_type, [ 'post', 'page' ], true ) && self::newspack_applies_defaults() ) {
+			return;
+		}
+		if ( ! self::is_supported_post_type( $post->post_type ) ) {
+			return;
+		}
+		$template = self::get_default_template( $post->post_type );
+		if ( '' === $template ) {
+			return;
+		}
+		\update_post_meta( $post_id, '_wp_page_template', $template );
+	}
+
+	/**
+	 * Register the route that saves a post type's default template.
+	 */
+	public static function register_rest_routes(): void {
+		\register_rest_route(
+			self::REST_NAMESPACE,
+			'/default-template',
+			[
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => [ __CLASS__, 'api_save_default_template' ],
+				'permission_callback' => function () {
+					return \current_user_can( 'edit_theme_options' );
+				},
+				'args'                => [
+					'post_type' => [
+						'type'     => 'string',
+						'required' => true,
+					],
+					'template'  => [
+						'type'     => 'string',
+						'required' => true,
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Save a post type's default template.
+	 *
+	 * The template is checked against the raw slug: text sanitizing strips
+	 * percent-encoded characters, which valid slugs can contain.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function api_save_default_template( \WP_REST_Request $request ) {
+		$post_type = (string) $request->get_param( 'post_type' );
+		$template  = (string) $request->get_param( 'template' );
+
+		if ( ! self::is_supported_post_type( $post_type ) ) {
+			return new \WP_Error(
+				'newspack_block_theme_invalid_post_type',
+				\__( 'This content type doesn’t use templates.', 'newspack-block-theme' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( '' !== $template && self::THEME_DEFAULT !== $template && ! self::is_available_template( $post_type, $template ) ) {
+			return new \WP_Error(
+				'newspack_block_theme_invalid_template',
+				\__( 'This template isn’t available for this content type.', 'newspack-block-theme' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		\set_theme_mod( self::get_theme_mod_name( $post_type ), '' === $template ? self::THEME_DEFAULT : $template );
+
+		return \rest_ensure_response(
+			[
+				'post_type' => $post_type,
+				'template'  => self::get_default_template( $post_type ),
+			]
+		);
+	}
+
+	/**
 	 * Enqueue the picker on the new post screen of a supported post type.
 	 */
-	public static function enqueue_assets() {
+	public static function enqueue_assets(): void {
 		$screen = \get_current_screen();
 		if ( ! $screen || 'post' !== $screen->base || 'add' !== $screen->action || ! $screen->is_block_editor() ) {
 			return;
@@ -171,18 +234,23 @@ final class Template_Picker {
 	/**
 	 * Data the picker needs on the client.
 	 *
-	 * Saving a default goes through the settings endpoint, which requires
-	 * `manage_options`, so the choice is offered only to users who can do both.
-	 *
 	 * @param string $post_type Post type.
-	 * @return array{defaultTemplate: string, canSetDefault: bool, optionName: string}
+	 * @return array{defaultTemplate: string, canSetDefault: bool}
 	 */
-	public static function get_script_data( $post_type ) {
+	public static function get_script_data( string $post_type ): array {
 		return [
 			'defaultTemplate' => self::get_default_template( $post_type ),
-			'canSetDefault'   => \current_user_can( 'edit_theme_options' ) && \current_user_can( 'manage_options' ),
-			'optionName'      => self::OPTION_NAME,
+			'canSetDefault'   => \current_user_can( 'edit_theme_options' ),
 		];
+	}
+
+	/**
+	 * Whether Newspack applies the default template to new posts and pages.
+	 *
+	 * @return bool
+	 */
+	private static function newspack_applies_defaults(): bool {
+		return false !== \has_action( 'wp_insert_post', [ 'Newspack\Default_Templates', 'maybe_set_default_template' ] );
 	}
 
 	/**
@@ -191,7 +259,7 @@ final class Template_Picker {
 	 * @param string $post_type Post type.
 	 * @return array<string, string>
 	 */
-	private static function get_templates( $post_type ) {
+	private static function get_templates( string $post_type ): array {
 		return \wp_get_theme()->get_page_templates( null, $post_type );
 	}
 
@@ -202,7 +270,7 @@ final class Template_Picker {
 	 * @param string $template  Template slug.
 	 * @return bool
 	 */
-	private static function is_available_template( $post_type, $template ) {
+	private static function is_available_template( string $post_type, string $template ): bool {
 		return array_key_exists( $template, self::get_templates( $post_type ) );
 	}
 }

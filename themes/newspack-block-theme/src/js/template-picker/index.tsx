@@ -44,7 +44,6 @@ function TemplatePicker() {
 			postType={ postType }
 			defaultTemplate={ storedDefault }
 			canSetDefault={ data.canSetDefault }
-			optionName={ data.optionName }
 			onClose={ () => setStatus( 'closed' ) }
 		/>
 	);

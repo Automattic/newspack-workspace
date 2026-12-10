@@ -10,7 +10,6 @@ import { store as editorStore } from '@wordpress/editor';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
-import { addQueryArgs } from '@wordpress/url';
 import { Badge, Field, Fieldset, Radio, RadioGroup, Stack } from '@wordpress/ui';
 
 /**
@@ -25,7 +24,6 @@ interface TemplatePickerModalProps {
 	postType: string;
 	defaultTemplate: string;
 	canSetDefault: boolean;
-	optionName: string;
 	onClose: () => void;
 }
 
@@ -37,19 +35,17 @@ function TemplatePreview( { blocks }: { blocks: Block[] } ) {
 	);
 }
 
-async function saveDefaultTemplate( optionName: string, postType: string, template: string ) {
-	const settings = await apiFetch< Record< string, unknown > >( {
-		path: addQueryArgs( '/wp/v2/settings', { _fields: optionName } ),
+interface SavedDefault {
+	post_type: string;
+	template: string;
+}
+
+function saveDefaultTemplate( postType: string, template: string ) {
+	return apiFetch< SavedDefault >( {
+		path: '/newspack-block-theme/v1/default-template',
+		method: 'POST',
+		data: { post_type: postType, template },
 	} );
-	const current = settings?.[ optionName ];
-	const defaults: Record< string, string > =
-		current && typeof current === 'object' && ! Array.isArray( current ) ? { ...( current as Record< string, string > ) } : {};
-	if ( template ) {
-		defaults[ postType ] = template;
-	} else {
-		delete defaults[ postType ];
-	}
-	await apiFetch( { path: '/wp/v2/settings', method: 'POST', data: { [ optionName ]: defaults } } );
 }
 
 function getDefaultCheckboxLabel( postType: string ) {
@@ -75,13 +71,16 @@ function getSavedDefaultMessage( postType: string, title: string ) {
 	return sprintf( __( 'New items of this type will start with “%s”.', 'newspack-block-theme' ), title );
 }
 
-export default function TemplatePickerModal( { options, postType, defaultTemplate, canSetDefault, optionName, onClose }: TemplatePickerModalProps ) {
-	const [ selection, setSelection ] = useState< string >( defaultTemplate );
+export default function TemplatePickerModal( { options, postType, defaultTemplate, canSetDefault, onClose }: TemplatePickerModalProps ) {
+	const currentTemplate = useSelect( select => ( selectEditor( select ).getEditedPostAttribute( 'template' ) as string ) || '', [] );
+	const [ selection, setSelection ] = useState< string >( () =>
+		options.some( option => option.id === currentTemplate ) ? currentTemplate : ''
+	);
 	const [ makeDefault, setMakeDefault ] = useState( false );
 	const groupRef = useRef< HTMLDivElement >( null );
 	const { editPost } = useDispatch( editorStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
-	const currentTemplate = useSelect( select => ( selectEditor( select ).getEditedPostAttribute( 'template' ) as string ) || '', [] );
+	const canMakeDefault = canSetDefault && selection !== defaultTemplate;
 
 	useEffect( () => {
 		const frame = window.requestAnimationFrame( () => {
@@ -90,33 +89,29 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 		return () => window.cancelAnimationFrame( frame );
 	}, [] );
 
-	const applyTemplate = ( template: string ) => {
-		if ( template !== currentTemplate ) {
-			editPost( { template } );
-		}
-	};
-
-	const onRequestClose = () => {
-		applyTemplate( defaultTemplate );
-		onClose();
-	};
-
 	const onConfirm = () => {
-		applyTemplate( selection );
+		if ( selection !== currentTemplate ) {
+			editPost( { template: selection } );
+		}
 		onClose();
-		if ( ! canSetDefault || ! makeDefault || selection === defaultTemplate ) {
+		if ( ! canMakeDefault || ! makeDefault ) {
 			return;
 		}
 		const title = options.find( option => option.id === selection )?.title || '';
-		saveDefaultTemplate( optionName, postType, selection )
-			.then( () => createSuccessNotice( getSavedDefaultMessage( postType, title ), { type: 'snackbar' } ) )
-			.catch( () =>
-				createErrorNotice(
-					// translators: %s: template name.
-					sprintf( __( 'Couldn’t save “%s” as the default template. This post still uses it.', 'newspack-block-theme' ), title ),
-					{ type: 'snackbar' }
-				)
+		const showError = () =>
+			createErrorNotice(
+				// translators: %s: template name.
+				sprintf( __( 'Couldn’t save “%s” as the default template. This post still uses it.', 'newspack-block-theme' ), title ),
+				{ type: 'snackbar' }
 			);
+		saveDefaultTemplate( postType, selection )
+			.then( saved => {
+				if ( saved?.template !== selection ) {
+					throw new Error( 'Default template not saved.' );
+				}
+				createSuccessNotice( getSavedDefaultMessage( postType, title ), { type: 'snackbar' } );
+			} )
+			.catch( showError );
 	};
 
 	return (
@@ -125,7 +120,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			className="newspack-block-theme-template-picker"
 			size="large"
 			focusOnMount={ false }
-			onRequestClose={ onRequestClose }
+			onRequestClose={ onClose }
 		>
 			<Field.Root className="newspack-block-theme-template-picker__field">
 				<Fieldset.Root
@@ -157,7 +152,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			</Field.Root>
 			<Stack direction="row" gap="md" align="center" justify="space-between" className="newspack-block-theme-template-picker__footer">
 				<div>
-					{ canSetDefault && (
+					{ canMakeDefault && (
 						<CheckboxControl
 							__nextHasNoMarginBottom
 							label={ getDefaultCheckboxLabel( postType ) }
