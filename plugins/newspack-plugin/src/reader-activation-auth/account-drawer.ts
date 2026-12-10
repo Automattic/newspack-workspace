@@ -49,6 +49,8 @@ const stateObservers = new WeakMap< HTMLElement, MutationObserver >();
 
 let drawerRequest: Promise< HTMLElement | null > | null = null;
 
+let hasNoDrawer = false;
+
 /**
  * The My Account drawer, if this page has one.
  *
@@ -322,7 +324,8 @@ export function initAccountDrawer( accountUrl?: string ) {
  * signed in, so their account links open it, as they would on the next page. The
  * page's REST nonce was made for the signed-out visitor, so the reader's own is
  * fetched first. A failed request leaves the account links going to the My Account
- * page, and is tried again on the next call.
+ * page, and is tried again on the next call; an answer that the reader has no
+ * drawer holds for the rest of the page.
  *
  * @param drawerUrl  The REST URL of the drawer's markup.
  * @param accountUrl The My Account page URL, so other links to it open the drawer too.
@@ -334,6 +337,9 @@ export function loadAccountDrawer( drawerUrl: string, accountUrl?: string ): Pro
 	}
 	if ( drawerRequest ) {
 		return drawerRequest;
+	}
+	if ( hasNoDrawer ) {
+		return Promise.resolve( null );
 	}
 	const setupModal = window.newspackUI?.setupModal;
 	if ( ! drawerUrl || ! setupModal ) {
@@ -363,6 +369,7 @@ export function loadAccountDrawer( drawerUrl: string, accountUrl?: string ): Pro
 			template.innerHTML = typeof data?.html === 'string' ? data.html : '';
 			const drawer = template.content.querySelector< HTMLElement >( `#${ ACCOUNT_DRAWER_ID }` );
 			if ( ! drawer ) {
+				hasNoDrawer = true;
 				return null;
 			}
 			document.body.appendChild( drawer );

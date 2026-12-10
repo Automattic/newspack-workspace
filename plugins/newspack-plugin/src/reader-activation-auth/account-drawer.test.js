@@ -6,7 +6,7 @@
  * page stands in when they can't be loaded.
  */
 
-import { initAccountDrawer, isPlainClick, loadAccountDrawer, loadAccountItems } from './account-drawer';
+import { initAccountDrawer, isPlainClick, loadAccountItems } from './account-drawer';
 import { connectDrawerTrigger, openDrawer } from '../newspack-ui/js/drawers';
 
 window.newspackUI = { connectDrawerTrigger, openDrawer };
@@ -435,7 +435,12 @@ describe( 'drawer for a reader who signs in on the page', () => {
 		);
 	}
 
+	let loadAccountDrawer;
+
 	beforeEach( () => {
+		jest.isolateModules( () => {
+			( { loadAccountDrawer } = require( './account-drawer' ) );
+		} );
 		window.newspack_reader_data = { nonce_url: NONCE_URL, nonce: 'signed-out-nonce' };
 		window.newspackUI.setupModal = jest.fn( modal => modal.setAttribute( 'data-drawer-ready', '' ) );
 		document.body.innerHTML = `<a class="newspack-reader__account-link" href="${ ACCOUNT_URL }">My Account</a>`;
@@ -475,12 +480,16 @@ describe( 'drawer for a reader who signs in on the page', () => {
 		expect( document.querySelectorAll( '#newspack-reader-account-drawer' ) ).toHaveLength( 1 );
 	} );
 
-	it( 'leaves the account link going to the page when the drawer is off for the reader', async () => {
+	it( 'leaves the account link going to the page when the drawer is off for the reader, and asks once', async () => {
 		mockRequests( { body: { html: '' } } );
 		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
 
 		expect( getDrawer() ).toBeNull();
 		expect( click( document.querySelector( '.newspack-reader__account-link' ) ).defaultPrevented ).toBe( false );
+
+		global.fetch.mockClear();
+		expect( await loadAccountDrawer( DRAWER_URL, ACCOUNT_URL ) ).toBeNull();
+		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
 
 	it( 'tries again after a failed request', async () => {
