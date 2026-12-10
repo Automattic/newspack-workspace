@@ -3,7 +3,7 @@
  * Title: Compact Byline and Date
  * Slug: newspack-block-theme/post-meta-compact
  * Categories: newspack-block-theme-post-meta
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: yes
  * Block Types: newspack/byline, core/post-author, core/post-date
  *
