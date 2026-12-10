@@ -33,7 +33,7 @@ $customer  = $args['customer'];
 					<img class="newspack-billing-document__site-icon" src="<?php echo \esc_url( $args['site_icon_url'] ); ?>" alt="" />
 				<?php endif; ?>
 				<?php if ( ! empty( $args['back_link'] ) ) : ?>
-					<a class="newspack-ui__link newspack-ui__link--muted newspack-billing-document__back" href="<?php echo \esc_url( $args['back_link']['url'] ); ?>">
+					<a class="newspack-ui__link newspack-billing-document__back" href="<?php echo \esc_url( $args['back_link']['url'] ); ?>">
 						<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
 						<?php echo \esc_html( $args['back_link']['label'] ); ?>
 					</a>
