@@ -304,6 +304,28 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test core rendering applies the text alignment support.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 */
+	public function test_core_render_applies_text_align_support() {
+		global $post;
+		$post = get_post( self::$post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$output = render_block(
+			[
+				'blockName'    => 'newspack/byline',
+				'attrs'        => [ 'style' => [ 'typography' => [ 'textAlign' => 'center' ] ] ],
+				'innerBlocks'  => [],
+				'innerHTML'    => '',
+				'innerContent' => [],
+			]
+		);
+
+		$this->assertMatchesRegularExpression( '/text-align:\s*center|has-text-align-center/', $output, 'A centered byline should keep its alignment.' );
+	}
+
+	/**
 	 * Test render_block uses postId from context.
 	 *
 	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
