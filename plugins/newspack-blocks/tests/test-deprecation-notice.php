@@ -172,11 +172,15 @@ class Newspack_Blocks_Test_Deprecation_Notice extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only the dashboard and plugins screens.
+	 * Only the dashboard and plugins screens, including their Network Admin versions.
 	 */
 	public function test_only_on_dashboard_and_plugins_screens() {
 		$this->assertNotSame( '', $this->render() );
 		set_current_screen( 'plugins' );
+		$this->assertNotSame( '', $this->render() );
+		set_current_screen( 'plugins-network' );
+		$this->assertNotSame( '', $this->render() );
+		set_current_screen( 'dashboard-network' );
 		$this->assertNotSame( '', $this->render() );
 		set_current_screen( 'edit-post' );
 		$this->assertSame( '', $this->render() );

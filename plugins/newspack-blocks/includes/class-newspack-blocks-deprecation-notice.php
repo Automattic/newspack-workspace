@@ -28,6 +28,7 @@ class Newspack_Blocks_Deprecation_Notice {
 	 */
 	public static function init() {
 		add_action( 'admin_notices', [ __CLASS__, 'render' ] );
+		add_action( 'network_admin_notices', [ __CLASS__, 'render' ] );
 		add_action( 'wp_ajax_' . self::DISMISS_ACTION, [ __CLASS__, 'handle_dismiss' ] );
 	}
 
@@ -114,13 +115,13 @@ class Newspack_Blocks_Deprecation_Notice {
 	}
 
 	/**
-	 * Whether the notice shows on the current screen.
+	 * Whether the notice shows on the current screen: the dashboard or plugins screen, in a site's admin or in Network Admin.
 	 *
 	 * @return bool
 	 */
 	private static function is_notice_screen() {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		return $screen && in_array( $screen->id, [ 'dashboard', 'plugins' ], true );
+		return $screen && in_array( $screen->id, [ 'dashboard', 'plugins', 'dashboard-network', 'plugins-network' ], true );
 	}
 
 	/**
