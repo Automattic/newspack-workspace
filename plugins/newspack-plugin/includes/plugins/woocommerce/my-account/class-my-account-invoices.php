@@ -375,14 +375,21 @@ class My_Account_Invoices {
 
 	/**
 	 * Where the invoice's back link goes, for the reader who owns the order: the page of
-	 * the donation or subscription it pays for, else the My Account list that holds it,
-	 * else the My Account dashboard. Only pages the reader can already open.
+	 * the donation or subscription it pays for (the one it starts, when it starts one),
+	 * else the My Account list that holds it, else the My Account dashboard. Only pages
+	 * the reader can already open.
 	 *
 	 * @param \WC_Order $order The order, which must be the current reader's.
 	 * @return array{url: string, label: string}
 	 */
 	public static function get_back_link( \WC_Order $order ): array {
 		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
+		usort(
+			$subscriptions,
+			function ( $a, $b ) use ( $order ) {
+				return ( (int) $b->get_parent_id() === (int) $order->get_id() ) <=> ( (int) $a->get_parent_id() === (int) $order->get_id() );
+			}
+		);
 		foreach ( $subscriptions as $subscription ) {
 			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				continue;

@@ -14,6 +14,8 @@ use Newspack\WooCommerce_Products;
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
 
 if ( ! function_exists( 'is_account_page' ) ) {
 	/**
@@ -59,33 +61,6 @@ if ( ! function_exists( 'wc_format_datetime' ) ) {
 	 */
 	function wc_format_datetime( $date ) {
 		return $date->date( 'F j, Y' );
-	}
-}
-
-if ( ! function_exists( 'wc_get_account_menu_items' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_menu_items().
-	 *
-	 * @return string[]
-	 */
-	function wc_get_account_menu_items() {
-		return $GLOBALS['newspack_test_account_menu'] ?? [
-			'donations'     => 'Donations',
-			'subscriptions' => 'Subscriptions',
-			'orders'        => 'Orders',
-		];
-	}
-}
-
-if ( ! function_exists( 'wc_get_account_endpoint_url' ) ) {
-	/**
-	 * Stub for WooCommerce wc_get_account_endpoint_url().
-	 *
-	 * @param string $endpoint Endpoint.
-	 * @return string
-	 */
-	function wc_get_account_endpoint_url( $endpoint ) {
-		return 'https://example.test/my-account/' . $endpoint . '/';
 	}
 }
 
@@ -185,7 +160,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		global $wp, $wp_rewrite, $_wp_theme_features, $orders_database, $subscriptions_database, $products_database;
-		unset( $GLOBALS['newspack_test_is_account_page'], $GLOBALS['newspack_test_account_menu'], $GLOBALS['wc_mocks_get_orders_calls'] );
+		unset( $GLOBALS['newspack_test_is_account_page'], $GLOBALS['wc_mocks_get_orders_calls'] );
 		$wp->query_vars        = [];
 		$_GET                  = [];
 		$wp_rewrite->endpoints = $this->saved_globals['endpoints'];
@@ -746,10 +721,11 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A subscription the reader can't open is never linked, so a group member's invoice
-	 * for the owner's subscription falls back to a list.
+	 * A subscription that now belongs to another customer, such as a group handed to a
+	 * new owner, is never linked, even when the reader may view it: the invoice falls back
+	 * to the subscriptions list.
 	 */
-	public function test_back_link_skips_a_subscription_the_reader_cannot_open() {
+	public function test_back_link_skips_a_subscription_that_belongs_to_someone_else() {
 		wp_set_current_user( $this->reader_id );
 		$subscription = wcs_create_subscription(
 			[
@@ -760,9 +736,52 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
 			]
 		);
-		$order        = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
-		$link         = My_Account_Invoices::get_back_link( $order );
-		$this->assertNotSame( $subscription->get_view_order_url(), $link['url'] );
+		$grant        = function ( $allcaps, $caps, $args ) use ( $subscription ) {
+			if ( 'view_order' === ( $args[0] ?? '' ) && (int) ( $args[2] ?? 0 ) === (int) $subscription->get_id() ) {
+				foreach ( $caps as $cap ) {
+					$allcaps[ $cap ] = true;
+				}
+			}
+			return $allcaps;
+		};
+		add_filter( 'user_has_cap', $grant, 10, 3 );
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$url_filter = function ( $url, $endpoint ) {
+			return $url . '/' . $endpoint . '/';
+		};
+		add_filter( 'newspack_test_wc_account_url', $url_filter, 10, 2 );
+
+		$this->assertTrue( current_user_can( 'view_order', $subscription->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
+		$order = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$link  = My_Account_Invoices::get_back_link( $order );
+		$this->assertSame( 'Back to all subscriptions', $link['label'] );
+		$this->assertSame( 'https://example.com/my-account/subscriptions/', $link['url'] );
+		remove_filter( 'user_has_cap', $grant, 10 );
+		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
+	}
+
+	/**
+	 * An order that starts a new subscription links to it, not to the cancelled one it
+	 * resubscribes to, though the mock lists the old one first.
+	 */
+	public function test_back_link_prefers_the_subscription_the_order_starts() {
+		wp_set_current_user( $this->reader_id );
+		$data  = [
+			'customer_id'      => $this->reader_id,
+			'billing_period'   => 'month',
+			'billing_interval' => 1,
+			'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+		];
+		$old       = wcs_create_subscription( $data + [ 'status' => 'cancelled' ] );
+		$order     = $this->create_order( [ 'meta' => [ '_subscription_resubscribe' => $old->get_id() ] ] );
+		$new       = wcs_create_subscription(
+			$data + [
+				'status'    => 'active',
+				'parent_id' => $order->get_id(),
+			]
+		);
+		$this->assertSame( (int) $old->get_id(), (int) wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] )[0]->get_id() );
+		$this->assertSame( $new->get_view_order_url(), My_Account_Invoices::get_back_link( $order )['url'] );
 	}
 
 	/**
@@ -773,13 +792,39 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		wp_set_current_user( $this->reader_id );
 		$donation = $this->create_order( [] );
 		$shop     = $this->create_order( [ 'product_id' => $this->other_product_id ] );
-		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
 		$this->assertSame( 'Back to orders', My_Account_Invoices::get_back_link( $shop )['label'] );
-
-		$GLOBALS['newspack_test_account_menu'] = [ 'dashboard' => 'Dashboard' ];
-		$link                                  = My_Account_Invoices::get_back_link( $shop );
+		$link = My_Account_Invoices::get_back_link( $donation );
 		$this->assertSame( 'Back to My Account', $link['label'] );
 		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $link['url'] );
+
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
+	}
+
+	/**
+	 * The invoice renders the back link once, pointing where get_back_link() says; the
+	 * statement has none.
+	 */
+	public function test_invoice_renders_the_back_link_and_the_statement_does_not() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_invoice_order( [] );
+		$html  = My_Account_Invoices::render_invoice( $order );
+		$this->assertSame( 1, substr_count( $html, 'newspack-billing-document__back' ) );
+		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_back_link( $order )['url'] ) . '"', $html );
+		$this->assertSame( 0, substr_count( My_Account_Invoices::render_statement( $this->reader_id, '2025' ), 'newspack-billing-document__back' ) );
+	}
+
+	/**
+	 * Add the donations and subscriptions lists to the mock account menu.
+	 *
+	 * @param string[] $items Menu items.
+	 * @return string[]
+	 */
+	public function with_account_lists( $items ) {
+		return $items + [
+			'donations'     => 'Donations',
+			'subscriptions' => 'Subscriptions',
+		];
 	}
 
 	/**
