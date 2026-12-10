@@ -573,6 +573,25 @@ export function getCheckoutData( element: HTMLElement | string | null | undefine
 }
 
 /**
+ * Whether a purchase recurs, and so has to bill an account rather than a guest.
+ *
+ * A donation names its frequency in the submitted fields. Any other product carries
+ * the billing period of the product, or of the chosen variation, as `recurrence`,
+ * which is "once" for a one-time product. A variable product has no `recurrence`
+ * until a variation is chosen, so it reads as one-time until the picker submits.
+ *
+ * @param {Object} checkoutData Submitted checkout fields.
+ *
+ * @return {boolean} Whether the purchase recurs.
+ */
+export function isRecurringCheckout( checkoutData: CheckoutData = {} ): boolean {
+	if ( checkoutData.newspack_donate ) {
+		return !! checkoutData.donation_frequency && 'once' !== checkoutData.donation_frequency;
+	}
+	return !! checkoutData.recurrence && 'once' !== checkoutData.recurrence;
+}
+
+/**
  * Get formatted amount for price summary display.
  *
  * @param {number} amount   The amount to format.

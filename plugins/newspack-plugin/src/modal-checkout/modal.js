@@ -31,6 +31,7 @@ import {
 	preventDisabledCloseClicks,
 	removeFrameProcessingScreen,
 	setCloseButtonsDisabled,
+	isRecurringCheckout,
 } from './utils';
 import {
 	resolveCheckoutButtonForm,
@@ -373,18 +374,6 @@ domReady( () => {
 			console.warn( 'Unable to empty cart:', error ); // eslint-disable-line no-console
 		}
 	};
-
-	/**
-	 * Whether this purchase recurs and therefore needs an account to bill against.
-	 *
-	 * A recurring donation is the one such purchase the submitted fields identify up front,
-	 * before any cart exists. Other subscription products are recognised server-side in
-	 * Modal_Checkout::skip_account_creation(), which requires authentication there.
-	 *
-	 * @param {Object} checkoutData Submitted checkout fields.
-	 */
-	const isRecurringCheckout = checkoutData =>
-		!! checkoutData?.newspack_donate && !! checkoutData?.donation_frequency && 'once' !== checkoutData.donation_frequency;
 
 	/**
 	 * Whether reader should be prompted with registration.

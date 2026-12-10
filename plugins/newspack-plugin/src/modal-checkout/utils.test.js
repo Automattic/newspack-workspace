@@ -18,6 +18,7 @@ import {
 	removeFrameProcessingScreen,
 	restorePaymentFocus,
 	setReadableBackground,
+	isRecurringCheckout,
 } from './utils';
 
 afterEach( () => {
@@ -641,5 +642,32 @@ describe( 'setReadableBackground()', () => {
 		mockCanvas( { transparent: [ 0, 0, 0, 0 ], 'rgb(255, 255, 255)': [ 0, 0, 0, 255 ] } );
 		setReadableBackground( element );
 		expect( element.style.backgroundColor ).toBe( '' );
+	} );
+} );
+
+describe( 'isRecurringCheckout', () => {
+	it( 'treats a subscription product as recurring', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'subscription', recurrence: 'month' } ) ).toBe( true );
+	} );
+
+	it( 'treats a chosen subscription variation as recurring even though the parent reads as a product', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'product', variation_id: '11', recurrence: 'year' } ) ).toBe( true );
+	} );
+
+	it( 'treats a one-time product as not recurring', () => {
+		expect( isRecurringCheckout( { product_id: '10', product_type: 'product', recurrence: 'once' } ) ).toBe( false );
+	} );
+
+	it( 'treats a variable product with no variation chosen as not recurring yet', () => {
+		expect( isRecurringCheckout( { product_id: '10', is_variable: true } ) ).toBe( false );
+	} );
+
+	it( 'reads a donation by its submitted frequency', () => {
+		expect( isRecurringCheckout( { newspack_donate: '1', donation_frequency: 'month' } ) ).toBe( true );
+		expect( isRecurringCheckout( { newspack_donate: '1', donation_frequency: 'once', recurrence: 'month' } ) ).toBe( false );
+	} );
+
+	it( 'treats missing data as not recurring', () => {
+		expect( isRecurringCheckout() ).toBe( false );
 	} );
 } );
