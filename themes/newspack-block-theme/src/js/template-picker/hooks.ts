@@ -1,6 +1,7 @@
 /**
  * WordPress dependencies
  */
+import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
@@ -29,7 +30,6 @@ interface TemplateRecord {
 }
 
 interface PatternRecord {
-	blockTypes?: string[];
 	postTypes?: string[];
 }
 
@@ -40,11 +40,20 @@ interface CoreSelectors {
 	getEntityRecord: ( kind: string, name: string, key: string ) => TemplateRecord | undefined;
 	getDefaultTemplateId: ( query: { slug: string } ) => string | undefined;
 	getBlockPatterns: () => PatternRecord[];
+	getEntityRecordNonTransientEdits: ( kind: string, name: string, key: number | string ) => Record< string, unknown > | undefined;
 	hasFinishedResolution: ( selector: string, args?: unknown[] ) => boolean;
+}
+
+interface BlockEditorSelectors {
+	getPatternsByBlockTypes: ( blockNames: string, rootClientId?: string ) => PatternRecord[];
+	getBlocksByName: ( blockName: string ) => string[] | undefined;
 }
 
 interface EditorSelectors {
 	getCurrentPostType: () => string;
+	getCurrentPostId: () => number | string;
+	getRenderingMode: () => string;
+	isEditedPostEmpty: () => boolean;
 	isEditedPostNew: () => boolean;
 	getEditedPostAttribute: ( attribute: string ) => unknown;
 }
@@ -54,6 +63,7 @@ interface PreferencesSelectors {
 }
 
 export const selectCore = ( select: ( store: unknown ) => unknown ) => select( coreStore ) as CoreSelectors;
+const selectBlockEditor = ( select: ( store: unknown ) => unknown ) => select( blockEditorStore ) as BlockEditorSelectors;
 export const selectEditor = ( select: ( store: unknown ) => unknown ) => select( editorStore ) as EditorSelectors;
 
 const getContent = ( template: TemplateRecord ) => ( typeof template.content === 'string' ? template.content : template.content?.raw || '' );
@@ -106,13 +116,6 @@ export function useTemplateOptions( postType: string ): TemplateOption[] | null 
 }
 
 /**
- * Whether core's "Choose a pattern" modal opens for this new post, mirroring the
- * conditions in the editor's StartPageOptions component.
- *
- * @param postType Post type of the post being edited.
- * @return The answer, or undefined while patterns load.
- */
-/**
  * Whether the editor's welcome guide is showing. It opens for new users and
  * closes once dismissed, which updates this preference.
  *
@@ -122,11 +125,34 @@ export function useWelcomeGuideIsOpen(): boolean {
 	return useSelect( select => Boolean( ( select( preferencesStore ) as PreferencesSelectors ).get( 'core/edit-post', 'welcomeGuide' ) ), [] );
 }
 
+const isFreshPost = ( select: ( store: unknown ) => unknown ) => {
+	const editor = selectEditor( select );
+	const edits = selectCore( select ).getEntityRecordNonTransientEdits( 'postType', editor.getCurrentPostType(), editor.getCurrentPostId() );
+	return Object.keys( edits ?? {} ).length === 0 && editor.isEditedPostEmpty();
+};
+
+/**
+ * Whether the post is untouched: no saved-worthy edits and no content, as the
+ * editor's StartPageOptions component checks before offering starter patterns.
+ *
+ * @return The answer.
+ */
+export function useIsFreshPost(): boolean {
+	return useSelect( select => isFreshPost( select ), [] );
+}
+
+/**
+ * Whether core's "Choose a pattern" modal opens for this new post, mirroring the
+ * conditions in the editor's StartPageOptions component.
+ *
+ * @param postType Post type of the post being edited.
+ * @return The answer, or undefined while patterns load.
+ */
 export function useStartPatternModalOpens( postType: string ): boolean | undefined {
 	return useSelect(
 		select => {
 			const isEnabled = ( select( preferencesStore ) as PreferencesSelectors ).get( 'core', 'enableChoosePatternModal' );
-			if ( ! isEnabled ) {
+			if ( ! isEnabled || ! isFreshPost( select ) ) {
 				return false;
 			}
 			const core = selectCore( select );
@@ -134,10 +160,13 @@ export function useStartPatternModalOpens( postType: string ): boolean | undefin
 				core.getBlockPatterns();
 				return undefined;
 			}
-			return ( core.getBlockPatterns() || [] ).some(
+			const blockEditor = selectBlockEditor( select );
+			const rootClientId =
+				selectEditor( select ).getRenderingMode() === 'post-only' ? '' : blockEditor.getBlocksByName( 'core/post-content' )?.[ 0 ];
+			const patterns = blockEditor.getPatternsByBlockTypes( 'core/post-content', rootClientId );
+			return ( patterns || [] ).some(
 				pattern =>
-					pattern.blockTypes?.includes( 'core/post-content' ) &&
-					( ( postType === 'page' && ! pattern.postTypes ) || pattern.postTypes?.includes( postType ) )
+					( postType === 'page' && ! pattern.postTypes ) || ( Array.isArray( pattern.postTypes ) && pattern.postTypes.includes( postType ) )
 			);
 		},
 		[ postType ]

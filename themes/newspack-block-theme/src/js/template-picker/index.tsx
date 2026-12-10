@@ -8,7 +8,7 @@ import { registerPlugin } from '@wordpress/plugins';
 /**
  * Internal dependencies
  */
-import { selectEditor, useStartPatternModalOpens, useTemplateOptions, useWelcomeGuideIsOpen } from './hooks';
+import { selectEditor, useIsFreshPost, useStartPatternModalOpens, useTemplateOptions, useWelcomeGuideIsOpen } from './hooks';
 import TemplatePickerModal from './modal';
 
 type Status = 'pending' | 'open' | 'closed';
@@ -22,14 +22,15 @@ function TemplatePicker() {
 	const options = useTemplateOptions( postType );
 	const startPatternModalOpens = useStartPatternModalOpens( postType );
 	const welcomeGuideIsOpen = useWelcomeGuideIsOpen();
+	const isFresh = useIsFreshPost();
 
 	useEffect( () => {
 		if ( status !== 'pending' || welcomeGuideIsOpen || options === null || startPatternModalOpens === undefined ) {
 			return;
 		}
 		// Core's starter pattern modal opens on its own; showing both would stack them.
-		setStatus( isNew && ! startPatternModalOpens && options.length > 1 ? 'open' : 'closed' );
-	}, [ status, welcomeGuideIsOpen, options, startPatternModalOpens, isNew ] );
+		setStatus( isNew && isFresh && ! startPatternModalOpens && options.length > 1 ? 'open' : 'closed' );
+	}, [ status, welcomeGuideIsOpen, options, startPatternModalOpens, isNew, isFresh ] );
 
 	const data = window.newspackBlockThemeTemplatePicker;
 	if ( status !== 'open' || ! options || ! data ) {
