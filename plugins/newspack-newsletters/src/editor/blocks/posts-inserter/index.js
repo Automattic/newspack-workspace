@@ -324,6 +324,7 @@ const PostsInserterBlock = ( {
 			<div { ...blockProps }>
 				<PostsPreview
 					isReady={ isReady }
+					isRefreshing={ isLoadingPosts }
 					blocks={ templateBlocks }
 					viewportWidth={ 'top' === attributes.featuredImageAlignment || ! attributes.displayFeaturedImage ? 600 : 1148 }
 					className={ attributes.displayFeaturedImage ? 'image-' + attributes.featuredImageAlignment : null }

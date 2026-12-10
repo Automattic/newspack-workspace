@@ -36,6 +36,12 @@
 
 	&__preview {
 		min-height: 6rem;
+		position: relative;
+
+		&.is-refreshing .block-editor-block-preview__container {
+			opacity: 0.5;
+			transition: opacity 0.2s ease;
+		}
 
 		&:empty {
 			border: 0;
@@ -72,6 +78,15 @@
 		&.image-top {
 			padding: 14px 0;
 		}
+	}
+
+	&__refreshing {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		pointer-events: none;
 	}
 }
 

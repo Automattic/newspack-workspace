@@ -67,7 +67,7 @@ const POST_ITEM_PREVIEW_STYLES = `
 /**
  * Posts Preview component.
  */
-const PostsPreview = ( { isReady, blocks, className, viewportWidth }, ref ) => {
+const PostsPreview = ( { isReady, isRefreshing = false, blocks, className, viewportWidth }, ref ) => {
 	// Iframe styles are not properly applied when nesting iframed editors.
 	// This fix ensures the iframe is properly styled.
 	const useIframeBorderFix = useRefEffect( node => {
@@ -148,13 +148,25 @@ const PostsPreview = ( { isReady, blocks, className, viewportWidth }, ref ) => {
 		};
 	}, [] );
 
+	// While a changed query loads, the previous posts stay on screen so the preview
+	// iframe isn't rebuilt. Lay a spinner over them so they don't read as final.
+	const showRefreshing = isReady && isRefreshing && blocks?.length > 0;
+
 	return (
 		<div
-			className={ classnames( 'newspack-posts-inserter__preview', className ) }
+			className={ classnames( 'newspack-posts-inserter__preview', className, {
+				'is-refreshing': showRefreshing,
+			} ) }
+			aria-busy={ ! isReady || showRefreshing }
 			ref={ useMergeRefs( [ ref, useIframeBorderFix, usePostItemStyles, useCustomFontsInIframe() ] ) }
 		>
 			{ ! isReady && <Spinner /> }
 			{ isReady && blocks?.length > 0 && <BlockPreview blocks={ blocks } viewportWidth={ viewportWidth } /> }
+			{ showRefreshing && (
+				<div className="newspack-posts-inserter__refreshing">
+					<Spinner />
+				</div>
+			) }
 			{ isReady && ! blocks?.length && (
 				<Placeholder
 					icon={ pages }
