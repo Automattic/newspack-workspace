@@ -10,12 +10,17 @@
  */
 class Test_Template_Patterns extends WP_UnitTestCase {
 	/**
-	 * Templates that no pattern offers: the index template cannot be created, and the
-	 * newsletter archive and the default newsletter template exist from the start.
+	 * Templates deliberately left without a pattern, with the reason for each. Add Template
+	 * never creates them, so a pattern would only show in the template sidebar's Design
+	 * panel, offering a one-click swap of a template the site may have customized.
+	 *
+	 * - index: cannot be created.
+	 * - archive-newspack_nl_cpt, single-newspack_nl_cpt: the newsletter archive and default newsletter template exist from the start.
+	 * - 404, search, home, front-page: the theme ships them, so they exist from the start.
 	 *
 	 * @var string[]
 	 */
-	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt' ];
+	const NOT_OFFERED = [ 'index', 'archive-newspack_nl_cpt', 'single-newspack_nl_cpt', '404', 'search', 'home', 'front-page' ];
 
 	/**
 	 * Normalize block markup for comparison. WordPress adds the theme attribute to the
@@ -94,7 +99,7 @@ class Test_Template_Patterns extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Every template file the Site Editor can offer for creation has a pattern.
+	 * Every template file has a pattern, except the ones listed in NOT_OFFERED.
 	 */
 	public function test_every_creatable_template_has_a_pattern() {
 		$offered = [];
