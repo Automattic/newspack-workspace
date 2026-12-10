@@ -30,6 +30,14 @@
 			margin-top: 0;
 		}
 
+		> .newspack-my-account__alert {
+			margin: 0 0 var(--newspack-ui-spacer-5);
+
+			@include mixins.media( tablet ) {
+				margin-bottom: var(--newspack-ui-spacer-6);
+			}
+		}
+
 		h1.newspack-my-account__page-title {
 			margin: 0 0 var(--newspack-ui-spacer-5);
 
@@ -51,6 +59,7 @@
 		> h2,
 		> header > h2,
 		> section > h2,
+		> section > h3,
 		> section > .newspack-ui__stack > h2 {
 			margin: 0 0 var(--newspack-ui-spacer-4);
 		}

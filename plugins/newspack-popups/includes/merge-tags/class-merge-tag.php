@@ -85,8 +85,8 @@ final class Merge_Tag {
 		return sprintf(
 			'<span class="merge-tag" data-tag="%1$s" %2$s>%3$s</span>',
 			esc_attr( $this->name ),
-			$this->criteria ? sprintf( 'data-criteria="%s"', $this->criteria ) : '',
-			call_user_func( $this->callback )
+			$this->criteria ? sprintf( 'data-criteria="%s"', esc_attr( $this->criteria ) ) : '',
+			esc_html( call_user_func( $this->callback ) )
 		);
 	}
 }

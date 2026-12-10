@@ -100,6 +100,25 @@ describe( 'Page header actions as data', () => {
 		expect( groups ).toEqual( [ [ 'Preview' ], [ 'Rename' ], [ 'Delete' ] ] );
 	} );
 
+	it( 'keeps a disabled action focusable when accessibleWhenDisabled is set', () => {
+		useViewportMatch.mockReturnValue( true );
+		const onClick = jest.fn();
+		renderPage( [ { type: 'primary', label: 'Save', onClick, disabled: true, accessibleWhenDisabled: true } ] );
+
+		const button = screen.getByRole( 'button', { name: 'Save' } );
+		expect( button ).toHaveAttribute( 'aria-disabled', 'true' );
+		expect( button ).not.toHaveAttribute( 'disabled' );
+		fireEvent.click( button );
+		expect( onClick ).not.toHaveBeenCalled();
+	} );
+
+	it( 'truly disables an action without accessibleWhenDisabled', () => {
+		useViewportMatch.mockReturnValue( true );
+		renderPage( [ { type: 'primary', label: 'Save', onClick: jest.fn(), disabled: true } ] );
+
+		expect( screen.getByRole( 'button', { name: 'Save' } ) ).toBeDisabled();
+	} );
+
 	it( 'renders an action list with a missing label instead of crashing', () => {
 		useViewportMatch.mockReturnValue( true );
 		renderPage( [

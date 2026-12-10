@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack 1.0.0-alpha.24\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/newspack-theme\n"
-"POT-Creation-Date: 2026-09-28T17:19:52+00:00\n"
+"POT-Creation-Date: 2026-12-07T18:57:46+00:00\n"
 "PO-Revision-Date: 2025-03-12 09:09-0700\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -132,11 +132,11 @@ msgstr "Angetrieben von Newspack"
 msgid "Primary Menu"
 msgstr "Hauptmenü"
 
-#: functions.php:86 inc/template-tags.php:675
+#: functions.php:86 inc/template-tags.php:691
 msgid "Secondary Menu"
 msgstr "Sekundäres Menü"
 
-#: functions.php:87 inc/template-tags.php:706
+#: functions.php:87 inc/template-tags.php:722
 msgid "Tertiary Menu"
 msgstr "Tertiäres Menü"
 
@@ -144,7 +144,7 @@ msgstr "Tertiäres Menü"
 msgid "Topic Highlight Menu"
 msgstr ""
 
-#: functions.php:89 inc/template-tags.php:763 inc/template-tags.php:777
+#: functions.php:89 inc/template-tags.php:779 inc/template-tags.php:793
 msgid "Social Links Menu"
 msgstr "Social Media Menü"
 
@@ -338,15 +338,15 @@ msgstr ""
 msgid "Hide details"
 msgstr ""
 
-#: functions.php:476 inc/template-functions.php:516
+#: functions.php:476 inc/template-functions.php:532
 msgid "Open dropdown menu"
 msgstr ""
 
-#: functions.php:477 inc/template-functions.php:517
+#: functions.php:477 inc/template-functions.php:533
 msgid "Close dropdown menu"
 msgstr ""
 
-#: functions.php:970
+#: functions.php:1022
 msgid "Overview:"
 msgstr ""
 
@@ -522,7 +522,7 @@ msgid ""
 "visible."
 msgstr ""
 
-#: inc/customizer.php:281 inc/template-tags.php:601
+#: inc/customizer.php:281 inc/template-tags.php:617
 msgid "Donate"
 msgstr ""
 
@@ -1003,8 +1003,8 @@ msgstr ""
 #: inc/customizer.php:1409
 msgid ""
 "Example: &lt;link href=\"https://fonts.googleapis.com/css?"
-"family=Open+Sans&display=swap\" rel=\"stylesheet\"&gt; or https://fonts."
-"googleapis.com/css?family=Open+Sans."
+"family=Open+Sans&display=swap\" rel=\"stylesheet\"&gt; or https://"
+"fonts.googleapis.com/css?family=Open+Sans."
 msgstr ""
 
 #: inc/customizer.php:1418
@@ -1118,51 +1118,51 @@ msgid ""
 "should stand out boldly against your site's color scheme."
 msgstr ""
 
-#: inc/template-functions.php:372
+#: inc/template-functions.php:388
 msgid "Category: "
 msgstr "Kategorie: "
 
-#: inc/template-functions.php:374
+#: inc/template-functions.php:390
 msgid "Tag: "
 msgstr "Schlagwort: "
 
-#: inc/template-functions.php:376
+#: inc/template-functions.php:392
 msgid "Author Archives: "
 msgstr "Autoren-Archive: "
 
-#: inc/template-functions.php:378
+#: inc/template-functions.php:394
 msgid "Yearly Archives: "
 msgstr "Jahresarchive: "
 
-#: inc/template-functions.php:378
+#: inc/template-functions.php:394
 msgctxt "yearly archives date format"
 msgid "Y"
 msgstr "Y"
 
-#: inc/template-functions.php:380
+#: inc/template-functions.php:396
 msgid "Monthly Archives: "
 msgstr "Monatsarchive: "
 
-#: inc/template-functions.php:380
+#: inc/template-functions.php:396
 msgctxt "monthly archives date format"
 msgid "F Y"
 msgstr "F Y"
 
-#: inc/template-functions.php:382
+#: inc/template-functions.php:398
 msgid "Daily Archives: "
 msgstr "Tagesarchive: "
 
-#: inc/template-functions.php:384
+#: inc/template-functions.php:400
 msgid "Post Type Archives: "
 msgstr "Post-Typ-Archiv "
 
 #. translators: %s: Taxonomy singular name
-#: inc/template-functions.php:390
+#: inc/template-functions.php:406
 #, php-format
 msgid "%s Archives:"
 msgstr ""
 
-#: inc/template-functions.php:392
+#: inc/template-functions.php:408
 msgid "Archives:"
 msgstr "Archive:"
 
@@ -1196,15 +1196,15 @@ msgstr "Markiert:"
 msgid "Edit <span class=\"screen-reader-text\">%s</span>"
 msgstr "Bearbeiten <span class=\"screen-reader-text\">%s</span>"
 
-#: inc/template-tags.php:583
+#: inc/template-tags.php:599
 msgid "Newer posts"
 msgstr "Neuere Beiträge"
 
-#: inc/template-tags.php:587
+#: inc/template-tags.php:603
 msgid "Older posts"
 msgstr "Ältere Beiträge"
 
-#: inc/template-tags.php:643
+#: inc/template-tags.php:659
 msgid "Top Menu"
 msgstr "Hauptmenü"
 
@@ -1352,6 +1352,44 @@ msgstr "Lieferadresse"
 
 #: js/dist/extend-featured-image-editor.js:1
 msgid "Default (set in Customizer)"
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Leave blank to use the image's default caption."
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "No default caption or credit set for this image."
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Enable custom caption"
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Provides flexibility to overwrite the featured image caption."
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Featured Image Caption"
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid ""
+"This caption applies to this article only. Other articles keep the image's "
+"default caption."
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Leave blank to use the image's default caption and credit."
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Include image credit"
+msgstr ""
+
+#: js/dist/extend-featured-image-editor.js:1
+msgid "Append the image credit to the custom caption."
 msgstr ""
 
 #: js/dist/post-meta-toggles.js:1

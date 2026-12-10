@@ -16,8 +16,10 @@
 if ( ! function_exists( 'coauthors' ) ) {
 	/**
 	 * Minimal coauthors() mock. Returns (or echoes) $GLOBALS['_test_cap_coauthors']
-	 * when a test sets it; otherwise falls back to the WP post author, matching
-	 * real CAP's own behavior for a post with no coauthors configured.
+	 * when a test sets it, either as one string or as an array keyed by post ID
+	 * (looked up for the current post, like real CAP). Otherwise falls back to the
+	 * WP post author, matching real CAP's own behavior for a post with no
+	 * coauthors configured.
 	 *
 	 * @param string|null $between     Unused; matches the real signature.
 	 * @param string|null $between_last Unused; matches the real signature.
@@ -27,7 +29,11 @@ if ( ! function_exists( 'coauthors' ) ) {
 	 * @return string|true The mocked coauthor names, or true if echoed.
 	 */
 	function coauthors( $between = null, $between_last = null, $before = null, $after = null, $echo = true ) {
-		$names = $GLOBALS['_test_cap_coauthors'] ?? get_the_author();
+		$names = $GLOBALS['_test_cap_coauthors'] ?? null;
+		if ( is_array( $names ) ) {
+			$names = $names[ get_the_ID() ] ?? null;
+		}
+		$names = $names ?? get_the_author();
 
 		if ( $echo ) {
 			echo $names; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

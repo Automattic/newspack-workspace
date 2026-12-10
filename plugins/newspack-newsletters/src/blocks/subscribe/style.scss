@@ -263,6 +263,10 @@
 			font-size: 0.8em;
 			margin: 0;
 
+			&[tabindex="-1"]:focus {
+				outline: none;
+			}
+
 			&.status-400,
 			&.status-500 {
 				color: var(--newspack-ui-color-error-text, #b32d2e);

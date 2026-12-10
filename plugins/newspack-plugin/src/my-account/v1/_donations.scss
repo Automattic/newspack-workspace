@@ -1,0 +1,18 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account__donations--previous table.woocommerce-orders-table .woocommerce-orders-table__cell-order-frequency {
+	@include mixins.media-below( tablet ) {
+		color: var(--newspack-ui-color-text-muted);
+		font-size: var(--newspack-ui-font-size-small);
+		line-height: var(--newspack-ui-line-height-small);
+		order: 4;
+	}
+}
+
+.newspack-my-account__giving-summary-total {
+	text-wrap: pretty;
+}
+
+.newspack-my-account__giving-summary-link {
+	white-space: nowrap;
+}

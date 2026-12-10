@@ -24,12 +24,14 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	private $original_styles = null;
 
 	/**
-	 * Remember the styles registry.
+	 * Remember the styles registry and start with an empty one, so styles queued by
+	 * earlier tests do not count as enqueued.
 	 */
 	public function set_up(): void {
 		global $wp_styles;
 		parent::set_up();
 		$this->original_styles = $wp_styles;
+		$wp_styles             = new WP_Styles(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	/**
@@ -37,14 +39,14 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 		global $wp_styles;
+		wp_dequeue_style( 'newspack-ui' );
+		wp_deregister_style( 'newspack-ui' );
 		$wp_styles = $this->original_styles; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		remove_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
 		remove_all_filters( 'newspack_ui_theme_style_active' );
 		remove_all_filters( 'wp_theme_json_data_user' );
 		WP_Theme_JSON_Resolver::clean_cached_data();
 		Newspack_UI_Theme_Style::reset_cache();
-		wp_dequeue_style( 'newspack-ui' );
-		wp_deregister_style( 'newspack-ui' );
 		parent::tear_down();
 	}
 

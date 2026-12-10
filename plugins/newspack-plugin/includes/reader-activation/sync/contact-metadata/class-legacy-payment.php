@@ -93,7 +93,7 @@ class Legacy_Payment extends Contact_Metadata {
 			],
 			'cancellation_reason' => [
 				'name'        => 'Subscription Cancellation Reason',
-				'description' => __( 'Reason the most recent subscription of any product type was cancelled.', 'newspack-plugin' ),
+				'description' => __( 'Reason the most recent subscription of any product type was canceled.', 'newspack-plugin' ),
 				'status'      => 'legacy',
 			],
 			'billing_cycle'       => [

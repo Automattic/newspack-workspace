@@ -614,12 +614,29 @@ function newspack_enqueue_scripts() {
 	}
 
 	// Featured Image options.
+	$extend_featured_image_asset_path = get_theme_file_path( '/js/dist/extend-featured-image-editor.asset.php' );
+	$extend_featured_image_asset      = file_exists( $extend_featured_image_asset_path )
+		? require $extend_featured_image_asset_path
+		: array(
+			'dependencies' => array(
+				'react-jsx-runtime',
+				'wp-components',
+				'wp-compose',
+				'wp-core-data',
+				'wp-data',
+				'wp-element',
+				'wp-hooks',
+				'wp-html-entities',
+				'wp-i18n',
+			),
+			'version'      => $theme_version,
+		);
 	// phpcs:ignore WordPress.WP.EnqueuedResourceParameters.NotInFooter -- TODO: Should we set $in_footer?
 	wp_register_script(
 		'newspack-extend-featured-image-script',
 		get_theme_file_uri( '/js/dist/extend-featured-image-editor.js' ),
-		array( 'wp-blocks', 'wp-components' ),
-		$theme_version,
+		$extend_featured_image_asset['dependencies'],
+		$extend_featured_image_asset['version'],
 		true
 	);
 	wp_set_script_translations( 'newspack-extend-featured-image-script', 'newspack-theme', $languages_path );
@@ -931,6 +948,8 @@ add_filter( 'jetpack_photon_override_image_downsize', 'newspack_override_avatar_
 /**
  * Register the theme's editor-managed post meta:
  * - Featured image position
+ * - Featured image caption (per-post override)
+ * - Featured image caption enabled toggle
  * - Article subtitle
  * - Article summary title
  * - Article summary
@@ -948,6 +967,39 @@ function newspack_register_meta() {
 				'show_in_rest' => true,
 				'single'       => true,
 				'type'         => 'string',
+			)
+		);
+
+		register_post_meta(
+			$post_type,
+			'newspack_post_featured_image_caption_enabled',
+			array(
+				'show_in_rest' => true,
+				'single'       => true,
+				'type'         => 'boolean',
+				'default'      => false,
+			)
+		);
+
+		register_post_meta(
+			$post_type,
+			'newspack_post_featured_image_caption',
+			array(
+				'show_in_rest'      => true,
+				'single'            => true,
+				'type'              => 'string',
+				'sanitize_callback' => 'wp_kses_post',
+			)
+		);
+
+		register_post_meta(
+			$post_type,
+			'newspack_post_featured_image_caption_include_credit',
+			array(
+				'show_in_rest' => true,
+				'single'       => true,
+				'type'         => 'boolean',
+				'default'      => false,
 			)
 		);
 	}
@@ -1018,6 +1070,9 @@ add_action( 'init', 'newspack_register_meta' );
 function newspack_get_editor_managed_meta_keys() {
 	return array(
 		'newspack_featured_image_position',
+		'newspack_post_featured_image_caption',
+		'newspack_post_featured_image_caption_enabled',
+		'newspack_post_featured_image_caption_include_credit',
 		'newspack_post_subtitle',
 		'newspack_article_summary_title',
 		'newspack_article_summary',
@@ -1157,6 +1212,33 @@ function newspack_get_colors() {
 }
 
 /**
+ * Set the theme's block colors as default in the editor's color picker.
+ *
+ * @param WP_Theme_JSON_Data|WP_Theme_JSON_Data_Gutenberg $theme_json Theme JSON data.
+ * @return WP_Theme_JSON_Data|WP_Theme_JSON_Data_Gutenberg
+ */
+function newspack_color_defaults( $theme_json ) {
+	$colors = newspack_get_colors();
+
+	return $theme_json->update_with(
+		array(
+			'version' => 3,
+			'styles'  => array(
+				'blocks' => array(
+					'core/button' => array(
+						'color' => array(
+							'background' => $colors['secondary'],
+							'text'       => $colors['secondary_contrast'],
+						),
+					),
+				),
+			),
+		)
+	);
+}
+add_filter( 'wp_theme_json_data_theme', 'newspack_color_defaults' );
+
+/**
  * Add CSS variables to theme's colors.
  */
 function newspack_colors_css_variables() {
@@ -1228,26 +1310,48 @@ function newspack_sanitize_svgs() {
 }
 
 /**
- * Truncates text to a specific character length, without breaking a character.
+ * Truncates text to a specific character length, without breaking a word.
+ *
+ * Characters are counted as readers see them: a multibyte character or an HTML entity counts
+ * once, and a run of whitespace, including non-breaking spaces, counts as one space. The text is
+ * cut right after the word that holds the last allowed character. Whitespace is collapsed in the
+ * returned text whether or not it is cut, so a bio reads the same either way.
  *
  * @param string $content The text to truncate.
  * @param int    $length The character length to truncate to.
  * @param string $after Text to append after truncation. Default is '...'.
+ * @return string The text with whitespace collapsed and HTML special characters encoded, truncated
+ *                when it is over the limit. Text that is not valid UTF-8 is returned unchanged.
  */
 function newspack_truncate_text( $content, $length, $after = '...' ) {
-	// If content is already shorter than the truncate length, return it.
-	if ( strlen( $content ) <= $length ) {
+	$length = absint( $length );
+
+	// Count entities such as `&amp;` as the one character they display, and treat any run of
+	// whitespace, including non-breaking spaces, as a single space. The result is encoded again
+	// before it is returned, so the text stays as safe to print as the stored bio was.
+	$decoded    = html_entity_decode( (string) $content, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	$normalized = preg_replace( '/[\s\x{00A0}]+/u', ' ', $decoded );
+	if ( null === $normalized ) {
+		// Not valid UTF-8, so the text cannot be measured in characters.
 		return $content;
 	}
+	$normalized = trim( $normalized );
 
-	// Find the first space after the desired length.
-	$breakpoint = strpos( $content, ' ', $length );
-
-	// Make sure $breakpoint isn't returning false, and is less than length of content.
-	if ( false !== $breakpoint && $breakpoint < strlen( $content ) - 1 ) {
-		$content = substr( $content, 0, $breakpoint ) . $after;
+	if ( mb_strlen( $normalized ) <= $length ) {
+		return htmlspecialchars( $normalized, ENT_QUOTES, 'UTF-8' );
 	}
-	return $content;
+
+	// Find the first space from the last allowed character on, so the word holding it stays whole.
+	$offset     = max( 0, $length - 1 );
+	$tail       = mb_substr( $normalized, $offset );
+	$breakpoint = strpos( $tail, ' ' );
+
+	// No space left: the last allowed character is in the last word, so nothing is cut.
+	if ( false === $breakpoint ) {
+		return htmlspecialchars( $normalized, ENT_QUOTES, 'UTF-8' );
+	}
+
+	return htmlspecialchars( mb_substr( $normalized, 0, $offset ) . substr( $tail, 0, $breakpoint ), ENT_QUOTES, 'UTF-8' ) . $after;
 }
 
 /**

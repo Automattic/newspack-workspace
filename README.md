@@ -94,6 +94,8 @@ n ci-build all
 
 This also provisions the workspace-root lint tooling — ESLint, Stylelint, and PHP_CodeSniffer with the WP coding standards (`./vendor`) — used by the pre-commit hook. See [AGENTS.md](AGENTS.md) for how the hook behaves and how to bypass it.
 
+If a build stops partway with no error message and leaves some projects without their built CSS and JavaScript, Docker has probably run low on memory. Add `NEWSPACK_BUILD_CONCURRENCY=2` to your `.env` file to build fewer projects at once; the next `n build all` or `n ci-build all` uses it. To remove the cap, set it empty (`NEWSPACK_BUILD_CONCURRENCY=`).
+
 ## The N script
 
 The `n` script will help you perform actions inside the containers. Some examples:
@@ -337,6 +339,7 @@ n env down <name>                   # Stop the environment
 n env destroy <name> [--keep-branch]  # Stop and remove the environment (--keep-branch keeps its branches)
 n env list                          # List all environments and their status
 n env which [name] [--porcelain]    # The env serving this worktree: status, URL, worktrees, login
+n env cleanup --stale[=DAYS] [--yes]  # Retire stopped envs whose worktrees are gone, PRs merged, or unused for DAYS (30); deletes a branch only when its PR merged
 ```
 
 You can override multiple plugins in a single environment:
@@ -365,7 +368,7 @@ n worktree remove newspack-plugin fix/my-feature
 
 ### Passwordless networking setup (macOS)
 
-Isolated environments need loopback IP aliases and `/etc/hosts` entries, both of which require `sudo`. This is a problem for non-interactive processes (e.g. AI agents) that can't enter a password.
+Isolated environments need an `/etc/hosts` entry for their domain, which requires `sudo`. This is a problem for non-interactive processes (e.g. AI agents) that can't enter a password.
 
 Run the one-time setup script to allow these specific operations without a password:
 

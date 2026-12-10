@@ -8,6 +8,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import '@testing-library/jest-dom';
 import apiFetch from '@wordpress/api-fetch';
 import ABTests from './index';
+import { formatSiteDate, formatSiteDateTime, formatSiteTime } from '../../../../../../packages/components/src/dataviews/format-date';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ) );
@@ -288,6 +289,95 @@ describe( 'A/B Tests tab', () => {
 		await waitFor( () => expect( apiFetch ).toHaveBeenCalledWith( { path: '/newspack-popups/v1/ab-tests/run/stats?refresh=1' } ) );
 	} );
 
+	it( 'says when a refresh got the counts it already had, and when to try again', async () => {
+		mockRoutes(
+			listResponse( [ test( 'run', { a: prompt( 4 ), b: prompt( 5 ) }, { started_at: '2026-10-01 00:00:00' } ) ] ),
+			{},
+			{
+				...stats,
+				source: { ...stats.source, cached: true },
+			}
+		);
+		render( <ABTests /> );
+		const card = await screen.findByRole( 'region', { name: 'Test run' } );
+		// A plain load served from the cache is the usual case and says nothing new.
+		expect( await within( card ).findByText( /^Updated .*\. Results refresh every hour\.$/ ) ).toBeInTheDocument();
+		fireEvent.click( within( card ).getByRole( 'button', { name: 'Test actions: Test run' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Refresh Results' } ) );
+		await waitFor( () => expect( speak ).toHaveBeenCalledWith( 'These results are less than 15 minutes old, so they weren’t refreshed.' ) );
+		expect( speak ).not.toHaveBeenCalledWith( 'Results loaded.' );
+		expect(
+			within( card ).getByText(
+				`Updated ${ formatSiteDateTime( '2026-10-29T09:00:00Z' ) }. You can refresh again at ${ formatSiteTime( '2026-10-29T09:15:00Z' ) }.`
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'says when to try again on a card still waiting for its first reader', async () => {
+		mockRoutes(
+			listResponse( [ test( 'run', { a: prompt( 4 ), b: prompt( 5 ) }, { started_at: '2026-10-01 00:00:00' } ) ] ),
+			{},
+			{
+				...stats,
+				source: { ...stats.source, state: 'collecting', cached: true },
+				variants: {
+					a: { readers: 0, conversions: 0, rate: null, lift: null },
+					b: { readers: 0, conversions: 0, rate: null, lift: null },
+				},
+				comparisons: {},
+			}
+		);
+		render( <ABTests /> );
+		const card = await screen.findByRole( 'region', { name: 'Test run' } );
+		await within( card ).findByText( /^Started .*\. Results refresh every hour\.$/ );
+		fireEvent.click( within( card ).getByRole( 'button', { name: 'Test actions: Test run' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Refresh Results' } ) );
+		expect(
+			await within( card ).findByText(
+				`Started ${ formatSiteDate( '2026-10-01 00:00:00' ) }. You can refresh again at ${ formatSiteTime( '2026-10-29T09:15:00Z' ) }.`
+			)
+		).toBeInTheDocument();
+	} );
+
+	it( 'does not report a refresh that fetched again as held back', async () => {
+		mockRoutes(
+			listResponse( [ test( 'run', { a: prompt( 4 ), b: prompt( 5 ) }, { started_at: '2026-10-01 00:00:00' } ) ] ),
+			{},
+			{
+				...stats,
+				source: { ...stats.source, cached: false },
+			}
+		);
+		render( <ABTests /> );
+		const card = await screen.findByRole( 'region', { name: 'Test run' } );
+		await within( card ).findByText( /^Updated / );
+		fireEvent.click( within( card ).getByRole( 'button', { name: 'Test actions: Test run' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Refresh Results' } ) );
+		await waitFor( () => expect( speak ).toHaveBeenCalledWith( 'Results loaded.' ) );
+		expect( within( card ).getByText( /^Updated .*\. Results refresh every hour\.$/ ) ).toBeInTheDocument();
+	} );
+
+	it( 'does not call final counts held back when the test was ended elsewhere', async () => {
+		// This card still shows the test running, but another tab ended it and the
+		// server now answers every refresh with the stored final counts.
+		mockRoutes(
+			listResponse( [ test( 'run', { a: prompt( 4 ), b: prompt( 5 ) }, { started_at: '2026-10-01 00:00:00' } ) ] ),
+			{},
+			{
+				...stats,
+				source: { ...stats.source, cached: true, final: true },
+			}
+		);
+		render( <ABTests /> );
+		const card = await screen.findByRole( 'region', { name: 'Test run' } );
+		await within( card ).findByText( /^Updated / );
+		fireEvent.click( within( card ).getByRole( 'button', { name: 'Test actions: Test run' } ) );
+		fireEvent.click( screen.getByRole( 'menuitem', { name: 'Refresh Results' } ) );
+		await waitFor( () => expect( speak ).toHaveBeenCalledWith( 'Results loaded.' ) );
+		expect( speak ).not.toHaveBeenCalledWith( 'These results are less than 15 minutes old, so they weren’t refreshed.' );
+		expect( within( card ).getByText( /^Updated .*\. Results refresh every hour\.$/ ) ).toBeInTheDocument();
+	} );
+
 	it( 'loads one card’s results at a time, and a refresh skips the queue', async () => {
 		const list = listResponse( [
 			test( 'one', { a: prompt( 1 ), b: prompt( 2 ) }, { started_at: '2026-10-01 00:00:00' } ),
@@ -514,7 +604,11 @@ describe( 'Ended tests', () => {
 		render( <ABTests /> );
 		const card = await screen.findByRole( 'region', { name: 'Test run' } );
 		expect( await within( card ).findByText( 'No winner yet. B is ahead, 2.69% against 1.90%.' ) ).toBeInTheDocument();
-		expect( within( card ).getByText( 'More readers are needed. Some may have seen both versions on different devices.' ) ).toBeInTheDocument();
+		expect(
+			within( card ).getByText(
+				'Early signal: 85.0% confident B is better than A. A reliable result needs 95% confidence. More readers are needed. Some readers may have seen both versions on different devices.'
+			)
+		).toBeInTheDocument();
 		expect( within( card ).queryByText( 'Most readers are logged out.' ) ).not.toBeInTheDocument();
 	} );
 
