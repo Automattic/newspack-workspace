@@ -255,6 +255,20 @@ class Test_Byline_Block extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test render_block preserves an explicitly empty prefix.
+	 *
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_default_author
+	 * @covers \Newspack\Blocks\Byline\Byline_Block::get_translated_prefix
+	 */
+	public function test_render_block_empty_prefix() {
+		$output = $this->render_byline_block( [ 'prefix' => '' ] );
+
+		$this->assertStringContainsString( 'Test Author', $output, 'Should contain author name.' );
+		$this->assertStringNotContainsString( 'By ', $output, 'Should not contain a prefix.' );
+	}
+
+	/**
 	 * Test render_block uses postId from context.
 	 *
 	 * @covers \Newspack\Blocks\Byline\Byline_Block::render_block

@@ -108,7 +108,7 @@ final class Byline_Block {
 	 * @return string The block HTML.
 	 */
 	private static function render_coauthors( array $attributes, array $coauthors ) {
-		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? '' );
+		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
 
@@ -200,7 +200,7 @@ final class Byline_Block {
 	 * @return string The block HTML.
 	 */
 	private static function render_default_author( array $attributes, int $post_id ) {
-		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? '' );
+		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
 
@@ -247,8 +247,8 @@ final class Byline_Block {
 	 * @return string The translated or custom prefix.
 	 */
 	private static function get_translated_prefix( string $prefix ) {
-		// If prefix is empty or matches the English default, use translated version.
-		if ( empty( $prefix ) || 'By' === $prefix ) {
+		// Translate the English default while preserving an explicitly empty prefix.
+		if ( 'By' === $prefix ) {
 			return __( 'By', 'newspack-plugin' );
 		}
 		return $prefix;
