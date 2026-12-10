@@ -11,12 +11,13 @@ import { store as editorStore } from '@wordpress/editor';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
+import { store as preferencesStore } from '@wordpress/preferences';
 import { Badge, Button, CheckboxControl, Skeleton, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
  */
-import { selectEditor } from './hooks';
+import { PREFERENCE_SCOPE, SHOW_ON_NEW_POSTS, selectEditor, useShowOnNewPosts } from './hooks';
 import type { TemplateOption } from './hooks';
 import './style.scss';
 
@@ -93,17 +94,27 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 		options.some( option => option.id === currentTemplate ) ? currentTemplate : ''
 	);
 	const [ makeDefault, setMakeDefault ] = useState( false );
+	const showOnNewPosts = useShowOnNewPosts();
+	const [ keepShowing, setKeepShowing ] = useState( showOnNewPosts );
+	const { set: setPreference } = useDispatch( preferencesStore );
 	const { editPost } = useDispatch( editorStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
 	const canMakeDefault = canSetDefault && selection !== defaultTemplate;
 	const instanceId = useInstanceId( TemplatePickerModal, 'newspack-block-theme-template-picker' );
 	const getItemId = ( index: number ) => `${ instanceId }-${ index }`;
 
+	const close = () => {
+		if ( keepShowing !== showOnNewPosts ) {
+			setPreference( PREFERENCE_SCOPE, SHOW_ON_NEW_POSTS, keepShowing );
+		}
+		onClose();
+	};
+
 	const onConfirm = () => {
 		if ( selection !== currentTemplate ) {
 			editPost( { template: selection } );
 		}
-		onClose();
+		close();
 		if ( ! canMakeDefault || ! makeDefault ) {
 			return;
 		}
@@ -125,7 +136,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			className="newspack-block-theme-template-picker"
 			size="large"
 			focusOnMount="firstContentElement"
-			onRequestClose={ onClose }
+			onRequestClose={ close }
 		>
 			<Composite
 				role="radiogroup"
@@ -156,7 +167,12 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 				} ) }
 			</Composite>
 			<Stack direction="row" gap="md" align="center" justify="space-between" className="newspack-block-theme-template-picker__footer">
-				<div>
+				<Stack direction="column" gap="sm">
+					<CheckboxControl
+						label={ __( 'Always show templates for new content', 'newspack-block-theme' ) }
+						checked={ keepShowing }
+						onCheckedChange={ checked => setKeepShowing( checked ) }
+					/>
 					{ canMakeDefault && (
 						<CheckboxControl
 							label={ getDefaultCheckboxLabel( postType ) }
@@ -164,7 +180,7 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 							onCheckedChange={ checked => setMakeDefault( checked ) }
 						/>
 					) }
-				</div>
+				</Stack>
 				<Button onClick={ onConfirm }>{ __( 'Use Template', 'newspack-block-theme' ) }</Button>
 			</Stack>
 		</Modal>

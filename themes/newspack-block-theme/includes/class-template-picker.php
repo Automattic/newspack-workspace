@@ -209,11 +209,12 @@ final class Template_Picker {
 	}
 
 	/**
-	 * Enqueue the picker on the new post screen of a supported post type.
+	 * Enqueue the picker in the editor of a supported post type. It opens on its
+	 * own for new posts, and from the editor's More menu on any post.
 	 */
 	public static function enqueue_assets(): void {
 		$screen = \get_current_screen();
-		if ( ! $screen || 'post' !== $screen->base || 'add' !== $screen->action || ! $screen->is_block_editor() ) {
+		if ( ! $screen || 'post' !== $screen->base || ! $screen->is_block_editor() ) {
 			return;
 		}
 		$post_type = $screen->post_type;

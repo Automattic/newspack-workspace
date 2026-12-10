@@ -1,17 +1,31 @@
 /**
  * WordPress dependencies
  */
-import { useSelect } from '@wordpress/data';
+import { dispatch, useSelect } from '@wordpress/data';
+import { PluginMoreMenuItem } from '@wordpress/editor';
 import { useEffect, useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 import { registerPlugin } from '@wordpress/plugins';
+import { store as preferencesStore } from '@wordpress/preferences';
 
 /**
  * Internal dependencies
  */
-import { selectEditor, useIsFreshPost, useStartPatternModalOpens, useTemplateOptions, useWelcomeGuideIsOpen } from './hooks';
+import {
+	PREFERENCE_SCOPE,
+	SHOW_ON_NEW_POSTS,
+	selectEditor,
+	useIsFreshPost,
+	useShowOnNewPosts,
+	useStartPatternModalOpens,
+	useTemplateOptions,
+	useWelcomeGuideIsOpen,
+} from './hooks';
 import TemplatePickerModal from './modal';
 
 type Status = 'pending' | 'open' | 'closed';
+
+dispatch( preferencesStore ).setDefaults( PREFERENCE_SCOPE, { [ SHOW_ON_NEW_POSTS ]: true } );
 
 function TemplatePicker() {
 	const [ status, setStatus ] = useState< Status >( 'pending' );
@@ -19,34 +33,36 @@ function TemplatePicker() {
 		const editor = selectEditor( select );
 		return { postType: editor.getCurrentPostType(), isNew: editor.isEditedPostNew() };
 	}, [] );
-	const options = useTemplateOptions( postType );
+	const options = useTemplateOptions( postType, isNew || status === 'open' );
 	const startPatternModalOpens = useStartPatternModalOpens( postType );
 	const welcomeGuideIsOpen = useWelcomeGuideIsOpen();
 	const isFresh = useIsFreshPost();
+	const showOnNewPosts = useShowOnNewPosts();
 
 	useEffect( () => {
 		if ( status !== 'pending' || welcomeGuideIsOpen || options === null || startPatternModalOpens === undefined ) {
 			return;
 		}
 		// Core's starter pattern modal opens on its own; showing both would stack them.
-		setStatus( isNew && isFresh && ! startPatternModalOpens && options.length > 1 ? 'open' : 'closed' );
-	}, [ status, welcomeGuideIsOpen, options, startPatternModalOpens, isNew, isFresh ] );
+		setStatus( showOnNewPosts && isNew && isFresh && ! startPatternModalOpens && options.length > 1 ? 'open' : 'closed' );
+	}, [ status, welcomeGuideIsOpen, options, startPatternModalOpens, isNew, isFresh, showOnNewPosts ] );
 
 	const data = window.newspackBlockThemeTemplatePicker;
-	if ( status !== 'open' || ! options || ! data ) {
-		return null;
-	}
-
-	const storedDefault = options.some( option => option.id === data.defaultTemplate ) ? data.defaultTemplate : '';
+	const storedDefault = options?.some( option => option.id === data?.defaultTemplate ) ? data?.defaultTemplate || '' : '';
 
 	return (
-		<TemplatePickerModal
-			options={ options }
-			postType={ postType }
-			defaultTemplate={ storedDefault }
-			canSetDefault={ data.canSetDefault }
-			onClose={ () => setStatus( 'closed' ) }
-		/>
+		<>
+			<PluginMoreMenuItem onClick={ () => setStatus( 'open' ) }>{ __( 'Choose Template', 'newspack-block-theme' ) }</PluginMoreMenuItem>
+			{ status === 'open' && options && data && (
+				<TemplatePickerModal
+					options={ options }
+					postType={ postType }
+					defaultTemplate={ storedDefault }
+					canSetDefault={ data.canSetDefault }
+					onClose={ () => setStatus( 'closed' ) }
+				/>
+			) }
+		</>
 	);
 }
 

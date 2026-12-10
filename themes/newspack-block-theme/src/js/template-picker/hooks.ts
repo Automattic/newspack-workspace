@@ -62,6 +62,9 @@ interface PreferencesSelectors {
 	get: ( scope: string, name: string ) => unknown;
 }
 
+export const PREFERENCE_SCOPE = 'newspack-block-theme';
+export const SHOW_ON_NEW_POSTS = 'showTemplatePicker';
+
 export const selectCore = ( select: ( store: unknown ) => unknown ) => select( coreStore ) as CoreSelectors;
 const selectBlockEditor = ( select: ( store: unknown ) => unknown ) => select( blockEditorStore ) as BlockEditorSelectors;
 export const selectEditor = ( select: ( store: unknown ) => unknown ) => select( editorStore ) as EditorSelectors;
@@ -73,12 +76,16 @@ const getTitle = ( template: TemplateRecord ) => decodeEntities( template.title?
 /**
  * The post type's default template followed by its custom templates.
  *
- * @param postType Post type of the post being edited.
- * @return The options, or null while the templates load.
+ * @param postType  Post type of the post being edited.
+ * @param isEnabled Whether to load the templates.
+ * @return The options, or null while the templates load or when not enabled.
  */
-export function useTemplateOptions( postType: string ): TemplateOption[] | null {
+export function useTemplateOptions( postType: string, isEnabled: boolean ): TemplateOption[] | null {
 	const { templates, parts, defaultTemplate, isResolved } = useSelect(
 		select => {
+			if ( ! isEnabled ) {
+				return { templates: null, parts: null, defaultTemplate: undefined, isResolved: false };
+			}
 			const core = selectCore( select );
 			const query = { per_page: -1, post_type: postType };
 			const defaultQuery = { slug: postType === 'page' ? 'page' : `single-${ postType }` };
@@ -94,7 +101,7 @@ export function useTemplateOptions( postType: string ): TemplateOption[] | null 
 				isResolved: records !== null && partRecords !== null && hasDefaultId && ( ! defaultId || defaultRecord !== undefined ),
 			};
 		},
-		[ postType ]
+		[ postType, isEnabled ]
 	);
 
 	return useMemo( () => {
@@ -123,6 +130,15 @@ export function useTemplateOptions( postType: string ): TemplateOption[] | null 
  */
 export function useWelcomeGuideIsOpen(): boolean {
 	return useSelect( select => Boolean( ( select( preferencesStore ) as PreferencesSelectors ).get( 'core/edit-post', 'welcomeGuide' ) ), [] );
+}
+
+/**
+ * Whether the user wants the picker to open on new posts. Stored per user.
+ *
+ * @return The answer.
+ */
+export function useShowOnNewPosts(): boolean {
+	return useSelect( select => Boolean( ( select( preferencesStore ) as PreferencesSelectors ).get( PREFERENCE_SCOPE, SHOW_ON_NEW_POSTS ) ), [] );
 }
 
 const isFreshPost = ( select: ( store: unknown ) => unknown ) => {
