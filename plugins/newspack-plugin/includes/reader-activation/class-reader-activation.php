@@ -179,7 +179,6 @@ final class Reader_Activation {
 			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
 			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
 			'account_drawer_url'         => My_Account_Drawer::get_markup_url(),
-			'rest_nonce_url'             => \admin_url( 'admin-ajax.php?action=rest-nonce' ),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),

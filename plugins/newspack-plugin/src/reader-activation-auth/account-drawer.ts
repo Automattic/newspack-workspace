@@ -8,6 +8,8 @@
  * through window.newspackUI, so the drawer code ships once, in the newspack-ui script.
  */
 
+import { refreshApiNonce } from '../reader-activation/session';
+
 const ACCOUNT_DRAWER_ID = 'newspack-reader-account-drawer';
 
 const TRIGGER_SELECTOR = '.newspack-reader__account-link, [data-newspack-reader-account-link]';
@@ -318,16 +320,15 @@ export function initAccountDrawer( accountUrl?: string ) {
 /**
  * Add the drawer to a page that was rendered for a signed-out visitor who has now
  * signed in, so their account links open it, as they would on the next page. The
- * page's REST nonce was made for the signed-out visitor, so a fresh one is fetched
- * first. A failed request leaves the account links going to the My Account page,
- * and is tried again on the next call.
+ * page's REST nonce was made for the signed-out visitor, so the reader's own is
+ * fetched first. A failed request leaves the account links going to the My Account
+ * page, and is tried again on the next call.
  *
  * @param drawerUrl  The REST URL of the drawer's markup.
- * @param nonceUrl   The URL that gives the signed-in user a REST nonce.
  * @param accountUrl The My Account page URL, so other links to it open the drawer too.
  * @return Settles with the drawer, or null when there is none for the reader.
  */
-export function loadAccountDrawer( drawerUrl: string, nonceUrl: string, accountUrl?: string ): Promise< HTMLElement | null > {
+export function loadAccountDrawer( drawerUrl: string, accountUrl?: string ): Promise< HTMLElement | null > {
 	if ( getAccountDrawer() ) {
 		return Promise.resolve( getAccountDrawer() );
 	}
@@ -335,22 +336,19 @@ export function loadAccountDrawer( drawerUrl: string, nonceUrl: string, accountU
 		return drawerRequest;
 	}
 	const setupModal = window.newspackUI?.setupModal;
-	if ( ! drawerUrl || ! nonceUrl || ! setupModal ) {
+	if ( ! drawerUrl || ! setupModal ) {
 		return Promise.resolve( null );
 	}
-	const request = fetch( nonceUrl, { credentials: 'same-origin' } )
-		.then( response => {
-			if ( ! response.ok ) {
-				throw new Error( String( response.status ) );
+	const request = refreshApiNonce()
+		.then( nonce => {
+			if ( typeof nonce !== 'string' ) {
+				throw new Error( 'No nonce' );
 			}
-			return response.text();
-		} )
-		.then( nonce =>
-			fetch( drawerUrl, {
+			return fetch( drawerUrl, {
 				credentials: 'same-origin',
-				headers: { 'X-WP-Nonce': nonce.trim() },
-			} )
-		)
+				headers: { 'X-WP-Nonce': nonce },
+			} );
+		} )
 		.then( response => {
 			if ( ! response.ok ) {
 				throw new Error( String( response.status ) );
