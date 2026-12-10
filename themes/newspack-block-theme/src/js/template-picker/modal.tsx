@@ -7,7 +7,7 @@ import type { Block } from '@wordpress/blocks';
 import { Button, CheckboxControl, Modal } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 import { Badge, Field, Fieldset, Radio, RadioGroup, Skeleton, Stack } from '@wordpress/ui';
@@ -79,17 +79,9 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 		options.some( option => option.id === currentTemplate ) ? currentTemplate : ''
 	);
 	const [ makeDefault, setMakeDefault ] = useState( false );
-	const groupRef = useRef< HTMLDivElement >( null );
 	const { editPost } = useDispatch( editorStore );
 	const { createSuccessNotice, createErrorNotice } = useDispatch( noticesStore );
 	const canMakeDefault = canSetDefault && selection !== defaultTemplate;
-
-	useEffect( () => {
-		const frame = window.requestAnimationFrame( () => {
-			groupRef.current?.querySelector< HTMLElement >( '[role="radio"][aria-checked="true"]' )?.focus();
-		} );
-		return () => window.cancelAnimationFrame( frame );
-	}, [] );
 
 	const onConfirm = () => {
 		if ( selection !== currentTemplate ) {
@@ -121,14 +113,13 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 			title={ __( 'Choose a template', 'newspack-block-theme' ) }
 			className="newspack-block-theme-template-picker"
 			size="large"
-			focusOnMount={ false }
+			focusOnMount="firstContentElement"
 			onRequestClose={ onClose }
 		>
 			<Field.Root className="newspack-block-theme-template-picker__field">
 				<Fieldset.Root
 					render={
 						<RadioGroup
-							ref={ groupRef }
 							value={ selection }
 							onValueChange={ value => setSelection( value as string ) }
 							render={ <div className="newspack-block-theme-template-picker__grid" /> }
