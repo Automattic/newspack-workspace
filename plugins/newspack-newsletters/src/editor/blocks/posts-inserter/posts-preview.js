@@ -149,8 +149,9 @@ const PostsPreview = ( { isReady, isRefreshing = false, blocks, className, viewp
 	}, [] );
 
 	// While a changed query loads, the previous posts stay on screen so the preview
-	// iframe isn't rebuilt. Lay a spinner over them so they don't read as final.
-	const showRefreshing = isReady && isRefreshing && blocks?.length > 0;
+	// iframe isn't rebuilt. Lay a spinner over them so they don't read as final, and
+	// hold back "No posts found" when the previous query was the one that found none.
+	const showRefreshing = isReady && isRefreshing;
 
 	return (
 		<div
@@ -167,7 +168,7 @@ const PostsPreview = ( { isReady, isRefreshing = false, blocks, className, viewp
 					<Spinner />
 				</div>
 			) }
-			{ isReady && ! blocks?.length && (
+			{ isReady && ! isRefreshing && ! blocks?.length && (
 				<Placeholder
 					icon={ pages }
 					label={ __( 'No posts found', 'newspack-newsletters' ) }
