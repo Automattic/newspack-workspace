@@ -2,7 +2,7 @@
 /**
  * Title: Page - No Title
  * Slug: newspack-block-theme/template-page-no-title
- * Template Types: page
+ * Template Types: page, privacy-policy
  * Viewport Width: 1400
  * Inserter: no
  *

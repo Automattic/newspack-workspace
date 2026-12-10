@@ -2,7 +2,7 @@
 /**
  * Title: Page (Wide)
  * Slug: newspack-block-theme/template-page-wide
- * Template Types: page
+ * Template Types: page, privacy-policy
  * Viewport Width: 1400
  * Inserter: no
  *

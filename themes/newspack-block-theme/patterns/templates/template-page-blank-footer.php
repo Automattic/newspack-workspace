@@ -2,7 +2,7 @@
 /**
  * Title: Page - Blank with Footer
  * Slug: newspack-block-theme/template-page-blank-footer
- * Template Types: page
+ * Template Types: page, privacy-policy
  * Viewport Width: 1400
  * Inserter: no
  *
