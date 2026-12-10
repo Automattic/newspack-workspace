@@ -1,3 +1,93 @@
+# newspack-popups [3.22.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.2...newspack-popups@3.22.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* finish the shared interaction states (DSGNEWS-268) ([#1480](https://github.com/Automattic/newspack-workspace/issues/1480)) ([5d02939](https://github.com/Automattic/newspack-workspace/commit/5d02939d11f6c823e1f107677b6dca32c7608d43))
+* judge the remaining contrast checks by APCA ([#1511](https://github.com/Automattic/newspack-workspace/issues/1511)) ([713308b](https://github.com/Automattic/newspack-workspace/commit/713308b12722363fb80d52c8979b09a3330e49f5))
+* match inset buttons to their container's corner (DSGNEWS-267) ([#1479](https://github.com/Automattic/newspack-workspace/issues/1479)) ([79a7f92](https://github.com/Automattic/newspack-workspace/commit/79a7f92bc9ec221c64ab02fffe491ae7df536d9f))
+* pick text on brand colors by APCA (DSGNEWS-270) ([#1486](https://github.com/Automattic/newspack-workspace/issues/1486)) ([9757cb1](https://github.com/Automattic/newspack-workspace/commit/9757cb16dc543539816106d917b4fc099216e835))
+* **popups:** keep backslashes and regex characters when duplicating a prompt ([#1512](https://github.com/Automattic/newspack-workspace/issues/1512)) ([6d058c0](https://github.com/Automattic/newspack-workspace/commit/6d058c0c6f62de068bbbd54920dc9b9653804bd2))
+* **popups:** move overlay prompts like the content gate (DSGNEWS-261) ([#1473](https://github.com/Automattic/newspack-workspace/issues/1473)) ([af9665e](https://github.com/Automattic/newspack-workspace/commit/af9665e3516fd13b6fc05c28c7198591befd394f))
+* **popups:** stop exposing prompt containers as focusable buttons ([#1407](https://github.com/Automattic/newspack-workspace/issues/1407)) ([532b4d1](https://github.com/Automattic/newspack-workspace/commit/532b4d1219b85004cc3352961db4785c2ad86427))
+* **reader-data:** count gift recipients and group seats as subscribers ([#1463](https://github.com/Automattic/newspack-workspace/issues/1463)) ([e55e755](https://github.com/Automattic/newspack-workspace/commit/e55e755b5e4a18a43c59532f8ae78208c92190cf))
+
+
+### Features
+
+* **audience:** redesign the Segments screens ([#1456](https://github.com/Automattic/newspack-workspace/issues/1456)) ([d12fc80](https://github.com/Automattic/newspack-workspace/commit/d12fc804af6848966dc998c52f4d3a147aef199c))
+* move every DataViews list to version 22 (DSGNEWS-277) ([#1526](https://github.com/Automattic/newspack-workspace/issues/1526)) ([ace5e85](https://github.com/Automattic/newspack-workspace/commit/ace5e85ac1cfa27b917526fba7df7f5d5c6b069d))
+* **newspack-ui:** follow the block theme's Global Styles (DSGNEWS-248) ([#1556](https://github.com/Automattic/newspack-workspace/issues/1556)) ([1deb884](https://github.com/Automattic/newspack-workspace/commit/1deb88404548b1dc5fa32813372917d2f8d5aa44))
+* **newspack-ui:** restyle reader surfaces in a neutral style ([#1424](https://github.com/Automattic/newspack-workspace/issues/1424)) ([55b47a5](https://github.com/Automattic/newspack-workspace/commit/55b47a5809a5b16837552001ed932aeca1617e35))
+
+
+### Dependencies
+
+* **newspack-colors:** upgraded to 1.2.1
+* **newspack-components:** upgraded to 4.14.1
+* **newspack-motion:** upgraded to 1.0.0
+* **newspack-scripts:** upgraded to 5.13.0
+
+## newspack-popups [3.21.2](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.1...newspack-popups@3.21.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **popups:** restore spacing in Campaigns sidebar panels ([#1754](https://github.com/Automattic/newspack-workspace/issues/1754)) ([9306641](https://github.com/Automattic/newspack-workspace/commit/930664152cde094cd62e05890b9cff23d9c5aece))
+
+## newspack-popups [3.21.1](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.21.0...newspack-popups@3.21.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* suppress all prompts in feeds ([#1635](https://github.com/Automattic/newspack-workspace/issues/1635)) ([5ef42d6](https://github.com/Automattic/newspack-workspace/commit/5ef42d6fc7bb682451bcf8d21e953154616778f2))
+
+# newspack-popups [3.21.0](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.7...newspack-popups@3.21.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **audience:** match checkbox fields in Campaigns segments ([#1425](https://github.com/Automattic/newspack-workspace/issues/1425)) ([78c7f51](https://github.com/Automattic/newspack-workspace/commit/78c7f516ebe226c93116e74ce6cc7956dc03d948))
+
+
+### Features
+
+* **campaigns:** segment logged-out readers from newsletter links ([#1279](https://github.com/Automattic/newspack-workspace/issues/1279)) ([8ee2322](https://github.com/Automattic/newspack-workspace/commit/8ee2322c7c79d2ce3d607dd057dea6cf542c84c6))
+* **popups:** add a manual-only option to overlay prompts ([#1423](https://github.com/Automattic/newspack-workspace/issues/1423)) ([d98daa3](https://github.com/Automattic/newspack-workspace/commit/d98daa330e007d8e4bb519515d8543bbb3c72c15))
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.13.0
+
+## newspack-popups [3.20.7](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.6...newspack-popups@3.20.7) (2026-11-19)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.2
+
+## newspack-popups [3.20.6](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.5...newspack-popups@3.20.6) (2026-11-12)
+
+
+### Bug Fixes
+
+* **popups:** match donor merge field setting case-insensitively (Part of NPPM-2876, [#1569](https://github.com/Automattic/newspack-workspace/issues/1569)) ([f65c812](https://github.com/Automattic/newspack-workspace/commit/f65c812b799aad90728bfc0e762b19d57a30fe42))
+
+## newspack-popups [3.20.5](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.4...newspack-popups@3.20.5) (2026-11-10)
+
+
+### Dependencies
+
+* **newspack-components:** upgraded to 4.12.1
+
+## newspack-popups [3.20.4](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.3...newspack-popups@3.20.4) (2026-10-27)
+
+
+### Bug Fixes
+
+* **popups:** track form submissions inside prompts in GA4 (NPPD-2505) ([#1432](https://github.com/Automattic/newspack-workspace/issues/1432)) ([1ccb4ee](https://github.com/Automattic/newspack-workspace/commit/1ccb4eef3e4682271610499465decd7897b11bba))
+
 ## newspack-popups [3.20.3](https://github.com/Automattic/newspack-workspace/compare/newspack-popups@3.20.2...newspack-popups@3.20.3) (2026-10-26)
 
 

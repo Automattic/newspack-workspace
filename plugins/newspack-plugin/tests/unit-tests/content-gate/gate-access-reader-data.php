@@ -11,8 +11,11 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Settings;
 use Newspack\Reader_Activation;
 use Newspack\Reader_Data;
+use Newspack\Reader_Data_Trust;
 
 require_once dirname( __DIR__, 2 ) . '/mocks/newspack-segments-model-mock.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wcs-gifting-mock.php';
+require_once dirname( __DIR__, 2 ) . '/mocks/wcsg-recipient-addresses-mock.php';
 
 /**
  * The item lists the paid gates a reader can pass, however they hold the product.
@@ -47,6 +50,7 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		wp_set_current_user( 0 );
+		\WCS_Gifting::$recipients = [];
 		parent::tear_down();
 	}
 
@@ -210,6 +214,49 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The stamp's computed time, or 0 when the reader is marked stale.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return int
+	 */
+	private function stamp_time( $user_id ) {
+		return (int) ( get_user_meta( $user_id, Gate_Access_Reader_Data::STAMP_META_KEY, true )['computed'] ?? 0 );
+	}
+
+	/**
+	 * A change of who holds a subscription marks each reader it names stale.
+	 */
+	public function test_readers_changed_marks_the_readers_stale() {
+		$reader_ids = [ $this->create_reader(), $this->create_reader() ];
+		array_map( [ Gate_Access_Reader_Data::class, 'refresh' ], $reader_ids );
+		$this->assertNotContains( 0, array_map( [ $this, 'stamp_time' ], $reader_ids ) );
+
+		do_action( 'newspack_subscription_readers_changed', $reader_ids, $this->create_subscription( $this->create_reader() ) );
+
+		$this->assertSame( [ 0, 0 ], array_map( [ $this, 'stamp_time' ], $reader_ids ) );
+	}
+
+	/**
+	 * A product's group toggle names none of the members it affects, so a list
+	 * computed no later than the last toggle is recomputed on the next page view.
+	 */
+	public function test_list_computed_before_a_product_group_toggle_is_recomputed() {
+		$reader_id = $this->create_reader();
+		Gate_Access_Reader_Data::refresh( $reader_id );
+		$stamp             = get_user_meta( $reader_id, Gate_Access_Reader_Data::STAMP_META_KEY, true );
+		$stamp['computed'] = time() - 60;
+		update_user_meta( $reader_id, Gate_Access_Reader_Data::STAMP_META_KEY, $stamp );
+
+		$this->view_page_as( $reader_id );
+		$this->assertSame( $stamp['computed'], $this->stamp_time( $reader_id ), 'A list newer than any toggle is kept.' );
+
+		update_option( Group_Subscription_Settings::PRODUCTS_CHANGED_AT_OPTION, $stamp['computed'] );
+		$this->view_page_as( $reader_id );
+		$this->assertGreaterThan( $stamp['computed'], $this->stamp_time( $reader_id ) );
+	}
+
+	/**
 	 * Joining or leaving a group fires no data event naming the reader, so the
 	 * membership write marks the reader's item stale.
 	 */
@@ -242,6 +289,22 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 		$this->view_page_as( $owner_id );
 
 		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+	}
+
+	/**
+	 * A right list stored without the server's mark, as every list written before
+	 * the mark existed is, is rewritten once so reader-data rules can read it.
+	 */
+	public function test_refresh_marks_a_right_but_unmarked_list() {
+		$owner_id = $this->create_reader();
+		$this->create_subscription( $owner_id );
+		Reader_Data::update_item( $owner_id, Gate_Access_Reader_Data::STORE_KEY, wp_json_encode( [ $this->gate_id ] ), false );
+		$this->assertFalse( Reader_Data_Trust::has_valid_mark( $owner_id, Gate_Access_Reader_Data::STORE_KEY ) );
+
+		Gate_Access_Reader_Data::refresh( $owner_id );
+
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $owner_id ) );
+		$this->assertTrue( Reader_Data_Trust::has_valid_mark( $owner_id, Gate_Access_Reader_Data::STORE_KEY ) );
 	}
 
 	/**
@@ -431,5 +494,64 @@ class Newspack_Test_Gate_Access_Reader_Data extends WP_UnitTestCase {
 	 */
 	public function test_item_is_read_only() {
 		$this->assertContains( Gate_Access_Reader_Data::STORE_KEY, Reader_Data::get_read_only_keys() );
+	}
+
+	/**
+	 * Gifting hides a recipient's gifts while the billing address form is on
+	 * screen. A list refreshed on that page keeps the gift's gate, instead of
+	 * dropping it until the list is next a day old.
+	 */
+	public function test_billing_address_page_keeps_a_gifts_gate() {
+		$purchaser_id = $this->create_reader();
+		$recipient_id = $this->create_reader();
+		$gift         = $this->create_subscription( $purchaser_id );
+		\WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
+		add_filter(
+			'wcs_get_users_subscriptions',
+			fn( $subscriptions, $user_id ) => (int) $user_id === $recipient_id ? $subscriptions + [ $gift->get_id() => $gift ] : $subscriptions,
+			10,
+			2
+		);
+		add_filter( 'wcs_get_users_subscriptions', 'WCSG_Recipient_Addresses::get_users_subscriptions', 100, 2 );
+		set_query_var( 'edit-address', 'billing' );
+
+		$this->view_page_as( $recipient_id );
+
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $recipient_id ) );
+	}
+
+	/**
+	 * A change of owner moves access from one reader to another with no
+	 * subscription event and, for an outsider taking over from a previous owner
+	 * who can't take a member's seat, no membership write. Group_Subscription's
+	 * announcement marks both, and their next page views put the gate right.
+	 */
+	public function test_owner_change_marks_both_owners_stale() {
+		$previous_owner_id = $this->create_reader();
+		$new_owner_id      = $this->create_reader();
+		$subscription      = $this->create_subscription( $previous_owner_id, true );
+		add_user_meta( $this->create_reader(), Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		Group_Subscription::reset_cache();
+		$ineligible = function ( $eligible, $user_id ) use ( $previous_owner_id ) {
+			return $user_id === $previous_owner_id ? false : $eligible;
+		};
+		add_filter( 'newspack_group_subscription_member_eligible', $ineligible, 10, 2 );
+		$this->view_page_as( $previous_owner_id );
+		$this->view_page_as( $new_owner_id );
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $previous_owner_id ) );
+		$this->assertSame( [], $this->stored_gates( $new_owner_id ) );
+
+		$changed = Group_Subscription::change_owner( $subscription, $new_owner_id );
+		remove_filter( 'newspack_group_subscription_member_eligible', $ineligible, 10 );
+
+		$this->assertTrue( $changed );
+		$this->assertEmpty( get_user_meta( $previous_owner_id, Gate_Access_Reader_Data::STAMP_META_KEY, true ), 'The previous owner is marked stale.' );
+		$this->assertEmpty( get_user_meta( $new_owner_id, Gate_Access_Reader_Data::STAMP_META_KEY, true ), 'The new owner is marked stale.' );
+
+		Group_Subscription::reset_cache();
+		$this->view_page_as( $previous_owner_id );
+		$this->view_page_as( $new_owner_id );
+		$this->assertSame( [], $this->stored_gates( $previous_owner_id ) );
+		$this->assertSame( [ $this->gate_id ], $this->stored_gates( $new_owner_id ) );
 	}
 }

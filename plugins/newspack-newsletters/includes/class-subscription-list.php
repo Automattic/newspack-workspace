@@ -65,6 +65,11 @@ class Subscription_List {
 	const SUBSCRIBER_COUNT_META = '_subscriber_count';
 
 	/**
+	 * The post meta key used to store how often the list is sent, as free text shown to readers.
+	 */
+	const FREQUENCY_META = '_frequency';
+
+	/**
 	 * Checks if a string $id is in the format of a local Subscription List Public ID
 	 *
 	 * @see self::get_public_id
@@ -197,6 +202,109 @@ class Subscription_List {
 	 */
 	public function get_description() {
 		return $this->post->post_content;
+	}
+
+	/**
+	 * Gets how often the list is sent, as typed by the publisher.
+	 *
+	 * @return string
+	 */
+	public function get_frequency() {
+		$frequency = get_post_meta( $this->get_id(), self::FREQUENCY_META, true );
+		return is_string( $frequency ) ? $frequency : '';
+	}
+
+	/**
+	 * Gets the ID of the section the list is grouped under on the reader's Newsletters page.
+	 *
+	 * @return int Term ID, or 0 when the list has no section.
+	 */
+	public function get_section_id() {
+		$terms = get_the_terms( $this->post, Subscription_List_Sections::TAXONOMY );
+		if ( empty( $terms ) || is_wp_error( $terms ) ) {
+			return 0;
+		}
+		return (int) min( wp_list_pluck( $terms, 'term_id' ) );
+	}
+
+	/**
+	 * Gets the name of the section the list is grouped under on the reader's Newsletters page.
+	 *
+	 * @return string
+	 */
+	public function get_section() {
+		$section = Subscription_List_Sections::get_section( $this->get_section_id() );
+		return $section ? $section['name'] : '';
+	}
+
+	/**
+	 * Gets the list's position among all lists.
+	 *
+	 * @return int
+	 */
+	public function get_order() {
+		return (int) $this->post->menu_order;
+	}
+
+	/**
+	 * Moves the list into a section, at the end of it.
+	 *
+	 * @param int $section_id Term ID, or 0 for no section.
+	 * @return boolean|WP_Error Whether the section changed, or error for a section that doesn't exist.
+	 */
+	public function set_section_id( $section_id ) {
+		$section_id = absint( $section_id );
+		if ( $section_id && ! Subscription_List_Sections::get_section( $section_id ) ) {
+			return new \WP_Error(
+				'newspack_newsletters_list_invalid_section',
+				__( 'Choose a section from the list.', 'newspack-newsletters' ),
+				[ 'status' => 400 ]
+			);
+		}
+		if ( $section_id === $this->get_section_id() ) {
+			return false;
+		}
+		$result = wp_set_object_terms( $this->get_id(), $section_id ? [ $section_id ] : [], Subscription_List_Sections::TAXONOMY );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$this->move_to_end();
+		return true;
+	}
+
+	/**
+	 * Moves the list after every other list.
+	 *
+	 * @return void
+	 */
+	private function move_to_end() {
+		Subscription_List_Sections::set_list_order( $this->get_id(), Subscription_List_Sections::get_next_list_order() );
+		Subscription_List_Sections::flush_list_caches();
+		$this->post = get_post( $this->get_id() );
+	}
+
+	/**
+	 * Gets the attachment ID of the list image.
+	 *
+	 * @return int Attachment ID, or 0 when the list has no image.
+	 */
+	public function get_image_id() {
+		return (int) get_post_thumbnail_id( $this->post );
+	}
+
+	/**
+	 * Gets the URL of the list image.
+	 *
+	 * @param string $size Image size.
+	 * @return string Image URL, or an empty string when the list has no image.
+	 */
+	public function get_image_url( $size = 'thumbnail' ) {
+		$image_id = $this->get_image_id();
+		if ( ! $image_id ) {
+			return '';
+		}
+		$url = wp_get_attachment_image_url( $image_id, $size );
+		return is_string( $url ) ? $url : '';
 	}
 
 	/**
@@ -500,7 +608,8 @@ class Subscription_List {
 	/**
 	 * Update the list settings.
 	 *
-	 * This methdos can update three fields: title, description and active.
+	 * This method can update the title, description and active state, and the
+	 * fields shown on the reader's Newsletters page: image, frequency and section.
 	 *
 	 * @param array[] $fields {
 	 *    Array of list configuration. All keys are optional.
@@ -508,11 +617,19 @@ class Subscription_List {
 	 *    @type boolean active      Whether the list is available for subscription.
 	 *    @type string  title       The list title.
 	 *    @type string  description The list description.
+	 *    @type int     image_id    Attachment ID of the list image. 0 removes the image.
+	 *    @type string  frequency   How often the list is sent, e.g. "Weekly".
+	 *    @type int     section_id  ID of the section the list is grouped under for readers. 0 removes it.
 	 * }
 	 *
 	 * @return boolean|WP_Error Whether the lists were updated or error.
 	 */
 	public function update( $fields ) {
+		$display_updated = $this->update_display_fields( $fields );
+		if ( is_wp_error( $display_updated ) ) {
+			return $display_updated;
+		}
+
 		$post_data = [];
 		if ( isset( $fields['active'] ) && $fields['active'] !== $this->is_active() ) {
 			$post_data['post_status'] = $fields['active'] ? 'publish' : 'draft';
@@ -539,7 +656,71 @@ class Subscription_List {
 			$this->post = get_post( $this->get_id() );
 			return true;
 		}
-		return false;
+		return $display_updated;
+	}
+
+	/**
+	 * Update the fields shown on the reader's Newsletters page.
+	 *
+	 * @param array $fields See update().
+	 *
+	 * @return boolean|WP_Error Whether any field changed, or error for an invalid image.
+	 */
+	private function update_display_fields( $fields ) {
+		$updated = false;
+
+		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) && absint( $fields['section_id'] ) && ! Subscription_List_Sections::get_section( absint( $fields['section_id'] ) ) ) {
+			return new \WP_Error(
+				'newspack_newsletters_list_invalid_section',
+				__( 'Choose a section from the list.', 'newspack-newsletters' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		if ( array_key_exists( 'image_id', $fields ) && null !== $fields['image_id'] ) {
+			$image_id = absint( $fields['image_id'] );
+			if ( $image_id && ! wp_attachment_is_image( $image_id ) ) {
+				return new \WP_Error(
+					'newspack_newsletters_list_invalid_image',
+					__( 'Choose an image from the media library.', 'newspack-newsletters' ),
+					[ 'status' => 400 ]
+				);
+			}
+			if ( $image_id !== $this->get_image_id() ) {
+				if ( $image_id ) {
+					set_post_thumbnail( $this->post, $image_id );
+				} else {
+					delete_post_thumbnail( $this->post );
+				}
+				$updated = true;
+			}
+		}
+
+		if ( isset( $fields['frequency'] ) && is_string( $fields['frequency'] ) ) {
+			$value = sanitize_text_field( $fields['frequency'] );
+			if ( $value !== get_post_meta( $this->get_id(), self::FREQUENCY_META, true ) ) {
+				if ( '' === $value ) {
+					delete_post_meta( $this->get_id(), self::FREQUENCY_META );
+				} else {
+					update_post_meta( $this->get_id(), self::FREQUENCY_META, $value );
+				}
+				$updated = true;
+			}
+		}
+
+		if ( isset( $fields['section_id'] ) && is_numeric( $fields['section_id'] ) ) {
+			$section_changed = $this->set_section_id( absint( $fields['section_id'] ) );
+			if ( is_wp_error( $section_changed ) ) {
+				return $section_changed;
+			}
+			$updated = $updated || $section_changed;
+		}
+
+		if ( $updated && class_exists( 'Newspack_Newsletters_Subscription' ) ) {
+			\Newspack_Newsletters_Subscription::clear_lists_cache();
+		}
+
+		return $updated;
 	}
 
 	/**
@@ -567,6 +748,11 @@ class Subscription_List {
 			'active'      => $this->is_active(),
 			'remote_name' => $this->get_remote_name(),
 			'audience'    => $audience,
+			'image_id'    => $this->get_image_id(),
+			'image_url'   => $this->get_image_url(),
+			'frequency'   => $this->get_frequency(),
+			'section_id'  => $this->get_section_id(),
+			'order'       => $this->get_order(),
 		];
 	}
 }

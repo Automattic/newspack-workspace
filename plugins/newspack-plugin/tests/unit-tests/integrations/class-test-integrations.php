@@ -16,6 +16,8 @@ use Newspack\Reader_Activation\Integrations\Date_Value;
 use Newspack\Reader_Activation\Integrations\Incoming_Field;
 use Sample_Integration;
 
+require_once __DIR__ . '/class-sample-integration.php';
+
 /**
  * Tests for the Integrations class.
  */
@@ -1543,6 +1545,135 @@ class Test_Integrations extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A menu item's optional section names the endpoint that hosts it, until the
+	 * integration that declares it is disabled.
+	 *
+	 * @group integrations
+	 */
+	public function test_my_account_section_endpoint() {
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		$this->register_active_integration_with_menu(
+			'plain',
+			[
+				'slug'  => 'plain-page',
+				'label' => 'Plain',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( 'host-donations', Integrations::get_my_account_section_endpoint( 'donations' ) );
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'subscriptions' ) );
+
+		Integrations::disable( 'host' );
+		Integrations::register_my_account_endpoints();
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
+	 * A section Newspack doesn't know is ignored, and flagged to the developer.
+	 *
+	 * @group integrations
+	 */
+	public function test_unknown_my_account_section_is_ignored() {
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-orders',
+				'label'   => 'Orders',
+				'section' => 'orders',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'orders' ) );
+	}
+
+	/**
+	 * A section declared under the Donations endpoint's own slug is ignored, so the
+	 * page doesn't host itself, and a later valid declaration hosts it instead.
+	 *
+	 * @group integrations
+	 */
+	public function test_section_declared_under_donations_slug_is_ignored() {
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'self-host',
+			[
+				'slug'    => 'donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'host-donations',
+				'label'   => 'Donations',
+				'section' => 'donations',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertSame( 'host-donations', Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
+	 * A section declared under one of WooCommerce's account endpoint slugs is
+	 * ignored, since the Subscriptions page would then redirect to itself.
+	 *
+	 * Runs in a separate process because it defines WC().
+	 *
+	 * @group integrations
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_section_declared_under_woocommerce_endpoint_is_ignored() {
+		eval( // phpcs:ignore Squiz.PHP.Eval.Discouraged -- test-only stand-in for WooCommerce's query object.
+			'function WC() {
+				return (object) [
+					"query" => new class() {
+						public function get_query_vars() {
+							return [ "orders" => "orders", "subscriptions" => "subscriptions" ];
+						}
+					},
+				];
+			}'
+		);
+		$this->setExpectedIncorrectUsage( Integrations::class . '::can_host_my_account_section' );
+		delete_option( Integrations::MY_ACCOUNT_ENDPOINTS_OPTION );
+		$this->reset_my_account_endpoints();
+
+		$this->register_active_integration_with_menu(
+			'host',
+			[
+				'slug'    => 'subscriptions',
+				'label'   => 'Subscriptions',
+				'section' => 'donations',
+			]
+		);
+		Integrations::register_my_account_endpoints();
+
+		$this->assertNull( Integrations::get_my_account_section_endpoint( 'donations' ) );
+	}
+
+	/**
 	 * Test menu insertion: positioned items sort by position, unpositioned
 	 * items append above customer-logout, and existing slugs are not overwritten.
 	 */
@@ -1742,6 +1873,42 @@ class Test_Integrations extends \WP_UnitTestCase {
 				[ 'nope' ]
 			)
 		);
+	}
+
+	/**
+	 * The settings response tells the client which inbound fields content gates can use.
+	 *
+	 * @group integrations
+	 */
+	public function test_settings_config_flags_inbound_access_rule_fields() {
+		Sample_Integration::$declared_settings_fields = [
+			[
+				'key'     => 'incoming_metadata_fields',
+				'type'    => 'metadata',
+				'default' => [],
+			],
+		];
+		$integration = new class( 'access-flag-test', 'Access Flag Test' ) extends Sample_Integration {
+			/**
+			 * Two inbound fields, one registered for content gates.
+			 *
+			 * @return array
+			 */
+			public function get_available_incoming_fields() {
+				return [
+					( new Incoming_Field( 'GATED' ) )->set_is_access_rule( true ),
+					new Incoming_Field( 'PLAIN' ),
+				];
+			}
+		};
+
+		$config  = $integration->get_settings_config();
+		$fields  = array_combine( array_column( $config, 'key' ), $config );
+		$options = array_column( $fields['incoming_metadata_fields']['options'], 'is_access_rule', 'value' );
+
+		$this->assertTrue( $options['GATED'] );
+		$this->assertFalse( $options['PLAIN'] );
+		Sample_Integration::$declared_settings_fields = [];
 	}
 
 	/**

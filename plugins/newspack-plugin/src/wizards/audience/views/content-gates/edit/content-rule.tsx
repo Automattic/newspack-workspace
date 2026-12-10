@@ -21,6 +21,7 @@ export default function ContentRule( {
 	onChange,
 	onChangeExclusion,
 	isNewsletter = false,
+	children,
 }: GateContentRuleProps ) {
 	return (
 		<CardBody size="small">
@@ -36,6 +37,7 @@ export default function ContentRule( {
 					onChangeExclusion={ onChangeExclusion }
 				/>
 			) }
+			{ children && <div className="newspack-content-gates__rule-extra">{ children }</div> }
 		</CardBody>
 	);
 }

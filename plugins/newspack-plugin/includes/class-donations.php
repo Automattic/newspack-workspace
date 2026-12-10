@@ -20,6 +20,7 @@ class Donations {
 	const DONATION_PAGE_ID_OPTION          = 'newspack_donation_page_id';
 	const DONATION_SETTINGS_OPTION         = 'newspack_donations_settings';
 	const DONATION_BILLING_FIELDS_OPTION   = 'newspack_donations_billing_fields';
+	private const SYNCED_MIN_PRICE_META    = '_newspack_synced_min_price';
 	const DONATION_ORDER_META_KEYS         = [
 		'referer_tags'       => [
 			'label' => 'Post Tags',
@@ -76,6 +77,7 @@ class Donations {
 		add_filter( 'option_woocommerce_subscriptions_order_button_text', [ __CLASS__, 'order_button_text' ], 9 );
 
 		add_filter( 'render_block', [ __CLASS__, 'prevent_rendering_donate_block' ], 10, 2 );
+		add_action( 'woocommerce_before_product_object_save', [ __CLASS__, 'restore_cleared_minimum_price' ] );
 	}
 
 	/**
@@ -588,6 +590,20 @@ class Donations {
 		// Filter incoming object with array_intersect_key, so that is contains only valid keys.
 		$configuration = wp_parse_args( array_intersect_key( $args, $defaults ), $defaults );
 
+		// A cleared minimum would remove the floor from every donation product and
+		// Donate block that follows it, so clearing the field keeps the minimum
+		// saved before. A site whose saved minimum is blank too gets the default.
+		// A numeric 0 is saved as is and means no minimum.
+		if ( ! is_numeric( $configuration['minimumDonation'] ) ) {
+			$saved_minimum = self::get_saved_minimum_donation();
+			if ( is_numeric( $saved_minimum ) ) {
+				$configuration['minimumDonation'] = $saved_minimum;
+			} else {
+				$configuration['minimumDonation'] = $defaults['minimumDonation'];
+				Logger::log( 'Minimum donation was blank; saving the default minimum donation instead.' );
+			}
+		}
+
 		if ( self::is_platform_wc() ) {
 			$ready = self::is_woocommerce_suite_active();
 			if ( is_wp_error( $ready ) ) {
@@ -633,6 +649,85 @@ class Donations {
 	}
 
 	/**
+	 * The global minimum donation as of the last settings save.
+	 *
+	 * @return mixed
+	 */
+	private static function get_saved_minimum_donation() {
+		$saved_settings = get_option( self::DONATION_SETTINGS_OPTION, [] );
+		return $saved_settings['minimumDonation'] ?? self::get_donation_default_settings()['minimumDonation'];
+	}
+
+	/**
+	 * Whether a donation product's minimum price follows the global minimum donation.
+	 *
+	 * The product's minimum price is what checkout enforces, so a minimum someone
+	 * set on the product directly must survive settings saves. A product follows
+	 * the global minimum while its own is empty, equals the value Newspack last
+	 * wrote to it, or equals the global minimum from the last settings save.
+	 *
+	 * So a product set directly follows again once its minimum and the global one
+	 * are equal, whichever of them changed to match. A product saved before
+	 * Newspack recorded what it wrote is treated as set directly if its minimum
+	 * drifted from the global one for any other reason. Clearing a product's
+	 * minimum makes it follow again.
+	 *
+	 * Newspack forgets what it last wrote once a product's minimum is set
+	 * directly, as the product is saved or the next time Newspack writes the
+	 * donation products, so matching that old value later no longer keeps the
+	 * product following on its own.
+	 *
+	 * @param \WC_Product $product          Donation product.
+	 * @param mixed       $previous_minimum Global minimum donation from the last settings save.
+	 * @return bool
+	 */
+	private static function product_follows_minimum_donation( $product, $previous_minimum ) {
+		$current_minimum = $product->get_meta( '_min_price', true, 'edit' );
+		if ( '' === $current_minimum || null === $current_minimum ) {
+			return true;
+		}
+		if ( (float) $current_minimum === (float) $previous_minimum ) {
+			return true;
+		}
+		$last_written = $product->get_meta( self::SYNCED_MIN_PRICE_META, true, 'edit' );
+		return '' !== $last_written && null !== $last_written && (float) $current_minimum === (float) $last_written;
+	}
+
+	/**
+	 * Restore a cleared minimum, or forget the synced-minimum record once a minimum is set directly, as one of the legacy donation products is saved.
+	 *
+	 * Clearing the field is how a product goes back to following the global
+	 * minimum, so a cleared minimum gets the global one back while Name Your
+	 * Price is on; without that, the product would accept any amount at checkout
+	 * until the next time Newspack writes the donation products. A minimum that
+	 * differs from what Newspack last wrote was set directly, so the record is
+	 * forgotten whether or not Name Your Price is on, and matching that old value
+	 * later no longer keeps the product following on its own.
+	 *
+	 * @param \WC_Product $product Product about to be saved.
+	 */
+	public static function restore_cleared_minimum_price( $product ) {
+		$current_minimum = (string) $product->get_meta( '_min_price', true, 'edit' );
+		if ( '' !== $current_minimum ) {
+			$last_written = (string) $product->get_meta( self::SYNCED_MIN_PRICE_META, true, 'edit' );
+			// A set minimum with no record, or one matching the record, needs nothing.
+			if ( '' === $last_written || (float) $current_minimum === (float) $last_written ) {
+				return;
+			}
+			if ( in_array( $product->get_id(), self::get_legacy_donation_product_ids(), true ) ) {
+				$product->delete_meta_data( self::SYNCED_MIN_PRICE_META );
+			}
+			return;
+		}
+		if ( 'yes' !== $product->get_meta( '_nyp', true, 'edit' ) || ! in_array( $product->get_id(), self::get_legacy_donation_product_ids(), true ) ) {
+			return;
+		}
+		$minimum_donation = wc_format_decimal( self::get_saved_minimum_donation() );
+		$product->update_meta_data( '_min_price', $minimum_donation );
+		$product->update_meta_data( self::SYNCED_MIN_PRICE_META, $minimum_donation );
+	}
+
+	/**
 	 * Create missing donations products.
 	 *
 	 * @param array $args Info that will be used to create the products.
@@ -642,6 +737,11 @@ class Donations {
 		$configuration = wp_parse_args( $args, $defaults );
 
 		$price_tier_index = $configuration['tiered'] ? 1 : 3;
+
+		$minimum_donation = wc_format_decimal( $configuration['minimumDonation'] );
+		// set_donation_settings() calls this before updating the option, so this is
+		// the minimum from the last settings save, not the one being saved.
+		$previous_minimum = self::get_saved_minimum_donation();
 
 		// Parent product.
 		$parent_product = self::get_parent_donation_product();
@@ -691,7 +791,13 @@ class Donations {
 			$child_product->set_price( $price );
 			$child_product->set_regular_price( $price );
 			$child_product->update_meta_data( '_suggested_price', $price );
-			$child_product->update_meta_data( '_min_price', wc_format_decimal( $configuration['minimumDonation'] ) );
+			if ( self::product_follows_minimum_donation( $child_product, $previous_minimum ) ) {
+				$child_product->update_meta_data( '_min_price', $minimum_donation );
+				$child_product->update_meta_data( self::SYNCED_MIN_PRICE_META, $minimum_donation );
+			} else {
+				// Set directly: forget what Newspack wrote, so matching it later no longer keeps the product following on its own.
+				$child_product->delete_meta_data( self::SYNCED_MIN_PRICE_META );
+			}
 			$child_product->update_meta_data( '_hide_nyp_minimum', 'yes' );
 			$child_product->update_meta_data( '_nyp', 'yes' );
 			$child_product->set_virtual( true );
@@ -817,6 +923,205 @@ class Donations {
 		 * @param bool $has_tracking Whether the platform has server-side tracking. Default to whether we're using Woo.
 		 */
 		return apply_filters( 'newspack_has_server_side_donor_tracking', self::is_platform_wc() );
+	}
+
+	/**
+	 * Per-request donor status by user ID, so a gate evaluating several rules
+	 * runs the order lookup once.
+	 *
+	 * @var array<int, bool|null>
+	 */
+	private static $donor_status_cache = [];
+
+	/**
+	 * One-time donation orders are fetched in pages of this many. Tests shrink it
+	 * to exercise the walk.
+	 *
+	 * @var int
+	 */
+	private static $one_time_orders_page_size = 20;
+
+	/**
+	 * The one-time donation walk gives up after this many pages. It runs on every
+	 * email-provider sync of a reader with no donation subscription, and on a
+	 * gate check, so a long order history must not load in full. Fifty pages of
+	 * twenty covers a reader's 1,000 most recent paid orders; a one-time
+	 * donation older than that is not found.
+	 *
+	 * @var int
+	 */
+	const ONE_TIME_ORDERS_MAX_PAGES = 50;
+
+	/**
+	 * Clear the per-request donor status, for one user or for all of them.
+	 *
+	 * Call it before reading a status that an order or subscription change in the
+	 * same request may have moved, such as in a Data Events handler, where one
+	 * request can run several queued events.
+	 *
+	 * @param int|null $user_id User ID, or null for every user.
+	 */
+	public static function reset_donor_status_cache( ?int $user_id = null ): void {
+		if ( null === $user_id ) {
+			self::$donor_status_cache = [];
+			return;
+		}
+		unset( self::$donor_status_cache[ $user_id ] );
+	}
+
+	/**
+	 * Whether the user is a donor, according to their orders and subscriptions.
+	 *
+	 * A recurring donor counts only through an active subscription, so a former
+	 * recurring donor (whose parent, renewal, switch and resubscribe orders
+	 * remain) is not a donor. Only one-time donation orders count.
+	 *
+	 * That holds only while WooCommerce Subscriptions is active, because only it can
+	 * tell a subscription's orders from a one-time donation's. With it inactive, a
+	 * former recurring donor's retained orders count as one-time donations.
+	 *
+	 * One-time donations are get_one_time_donation_order()'s, the same ones the
+	 * donor fields synced to the ESP count.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return bool|null Null when the platform does not track donors server-side,
+	 *                   or when the order lookup is unavailable and nothing could be checked.
+	 */
+	public static function compute_is_donor( int $user_id ): ?bool {
+		if ( $user_id <= 0 || ! self::has_server_side_donor_tracking() ) {
+			return null;
+		}
+		if ( ! array_key_exists( $user_id, self::$donor_status_cache ) ) {
+			self::$donor_status_cache[ $user_id ] = self::lookup_is_donor( $user_id );
+		}
+		return self::$donor_status_cache[ $user_id ];
+	}
+
+	/**
+	 * Look up the user's donor status, uncached.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return bool|null Null when the order lookup is unavailable.
+	 */
+	private static function lookup_is_donor( int $user_id ): ?bool {
+		/**
+		 * Filters the computed donor status. A boolean replaces the WooCommerce
+		 * lookup; any other return value is ignored.
+		 *
+		 * @param bool|null $is_donor Donor status, or null to compute it.
+		 * @param int       $user_id  User ID.
+		 */
+		$filtered = apply_filters( 'newspack_reader_data_compute_is_donor', null, $user_id );
+		if ( is_bool( $filtered ) ) {
+			return $filtered;
+		}
+
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return null;
+		}
+
+		foreach ( My_Account_Donations::get_users_subscriptions_with_donations( $user_id ) as $subscription ) {
+			if ( ! $subscription->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+				continue;
+			}
+			foreach ( $subscription->get_items() as $item ) {
+				if ( self::is_donation_product( $item->get_product_id() ) ) {
+					return true;
+				}
+			}
+		}
+
+		return null !== self::get_one_time_donation_order( $user_id );
+	}
+
+	/**
+	 * The user's most recent paid one-time donation order.
+	 *
+	 * This is the one definition of a one-time donation, shared by gate access
+	 * (compute_is_donor()) and the donor fields synced to the ESP. An order counts
+	 * when it is paid (`processing` or `completed`) and holds a donation product,
+	 * and, while WooCommerce Subscriptions is active, is not a subscription's
+	 * parent, renewal, switch or resubscribe order: those count only through an
+	 * active subscription. An order whose only donation products are recurring
+	 * ones does not count either, even when nothing links it to a subscription.
+	 *
+	 * @param int $user_id User ID.
+	 *
+	 * @return \WC_Order|null Null when there is none, or WooCommerce is inactive.
+	 */
+	public static function get_one_time_donation_order( int $user_id ) {
+		if ( $user_id <= 0 || ! function_exists( 'wc_get_orders' ) ) {
+			return null;
+		}
+		$per_page = max( 1, (int) self::$one_time_orders_page_size );
+		$seen_ids = [];
+		for ( $page = 1; $page <= self::ONE_TIME_ORDERS_MAX_PAGES; $page++ ) {
+			// `date` alone is not unique: orders created in the same second, as
+			// imports make, could straddle a page boundary and be skipped.
+			$orders = \wc_get_orders(
+				[
+					'customer_id' => $user_id,
+					'status'      => WooCommerce_Connection::ACTIVE_ORDER_STATUSES,
+					'limit'       => $per_page,
+					'page'        => $page,
+					'order'       => 'DESC',
+					'orderby'     => 'date ID',
+					'return'      => 'objects',
+				]
+			);
+			// Stop on a page with no order not already seen, so a store that
+			// ignores `page` cannot loop forever.
+			$seen_any_new = false;
+			foreach ( $orders as $order ) {
+				if ( isset( $seen_ids[ $order->get_id() ] ) ) {
+					continue;
+				}
+				$seen_ids[ $order->get_id() ] = true;
+				$seen_any_new                 = true;
+				if ( ! self::holds_one_time_donation_product( $order ) ) {
+					continue;
+				}
+				if ( function_exists( 'wcs_order_contains_subscription' ) && \wcs_order_contains_subscription( $order, 'any' ) ) {
+					continue;
+				}
+				return $order;
+			}
+			if ( ! $seen_any_new || count( $orders ) < $per_page ) {
+				break;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the order holds a donation product that is not a subscription product.
+	 *
+	 * Orders still linked to a subscription are left out by the caller. This
+	 * covers the ones nothing links any more, such as those of a deleted
+	 * subscription, which would otherwise pass as one-time gifts.
+	 *
+	 * @param \WC_Order $order Order object.
+	 *
+	 * @return bool
+	 */
+	private static function holds_one_time_donation_product( $order ) {
+		if ( ! class_exists( 'WC_Subscriptions_Product' ) ) {
+			return self::is_donation_order( $order );
+		}
+		foreach ( $order->get_items() as $item ) {
+			$product_id = $item->get_product_id();
+			if ( ! self::is_donation_product( $product_id ) ) {
+				continue;
+			}
+			// Defensive: a product that doesn't load can't be told apart, so it counts.
+			$product = \wc_get_product( $product_id );
+			if ( ! $product || ! \WC_Subscriptions_Product::is_subscription( $product ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

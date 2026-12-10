@@ -429,7 +429,7 @@ class Newspack_Test_My_Account extends WP_UnitTestCase {
 		set_transient(
 			My_Account::NOTICE_TRANSIENT_PREFIX . $user_id,
 			[
-				'message' => 'Account details changed successfully.',
+				'message' => My_Account::get_save_account_message(),
 				'type'    => 'success',
 			],
 			MINUTE_IN_SECONDS

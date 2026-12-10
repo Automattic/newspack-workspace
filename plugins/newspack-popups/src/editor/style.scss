@@ -1,4 +1,5 @@
 @use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/variables" as wp-vars;
 
 .block-editor-post-preview__button-toggle,
 .edit-post-post-visibility {
@@ -56,21 +57,16 @@
 		}
 	}
 
-	&__frequency-toggle-control.components-toggle-control {
+	// From WordPress 7.2, core form controls carry no bottom margin, so stacked controls need their own gap.
+	// Dividers keep their own margin. :where() keeps this easy to override for specific pairs, like the color toggles below.
+	&__sidebar-panel > :where( :not( .components-panel__body-title, hr ) + :not( hr ) ) {
 		margin-top: 16px;
 	}
 
-	&__frequency-number-control.components-number-control {
-		align-items: center;
-		display: flex;
-		flex-direction: row;
-		justify-content: space-between;
-		margin-bottom: 8px;
-		width: 100%;
-
-		.components-input-control__container {
-			max-width: 25%;
-		}
+	&__frequency-number-control .components-input-control__container {
+		flex: 0 0 auto;
+		margin-inline-start: auto;
+		width: 80px;
 	}
 
 	&__color-toggle {
@@ -185,4 +181,31 @@
 
 .components-datetime__date h3 {
 	margin: 0;
+}
+
+.newspack-popups-ab-test {
+	&__note {
+		margin: 0;
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+	}
+
+	&__prompts ul {
+		display: flex;
+		flex-direction: column;
+		gap: wp-vars.$grid-unit-15;
+		margin: 0;
+	}
+
+	&__prompts li {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: wp-vars.$grid-unit-05;
+		margin: 0;
+	}
+
+	&__prompt-meta {
+		color: var(--wpds-color-foreground-content-neutral-weak, #{wp-colors.$gray-700});
+		font-size: wp-vars.$helptext-font-size;
+	}
 }

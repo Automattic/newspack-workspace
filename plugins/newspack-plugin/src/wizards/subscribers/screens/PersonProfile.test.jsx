@@ -6,12 +6,17 @@
  * gave it, a way to open it, and no offer to touch the giver's saved cards. The
  * refund and payment-link confirmations name the giver, who still pays, rather
  * than the reader holding the gift.
+ *
+ * A reader can also hold subscriptions that other sites of the network manage.
+ * Those render as read-only cards, and nothing on them may reach a write flow:
+ * the write endpoints resolve a subscription ID against this site's own
+ * subscriptions, and a network item's ID belongs to another site.
  */
 
 /**
  * External dependencies
  */
-import { render, act, screen, fireEvent } from '@testing-library/react';
+import { render, act, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
 /**
  * WordPress dependencies
@@ -32,20 +37,35 @@ jest.mock( '../../../../packages/components/src/wizard/store', () => ( { WIZARD_
 
 // Button is real enough to take a ref and to name the card's "more" toggle. Card
 // and Grid pass their content through so the real SubscriptionCard, with its real
-// "more" menu, renders inside the profile.
+// "more" menu, renders inside the profile. SplitSection.Header renders its title as
+// a heading, so the sections the profile lays out can be found.
 jest.mock( '../../../../packages/components/src', () => ( {
 	Button: require( 'react' ).forwardRef( ( { children, label, ...props }, ref ) => {
 		// Component-only props that a DOM button would warn about.
 		[ 'icon', 'size', 'showTooltip', 'isBusy', 'isDestructive' ].forEach( key => delete props[ key ] );
 		return require( 'react' ).createElement( 'button', { ...props, 'aria-label': label || props[ 'aria-label' ], ref }, children );
 	} ),
-	Card: ( { children, __experimentalCoreProps } ) => require( 'react' ).createElement( 'div', null, __experimentalCoreProps?.header, children ),
+	// Like the real core Card, the body is drawn only for truthy children.
+	Card: ( { children, __experimentalCoreProps } ) =>
+		require( 'react' ).createElement(
+			'div',
+			null,
+			__experimentalCoreProps?.header,
+			children ? require( 'react' ).createElement( 'div', { 'data-testid': 'card-body' }, children ) : null
+		),
 	Divider: () => null,
 	Grid: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
 	// The money flows open in a modal; this one renders inline so its copy is queryable.
 	Modal: ( { title, children } ) => require( 'react' ).createElement( 'div', { role: 'dialog', 'aria-label': title }, children ),
 	Notice: ( { noticeText } ) => require( 'react' ).createElement( 'div', { role: 'alert' }, noticeText ),
-	SectionHeader: () => null,
+	SectionHeader: ( { title, heading } ) => require( 'react' ).createElement( `h${ heading }`, null, title ),
+	SplitSection: {
+		Root: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
+		Header: ( { title } ) => require( 'react' ).createElement( 'h2', null, title ),
+		Content: ( { children } ) => require( 'react' ).createElement( 'div', null, children ),
+	},
+	StatusBadge: ( { children } ) => require( 'react' ).createElement( 'span', null, children ),
+	TableCard: ( { children, after } ) => require( 'react' ).createElement( 'div', null, children, after || null ),
 	Waiting: () => null,
 	Router: { useParams: () => ( { id: '1' } ), useLocation: () => ( { search: '', pathname: '/subscribers/1' } ) },
 } ) );
@@ -53,10 +73,12 @@ jest.mock( '../../../../packages/components/src', () => ( {
 jest.mock( '../data/use-avatars', () => ( { SHOW_AVATARS: false, useAvatars: () => ( { avatars: {}, loading: false } ) } ) );
 jest.mock( '../use-portals', () => ( { useWizardNode: () => null } ) );
 
+const setHeaderData = jest.fn( () => ( { type: 'NOOP' } ) );
+
 register(
 	createReduxStore( 'test/person-profile', {
 		reducer: ( state = {} ) => state,
-		actions: { setHeaderData: () => ( { type: 'NOOP' } ) },
+		actions: { setHeaderData },
 	} )
 );
 
@@ -78,16 +100,16 @@ describe( 'the person profile failure states', () => {
 		apiFetch.mockRejectedValue( new Error( 'nope' ) );
 		await renderProfile();
 
-		expect( screen.getByText( /Could not load this subscriber: nope/ ) ).toBeInTheDocument();
-		expect( speak ).toHaveBeenCalledWith( 'Could not load this subscriber: nope', 'assertive' );
+		expect( screen.getByText( /Could not load this reader: nope/ ) ).toBeInTheDocument();
+		expect( speak ).toHaveBeenCalledWith( 'Could not load this reader: nope', 'assertive' );
 	} );
 
 	it( 'gives a read that came back empty its own sentence', async () => {
 		apiFetch.mockResolvedValue( null );
 		await renderProfile();
 
-		expect( screen.getByText( /This subscriber could not be loaded\./ ) ).toBeInTheDocument();
-		expect( speak ).toHaveBeenCalledWith( 'This subscriber could not be loaded.', 'assertive' );
+		expect( screen.getByText( /This reader could not be loaded\./ ) ).toBeInTheDocument();
+		expect( speak ).toHaveBeenCalledWith( 'This reader could not be loaded.', 'assertive' );
 	} );
 
 	it( 'tells a missing person apart from a failed read, and offers a way back', async () => {
@@ -402,5 +424,477 @@ describe( 'the View subscription menu item', () => {
 		await renderCards( profile( { groups: [ group ], subscriptions: [] } ) );
 
 		expect( screen.queryByRole( 'button', { name: 'Subscription actions: Team plan' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+const REMOTE_EDIT_URL = 'https://node-b.example.test/wp-admin/post.php?post=500&action=edit';
+
+// A subscription another site of the network manages, as the profile endpoint
+// shapes it before the network has stored its billing: no billing fields, no
+// capability flags, and a `managedOn` that the client tells it apart by.
+const networkSubscription = {
+	id: 500,
+	plan: 'Fan Membership (Node Daily)',
+	planName: 'Fan Membership',
+	status: 'active',
+	editUrl: REMOTE_EDIT_URL,
+	isComplimentary: false,
+	managedOn: { name: 'Node Daily', url: 'https://node-b.example.test' },
+};
+
+// A subscription on this site that happens to share the network one's number.
+const localSubscription = {
+	id: 500,
+	plan: 'Fan Membership',
+	status: 'active',
+	startDate: '2026-01-05',
+	editUrl: 'https://hub.example.test/wp-admin/post.php?post=500&action=edit',
+	amount: 12,
+	currency: 'USD',
+	billingPeriod: 'month',
+	billingInterval: 1,
+	isManual: true,
+	canReactivate: false,
+	canChangePlan: true,
+	refundableAmount: 12,
+};
+
+const reader = overrides => ( {
+	id: 1,
+	name: 'Casey Reader',
+	email: 'casey@example.test',
+	status: 'active',
+	support: 'active',
+	subscriptions: [],
+	groups: [],
+	paymentMethods: [],
+	...overrides,
+} );
+
+/**
+ * A profile opens from the list of every reader, so its header cannot assume a
+ * subscription: the date on it is when the account was created.
+ */
+describe( 'the profile of a reader with no subscription', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'sits under Readers and says when their account was created', async () => {
+		await renderCards( reader( { status: '', support: 'never', memberSince: '2026-01-05T00:00:00Z' } ) );
+
+		const { sectionName, sectionDescription, badges } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		expect( sectionName[ 0 ].label ).toBe( 'Readers' );
+		expect( sectionDescription ).toMatch( /Registered/ );
+		expect( sectionDescription ).not.toMatch( /Subscriber/ );
+		expect( badges ).toEqual( [ { label: 'Never', intent: 'draft' } ] );
+	} );
+} );
+
+describe( 'a subscription managed on another network site', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'names the site a reader signed up on in the header, with no badge for it', async () => {
+		await renderCards(
+			reader( { signedUpOn: { name: 'Node Daily', url: 'https://node-b.example.test' }, subscriptions: [ networkSubscription ] } )
+		);
+
+		const { badges, sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		expect( sectionDescription.split( '\n' ) ).toContain( 'Signed up on Node Daily' );
+		expect( badges.map( badge => badge.label ) ).toEqual( [ 'Active' ] );
+	} );
+
+	it( 'leaves the signed-up line off a reader who signed up on this site', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		const { sectionDescription } = setHeaderData.mock.calls.at( -1 )[ 0 ];
+		expect( sectionDescription ).not.toContain( 'Signed up on' );
+	} );
+
+	it( 'titles the card with the plan alone, linked to the subscription on the site that manages it', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		const title = screen.getByRole( 'button', { name: 'View subscription: Fan Membership (Node Daily)' } );
+		expect( title ).toHaveTextContent( /^Fan Membership$/ );
+		expect( title ).toHaveAttribute( 'href', REMOTE_EDIT_URL );
+	} );
+
+	it( 'names the managing site once, as plain text under the title', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		expect( screen.getByText( 'Managed on Node Daily' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'link', { name: /Node Daily/ } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'offers one menu item, a link to the subscription named for its site, and no write action', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		const items = await openCardMenu( 'Subscription actions: Fan Membership (Node Daily)' );
+
+		expect( items ).toHaveLength( 1 );
+		expect( items[ 0 ] ).toHaveTextContent( 'View on Node Daily' );
+		expect( items[ 0 ] ).toHaveAttribute( 'href', REMOTE_EDIT_URL );
+		expect( screen.queryByRole( 'menuitem', { name: /refund|cancel|change|reactivate/i } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'shows the billing rows a local card shows once the other site has sent them', async () => {
+		await renderCards(
+			reader( {
+				subscriptions: [
+					{
+						...networkSubscription,
+						startDate: '2026-03-14',
+						amount: 12,
+						currency: 'GBP',
+						billingPeriod: 'month',
+						billingInterval: 1,
+						lastPayment: '2026-10-14',
+						nextBillingDate: '2026-11-14',
+					},
+				],
+			} )
+		);
+
+		[ 'First subscribed', 'Billing', 'Last payment', 'Next billing' ].forEach( label => expect( screen.getByText( label ) ).toBeInTheDocument() );
+		expect( screen.getByText( '£12.00 / month' ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the card header alone when the other site sent no billing', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		expect( screen.getByText( 'Managed on Node Daily' ) ).toBeInTheDocument();
+		expect( screen.queryByTestId( 'card-body' ) ).not.toBeInTheDocument();
+
+		expect( screen.queryByText( 'Billing' ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( 'First subscribed' ) ).not.toBeInTheDocument();
+		expect( screen.queryByText( 'Last payment' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'drops the Payment methods section for a reader with only network subscriptions and no card', async () => {
+		await renderCards( reader( { subscriptions: [ networkSubscription ] } ) );
+
+		// The section headings render, so the absence below is not just a blank mock.
+		expect( screen.getByRole( 'heading', { name: 'Subscriptions' } ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'heading', { name: 'Payment methods' } ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'renders a local and a network subscription with the same number as two cards without a duplicate key', async () => {
+		const consoleError = jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+		try {
+			await renderCards( reader( { subscriptions: [ localSubscription, networkSubscription ] } ) );
+
+			expect( screen.getByRole( 'button', { name: 'View subscription: Fan Membership' } ) ).toBeInTheDocument();
+			expect( screen.getByRole( 'button', { name: 'View subscription: Fan Membership (Node Daily)' } ) ).toBeInTheDocument();
+			const keyWarnings = consoleError.mock.calls.filter( ( [ message ] ) => /same key/.test( String( message ) ) );
+			expect( keyWarnings ).toHaveLength( 0 );
+		} finally {
+			consoleError.mockRestore();
+		}
+	} );
+
+	it( 'keys cards from two sites apart by site name when neither carries a site URL', async () => {
+		const consoleError = jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+		try {
+			await renderCards(
+				reader( {
+					subscriptions: [
+						{ ...networkSubscription, managedOn: { name: 'Node Daily', url: '' } },
+						{ ...networkSubscription, plan: 'Fan Membership (Hub Gazette)', managedOn: { name: 'Hub Gazette', url: '' } },
+					],
+				} )
+			);
+
+			expect( screen.getByRole( 'button', { name: 'View subscription: Fan Membership (Node Daily)' } ) ).toBeInTheDocument();
+			expect( screen.getByRole( 'button', { name: 'View subscription: Fan Membership (Hub Gazette)' } ) ).toBeInTheDocument();
+			const keyWarnings = consoleError.mock.calls.filter( ( [ message ] ) => /same key/.test( String( message ) ) );
+			expect( keyWarnings ).toHaveLength( 0 );
+		} finally {
+			consoleError.mockRestore();
+		}
+	} );
+
+	it( 'keeps the write actions off a network card even when the item carries write flags', async () => {
+		// The server sends none of these for a network item. If a flag ever reached the
+		// client, it must still not open a flow: the write endpoints would resolve this
+		// remote ID against a local subscription that happens to share the number.
+		const flagged = {
+			...networkSubscription,
+			canReactivate: true,
+			canChangePlan: true,
+			refundableAmount: 12,
+			isManual: false,
+			paymentTokenId: 'pm_1',
+			paymentGatewayId: 'stripe',
+		};
+		const paymentMethods = [
+			{ id: 'pm_1', gatewayId: 'stripe', brand: 'visa', last4: '4242', isDefault: true },
+			{ id: 'pm_2', gatewayId: 'stripe', brand: 'visa', last4: '1881' },
+		];
+		await renderCards( reader( { subscriptions: [ flagged ], paymentMethods } ) );
+
+		const items = await openCardMenu( 'Subscription actions: Fan Membership (Node Daily)' );
+
+		expect( items.map( item => item.textContent ) ).toEqual( [ 'View on Node Daily' ] );
+		// Only the profile read went out; no write was sent.
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ] ).not.toHaveProperty( 'method' );
+	} );
+
+	it( 'leaves a dead link off the card when the other site gave no subscription URL', async () => {
+		await renderCards( reader( { subscriptions: [ { ...networkSubscription, editUrl: '' } ] } ) );
+
+		expect( screen.queryByRole( 'button', { name: 'Subscription actions: Fan Membership (Node Daily)' } ) ).not.toBeInTheDocument();
+		expect( screen.queryByRole( 'button', { name: 'View subscription: Fan Membership (Node Daily)' } ) ).not.toBeInTheDocument();
+		expect( screen.getByText( 'Managed on Node Daily' ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'a subscription on this site', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'keeps its own actions, and no link out to another site', async () => {
+		await renderCards( reader( { subscriptions: [ localSubscription ] } ) );
+
+		const items = await openCardMenu( 'Subscription actions: Fan Membership' );
+
+		expect( items.map( item => item.textContent ) ).toEqual( [ 'View subscription', 'Change subscription', 'Refund or cancel' ] );
+		expect( screen.queryByText( /Managed on/ ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'keeps the Payment methods section', async () => {
+		await renderCards( reader( { subscriptions: [ localSubscription ] } ) );
+
+		expect( screen.getByRole( 'heading', { name: 'Payment methods' } ) ).toBeInTheDocument();
+	} );
+} );
+
+describe( 'the numbers on a card', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	/** The value of the card row with this label. */
+	const rowValue = label => screen.getByText( label ).nextElementSibling;
+
+	it( 'shows the subscription number and links its latest order', async () => {
+		await renderCards(
+			profile( {
+				subscriptions: [
+					subscription( { number: '1001', lastOrder: { number: '2002', editUrl: '/wp-admin/post.php?post=2002&action=edit' } } ),
+				],
+			} )
+		);
+
+		expect( screen.getByRole( 'link', { name: '#1001' } ) ).toHaveAttribute( 'href', '/wp-admin/post.php?post=31&action=edit' );
+		expect( screen.getByRole( 'link', { name: '#2002' } ) ).toHaveAttribute( 'href', '/wp-admin/post.php?post=2002&action=edit' );
+	} );
+
+	it( 'shows a group card its numbers, and leaves out the latest order the server sends no member', async () => {
+		const group = {
+			id: 5,
+			number: '5',
+			plan: 'Team plan',
+			status: 'active',
+			members: 2,
+			seatLimit: 5,
+			createdAt: '2026-01-01',
+			lastOrder: { number: '6', editUrl: '/wp-admin/post.php?post=6&action=edit' },
+		};
+		await renderCards( profile( { groups: [ { ...group, role: 'owner' } ], subscriptions: [] } ) );
+		expect( rowValue( 'Subscription number' ) ).toHaveTextContent( '#5' );
+		expect( screen.getByRole( 'link', { name: '#6' } ) ).toBeInTheDocument();
+
+		cleanup();
+		await renderCards(
+			profile( { groups: [ { ...group, role: 'member', lastOrder: null, owner: { name: 'Olive Owner' } } ], subscriptions: [] } )
+		);
+		expect( rowValue( 'Subscription number' ) ).toHaveTextContent( '#5' );
+		expect( screen.queryByText( 'Latest order' ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'the Donations section', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	const donation = overrides => ( {
+		id: 40,
+		number: '40',
+		editUrl: '/wp-admin/post.php?post=40&action=edit',
+		date: '2026-03-01',
+		amount: 25,
+		currency: 'USD',
+		status: 'completed',
+		...overrides,
+	} );
+
+	it( 'lists one-time donations beside the subscriptions, each linked to its order', async () => {
+		await renderCards(
+			profile( {
+				donations: [ donation( { refunded: 10 } ), donation( { id: 41, number: '41', status: 'refunded', refunded: 25 } ) ],
+				donationsMore: false,
+			} )
+		);
+
+		expect( screen.getByRole( 'heading', { name: 'Donations' } ) ).toBeInTheDocument();
+		expect( screen.getByRole( 'link', { name: '#40' } ) ).toHaveAttribute( 'href', '/wp-admin/post.php?post=40&action=edit' );
+		expect( screen.getByText( 'Refunded' ) ).toBeInTheDocument();
+		expect( screen.getAllByText( '$25.00' ) ).toHaveLength( 2 );
+		expect( screen.getAllByText( '$10.00 refunded' ) ).toHaveLength( 1 );
+		expect( screen.queryByText( /most recent/ ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'says it lists the most recent only when the reader has older ones', async () => {
+		await renderCards( profile( { donations: [ donation(), donation( { id: 41, number: '41' } ) ], donationsMore: true } ) );
+
+		expect( screen.getByText( 'Showing the 2 most recent one-time donations.' ) ).toBeInTheDocument();
+	} );
+
+	it( 'is left out for a reader who never donated once', async () => {
+		await renderCards( profile( { donations: [], donationsMore: false } ) );
+
+		expect( screen.queryByRole( 'heading', { name: 'Donations' } ) ).not.toBeInTheDocument();
+	} );
+} );
+
+describe( 'support and donations on the profile', () => {
+	const team = { id: 5, plan: 'Team plan', status: 'on-hold', role: 'owner', createdAt: '2025-12-02', joinedAt: '2026-02-02' };
+	const gift = { id: 40, number: '40', status: 'completed', date: '2026-03-01' };
+	const recurring = overrides => subscription( { id: 50, plan: 'Monthly gift', isDonation: true, ...overrides } );
+	const ended = ( date, reason = 'cancelled' ) => ( { status: 'cancelled', ended: { reason, date } } );
+
+	const section = name => within( screen.getByRole( 'heading', { level: 2, name } ).parentElement );
+	/** The group labels and card titles in a section, in order. */
+	const titles = name => {
+		const headings = section( name ).getAllByRole( 'heading', { level: 3 } );
+		return headings.map( heading => heading.textContent );
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		setHeaderData.mockClear();
+	} );
+
+	it( 'shows one Support badge, whatever the reader holds', async () => {
+		await renderCards( profile( { support: 'lapsed', groups: [ team ] } ) );
+
+		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].badges ).toEqual( [ { label: 'Lapsed', intent: 'medium' } ] );
+	} );
+
+	const cancelledPlan = subscription( { id: 32, ...ended( '2026-02-20' ), lastPayment: '2026-02-20' } );
+	it.each( [
+		[ 'no dates', {}, '' ],
+		[
+			'every date',
+			{ memberSince: '2025-11-01', subscriptions: [ subscription() ], donations: [ gift ] },
+			'Registered November 1, 2025 · Subscribed January 5, 2026 · Last donation March 1, 2026',
+		],
+		[
+			'the earliest live plan, on hold or not',
+			{ subscriptions: [ subscription() ], groups: [ { ...team, id: 6, createdAt: '2026-01-01' }, team ] },
+			'Subscribed December 2, 2025',
+		],
+		[
+			'when a team member joined, if known',
+			{ groups: [ team, { ...team, id: 6, joinedAt: null } ].map( group => ( { ...group, role: 'member' } ) ) },
+			'Subscribed February 2, 2026',
+		],
+		[
+			'a donation but no live plan',
+			{ subscriptions: [ cancelledPlan, subscription( { id: 33, status: 'pending' } ), recurring() ] },
+			'Last donation February 5, 2026',
+		],
+		[
+			'a recurring payment newer than the latest gift',
+			{ donations: [ gift ], subscriptions: [ recurring( { lastPayment: '2026-04-01' } ), recurring( { id: 51, lastPayment: null } ) ] },
+			'Last donation April 1, 2026',
+		],
+		[
+			'a gift, not a newer refunded one',
+			{ donations: [ { ...gift, id: 41, date: '2026-05-01', status: 'refunded' }, gift ], subscriptions: [ recurring() ] },
+			'Last donation March 1, 2026',
+		],
+	] )( 'dates the header with %s', async ( name, overrides, line ) => {
+		await renderCards( profile( { subscriptions: [], signedUpOn: { name: 'Node Daily' }, ...overrides } ) );
+
+		const lines = setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription.split( '\n' );
+		expect( lines ).toEqual( [ 'rae@example.com', line, 'Signed up on Node Daily' ].filter( Boolean ) );
+	} );
+
+	it.each( [
+		[ 'plan', 'Lapsed', 'medium', { subscriptions: [ subscription( ended( '2026-02-05', 'lapsed' ) ) ] } ],
+		[ 'plan', 'Canceled', 'high', { subscriptions: [ cancelledPlan ] } ],
+		[ 'network plan', 'Lapsed', 'medium', { subscriptions: [ { ...networkSubscription, ...ended( null, 'lapsed' ) } ] } ],
+		[ 'team', 'Lapsed', 'medium', { groups: [ { ...team, ...ended( '2026-02-05', 'lapsed' ) } ], subscriptions: [] } ],
+	] )( 'badges an ended %s %s', async ( name, label, intent, overrides ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( screen.getByText( /^(Canceled|Lapsed)$/ ) ).toHaveTextContent( label );
+		expect( screen.getByText( label ).className ).toContain( `is-${ intent }-intent` );
+	} );
+
+	it.each( [
+		[ 'recurring', { subscriptions: [ subscription(), recurring() ] }, [ 'Recurring', 'Monthly gift' ] ],
+		[ 'one-time', { donations: [ gift ] }, [ 'One-time' ] ],
+		[ 'both', { subscriptions: [ recurring(), subscription() ], donations: [ gift ] }, [ 'Recurring', 'Monthly gift', 'One-time' ] ],
+	] )( 'groups donations apart from the plans: %s', async ( name, overrides, expected ) => {
+		await renderCards( profile( overrides ) );
+
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( expected );
+	} );
+
+	it( 'keeps a recurring donation its actions, beside no plan', async () => {
+		await renderCards( profile( { subscriptions: [ recurring() ] } ) );
+
+		expect( section( 'Subscriptions' ).getByText( 'No subscriptions on file.' ) ).toBeInTheDocument();
+		const labels = ( await openCardMenu( 'Subscription actions: Monthly gift' ) ).map( item => item.textContent );
+		expect( labels ).toEqual( [ 'View subscription', 'Change payment method', 'Refund or cancel' ] );
+	} );
+
+	it( 'leaves the last donation out on a site that does not track donations', async () => {
+		window.newspackSubscribers = { tracksDonations: false };
+		await renderCards( profile( { subscriptions: [], donations: [ gift ] } ) );
+		delete window.newspackSubscribers;
+
+		expect( setHeaderData.mock.calls.at( -1 )[ 0 ].sectionDescription ).toBe( 'rae@example.com' );
+	} );
+
+	it( 'orders cards by status, then newest first, by end date once ended', async () => {
+		const plans = [
+			{ plan: 'Ended first', startDate: '2026-03-01', ...ended( '2026-04-01' ) },
+			{ plan: 'Ended last', startDate: '2025-01-01', ...ended( '2026-07-01' ) },
+			{ plan: 'Pending', status: 'pending' },
+			{ plan: 'Older', startDate: '2025-01-01' },
+			{ plan: 'On hold', status: 'on-hold' },
+			{ plan: 'Newer' },
+		].map( ( overrides, id ) => subscription( { id, ...overrides } ) );
+		const network = { ...networkSubscription, startDate: '2025-02-01', ...ended( '2026-06-01' ) };
+		const groups = [ { ...team, createdAt: '2025-03-01', ...ended( '2026-05-01' ) } ];
+		await renderCards( profile( { subscriptions: [ ...plans, network ], groups } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Show 4 more canceled subscriptions' } ) );
+
+		const ordered = [ 'Newer', 'Older', 'On hold', 'Pending', 'Ended last', 'Fan Membership', 'Team plan\u00a0(Group)', 'Ended first' ];
+		expect( titles( 'Subscriptions' ) ).toEqual( ordered );
+	} );
+
+	it( 'folds plans only, and only beside a live plan', async () => {
+		const pair = [ 1, 2 ].map( id => subscription( { id, plan: `Ended ${ id }`, ...ended( `2026-01-0${ 3 - id }` ) } ) );
+		const gifts = [ recurring(), ...pair.map( entry => ( { ...entry, id: entry.id + 2, isDonation: true } ) ) ];
+		await renderCards( profile( { subscriptions: [ ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Ended 1', 'Ended 2' ] );
+
+		cleanup();
+		await renderCards( profile( { subscriptions: [ subscription(), ...pair, ...gifts ] } ) );
+		expect( titles( 'Subscriptions' ) ).toEqual( [ 'Weekly digest' ] );
+		expect( titles( 'Donations' ) ).toEqual( [ 'Recurring', 'Monthly gift', 'Ended 1', 'Ended 2' ] );
 	} );
 } );

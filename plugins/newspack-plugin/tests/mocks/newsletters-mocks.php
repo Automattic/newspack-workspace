@@ -123,7 +123,20 @@ if ( ! class_exists( 'Newspack_Newsletters_Contacts' ) ) {
 
 if ( ! class_exists( 'Newspack_Newsletters' ) ) {
 	class Newspack_Newsletters {
-		const EMAIL_HTML_META = 'newspack_email_html';
+		const EMAIL_HTML_META                   = 'newspack_email_html';
+		const NEWSPACK_NEWSLETTERS_PALETTE_META = 'newspack_newsletters_color_palette';
+
+		public static function update_color_palette( $palette ) {
+			return update_option(
+				self::NEWSPACK_NEWSLETTERS_PALETTE_META,
+				wp_json_encode(
+					array_merge(
+						json_decode( (string) get_option( self::NEWSPACK_NEWSLETTERS_PALETTE_META, '{}' ), true ) ?? [],
+						$palette
+					)
+				)
+			);
+		}
 
 		/**
 		 * Default return value of is_service_provider_configured(). Tests that
@@ -136,6 +149,31 @@ if ( ! class_exists( 'Newspack_Newsletters' ) ) {
 
 		public static function reset_calls() {
 			self::$is_service_provider_configured = true;
+		}
+
+		/**
+		 * How many times get_esp_lists() has been called. In production each call
+		 * asks the ESP, so tests can assert a code path makes none.
+		 *
+		 * @var int
+		 */
+		public static $esp_lists_calls = 0;
+
+		/**
+		 * What get_esp_lists() returns. Set a WP_Error to simulate the ESP failing.
+		 *
+		 * @var array|\WP_Error
+		 */
+		public static $esp_lists_fixture = [];
+
+		/**
+		 * The configured ESP's lists. Empty unless a test sets $esp_lists_fixture.
+		 *
+		 * @return array|\WP_Error
+		 */
+		public static function get_esp_lists() {
+			++self::$esp_lists_calls;
+			return self::$esp_lists_fixture;
 		}
 
 		public static function service_provider() {
@@ -190,14 +228,36 @@ if ( ! class_exists( 'Newspack_Newsletters_Subscription' ) ) {
 		 */
 		public static $get_lists_calls = 0;
 
+		/**
+		 * Number of get_contact_lists() calls since the last reset.
+		 *
+		 * @var int
+		 */
+		public static $get_contact_lists_calls = 0;
+
+		/**
+		 * Return value of has_subscription_management(). Tests of a provider
+		 * without list management flip this to false.
+		 *
+		 * @var bool
+		 */
+		public static $has_subscription_management = true;
+
 		public static function reset_calls() {
-			self::$contact_lists   = [];
-			self::$contact_data    = [];
-			self::$lists           = null;
-			self::$get_lists_calls = 0;
+			self::$contact_lists               = [];
+			self::$contact_data                = [];
+			self::$lists                       = null;
+			self::$get_lists_calls             = 0;
+			self::$get_contact_lists_calls     = 0;
+			self::$has_subscription_management = true;
+		}
+
+		public static function has_subscription_management() {
+			return self::$has_subscription_management;
 		}
 
 		public static function get_contact_lists( $email ) {
+			self::$get_contact_lists_calls++;
 			return self::$contact_lists[ $email ] ?? [];
 		}
 

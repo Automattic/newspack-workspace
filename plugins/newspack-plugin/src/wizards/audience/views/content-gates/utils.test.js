@@ -2,10 +2,13 @@
  * Internal dependencies
  */
 import {
+	filterGates,
+	getContentRuleConfig,
 	getGateStatusBadgeIntent,
 	getMeteringCount,
 	getMeteringDescription,
 	getPriorityWarnings,
+	getUsefulGateFilterValues,
 	hasOwnMeter,
 	hasSharedMeteredPath,
 	isGateMetered,
@@ -509,5 +512,90 @@ describe( 'getPriorityWarnings', () => {
 		] );
 
 		expect( warnings ).toHaveProperty( '1' );
+	} );
+
+	it( 'stays quiet when the two gates cover posts of ages that never meet', () => {
+		const ageRule = ( comparison, days ) => ( { slug: 'published_age', value: { comparison, duration_value: days, duration_unit: 'days' } } );
+		const freeFirstMonth = registrationGate( 1, [ ...allPosts, ageRule( 'less_than', 30 ) ] );
+
+		expect( getPriorityWarnings( rank( [ freeFirstMonth, paidGate( 2, [ ...allPosts, ageRule( 'more_than', 30 ) ] ) ] ) ) ).toEqual( {} );
+		// From day 7 to day 30, a post falls under both.
+		expect( getPriorityWarnings( rank( [ freeFirstMonth, paidGate( 2, [ ...allPosts, ageRule( 'more_than', 7 ) ] ) ] ) ) ).toEqual( {
+			1: warning,
+		} );
+	} );
+} );
+
+describe( 'gate toolbar filters', () => {
+	const gate = ( id, overrides = {} ) => ( { id, title: `Gate ${ id }`, status: 'publish', ...overrides } );
+	const ids = gates => gates.map( ( { id } ) => id );
+	const noMeter = { enabled: false };
+	const paid = { active: true, access_rules: [ [ { slug: 'subscription' } ] ], metering: noMeter };
+
+	it( 'returns every gate, in order, with nothing chosen', () => {
+		expect( ids( filterGates( [ gate( 2 ), gate( 1 ) ], {} ) ) ).toEqual( [ 2, 1 ] );
+	} );
+
+	it( 'searches decoded titles, ignoring case and outer spaces', () => {
+		const gates = [ gate( 1, { title: 'Sport &amp; Culture' } ), gate( 2, { title: 'News' } ) ];
+		expect( ids( filterGates( gates, { search: ' sport & ' } ) ) ).toEqual( [ 1 ] );
+	} );
+
+	it( 'treats every unpublished status as inactive', () => {
+		const gates = [ gate( 1 ), gate( 2, { status: 'draft' } ), gate( 3, { status: 'pending' } ) ];
+		expect( ids( filterGates( gates, { status: 'active' } ) ) ).toEqual( [ 1 ] );
+		expect( ids( filterGates( gates, { status: 'inactive' } ) ) ).toEqual( [ 2, 3 ] );
+	} );
+
+	it( 'lists a gate with both access types under each', () => {
+		const gates = [
+			gate( 1, { registration: { active: true }, custom_access: paid } ),
+			gate( 2, { registration: { active: true } } ),
+			gate( 3, { custom_access: paid } ),
+		];
+		expect( ids( filterGates( gates, { access: 'registered' } ) ) ).toEqual( [ 1, 2 ] );
+		expect( ids( filterGates( gates, { access: 'paid' } ) ) ).toEqual( [ 1, 3 ] );
+	} );
+
+	it( 'matches the Paid Access column: a meter counts, an empty switched-on section does not', () => {
+		const gates = [
+			gate( 1, { custom_access: { active: true, access_rules: [], metering: { enabled: true } } } ),
+			gate( 2, { custom_access: { active: true, access_rules: [], metering: noMeter } } ),
+			gate( 3, { custom_access: { active: false, access_rules: [ [ { slug: 'subscription' } ] ], metering: noMeter } } ),
+		];
+		expect( ids( filterGates( gates, { access: 'paid' } ) ) ).toEqual( [ 1 ] );
+	} );
+
+	it( 'offers only values that match some gates but not all', () => {
+		expect( getUsefulGateFilterValues( [ gate( 1 ), gate( 2 ) ], 'status' ) ).toEqual( [] );
+		expect( getUsefulGateFilterValues( [ gate( 1 ), gate( 2, { status: 'draft' } ) ], 'status' ) ).toEqual( [ 'active', 'inactive' ] );
+		expect(
+			getUsefulGateFilterValues(
+				[ gate( 1, { registration: { active: true }, custom_access: paid } ), gate( 2, { registration: { active: true } } ) ],
+				'access'
+			)
+		).toEqual( [ 'paid' ] );
+	} );
+} );
+
+describe( 'getContentRuleConfig', () => {
+	afterEach( () => {
+		delete window.newspackAudienceContentGates;
+	} );
+
+	it( 'prefers the available config, falls back to the extra one, and returns undefined for unknown slugs', () => {
+		window.newspackAudienceContentGates = {
+			available_content_rules: { category: { name: 'Categories', default: [] }, both: { name: 'Offered', default: [] } },
+			extra_content_rules: { np_section: { name: 'Sections', default: [] }, both: { name: 'Extra', default: [] } },
+		};
+		expect( getContentRuleConfig( 'category' ).name ).toBe( 'Categories' );
+		expect( getContentRuleConfig( 'both' ).name ).toBe( 'Offered' );
+		expect( getContentRuleConfig( 'np_section' ).name ).toBe( 'Sections' );
+		expect( getContentRuleConfig( 'nope' ) ).toBeUndefined();
+	} );
+
+	it( 'tolerates missing config maps', () => {
+		window.newspackAudienceContentGates = {};
+		expect( getContentRuleConfig( 'category' ) ).toBeUndefined();
 	} );
 } );
