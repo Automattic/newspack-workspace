@@ -457,6 +457,39 @@ describe( 'A/B Tests tab', () => {
 		).toBeInTheDocument();
 	} );
 
+	it( 'names the overlays that can show instead of a test, and the readers each can take', async () => {
+		mockRoutes(
+			listResponse( [
+				test(
+					'cmp',
+					{ a: prompt( 1 ), b: prompt( 2 ) },
+					{
+						started_at: '2026-10-01T00:00:00Z',
+						competitors: [
+							{ id: 7, title: 'Newer overlay', edit_link: '/wp-admin/post.php?post=7&action=edit', segments: [] },
+							{ id: 8, title: 'Members overlay', edit_link: null, segments: [ 'Members', 'Donors' ] },
+						],
+					}
+				),
+				test( 'alone', { a: prompt( 3 ), b: prompt( 4 ) }, { started_at: '2026-10-01T00:00:00Z', competitors: [] } ),
+			] )
+		);
+		render( <ABTests /> );
+		const card = await screen.findByRole( 'region', { name: 'Test cmp' } );
+		expect( within( card ).getByText( /Other overlays can show instead of this test/ ) ).toBeInTheDocument();
+		const items = within( card ).getAllByRole( 'listitem' );
+		expect( items.map( item => item.textContent ) ).toEqual( [
+			'Newer overlay (all readers)',
+			'Members overlay (readers in Members and Donors)',
+		] );
+		expect( within( items[ 0 ] ).getByRole( 'link', { name: 'Newer overlay' } ) ).toHaveAttribute(
+			'href',
+			'/wp-admin/post.php?post=7&action=edit'
+		);
+		expect( within( items[ 1 ] ).queryByRole( 'link' ) ).not.toBeInTheDocument();
+		expect( within( cardFor( 'Test alone' ) ).queryByText( /can show instead of this test/ ) ).not.toBeInTheDocument();
+	} );
+
 	it( 'renames a test and updates its card', async () => {
 		mockRoutes( listResponse( [ test( 'inc', { a: prompt( 1 ) } ) ] ), {
 			'/newspack-popups/v1/ab-tests/inc/name': () => Promise.resolve( { test_id: 'inc', name: 'Year-end appeal' } ),

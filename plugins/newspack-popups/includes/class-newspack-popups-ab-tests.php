@@ -822,6 +822,9 @@ final class Newspack_Popups_AB_Tests {
 	 *                 see every published prompt with the letter. `prompt_count`
 	 *                 counts every untrashed prompt with the Test ID, those with no
 	 *                 version included, since a start refuses a test that has any.
+	 *                 `competitors` lists the overlays that can show in place of
+	 *                 the test for some readers, empty unless the test is splitting
+	 *                 (see get_competing_overlays()).
 	 */
 	public static function get_tests() {
 		$prompts = get_posts(
@@ -931,10 +934,11 @@ final class Newspack_Popups_AB_Tests {
 			// paused test reads as not started. Liveness comes from the status, not the
 			// dates: wp_publish_post(), which the Campaigns wizard uses, leaves a
 			// published draft's GMT date empty.
-			$splitting          = in_array( 'a', $live, true ) && count( $live ) > 1;
-			$test['started_at'] = $splitting ? ( $starts[ $test_id ] ?? self::get_started_at( $published_at ) ) : null;
-			$test['status']     = 'active';
-			$tests[]            = $test;
+			$splitting           = in_array( 'a', $live, true ) && count( $live ) > 1;
+			$test['started_at']  = $splitting ? ( $starts[ $test_id ] ?? self::get_started_at( $published_at ) ) : null;
+			$test['status']      = 'active';
+			$test['competitors'] = $splitting ? self::get_competing_overlays( $test_id, array_merge( ...array_values( $letters ) ) ) : [];
+			$tests[]             = $test;
 		}
 
 		// An ended test's prompts no longer carry its ID, so it is listed from its
@@ -1924,6 +1928,141 @@ final class Newspack_Popups_AB_Tests {
 				rest_sanitize_boolean( get_post_meta( $prompt->ID, 'manual_only', true ) )
 			),
 		];
+	}
+
+	/**
+	 * The published overlays that can show in place of an overlay test for some
+	 * readers.
+	 *
+	 * A page shows one overlay, the first eligible one in page order. That order
+	 * mirrors the inserter: time-triggered overlays come before the rest, then
+	 * overlays with fewer segments before those with more, with unsegmented ones
+	 * last, then newest first, with a test's versions placed at the date of its
+	 * oldest version in the same trigger group and tier. An overlay counts against a version it ranks above when
+	 * they can share a page (each has no categories, or they share one; tags
+	 * likewise) and a reader (either is unsegmented, or they share an enabled
+	 * segment). Frequency, exclusions and post types are left out, which is why
+	 * the tab says the other overlay "can" show.
+	 *
+	 * @param string    $test_id Test ID as stored.
+	 * @param WP_Post[] $prompts The test's prompts; only the published overlays count.
+	 * @return array[] Each `[ 'id', 'title', 'edit_link', 'segments' ]`, newest
+	 *                 first. `segments` names the enabled segments whose readers
+	 *                 the overlay can take, and is empty when it can take all of
+	 *                 the test's readers.
+	 */
+	private static function get_competing_overlays( $test_id, array $prompts ) {
+		$versions = array_values(
+			array_filter(
+				array_map( [ __CLASS__, 'describe_overlay_rank' ], array_filter( $prompts, fn( $prompt ) => 'publish' === $prompt->post_status ) )
+			)
+		);
+		if ( ! $versions ) {
+			return [];
+		}
+		// The inserter ranks versions together only within one sort: one trigger
+		// group and one tier.
+		$test_dates = [];
+		foreach ( $versions as $version ) {
+			$key                = $version['trigger'] . '|' . $version['tier'];
+			$test_dates[ $key ] = min( $test_dates[ $key ] ?? $version['date'], $version['date'] );
+		}
+
+		$enabled = [];
+		foreach ( Newspack_Popups_Segmentation::get_segments( false ) as $segment ) {
+			$enabled[ (int) $segment['id'] ] = $segment['name'];
+		}
+
+		$others = get_posts(
+			[
+				'post_type'      => Newspack_Popups::NEWSPACK_POPUPS_CPT,
+				'post_status'    => 'publish',
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- Prompts CPT; config-scale.
+				'orderby'        => 'date',
+				'order'          => 'DESC',
+				'meta_key'       => 'placement', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'     => Newspack_Popups_Model::get_overlay_placements(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'meta_compare'   => 'IN',
+			]
+		);
+
+		$competitors = [];
+		foreach ( $others as $other ) {
+			if ( trim( (string) get_post_meta( $other->ID, self::META_TEST_ID, true ) ) === $test_id ) {
+				continue;
+			}
+			$rank = self::describe_overlay_rank( $other );
+			if ( ! $rank ) {
+				continue;
+			}
+			$all_readers = false;
+			$segments    = [];
+			foreach ( $versions as $version ) {
+				$outranks = $rank['trigger'] !== $version['trigger']
+					? $rank['trigger'] < $version['trigger']
+					: [ $rank['tier'], $test_dates[ $version['trigger'] . '|' . $version['tier'] ] ] < [ $version['tier'], $rank['date'] ];
+				if ( ! $outranks || ! self::share_terms( $rank['categories'], $version['categories'] ) || ! self::share_terms( $rank['tags'], $version['tags'] ) ) {
+					continue;
+				}
+				if ( ! $rank['segments'] ) {
+					$all_readers = true;
+					continue;
+				}
+				$shared   = $version['segments'] ? array_intersect( $rank['segments'], $version['segments'] ) : $rank['segments'];
+				$segments = array_merge( $segments, array_intersect( $shared, array_keys( $enabled ) ) );
+			}
+			if ( ! $all_readers && ! $segments ) {
+				continue;
+			}
+			$competitors[] = [
+				'id'        => (int) $other->ID,
+				'title'     => $other->post_title,
+				'edit_link' => get_edit_post_link( $other->ID, 'raw' ),
+				'segments'  => $all_readers ? [] : array_values( array_map( fn( $id ) => $enabled[ $id ], array_unique( $segments ) ) ),
+			];
+		}
+		return $competitors;
+	}
+
+	/**
+	 * What decides an overlay's place in page order, and where it can show.
+	 *
+	 * @param WP_Post $prompt Prompt.
+	 * @return array|null `trigger` (0 for time-triggered, 1 otherwise), `tier`
+	 *                    (segment count, PHP_INT_MAX for none), `date`, and the
+	 *                    `segments`, `categories` and `tags` term IDs; null for
+	 *                    a prompt that isn't an overlay the inserter places.
+	 */
+	private static function describe_overlay_rank( $prompt ) {
+		$placement = get_post_meta( $prompt->ID, 'placement', true );
+		if ( ! in_array( $placement, Newspack_Popups_Model::get_overlay_placements(), true ) || rest_sanitize_boolean( get_post_meta( $prompt->ID, 'manual_only', true ) ) ) {
+			return null;
+		}
+		$trigger  = get_post_meta( $prompt->ID, 'trigger_type', true );
+		$segments = array_map( 'intval', wp_list_pluck( Newspack_Popups_Model::get_popup_segments( $prompt->ID ), 'term_id' ) );
+		return [
+			// An unset trigger is a time trigger, as get_popup_options() defaults it.
+			'trigger'    => ( '' === $trigger || 'time' === $trigger ) ? 0 : 1,
+			'tier'       => $segments ? count( $segments ) : PHP_INT_MAX,
+			'date'       => $prompt->post_date,
+			'segments'   => $segments,
+			'categories' => wp_get_post_terms( $prompt->ID, 'category', [ 'fields' => 'ids' ] ),
+			'tags'       => wp_get_post_terms( $prompt->ID, 'post_tag', [ 'fields' => 'ids' ] ),
+		];
+	}
+
+	/**
+	 * Whether two prompts can show on one page as far as one taxonomy goes: a
+	 * prompt with no terms shows whatever the page's.
+	 *
+	 * @param int[]|WP_Error $a One prompt's term IDs.
+	 * @param int[]|WP_Error $b The other's.
+	 * @return bool
+	 */
+	private static function share_terms( $a, $b ) {
+		$a = is_array( $a ) ? $a : [];
+		$b = is_array( $b ) ? $b : [];
+		return ! $a || ! $b || (bool) array_intersect( $a, $b );
 	}
 
 	/**
