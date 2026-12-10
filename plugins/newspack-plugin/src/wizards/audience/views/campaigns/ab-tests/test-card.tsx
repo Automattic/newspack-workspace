@@ -480,14 +480,14 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 		notices.push(
 			<Notice key="competitors" status="info" isDismissible={ false } spokenMessage="">
 				{ _n(
-					'Another overlay can show instead of this test, so its result only covers readers who could see the test:',
-					'Other overlays can show instead of this test, so its result only covers readers who could see the test:',
+					'Another overlay can show instead of this test, so its results only cover readers who could see it:',
+					'Other overlays can show instead of this test, so its results only cover readers who could see it:',
 					competitors.length,
 					'newspack-plugin'
 				) }
 				<ul className="newspack-ab-tests__competitors">
 					{ competitors.map( competitor => {
-						const title = decodeEntities( competitor.title );
+						const title = decodeEntities( competitor.title ) || __( '(no title)', 'newspack-plugin' );
 						return (
 							<li key={ competitor.id }>
 								{ competitor.edit_link ? <a href={ competitor.edit_link }>{ title }</a> : title }{ ' ' }

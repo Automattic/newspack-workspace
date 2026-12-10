@@ -468,6 +468,7 @@ describe( 'A/B Tests tab', () => {
 						competitors: [
 							{ id: 7, title: 'Newer overlay', edit_link: '/wp-admin/post.php?post=7&action=edit', segments: [] },
 							{ id: 8, title: 'Members overlay', edit_link: null, segments: [ 'Members', 'Donors' ] },
+							{ id: 9, title: '', edit_link: '/wp-admin/post.php?post=9&action=edit', segments: [] },
 						],
 					}
 				),
@@ -481,12 +482,14 @@ describe( 'A/B Tests tab', () => {
 		expect( items.map( item => item.textContent ) ).toEqual( [
 			'Newer overlay (all readers)',
 			'Members overlay (readers in Members and Donors)',
+			'(no title) (all readers)',
 		] );
 		expect( within( items[ 0 ] ).getByRole( 'link', { name: 'Newer overlay' } ) ).toHaveAttribute(
 			'href',
 			'/wp-admin/post.php?post=7&action=edit'
 		);
 		expect( within( items[ 1 ] ).queryByRole( 'link' ) ).not.toBeInTheDocument();
+		expect( within( items[ 2 ] ).getByRole( 'link', { name: '(no title)' } ) ).toBeInTheDocument();
 		expect( within( cardFor( 'Test alone' ) ).queryByText( /can show instead of this test/ ) ).not.toBeInTheDocument();
 	} );
 
