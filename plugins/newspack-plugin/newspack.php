@@ -15,6 +15,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// No-op touch to trigger the E2E release gate for a first end-to-end run (Part of NPPM-2919). Revert before merge.
+
 define( 'NEWSPACK_PLUGIN_VERSION', '6.61.5' );
 
 // Path to the main Newspack plugin file.
