@@ -131,7 +131,8 @@
 		}
 
 		.woocommerce-billing-fields__field-wrapper,
-		.woocommerce-shipping-fields__field-wrapper {
+		.woocommerce-shipping-fields__field-wrapper,
+		.newspack-wcsg--gift-fields {
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--newspack-ui-spacer-5, 24px);

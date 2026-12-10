@@ -34,13 +34,22 @@ $allowed_tags = [
 		<?php if ( ! $is_renewal ) : ?>
 		<div class="<?php echo $is_gift_mode ? 'newspack-wcsg--gift-fields' : 'newspack-wcsg--gift-email'; ?>">
 			<?php if ( $is_gift_mode ) : ?>
-			<p id="newspack_gift_recipient_name_field" class="form-row form-row-wide<?php echo $is_gift_mode ? ' validate-required' : ''; ?>">
-				<label for="newspack_gift_recipient_name">
-					<?php esc_html_e( 'Their name', 'newspack-plugin' ); ?>
-					<?php echo $is_gift_mode ? wp_kses( $required_tag, $allowed_tags ) : ''; ?>
+			<p id="newspack_gift_recipient_first_name_field" class="form-row form-row-first validate-required">
+				<label for="newspack_gift_recipient_first_name">
+					<?php esc_html_e( 'First name', 'newspack-plugin' ); ?>
+					<?php echo wp_kses( $required_tag, $allowed_tags ); ?>
 				</label>
 				<span class="woocommerce-input-wrapper">
-					<input type="text" class="input-text" id="newspack_gift_recipient_name" name="newspack_gift_recipient_name" autocomplete="off" aria-required="true" />
+					<input type="text" class="input-text" id="newspack_gift_recipient_first_name" name="newspack_gift_recipient_first_name" autocomplete="off" aria-required="true" />
+				</span>
+			</p>
+			<p id="newspack_gift_recipient_last_name_field" class="form-row form-row-last validate-required">
+				<label for="newspack_gift_recipient_last_name">
+					<?php esc_html_e( 'Last name', 'newspack-plugin' ); ?>
+					<?php echo wp_kses( $required_tag, $allowed_tags ); ?>
+				</label>
+				<span class="woocommerce-input-wrapper">
+					<input type="text" class="input-text" id="newspack_gift_recipient_last_name" name="newspack_gift_recipient_last_name" autocomplete="off" aria-required="true" />
 				</span>
 			</p>
 			<?php endif; ?>
