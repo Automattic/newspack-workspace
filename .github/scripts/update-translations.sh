@@ -144,14 +144,17 @@ resolve_unit() {
 	# path, so a file keyed to a source path is simply never opened.
 	UNIT_EXCLUDE="release"
 
-	# newspack-plugin never registers script translations, so WordPress opens
-	# none of its JSON. Its .po also references content-hashed bundles
-	# (dist/<name>.<hash>.js): make-json would write a new JSON file for every
-	# new hash and, with --no-purge, never remove the old one, so each release
-	# would commit another batch of files nothing reads.
+	# newspack-plugin registers script translations only for the blocks it
+	# bundles from newspack-blocks, whose editor bundles have stable names. Its
+	# .po also references content-hashed bundles (dist/<name>.<hash>.js):
+	# make-json would write a new JSON file for every new hash and, with
+	# --no-purge, never remove the old one, so each release would commit
+	# another batch of files nothing reads. UNIT_JSON_SCRIPTS limits the JSON
+	# kept to the listed scripts; empty keeps all of it.
 	UNIT_MAKE_JSON=true
+	UNIT_JSON_SCRIPTS=()
 	if [ "$unit" = "plugins/newspack-plugin" ]; then
-		UNIT_MAKE_JSON=false
+		UNIT_JSON_SCRIPTS=( dist/editor.js dist/placeholder_blocks.js )
 	fi
 
 	if [ "$unit" = "themes/newspack-theme" ]; then
@@ -270,8 +273,23 @@ generate_unit() {
 			msgmerge --quiet "$base" "$(basename "$UNIT_POT")" -o "$base.tmp"
 			mv "$base.tmp" "$base"
 			msgfmt "$base" -o "${base%.po}.mo"
-			if $UNIT_MAKE_JSON; then
+			if $UNIT_MAKE_JSON && [ ${#UNIT_JSON_SCRIPTS[@]} -eq 0 ]; then
 				php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$base" .
+			elif $UNIT_MAKE_JSON; then
+				# WordPress names a script's translation file
+				# <domain>-<locale>-<md5 of the script's relative path>.json,
+				# so write everything to a scratch directory and keep only
+				# the listed scripts' files.
+				local json_tmp script json
+				json_tmp=$(mktemp -d)
+				php -d memory_limit=512M -d xdebug.max_nesting_level=512 "$wp_bin" i18n make-json --no-purge "$base" "$json_tmp"
+				for script in "${UNIT_JSON_SCRIPTS[@]}"; do
+					json="${base%.po}-$(php -r 'echo md5( $argv[1] );' "$script").json"
+					if [ -f "$json_tmp/$json" ]; then
+						mv "$json_tmp/$json" "$json"
+					fi
+				done
+				rm -rf "$json_tmp"
 			fi
 		)
 	done
