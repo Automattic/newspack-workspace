@@ -4,13 +4,13 @@
 import apiFetch from '@wordpress/api-fetch';
 import { BlockPreview } from '@wordpress/block-editor';
 import type { Block } from '@wordpress/blocks';
-import { Button, CheckboxControl, Modal } from '@wordpress/components';
+import { Modal } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
-import { Badge, Field, Fieldset, Radio, RadioGroup, Skeleton, Stack } from '@wordpress/ui';
+import { Badge, Button, CheckboxControl, Field, Fieldset, Radio, RadioGroup, Skeleton, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -155,16 +155,13 @@ export default function TemplatePickerModal( { options, postType, defaultTemplat
 				<div>
 					{ canMakeDefault && (
 						<CheckboxControl
-							__nextHasNoMarginBottom
 							label={ getDefaultCheckboxLabel( postType ) }
 							checked={ makeDefault }
-							onChange={ setMakeDefault }
+							onCheckedChange={ checked => setMakeDefault( checked ) }
 						/>
 					) }
 				</div>
-				<Button variant="primary" __next40pxDefaultSize onClick={ onConfirm }>
-					{ __( 'Use Template', 'newspack-block-theme' ) }
-				</Button>
+				<Button onClick={ onConfirm }>{ __( 'Use Template', 'newspack-block-theme' ) }</Button>
 			</Stack>
 		</Modal>
 	);
