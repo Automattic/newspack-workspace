@@ -1342,14 +1342,14 @@
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1296px)"
+			"title": "Single - Wide Image (1216px)"
 		},
 		{
 			"name": "single/wide-image--no-featured-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1296px) (No featured image)"
+			"title": "Single - Wide Image (1216px) (No featured image)"
 		},
 		{
 			"name": "single/full-width-image",
