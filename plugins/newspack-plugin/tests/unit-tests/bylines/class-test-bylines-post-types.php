@@ -72,17 +72,11 @@ class Test_Bylines_Post_Types extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Posts support custom bylines by default.
+	 * By default only posts support custom bylines, and only posts get the meta.
 	 */
 	public function test_default_post_types() {
-		$this->assertSame( [ 'post' ], Bylines::get_post_types() );
-	}
-
-	/**
-	 * Without the filter, other post types get no byline meta.
-	 */
-	public function test_meta_not_registered_for_other_post_types_by_default() {
 		Bylines::register_post_meta();
+		$this->assertSame( [ 'post' ], Bylines::get_post_types() );
 		$this->assertTrue( registered_meta_key_exists( 'post', Bylines::META_KEY_BYLINE, 'post' ) );
 		$this->assertFalse( registered_meta_key_exists( 'post', Bylines::META_KEY_BYLINE, self::POST_TYPE ) );
 	}

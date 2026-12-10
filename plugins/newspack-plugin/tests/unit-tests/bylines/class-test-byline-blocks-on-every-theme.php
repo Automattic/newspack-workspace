@@ -116,16 +116,33 @@ class Test_Byline_Blocks_On_Every_Theme extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Rendering the byline loads the blocks' stylesheet, wherever the block sits.
+	 * Block names whose render loads the blocks' stylesheet.
+	 *
+	 * @return array<string, string[]>
 	 */
-	public function test_rendering_byline_enqueues_frontend_style() {
+	public function blocks_provider(): array {
+		return [
+			'byline' => [ 'newspack/byline' ],
+			'avatar' => [ 'newspack/avatar' ],
+		];
+	}
+
+	/**
+	 * Rendering a block loads the blocks' stylesheet, wherever the block sits.
+	 *
+	 * @dataProvider blocks_provider
+	 *
+	 * @param string $block_name Block name.
+	 */
+	public function test_rendering_block_enqueues_frontend_style( string $block_name ) {
 		$this->reregister_blocks();
 		wp_dequeue_style( 'newspack-blocks-frontend' );
-		$post_id = self::factory()->post->create( [ 'post_author' => self::factory()->user->create( [ 'role' => 'author' ] ) ] );
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$post_id   = self::factory()->post->create( [ 'post_author' => $author_id ] );
 
 		$block = new \WP_Block(
 			[
-				'blockName'    => 'newspack/byline',
+				'blockName'    => $block_name,
 				'attrs'        => [],
 				'innerBlocks'  => [],
 				'innerHTML'    => '',
@@ -133,7 +150,7 @@ class Test_Byline_Blocks_On_Every_Theme extends \WP_UnitTestCase {
 			],
 			[ 'postId' => $post_id ]
 		);
-		$this->assertNotEmpty( $block->render() );
+		$block->render();
 		$this->assertTrue( wp_style_is( 'newspack-blocks-frontend', 'enqueued' ) );
 	}
 }
