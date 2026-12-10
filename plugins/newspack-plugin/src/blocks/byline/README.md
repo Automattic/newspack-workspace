@@ -20,7 +20,7 @@ The block checks for author information in the following order:
 
 | Attribute | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `prefix` | string | `"By"` | Text displayed before author names. A space is added automatically after the prefix. Hidden in inspector when custom byline is active. |
+| `prefix` | string | `"By"` | Text displayed before author names. A space is added automatically after the prefix. An empty or whitespace-only prefix shows no prefix. Hidden in inspector when custom byline is active. |
 | `linkToAuthorArchive` | boolean | `true` | Whether to link author names to their archive pages. Hidden in inspector when custom byline is active. |
 
 When a custom byline is enabled, both settings are hidden in the block inspector since custom bylines control their own prefix and link behavior.
@@ -31,7 +31,9 @@ The block reads from the CoAuthors Plus data store (`cap/authors`) for real-time
 
 ## Availability
 
-This block replaces the Post Author block and is only available in block themes. For Newspack's classic theme, custom bylines are handled through the `pre_newspack_posted_by` filter, and CoAuthors Plus support is added through custom code.
+This block replaces the Post Author block in block themes. It is registered on classic themes too but stays out of the inserter there, so plugins such as Rolling Coverage can use it in their own layouts. The classic theme's own bylines still come from the `pre_newspack_posted_by` filter.
+
+Custom bylines are available on posts. Another post type can opt in with the `newspack_bylines_post_types` filter; it needs `custom-fields` support.
 
 ## Usage with block theme patterns
 

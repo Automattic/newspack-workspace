@@ -24,7 +24,7 @@ The block follows the same priority as the [Byline block](../byline/README.md) t
 | `linkToAuthorArchive` | boolean | `false` | Whether to wrap the avatar in a link to the author's archive page. |
 
 ## Block styles
-When CoAuthors Plus is active, a **Stacked** block style is registered. This overlaps avatars horizontally using negative margins and a radial mask, producing a compact, grouped layout for multi-author posts.
+When CoAuthors Plus is active, an **Overlapped** block style is offered in the editor. Each avatar overlaps the previous one by 17.5% of its size, and the previous avatar is cut to the next one's shape with an even 2px gap, so multiple authors read as one group. The cut is an SVG mask printed on each avatar, mirrored on right-to-left sites. Corner radii that aren't plain numbers, such as presets, get no cut. The `is-style-overlapped` class works without CoAuthors Plus too, for example with a custom byline that names several authors.
 
 ## Editor behavior
 
@@ -40,7 +40,7 @@ In a Query Loop context, the block reads author data from the `newspack_author_i
 
 ## Availability
 
-This block is only available in block themes. It replaces the core Avatar block in Newspack Block Theme patterns.
+This block is registered on every theme. On block themes it is offered in the inserter and replaces the core Avatar block in the Newspack Block Theme patterns. On classic themes it stays out of the inserter, so plugins such as Rolling Coverage can use it in their own layouts.
 
 ## Usage with block theme patterns
 
@@ -48,13 +48,13 @@ The block theme includes two post-meta patterns that use this block:
 
 **Avatar, Byline, and Date on multiple lines** (48px avatar, stacked layout):
 ```html
-<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true} /-->
+<!-- wp:newspack/avatar {"size":48,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 ```
 Used by post header Style 1, which is the default for most single post templates (`single.html`, `large-image.html`, `wide-image.html`, `full-width-image.html`, `50-50-image.html`).
 
 **Avatar, Byline, and Date on the same line** (24px avatar, compact horizontal layout):
 ```html
-<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true} /-->
+<!-- wp:newspack/avatar {"size":24,"linkToAuthorArchive":true,"className":"is-style-overlapped"} /-->
 ```
 Used by post header Style 2, which is used in the `sidebar-layout.html` template.
 
