@@ -1088,10 +1088,10 @@ class Access_Rules {
 	 * email is not proof of ownership of an order: matching on it would let a
 	 * reader who sets their address to someone else's billing email inherit that
 	 * person's purchases. Guest orders (no customer ID) therefore never grant
-	 * access. That is not a flow Newspack supports: with Reader Activation on,
-	 * guest checkout is disabled and every order is placed by a reader account.
-	 * Guest orders from elsewhere (placed before Reader Activation, created by
-	 * hand, imported) can be linked to the reader's account in WooCommerce.
+	 * access. Modal checkout places one when a logged-out reader pays with an
+	 * email that already has an account; others come from outside Newspack
+	 * (placed before Reader Activation, created by hand, imported). Linking a
+	 * guest order to the reader's account in WooCommerce makes it count.
 	 *
 	 * @param int   $user_id User ID.
 	 * @param array $args {
