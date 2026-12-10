@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Newspack 6.56.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-plugin\n"
-"POT-Creation-Date: 2026-12-08T19:07:48+00:00\n"
+"POT-Creation-Date: 2026-12-10T21:54:44+00:00\n"
 "PO-Revision-Date: 2026-11-12 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: German (Formal)\n"
@@ -87,7 +87,7 @@ msgid "%s must be a same-site URL."
 msgstr ""
 
 #. translators: %s: Modified date.
-#: includes/class-blocks.php:151 includes/class-post-date.php:280
+#: includes/class-blocks.php:151 includes/class-post-date.php:281
 #, php-format
 msgid "Updated %s"
 msgstr ""
@@ -1252,12 +1252,12 @@ msgid ""
 msgstr ""
 
 #. translators: %s: Human-readable time difference.
-#: includes/class-post-date.php:85
+#: includes/class-post-date.php:86
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: includes/class-post-date.php:404
+#: includes/class-post-date.php:405
 msgid "Updated"
 msgstr ""
 
@@ -3230,11 +3230,11 @@ msgstr "Ungültiger Sperrmodus."
 msgid "Invalid gate setting key."
 msgstr "Ungültiger Einstellungsschlüssel für die Sperre."
 
-#: includes/content-gate/class-content-restriction-control.php:171
+#: includes/content-gate/class-content-restriction-control.php:172
 msgid "Content within specific categories."
 msgstr ""
 
-#: includes/content-gate/class-content-restriction-control.php:176
+#: includes/content-gate/class-content-restriction-control.php:177
 msgid "Content labeled with certain tags."
 msgstr ""
 

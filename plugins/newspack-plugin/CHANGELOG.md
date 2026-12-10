@@ -1,3 +1,10 @@
+## newspack [6.61.4](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.3...newspack@6.61.4) (2026-12-10)
+
+
+### Bug Fixes
+
+* stop Custom Fields saves undoing editor sidebar toggles ([#1867](https://github.com/Automattic/newspack-workspace/issues/1867)) ([1447c9f](https://github.com/Automattic/newspack-workspace/commit/1447c9fcecc827932953969ca05bf37ffc64b16b))
+
 ## newspack [6.61.3](https://github.com/Automattic/newspack-workspace/compare/newspack@6.61.2...newspack@6.61.3) (2026-12-09)
 
 
