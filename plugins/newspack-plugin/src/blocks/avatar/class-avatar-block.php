@@ -8,6 +8,7 @@
 namespace Newspack\Blocks\Avatar;
 
 use Newspack;
+use Newspack\Blocks;
 use Newspack\Bylines;
 
 defined( 'ABSPATH' ) || exit;
@@ -68,6 +69,8 @@ final class Avatar_Block {
 	 * @return string The block HTML.
 	 */
 	public static function render_block( array $attributes, string $content, \WP_Block $block ): string {
+		Blocks::enqueue_frontend_style();
+
 		$image_size     = $attributes['size'] ?? 48;
 		$link_to_author = $attributes['linkToAuthorArchive'] ?? false;
 

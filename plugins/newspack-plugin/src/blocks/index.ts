@@ -78,11 +78,11 @@ const readerActivationBlocks = [ 'newspack/reader-registration', 'newspack/my-ac
 const correctionBlocks = [ 'newspack/correction-box', 'newspack/correction-item' ];
 const collectionsBlocks = [ 'newspack/collections' ];
 const contentGateBlocks = [ 'newspack/content-gate-countdown', 'newspack/content-gate-countdown-box' ];
+// Other plugins insert these on classic themes too, so they stay registered there, out of the inserter.
+const blockThemeInserterBlocks = [ 'newspack/avatar', 'newspack/byline' ];
 const blockThemeBlocks = [
 	'newspack/author-profile-social',
 	'newspack/author-social-link',
-	'newspack/avatar',
-	'newspack/byline',
 	'newspack/copyright',
 	'newspack/featured-image-caption',
 	'newspack/overlay-menu',
@@ -108,7 +108,7 @@ const registerBlock = ( block: BlockModule ) => {
 	}
 
 	const { metadata, settings, name } = block;
-	const blockMetadata = { name, ...metadata };
+	let blockMetadata: Record< string, unknown > = { name, ...metadata };
 
 	/** Do not register reader activation blocks if it's disabled. */
 	if ( readerActivationBlocks.includes( name ) && ! newspack_blocks.has_reader_activation ) {
@@ -129,6 +129,13 @@ const registerBlock = ( block: BlockModule ) => {
 	/** Do not register block theme blocks if not using a block theme. */
 	if ( blockThemeBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
 		return;
+	}
+
+	if ( blockThemeInserterBlocks.includes( name ) && ! newspack_blocks.is_block_theme ) {
+		blockMetadata = {
+			...blockMetadata,
+			supports: { ...( metadata?.supports as Record< string, unknown > | undefined ), inserter: false },
+		};
 	}
 
 	registerBlockType( blockMetadata as BlockConfiguration, settings as Partial< BlockConfiguration > );

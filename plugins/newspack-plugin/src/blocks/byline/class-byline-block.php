@@ -7,6 +7,7 @@
 
 namespace Newspack\Blocks\Byline;
 
+use Newspack\Blocks;
 use Newspack\Bylines;
 
 defined( 'ABSPATH' ) || exit;
@@ -54,6 +55,8 @@ final class Byline_Block {
 		if ( empty( $post_id ) ) {
 			return '';
 		}
+
+		Blocks::enqueue_frontend_style();
 
 		// 1. Check for custom byline (use post meta check).
 		if ( class_exists( 'Newspack\Bylines' ) && Bylines::is_enabled() ) {
