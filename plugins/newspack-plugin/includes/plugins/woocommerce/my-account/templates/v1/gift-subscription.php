@@ -1,0 +1,138 @@
+<?php
+/**
+ * A gift subscription's page, for the reader who gave it or the reader who
+ * received it. Neither can cancel, renew or change a gift, so it has no actions
+ * other than starting it or sending its email again. The giver sees only
+ * whether the gift is waiting for payment, was sent, is active or has ended.
+ *
+ * @var array $args {
+ *     @type \WC_Subscription $subscription The gift.
+ * }
+ *
+ * @package Newspack
+ */
+
+namespace Newspack;
+
+defined( 'ABSPATH' ) || exit;
+
+$subscription = $args['subscription'];
+$user_id      = get_current_user_id();
+$is_giver     = Gift_Subscriptions::is_giver( $subscription, $user_id );
+$state        = Gift_Subscriptions::get_giver_state( $subscription );
+$back_link    = My_Account_UI_V1::get_back_link( $subscription );
+$end          = (int) $subscription->get_time( 'end' );
+$started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED );
+$note         = (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE );
+$rows         = [];
+
+if ( $is_giver ) {
+	$gift_title = Gift_Subscriptions::get_title( $subscription );
+	$recipient = Gift_Subscriptions::get_recipient_name( $subscription );
+	$email     = Gift_Subscriptions::get_gift_email( $subscription );
+	$paid      = (int) $subscription->get_meta( Gift_Subscriptions::META_PAID );
+	$parent    = $subscription->get_parent();
+	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
+	if ( $parent && $paid ) {
+		$payment = sprintf(
+			/* translators: 1: amount paid, 2: date paid. */
+			__( '%1$s on %2$s', 'newspack-plugin' ),
+			wp_strip_all_tags( \wc_price( $parent->get_total(), [ 'currency' => $parent->get_currency() ] ) ),
+			My_Account_Donations::format_timestamp( $paid )
+		);
+		$method = $parent->get_payment_method_title();
+		$rows[] = [ __( 'Paid', 'newspack-plugin' ), $method ? $payment . "\n" . $method : $payment ];
+	}
+} else {
+	$gift_title = My_Account_Subscriptions::get_name( $subscription );
+	$rows[] = [ __( 'From', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ];
+	if ( $started ) {
+		$rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
+	}
+	if ( $end ) {
+		$rows[] = [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ];
+	}
+	if ( '' !== $note ) {
+		$rows[] = [ __( 'Note', 'newspack-plugin' ), $note ];
+	}
+}
+
+$badge_modifier = Gift_Subscriptions::get_state_modifier( $state );
+$badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
+?>
+<header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
+	<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+		<?php if ( $back_link ) : ?>
+			<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php echo esc_attr( $back_link['label'] ); ?>" aria-label="<?php echo esc_attr( $back_link['label'] ); ?>">
+				<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
+			</a>
+		<?php endif; ?>
+		<h1 class="newspack-my-account__page-title newspack-ui__font--l"><?php echo esc_html( $gift_title ); ?></h1>
+		<span class="newspack-ui__badge newspack-ui__badge--outline"><?php esc_html_e( 'Gift', 'newspack-plugin' ); ?></span>
+		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
+	</div>
+</header>
+
+<?php
+$subscribe_offer = $is_giver ? '' : My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $subscription );
+if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
+	My_Account_Gift_Subscriptions::render_waiting_callout( $subscription );
+} elseif ( $subscribe_offer ) {
+	echo $subscribe_offer; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built.
+} elseif ( ! $is_giver && $end ) {
+	$notice_type = 'info';
+	$notice_text = 'active' === $state
+		/* translators: 1: name of the reader who gave the gift, 2: date it ends. */
+		? sprintf( __( 'Your gift from %1$s runs until %2$s. It doesn’t renew.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( $end ) )
+		/* translators: 1: name of the reader who gave the gift, 2: date it ended. */
+		: sprintf( __( 'Your gift from %1$s ended on %2$s.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( $end ) );
+	?>
+	<div class="newspack-ui__notice newspack-ui__notice--<?php echo esc_attr( $notice_type ); ?> newspack-my-account__subscription-notice" role="status">
+		<?php Newspack_UI::print_notice_icon( $notice_type ); ?>
+		<p><?php echo esc_html( $notice_text ); ?></p>
+	</div>
+	<?php
+}
+?>
+
+<table class="shop_table subscription_details">
+	<tbody>
+		<?php foreach ( $rows as $row ) : ?>
+			<tr>
+				<td><?php echo esc_html( $row[0] ); ?></td>
+				<td><?php echo nl2br( esc_html( $row[1] ) ); ?></td>
+			</tr>
+		<?php endforeach; ?>
+	</tbody>
+</table>
+
+<?php
+if ( $is_giver && 'unpaid' === $state ) :
+	My_Account_Gift_Subscriptions::render_callout(
+		'',
+		/* translators: %s: email address the gift is for. */
+		sprintf( __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-plugin' ), Gift_Subscriptions::get_gift_email( $subscription ) ),
+		''
+	);
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) && ! Gift_Subscriptions::can_resend( $subscription ) ) :
+	My_Account_Gift_Subscriptions::render_callout( '', Gift_Subscriptions::get_resend_limit_text( $subscription ), '' );
+elseif ( $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) :
+	ob_start();
+	?>
+	<form method="post" action="<?php echo esc_url( $subscription->get_view_order_url() ); ?>">
+		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::FORM_ACTION_FIELD ); ?>" value="resend">
+		<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
+		<?php wp_nonce_field( Gift_Subscriptions::FORM_ACTION_FIELD . '_resend_' . $subscription->get_id() ); ?>
+		<button type="submit" class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile"><?php esc_html_e( 'Resend email', 'newspack-plugin' ); ?></button>
+	</form>
+	<?php
+	My_Account_Gift_Subscriptions::render_callout(
+		'',
+		sprintf(
+			/* translators: %s: first name of the person the gift is for. */
+			__( '%s hasn’t opened the gift yet. If they can’t find the email, send it again.', 'newspack-plugin' ),
+			Gift_Subscriptions::get_recipient_first_name( $subscription )
+		),
+		(string) ob_get_clean()
+	);
+endif;

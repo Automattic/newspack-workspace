@@ -66,9 +66,65 @@ $after_success_params   = \Newspack_Blocks\Modal_Checkout::filter_after_success_
 $after_success_behavior = $after_success_params['after_success_behavior'] ?? '';
 $after_success_url      = $after_success_params['after_success_url'] ?? '';
 $after_success_label    = $after_success_params['after_success_button_label'] ?? \Newspack_Blocks\Modal_Checkout::get_modal_checkout_labels( 'after_success' );
+
+$gift = null;
+if (
+	$is_success &&
+	class_exists( '\Newspack\Gift_Subscriptions' ) &&
+	method_exists( '\Newspack\Gift_Subscriptions', 'get_order_gift' )
+) {
+	$gift = \Newspack\Gift_Subscriptions::get_order_gift( $order );
+}
+$gift_paid  = $gift && $order->is_paid();
+$gift_title = $gift_paid ? __( 'Gift sent', 'newspack-blocks' ) : __( 'Gift ordered', 'newspack-blocks' );
 ?>
 <div class="woocommerce-order">
-<?php if ( $is_success ) : ?>
+<?php if ( $gift ) : ?>
+	<div class="modal-checkout-thankyou modal-checkout-thankyou--gift newspack-ui__stack newspack-ui__stack--vertical newspack-ui__spacing-bottom--5" data-modal-title="<?php echo esc_attr( $gift_title ); ?>">
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<h2 id="modal-checkout-product-details" hidden <?php Checkout_Data::print_data_checkout_attr( $checkout_data ); ?>>
+				<?php echo esc_html( $gift_title ); ?>
+			</h2>
+			<p>
+				<?php
+				echo esc_html(
+					sprintf(
+						$gift_paid
+							/* translators: %s: recipient email address. */
+							? __( 'We’ve emailed %s a link to their gift.', 'newspack-blocks' )
+							/* translators: %s: recipient email address. */
+							: __( 'We’ll email %s a link to their gift once your payment goes through.', 'newspack-blocks' ),
+						\Newspack\Gift_Subscriptions::get_gift_email( $gift )
+					)
+				);
+				?>
+			</p>
+			<p class="newspack-ui__color-text-gray">
+				<?php
+				$gift_first_name = \Newspack\Gift_Subscriptions::get_recipient_first_name( $gift );
+				echo esc_html(
+					$gift_first_name
+						/* translators: %s: recipient first name. */
+						? sprintf( __( '%s starts the gift when they’re ready. We’ll let you know when they do.', 'newspack-blocks' ), $gift_first_name )
+						: __( 'They start the gift when they’re ready. We’ll let you know when they do.', 'newspack-blocks' )
+				);
+				?>
+			</p>
+		</div>
+	</div>
+	<form>
+		<?php if ( $after_success_behavior ) : ?>
+			<input type="hidden" name="after_success_behavior" value="<?php echo esc_attr( $after_success_behavior ); ?>">
+			<input type="hidden" name="after_success_url" value="<?php echo esc_attr( $after_success_url ); ?>">
+		<?php endif; ?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-3">
+			<button class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" id="checkout-after-success" onclick="parent.newspackCloseModalCheckout();">
+				<?php esc_html_e( 'Done', 'newspack-blocks' ); ?>
+			</button>
+			<a href="<?php echo esc_url( $gift->get_view_order_url() ); ?>" target="_top" class="newspack-ui__link"><?php esc_html_e( 'View gift', 'newspack-blocks' ); ?></a>
+		</div>
+	</form>
+<?php elseif ( $is_success ) : ?>
 	<div class="modal-checkout-thankyou newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-bottom--5">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
 			<h2 id="modal-checkout-product-details" class="newspack-ui__font--m" tabindex="-1" <?php Checkout_Data::print_data_checkout_attr( $checkout_data ); ?>>
