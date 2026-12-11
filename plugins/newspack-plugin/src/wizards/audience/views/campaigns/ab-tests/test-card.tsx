@@ -480,8 +480,8 @@ const TestCard = ( { test, data, onRenamed, onEnded, isTarget = false, enqueue =
 		notices.push(
 			<Notice key="competitors" status="info" isDismissible={ false } spokenMessage="">
 				{ _n(
-					'Another overlay can show instead of this test. Readers who see it aren’t counted in its results:',
-					'Other overlays can show instead of this test. Readers who see one of them aren’t counted in its results:',
+					'Another overlay can show instead of this test. Readers who see it aren’t counted in this test’s results:',
+					'Other overlays can show instead of this test. Readers who see one of them aren’t counted in this test’s results:',
 					competitors.length,
 					'newspack-plugin'
 				) }

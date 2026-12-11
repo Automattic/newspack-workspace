@@ -1948,19 +1948,21 @@ final class Newspack_Popups_AB_Tests {
 	 * last, then newest first, with a running test's versions placed at the date
 	 * of its oldest version on the page in the same trigger group and tier. This
 	 * test sits at its oldest version's date and another test at the oldest of
-	 * its versions that show on every post the competing one does, so where the
-	 * page decides, the list errs toward naming an overlay. An overlay counts
+	 * its versions whose categories and tags admit every post the competing one
+	 * does, so as far as terms decide the page, the list errs toward naming an
+	 * overlay. An overlay counts
 	 * against a version it ranks above when some published post can show both
 	 * (see can_share_page()) and they can reach the same reader (either is
 	 * unsegmented, or they share an enabled segment). Frequency, exclusions, post
 	 * types and overlays placed by shortcode or block, which the inserter puts
-	 * first on the posts that embed them, are left out, which is why the tab
-	 * says the other overlay "can" show.
+	 * first on the posts that embed them, are left out, so the list can err
+	 * either way there, which is why the tab says the other overlay "can" show.
 	 *
 	 * @param string    $test_id     Test ID as stored.
 	 * @param WP_Post[] $prompts     The test's prompts; only the published overlays count.
 	 * @param array[]   $overlays    Every published overlay, from rank_published_overlays().
-	 * @param array     $shared_page can_share_page() answers, kept by the caller.
+	 * @param array     $shared_page can_share_page() answers, kept by the caller;
+	 *                               array<string, bool>.
 	 * @return array[] Each `[ 'id', 'title', 'edit_link', 'segments' ]`, newest
 	 *                 first. `segments` names the enabled segments whose readers
 	 *                 the overlay can take, and is empty when it can take all of
@@ -2030,10 +2032,11 @@ final class Newspack_Popups_AB_Tests {
 	 * Every published overlay the inserter places, newest first, with its rank.
 	 *
 	 * A version of a running test takes the date of the oldest version of its
-	 * test, in the same trigger group and tier, that shows on every post it
-	 * does (shows_wherever()). The inserter places a version at the oldest one
-	 * eligible on the page, so a version filtered off a page can't hold its
-	 * test's place there.
+	 * test, in the same trigger group and tier, whose categories and tags admit
+	 * every post it does (shows_wherever()). The inserter places a version at
+	 * the oldest one eligible on the page, so a version filtered off a page
+	 * can't hold its test's place there. Exclusions and post types aren't
+	 * compared, so a version can still borrow a date its sibling can't hold.
 	 *
 	 * @return array[] Each describe_overlay_rank() plus `id`, `title` and
 	 *                 `own_test_id`, the Test ID the prompt carries ('' for none).
@@ -2137,7 +2140,8 @@ final class Newspack_Popups_AB_Tests {
 	 * taxonomy shows whatever the post's.
 	 *
 	 * @param array[] $prompts describe_overlay_rank() of each prompt.
-	 * @param array   $found   Answers so far, keyed by query, kept by the caller.
+	 * @param array   $found   Answers so far, keyed by query, kept by the caller;
+	 *                         array<string, bool>.
 	 * @return bool
 	 */
 	private static function can_share_page( array $prompts, array &$found ): bool {

@@ -306,6 +306,35 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * A version takes an older sibling's date when the sibling shows on every
+	 * post it does, as one with no categories does.
+	 */
+	public function test_other_running_test_borrows_from_an_unfiltered_sibling() {
+		$sports = self::factory()->category->create();
+		self::factory()->post->create( [ 'post_category' => [ $sports ] ] );
+		$this->running_test();
+		$this->prompt( '2025-12-01 00:00:00', [], [], 'other', 'a' );
+		$newer = $this->prompt( '2026-01-03 00:00:00', [], [], 'other', 'b' );
+		wp_set_post_categories( $newer, [ $sports ] );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		self::assertSame( [], $this->competitors() );
+	}
+
+	/**
+	 * A version with no categories keeps its own date when its older sibling
+	 * shows only in some.
+	 */
+	public function test_other_running_test_unfiltered_version_keeps_its_date() {
+		$news = self::factory()->category->create();
+		$this->running_test();
+		$older = $this->prompt( '2025-12-01 00:00:00', [], [], 'other', 'a' );
+		$newer = $this->prompt( '2026-01-03 00:00:00', [], [], 'other', 'b' );
+		wp_set_post_categories( $older, [ $news ] );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		self::assertSame( [ $newer => [] ], $this->competitors() );
+	}
+
+	/**
 	 * Another running test's versions rank at that test's oldest version, as
 	 * the inserter places them, not at their own dates.
 	 */
