@@ -2394,7 +2394,7 @@ final class Gift_Subscriptions {
 			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
 			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
 			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
-			'verify'       => __( 'Verify your email address to start your gift. We\'ll email you a link, or you can set a password.', 'newspack-plugin' ),
+			'verify'       => __( 'Verify your email address to start your gift. We’ll email you a link, or you can set a password.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
