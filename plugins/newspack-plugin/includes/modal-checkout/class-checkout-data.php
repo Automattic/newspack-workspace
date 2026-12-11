@@ -216,6 +216,25 @@ final class Checkout_Data {
 	}
 
 	/**
+	 * The options of a variable or grouped product that bill on a schedule.
+	 *
+	 * The plan picker posts only the chosen option's ID, so the modal checks it against
+	 * this list to decide whether the reader has to sign in before checkout.
+	 *
+	 * @param array $child_ids Option product IDs.
+	 * @return string Comma-separated IDs, empty when no option recurs.
+	 */
+	private static function get_recurring_child_ids( $child_ids ) {
+		$recurring = array_filter(
+			array_map( 'strval', $child_ids ),
+			function ( $child_id ) {
+				return 'once' !== self::get_purchase_recurrence( $child_id );
+			}
+		);
+		return implode( ',', $recurring );
+	}
+
+	/**
 	 * Recursively get the children of a product, returning only ungrouped children.
 	 *
 	 * @param \WC_Product $product Product object.
@@ -409,9 +428,11 @@ final class Checkout_Data {
 		if ( $is_variable ) {
 			$data['is_variable'] = true;
 			$data['variation_ids'] = $children;
+			$data['recurring_child_ids'] = self::get_recurring_child_ids( $children );
 		} elseif ( $is_grouped ) {
 			$data['is_grouped'] = true;
 			$data['child_ids'] = $children;
+			$data['recurring_child_ids'] = self::get_recurring_child_ids( $children );
 		} else {
 			// An order's amount is a line subtotal already scaled by quantity; a
 			// product's or cart item's is a per-unit price, so scale it here instead.

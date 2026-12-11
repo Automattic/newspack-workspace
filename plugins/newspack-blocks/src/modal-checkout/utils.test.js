@@ -670,4 +670,10 @@ describe( 'isRecurringCheckout', () => {
 	it( 'treats missing data as not recurring', () => {
 		expect( isRecurringCheckout() ).toBe( false );
 	} );
+
+	it( 'reads a plan picker submission by the chosen option', () => {
+		expect( isRecurringCheckout( { product_id: '11' }, '11,12' ) ).toBe( true );
+		expect( isRecurringCheckout( { product_id: '13' }, '11,12' ) ).toBe( false );
+		expect( isRecurringCheckout( { product_id: '11' }, '' ) ).toBe( false );
+	} );
 } );

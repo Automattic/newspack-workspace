@@ -31,7 +31,7 @@ import {
 	setCloseButtonsDisabled,
 	isRecurringCheckout,
 } from './utils';
-import type { CheckoutIframe, CheckoutContainer } from './utils';
+import type { CheckoutData, CheckoutIframe, CheckoutContainer } from './utils';
 import {
 	resolveCheckoutButtonForm,
 	readCheckoutData,
@@ -464,13 +464,14 @@ domReady( () => {
 	 * A recurring purchase prompts a logged-out reader even when registration is otherwise
 	 * optional: it cannot be billed to a guest, so the reader signs in or registers first.
 	 *
-	 * @param checkoutData Submitted checkout fields.
+	 * @param checkoutData      Submitted checkout fields.
+	 * @param recurringChildIds Comma-separated IDs of the recurring options, for a plan picker's form.
 	 */
-	const shouldPromptRegistration = ( checkoutData: Record< string, string > = {} ) =>
+	const shouldPromptRegistration = ( checkoutData: CheckoutData = {}, recurringChildIds = '' ) =>
 		typeof newspack_ras_config !== 'undefined' &&
 		! newspack_ras_config?.is_logged_in &&
 		! window?.newspackReaderActivation?.getReader?.()?.authenticated &&
-		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData ) ) &&
+		( newspackBlocksModal?.is_registration_required || isRecurringCheckout( checkoutData, recurringChildIds ) ) &&
 		window?.newspackReaderActivation?.openAuthModal;
 
 	// Snapshot the landing page's utm params: the form's own GET submission
@@ -561,7 +562,7 @@ domReady( () => {
 		const variationModals = document.querySelectorAll< ModalElement >( `.${ VARIATON_MODAL_CLASS_PREFIX }` );
 		variationModals.forEach( variationModal => {
 			// Only close the variation picker if is the modal checkout, or if registration is required.
-			if ( shouldPromptRegistration( checkoutData ) || isModalCheckout ) {
+			if ( shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) || isModalCheckout ) {
 				closeModal( variationModal );
 			}
 		} );
@@ -577,6 +578,9 @@ domReady( () => {
 					// The shared PICKER_CONTEXT_FIELDS list carries `after_success_token`, so
 					// the signed destination propagates through the picker with everything else.
 					applyContextFields( singleVariationForm, checkoutData );
+					// The picker posts only the chosen option's ID, so keep the product's list of
+					// recurring options on the form for the sign-in check when it submits.
+					singleVariationForm.dataset.recurringChildIds = checkoutData.recurring_child_ids || '';
 
 					// Append the product data hidden inputs.
 					const data = readCheckoutData( singleVariationForm );
@@ -609,7 +613,7 @@ domReady( () => {
 		}
 
 		// Populate cart and redirect to checkout if there is an unsupported payment gateway.
-		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData ) ) {
+		if ( ! isModalCheckout && ! shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) ) {
 			generateCart( checkoutData )
 				.then( url => {
 					// Remove modal checkout query string and trailing question mark (if any).
@@ -644,7 +648,7 @@ domReady( () => {
 		}
 		inCheckoutIntent = true;
 
-		if ( shouldPromptRegistration( checkoutData ) ) {
+		if ( shouldPromptRegistration( checkoutData, form.dataset.recurringChildIds ) ) {
 			ev.preventDefault();
 
 			// Generate cart asynchroneously.

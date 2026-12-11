@@ -575,20 +575,25 @@ export function getCheckoutData( element: HTMLElement | string | null | undefine
 /**
  * Whether a purchase recurs, and so has to bill an account rather than a guest.
  *
- * A donation names its frequency in the submitted fields. Any other product carries
- * the billing period of the product, or of the chosen variation, as `recurrence`,
- * which is "once" for a one-time product. A variable product has no `recurrence`
- * until a variation is chosen, so it reads as one-time until the picker submits.
+ * A donation names its frequency in the submitted fields. A product's own button
+ * carries the billing period of the product, or of its preset variation, as
+ * `recurrence`, which is "once" for a one-time product. A plan picker posts only the
+ * chosen option's ID and no `recurrence`, so for a picker form the caller passes the
+ * IDs of the options that recur, taken from the product the picker belongs to.
  *
- * @param {Object} checkoutData Submitted checkout fields.
+ * @param {Object} checkoutData      Submitted checkout fields.
+ * @param {string} recurringChildIds Comma-separated IDs of a picker's recurring options.
  *
  * @return {boolean} Whether the purchase recurs.
  */
-export function isRecurringCheckout( checkoutData: CheckoutData = {} ): boolean {
-	if ( checkoutData.newspack_donate ) {
+export function isRecurringCheckout( checkoutData: CheckoutData = {}, recurringChildIds = '' ): boolean {
+	if ( checkoutData?.newspack_donate ) {
 		return !! checkoutData.donation_frequency && 'once' !== checkoutData.donation_frequency;
 	}
-	return !! checkoutData.recurrence && 'once' !== checkoutData.recurrence;
+	if ( checkoutData?.recurrence ) {
+		return 'once' !== checkoutData.recurrence;
+	}
+	return !! recurringChildIds && !! checkoutData?.product_id && recurringChildIds.split( ',' ).includes( String( checkoutData.product_id ) );
 }
 
 /**

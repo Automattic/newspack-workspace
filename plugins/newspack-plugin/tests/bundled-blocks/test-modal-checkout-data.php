@@ -613,6 +613,26 @@ class Newspack_Blocks_Modal_Checkout_Data_Test extends WP_UnitTestCase_Blocks {
 	}
 
 	/**
+	 * The plan picker posts only the chosen option's ID, so the modal reads which
+	 * options recur from the product's checkout data.
+	 */
+	public function test_grouped_product_lists_its_recurring_options() {
+		$product = new WC_Product( 1500, 'grouped', [ 1501, 1502 ], '', 'Plans' );
+
+		$GLOBALS['newspack_blocks_test_products'] = [
+			1500 => $product,
+			1501 => new WC_Product( 1501, 'subscription', [], '10', 'Monthly' ),
+			1502 => new WC_Product( 1502, 'simple', [], '50', 'One-time' ),
+		];
+		update_post_meta( 1501, '_subscription_period', 'month' );
+
+		$data = Checkout_Data::get_checkout_data( $product );
+
+		$this->assertTrue( $data['is_grouped'] );
+		$this->assertSame( '1501', $data['recurring_child_ids'] );
+	}
+
+	/**
 	 * A subscription created by hand in wp-admin has no parent order. Reading its
 	 * purchase details must fall back to its own line items rather than calling
 	 * get_items() on the `false` that get_parent() returns, which took down the
