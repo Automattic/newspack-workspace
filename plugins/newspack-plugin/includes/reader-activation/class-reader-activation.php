@@ -1520,9 +1520,16 @@ final class Reader_Activation {
 
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );
-		// If there is a redirect parameter, use it as the auth callback URL.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( '' !== $sign_in_return_url ) {
+			$auth_callback_url = $sign_in_return_url;
+		} elseif ( \is_front_page() && ! My_Account::is_account_page() ) {
+			$auth_callback_url = '#';
+		} else {
+			// If there is a redirect parameter, use it as the auth callback URL.
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$auth_callback_url = isset( $_GET['redirect'] ) ? \esc_url_raw( \wp_unslash( $_GET['redirect'] ) ) : '#';
+		}
 		if ( '#' === $auth_callback_url ) {
 			if ( Renewal::is_subscriptions_page() ) {
 				// If we are on the subscriptions page, set the auth callback URL to the subscriptions page.
@@ -2238,10 +2245,22 @@ final class Reader_Activation {
 		if ( ! empty( $current_page_url['path'] ) ) {
 			$current_page_url = \esc_url( \home_url( $current_page_url['path'] ) );
 		}
+		$sign_in_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $query_params );
+		if ( '' !== $sign_in_return_url ) {
+			$current_page_url = \esc_url( $sign_in_return_url );
+		}
 
 		$redirect = ! empty( $redirect_url ) ? $redirect_url : $current_page_url;
 		if ( empty( $redirect_url ) && \is_string( $current_page_url ) ) {
 			$redirect = \add_query_arg( Renewal_Payment_Link::get_link_args( $query_params ), $current_page_url );
+		}
+		if ( ! empty( $redirect_url ) ) {
+			$redirect_url_query = [];
+			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
+			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
+			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
+				$redirect = $redirect_return_url;
+			}
 		}
 
 		// Honeypot trap.

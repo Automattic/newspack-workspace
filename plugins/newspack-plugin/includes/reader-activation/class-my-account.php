@@ -608,14 +608,19 @@ class My_Account {
 
 	/**
 	 * What the current page view means for My Account's exit link: a story is
-	 * remembered as the one to return to, account and checkout pages keep
-	 * whatever was remembered, and any other page forgets it. It depends only
+	 * remembered as the one to return to, and any other page forgets it, except
+	 * account and checkout pages and the page a signed-out reader signs in on
+	 * for My Account, which keep whatever was remembered. It depends only
 	 * on the URL, since pages that are cached for everyone carry it.
 	 *
 	 * @return string 'story', 'keep' or 'forget'.
 	 */
 	public static function get_exit_link_page_role(): string {
-		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
+		if (
+			self::is_account_page()
+			|| ( function_exists( 'is_checkout' ) && \is_checkout() )
+			|| '' !== My_Account_Sign_In_Redirect::get_sign_in_return_url()
+		) {
 			return 'keep';
 		}
 		/**

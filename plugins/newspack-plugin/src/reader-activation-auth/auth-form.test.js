@@ -452,4 +452,31 @@ describe( 'auth form steps', () => {
 		expect( submit.disabled ).toBe( false );
 		expect( code.hasAttribute( 'aria-invalid' ) ).toBe( false );
 	} );
+
+	describe( 'on the page My Account sends a signed-out reader to', () => {
+		const signInPage = '/?redirect=' + encodeURIComponent( 'http://localhost/my-account/group/83/' );
+
+		beforeEach( () => window.history.replaceState( null, '', signInPage + '#signin_modal' ) );
+		afterEach( () => window.history.replaceState( null, '', '/' ) );
+
+		it( 'returns the reader there, without the fragment that opens the modal, when a code is emailed', async () => {
+			await requestCode( 'a@example.test' );
+
+			expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'redirect_url' ) ).toBe( 'http://localhost' + signInPage );
+		} );
+
+		it( 'returns the reader there, without the fragment that opens the modal, when the form is submitted', () => {
+			container.querySelector( 'input[name="npe"]' ).value = 'a@example.test';
+			container.querySelector( 'input[name="password"]' ).value = 'secret';
+			container.setFormAction( 'pwd' );
+			const form = container.querySelector( 'form' );
+			[ 'npe', 'password', 'action' ].forEach( name =>
+				Object.defineProperty( form, name, { value: form.querySelector( `[name="${ name }"]` ), configurable: true } )
+			);
+
+			form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+
+			expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'redirect_url' ) ).toBe( 'http://localhost' + signInPage );
+		} );
+	} );
 } );

@@ -1,0 +1,258 @@
+<?php
+/**
+ * Sends signed-out readers from My Account to the sign-in modal.
+ *
+ * @package Newspack
+ */
+
+namespace Newspack;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A signed-out reader who asks for My Account signs in through the modal on
+ * the homepage, and the modal returns them to the account page they asked for.
+ */
+final class My_Account_Sign_In_Redirect {
+	/**
+	 * Query argument that carries the requested account URL to the homepage.
+	 * The auth form reads it as the page to return to after signing in.
+	 */
+	const RETURN_PARAM = 'redirect';
+
+	/**
+	 * URL fragment that opens the sign-in modal on page load.
+	 */
+	const MODAL_HASH = 'signin_modal';
+
+	/**
+	 * Endpoints that keep the signed-out My Account page.
+	 */
+	const SIGNED_OUT_ENDPOINTS = [ 'lost-password', 'customer-logout' ];
+
+	/**
+	 * Initialize hooks.
+	 */
+	public static function init(): void {
+		\add_action( 'template_redirect', [ __CLASS__, 'redirect_signed_out_reader' ], 20 );
+		\add_filter( 'wp_robots', [ __CLASS__, 'add_noindex' ] );
+	}
+
+	/**
+	 * Whether signed-out readers sign in through the Audience Management modal
+	 * instead of on My Account.
+	 *
+	 * The modal must render, and My Account must use Newspack's own (v1)
+	 * templates.
+	 *
+	 * @return bool
+	 */
+	public static function signs_in_with_modal(): bool {
+		if ( ! Reader_Activation::should_render_auth_modal() ) {
+			return false;
+		}
+		if ( ! My_Account::woocommerce_owns_shell() ) {
+			return true;
+		}
+		return \class_exists( 'Newspack\WooCommerce_My_Account' ) && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+	}
+
+	/**
+	 * Whether the request is for the My Account page itself.
+	 *
+	 * WooCommerce's is_account_page() is also true on any page that carries the
+	 * account shortcode, which is not where a reader asks for their account.
+	 *
+	 * @return bool
+	 */
+	private static function is_account_page_request(): bool {
+		if ( My_Account::woocommerce_owns_shell() ) {
+			return \function_exists( 'wc_get_page_id' ) && \is_page( \wc_get_page_id( 'myaccount' ) );
+		}
+		return My_Account::is_account_page();
+	}
+
+	/**
+	 * Get the endpoint slug of the account page being viewed.
+	 *
+	 * My_Account::get_current_endpoint() knows only the native shell's
+	 * endpoints, so this asks WooCommerce when it renders the account page.
+	 *
+	 * @return string Endpoint slug, or '' for the account root.
+	 */
+	private static function get_requested_endpoint(): string {
+		if ( My_Account::woocommerce_owns_shell() && \function_exists( 'WC' ) ) {
+			return (string) \WC()->query->get_current_endpoint();
+		}
+		return My_Account::get_current_endpoint();
+	}
+
+	/**
+	 * Get the URL of the account page or endpoint being viewed.
+	 *
+	 * @return string URL, or '' if the account page is not set.
+	 */
+	private static function get_requested_url(): string {
+		$endpoint = self::get_requested_endpoint();
+		if ( '' === $endpoint ) {
+			return My_Account::get_endpoint_url();
+		}
+		return My_Account::get_endpoint_url( $endpoint, (string) \get_query_var( $endpoint ) );
+	}
+
+	/**
+	 * Get the endpoints that keep the signed-out My Account page.
+	 *
+	 * @return string[]
+	 */
+	private static function get_signed_out_endpoints(): array {
+		$endpoints = self::SIGNED_OUT_ENDPOINTS;
+		if ( \class_exists( 'Newspack\Group_Subscription_Teams_Invite' ) ) {
+			$endpoints[] = Group_Subscription_Teams_Invite::get_endpoint();
+		}
+		return $endpoints;
+	}
+
+	/**
+	 * Whether a URL is this site's My Account page or one of its endpoints.
+	 *
+	 * The URL must carry nothing that could act on the account once the reader
+	 * lands there: no query string, fragment or credentials, and no path that
+	 * steps out of the account page. A site whose account page is the homepage
+	 * has no account URL to tell apart from the rest of the site.
+	 *
+	 * @param string $url URL to check.
+	 * @return bool
+	 */
+	public static function is_account_url( string $url ): bool {
+		$account_url = My_Account::get_endpoint_url();
+		if ( '' === $url || '' === $account_url || '' === \wp_validate_redirect( $url, '' ) ) {
+			return false;
+		}
+		$parts   = \wp_parse_url( $url );
+		$account = \wp_parse_url( $account_url );
+		if ( ! is_array( $parts ) || ! is_array( $account ) || empty( $parts['host'] ) || empty( $account['host'] ) ) {
+			return false;
+		}
+		foreach ( [ 'query', 'fragment', 'user', 'pass' ] as $part ) {
+			if ( isset( $parts[ $part ] ) ) {
+				return false;
+			}
+		}
+		if (
+			strtolower( $parts['host'] ) !== strtolower( $account['host'] )
+			|| ( $parts['scheme'] ?? '' ) !== ( $account['scheme'] ?? '' )
+			|| ( $parts['port'] ?? null ) !== ( $account['port'] ?? null )
+		) {
+			return false;
+		}
+		$account_path = \untrailingslashit( $account['path'] ?? '' );
+		if ( '' === $account_path ) {
+			return false;
+		}
+		$path = $parts['path'] ?? '';
+		if ( preg_match( '#(^|/)\.\.?(/|$)|%2e|\\\\#i', $path ) ) {
+			return false;
+		}
+		return $path === $account_path || 0 === strpos( $path, $account_path . '/' );
+	}
+
+	/**
+	 * Get where to send a signed-out reader who asks for My Account.
+	 *
+	 * That is the homepage, with the sign-in modal open and the requested
+	 * account URL to return to.
+	 *
+	 * Only a plain GET for the account page is sent there. Every link that acts
+	 * on an account carries a key, token or message in its query string: password
+	 * resets, email verification and change, account deletion, magic links and
+	 * invitations. So any query string keeps the signed-out account page, and as
+	 * the homepage URL always has one, the redirect can't loop.
+	 *
+	 * @return string The homepage URL, or '' to keep the signed-out account page.
+	 */
+	public static function get_redirect_url(): string {
+		if ( \is_user_logged_in() || ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
+			return '';
+		}
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( ! in_array( $method, [ 'GET', 'HEAD' ], true ) ) {
+			return '';
+		}
+		if ( ! empty( $_GET ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only checks whether there is a query string.
+			return '';
+		}
+		if ( in_array( self::get_requested_endpoint(), self::get_signed_out_endpoints(), true ) ) {
+			return '';
+		}
+		$return_url = self::get_requested_url();
+		if ( ! self::is_account_url( $return_url ) ) {
+			return '';
+		}
+		$url = \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . self::MODAL_HASH;
+
+		/**
+		 * Filters where a signed-out reader who asks for My Account is sent to sign in.
+		 *
+		 * The URL must be on this site. Return an empty string to keep the
+		 * signed-out account page.
+		 *
+		 * @param string $url        The homepage URL that opens the sign-in modal.
+		 * @param string $return_url The My Account URL the reader returns to after signing in.
+		 */
+		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url );
+		return '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+	}
+
+	/**
+	 * Send a signed-out reader who asks for My Account to sign in on the homepage.
+	 */
+	public static function redirect_signed_out_reader(): void {
+		$url = self::get_redirect_url();
+		if ( '' === $url ) {
+			return;
+		}
+		// The redirect depends on the sign-in cookie, so no browser or proxy may keep it.
+		\nocache_headers();
+		\wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Get the account URL that a set of query arguments returns the reader to.
+	 *
+	 * @param array $query_args Query arguments, unslashed.
+	 * @return string The account URL, or '' when the arguments carry none.
+	 */
+	public static function get_return_url_from_query( array $query_args ): string {
+		if ( empty( $query_args[ self::RETURN_PARAM ] ) || ! is_string( $query_args[ self::RETURN_PARAM ] ) ) {
+			return '';
+		}
+		$url = \sanitize_url( $query_args[ self::RETURN_PARAM ] );
+		return self::is_account_url( $url ) ? $url : '';
+	}
+
+	/**
+	 * Get the account URL that the page being viewed returns the reader to after signing in.
+	 *
+	 * @return string The account URL, or '' when the request carries none.
+	 */
+	public static function get_sign_in_return_url(): string {
+		return self::get_return_url_from_query( \wp_unslash( $_GET ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only; the URL is validated.
+	}
+
+	/**
+	 * Keep the sign-in page for My Account out of search results.
+	 *
+	 * @param array $robots Robots directives.
+	 * @return array
+	 */
+	public static function add_noindex( $robots ) {
+		if ( '' !== self::get_sign_in_return_url() ) {
+			$robots['noindex'] = true;
+		}
+		return $robots;
+	}
+}
+
+My_Account_Sign_In_Redirect::init();
