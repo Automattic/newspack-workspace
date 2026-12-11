@@ -4,11 +4,17 @@
  * drawer, a signed-out visitor's click still opens the sign-in modal.
  */
 
+const mockGetModalContainer = jest.fn( () => null );
+const mockOpenAuthModal = jest.fn();
+const mockOpenAccountVerification = jest.fn();
+
 jest.mock( './auth-modal', () => ( {
 	SIGN_IN_MODAL_HASHES: [ 'signin_modal', 'register_modal' ],
-	getModalContainer: jest.fn( () => null ),
-	openAuthModal: jest.fn(),
+	VERIFY_MODAL_HASH: 'verify_modal',
+	getModalContainer: mockGetModalContainer,
+	openAuthModal: mockOpenAuthModal,
 } ) );
+jest.mock( './account-verification', () => ( { openAccountVerification: mockOpenAccountVerification } ) );
 jest.mock( './verification-modal', () => ( { openVerificationModal: jest.fn() } ) );
 jest.mock( './auth-form', () => ( {} ) );
 
@@ -69,6 +75,35 @@ beforeEach( () => {
 afterEach( () => {
 	jest.useRealTimers();
 	document.body.innerHTML = '';
+} );
+
+describe( 'reader-auth hash routes', () => {
+	const bootAt = hash => {
+		window.location.hash = hash;
+		mockGetModalContainer.mockReturnValue( { setFormAction: jest.fn() } );
+		boot( true );
+		jest.runOnlyPendingTimers();
+	};
+
+	afterEach( () => {
+		window.location.hash = '';
+		mockGetModalContainer.mockReturnValue( null );
+		jest.clearAllMocks();
+	} );
+
+	it( 'verifies the reader in the modal for #verify_modal, and does not open the sign-in modal', () => {
+		bootAt( '#verify_modal' );
+
+		expect( mockOpenAccountVerification ).toHaveBeenCalled();
+		expect( mockOpenAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( 'still opens the sign-in modal for #signin_modal, without verifying anyone', () => {
+		bootAt( '#signin_modal' );
+
+		expect( mockOpenAuthModal ).toHaveBeenCalled();
+		expect( mockOpenAccountVerification ).not.toHaveBeenCalled();
+	} );
 } );
 
 describe( 'reader-auth account link', () => {
