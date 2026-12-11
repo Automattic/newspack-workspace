@@ -91,6 +91,10 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		remove_action( 'wp_abilities_api_init', [ $this, 'register_lookup' ] );
+		// The mock reuses order IDs across test classes, so a cached amount would outlive its order.
+		$statement_amounts_property = new \ReflectionProperty( \Newspack\My_Account_Invoices::class, 'statement_amounts' );
+		$statement_amounts_property->setAccessible( true );
+		$statement_amounts_property->setValue( null, [] );
 		parent::tear_down();
 	}
 
@@ -513,6 +517,39 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A lookup whose result breaks its output schema returns nothing, and
+	 * its row says so rather than ok.
+	 */
+	public function test_a_lookup_that_breaks_its_schema_is_not_recorded_as_ok() {
+		add_action(
+			'wp_abilities_api_init',
+			fn() => Registry::register(
+				'newspack/test-drifted-lookup',
+				[
+					'label'            => 'Drifted lookup',
+					'description'      => 'Returns what its schema does not allow.',
+					'tier'             => Registry::TIER_READ,
+					'input_schema'     => [
+						'type'    => 'object',
+						'default' => [],
+					],
+					'output_schema'    => [
+						'type'       => 'object',
+						'properties' => [ 'count' => [ 'type' => 'integer' ] ],
+					],
+					'execute_callback' => fn() => [ 'count' => 'many' ],
+				]
+			)
+		);
+		do_action( 'wp_abilities_api_init', \WP_Abilities_Registry::get_instance() );
+
+		$result = $this->execute( 'newspack/test-drifted-lookup', [] );
+
+		$this->assertSame( 'ability_invalid_output', $result->get_error_code() );
+		$this->assertNotSame( Audit_Log::OUTCOME_OK, Audit_Log::get_rows( [ 'ability' => 'newspack/test-drifted-lookup' ], 1 )[0]['outcome'] );
+	}
+
+	/**
 	 * Erasing a reader keeps the record of each action and drops what it held
 	 * about the reader, including the link to them.
 	 */
@@ -724,5 +761,107 @@ class Test_Reader_Ability_Contracts extends \WP_UnitTestCase {
 
 		Audit_Log::erase( 'nobody-here@example.com' );
 		$this->assertNull( $this->last_log_row()['input'] );
+	}
+
+	/**
+	 * Donation totals add up every donation the reader paid, past the orders
+	 * the lookup lists, and leave other purchases out. Only a caller who asks
+	 * gets them.
+	 */
+	public function test_donation_totals_count_every_donation_not_just_the_listed_orders() {
+		global $products_database;
+		$donation_product = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $donation_product, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
+		$products_database[ $donation_product ] = new \WC_Product( [ 'id' => $donation_product ] );
+		$other_product                       = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$products_database[ $other_product ] = new \WC_Product( [ 'id' => $other_product ] );
+		$order                               = fn( string $status, int $product_id, string $date, float $refunded = 0 ) => new \WC_Order(
+			[
+				'status'         => $status,
+				'total'          => 20,
+				'total_refunded' => $refunded,
+				'currency'       => 'USD',
+				'customer_id'    => $this->reader_id,
+				'date_created'   => $date . ' 00:00:00',
+				'items'          => [ new \WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+			]
+		);
+		$order( 'completed', $donation_product, '2026-01-01' );
+		$order( 'completed', $donation_product, '2026-03-01' );
+		// A donation refunded in full still counts, with what went back.
+		$order( 'refunded', $donation_product, '2026-02-01', 20 );
+		// Neither a failed donation nor another purchase is a donation made.
+		$order( 'failed', $donation_product, '2026-04-01' );
+		$order( 'completed', $other_product, '2026-05-01' );
+
+		$listed = $this->execute(
+			'newspack/list-reader-orders',
+			[
+				'user_id'         => $this->reader_id,
+				'limit'           => 1,
+				'donation_totals' => true,
+			]
+		);
+		$without = $this->execute( 'newspack/list-reader-orders', [ 'user_id' => $this->reader_id ] );
+
+		$this->assertCount( 1, $listed['orders'] );
+		$this->assertSame( 3, $listed['donation_totals']['by_currency'][0]['count'] );
+		$this->assertSame( 60.0, $listed['donation_totals']['by_currency'][0]['paid'] );
+		$this->assertSame( 20.0, $listed['donation_totals']['by_currency'][0]['refunded'] );
+		$this->assertStringStartsWith( '2026-03-01', $listed['donation_totals']['by_currency'][0]['last_donation'] );
+		$this->assertTrue( $listed['donation_totals']['complete'] );
+		$this->assertArrayNotHasKey( 'donation_totals', $without, 'The totals read the whole history, so only a caller who asks gets them.' );
+	}
+
+	/**
+	 * Donation totals count what the reader gave: the donation lines of an
+	 * order that also bought something else, and never another account's
+	 * order billed to the reader's email.
+	 */
+	public function test_donation_totals_count_only_the_readers_donation_lines() {
+		global $products_database;
+		$donation_product = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $donation_product, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, wc_bool_to_string( true ) );
+		$products_database[ $donation_product ] = new \WC_Product( [ 'id' => $donation_product ] );
+		$other_product                       = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		$products_database[ $other_product ] = new \WC_Product( [ 'id' => $other_product ] );
+		$line                                = fn( int $id, int $product_id, float $total ) => new \WC_Order_Item_Product(
+			[
+				'id'         => $id,
+				'product_id' => $product_id,
+				'total'      => $total,
+			]
+		);
+		new \WC_Order(
+			[
+				'status'      => 'completed',
+				'total'       => 100,
+				'currency'    => 'USD',
+				'customer_id' => $this->reader_id,
+				'items'       => [ $line( 701, $donation_product, 20 ), $line( 702, $other_product, 80 ) ],
+			]
+		);
+		new \WC_Order(
+			[
+				'status'        => 'completed',
+				'total'         => 75,
+				'currency'      => 'USD',
+				'customer_id'   => $this->store_staff_id,
+				'billing_email' => get_userdata( $this->reader_id )->user_email,
+				'items'         => [ $line( 703, $donation_product, 75 ) ],
+			]
+		);
+
+		$listed = $this->execute(
+			'newspack/list-reader-orders',
+			[
+				'user_id'         => $this->reader_id,
+				'donation_totals' => true,
+			]
+		);
+
+		$this->assertSame( 1, $listed['donation_totals']['by_currency'][0]['count'] );
+		$this->assertSame( 20.0, $listed['donation_totals']['by_currency'][0]['paid'] );
+		$this->assertNotContains( 75.0, array_column( $listed['orders'], 'total' ), 'Another account\'s order is not the reader\'s, even with their email on it.' );
 	}
 }

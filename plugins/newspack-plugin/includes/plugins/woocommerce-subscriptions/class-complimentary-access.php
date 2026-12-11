@@ -279,6 +279,39 @@ class Complimentary_Access {
 	}
 
 	/**
+	 * IDs of the products and variations carrying the complimentary flag,
+	 * oldest first. The flag lives on each variation, not on its parent.
+	 *
+	 * @return int[]
+	 */
+	public static function flagged_product_ids(): array {
+		global $wpdb;
+		return array_map(
+			'intval',
+			$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The sitemap caches it; the staff list runs it on request.
+				$wpdb->prepare(
+					"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID
+					WHERE pm.meta_key = %s AND pm.meta_value IN ( 'yes', 'true', '1' ) AND p.post_type IN ( 'product', 'product_variation' )
+					ORDER BY p.ID ASC",
+					self::META_KEY
+				)
+			)
+		);
+	}
+
+	/**
+	 * Whether a complimentary grant can give this product: it is published,
+	 * or it is a variation of a published product. WooCommerce Subscriptions
+	 * will not activate a subscription on any other.
+	 *
+	 * @param \WC_Product $product Product or variation.
+	 */
+	public static function is_published( $product ): bool {
+		$listing = $product->is_type( 'variation' ) ? wc_get_product( $product->get_parent_id() ) : $product;
+		return $listing && 'publish' === $listing->get_status();
+	}
+
+	/**
 	 * Products whose page sells nothing but complimentary access, to leave out of sitemaps.
 	 *
 	 * A flagged product qualifies, and so does a variable product once every variation is
@@ -296,14 +329,7 @@ class Complimentary_Access {
 			return $excluded_ids;
 		}
 
-		global $wpdb;
-		$flagged_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Cached above.
-			$wpdb->prepare(
-				"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID
-				WHERE pm.meta_key = %s AND pm.meta_value IN ( 'yes', 'true', '1' ) AND p.post_type IN ( 'product', 'product_variation' )",
-				self::META_KEY
-			)
-		);
+		$flagged_ids = self::flagged_product_ids();
 
 		$excluded_ids                   = [];
 		$flagged_variation_ids_by_parent = [];

@@ -542,6 +542,20 @@ class Subscribers_Payments {
 	}
 
 	/**
+	 * A note with the reason staff gave appended, when there is one. It lives
+	 * here, not with the reader abilities, because the Subscribers screens
+	 * load on sites without the Abilities API too.
+	 *
+	 * @param string $note   The note.
+	 * @param mixed  $reason The reason.
+	 */
+	public static function note_with_reason( string $note, mixed $reason ): string {
+		$reason = is_string( $reason ) ? sanitize_text_field( $reason ) : '';
+		/* translators: 1: a note, 2: the reason staff gave. */
+		return '' === $reason ? $note : sprintf( __( '%1$s Reason: %2$s', 'newspack-plugin' ), $note, $reason );
+	}
+
+	/**
 	 * Refund the subscription's latest paid order, cancel the subscription, or
 	 * both. Shared by the Subscribers route and the reader abilities.
 	 *
@@ -550,10 +564,11 @@ class Subscribers_Payments {
 	 * @param bool             $do_cancel       Cancel the subscription.
 	 * @param float|null       $expected_amount The amount the caller promised; required with a refund.
 	 * @param string|null      $actor_label     Who acted, for the notes; null for the Subscribers wizard's own wording.
+	 * @param string           $reason          Why staff cancelled, for the cancellation note.
 	 *
 	 * @return array|\WP_Error What happened: refunded amount, gateway refund, cancelled.
 	 */
-	public static function refund_and_cancel( $subscription, $do_refund, $do_cancel, $expected_amount, $actor_label = null ) {
+	public static function refund_and_cancel( $subscription, $do_refund, $do_cancel, $expected_amount, $actor_label = null, $reason = '' ) {
 		if ( ! $do_refund && ! $do_cancel ) {
 			return new \WP_Error(
 				'newspack_payments_no_action',
@@ -636,21 +651,26 @@ class Subscribers_Payments {
 				// The gateway knows why it said no; its message travels verbatim.
 				return new \WP_Error( $refund->get_error_code(), $refund->get_error_message(), [ 'status' => 400 ] );
 			}
+			// The reason goes on the refund note too: a refund-only call writes no
+			// other note, and a full refund can cancel before the cancel note below.
 			$subscription->add_order_note(
-				null === $actor_label
-					? sprintf(
-						/* translators: 1: refunded amount with currency, 2: order ID. */
-						__( 'Refunded %1$s against order #%2$d via the Subscribers wizard.', 'newspack-plugin' ),
-						self::format_note_amount( $amount, $order ),
-						$order->get_id()
-					)
-					: sprintf(
-						/* translators: 1: refunded amount with currency, 2: order ID, 3: who refunded. */
-						__( 'Refunded %1$s against order #%2$d via Newspack by %3$s.', 'newspack-plugin' ),
-						self::format_note_amount( $amount, $order ),
-						$order->get_id(),
-						$actor_label
-					),
+				self::note_with_reason(
+					null === $actor_label
+						? sprintf(
+							/* translators: 1: refunded amount with currency, 2: order ID. */
+							__( 'Refunded %1$s against order #%2$d via the Subscribers wizard.', 'newspack-plugin' ),
+							self::format_note_amount( $amount, $order ),
+							$order->get_id()
+						)
+						: sprintf(
+							/* translators: 1: refunded amount with currency, 2: order ID, 3: who refunded. */
+							__( 'Refunded %1$s against order #%2$d via Newspack by %3$s.', 'newspack-plugin' ),
+							self::format_note_amount( $amount, $order ),
+							$order->get_id(),
+							$actor_label
+						),
+					$reason
+				),
 				0,
 				true
 			);
@@ -684,10 +704,13 @@ class Subscribers_Payments {
 			try {
 				$subscription->update_status(
 					'cancelled',
-					null === $actor_label
-						? __( 'Canceled via the Subscribers wizard.', 'newspack-plugin' )
-						/* translators: %s: who cancelled. */
-						: sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), $actor_label )
+					self::note_with_reason(
+						null === $actor_label
+							? __( 'Canceled via the Subscribers wizard.', 'newspack-plugin' )
+							/* translators: %s: who cancelled. */
+							: sprintf( __( 'Canceled via Newspack by %s.', 'newspack-plugin' ), $actor_label ),
+						$reason
+					)
 				);
 			} catch ( \Exception $e ) {
 				// Attach what already happened (the refund half) so the client can
