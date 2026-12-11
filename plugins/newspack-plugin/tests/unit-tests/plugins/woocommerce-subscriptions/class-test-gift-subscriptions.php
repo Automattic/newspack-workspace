@@ -2086,8 +2086,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$footer = $this->visit_link_without_redirect( $gift );
 
 		$this->assertSame( [], $this->get_notices(), 'Nothing waits in the session to show up after the reader verifies.' );
+		$this->assertSame( Gift_Subscriptions::get_link_notice( 'verify' ), apply_filters( 'newspack_my_account_verify_message', 'Default' ), 'The locked screen says why to verify, in its one message.' );
 		$locked_screen = $this->capture( fn() => do_action( 'newspack_woocommerce_before_edit_account_form' ) );
-		$this->assertStringContainsString( '>' . Gift_Subscriptions::get_link_notice( 'verify' ) . '</p>', $locked_screen, 'The locked screen says why to verify.' );
+		$this->assertStringNotContainsString( 'newspack-ui__notice', $locked_screen, 'No separate notice.' );
 		$this->assertStringNotContainsString( Gift_Subscriptions::OPEN_ACTION, $footer );
 		$this->assertSame( $link, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '', 'The gift link cookie stays.' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 

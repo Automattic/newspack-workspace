@@ -2012,8 +2012,9 @@ class Gift_Subscriptions {
 	/**
 	 * Send the recipient who followed the gift link back to their gift once the email
 	 * that verifies their account is used: the gift link cookie says which gift.
-	 * Signing in with that email takes them to its address, which the `redirect`
-	 * argument carries through.
+	 * The gift's address goes in the `redirect` argument rather than being the link
+	 * itself, because the magic link handler only keeps a redirect's query string,
+	 * and would drop the gift's own arguments from the link's address.
 	 *
 	 * @param string   $redirect_to Where the verification email takes the reader.
 	 * @param \WP_User $user        Reader being verified.
@@ -2021,7 +2022,7 @@ class Gift_Subscriptions {
 	 */
 	public static function return_to_gift_after_verification( $redirect_to, $user ) {
 		$link         = self::get_link();
-		$subscription = $link['gift'] ? \wcs_get_subscription( $link['gift'] ) : null;
+		$subscription = $link['gift'] && function_exists( 'wcs_get_subscription' ) ? \wcs_get_subscription( $link['gift'] ) : null;
 		if ( ! $subscription || ! $user instanceof \WP_User || ! self::is_recipient( $subscription, $user->ID ) || ! self::is_waiting( $subscription ) ) {
 			return $redirect_to;
 		}
@@ -2098,16 +2099,9 @@ class Gift_Subscriptions {
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
 			if ( self::must_verify( $user_id ) ) {
 				if ( self::is_waiting( $subscription ) ) {
-					\add_action(
-						'newspack_woocommerce_before_edit_account_form',
-						function () {
-							?>
-							<div class="newspack-ui__notice newspack-ui__notice--info" role="status">
-								<?php Newspack_UI::print_notice_icon( 'info' ); ?>
-								<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo \esc_html( self::get_link_notice( 'verify' ) ); ?></p>
-							</div>
-							<?php
-						}
+					\add_filter(
+						'newspack_my_account_verify_message',
+						fn() => self::get_link_notice( 'verify' )
 					);
 				}
 			} elseif ( $link['gift'] === $subscription_id ) {
@@ -2231,7 +2225,7 @@ class Gift_Subscriptions {
 			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
 			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
 			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
-			'verify'       => __( 'Verify your email address to start your gift.', 'newspack-plugin' ),
+			'verify'       => __( 'Verify your email address to start your gift. We\'ll email you a link, or you can set a password.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
