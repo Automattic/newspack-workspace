@@ -133,15 +133,33 @@ describe( 'Newspack UI Neutral tokens', () => {
 			)
 		);
 		const uncovered = /type="?(?:range|date|month|week|time|datetime|datetime-local|zip|color|file|checkbox|radio)"?\]/;
+		const rangeAccent = ( selector, body ) =>
+			/^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) &&
+			[ ...body.matchAll( /var\(--newspack-ui-field-[\w-]+/g ) ].length === 1 &&
+			/accent-color:\s*var\(--newspack-ui-field-ink, var\(--newspack-ui-color-text\)\)/.test( body );
 		expect( reading.length ).toBeGreaterThan( 0 );
-		reading.forEach( ( [ , selector ] ) => {
-			expect( selector ).not.toMatch( uncovered );
-		} );
+		reading
+			.filter( ( [ , selector, body ] ) => ! rangeAccent( selector, body ) )
+			.forEach( ( [ , selector ] ) => {
+				expect( selector ).not.toMatch( uncovered );
+			} );
 		expect( reading.some( ( [ , selector ] ) => /input\[type="?text"?\]/.test( selector ) ) ).toBe( true );
 		expect( reading.some( ( [ , selector ] ) => /\bselect\b/.test( selector ) ) ).toBe( true );
 	} );
 
 	const rulesOf = css => [ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ];
+
+	it( 'draw the range slider without the field box, tinted by the field ink', () => {
+		const rules = rulesOf( stylesheet );
+		const boxed = rules.filter( ( [ , , body ] ) => /min-height:\s*var\(--newspack-ui-spacer-9\)/.test( body ) );
+		expect( boxed.length ).toBeGreaterThan( 0 );
+		boxed.forEach( ( [ , selector ] ) => expect( selector ).not.toMatch( /type="?range"?\]/ ) );
+		const range = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) );
+		expect( range[ 2 ] ).toMatch( /accent-color:\s*var\(--newspack-ui-field-ink, var\(--newspack-ui-color-text\)\)/ );
+		expect( range[ 2 ] ).toMatch( /border:\s*0/ );
+		expect( range[ 2 ] ).toMatch( /background:\s*none/ );
+		expect( range[ 2 ] ).toMatch( /block-size:\s*var\(--newspack-ui-spacer-4\)/ );
+	} );
 
 	it( 'draw the code input from the field background and ink', () => {
 		const rule = rulesOf( stylesheet ).find(
