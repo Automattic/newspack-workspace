@@ -1100,9 +1100,28 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'id="newspack-group-subscription-invite-filename"', $modal[0] );
 		$this->assertMatchesRegularExpression( '/<button[^>]*invite__remove-file" aria-describedby="newspack-group-subscription-invite-filename">Remove file</', $modal[0] );
 		$this->assertMatchesRegularExpression( '/<span class="screen-reader-text[^"]*invite__file-status" aria-live="polite"/', $modal[0] );
-		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite__review', $modal[0] );
+		$this->assertStringContainsString( 'data-several-label="Send invitations"', $modal[0] );
+		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite__result', $modal[0] );
+		$this->assertStringNotContainsString( 'invite__review', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<span id="newspack-group-subscription-invite-email-error" class="newspack-ui__inline-error[^"]*hidden" role="alert">/', $modal[0] );
 		$this->assertStringNotContainsString( 'group_subscription--invite-member', $html );
 		$this->assertStringNotContainsString( 'group_subscription--invite-bulk', $html );
+	}
+
+	/**
+	 * When a list doesn't fit, the modal's way out links to the seat change for an owner
+	 * who can buy seats, and asks everyone else to remove some addresses.
+	 */
+	public function test_invite_modal_offers_seats_only_to_an_owner_who_can_buy_them() {
+		$owner_id = $this->create_reader_user();
+		$per_seat = $this->create_priced_group_subscription( $owner_id, Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
+		$plain    = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$this->assertMatchesRegularExpression( '/Remove some, or <a class="newspack-ui__link[^"]*" href="[^"]*switch-subscription=' . $per_seat->get_id() . '[^"]*">add seats<\/a>\./', $this->render_group_page( $per_seat ) );
+		$plain_html = $this->render_group_page( $plain );
+		$this->assertStringContainsString( 'Remove some and try again.', $plain_html );
+		$this->assertStringNotContainsString( 'add seats', $plain_html );
 	}
 
 	/**

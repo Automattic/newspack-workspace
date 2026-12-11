@@ -323,4 +323,106 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 		wp_set_current_user( $this->create_reader( 'stranger@example.test' ) );
 		$this->assertSame( 403, $dispatch( true )->get_status() );
 	}
+
+	/**
+	 * The outcome is one paragraph: what was sent first, then each group of addresses
+	 * that wasn't, naming the invalid ones so they can be fixed.
+	 */
+	public function test_outcome_reads_as_one_paragraph() {
+		$result = [
+			'invited'      => [ 'a@example.test', 'b@example.test', 'c@example.test' ],
+			'not_sent'     => [],
+			'failed'       => [],
+			'invalid'      => [ 'a@', 'b.com' ],
+			'not_eligible' => [],
+			'skipped'      => [
+				'duplicate' => 0,
+				'member'    => 0,
+				'invited'   => 1,
+			],
+		];
+
+		$this->assertSame(
+			"3 people invited. 1 address already had an invitation, so it wasn't sent again. 2 addresses aren't valid: a@, b.com.",
+			Group_Subscription_Bulk_Invite::outcome( $result )
+		);
+	}
+
+	/**
+	 * Every count reads in the singular when it is one, and an email that didn't go
+	 * out is reported without alarm, pointing to where it can be resent.
+	 */
+	public function test_outcome_uses_singular_and_reports_unsent_email_calmly() {
+		$result = [
+			'invited'      => [ 'a@example.test' ],
+			'not_sent'     => [ 'b@example.test' ],
+			'failed'       => [
+				[
+					'email'   => 'c@example.test',
+					'message' => 'Refused.',
+				],
+			],
+			'invalid'      => [ 'x' ],
+			'not_eligible' => [],
+			'skipped'      => [
+				'duplicate' => 1,
+				'member'    => 1,
+				'invited'   => 0,
+			],
+		];
+
+		$this->assertSame(
+			"1 person invited. 1 invitation was saved, but its email didn't go out. Resend it from the Invitations tab. 1 address belongs to someone already in the group. 1 repeated address was left out. 1 address isn't valid: x. 1 address couldn't be invited: c@example.test.",
+			Group_Subscription_Bulk_Invite::outcome( $result )
+		);
+	}
+
+	/**
+	 * A list where nothing could be sent says so first.
+	 */
+	public function test_outcome_says_when_nothing_was_sent() {
+		$result = [
+			'invited'      => [],
+			'not_sent'     => [],
+			'failed'       => [],
+			'invalid'      => [],
+			'not_eligible' => [],
+			'skipped'      => [
+				'duplicate' => 0,
+				'member'    => 2,
+				'invited'   => 0,
+			],
+		];
+
+		$this->assertSame( 'No invitations were sent. 2 addresses belong to people already in the group.', Group_Subscription_Bulk_Invite::outcome( $result ) );
+	}
+
+	/**
+	 * A send that doesn't fit the free seats is refused whole, and the refusal carries
+	 * the counts in a sentence for the reader; one that fits reports its outcome.
+	 */
+	public function test_route_send_refuses_a_list_over_the_seats_and_reports_a_send() {
+		$subscription = $this->create_group( 3 );
+		$dispatch     = function ( string $emails ) use ( $subscription ) {
+			$request = new WP_REST_Request( 'POST', '/' . Group_Subscription_API::NAMESPACE . '/invite-bulk' );
+			$request->set_body_params(
+				[
+					'subscription_id' => $subscription->get_id(),
+					'emails'          => $emails,
+					'confirm'         => true,
+				]
+			);
+			return rest_get_server()->dispatch( $request );
+		};
+
+		$refused = $dispatch( 'a@example.test b@example.test c@example.test' );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'You entered 3 new addresses, but only 2 will fit.', $refused->get_data()['data']['shortfall'] );
+		$this->assertSame( [], $this->pending_invite_emails( $subscription ), 'A refused list must send nothing.' );
+
+		$sent = $dispatch( 'a@example.test b@example.test nope' );
+		$this->assertSame( 200, $sent->get_status() );
+		$this->assertStringEndsWith( "1 address isn't valid: nope.", $sent->get_data()['outcome'] );
+		$this->assertSame( [ 'a@example.test', 'b@example.test' ], $this->pending_invite_emails( $subscription ) );
+	}
 }

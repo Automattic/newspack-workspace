@@ -293,6 +293,113 @@ final class Group_Subscription_Bulk_Invite {
 	}
 
 	/**
+	 * One paragraph saying what an invite() result did, for the reader who sent it.
+	 *
+	 * Counts lead, then each group of addresses that wasn't invited, naming the invalid
+	 * ones so they can be fixed. Built here because the My Account page carries no JS
+	 * translations.
+	 *
+	 * @param array $result An invite() result.
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function outcome( array $result ): string {
+		$sentences = [];
+		$invited   = count( $result['invited'] ?? [] );
+		$not_sent  = count( $result['not_sent'] ?? [] );
+		$failed    = $result['failed'] ?? [];
+		$skipped   = $result['skipped'];
+		if ( $invited ) {
+			/* translators: %s: number of people invited. */
+			$sentences[] = sprintf( _n( '%s person invited.', '%s people invited.', $invited, 'newspack-plugin' ), number_format_i18n( $invited ) );
+		}
+		if ( $not_sent ) {
+			$sentences[] = sprintf(
+				/* translators: %s: number of invitations whose email failed. */
+				_n(
+					'%s invitation was saved, but its email didn\'t go out. Resend it from the Invitations tab.',
+					'%s invitations were saved, but their emails didn\'t go out. Resend them from the Invitations tab.',
+					$not_sent,
+					'newspack-plugin'
+				),
+				number_format_i18n( $not_sent )
+			);
+		}
+		if ( ! $invited && ! $not_sent ) {
+			$sentences[] = __( 'No invitations were sent.', 'newspack-plugin' );
+		}
+		if ( $skipped['invited'] ) {
+			$sentences[] = sprintf(
+				/* translators: %s: number of addresses that already had a pending invitation. */
+				_n( '%s address already had an invitation, so it wasn\'t sent again.', '%s addresses already had an invitation, so they weren\'t sent again.', $skipped['invited'], 'newspack-plugin' ),
+				number_format_i18n( $skipped['invited'] )
+			);
+		}
+		if ( $skipped['member'] ) {
+			$sentences[] = sprintf(
+				/* translators: 1: number of addresses, 2: lowercase singular group label (e.g. "group", "team"). */
+				_n( '%1$s address belongs to someone already in the %2$s.', '%1$s addresses belong to people already in the %2$s.', $skipped['member'], 'newspack-plugin' ),
+				number_format_i18n( $skipped['member'] ),
+				Group_Subscription::get_label_lower( 'singular' )
+			);
+		}
+		if ( $skipped['duplicate'] ) {
+			/* translators: %s: number of repeated addresses. */
+			$sentences[] = sprintf( _n( '%s repeated address was left out.', '%s repeated addresses were left out.', $skipped['duplicate'], 'newspack-plugin' ), number_format_i18n( $skipped['duplicate'] ) );
+		}
+		$named = [
+			'invalid'      => $result['invalid'] ?? [],
+			'not_eligible' => $result['not_eligible'] ?? [],
+			'failed'       => wp_list_pluck( $failed, 'email' ),
+		];
+		if ( $named['invalid'] ) {
+			$sentences[] = sprintf(
+				/* translators: 1: number of entries that aren't email addresses, 2: those entries, comma-separated. */
+				_n( '%1$s address isn\'t valid: %2$s.', '%1$s addresses aren\'t valid: %2$s.', count( $named['invalid'] ), 'newspack-plugin' ),
+				number_format_i18n( count( $named['invalid'] ) ),
+				implode( ', ', $named['invalid'] )
+			);
+		}
+		if ( $named['not_eligible'] ) {
+			$sentences[] = sprintf(
+				/* translators: 1: number of accounts, 2: lowercase singular group label (e.g. "group", "team"), 3: their email addresses, comma-separated. */
+				_n( '%1$s account can\'t join this %2$s: %3$s.', '%1$s accounts can\'t join this %2$s: %3$s.', count( $named['not_eligible'] ), 'newspack-plugin' ),
+				number_format_i18n( count( $named['not_eligible'] ) ),
+				Group_Subscription::get_label_lower( 'singular' ),
+				implode( ', ', $named['not_eligible'] )
+			);
+		}
+		if ( $named['failed'] ) {
+			$sentences[] = sprintf(
+				/* translators: 1: number of addresses, 2: those addresses, comma-separated. */
+				_n( '%1$s address couldn\'t be invited: %2$s.', '%1$s addresses couldn\'t be invited: %2$s.', count( $named['failed'] ), 'newspack-plugin' ),
+				number_format_i18n( count( $named['failed'] ) ),
+				implode( ', ', $named['failed'] )
+			);
+		}
+		return implode( ' ', $sentences );
+	}
+
+	/**
+	 * Why a list doesn't fit the free seats, for the reader who sent it. The way out
+	 * (removing addresses, or adding seats) is up to the page, which knows whether the
+	 * reader can add seats.
+	 *
+	 * @param int $requested The number of new addresses.
+	 * @param int $available The free seats.
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function seat_shortfall( int $requested, int $available ): string {
+		return sprintf(
+			/* translators: 1: number of new addresses in the list, 2: number of free seats. */
+			_n( 'You entered %1$s new address, but only %2$s will fit.', 'You entered %1$s new addresses, but only %2$s will fit.', $requested, 'newspack-plugin' ),
+			number_format_i18n( $requested ),
+			number_format_i18n( $available )
+		);
+	}
+
+	/**
 	 * The refusal for a list with more new addresses than free seats.
 	 *
 	 * The same sentence serves the preview and the confirm, so it says what is wrong

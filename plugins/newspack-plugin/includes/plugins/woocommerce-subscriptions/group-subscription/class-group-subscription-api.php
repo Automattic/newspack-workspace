@@ -143,6 +143,8 @@ class Group_Subscription_API {
 		);
 		// Invite a pasted list and/or a CSV at once. Without `confirm` it only reports
 		// what would happen, so the caller can show the list before anything is sent.
+		// With it, a list that doesn't fit the free seats is refused whole, and nothing
+		// is sent.
 		\register_rest_route(
 			self::NAMESPACE,
 			'/invite-bulk',
@@ -895,6 +897,10 @@ class Group_Subscription_API {
 			$result = Group_Subscription_Bulk_Invite::invite( $subscription_id, $entries, $check_eligibility );
 			if ( ! \is_wp_error( $result ) ) {
 				$result['summary'] = Group_Subscription_Bulk_Invite::describe( $result );
+				$result['outcome'] = Group_Subscription_Bulk_Invite::outcome( $result );
+			} elseif ( 'newspack_group_subscription_bulk_invite_over_limit' === $result->get_error_code() ) {
+				$data = $result->get_error_data();
+				$result->add_data( array_merge( $data, [ 'shortfall' => Group_Subscription_Bulk_Invite::seat_shortfall( $data['requested'], $data['seats_available'] ) ] ) );
 			}
 			return \rest_ensure_response( $result );
 		}

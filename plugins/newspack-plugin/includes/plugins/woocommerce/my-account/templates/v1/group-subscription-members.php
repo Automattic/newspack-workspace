@@ -447,12 +447,11 @@ if ( $is_completely_empty ) :
 						$invite_help .= ' ' . sprintf( _n( 'Up to %s person at a time.', 'Up to %s people at a time.', Group_Subscription_Bulk_Invite::MAX_INVITES, 'newspack-plugin' ), number_format_i18n( Group_Subscription_Bulk_Invite::MAX_INVITES ) );
 					}
 					?>
-					<div class="newspack-ui__notice newspack-ui__notice--error newspack-my-account__group_subscription__invite__error hidden" role="alert"><?php Newspack_UI::print_notice_icon( 'error' ); ?><p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p></div>
 					<form
 						class="newspack-my-account__group_subscription__invite__input"
 						method="post"
 						action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
-						data-error-text="<?php echo esc_attr( __( 'Couldn\'t process that list. Try again.', 'newspack-plugin' ) ); ?>"
+						data-error-text="<?php echo esc_attr( __( 'Couldn\'t send the invitations. Try again.', 'newspack-plugin' ) ); ?>"
 						data-unfinished-text="<?php echo esc_attr( __( 'The request didn\'t finish, so some invitations may have been sent. Check the Invitations tab before trying again.', 'newspack-plugin' ) ); ?>"
 					>
 						<input type="hidden" name="action" value="newspack_group_subscription_invite">
@@ -471,8 +470,34 @@ if ( $is_completely_empty ) :
 						</p>
 						<p>
 							<label for="newspack-group-subscription-invite-email"><?php esc_html_e( 'Email addresses', 'newspack-plugin' ); ?></label>
-							<textarea id="newspack-group-subscription-invite-email" name="newspack-group-subscription-invite-email" rows="3" autocomplete="off" required aria-describedby="newspack-group-subscription-invite-email-help"></textarea>
+							<textarea id="newspack-group-subscription-invite-email" name="newspack-group-subscription-invite-email" rows="3" autocomplete="off" required aria-describedby="newspack-group-subscription-invite-email-help newspack-group-subscription-invite-email-error"></textarea>
 							<span id="newspack-group-subscription-invite-email-help" class="newspack-ui__helper-text"><?php echo esc_html( $invite_help ); ?></span>
+							<span id="newspack-group-subscription-invite-email-error" class="newspack-ui__inline-error newspack-my-account__group_subscription__invite__error hidden" role="alert">
+								<?php Newspack_UI::print_notice_icon( 'error' ); ?>
+								<span class="newspack-my-account__group_subscription__invite__error-text"></span>
+								<span class="newspack-my-account__group_subscription__invite__seat-advice hidden">
+									<?php
+									if ( ! empty( $change_seats_url ) ) {
+										echo wp_kses(
+											sprintf(
+												/* translators: 1: opening link tag to change the group's seats, 2: closing link tag. */
+												__( 'Remove some, or %1$sadd seats%2$s.', 'newspack-plugin' ),
+												'<a class="newspack-ui__link newspack-my-account__group_subscription__invite__add-seats" href="' . esc_url( $change_seats_url ) . '">',
+												'</a>'
+											),
+											[
+												'a' => [
+													'class' => true,
+													'href' => true,
+												],
+											]
+										);
+									} else {
+										esc_html_e( 'Remove some and try again.', 'newspack-plugin' );
+									}
+									?>
+								</span>
+							</span>
 						</p>
 						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-half newspack-my-account__group_subscription__invite__csv">
 							<input type="file" class="newspack-my-account__group_subscription__invite__file" accept=".csv,text/csv" hidden>
@@ -491,16 +516,17 @@ if ( $is_completely_empty ) :
 							type="submit"
 							class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"
 							data-single-label="<?php echo esc_attr( __( 'Send invitation', 'newspack-plugin' ) ); ?>"
-							data-review-label="<?php echo esc_attr( __( 'Review invitations', 'newspack-plugin' ) ); ?>"
+							data-several-label="<?php echo esc_attr( __( 'Send invitations', 'newspack-plugin' ) ); ?>"
 						><span><?php esc_html_e( 'Send invitation', 'newspack-plugin' ); ?></span></button>
 					</form>
-					<div class="newspack-my-account__group_subscription__invite__review hidden" tabindex="-1">
-						<ul class="newspack-my-account__group_subscription__invite__summary"></ul>
-						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__send"><span><?php esc_html_e( 'Send invitations', 'newspack-plugin' ); ?></span></button>
-						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-center">
-							<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__back"><?php esc_html_e( 'Back', 'newspack-plugin' ); ?></button>
-						</div>
-						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( [ 'message', 'is_success', 'is_error' ] ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done hidden"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-my-account__group_subscription__invite__result hidden" tabindex="-1">
+						<?php foreach ( [ 'success', 'warning' ] as $outcome_status ) : ?>
+							<div class="newspack-ui__notice newspack-ui__notice--<?php echo esc_attr( $outcome_status ); ?> newspack-my-account__group_subscription__invite__outcome hidden" data-status="<?php echo esc_attr( $outcome_status ); ?>">
+								<?php Newspack_UI::print_notice_icon( $outcome_status ); ?>
+								<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
+							</div>
+						<?php endforeach; ?>
+						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( [ 'message', 'is_success', 'is_error' ] ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
 					</div>
 				<?php endif; ?>
 			</section>
