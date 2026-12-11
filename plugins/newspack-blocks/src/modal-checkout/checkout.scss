@@ -1161,6 +1161,10 @@
 		width: 100%;
 	}
 
+	&__step input[type="text"].hidden {
+		display: none;
+	}
+
 	&__step h3:focus {
 		outline: none;
 	}
