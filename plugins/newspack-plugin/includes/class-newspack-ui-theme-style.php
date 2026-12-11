@@ -904,7 +904,9 @@ class Newspack_UI_Theme_Style {
 	 *
 	 * Background and text color print as a pair from one element, or not at all, with the placeholder, toggle and caret tones solved against that pair.
 	 * A pair of plain hex colors gets APCA-solved tones and a caret; any other pair gets tones mixed in CSS at Neutral's shares, and the caret follows the base.
-	 * The border, focus border and placeholder colors are the publisher's choice and are not checked.
+	 * The border and focus border colors are the publisher's choice and are not checked.
+	 * The placeholder color prints only when it and the field background, or the base when no field pair prints, are plain hex
+	 * and it reaches the subtle text Lc target on that background; otherwise the solved subtle tone stays.
 	 *
 	 * @param array $global_styles Resolved global styles.
 	 *
@@ -966,8 +968,10 @@ class Newspack_UI_Theme_Style {
 			}
 		}
 
-		$placeholder = $global_styles['elements']['textInput']['::placeholder']['color']['text'] ?? null;
-		if ( '' !== self::sanitize_value( $placeholder, 'any-color' ) ) {
+		$placeholder     = self::plain_hex( $global_styles['elements']['textInput']['::placeholder']['color']['text'] ?? null );
+		$placeholder_hex = self::expand_hex( $placeholder );
+		$field_bg_hex    = self::expand_hex( (string) ( $properties['--newspack-ui-field-bg'] ?? self::plain_hex( $global_styles['color']['background'] ?? null ) ) );
+		if ( '' !== $placeholder_hex && '' !== $field_bg_hex && Newspack_UI_Palette::lc( $placeholder_hex, $field_bg_hex ) >= Newspack_UI_Palette::TARGETS['text-subtle'] ) {
 			$properties['--newspack-ui-field-placeholder'] = $placeholder;
 		}
 

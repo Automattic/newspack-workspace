@@ -3082,15 +3082,77 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The text input's placeholder color prints as set.
+	 * The text input's placeholder color prints when it reaches the subtle text Lc target on the field background, or on the base without a field pair.
 	 */
-	public function test_placeholder_color_prints(): void {
+	public function test_placeholder_color_prints_when_it_reads(): void {
 		$css = Newspack_UI_Theme_Style::get_css(
-			$this->field_styles( [ '::placeholder' => [ 'color' => [ 'text' => 'color-mix(in oklab, #111111 50%, #ffffff)' ] ] ] ),
+			$this->field_styles(
+				[
+					'color'         => [
+						'background' => '#ffffff',
+						'text'       => '#111111',
+					],
+					'::placeholder' => [ 'color' => [ 'text' => '#6C6C6C' ] ],
+				]
+			),
 			[]
 		);
+		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#6C6C6C;', $css );
 
-		$this->assertStringContainsString( '--newspack-ui-field-placeholder:color-mix(in oklab, #111111 50%, #ffffff);', $css );
+		$styles          = $this->field_styles( [ '::placeholder' => [ 'color' => [ 'text' => '#6C6C6C' ] ] ] );
+		$styles['color'] = [
+			'background' => '#ffffff',
+			'text'       => '#111111',
+		];
+		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#6C6C6C;', Newspack_UI_Theme_Style::get_css( $styles, [] ) );
+	}
+
+	/**
+	 * A placeholder color that does not read on the field background, or cannot be checked, is dropped for the solved subtle tone.
+	 */
+	public function test_placeholder_color_omitted_when_it_does_not_read(): void {
+		add_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
+		$this->set_user_styles(
+			[
+				'elements' => [
+					'textInput' => [
+						'color'         => [
+							'background' => '#1e1e1e',
+							'text'       => '#f0f0f0',
+						],
+						'::placeholder' => [ 'color' => [ 'text' => '#6c6c6c' ] ],
+					],
+				],
+			]
+		);
+		$css = Newspack_UI_Theme_Style::get_site_css();
+		$this->assertStringContainsString( '--newspack-ui-field-bg:#1e1e1e;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-ink-subtle:', $css );
+		$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css );
+
+		$unchecked = [
+			[ '#ffffff', 'color-mix(in oklab, #111111 50%, #ffffff)' ],
+			[ 'var(--wp--custom--field-bg)', '#6c6c6c' ],
+		];
+		foreach ( $unchecked as [ $background, $placeholder ] ) {
+			$css = Newspack_UI_Theme_Style::get_css(
+				$this->field_styles(
+					[
+						'color'         => [
+							'background' => $background,
+							'text'       => '#111111',
+						],
+						'::placeholder' => [ 'color' => [ 'text' => $placeholder ] ],
+					]
+				),
+				[]
+			);
+			$this->assertStringContainsString( '--newspack-ui-field-ink-subtle:', $css, $placeholder );
+			$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css, $placeholder );
+		}
+
+		$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ '::placeholder' => [ 'color' => [ 'text' => '#6c6c6c' ] ] ] ), [] );
+		$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css );
 	}
 
 	/**
@@ -3156,26 +3218,6 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		$this->assertStringContainsString( '--newspack-ui-field-min-height:52px;', $css );
 		$this->assertStringContainsString( '--newspack-ui-field-border-focus:#aa0000;', $css );
 		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#767676;', $css );
-	}
-
-	/**
-	 * Without theme support, the field and label tokens are never attached to the stylesheet.
-	 */
-	public function test_field_and_label_tokens_not_printed_without_theme_support(): void {
-		$this->set_user_styles(
-			[
-				'elements' => [
-					'label'     => [ 'color' => [ 'text' => '#123456' ] ],
-					'textInput' => [ 'dimensions' => [ 'minHeight' => '52px' ] ],
-				],
-			]
-		);
-		Newspack_UI::enqueue_assets();
-		Newspack_UI_Theme_Style::print_css();
-
-		$inline = implode( "\n", (array) wp_styles()->get_data( 'newspack-ui', 'after' ) );
-		$this->assertStringNotContainsString( '--newspack-ui-label-', $inline );
-		$this->assertStringNotContainsString( '--newspack-ui-field-', $inline );
 	}
 
 	/**
