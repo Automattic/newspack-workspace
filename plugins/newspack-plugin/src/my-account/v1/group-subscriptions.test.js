@@ -128,20 +128,58 @@ describe( 'group rename', () => {
 	} );
 } );
 
-describe( 'invite button', () => {
-	const renderInvite = disabled => {
+describe( 'invite by email', () => {
+	const renderInvite = ( disabled = false ) => {
 		renderRenameModal( `
-			<button type="button" class="newspack-my-account__subscription--invite-member"${ disabled ? ' aria-disabled="true"' : '' }>Invite people</button>
-			<div id="newspack-my-account__group_subscription--invite-member" class="newspack-ui__modal-container"></div>
+			<button type="button" class="newspack-my-account__subscription--invite-member"${ disabled ? ' aria-disabled="true"' : '' }>Invite by email</button>
+			<dialog id="newspack-my-account__group_subscription--invite" class="newspack-ui__modal-container">
+				<div class="newspack-ui__modal">
+					<button class="newspack-ui__modal__close">Close</button>
+					<div class="newspack-my-account__group_subscription__invite__error hidden"><p></p></div>
+					<form class="newspack-my-account__group_subscription__invite__input" method="post" action="https://example.test/wp-admin/admin-post.php" data-error-text="Could not process.">
+						<textarea name="newspack-group-subscription-invite-email" required></textarea>
+						<input type="file" class="newspack-my-account__group_subscription__invite__file" hidden>
+						<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload">Upload a CSV file</button>
+						<div class="newspack-my-account__group_subscription__invite__file-row hidden">
+							<span class="newspack-my-account__group_subscription__invite__filename"></span>
+							<button type="button" class="newspack-my-account__group_subscription__invite__remove-file">Remove file</button>
+						</div>
+						<button type="submit" data-single-label="Send invitation" data-review-label="Review invitations"><span>Send invitation</span></button>
+					</form>
+					<div class="newspack-my-account__group_subscription__invite__review hidden" tabindex="-1">
+						<ul class="newspack-my-account__group_subscription__invite__summary"></ul>
+						<button type="button" class="newspack-my-account__group_subscription__invite__send"><span>Send invitations</span></button>
+						<button type="button" class="newspack-my-account__group_subscription__invite__back">Back</button>
+						<a href="https://example.test/group/12/?activeTab=invites" class="newspack-my-account__group_subscription__invite__done hidden">Done</a>
+					</div>
+				</div>
+			</dialog>
 		` );
+		const form = document.querySelector( '.newspack-my-account__group_subscription__invite__input' );
+		const submitted = [];
+		// Registered after the script's own handler, so it sees whether that handler kept the
+		// form from posting, then stops jsdom from attempting the navigation.
+		form.addEventListener( 'submit', event => {
+			submitted.push( ! event.defaultPrevented );
+			event.preventDefault();
+		} );
 		return {
 			button: document.querySelector( '.newspack-my-account__subscription--invite-member' ),
-			modal: document.getElementById( 'newspack-my-account__group_subscription--invite-member' ),
+			modal: document.getElementById( 'newspack-my-account__group_subscription--invite' ),
+			form,
+			textarea: form.querySelector( 'textarea' ),
+			submit: form.querySelector( 'button[type="submit"]' ),
+			review: document.querySelector( '.newspack-my-account__group_subscription__invite__review' ),
+			submitted,
 		};
+	};
+	const type = ( textarea, value ) => {
+		textarea.value = value;
+		textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 	};
 
 	it( 'opens the invite dialog', () => {
-		const { button, modal } = renderInvite( false );
+		const { button, modal } = renderInvite();
 		button.click();
 		expect( modal.getAttribute( 'data-state' ) ).toBe( 'open' );
 	} );
@@ -150,5 +188,55 @@ describe( 'invite button', () => {
 		const { button, modal } = renderInvite( true );
 		button.click();
 		expect( modal.getAttribute( 'data-state' ) ).not.toBe( 'open' );
+	} );
+
+	it( 'posts the form for one address', () => {
+		const { form, textarea, submit, submitted } = renderInvite();
+		type( textarea, '  maya.chen@yourgroovydomain.com\n' );
+
+		expect( submit.textContent ).toBe( 'Send invitation' );
+		form.requestSubmit( submit );
+
+		expect( submitted ).toEqual( [ true ] );
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'keeps an address the browser rejects in the modal', () => {
+		const { form, textarea, submit, submitted } = renderInvite();
+		type( textarea, 'maya.chen' );
+
+		form.requestSubmit( submit );
+
+		expect( submitted ).toEqual( [ false ] );
+		expect( textarea.validationMessage ).not.toBe( '' );
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'reviews several addresses before sending them', async () => {
+		global.fetch.mockResolvedValueOnce( {
+			ok: true,
+			json: () => Promise.resolve( { summary: [ '3 new addresses to invite.' ], to_invite: [ 'a', 'b', 'c' ] } ),
+		} );
+		const { form, textarea, submit, review, submitted } = renderInvite();
+		const emails = 'maya.chen@yourgroovydomain.com, sam.ortiz@yourgroovydomain.com\npriya.nair@yourgroovydomain.com';
+		type( textarea, emails );
+
+		expect( submit.textContent ).toBe( 'Review invitations' );
+		form.requestSubmit( submit );
+		await waitFor( () => ! review.classList.contains( 'hidden' ) );
+
+		expect( submitted ).toEqual( [ false ] );
+		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).toBe( 'https://example.test/wp-json/newspack/v1/group/invite-bulk' );
+		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails, csv: '' } );
+		expect( review.textContent ).toContain( '3 new addresses to invite.' );
+		expect( form.classList.contains( 'hidden' ) ).toBe( true );
+	} );
+
+	it( 'goes back to one invite when the list shrinks to one address', () => {
+		const { textarea, submit } = renderInvite();
+		type( textarea, 'maya.chen@yourgroovydomain.com sam.ortiz@yourgroovydomain.com' );
+		type( textarea, 'maya.chen@yourgroovydomain.com' );
+
+		expect( submit.textContent ).toBe( 'Send invitation' );
 	} );
 } );

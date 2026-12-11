@@ -803,8 +803,14 @@ class Group_Subscription_MyAccount {
 		self::verify_permission( $subscription_id, $redirect_url, 'invites' );
 		self::verify_active( $subscription_id, $redirect_url, 'invites' );
 
-		$email  = filter_input( INPUT_POST, 'newspack-group-subscription-invite-email', FILTER_SANITIZE_EMAIL ) ?? '';
-		$invite = Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
+		$email = filter_input( INPUT_POST, 'newspack-group-subscription-invite-email', FILTER_SANITIZE_EMAIL ) ?? '';
+		// The invite field takes a list when scripts run, which sends it to the review step
+		// instead. A list that reaches this handler would lose its separators to the email
+		// filter and could fuse into one valid-looking address, so it is refused here.
+		$typed  = isset( $_POST['newspack-group-subscription-invite-email'] ) ? trim( sanitize_textarea_field( wp_unslash( $_POST['newspack-group-subscription-invite-email'] ) ) ) : '';
+		$invite = preg_match( '/[\s,;]/', $typed )
+			? new \WP_Error( 'newspack_group_subscription_invite_several_emails', __( 'Enter one email address at a time.', 'newspack-plugin' ) )
+			: Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
 
 		self::redirect(
 			$invite,

@@ -194,9 +194,11 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 	 * @param int    $subscription_id The group subscription.
 	 * @param string $email           The address typed into the form.
 	 *
+	 * @return string The URL the handler redirected to.
+	 *
 	 * @throws \Exception Re-throws anything other than the redirect interception.
 	 */
-	private function submit_my_account_invite_form( int $subscription_id, string $email ): void {
+	private function submit_my_account_invite_form( int $subscription_id, string $email ): string {
 		$original_request_method = $_SERVER['REQUEST_METHOD'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		$_POST                     = [
@@ -208,7 +210,9 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$_SERVER['REQUEST_METHOD'] = 'POST';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-		$redirect = function () {
+		$location = '';
+		$redirect = function ( $url ) use ( &$location ) {
+			$location = $url;
 			throw new \Exception( 'redirect_intercepted' );
 		};
 		add_filter( 'wp_redirect', $redirect, 1 );
@@ -228,6 +232,7 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 				$_SERVER['REQUEST_METHOD'] = $original_request_method;
 			}
 		}
+		return $location;
 	}
 
 	/**
@@ -338,6 +343,60 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $this->fired );
 		$this->assertSame( [ $subscription->get_id(), 'form-invitee@example.test', $owner_id, 'my_account', false ], $this->fired[0]['args'] );
+	}
+
+	/**
+	 * Several addresses posted to the single-invite form, as happens without scripts,
+	 * are refused with a message instead of fusing into one address once the email
+	 * filter strips their separators.
+	 *
+	 * @dataProvider several_addresses_provider
+	 *
+	 * @param string $emails What was typed into the invite field.
+	 */
+	public function test_my_account_invite_refuses_several_addresses( string $emails ) {
+		$owner_id     = $this->create_user();
+		$subscription = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+		// The WooCommerce mocks put My Account on another host than the test site's.
+		$allow_my_account_host = static fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] );
+		add_filter( 'allowed_redirect_hosts', $allow_my_account_host );
+
+		$location = $this->submit_my_account_invite_form( $subscription->get_id(), $emails );
+		remove_filter( 'allowed_redirect_hosts', $allow_my_account_host );
+
+		$this->assertCount( 0, $this->fired );
+		$this->assertSame( [], Group_Subscription_Invite::get_invites( $subscription ) );
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		$this->assertSame( 'Enter one email address at a time.', $query['message'] ?? '' );
+		$this->assertNotEmpty( $query['is_error'] ?? '' );
+	}
+
+	/**
+	 * Lists the single-invite form must refuse.
+	 *
+	 * @return array
+	 */
+	public function several_addresses_provider(): array {
+		return [
+			'comma'           => [ 'one@example.test, two@example.test' ],
+			'new line'        => [ "one@example.test\ntwo@example.test" ],
+			'fuses if joined' => [ 'one@example.test,test' ],
+		];
+	}
+
+	/**
+	 * Spaces around a single address don't count as a list.
+	 */
+	public function test_my_account_invite_trims_a_single_address() {
+		$owner_id     = $this->create_user();
+		$subscription = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$this->submit_my_account_invite_form( $subscription->get_id(), "  form-invitee@example.test\n" );
+
+		$this->assertCount( 1, $this->fired );
+		$this->assertSame( 'form-invitee@example.test', $this->fired[0]['args'][1] );
 	}
 
 	/**

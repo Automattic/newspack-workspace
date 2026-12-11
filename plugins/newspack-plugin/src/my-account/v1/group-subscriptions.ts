@@ -60,11 +60,15 @@ domReady( function () {
 		notices.createNotice( msg, type );
 	};
 
-	// Handle invite modal.
-	const inviteModal = document.getElementById( 'newspack-my-account__group_subscription--invite-member' );
-	const openInviteModal = [ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-member' ) ];
-	if ( openInviteModal && inviteModal ) {
-		openInviteModal.forEach( open => {
+	// Invite by email: one address posts the modal's form as is, so a single invite behaves as it
+	// always has. Several addresses or a CSV go to the server twice instead, once for a review and
+	// once to send, so the server's parser and seat check decide both and the reader confirms what
+	// is sent.
+	const inviteModal = document.getElementById( 'newspack-my-account__group_subscription--invite' );
+	const inviteForm = inviteModal?.querySelector< HTMLFormElement >( '.newspack-my-account__group_subscription__invite__input' );
+	const inviteReview = inviteModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite__review' );
+	if ( inviteModal ) {
+		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-member' ) ].forEach( open => {
 			open.addEventListener( 'click', event => {
 				event.preventDefault();
 				if ( 'true' === open.getAttribute( 'aria-disabled' ) ) {
@@ -74,42 +78,45 @@ domReady( function () {
 			} );
 		} );
 	}
-
-	// Invite in bulk: the list goes to the server twice, once for a review and once to send, so
-	// the server's parser and seat check decide both and the reader confirms what is sent.
-	const bulkModal = document.getElementById( 'newspack-my-account__group_subscription--invite-bulk' );
-	const bulkForm = bulkModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite-bulk__input' );
-	const bulkReview = bulkModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite-bulk__review' );
-	// The buttons open the modal even when the group is full: the modal then carries the
-	// at-limit message instead of the form.
-	if ( bulkModal ) {
-		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-bulk' ) ].forEach( open => {
-			open.addEventListener( 'click', event => {
-				event.preventDefault();
-				bulkModal.setAttribute( 'data-state', 'open' );
-			} );
-		} );
-	}
-	if ( bulkForm && bulkReview ) {
-		const summary = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__summary' ) as HTMLElement;
-		const errorNotice = bulkModal!.querySelector( '.newspack-my-account__group_subscription__invite-bulk__error' ) as HTMLElement;
-		const sendButton = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__send' ) as HTMLElement;
-		const backButton = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__back' ) as HTMLElement;
-		const doneLink = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__done' ) as HTMLAnchorElement;
-		const textarea = bulkForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
-		const fileInput = bulkForm.querySelector( 'input[type="file"]' ) as HTMLInputElement;
-		const fileName = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__filename' ) as HTMLElement;
-		const removeFile = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__remove-file' ) as HTMLElement;
-		const closeButtons = [ ...bulkModal!.querySelectorAll( '.newspack-ui__modal__close' ) ];
-		const errorText = bulkForm.getAttribute( 'data-error-text' ) as string;
-		const unfinishedText = bulkForm.getAttribute( 'data-unfinished-text' ) as string;
+	if ( inviteForm && inviteReview ) {
+		const summary = inviteReview.querySelector( '.newspack-my-account__group_subscription__invite__summary' ) as HTMLElement;
+		const errorNotice = inviteModal!.querySelector( '.newspack-my-account__group_subscription__invite__error' ) as HTMLElement;
+		const sendButton = inviteReview.querySelector( '.newspack-my-account__group_subscription__invite__send' ) as HTMLElement;
+		const backButton = inviteReview.querySelector( '.newspack-my-account__group_subscription__invite__back' ) as HTMLElement;
+		const doneLink = inviteReview.querySelector( '.newspack-my-account__group_subscription__invite__done' ) as HTMLAnchorElement;
+		const textarea = inviteForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
+		const fileInput = inviteForm.querySelector( 'input[type="file"]' ) as HTMLInputElement;
+		const fileRow = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__file-row' ) as HTMLElement;
+		const fileName = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__filename' ) as HTMLElement;
+		const removeFile = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__remove-file' ) as HTMLElement;
+		const uploadButton = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__upload' ) as HTMLElement;
+		const submitButton = inviteForm.querySelector( 'button[type="submit"]' ) as HTMLButtonElement;
+		const submitLabel = submitButton.querySelector( 'span' ) as HTMLElement;
+		const closeButtons = [ ...inviteModal!.querySelectorAll( '.newspack-ui__modal__close' ) ];
+		const errorText = inviteForm.getAttribute( 'data-error-text' ) as string;
+		const unfinishedText = inviteForm.getAttribute( 'data-unfinished-text' ) as string;
+		// Borrows the browser's own email check and its localized message for a single address,
+		// which the textarea can't give the way an email input did.
+		const emailCheck = document.createElement( 'input' );
+		emailCheck.type = 'email';
+		emailCheck.required = true;
 		let sent = false;
+
+		const hasFile = () => !! fileInput.files?.length;
+		const entries = () => textarea.value.split( /[\s,;]+/ ).filter( Boolean );
+		const needsReview = () => hasFile() || entries().length > 1;
+		const updateForm = () => {
+			submitLabel.textContent = submitButton.getAttribute( needsReview() ? 'data-review-label' : 'data-single-label' );
+			textarea.required = ! hasFile();
+			textarea.setCustomValidity( '' );
+		};
+		textarea.addEventListener( 'input', updateForm );
 
 		// Each step hides the button that had focus, so focus moves with the step.
 		const showStep = ( isReview: boolean ) => {
-			bulkForm.classList.toggle( 'hidden', isReview );
-			bulkReview.classList.toggle( 'hidden', ! isReview );
-			( isReview ? bulkReview : textarea ).focus();
+			inviteForm.classList.toggle( 'hidden', isReview );
+			inviteReview.classList.toggle( 'hidden', ! isReview );
+			( isReview ? inviteReview : textarea ).focus();
 		};
 		const showError = ( message: string ) => {
 			errorNotice.classList.toggle( 'hidden', ! message );
@@ -160,9 +167,9 @@ domReady( function () {
 
 		const showFileName = () => {
 			fileName.textContent = fileInput.files?.[ 0 ]?.name || '';
-			removeFile.classList.toggle( 'hidden', ! fileName.textContent );
+			fileRow.classList.toggle( 'hidden', ! fileName.textContent );
+			updateForm();
 		};
-		const uploadButton = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__upload' ) as HTMLElement;
 		uploadButton.addEventListener( 'click', () => fileInput.click() );
 		fileInput.addEventListener( 'change', showFileName );
 		removeFile.addEventListener( 'click', event => {
@@ -188,10 +195,19 @@ domReady( function () {
 			} );
 		} );
 
-		bulkForm.addEventListener( 'submit', event => {
+		inviteForm.addEventListener( 'submit', event => {
+			if ( ! needsReview() ) {
+				const [ address = '' ] = entries();
+				emailCheck.value = address;
+				if ( ! emailCheck.checkValidity() ) {
+					event.preventDefault();
+					textarea.setCustomValidity( emailCheck.validationMessage );
+					textarea.reportValidity();
+				}
+				return;
+			}
 			event.preventDefault();
-			const reviewButton = bulkForm.querySelector( 'button[type="submit"]' ) as HTMLButtonElement;
-			return withLoadingButton( reviewButton, async () => {
+			return withLoadingButton( submitButton, async () => {
 				showError( '' );
 				try {
 					const data = await postBulk( await readInput() );
@@ -219,7 +235,7 @@ domReady( function () {
 			sendButton.classList.add( 'hidden' );
 			backButton.classList.add( 'hidden' );
 			doneLink.classList.remove( 'hidden' );
-			bulkReview.focus();
+			inviteReview.focus();
 		};
 
 		sendButton.addEventListener( 'click', event => {

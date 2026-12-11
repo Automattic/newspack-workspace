@@ -1006,7 +1006,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 
 	/**
 	 * An empty group with room renders its capacity in the card, with no seats meter,
-	 * and offers bulk invites and the invite link from a menu next to the email invite.
+	 * and offers two buttons: the email invite and the invite link.
 	 */
 	public function test_empty_group_page_renders_invite_card_without_seats_meter() {
 		$owner_id = $this->create_reader_user();
@@ -1019,11 +1019,98 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'newspack-my-account__group-seats"', $html );
 		$this->assertStringContainsString( 'You can add up to 5 people.', $html );
-		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__group_subscription__empty-actions">.*?<\/ul>/s', $html, $actions ) );
-		$this->assertMatchesRegularExpression( '/<button type="button" class="[^"]*newspack-my-account__subscription--invite-member">Invite by email</', $actions[0] );
-		$this->assertStringContainsString( 'More ways to invite', $actions[0] );
-		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $actions[0] );
-		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite-link__copy', $actions[0] );
+		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__group_subscription__empty-actions">(.*?)<\/div>/s', $html, $actions ) );
+		$this->assertSame( 2, preg_match_all( '/<button /', $actions[1] ) );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite-member">Invite by email</', $actions[1] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-my-account__group_subscription__invite-link__copy"[^>]*><span>Copy invite link</', $actions[1] );
+		$this->assertStringNotContainsString( 'newspack-ui__dropdown', $actions[1] );
+		$this->assertStringNotContainsString( 'More ways to invite', $html );
+		$this->assertStringNotContainsString( 'invite-bulk', $html );
+	}
+
+	/**
+	 * The header of an empty active group has no invite button or copy link of its own,
+	 * since the card carries both, but it renders Regenerate and Disable invite link,
+	 * hidden until a link exists, so a link copied from the card can be managed there.
+	 */
+	public function test_empty_group_header_renders_hidden_invite_link_controls() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-member', $header );
+		$this->assertStringNotContainsString( 'invite-link__copy', $header );
+		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-regenerate"/', $header );
+		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-disable"/', $header );
+	}
+
+	/**
+	 * Once the empty group has an invite link, the header shows Regenerate and Disable
+	 * without waiting for a member or an invitation.
+	 */
+	public function test_empty_group_header_shows_invite_link_controls_once_a_link_exists() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		Group_Subscription_Invite::generate_link_invite( $sub, $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertMatchesRegularExpression( '/<li class="">\s*<button[^>]*invite-link__confirm-regenerate"/', $header );
+		$this->assertMatchesRegularExpression( '/<li class="">\s*<button[^>]*invite-link__confirm-disable"/', $header );
+	}
+
+	/**
+	 * An inactive group renders no invite link controls in the header.
+	 */
+	public function test_inactive_group_header_has_no_invite_link_controls() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_status( 'on-hold' );
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$header = $this->get_header( $this->render_group_page( $sub ) );
+
+		$this->assertStringNotContainsString( 'invite-link__confirm-regenerate', $header );
+		$this->assertStringNotContainsString( 'invite-link__confirm-disable', $header );
+	}
+
+	/**
+	 * One modal invites one person or many: a single field posts to the invite handler
+	 * under the field name it reads, with a CSV upload link beside it, and neither of the
+	 * two modals it replaced is left behind.
+	 */
+	public function test_group_page_renders_one_invite_modal() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<dialog id="newspack-my-account__group_subscription--invite".*?<\/dialog>/s', $html, $modal ) );
+		$this->assertStringContainsString( '<h2>Invite by email</h2>', $modal[0] );
+		$this->assertStringContainsString( 'name="action" value="newspack_group_subscription_invite"', $modal[0] );
+		$this->assertSame( 1, preg_match_all( '/<textarea[^>]*name="newspack-group-subscription-invite-email"/', $modal[0] ) );
+		$this->assertStringNotContainsString( 'type="email"', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload"[^>]*>Upload a CSV file</', $modal[0] );
+		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite__review', $modal[0] );
+		$this->assertStringNotContainsString( 'group_subscription--invite-member', $html );
+		$this->assertStringNotContainsString( 'group_subscription--invite-bulk', $html );
+	}
+
+	/**
+	 * Header markup from a rendered group page.
+	 *
+	 * @param string $html The rendered page.
+	 *
+	 * @return string The header markup.
+	 */
+	private function get_header( string $html ): string {
+		$this->assertSame( 1, preg_match( '/<header class="newspack-my-account__subscription--header.*?<\/header>/s', $html, $header ) );
+		return $header[0];
 	}
 
 	/**
