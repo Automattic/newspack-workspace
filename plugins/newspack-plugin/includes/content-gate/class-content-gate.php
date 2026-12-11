@@ -2175,6 +2175,65 @@ class Content_Gate {
 	}
 
 	/**
+	 * Enqueue every asset a gate renders with.
+	 *
+	 * For a render that produces a whole document without firing
+	 * `wp_enqueue_scripts`, so nothing here is on the register yet. Each asset is
+	 * enqueued by the code that owns it, which keeps the handles, URLs and
+	 * versions in step with the front end.
+	 *
+	 * @return void
+	 */
+	private static function stage_gate_assets() {
+		// Core's block stylesheet: a gate layout is block content a publisher
+		// composes in the editor, and the classes core's blocks carry for alignment
+		// and for hiding text visually are defined there.
+		\wp_enqueue_style( 'wp-block-library' );
+		// newspack-ui styles the layout's buttons, boxes and inputs, and carries the
+		// `--newspack-ui-*` custom properties the rest read. Its theme-derived color
+		// properties are an inline addition to that handle, so they print with it.
+		Newspack_UI::enqueue_assets();
+		if ( \wp_theme_has_theme_json() ) {
+			// Mirrors the condition Newspack_UI::init() hooks this on.
+			Newspack_UI::colors_css_wrap();
+		}
+		self::enqueue_gate_style();
+		// Google's api.js, the client that puts a token in the form, and the badge's
+		// stylesheet. Staged before the reader activation library, which names this
+		// handle as a dependency when a captcha is configured.
+		Recaptcha::register_scripts();
+		Reader_Activation::enqueue_scripts();
+		Blocks\ReaderRegistration\enqueue_scripts();
+	}
+
+	/**
+	 * Print handles from a register and hand back the tags.
+	 *
+	 * A handle the register already holds as done prints nothing, and the point
+	 * here is to produce the tags whatever the rest of the request has printed.
+	 * Emptying the register for the duration asks for all of them, and restoring
+	 * it afterwards keeps this a question the caller can ask twice without the
+	 * answer deciding what the rest of the request prints.
+	 *
+	 * `do_items()` with handles given prints those and their dependencies, without
+	 * the `wp_print_styles` or `wp_print_scripts` action a page's head would fire.
+	 *
+	 * @param \WP_Dependencies $register The style or script register.
+	 * @param string[]         $handles  The handles to print.
+	 *
+	 * @return string The tags.
+	 */
+	private static function print_from_register( $register, array $handles ): string {
+		$done           = $register->done;
+		$register->done = [];
+		ob_start();
+		$register->do_items( $handles );
+		$tags           = (string) ob_get_clean();
+		$register->done = $done;
+		return $tags;
+	}
+
+	/**
 	 * The gate's stylesheets, as the tags that load them.
 	 *
 	 * For a renderer that produces a whole document without firing `wp_head` or
@@ -2188,24 +2247,6 @@ class Content_Gate {
 	 * the gate's layout reads. The newspack-ui stylesheet alone is around 90KB,
 	 * which is a lot to repeat in every page's head.
 	 *
-	 * Four stylesheets, each from the code that owns it so the handles, URLs and
-	 * versions stay in step with the front end:
-	 *
-	 * - core's block stylesheet, because a gate layout is block content a
-	 *   publisher composes in the editor, and the classes core's blocks carry for
-	 *   alignment and for hiding text visually are defined there.
-	 * - newspack-ui, which styles the gate layout's buttons, boxes and inputs, and
-	 *   carries the `--newspack-ui-*` custom properties the rest read. Its
-	 *   theme-derived color properties are an inline addition to that handle, so
-	 *   they print with it.
-	 * - the gate's own stylesheet, for the wrapper around teaser and gate.
-	 * - the reader registration block's, for the form most gate layouts lead with.
-	 *
-	 * Scripts are left out. They are a separate question: the registration block's
-	 * script needs the reader-activation chain behind it, and a document with no
-	 * `wp_footer` has nowhere to print it. The form works without it, posting to
-	 * itself.
-	 *
 	 * @return string The tags, or '' when gating enforces nothing.
 	 */
 	public static function get_gate_style_tags(): string {
@@ -2213,30 +2254,45 @@ class Content_Gate {
 			return '';
 		}
 
-		\wp_enqueue_style( 'wp-block-library' );
-		Newspack_UI::enqueue_assets();
-		if ( \wp_theme_has_theme_json() ) {
-			// Mirrors the condition Newspack_UI::init() hooks this on.
-			Newspack_UI::colors_css_wrap();
-		}
-		self::enqueue_gate_style();
-		Blocks\ReaderRegistration\enqueue_scripts();
+		self::stage_gate_assets();
 
-		$styles = \wp_styles();
-		// A handle the register already holds as done prints nothing, and the whole
-		// point here is to produce the tags whatever the rest of the request has
-		// printed. Emptying the register for the duration asks for all four, and
-		// restoring it afterwards keeps this a question the caller can ask twice
-		// without the answer deciding what the rest of the request prints.
-		$done         = $styles->done;
-		$styles->done = [];
-		ob_start();
-		// Handles given, so this prints those styles and their dependencies without
-		// firing the `wp_print_styles` action a page's head would.
-		\wp_print_styles( [ 'wp-block-library', 'newspack-ui', 'newspack-content-gate', 'newspack-reader-registration-block' ] );
-		$tags         = (string) ob_get_clean();
-		$styles->done = $done;
-		return $tags;
+		$handles = [ 'wp-block-library', 'newspack-ui', 'newspack-content-gate', 'newspack-reader-registration-block' ];
+		if ( Recaptcha::can_use_captcha() ) {
+			// Places the badge Google's script adds, and styles the terms line the
+			// registration block prints under the form.
+			$handles[] = Recaptcha::SCRIPT_HANDLE;
+		}
+
+		return self::print_from_register( \wp_styles(), $handles );
+	}
+
+	/**
+	 * The gate's scripts, as the tags that load them.
+	 *
+	 * The companion to get_gate_style_tags(), for the same documents, spliced in
+	 * where a page would print its footer.
+	 *
+	 * One handle, which carries the chain: the registration block's script depends
+	 * on the reader activation library, which depends on the shared modules and,
+	 * where a site has a captcha configured, on the reCAPTCHA client.
+	 *
+	 * That captcha is why these travel with the gate. `process_form()` in the
+	 * registration block verifies the token before it reads the email address, and
+	 * `Recaptcha::verify_captcha()` fails the submission the moment the token is
+	 * missing. The token is written into the form by a script. Without it the only
+	 * call to action a gate has cannot be completed on a site that followed the
+	 * reader activation setup, which lists reCAPTCHA among its prerequisites.
+	 *
+	 * @return string The tags, or '' when gating enforces nothing.
+	 */
+	public static function get_gate_script_tags(): string {
+		if ( ! self::is_gating_active() ) {
+			return '';
+		}
+
+		self::stage_gate_assets();
+
+		return self::print_from_register( \wp_scripts(), [ 'newspack-reader-registration-block' ] );
 	}
 
 	/**

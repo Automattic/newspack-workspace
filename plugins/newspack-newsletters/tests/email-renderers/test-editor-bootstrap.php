@@ -67,17 +67,18 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The gate's stylesheets come from newspack-plugin, which this plugin works
-	 * without and which this suite runs without. So on the request shape that
-	 * would otherwise carry them, the document comes back as it went in.
+	 * The gate's stylesheets and scripts come from newspack-plugin, which this
+	 * plugin works without and which this suite runs without. So on the request
+	 * shape that would otherwise carry them, the document comes back as it went
+	 * in.
 	 *
 	 * What the tags themselves hold is pinned on the other side of that
-	 * boundary, in newspack-plugin's Test_Gate_Style_Tags.
+	 * boundary, in newspack-plugin's Test_Gate_Asset_Tags.
 	 */
-	public function test_gate_styles_are_a_no_op_without_the_gate() {
+	public function test_gate_assets_are_a_no_op_without_the_gate() {
 		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
 
-		$this->assertSame( $document, Editor_Bootstrap::add_gate_styles( $document ) );
+		$this->assertSame( $document, Editor_Bootstrap::add_gate_assets( $document ) );
 	}
 
 	/**
@@ -85,20 +86,20 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	 * its own callback replaces that with the HTML. A callback that runs before
 	 * that one, or on a canvas the package left alone, is handed the post.
 	 */
-	public function test_gate_styles_hand_back_what_is_not_a_document() {
+	public function test_gate_assets_hand_back_what_is_not_a_document() {
 		$post = self::factory()->post->create_and_get();
 
-		$this->assertSame( $post, Editor_Bootstrap::add_gate_styles( $post ) );
-		$this->assertSame( '', Editor_Bootstrap::add_gate_styles( '' ) );
+		$this->assertSame( $post, Editor_Bootstrap::add_gate_assets( $post ) );
+		$this->assertSame( '', Editor_Bootstrap::add_gate_assets( '' ) );
 	}
 
 	/**
 	 * Head is where a stylesheet has to go, so a document without one is left
 	 * alone: anywhere else in it the tags would go unread.
 	 */
-	public function test_gate_styles_leave_a_document_with_no_head_alone() {
+	public function test_gate_assets_leave_a_document_with_no_head_alone() {
 		$fragment = '<div class="newspack-content-gate__gate">Continue reading</div>';
 
-		$this->assertSame( $fragment, Editor_Bootstrap::add_gate_styles( $fragment ) );
+		$this->assertSame( $fragment, Editor_Bootstrap::add_gate_assets( $fragment ) );
 	}
 }

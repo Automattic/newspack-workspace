@@ -304,23 +304,27 @@ class Editor_Bootstrap {
 		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
 
 		if ( \Newspack\Content_Gate::restrict_rendered_post( $newsletter ) ) {
-			// The canvas enqueues nothing, so the gate arrives without its stylesheets.
-			// They are spliced into the document head once it is rendered; see
-			// add_gate_styles().
-			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_styles' ], 11 );
+			// The canvas enqueues nothing, so the gate arrives with neither its
+			// stylesheets nor its scripts. Both are spliced into the document once it
+			// is rendered; see add_gate_assets().
+			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_assets' ], 11 );
 		}
 
 		return $template;
 	}
 
 	/**
-	 * Load the gate's stylesheets on the canvas page.
+	 * Load the gate's stylesheets and scripts on the canvas page.
 	 *
-	 * The canvas calls no `wp_head`, so the gate's own CSS, the reader
-	 * registration block's and the newspack-ui design system the two read from
-	 * are all absent, and the gate renders as unstyled markup under the
-	 * newsletter's email styles. This puts the tags that load them into the
-	 * document head.
+	 * The canvas calls no `wp_head` and no `wp_footer`, so the gate's own CSS, the
+	 * reader registration block's and the newspack-ui design system the two read
+	 * from are all absent, and so is every script the form runs on. The gate
+	 * renders as unstyled markup under the newsletter's email styles, and on a
+	 * site with a captcha configured its sign-up cannot be completed: the
+	 * registration block verifies the token before it reads the email address, and
+	 * the token is written into the form by a script. This puts the tags that load
+	 * the stylesheets into the head, and the tags that load the scripts where a
+	 * page would print its footer.
 	 *
 	 * This is the canvas's own filter: the package applies it in
 	 * `single-email-post-template.php` and nowhere else, and
@@ -344,10 +348,14 @@ class Editor_Bootstrap {
 	 * no inliner can express. Inserting before `</head>` lands in the same place
 	 * whether or not that marker was spent on the hover rule.
 	 *
+	 * That marker is for CSS, so the scripts get their own answer: they go in
+	 * before `</body>`, which is where the page they belong to would have printed
+	 * its footer, and which is what the deferred handles they carry expect.
+	 *
 	 * @param mixed $html The rendered canvas document.
-	 * @return mixed The document with the gate's stylesheets in its head.
+	 * @return mixed The document with the gate's assets in it.
 	 */
-	public static function add_gate_styles( $html ) {
+	public static function add_gate_assets( $html ) {
 		if ( ! is_string( $html ) || ! str_contains( $html, '</head>' ) ) {
 			return $html;
 		}
@@ -355,11 +363,18 @@ class Editor_Bootstrap {
 		if ( ! method_exists( \Newspack\Content_Gate::class, 'get_gate_style_tags' ) ) {
 			return $html;
 		}
-		$tags = \Newspack\Content_Gate::get_gate_style_tags();
-		if ( '' === trim( $tags ) ) {
-			return $html;
+
+		$styles = \Newspack\Content_Gate::get_gate_style_tags();
+		if ( '' !== trim( $styles ) ) {
+			$html = (string) preg_replace( '~</head>~i', self::get_global_style_variables() . $styles . '</head>', $html, 1 );
 		}
-		return (string) preg_replace( '~</head>~i', self::get_global_style_variables() . $tags . '</head>', $html, 1 );
+
+		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
+		if ( '' !== trim( $scripts ) && str_contains( $html, '</body>' ) ) {
+			$html = (string) preg_replace( '~</body>~i', $scripts . '</body>', $html, 1 );
+		}
+
+		return $html;
 	}
 
 	/**
