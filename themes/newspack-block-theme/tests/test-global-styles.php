@@ -110,10 +110,12 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The select element declares the same values as text inputs, so the two fields stay alike.
+	 * The select element declares the same values as text inputs, so the two
+	 * fields stay alike. Selects have no placeholder.
 	 */
 	public function test_select_element_matches_text_input() {
 		$elements = $this->raw_elements();
+		unset( $elements['textInput']['::placeholder'] );
 		$this->assertEquals( $elements['textInput'], $elements['select'] );
 	}
 

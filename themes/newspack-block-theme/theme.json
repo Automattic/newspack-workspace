@@ -1198,6 +1198,17 @@
 					"lineHeight": "var(--wp--custom--line-height--xxxx-large)"
 				}
 			},
+			"label": {
+				"color": {
+					"text": "var(--wp--preset--color--contrast)"
+				},
+				"typography": {
+					"fontFamily": "var(--wp--preset--font-family--inter)",
+					"fontSize": "var(--wp--preset--font-size--small)",
+					"fontWeight": "500",
+					"lineHeight": "var(--wp--custom--line-height--small)"
+				}
+			},
 			"link": {
 				":hover": {
 					"typography": {
@@ -1209,6 +1220,11 @@
 				}
 			},
 			"select": {
+				":focus-visible": {
+					"border": {
+						"color": "var(--wp--preset--color--contrast)"
+					}
+				},
 				"border": {
 					"color": "var(--wp--preset--color--base-5)",
 					"radius": "var(--wp--custom--border--radius-large)",
@@ -1237,6 +1253,16 @@
 				}
 			},
 			"textInput": {
+				"::placeholder": {
+					"color": {
+						"text": "var(--wp--preset--color--contrast-3)"
+					}
+				},
+				":focus-visible": {
+					"border": {
+						"color": "var(--wp--preset--color--contrast)"
+					}
+				},
 				"border": {
 					"color": "var(--wp--preset--color--base-5)",
 					"radius": "var(--wp--custom--border--radius-large)",
