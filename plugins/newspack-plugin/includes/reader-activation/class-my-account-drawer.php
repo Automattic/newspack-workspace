@@ -416,6 +416,7 @@ final class My_Account_Drawer {
 					</button>
 				</header>
 				<section class="newspack-ui__modal__content">
+					<?php My_Account_Sign_In_Redirect::print_verify_card(); ?>
 					<div class="newspack-reader-account-drawer__alert" hidden></div>
 					<nav
 						class="newspack-reader-account-drawer__nav"

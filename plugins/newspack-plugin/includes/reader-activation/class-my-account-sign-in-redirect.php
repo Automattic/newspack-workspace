@@ -215,8 +215,7 @@ final class My_Account_Sign_In_Redirect {
 		if ( ! self::is_account_url( $return_url ) ) {
 			return '';
 		}
-		$hash = $must_verify ? self::VERIFY_MODAL_HASH : self::MODAL_HASH;
-		$url  = \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . $hash;
+		$url = self::build_modal_url( $return_url, $must_verify ? self::VERIFY_MODAL_HASH : self::MODAL_HASH );
 
 		/**
 		 * Filters where a reader who asks for My Account is sent to sign in or to
@@ -231,6 +230,61 @@ final class My_Account_Sign_In_Redirect {
 		 */
 		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url, $must_verify );
 		return '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+	}
+
+	/**
+	 * Get the homepage URL that opens the sign-in modal on a hash, with the
+	 * account URL to return to.
+	 *
+	 * @param string $return_url The My Account URL the reader returns to.
+	 * @param string $hash       The modal hash.
+	 * @return string
+	 */
+	private static function build_modal_url( string $return_url, string $hash ): string {
+		return \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . $hash;
+	}
+
+	/**
+	 * Get where a signed-in reader who has to verify their email goes to do it:
+	 * the homepage with the verify modal open, or the account page's own
+	 * verification prompt when the page has no sign-in modal.
+	 *
+	 * @return string The URL, or '' when the reader has nothing to verify.
+	 */
+	public static function get_verify_url(): string {
+		if ( ! self::reader_must_verify() ) {
+			return '';
+		}
+		$account_url = My_Account::get_endpoint_url();
+		if ( '' === $account_url ) {
+			return '';
+		}
+		if ( ! self::signs_in_with_modal() || ! self::is_account_url( $account_url ) ) {
+			return \add_query_arg( 'verify', 'manual', $account_url );
+		}
+		return self::build_modal_url( $account_url, self::VERIFY_MODAL_HASH );
+	}
+
+	/**
+	 * Print the card that asks a reader who has not verified their email to do it,
+	 * on the My Account page and in the My Account drawer, since every My Account
+	 * page sends them to verify first.
+	 *
+	 * @return bool Whether the card was printed. False for a verified reader.
+	 */
+	public static function print_verify_card(): bool {
+		$url = self::get_verify_url();
+		if ( '' === $url ) {
+			return false;
+		}
+		?>
+		<div class="newspack-ui newspack-ui__box newspack-my-account__verify-card">
+			<p class="newspack-ui__font--m newspack-ui__font--bold"><?php \esc_html_e( 'Verify your email', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'Your account pages open once you\'ve verified it.', 'newspack-plugin' ); ?></p>
+			<a class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small" href="<?php echo \esc_url( $url ); ?>"><?php \esc_html_e( 'Verify email', 'newspack-plugin' ); ?></a>
+		</div>
+		<?php
+		return true;
 	}
 
 	/**

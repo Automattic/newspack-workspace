@@ -14,7 +14,11 @@ defined( 'ABSPATH' ) || exit;
 
 \do_action( 'newspack_woocommerce_before_edit_account_form' );
 
-$newspack_reset_password_arg  = WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM;
+if ( My_Account_Sign_In_Redirect::signs_in_with_modal() && My_Account_Sign_In_Redirect::is_account_url( My_Account::get_endpoint_url() ) && My_Account_Sign_In_Redirect::print_verify_card() ) {
+	\do_action( 'newspack_woocommerce_after_edit_account_form' );
+	return;
+}
+
 $newspack_send_magic_link_arg = WooCommerce_My_Account::SEND_MAGIC_LINK_PARAM;
 ?>
 
@@ -25,24 +29,15 @@ $magic_link_url                                      = \add_query_arg(
 	$magic_link_args,
 	My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
 );
-$reset_password_args                                 = [];
-$reset_password_args[ $newspack_reset_password_arg ] = wp_create_nonce( $newspack_reset_password_arg );
-$reset_password_url                                  = \add_query_arg(
-	$reset_password_args,
-	My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
-);
 ?>
 
 <div class="newspack-verify-account-message">
 	<p>
-		<?php esc_html_e( 'Verify your email address to change your account settings. We\'ll email you a link, or you can set a password.', 'newspack-plugin' ); ?>
+		<?php esc_html_e( 'Verify your email address to change your account settings. We\'ll email you a link.', 'newspack-plugin' ); ?>
 	</p>
 	<p>
 		<a class="newspack-ui__button newspack-ui__button--primary" href="<?php echo esc_url( $magic_link_url ); ?>">
 			<?php esc_html_e( 'Send me a link', 'newspack-plugin' ); ?>
-		</a>
-		<a class="newspack-ui__button newspack-ui__button--primary" href="<?php echo esc_url( $reset_password_url ); ?>">
-			<?php esc_html_e( 'Set a new password', 'newspack-plugin' ); ?>
 		</a>
 	</p>
 </div>

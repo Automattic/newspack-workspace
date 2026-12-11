@@ -234,6 +234,22 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader who has not verified their email gets the verify card above the account pages, and a verified reader does not.
+	 */
+	public function test_drawer_leads_with_the_verify_card_only_for_an_unverified_reader() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$reader = $this->sign_in_reader();
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = $this->render();
+		$this->assertStringContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringContainsString( '#verify_modal', $html );
+		$this->assertLessThan( strpos( $html, 'newspack-reader-account-drawer__nav' ), strpos( $html, 'newspack-my-account__verify-card' ) );
+
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, true );
+		$this->assertStringNotContainsString( 'newspack-my-account__verify-card', $this->render() );
+	}
+
+	/**
 	 * A signed-in reader gets a labelled drawer dialog with sign out,
 	 * and a place to load their account pages into. Building those pages is costly, so
 	 * rendering the page never does it.
