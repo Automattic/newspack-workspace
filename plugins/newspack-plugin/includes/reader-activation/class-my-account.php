@@ -97,11 +97,56 @@ class My_Account {
 	 */
 	public static function init(): void {
 		\add_action( 'init', [ __CLASS__, 'register_shortcode' ] );
+		\add_filter( 'woocommerce_create_page_id', [ __CLASS__, 'adopt_native_page_for_woocommerce' ], 10, 3 );
 		// Defer the native-shell decision to `plugins_loaded` so the WooCommerce
 		// class-existence check is reliable regardless of plugin load order
 		// (newspack-plugin sorts before woocommerce, so WooCommerce may not be
 		// loaded yet at this file's load time).
 		\add_action( 'plugins_loaded', [ __CLASS__, 'maybe_register_native_hooks' ] );
+	}
+
+	/**
+	 * Let WooCommerce adopt the native account page instead of creating a second one.
+	 *
+	 * WooCommerce only recognizes an existing account page by its
+	 * `[woocommerce_my_account]` content, so a native page holding
+	 * `[newspack_my_account]` is missed and a duplicate is created. The native
+	 * page is handed back and its shortcode token is swapped in place for
+	 * WooCommerce's, which the native renderer still aliases if WooCommerce is
+	 * later deactivated. A page that no longer holds the account shortcode is
+	 * not adopted.
+	 *
+	 * @param int|string|null $page_id      Page ID WooCommerce found, if any.
+	 * @param string          $slug         Slug of the page WooCommerce is creating.
+	 * @param string          $page_content Content of the page WooCommerce is creating.
+	 * @return int|string|null
+	 */
+	public static function adopt_native_page_for_woocommerce( $page_id, $slug, $page_content = '' ) {
+		if ( $page_id || ! preg_match( '/\[woocommerce_my_account[^\]]*\]/', (string) $page_content, $tag ) ) {
+			return $page_id;
+		}
+		$native_id = (int) \get_option( self::PAGE_ID_OPTION, 0 );
+		$native    = $native_id ? \get_post( $native_id ) : null;
+		if ( ! $native instanceof \WP_Post || 'page' !== $native->post_type || \in_array( $native->post_status, [ 'pending', 'trash', 'future', 'auto-draft' ], true ) ) {
+			return $page_id;
+		}
+		if ( false !== strpos( $native->post_content, '[woocommerce_my_account' ) ) {
+			return $native->ID;
+		}
+		if ( false === strpos( $native->post_content, '[newspack_my_account]' ) ) {
+			return $page_id;
+		}
+		$updated = \wp_update_post(
+			[
+				'ID'           => $native->ID,
+				'post_content' => \wp_slash( str_replace( '[newspack_my_account]', $tag[0], $native->post_content ) ),
+			],
+			true
+		);
+		if ( ! $updated || \is_wp_error( $updated ) ) {
+			return $page_id;
+		}
+		return $native->ID;
 	}
 
 	/**
@@ -314,7 +359,7 @@ class My_Account {
 		$pass2 = isset( $_POST['password_2'] ) && \is_string( $_POST['password_2'] ) ? \wp_unslash( $_POST['password_2'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passwords are not sanitized.
 
 		if ( '' === $pass1 || $pass1 !== $pass2 ) {
-			self::set_notice( \__( 'Passwords do not match. Please try again.', 'newspack-plugin' ), 'error' );
+			self::set_notice( \__( 'Enter the same new password in both fields.', 'newspack-plugin' ), 'error' );
 			return false;
 		}
 		// Require the current password unless the reader has none yet. An explicit
@@ -380,7 +425,7 @@ class My_Account {
 		if ( 'newspack_my_account_save_account' === $action ) {
 			$saved = self::handle_save_account();
 			self::set_notice(
-				$saved ? self::get_save_account_message() : \__( 'Something went wrong. Please try again.', 'newspack-plugin' ),
+				$saved ? self::get_save_account_message() : \__( 'We couldn\'t save your profile. Try again.', 'newspack-plugin' ),
 				$saved ? 'success' : 'error'
 			);
 			\wp_safe_redirect( self::get_endpoint_url( self::ENDPOINT_EDIT_ACCOUNT ) );
@@ -544,6 +589,58 @@ class My_Account {
 		}
 		$page_id = self::get_page_id();
 		return $page_id && \is_page( $page_id );
+	}
+
+	/**
+	 * The link beside Sign out that leaves My Account. It goes to the homepage
+	 * until the reader-activation script finds a story the reader came from
+	 * in this tab, and then reads `story_label` and goes back to that story.
+	 *
+	 * @return array{url: string, label: string, story_label: string}
+	 */
+	public static function get_exit_link(): array {
+		return [
+			'url'         => \home_url( '/' ),
+			'label'       => \__( 'Go to homepage', 'newspack-plugin' ),
+			'story_label' => \_x( 'Continue reading', 'My Account link back to the story the reader came from', 'newspack-plugin' ),
+		];
+	}
+
+	/**
+	 * What the current page view means for My Account's exit link: a story is
+	 * remembered as the one to return to, account and checkout pages keep
+	 * whatever was remembered, and any other page forgets it. It depends only
+	 * on the URL, since pages that are cached for everyone carry it.
+	 *
+	 * @return string 'story', 'keep' or 'forget'.
+	 */
+	public static function get_exit_link_page_role(): string {
+		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
+			return 'keep';
+		}
+		/**
+		 * Filters the post types whose single views count as a story My Account's exit link returns to.
+		 *
+		 * @param string[] $post_types Post types. Default `[ 'post' ]`.
+		 */
+		$story_post_types = (array) \apply_filters( 'newspack_my_account_exit_link_story_post_types', [ 'post' ] );
+		return \is_singular( $story_post_types ) ? 'story' : 'forget';
+	}
+
+	/**
+	 * The address of the story being viewed, for My Account's exit link to
+	 * return to: its permalink on this site, without the query arguments that
+	 * open a checkout or finish a sign-in, so returning never repeats them.
+	 * Not the canonical URL, which can point at another site, such as the
+	 * origin of a post distributed across a Newspack Network.
+	 *
+	 * @return string The story's URL, or an empty string when this page is not a story.
+	 */
+	public static function get_exit_link_story_url(): string {
+		if ( 'story' !== self::get_exit_link_page_role() ) {
+			return '';
+		}
+		return (string) \get_permalink( \get_queried_object_id() );
 	}
 
 	/**
@@ -777,10 +874,7 @@ class My_Account {
 			$sign_out_label = $tabs['customer-logout'];
 			unset( $tabs['customer-logout'] );
 		}
-		$back_link = [
-			'url'   => \home_url( '/' ),
-			'label' => \__( 'Back to homepage', 'newspack-plugin' ),
-		];
+		$back_link = self::get_exit_link();
 		$nav_items = [];
 		foreach ( $tabs as $slug => $label ) {
 			$is_current  = ( $slug === $current ) || ( '' === $current && self::ENDPOINT_EDIT_ACCOUNT === $slug );
@@ -834,7 +928,7 @@ class My_Account {
 	 * Render the dashboard landing. Stub; refined in a later task.
 	 */
 	protected static function render_dashboard(): void {
-		echo '<p>' . \esc_html__( 'Welcome to your account.', 'newspack-plugin' ) . '</p>';
+		echo '<p>' . \esc_html__( 'Use the menu to view or change your account.', 'newspack-plugin' ) . '</p>';
 	}
 
 	/**
@@ -864,7 +958,7 @@ class My_Account {
 				<p class="woocommerce-form-row form-row form-row-wide">
 					<label for="account_email"><?php \esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
 					<input type="email" class="woocommerce-Input input-text" name="account_email" id="account_email" value="<?php echo \esc_attr( $user->user_email ); ?>" autocomplete="email" readonly disabled />
-					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address cannot be changed here.', 'newspack-plugin' ); ?></span>
+					<span class="newspack-ui__font--xs"><?php \esc_html_e( 'Your email address can\'t be changed here.', 'newspack-plugin' ); ?></span>
 				</p>
 				<?php
 				/** Lets integrations add fields, mirroring the Woo template hook. */
@@ -906,7 +1000,7 @@ class My_Account {
 		</section>
 		<section id="delete-account">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'Please note, account deletion is final, and there will be no way to restore your account.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'Deletes your account and all your data. You can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<p class="woocommerce-buttons-card">
 				<a class="newspack-ui__button newspack-ui__button--destructive" href="<?php echo \esc_url( self::get_endpoint_url( self::ENDPOINT_DELETE_ACCOUNT ) ); ?>"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></a>
 			</p>
@@ -935,7 +1029,7 @@ class My_Account {
 		?>
 		<section id="delete-account-confirm">
 			<h4 class="newspack-ui__font--m is-destructive"><?php \esc_html_e( 'Delete account', 'newspack-plugin' ); ?></h4>
-			<p><?php \esc_html_e( 'This action is permanent. To confirm, submit the request below and follow the link we email you.', 'newspack-plugin' ); ?></p>
+			<p><?php \esc_html_e( 'We\'ll email you a link. Your account is deleted when you open it, and you can\'t undo this.', 'newspack-plugin' ); ?></p>
 			<form method="post" action="">
 				<?php \wp_nonce_field( 'newspack_my_account_delete', 'newspack_my_account_delete_nonce' ); ?>
 				<input type="hidden" name="action" value="newspack_my_account_request_delete" />

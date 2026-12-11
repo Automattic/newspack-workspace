@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_Invoices;
 use Newspack\My_Account_UI_V1;
 use Newspack\Reader_Activation;
@@ -13,6 +14,8 @@ use Newspack\WooCommerce_Products;
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Test file mixes WooCommerce stubs with the test class.
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
 
 if ( ! function_exists( 'is_account_page' ) ) {
 	/**
@@ -44,7 +47,8 @@ if ( ! function_exists( 'wc_get_order_status_name' ) ) {
 	 * @return string
 	 */
 	function wc_get_order_status_name( $status ) {
-		return ucfirst( str_replace( 'wc-', '', $status ) );
+		$name = ucfirst( str_replace( 'wc-', '', $status ) );
+		return 'Cancelled' === $name ? _x( 'Cancelled', 'Order status', 'woocommerce' ) : $name;
 	}
 }
 
@@ -170,7 +174,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		$defaults               = ( new ReflectionClass( My_Account_Invoices::class ) )->getDefaultProperties();
-		foreach ( [ 'billing_history_printed', 'document_title', 'statement_orders', 'frequency_labels', 'statement_amounts', 'pending_readers' ] as $property ) {
+		foreach ( [ 'billing_history_printed', 'document_title', 'statement_orders', 'frequency_labels', 'statement_amounts', 'pending_readers', 'opens_invoice' ] as $property ) {
 			$reflection = new ReflectionProperty( My_Account_Invoices::class, $property );
 			$reflection->setAccessible( true );
 			$reflection->setValue( null, $defaults[ $property ] );
@@ -678,6 +682,210 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The invoice of a recurring donation's payment goes back to that donation, and a
+	 * subscription's payment to its subscription.
+	 */
+	public function test_back_link_points_to_the_donation_or_subscription() {
+		global $products_database;
+		foreach ( [ $this->monthly_product_id, $this->other_product_id ] as $product_id ) {
+			$products_database[ $product_id ] = new WC_Product( [ 'id' => $product_id ] );
+		}
+		wp_set_current_user( $this->reader_id );
+		$donation = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->monthly_product_id ] ) ],
+			]
+		);
+		$renewal  = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $donation->get_id() ] ] );
+		$link     = My_Account_Invoices::get_back_link( $renewal );
+		$this->assertSame( 'Back to donation', $link['label'] );
+		$this->assertSame( $donation->get_view_order_url(), $link['url'] );
+
+		$membership = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+			]
+		);
+		$renewal    = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $membership->get_id() ] ] );
+		$link       = My_Account_Invoices::get_back_link( $renewal );
+		$this->assertSame( 'Back to subscription', $link['label'] );
+		$this->assertSame( $membership->get_view_order_url(), $link['url'] );
+	}
+
+	/**
+	 * A subscription that now belongs to another customer, such as a group handed to a
+	 * new owner, is never linked, even when the reader may view it: the invoice falls back
+	 * to the subscriptions list.
+	 */
+	public function test_back_link_skips_a_subscription_that_belongs_to_someone_else() {
+		wp_set_current_user( $this->reader_id );
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->other_reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'month',
+				'billing_interval' => 1,
+				'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+			]
+		);
+		$grant        = function ( $allcaps, $caps, $args ) use ( $subscription ) {
+			if ( 'view_order' === ( $args[0] ?? '' ) && (int) ( $args[2] ?? 0 ) === (int) $subscription->get_id() ) {
+				foreach ( $caps as $cap ) {
+					$allcaps[ $cap ] = true;
+				}
+			}
+			return $allcaps;
+		};
+		add_filter( 'user_has_cap', $grant, 10, 3 );
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$url_filter = function ( $url, $endpoint ) {
+			return $url . '/' . $endpoint . '/';
+		};
+		add_filter( 'newspack_test_wc_account_url', $url_filter, 10, 2 );
+
+		$this->assertTrue( current_user_can( 'view_order', $subscription->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
+		$order = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$link  = My_Account_Invoices::get_back_link( $order );
+		$this->assertSame( 'Back to subscriptions', $link['label'] );
+		$this->assertSame( 'https://example.com/my-account/subscriptions/', $link['url'] );
+		remove_filter( 'user_has_cap', $grant, 10 );
+		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
+	}
+
+	/**
+	 * An order that starts a new subscription links to it, not to the cancelled one it
+	 * resubscribes to, though the mock lists the old one first.
+	 */
+	public function test_back_link_prefers_the_subscription_the_order_starts() {
+		wp_set_current_user( $this->reader_id );
+		$data  = [
+			'customer_id'      => $this->reader_id,
+			'billing_period'   => 'month',
+			'billing_interval' => 1,
+			'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $this->other_product_id ] ) ],
+		];
+		$old       = wcs_create_subscription( $data + [ 'status' => 'cancelled' ] );
+		$order     = $this->create_order( [ 'meta' => [ '_subscription_resubscribe' => $old->get_id() ] ] );
+		$new       = wcs_create_subscription(
+			$data + [
+				'status'    => 'active',
+				'parent_id' => $order->get_id(),
+			]
+		);
+		$this->assertSame( (int) $old->get_id(), (int) wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] )[0]->get_id() );
+		$this->assertSame( $new->get_view_order_url(), My_Account_Invoices::get_back_link( $order )['url'] );
+	}
+
+	/**
+	 * Without a subscription the link goes to the list that holds the order, and to the
+	 * My Account dashboard when that list isn't in the menu.
+	 */
+	public function test_back_link_falls_back_to_the_list_then_the_dashboard() {
+		wp_set_current_user( $this->reader_id );
+		$donation = $this->create_order( [] );
+		$shop     = $this->create_order( [ 'product_id' => $this->other_product_id ] );
+		$this->assertSame( 'Back to orders', My_Account_Invoices::get_back_link( $shop )['label'] );
+		$link = My_Account_Invoices::get_back_link( $donation );
+		$this->assertSame( 'Back to My Account', $link['label'] );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $link['url'] );
+
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
+	}
+
+	/**
+	 * A page's back link resolves from its endpoint: a donation's renewal order goes back to
+	 * the donations, a subscription goes back to the subscriptions unless it is the reader's
+	 * only one, and a page the reader can't view gets no link.
+	 */
+	public function test_page_back_link_follows_the_page_and_the_readers_access() {
+		global $products_database;
+		foreach ( [ $this->monthly_product_id, $this->other_product_id ] as $product_id ) {
+			$products_database[ $product_id ] = new WC_Product( [ 'id' => $product_id ] );
+		}
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$url_filter = function ( $url, $endpoint ) {
+			return $url . '/' . $endpoint . '/';
+		};
+		add_filter( 'newspack_test_wc_account_url', $url_filter, 10, 2 );
+		$subscription_for = function ( int $customer_id, int $product_id ) {
+			return wcs_create_subscription(
+				[
+					'customer_id'      => $customer_id,
+					'status'           => 'active',
+					'billing_period'   => 'month',
+					'billing_interval' => 1,
+					'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				]
+			);
+		};
+		$donation = $subscription_for( $this->reader_id, $this->monthly_product_id );
+		$renewal  = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $donation->get_id() ] ] );
+		$only     = $subscription_for( $this->other_reader_id, $this->other_product_id );
+
+		wp_set_current_user( $this->reader_id );
+		$renewal_back_link = My_Account_UI_V1::get_page_back_link( 'view-order', $renewal->get_id() );
+		wp_set_current_user( $this->other_reader_id );
+		$only_subscription  = My_Account_UI_V1::get_page_back_link( 'view-subscription', $only->get_id() );
+		$without_view_order = My_Account_UI_V1::get_page_back_link( 'view-order', $renewal->get_id() );
+		$second             = $subscription_for( $this->other_reader_id, $this->other_product_id );
+		My_Account_Donations::reset_cache();
+		$one_of_two = My_Account_UI_V1::get_page_back_link( 'view-subscription', $second->get_id() );
+		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
+
+		$this->assertSame(
+			[
+				'url'   => 'https://example.com/my-account/donations/',
+				'label' => 'Back to donations',
+			],
+			$renewal_back_link
+		);
+		$this->assertNull( $only_subscription );
+		$this->assertNull( $without_view_order );
+		$this->assertSame(
+			[
+				'url'   => 'https://example.com/my-account/subscriptions/',
+				'label' => 'Back to subscriptions',
+			],
+			$one_of_two
+		);
+	}
+
+	/**
+	 * The invoice renders the back link once, pointing where get_back_link() says; the
+	 * statement has none.
+	 */
+	public function test_invoice_renders_the_back_link_and_the_statement_does_not() {
+		wp_set_current_user( $this->reader_id );
+		$order = $this->create_invoice_order( [] );
+		$html  = My_Account_Invoices::render_invoice( $order );
+		$this->assertSame( 1, substr_count( $html, 'newspack-billing-document__back' ) );
+		$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_back_link( $order )['url'] ) . '"', $html );
+		$this->assertSame( 0, substr_count( My_Account_Invoices::render_statement( $this->reader_id, '2025' ), 'newspack-billing-document__back' ) );
+	}
+
+	/**
+	 * Add the donations and subscriptions lists to the mock account menu.
+	 *
+	 * @param string[] $items Menu items.
+	 * @return string[]
+	 */
+	public function with_account_lists( $items ) {
+		return $items + [
+			'donations'     => 'Donations',
+			'subscriptions' => 'Subscriptions',
+		];
+	}
+
+	/**
 	 * A payment keeps the frequency it was paid at, read from the order's own line item:
 	 * a monthly renewal still reads Monthly after the reader switches to yearly, and the
 	 * switch order reads Yearly.
@@ -791,6 +999,121 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		);
 		$switch       = $this->create_order( [ 'meta' => [ '_subscription_switch' => $subscription->get_id() ] ] );
 		$this->assertSame( 'Monthly', My_Account_Invoices::get_frequency_label( $switch ) );
+	}
+
+	/**
+	 * An invoice names a donation line as the Donations page does, by how often it recurs,
+	 * and a line that is not a donation by its product name.
+	 */
+	public function test_invoice_names_donations_as_my_account_does() {
+		wp_set_current_user( $this->reader_id );
+		$yearly_product_id = self::factory()->post->create( [ 'post_type' => 'product' ] );
+		update_post_meta( $yearly_product_id, WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
+		foreach ( [
+			$this->monthly_product_id => 'month',
+			$yearly_product_id        => 'year',
+		] as $product_id => $period ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'subscription',
+					'meta' => [ '_subscription_period' => $period ],
+				]
+			);
+		}
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+
+		$names = [
+			'Monthly donation'  => [ $this->monthly_product_id, 'Donate: Monthly' ],
+			'Yearly donation'   => [ $yearly_product_id, 'Donate: Yearly' ],
+			'One-time donation' => [ $this->once_product_id, 'Donate: One-Time' ],
+		];
+		foreach ( $names as $expected => [ $product_id, $item_name ] ) {
+			$order = $this->create_invoice_order(
+				[],
+				[
+					'items' => [
+						new WC_Order_Item_Product(
+							[
+								'product_id' => $product_id,
+								'name'       => $item_name,
+							]
+						),
+					],
+				]
+			);
+			$html  = My_Account_Invoices::render_invoice( $order );
+			$this->assertStringContainsString( $expected, $html );
+			$this->assertStringNotContainsString( 'Donate:', $html );
+		}
+
+		$order = $this->create_invoice_order(
+			[],
+			[
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => $this->other_product_id,
+							'name'       => 'Print edition',
+						]
+					),
+				],
+			]
+		);
+		$this->assertStringContainsString( 'Print edition', My_Account_Invoices::render_invoice( $order ) );
+	}
+
+	/**
+	 * A donation that renews at an interval other than one period reads as recurring, and a
+	 * donation whose subscription holds a simple product is named from that subscription.
+	 */
+	public function test_invoice_names_other_donation_schedules() {
+		wc_create_mock_product(
+			[
+				'id'   => $this->monthly_product_id,
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'          => 'month',
+					'_subscription_period_interval' => 3,
+				],
+			]
+		);
+		$item = new WC_Order_Item_Product(
+			[
+				'product_id' => $this->monthly_product_id,
+				'name'       => 'Donate: Quarterly',
+			]
+		);
+		$this->assertSame( 'Recurring donation', My_Account_Invoices::get_item_name( $this->create_order( [ 'items' => [ $item ] ] ), $item ) );
+
+		wc_create_mock_product(
+			[
+				'id'   => $this->once_product_id,
+				'type' => 'simple',
+			]
+		);
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'      => $this->reader_id,
+				'status'           => 'active',
+				'billing_period'   => 'week',
+				'billing_interval' => 1,
+				'products'         => [ $this->once_product_id ],
+			]
+		);
+		$renewal      = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
+		$item         = new WC_Order_Item_Product(
+			[
+				'product_id' => $this->once_product_id,
+				'name'       => 'Donate',
+			]
+		);
+		$this->assertSame( 'Weekly donation', My_Account_Invoices::get_item_name( $renewal, $item ) );
 	}
 
 	/**
@@ -1105,7 +1428,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	 * The cancel message is plain text, and falls back to the default when empty.
 	 */
 	public function test_cancel_message_is_plain_text_with_a_default() {
-		$default = 'We appreciate your generous support, even if you can no longer donate at this time.';
+		$default = 'Thank you for your support, even if you can\'t keep donating right now.';
 		delete_option( My_Account_Invoices::CANCEL_MESSAGE_OPTION );
 		$this->assertSame( $default, My_Account_Invoices::get_cancel_message() );
 		$this->assertSame( '', My_Account_Invoices::get_settings()['cancel_message'] );
@@ -1172,14 +1495,14 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Canceling a donation swaps WooCommerce Subscriptions' cancelled notice for donation wording.
+	 * Canceling swaps WooCommerce Subscriptions' cancelled notice for US wording, and donation wording for a donation.
 	 */
-	public function test_cancelled_notice_uses_donation_wording() {
+	public function test_cancelled_notice_uses_us_and_donation_wording() {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		$cases                  = [
 			$this->once_product_id  => 'Your donation has been canceled.',
-			$this->other_product_id => 'Your subscription has been cancelled.',
+			$this->other_product_id => 'Your subscription has been canceled.',
 		];
 		foreach ( array_keys( $cases ) as $product_id ) {
 			wc_create_mock_product(
@@ -1207,7 +1530,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 					'items'       => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
 				]
 			);
-			My_Account_UI_V1::use_donation_cancelled_notice( $subscription );
+			My_Account_UI_V1::use_cancelled_notice( $subscription );
 			$this->assertSame( [ $expected ], array_column( wc_get_notices()['success'], 'notice' ) );
 		}
 		unset( $GLOBALS['newspack_test_wc_notices'] );
@@ -1270,7 +1593,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		if ( $translate_replacement ) {
 			add_filter( 'gettext', $own, 10, 3 );
 		}
-		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_donation_cancelled_notice' ] );
+		$result = $this->swap_notice( 'Votre abonnement a été annulé.', $this->once_product_id, [ My_Account_UI_V1::class, 'use_cancelled_notice' ] );
 		remove_filter( 'gettext_with_context', $wcs, 10 );
 		remove_filter( 'gettext', $own, 10 );
 		return $result;
@@ -1570,8 +1893,8 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The documents hold no links: the support email and invoice numbers are plain text,
-	 * and links in the publisher's footer keep only their text.
+	 * The documents hold no links besides the invoice's back link: the support email and
+	 * invoice numbers are plain text, and links in the publisher's footer keep only their text.
 	 */
 	public function test_documents_have_no_links() {
 		wp_set_current_user( $this->reader_id );
@@ -1581,7 +1904,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			return substr( $html, strpos( $html, '<main' ), strpos( $html, '</main>' ) - strpos( $html, '<main' ) );
 		};
 		foreach ( [ My_Account_Invoices::render_invoice( $order ), My_Account_Invoices::render_statement( $this->reader_id, '2025' ) ] as $html ) {
-			$this->assertStringNotContainsString( '<a ', $main( $html ) );
+			$this->assertStringNotContainsString( '<a ', preg_replace( '#<a class="[^"]*newspack-billing-document__back".*?</a>#s', '', $main( $html ) ) );
 			$this->assertStringContainsString( 'Read our terms.', $html );
 		}
 		$this->assertStringContainsString( '<td role="cell">#' . $order->get_order_number() . '</td>', My_Account_Invoices::render_statement( $this->reader_id, '2025' ) );
@@ -1918,6 +2241,63 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 			'a future year'             => [ My_Account_Invoices::STATEMENT_ENDPOINT, '2999' ],
 			'not a period'              => [ My_Account_Invoices::STATEMENT_ENDPOINT, 'last-year' ],
 		];
+	}
+
+	/**
+	 * Statements are on by default. While the publisher offers none, readers get no
+	 * Billing history section, and the statement page sends them to Donations.
+	 */
+	public function test_statements_off_hides_billing_history_and_statement_page() {
+		add_action( My_Account_Invoices::BILLING_HISTORY_ACTION, [ My_Account_Invoices::class, 'render_billing_history' ] );
+		$this->create_order( [] );
+		wp_set_current_user( $this->reader_id );
+		$this->assertTrue( My_Account_Invoices::offers_statements() );
+		$this->assertTrue( My_Account_Invoices::get_settings()['statements'] );
+
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		$this->assertFalse( My_Account_Invoices::offers_statements() );
+		$this->assertSame( '', self::render_billing_history() );
+
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		add_filter(
+			'allowed_redirect_hosts',
+			function( $hosts ) {
+				return array_merge( $hosts, [ wp_parse_url( wc_get_page_permalink( 'myaccount' ), PHP_URL_HOST ) ] );
+			}
+		);
+		// phpcs:disable WordPressVIPMinimum.Hooks.AlwaysReturnInFilter.TerminatingInsteadOfReturn, WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Stands in for the redirect and the exit after it.
+		add_filter(
+			'wp_redirect',
+			function( $location ) {
+				throw new RuntimeException( $location );
+			}
+		);
+		// phpcs:enable
+		$this->expectException( RuntimeException::class );
+		$this->expectExceptionMessage( wc_get_endpoint_url( My_Account_Donations::get_host_endpoint(), '', wc_get_page_permalink( 'myaccount' ) ) );
+		$this->request_document( [ My_Account_Invoices::STATEMENT_ENDPOINT => '' ], [ My_Account_Invoices::PERIOD_PARAM => 'all' ] );
+	}
+
+	/**
+	 * Turning statements off leaves invoices alone: the order action, the row link, the
+	 * invoice itself, and the 404 for an invoice the reader can't view.
+	 */
+	public function test_statements_off_keeps_invoices() {
+		My_Account_Invoices::update_settings( [ 'statements' => false ] );
+		update_user_meta( $this->reader_id, Reader_Activation::READER, true );
+		update_user_meta( $this->reader_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$order               = $this->create_order( [] );
+		$other_readers_order = $this->create_order( [ 'customer_id' => $this->other_reader_id ] );
+		wp_set_current_user( $this->reader_id );
+
+		$this->assertSame( $order, My_Account_Invoices::get_viewable_order( $order->get_id() ) );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::add_invoice_action( [], $order )[ My_Account_Invoices::INVOICE_ENDPOINT ]['url'] );
+		$this->assertSame( My_Account_Invoices::get_invoice_url( $order ), My_Account_Invoices::get_row_invoice_url( $order ) );
+		$this->assertStringContainsString( '<h1 class="newspack-billing-document__title">Invoice</h1>', My_Account_Invoices::render_invoice( $this->create_invoice_order( [] ) ) );
+
+		$this->request_document( [ My_Account_Invoices::INVOICE_ENDPOINT => (string) $other_readers_order->get_id() ] );
+		$this->assertTrue( is_404() );
 	}
 
 	/**

@@ -97,6 +97,9 @@ class Editor_Bootstrap {
 		// percentage-width fix) via block_type_metadata_settings at priority 11.
 		Block_Renderer_Registry::init();
 
+		// Delete a logo's plates when the logo attachment itself is deleted.
+		Logo_Plate::init();
+
 		// Inject Newspack fallback defaults at the theme.json default origin.
 		Email_Defaults::init();
 	}

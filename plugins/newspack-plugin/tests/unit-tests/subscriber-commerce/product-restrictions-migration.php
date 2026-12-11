@@ -21,11 +21,13 @@ use Newspack\Subscriber_Only_Products;
 class Test_Product_Restrictions_Migration extends \WP_UnitTestCase {
 
 	/**
-	 * Load the WP-CLI mocks the command reports through.
+	 * Load the WP-CLI mocks the command reports through, and the subscription
+	 * plan mocks.
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 		require_once dirname( __DIR__, 2 ) . '/mocks/wp-cli-mocks.php';
+		require_once dirname( __DIR__, 2 ) . '/mocks/wcs-plans-mocks.php';
 	}
 
 	/**
@@ -33,6 +35,9 @@ class Test_Product_Restrictions_Migration extends \WP_UnitTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
+		// WP_UnitTestCase restores hooks per test; wcs-plans-mocks.php adds this
+		// filter only once, at require_once time.
+		add_filter( 'woocommerce_is_subscription', [ 'WCS_ATT_Product_Schemes', 'filter_is_subscription' ], 10, 3 );
 		delete_option( Subscriber_Only_Products::OPTION_NAME );
 		delete_option( Product_Restrictions_Migration::MEMBERSHIPS_RULES_OPTION );
 		delete_option( Subscriber_Only_Products::SETTINGS_OPTION_NAME );
@@ -40,6 +45,15 @@ class Test_Product_Restrictions_Migration extends \WP_UnitTestCase {
 		delete_option( Product_Restrictions_Migration::REDIRECT_PAGE_ID_OPTION );
 		delete_option( Product_Restrictions_Migration::HIDE_RESTRICTED_PRODUCTS_OPTION );
 		\WP_CLI::reset();
+	}
+
+	/**
+	 * Drop any subscription plans a test registered.
+	 */
+	public function tear_down(): void {
+		\WCS_ATT_Product_Schemes::mock_reset();
+		\Newspack\Subscription_Products::flush_cache();
+		parent::tear_down();
 	}
 
 	/**
@@ -595,6 +609,45 @@ class Test_Product_Restrictions_Migration extends \WP_UnitTestCase {
 			}
 		);
 		$this->assertCount( 2, $one_time_warnings, 'Each plan granted by the one-time product is reported.' );
+	}
+
+	/**
+	 * A product sold only on plans joins the audience like a legacy
+	 * subscription. A product sold both ways joins it too, and is also reported,
+	 * since a reader who bought it one-time holds no subscription to it.
+	 */
+	public function test_plan_products_join_the_audience_and_one_time_sales_are_reported() {
+		$this->store_memberships_rules( [ $this->memberships_rule( [ 'membership_plan_id' => 'monthly' ] ) ] );
+		foreach ( [ 55, 66 ] as $product_id ) {
+			wc_create_mock_product(
+				[
+					'id'   => $product_id,
+					'type' => 'simple',
+				]
+			);
+		}
+		$plans = [
+			'1_month' => [
+				'period'   => 'month',
+				'interval' => 1,
+			],
+		];
+		\WCS_ATT_Product_Schemes::mock_register( 55, $plans, true );
+		\WCS_ATT_Product_Schemes::mock_register( 66, $plans );
+		$stored_rules = get_option( Product_Restrictions_Migration::MEMBERSHIPS_RULES_OPTION );
+		update_post_meta( $stored_rules[0]['membership_plan_id'], '_product_ids', [ 55, 66 ] );
+
+		( new Product_Restrictions_Migration() )->migrate_product_restrictions( [], [ 'live' => true ] );
+
+		$this->assertSame( [ [ 55, 66 ] ], wp_list_pluck( Subscriber_Only_Products::get_rules(), 'subscription_product_ids' ), 'Both plan products join the audience.' );
+		$reported = array_filter(
+			\WP_CLI::$warnings,
+			function ( $warning ) {
+				return false !== strpos( $warning, 'which can be bought one-time' );
+			}
+		);
+		$this->assertCount( 1, $reported, 'The plan is reported once.' );
+		$this->assertStringContainsString( 'product(s) 66,', reset( $reported ), 'Only the product sold both ways is reported.' );
 	}
 
 	/**

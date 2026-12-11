@@ -106,10 +106,6 @@ interface NewspackAuthorProfileData {
 interface Window {
 	newspack_blocks: NewspackBlocksScriptData;
 	/**
-	 * WP admin global identifying the current screen (e.g. 'site-editor').
-	 */
-	pagenow?: string;
-	/**
 	 * Editor data localized by Contribution_Meter_Block::enqueue_editor_assets().
 	 * All values pass through wp_localize_script() as strings.
 	 */

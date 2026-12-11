@@ -126,6 +126,105 @@ class Newspack_Test_My_Account extends WP_UnitTestCase {
 		wp_delete_post( $wc_page_id, true );
 	}
 
+	const WC_ACCOUNT_CONTENT = '<!-- wp:shortcode -->[woocommerce_my_account]<!-- /wp:shortcode -->';
+
+	/**
+	 * Create a native account page and register it.
+	 *
+	 * @param string $content Page content.
+	 * @param string $status  Page status.
+	 * @return int
+	 */
+	private function create_native_page( $content, $status = 'publish' ) {
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => $status,
+				'post_content' => $content,
+			]
+		);
+		update_option( My_Account::PAGE_ID_OPTION, $page_id );
+		return $page_id;
+	}
+
+	/**
+	 * A plain native page is adopted and its shortcode swapped.
+	 */
+	public function test_woocommerce_adopts_native_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( '[woocommerce_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * Publisher content and block wrappers survive; only the token changes.
+	 */
+	public function test_woocommerce_adoption_keeps_surrounding_content() {
+		$content = '<!-- wp:paragraph {"className":"a\\u0022b"} --><p>Welcome back C:\\path</p><!-- /wp:paragraph --><!-- wp:shortcode -->[newspack_my_account]<!-- /wp:shortcode -->';
+		$page_id = $this->create_native_page( wp_slash( $content ) );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( str_replace( '[newspack_my_account]', '[woocommerce_my_account]', $content ), get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A private native page is still adopted.
+	 */
+	public function test_woocommerce_adopts_private_native_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]', 'private' );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+	}
+
+	/**
+	 * A native page without the account shortcode is not adopted or modified.
+	 */
+	public function test_woocommerce_does_not_adopt_page_without_shortcode() {
+		$page_id = $this->create_native_page( 'Custom content' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( 'Custom content', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * An ID WooCommerce already found passes through.
+	 */
+	public function test_woocommerce_adoption_passes_through_found_id() {
+		$this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertSame( 99, My_Account::adopt_native_page_for_woocommerce( 99, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+	}
+
+	/**
+	 * Other WooCommerce pages are untouched.
+	 */
+	public function test_woocommerce_adoption_ignores_other_pages() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'cart', '<!-- wp:shortcode -->[woocommerce_cart]<!-- /wp:shortcode -->' ) );
+		$this->assertSame( '[newspack_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A trashed native page is not adopted.
+	 */
+	public function test_woocommerce_does_not_adopt_trashed_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]', 'trash' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( '[newspack_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A translated slug is still recognized through the content.
+	 */
+	public function test_woocommerce_adopts_native_page_with_translated_slug() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'mon-compte', self::WC_ACCOUNT_CONTENT ) );
+	}
+
 	/**
 	 * The get_page_id() method falls back to the WooCommerce account page when
 	 * the native option is unset.

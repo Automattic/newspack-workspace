@@ -1,0 +1,833 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Newspack Content Blocks\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-content-"
+"blocks\n"
+"POT-Creation-Date: 2026-12-07T20:49:15+00:00\n"
+"PO-Revision-Date: 2024-08-30 08:46-0700\n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: nb_NO\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.5\n"
+"X-Domain: newspack-content-blocks\n"
+
+#. Plugin Name of the plugin
+#: newspack-content-blocks.php
+msgid "Newspack Content Blocks"
+msgstr ""
+
+#. Plugin URI of the plugin
+#. Author URI of the plugin
+#: newspack-content-blocks.php
+msgid "https://newspack.com/"
+msgstr ""
+
+#. Description of the plugin
+#: newspack-content-blocks.php
+msgid "The Content Loop and Carousel blocks for news publishers."
+msgstr ""
+
+#. Author of the plugin
+#: newspack-content-blocks.php
+msgid "Automattic"
+msgstr ""
+
+#: includes/class-api.php:259 dist/editor.js:3
+#: src/blocks/homepage-articles/store.js:182
+msgid "The posts for this block could not be loaded."
+msgstr ""
+
+#. translators: separates last two sponsor names; needs a space on either side.
+#: includes/class-blocks.php:1044
+msgid " and "
+msgstr " og "
+
+#. translators: separates all but the last two sponsor names; needs a space at the end.
+#: includes/class-blocks.php:1047
+msgid ", "
+msgstr ""
+
+#: includes/class-blocks.php:1358 dist/editor.js:6 dist/editor.js:10
+#: src/components/query-controls.js:32 src/shared/js/utils.js:49
+msgid "Draft"
+msgstr ""
+
+#: includes/class-blocks.php:1359 dist/editor.js:6 dist/editor.js:10
+#: src/components/query-controls.js:33 src/shared/js/utils.js:49
+msgid "Scheduled"
+msgstr ""
+
+#: includes/class-patterns.php:48
+msgid "Newspack Content Loop"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-1.php:9
+msgid "Content Loop Pattern 1"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-2.php:9
+msgid "Content Loop Pattern 2"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-3.php:9
+msgid "Content Loop Pattern 3"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-4.php:9
+msgid "Content Loop Pattern 4"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-5.php:9
+msgid "Content Loop Pattern 5"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-6.php:9
+msgid "Content Loop Pattern 6"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-7.php:9
+msgid "Content Loop Pattern 7"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-8.php:9
+msgid "Content Loop Pattern 8"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-9.php:9
+msgid "Content Loop Pattern 9"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-10.php:9
+msgid "Content Loop Pattern 10"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-11.php:9
+msgid "Content Loop Pattern 11"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-12.php:9
+msgid "Content Loop Pattern 12"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-13.php:9
+msgid "Content Loop Pattern 13"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-14.php:9
+msgid "Content Loop Pattern 14"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-15.php:9
+msgid "Content Loop Pattern 15"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-16.php:9
+msgid "Content Loop Pattern 16"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-17.php:9
+msgid "Content Loop Pattern 17"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-18.php:9
+msgid "Content Loop Pattern 18"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-19.php:9
+msgid "Content Loop Pattern 19"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-20.php:9
+msgid "Content Loop Pattern 20"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-21.php:9
+msgid "Content Loop Pattern 21"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-22.php:9
+msgid "Content Loop Pattern 22"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-23.php:9
+msgid "Content Loop Pattern 23"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-24.php:9
+msgid "Content Loop Pattern 24"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-25.php:9
+msgid "Content Loop Pattern 25"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-26.php:9
+msgid "Content Loop Pattern 26"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-27.php:9
+msgid "Content Loop Pattern 27"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-28.php:9
+msgid "Content Loop Pattern 28"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-29.php:9
+msgid "Content Loop Pattern 29"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-30.php:9
+msgid "Content Loop Pattern 30"
+msgstr ""
+
+#: src/block-patterns/homepage-posts-31.php:9
+msgid "Content Loop Pattern 31"
+msgstr ""
+
+#. translators: %d: Slide number.
+#: src/blocks/carousel/view.php:249
+#, php-format
+msgid "Go to slide %d"
+msgstr ""
+
+#: src/blocks/carousel/view.php:270
+msgid "Previous Slide"
+msgstr ""
+
+#: src/blocks/carousel/view.php:271
+msgid "Next Slide"
+msgstr ""
+
+#: src/blocks/carousel/view.php:315
+msgid "Pause Slideshow"
+msgstr ""
+
+#: src/blocks/carousel/view.php:316
+msgid "Play Slideshow"
+msgstr ""
+
+#. translators: %s: When the post was last updated.
+#: src/blocks/homepage-articles/templates/article.php:247
+#, php-format
+msgid "Updated %s"
+msgstr ""
+
+#: src/blocks/homepage-articles/view.php:485 dist/editor.js:16
+msgid "Load more posts"
+msgstr "Last flere innlegg"
+
+#: src/blocks/homepage-articles/view.php:492
+msgid "Something went wrong. Please refresh the page and/or try again."
+msgstr "Noe gikk galt. Oppdater siden og/eller prøv igjen."
+
+#: src/blocks/homepage-articles/view.php:567
+msgctxt "post author"
+msgid "by"
+msgstr "av"
+
+#: src/blocks/homepage-articles/view.php:584
+msgctxt "post author"
+msgid " and "
+msgstr " og "
+
+#. translators: %s: indicates which slide the slider is on.
+#: dist/carousel/view.js:2 dist/editor.js:2
+#: src/blocks/carousel/create-swiper.js:109
+msgid "Slide %s"
+msgstr ""
+
+#. translators: %1$s: current slide number, %2$s: total number of slides
+#: dist/carousel/view.js:3 dist/editor.js:3
+#: src/blocks/carousel/create-swiper.js:162
+msgid "Slide %1$s of %2$s"
+msgstr ""
+
+#. translators: %s: the title of the image.
+#: dist/carousel/view.js:3 dist/editor.js:3
+#: src/blocks/carousel/create-swiper.js:170
+msgid "Image: %s,"
+msgstr ""
+
+#: dist/carousel/view.js:3 dist/editor.js:3
+#: src/blocks/carousel/create-swiper.js:318
+msgid "Playing"
+msgstr ""
+
+#: dist/carousel/view.js:3 dist/editor.js:3
+#: src/blocks/carousel/create-swiper.js:326
+msgid "Paused"
+msgstr ""
+
+#. translators: label for square aspect ratio option
+#: dist/editor.js:3 src/blocks/carousel/edit.js:190
+msgid "Square"
+msgstr ""
+
+#. translators: abbreviation for 1:1 aspect ratio
+#: dist/editor.js:3 src/blocks/carousel/edit.js:191
+msgid "1:1"
+msgstr ""
+
+#. translators: label for 4:3 aspect ratio option
+#. translators: abbreviation for 4:3 aspect ratio
+#: dist/editor.js:3 src/blocks/carousel/edit.js:195
+#: src/blocks/carousel/edit.js:196
+msgid "4:3"
+msgstr ""
+
+#. translators: label for 16:9 aspect ratio option
+#. translators: abbreviation for 16:9 aspect ratio
+#: dist/editor.js:3 src/blocks/carousel/edit.js:200
+#: src/blocks/carousel/edit.js:201
+msgid "16:9"
+msgstr ""
+
+#. translators: label for 3:4 aspect ratio option
+#. translators: abbreviation for 3:4 aspect ratio
+#: dist/editor.js:3 src/blocks/carousel/edit.js:205
+#: src/blocks/carousel/edit.js:206
+msgid "3:4"
+msgstr ""
+
+#. translators: label for 9:16 aspect ratio option
+#. translators: abbreviation for 9:16 aspect ratio
+#: dist/editor.js:3 src/blocks/carousel/edit.js:210
+#: src/blocks/carousel/edit.js:211
+msgid "9:16"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:10 src/blocks/carousel/edit.js:218
+msgid "Settings"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:10 src/blocks/carousel/edit.js:247
+msgid "Display"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:249
+msgid "Hide Controls"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:250
+msgid "Remove navigation indicators from view."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:257
+msgid "Autoplay"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:258
+msgid "Automatically advance through slides."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:266
+msgid "Transition delay"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:273
+msgid "Set the waiting time between automatic slide transitions in seconds."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:279
+msgid "Slides per view"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:288
+msgid "Choose how many slides appear on screen simultaneously."
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:293
+msgid "Featured Image"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:295
+msgid "Aspect ratio"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:296
+msgid "All slides will share the same aspect ratio, for consistency."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:307
+msgid "Fit"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:310
+msgid "The image will fill the entire slide and will be cropped if necessary."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:311
+msgid ""
+"The image will be resized to fit inside the slide without being cropped."
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:318
+msgid "Cover"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:319
+msgid "Contain"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:322
+msgid "Show caption"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:327
+msgid "Show credit"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:332
+msgid "Post Meta"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/edit.js:334
+msgid "Show title"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:339
+msgid "Show date"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:344
+msgid "Show category"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:349
+msgid "Show tag labels"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:354
+msgid "Show author"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/edit.js:359
+msgid "Show avatar"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/index.js:28
+msgid "Content Carousel"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/index.js:40
+#: src/blocks/homepage-articles/index.js:42
+msgid "posts"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/index.js:41
+#: src/blocks/homepage-articles/index.js:43
+msgid "articles"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/index.js:42
+#: src/blocks/homepage-articles/index.js:44
+msgid "latest"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:16 src/blocks/carousel/index.js:43
+#: src/blocks/homepage-articles/index.js:46
+msgid "query"
+msgstr ""
+
+#: dist/editor.js:3 src/blocks/carousel/index.js:45
+msgid ""
+"An advanced block that displays content in a carousel format with "
+"customizable parameters and visual configurations."
+msgstr ""
+
+#: dist/editor.js:3
+msgid "The post content."
+msgstr ""
+
+#: dist/editor.js:3
+msgid "The post excerpt."
+msgstr ""
+
+#: dist/editor.js:3
+msgid "Full post content."
+msgstr ""
+
+#: dist/editor.js:3
+msgid "Post Subtitle"
+msgstr ""
+
+#: dist/editor.js:3
+msgid "Post Title"
+msgstr ""
+
+#: dist/editor.js:3
+msgid "by"
+msgstr ""
+
+#: dist/editor.js:3 dist/editor.js:7 src/components/query-controls.js:360
+msgid "Category"
+msgstr ""
+
+#: dist/editor.js:3
+msgid "Featured image caption"
+msgstr ""
+
+#: dist/editor.js:3 src/components/editor-panels.js:44
+msgid "Listings"
+msgstr ""
+
+#: dist/editor.js:3 src/components/editor-panels.js:63
+msgid "Post Types"
+msgstr ""
+
+#: dist/editor.js:3 src/components/editor-panels.js:76
+msgid "Additional Post Statuses"
+msgstr ""
+
+#: dist/editor.js:3 src/components/editor-panels.js:78
+msgid ""
+"Selection here has effect only for editors, regular users will only see "
+"published posts."
+msgstr ""
+
+#. translators: 1: title of the moved item. 2: its new position. 3: total number of items.
+#: dist/editor.js:6 src/components/specific-posts-control.js:29
+msgid "Reorder Content"
+msgstr ""
+
+#: dist/editor.js:6 src/components/specific-posts-control.js:61
+msgid "Content"
+msgstr ""
+
+#: dist/editor.js:6 src/components/specific-posts-control.js:62
+msgid ""
+"Begin typing any word in a title. Click on an autocomplete result to select "
+"it."
+msgstr ""
+
+#: dist/editor.js:6 src/components/specific-posts-control.js:75
+msgid "Pick at least two items to reorder them."
+msgstr ""
+
+#: dist/editor.js:6 dist/editor.js:7 src/components/query-controls.js:27
+#: src/components/query-controls.js:36 src/components/query-controls.js:54
+#: src/components/query-controls.js:80 src/components/query-controls.js:175
+#: src/components/query-controls.js:202 src/components/query-controls.js:216
+#: src/components/query-controls.js:271
+msgid "(no title)"
+msgstr ""
+
+#: dist/editor.js:6 src/components/query-controls.js:31
+msgid "Published"
+msgstr ""
+
+#. translators: %d: numeric ID of content that could not be found.
+#: dist/editor.js:7 src/components/query-controls.js:94
+msgid "Unavailable content (%d)"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:115
+#: src/components/query-controls.js:130
+msgid "(no name)"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:182
+msgid "Deleted category"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:223
+msgid "Deleted tag"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:324
+msgid "Mode"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:336
+msgid "The block will display only the specifically selected content."
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:337
+msgid "The block will display content based on the filtering settings below."
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:341
+msgid "Dynamic"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:342
+msgid "Static"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:365
+msgid "is one of"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:366
+msgid "is all of"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:389
+msgid "Include subcategories"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:398
+msgid "Tags"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:407
+msgid "Authors"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:429
+msgid "Excluded categories"
+msgstr ""
+
+#: dist/editor.js:7 src/components/query-controls.js:438
+msgid "Excluded tags"
+msgstr ""
+
+#. translators: %s is the custom taxonomy label.
+#: dist/editor.js:10 src/components/query-controls.js:450
+msgid "Excluded %s"
+msgstr ""
+
+#: dist/editor.js:10 src/components/query-controls.js:463
+msgid "Allow duplicate content"
+msgstr ""
+
+#: dist/editor.js:10 src/components/query-controls.js:464
+msgid "Exclude this block from the page's deduplication logic."
+msgstr ""
+
+#: dist/editor.js:10 src/shared/js/utils.js:40
+msgctxt "post author"
+msgid "and"
+msgstr ""
+
+#. translators: label for small size option
+#: dist/editor.js:10
+msgid "Small"
+msgstr ""
+
+#. translators: abbreviation for small size
+#: dist/editor.js:10
+msgid "S"
+msgstr ""
+
+#. translators: label for medium size option
+#: dist/editor.js:10
+msgid "Medium"
+msgstr ""
+
+#. translators: abbreviation for medium size
+#: dist/editor.js:10
+msgid "M"
+msgstr ""
+
+#. translators: label for large size option
+#: dist/editor.js:10
+msgid "Large"
+msgstr ""
+
+#. translators: abbreviation for large size
+#: dist/editor.js:10
+msgid "L"
+msgstr ""
+
+#. translators: label for extra large size option
+#: dist/editor.js:10
+msgid "Extra Large"
+msgstr ""
+
+#. translators: abbreviation for extra large size
+#: dist/editor.js:10
+msgid "XL"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Grid"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Columns"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Show \"Load more posts\" button"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "This site is private, therefore this feature is not active."
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Infinite scroll"
+msgstr ""
+
+#: dist/editor.js:10 dist/editor.js:16
+msgid "Text"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "None"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Excerpt"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Full Post"
+msgstr ""
+
+#: dist/editor.js:10
+msgid "Max number of words in excerpt"
+msgstr ""
+
+#. translators: %s is the read more label'.
+#: dist/editor.js:13 dist/editor.js:16
+msgid "Keep reading"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show featured image"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Stack on mobile"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Size"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Minimum height"
+msgstr ""
+
+#: dist/editor.js:16
+msgid ""
+"Sets a minimum height for the block, using a percentage of the screen's "
+"current height."
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show subtitle"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Color"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Typography"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Type Scale"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Dimensions"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Grid Spacing"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "List view"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Grid view"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show media on top"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show media on left"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show media on right"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Show media behind"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Landscape image shape"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "portrait image shape"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Square image shape"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Uncropped"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Write header…"
+msgstr ""
+
+#: dist/editor.js:16
+msgid "Sorry, no posts were found."
+msgstr ""
+
+#: dist/editor.js:16 src/blocks/homepage-articles/index.js:30
+msgid "Content Loop"
+msgstr ""
+
+#: dist/editor.js:16 src/blocks/homepage-articles/index.js:45
+msgid "homepage"
+msgstr ""
+
+#: dist/editor.js:16 src/blocks/homepage-articles/index.js:48
+msgid ""
+"An advanced block that allows displaying content based on different "
+"parameters and visual configurations."
+msgstr ""
+
+#: dist/editor.js:16 src/blocks/homepage-articles/index.js:55
+msgctxt "block style"
+msgid "Default"
+msgstr ""
+
+#: dist/editor.js:16 src/blocks/homepage-articles/index.js:60
+msgctxt "block style"
+msgid "Borders"
+msgstr ""
+
+#~ msgid "once"
+#~ msgstr "en gang"
+
+#~ msgid "per month"
+#~ msgstr "per måned"
+
+#~ msgid "per year"
+#~ msgstr "per år"
+
+#~ msgid "One-time"
+#~ msgstr "En gang"
+
+#~ msgid "Monthly"
+#~ msgstr "Månedlig"
+
+#~ msgid "Annually"
+#~ msgstr "Årlig"
+
+#~ msgid "Donation amount"
+#~ msgstr "Mengde donasjon"
+
+#~ msgid "Other"
+#~ msgstr "Annet"

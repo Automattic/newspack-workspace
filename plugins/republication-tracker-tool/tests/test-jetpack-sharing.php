@@ -282,6 +282,19 @@ class JetpackSharingTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The settings screen's icon template carries the service's name, which the
+	 * script matches against the button Jetpack renders for the service.
+	 */
+	public function test_settings_icon_template_names_the_service() {
+		ob_start();
+		Republication_Tracker_Tool_Jetpack_Sharing::print_icon_template();
+		$markup = ob_get_clean();
+
+		$this->assertStringContainsString( 'data-service-name="' . esc_attr( $this->make_source()->get_name() ) . '"', $markup );
+		$this->assertMatchesRegularExpression( '/<template\b[^>]*><svg\b/', $markup );
+	}
+
+	/**
 	 * The footer leaves the modal to the widget or block that already printed it.
 	 */
 	public function test_footer_skips_modal_already_rendered() {

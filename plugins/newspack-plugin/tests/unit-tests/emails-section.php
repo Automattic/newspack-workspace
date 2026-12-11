@@ -10,6 +10,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Donation_Statement_Email;
 use Newspack\Emails;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Reader_Activation_Emails;
@@ -276,6 +277,7 @@ class Newspack_Test_Emails_Section extends WP_UnitTestCase {
 				Reader_Revenue_Emails::EMAIL_TYPES['WELCOME'],
 				Reader_Revenue_Emails::EMAIL_TYPES['CANCELLATION'],
 				'group-subscription-invite',
+				Donation_Statement_Email::EMAIL_TYPE,
 			],
 			$rr_types,
 			'Reader-revenue rows must follow provider registration order.'
