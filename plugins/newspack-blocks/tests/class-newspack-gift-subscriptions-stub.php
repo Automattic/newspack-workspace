@@ -41,6 +41,47 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		public static $stub_giftable_product_ids = [];
 
 		/**
+		 * Whether the cart holds a gift. Set by the test.
+		 *
+		 * @var bool
+		 */
+		public static $stub_gift_cart = false;
+
+		/**
+		 * What set_cart_gift() reports. Set by the test.
+		 *
+		 * @var bool
+		 */
+		public static $stub_set_cart_gift_result = true;
+
+		/**
+		 * The values set_cart_gift() was called with.
+		 *
+		 * @var bool[]
+		 */
+		public static $stub_set_cart_gift_calls = [];
+
+		/**
+		 * Whether the cart holds a gift.
+		 *
+		 * @return bool
+		 */
+		public static function is_gift_cart() {
+			return self::$stub_gift_cart && self::is_enabled();
+		}
+
+		/**
+		 * Turn the cart's item into a gift, or back.
+		 *
+		 * @param bool $gift Whether the item becomes a gift.
+		 * @return bool
+		 */
+		public static function set_cart_gift( $gift ) {
+			self::$stub_set_cart_gift_calls[] = $gift;
+			return self::$stub_set_cart_gift_result;
+		}
+
+		/**
 		 * Whether gift subscriptions can be offered on this site.
 		 *
 		 * @return bool

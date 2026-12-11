@@ -2813,7 +2813,7 @@ final class Modal_Checkout {
 
 		check_ajax_referer( 'newspack_checkout_gift_mode' );
 
-		$gift = ! empty( filter_input( INPUT_POST, 'gift', FILTER_SANITIZE_NUMBER_INT ) );
+		$gift = ! empty( $_POST['gift'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked by check_ajax_referer() above.
 		if ( ! method_exists( '\Newspack\Gift_Subscriptions', 'set_cart_gift' ) || ! \Newspack\Gift_Subscriptions::set_cart_gift( $gift ) ) {
 			wp_send_json_error();
 		}
@@ -3057,11 +3057,11 @@ final class Modal_Checkout {
 			if ( ! $is_gift_mode && self::gift_subscriptions_enabled() ) {
 				return;
 			}
-			$is_gift       = $is_gift_mode || ! empty( filter_input( INPUT_POST, 'newspack_wcsg_is_gift', FILTER_SANITIZE_SPECIAL_CHARS ) );
+			$is_gift       = $is_gift_mode || ! empty( $_POST['newspack_wcsg_is_gift'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce checks the checkout nonce before this hook.
 			$cart_item_key = array_keys( $cart_items )[0];
 			$cart_item     = array_values( $cart_items )[0];
 			if ( $is_gift && ( $is_gift_mode || \WCSG_Cart::is_giftable_item( $cart_item ) ) ) {
-				$recipient_email = \sanitize_email( filter_input( INPUT_POST, 'wcsg_gift_recipients_email', FILTER_SANITIZE_EMAIL ) );
+				$recipient_email = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce before this hook; sanitize_email() sanitizes it.
 				$self_gifting    = \WCS_Gifting::email_belongs_to_current_user( $recipient_email );
 				$is_valid_email  = ! $self_gifting && \is_email( $recipient_email );
 
