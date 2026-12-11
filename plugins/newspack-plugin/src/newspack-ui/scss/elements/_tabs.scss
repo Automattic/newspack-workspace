@@ -42,8 +42,7 @@
 				transform: none;
 				transition:
 					color var(--newspack-ui-duration-color) ease,
-					box-shadow var(--newspack-ui-duration-color) ease,
-					border-radius var(--newspack-ui-duration-color) ease;
+					box-shadow var(--newspack-ui-duration-color) ease;
 				white-space: nowrap;
 
 				@media ( hover: hover ) and ( pointer: fine ) {
@@ -76,6 +75,7 @@
 					inset-block: 0;
 					inset-inline: calc(var(--newspack-ui-tabs-gap) / -2);
 					position: absolute;
+					transition: box-shadow var(--newspack-ui-duration-color) ease;
 				}
 
 				&:focus-visible {
@@ -120,6 +120,7 @@
 			> a {
 				flex: 1 1 0;
 				justify-content: center;
+				padding-inline: calc(var(--newspack-ui-tabs-gap) / 2);
 
 				&::before {
 					inset-inline: 0;
@@ -136,7 +137,16 @@
 			mask-repeat: no-repeat;
 			mask-size: 100% 1px, 100% 100%;
 			overflow-x: auto;
+			scroll-padding-inline: var(--newspack-ui-tabs-fade);
 			scrollbar-width: none;
+
+			> :first-child::before {
+				inset-inline-start: 0;
+			}
+
+			> :last-child::before {
+				inset-inline-end: 0;
+			}
 
 			&::-webkit-scrollbar {
 				display: none;
