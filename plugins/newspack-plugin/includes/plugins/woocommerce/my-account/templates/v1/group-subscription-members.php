@@ -47,29 +47,36 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 $owner_id            = (int) $subscription->get_user_id();
 
 /**
- * Render a search field that narrows a table's rows client-side (see
- * src/my-account/v1/group-member-search.js). The page renders every row, so a group
+ * Render a search field that narrows a table's rows client-side when it's submitted (see
+ * src/my-account/v1/group-member-search.ts). The page renders every row, so a group
  * of a few hundred filters without a request.
  *
  * @param string $list            'members' or 'invites'; keys the element IDs.
  * @param string $label           Accessible label; says what the field matches on.
+ * @param string $button_label    Accessible name of the search button.
  * @param string $status_template Result count announced to screen readers, with %1$d
  *                                (matching rows) and %2$d (all rows) placeholders.
  */
-$render_search_field = static function ( string $list, string $label, string $status_template ): void {
+$render_search_field = static function ( string $list, string $label, string $button_label, string $status_template ): void {
 	$input_id = 'newspack-my-account__group_subscription__search-' . $list;
 	?>
-	<div class="newspack-my-account__group_subscription__search" data-status-template="<?php echo esc_attr( $status_template ); ?>">
+	<form class="newspack-my-account__group_subscription__search" role="search" data-status-template="<?php echo esc_attr( $status_template ); ?>">
 		<label for="<?php echo esc_attr( $input_id ); ?>" class="screen-reader-text"><?php echo esc_html( $label ); ?></label>
-		<input
-			type="search"
-			id="<?php echo esc_attr( $input_id ); ?>"
-			aria-controls="newspack-my-account__group_subscription__table-<?php echo esc_attr( $list ); ?>"
-			placeholder="<?php echo esc_attr( $label ); ?>"
-			autocomplete="off"
-		>
+		<div class="newspack-my-account__group_subscription__search-field">
+			<input
+				type="search"
+				id="<?php echo esc_attr( $input_id ); ?>"
+				aria-controls="newspack-my-account__group_subscription__table-<?php echo esc_attr( $list ); ?>"
+				placeholder="<?php echo esc_attr( $label ); ?>"
+				autocomplete="off"
+			>
+			<button type="submit" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-my-account__group_subscription__search-button">
+				<?php Newspack_UI_Icons::print_svg( 'search' ); ?>
+				<span class="screen-reader-text"><?php echo esc_html( $button_label ); ?></span>
+			</button>
+		</div>
 		<p class="newspack-ui__helper-text newspack-my-account__group_subscription__search-status" data-search-status aria-live="polite"></p>
-	</div>
+	</form>
 	<?php
 };
 ?>
@@ -187,6 +194,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 	$render_search_field(
 		'members',
 		__( 'Search by name or email', 'newspack-plugin' ),
+		__( 'Search members', 'newspack-plugin' ),
 		/* translators: 1: number of members matching the search, 2: total number of members. */
 		_n( 'Showing %1$d of %2$d member', 'Showing %1$d of %2$d members', count( $members_by_id ), 'newspack-plugin' )
 	);
@@ -322,6 +330,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 		$render_search_field(
 			'invites',
 			__( 'Search by email', 'newspack-plugin' ),
+			__( 'Search invitations', 'newspack-plugin' ),
 			/* translators: 1: number of invitations matching the search, 2: total number of invitations. */
 			_n( 'Showing %1$d of %2$d invitation', 'Showing %1$d of %2$d invitations', count( $all_invites ), 'newspack-plugin' )
 		);

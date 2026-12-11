@@ -68,6 +68,25 @@
 		}
 	}
 
+	&__search-field {
+		position: relative;
+
+		input[type="search"] {
+			padding-inline-end: calc(var(--newspack-ui-target-size) + var(--newspack-ui-spacer-1));
+		}
+	}
+
+	&__search-button.newspack-ui__button {
+		block-size: var(--newspack-ui-target-size);
+		inline-size: var(--newspack-ui-target-size);
+		inset-block: 0;
+		inset-inline-end: var(--newspack-ui-spacer-half);
+		margin-block: auto;
+		margin-inline: 0;
+		min-block-size: 0;
+		position: absolute;
+	}
+
 	&__search {
 		margin-top: var(--newspack-ui-spacer-5);
 
