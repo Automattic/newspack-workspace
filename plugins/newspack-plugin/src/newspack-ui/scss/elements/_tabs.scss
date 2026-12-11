@@ -3,11 +3,13 @@
 .newspack-ui {
 	&__tabs {
 		&__list {
+			--newspack-ui-tabs-gap: var(--newspack-ui-spacer-5);
+
 			box-shadow: inset 0 -1px 0 var(--newspack-ui-color-border);
 			display: flex;
 			flex-direction: row;
 			flex-wrap: wrap;
-			gap: 0;
+			gap: 0 var(--newspack-ui-tabs-gap);
 
 			.newspack-ui__tabs & .newspack-ui__button,
 			.newspack-ui__tabs & > a {
@@ -34,7 +36,8 @@
 				line-height: var(--newspack-ui-line-height-body);
 				margin: 0;
 				min-height: var(--newspack-ui-spacer-9);
-				padding: 0 var(--newspack-ui-spacer-3);
+				padding: 0;
+				position: relative;
 				text-decoration: none;
 				transform: none;
 				transition:
@@ -68,8 +71,20 @@
 					}
 				}
 
+				&::before {
+					content: "";
+					inset-block: 0;
+					inset-inline: calc(var(--newspack-ui-tabs-gap) / -2);
+					position: absolute;
+				}
+
 				&:focus-visible {
-					@include mixins.focus-line( $inner: var(--newspack-ui-tabs-indicator, 0 0 transparent), $inset: true, $radius: var(--newspack-ui-radius-tab-inner) );
+					box-shadow: var(--newspack-ui-tabs-indicator, 0 0 transparent);
+					outline: none;
+
+					&::before {
+						@include mixins.focus-line( $inset: true, $radius: var(--newspack-ui-radius-tab-inner) );
+					}
 				}
 
 				.newspack-ui__badge {
@@ -88,20 +103,27 @@
 		}
 
 		&--small &__list {
+			--newspack-ui-tabs-gap: var(--newspack-ui-spacer-4);
+
 			.newspack-ui__button,
 			> a {
 				font-size: var(--newspack-ui-font-size-small);
 				line-height: var(--newspack-ui-line-height-small);
 				min-height: var(--newspack-ui-spacer-8);
-				padding: 0 var(--newspack-ui-spacer-2);
 			}
 		}
 
 		&--stretch &__list {
+			column-gap: 0;
+
 			.newspack-ui__button,
 			> a {
 				flex: 1 1 0;
 				justify-content: center;
+
+				&::before {
+					inset-inline: 0;
+				}
 			}
 		}
 
