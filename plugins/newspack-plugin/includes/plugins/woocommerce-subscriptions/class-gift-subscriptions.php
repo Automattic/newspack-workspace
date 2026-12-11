@@ -68,6 +68,7 @@ final class Gift_Subscriptions {
 	const DESCRIPTION_OPTION    = 'newspack_reader_activation_gift_subscriptions_description';
 	const OFFER_DAYS            = 14;
 	const EXTENSION_ERASER      = 'woocommerce-gifted-subscriptions-data';
+	const CUSTOMER_ERASER       = 'woocommerce-subscriptions-data';
 
 	/**
 	 * Whether the gift link is signing its recipient in on this request.
@@ -96,6 +97,13 @@ final class Gift_Subscriptions {
 	 * @var callable|null
 	 */
 	private static $extension_gift_eraser = null;
+
+	/**
+	 * WooCommerce Subscriptions' own eraser for the subscriptions a person bought.
+	 *
+	 * @var callable|null
+	 */
+	private static $customer_eraser = null;
 
 	/**
 	 * Whether the REST request being served places an order through the Store API.
@@ -154,6 +162,7 @@ final class Gift_Subscriptions {
 		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_recipient_eraser' ] );
 		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'wrap_extension_gift_eraser' ], 100 );
+		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'wrap_customer_eraser' ], 100 );
 		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
@@ -274,7 +283,9 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Keep the gifts a reader bought out of what WooCommerce Subscriptions reads when it
-	 * deletes their subscriptions. It takes every gifted subscription of the deleted user
+	 * deletes their subscriptions. A gift is a one-off purchase, so it is never ended by
+	 * the buyer deleting their account, or by their personal data erasure (see
+	 * erase_customer_subscription_data()). It takes every gifted subscription of the deleted user
 	 * for one they received, and removes the recipient, so a deleted buyer would leave their
 	 * recipient with no gift. A gift doesn't renew, so there is nothing left to charge and it
 	 * runs on until its end date.
@@ -2364,7 +2375,8 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Run the gifting extension's eraser for subscriptions someone received through
-	 * erase_extension_gift_data().
+	 * erase_extension_gift_data(). A gift is a one-off purchase, so neither side's erasure
+	 * ends it.
 	 *
 	 * @param array $erasers Personal data erasers.
 	 * @return array
@@ -2420,6 +2432,108 @@ final class Gift_Subscriptions {
 			$response['items_retained'] = $retained_other;
 		}
 		return $response;
+	}
+
+	/**
+	 * Run WooCommerce Subscriptions' eraser for the subscriptions a person bought through
+	 * erase_customer_subscription_data().
+	 *
+	 * @param array $erasers Personal data erasers.
+	 * @return array
+	 */
+	public static function wrap_customer_eraser( $erasers ) {
+		$callback = is_array( $erasers ) ? ( $erasers[ self::CUSTOMER_ERASER ]['callback'] ?? null ) : null;
+		if ( ! is_callable( $callback ) || [ __CLASS__, 'erase_customer_subscription_data' ] === $callback ) {
+			return $erasers;
+		}
+		self::$customer_eraser                      = $callback;
+		$erasers[ self::CUSTOMER_ERASER ]['callback'] = [ __CLASS__, 'erase_customer_subscription_data' ];
+		return $erasers;
+	}
+
+	/**
+	 * WooCommerce Subscriptions' eraser for the subscriptions a person bought, minus ending
+	 * their gifts. A gift is a one-off purchase, so the giver's erasure never ends it: the
+	 * eraser would cancel it, which would take it from the recipient. When the store erases
+	 * subscription data, the giver's own details on a gift are removed instead (see
+	 * erase_giver_data()) and reported here. A gift that can still be paid for keeps them.
+	 *
+	 * @param string $email_address Email address of the person to erase.
+	 * @param int    $page          Page of results.
+	 * @return array Eraser response.
+	 */
+	public static function erase_customer_subscription_data( $email_address, $page = 1 ) {
+		if ( ! is_callable( self::$customer_eraser ) ) {
+			return [
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => [],
+				'done'           => true,
+			];
+		}
+		$skipped  = [];
+		$messages = [];
+		$retained = false;
+		$removed  = false;
+		$handle   = function ( $erase, $subscription ) use ( &$skipped, &$messages, &$retained, &$removed ) {
+			if ( ! self::is_gift( $subscription ) ) {
+				$retained = $retained || ! $erase;
+				$removed  = $removed || $erase;
+				return $erase;
+			}
+			if ( ! $erase ) {
+				$retained = true;
+				return false;
+			}
+			/* translators: %s: subscription number. */
+			$skipped[] = sprintf( __( 'Removed personal data from subscription %s.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
+			if ( ! $subscription->get_meta( self::META_PAID ) && 'unpaid' === self::get_giver_state( $subscription ) && $subscription->get_parent() ) {
+				/* translators: %s: subscription number. */
+				$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s, which isn’t paid for yet.', 'newspack-plugin' ), $subscription->get_order_number() );
+				$retained   = true;
+				return false;
+			}
+			self::erase_giver_data( $subscription );
+			/* translators: %s: subscription number. */
+			$messages[] = sprintf( __( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', 'newspack-plugin' ), $subscription->get_order_number() );
+			$removed    = true;
+			return false;
+		};
+		\add_filter( 'woocommerce_privacy_erase_subscription_personal_data', $handle, PHP_INT_MAX, 2 );
+		try {
+			$response = call_user_func( self::$customer_eraser, $email_address, $page );
+		} finally {
+			\remove_filter( 'woocommerce_privacy_erase_subscription_personal_data', $handle, PHP_INT_MAX );
+		}
+		if ( is_array( $response ) ) {
+			$response['messages']       = array_values( array_merge( array_diff( (array) ( $response['messages'] ?? [] ), $skipped ), $messages ) );
+			$response['items_removed']  = $removed;
+			$response['items_retained'] = $retained;
+		}
+		return $response;
+	}
+
+	/**
+	 * Erase what a gift holds about the reader who bought it, and nothing else. The gift
+	 * carries on for its recipient, who no longer sees the giver's name or email, and the
+	 * giver is no longer told when it is opened, as when the giver deletes their account.
+	 * The note is the giver's own writing, so it goes. The recipient's details stay, so an
+	 * unopened gift can still be delivered.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 */
+	public static function erase_giver_data( \WC_Subscription $subscription ): void {
+		if ( ! self::is_gift( $subscription ) ) {
+			return;
+		}
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'postcode', 'state', 'country', 'phone', 'email' ] as $field ) {
+			$subscription->{"set_billing_$field"}( '' );
+		}
+		$subscription->set_customer_id( 0 );
+		$subscription->delete_meta_data( self::META_NOTE );
+		$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
+		$subscription->save();
+		self::$gifts_cache = [];
 	}
 
 	/**

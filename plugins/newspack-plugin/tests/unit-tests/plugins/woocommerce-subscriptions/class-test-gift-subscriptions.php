@@ -153,6 +153,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$eraser = new ReflectionProperty( Gift_Subscriptions::class, 'extension_gift_eraser' );
 		$eraser->setAccessible( true );
 		$eraser->setValue( null, null );
+		$customer_eraser = new ReflectionProperty( Gift_Subscriptions::class, 'customer_eraser' );
+		$customer_eraser->setAccessible( true );
+		$customer_eraser->setValue( null, null );
 		Gift_Subscriptions::forget_store_api_order_request( null );
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
@@ -853,6 +856,111 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( $seen[ $gift->get_id() ], 'The gift isn’t canceled.' );
 		$this->assertTrue( $seen[ $plain->get_id() ], 'Other subscriptions are erased as before.' );
 		$this->assertTrue( apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $gift ), 'Only that eraser skips gifts.' );
+	}
+
+	/**
+	 * Register a stand-in for WooCommerce Subscriptions' eraser for the subscriptions a person
+	 * bought, which cancels and blanks what it is let erase, and return the wrapped callback.
+	 *
+	 * @param WC_Subscription[] $subscriptions What the eraser finds.
+	 * @return callable
+	 */
+	private function wrap_fake_customer_eraser( array $subscriptions ) {
+		$fake     = function ( $email_address, $page ) use ( $subscriptions ) {
+			$response = [
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => [],
+				'done'           => true,
+			];
+			foreach ( $subscriptions as $subscription ) {
+				if ( apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $subscription ) ) {
+					$subscription->update_status( 'cancelled' );
+					$subscription->set_billing_first_name( 'xxxx' );
+					$response['messages'][]    = sprintf( 'Removed personal data from subscription %s.', $subscription->get_order_number() );
+					$response['items_removed'] = true;
+				} else {
+					$response['messages'][]     = sprintf( 'Personal data within subscription %s has been retained.', $subscription->get_order_number() );
+					$response['items_retained'] = true;
+				}
+			}
+			return $response;
+		};
+		$register = function ( $erasers ) use ( $fake ) {
+			$erasers[ Gift_Subscriptions::CUSTOMER_ERASER ] = [
+				'eraser_friendly_name' => 'Subscriptions Data',
+				'callback'             => $fake,
+			];
+			return $erasers;
+		};
+		add_filter( 'wp_privacy_personal_data_erasers', $register );
+		$erasers = apply_filters( 'wp_privacy_personal_data_erasers', [] );
+		remove_filter( 'wp_privacy_personal_data_erasers', $register );
+		$this->assertSame( [ Gift_Subscriptions::class, 'erase_customer_subscription_data' ], $erasers[ Gift_Subscriptions::CUSTOMER_ERASER ]['callback'] );
+		return $erasers[ Gift_Subscriptions::CUSTOMER_ERASER ]['callback'];
+	}
+
+	/**
+	 * A giver's erasure request leaves the gifts they bought running: their own details come
+	 * off the gift and the note goes, the recipient's stay on an unopened gift, and a plain
+	 * subscription of theirs is erased as before.
+	 */
+	public function test_giver_erasure_keeps_the_gift_and_erases_the_giver() {
+		$gift = $this->create_waiting_gift(
+			[
+				'billing_first_name' => 'Maya',
+				'billing_last_name'  => 'Chen',
+				'billing_email'      => 'maya.chen@yourgroovydomain.com',
+			]
+		);
+		$gift->update_status( 'active' );
+		$this->add_entered_recipient_data( $gift );
+		$plain = $this->create_subscription( [ 'billing_first_name' => 'Maya' ] );
+		$plain->update_status( 'active' );
+
+		$callback = $this->wrap_fake_customer_eraser( [ $gift, $plain ] );
+		$response = call_user_func( $callback, 'maya.chen@yourgroovydomain.com', 1 );
+
+		$this->assertTrue( $gift->has_status( 'active' ), 'The gift isn’t canceled.' );
+		$this->assertSame( '', $gift->get_billing_first_name() );
+		$this->assertSame( '', $gift->get_billing_email() );
+		$this->assertSame( 0, (int) $gift->get_customer_id() );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_NOTE ), 'The giver’s note goes.' );
+		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $gift ), 'The recipient’s details stay.' );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
+		$this->assertSame( 'someone', Gift_Subscriptions::get_giver_name( $gift ), 'The recipient no longer sees the giver’s name.' );
+		$this->assertTrue( Gift_Subscriptions::is_gift( $gift ) );
+
+		$this->assertTrue( $plain->has_status( 'cancelled' ), 'Other subscriptions are erased as before.' );
+		$this->assertSame( 'xxxx', $plain->get_billing_first_name() );
+
+		$this->assertTrue( $response['items_removed'] );
+		$this->assertFalse( $response['items_retained'] );
+		$this->assertContains( sprintf( 'Removed personal data from subscription %s.', $plain->get_order_number() ), $response['messages'] );
+		$this->assertNotContains( sprintf( 'Removed personal data from subscription %s.', $gift->get_order_number() ), $response['messages'], 'No line claims the gift was ended.' );
+		$this->assertContains( sprintf( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', $gift->get_order_number() ), $response['messages'] );
+	}
+
+	/**
+	 * With the store's setting off, a giver's erasure request keeps everything, as
+	 * WooCommerce Subscriptions reports it.
+	 */
+	public function test_giver_erasure_with_the_setting_off_keeps_the_gift_as_is() {
+		$gift = $this->create_waiting_gift( [ 'billing_first_name' => 'Maya' ] );
+		$gift->update_status( 'active' );
+		$this->add_entered_recipient_data( $gift );
+		$off = function ( $erase ) {
+			return false;
+		};
+		add_filter( 'woocommerce_privacy_erase_subscription_personal_data', $off, 10, 2 );
+		$response = call_user_func( $this->wrap_fake_customer_eraser( [ $gift ] ), 'maya.chen@yourgroovydomain.com', 1 );
+		remove_filter( 'woocommerce_privacy_erase_subscription_personal_data', $off, 10 );
+
+		$this->assertSame( 'Maya', $gift->get_billing_first_name() );
+		$this->assertSame( 'Enjoy!', $gift->get_meta( Gift_Subscriptions::META_NOTE ) );
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertTrue( $response['items_retained'] );
+		$this->assertFalse( $response['items_removed'] );
 	}
 
 	/**
