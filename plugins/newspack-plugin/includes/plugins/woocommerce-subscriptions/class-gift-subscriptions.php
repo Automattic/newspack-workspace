@@ -1883,7 +1883,7 @@ class Gift_Subscriptions {
 	public static function get_sign_in_url( \WC_Subscription $subscription ): string {
 		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
 		$return_url  = self::get_start_url( $subscription );
-		if ( Reader_Activation::should_render_auth_modal() ) {
+		if ( self::is_sign_in_modal_available() ) {
 			return \add_query_arg( 'redirect', rawurlencode( $return_url ), \home_url( '/' ) ) . '#signin_modal';
 		}
 		return \add_query_arg(
@@ -1943,6 +1943,19 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether signed-out readers sign in through the Audience Management modal on the
+	 * homepage, by the same test My Account uses for its own sign-in where it has one.
+	 *
+	 * @return bool
+	 */
+	private static function is_sign_in_modal_available(): bool {
+		if ( class_exists( __NAMESPACE__ . '\\My_Account_Sign_In_Redirect' ) ) {
+			return My_Account_Sign_In_Redirect::signs_in_with_modal();
+		}
+		return Reader_Activation::should_render_auth_modal();
+	}
+
+	/**
 	 * Whether a signed-out recipient following the gift link goes to the sign-in modal
 	 * rather than seeing the "Start gift" dialog: the link can't sign them in, and the
 	 * site shows the modal.
@@ -1952,7 +1965,7 @@ class Gift_Subscriptions {
 	 */
 	private static function signs_in_with_modal( \WC_Subscription $subscription ): bool {
 		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
-		return $recipient && ! self::can_sign_in_from_link( $subscription, $recipient ) && Reader_Activation::should_render_auth_modal();
+		return $recipient && ! self::can_sign_in_from_link( $subscription, $recipient ) && self::is_sign_in_modal_available();
 	}
 
 	/**
