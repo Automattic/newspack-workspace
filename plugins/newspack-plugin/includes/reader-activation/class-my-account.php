@@ -999,7 +999,7 @@ class My_Account {
 				<p class="woocommerce-buttons-card">
 					<?php \wp_nonce_field( 'newspack_my_account_password', 'newspack_my_account_password_nonce' ); ?>
 					<input type="hidden" name="action" value="newspack_my_account_save_password" />
-					<button type="submit" class="newspack-ui__button newspack-ui__button--primary"><?php echo \esc_html( $newspack_without_password ? \__( 'Add password', 'newspack-plugin' ) : \__( 'Update password', 'newspack-plugin' ) ); ?></button>
+					<button type="submit" class="newspack-ui__button newspack-ui__button--primary"><?php echo \esc_html( $newspack_without_password ? \__( 'Add a password', 'newspack-plugin' ) : \__( 'Update password', 'newspack-plugin' ) ); ?></button>
 				</p>
 			</form>
 		</section>

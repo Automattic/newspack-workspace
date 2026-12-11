@@ -523,10 +523,46 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With codes off, a passwordless reader is told about the link they sign in with.
+	 */
+	public function test_passwordless_helper_names_the_link_when_codes_are_off() {
+		$user = $this->sign_in_reader( true );
+		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You sign in with a link we email you. Add a password if you&#039;d rather use one.</p>', $html );
+		$this->assertStringNotContainsString( 'a code we email you', $html );
+	}
+
+	/**
+	 * With codes and links both off, a passwordless reader isn't told how they sign in.
+	 */
+	public function test_passwordless_helper_makes_no_claim_without_codes_or_links() {
+		$user = $this->sign_in_reader( true );
+		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
+		add_filter( 'newspack_can_magic_link', '__return_false' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You don&#039;t have a password yet. Add one to sign in with it.</p>', $html );
+	}
+
+	/**
+	 * Following the emailed reset link, the helper says a link is on its way.
+	 */
+	public function test_reset_link_flow_helper_mentions_the_emailed_link() {
+		$user = $this->sign_in_reader();
+		update_user_meta( $user->ID, My_Account_UI_V1_Passwords::RESET_FLOW_META, time() );
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = wp_create_nonce( 'newspack_my_account_reset_password' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">We&#039;ll email you a link to choose a new password.</p>', $html );
+	}
+
+	/**
 	 * A reader without a password keeps the Add a password link, which emails
 	 * them a link to set one, and gets no password form.
 	 */
-	public function test_passwordless_reader_keeps_create_password_link() {
+	public function test_passwordless_reader_keeps_add_password_link() {
 		$user = $this->sign_in_reader( true );
 		$html = $this->render_template( $user );
 

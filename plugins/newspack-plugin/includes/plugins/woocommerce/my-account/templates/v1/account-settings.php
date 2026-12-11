@@ -193,7 +193,15 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 	$is_reset_link_flow = My_Account_UI_V1_Passwords::is_reset_flow();
 	$has_password_form  = ! $without_password && ! $is_reset_link_flow;
 	if ( $without_password || $is_reset_link_flow ) {
-		$password_helper = $without_password ? __( 'You sign in with a code we email you. Add a password if you\'d rather use one.', 'newspack-plugin' ) : __( 'We\'ll email you a link to choose a new password.', 'newspack-plugin' );
+		if ( ! $without_password ) {
+			$password_helper = __( 'We\'ll email you a link to choose a new password.', 'newspack-plugin' );
+		} elseif ( My_Account_UI_V1_Passwords::can_sign_in_with_code( $user ) ) {
+			$password_helper = __( 'You sign in with a code we email you. Add a password if you\'d rather use one.', 'newspack-plugin' );
+		} elseif ( \Newspack\Magic_Link::can_magic_link( $user->ID ) ) {
+			$password_helper = __( 'You sign in with a link we email you. Add a password if you\'d rather use one.', 'newspack-plugin' );
+		} else {
+			$password_helper = __( 'You don\'t have a password yet. Add one to sign in with it.', 'newspack-plugin' );
+		}
 	} elseif ( My_Account_UI_V1_Passwords::can_sign_in_with_code( $user ) ) {
 		$password_helper = __( 'You sign in with a password. You can also use a code we email you.', 'newspack-plugin' );
 	} else {
