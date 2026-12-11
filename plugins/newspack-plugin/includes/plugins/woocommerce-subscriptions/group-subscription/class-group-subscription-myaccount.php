@@ -778,13 +778,15 @@ class Group_Subscription_MyAccount {
 	 * @param string          $success_message Success message to display.
 	 */
 	private static function redirect( $result, $redirect_url, $active_tab, $success_message ): never {
+		// add_query_arg() doesn't encode values, and an unencoded `+`, as in a plus address,
+		// would read back as a space.
 		$query_args = [
 			'activeTab' => $active_tab,
-			'message'   => $success_message,
+			'message'   => rawurlencode( $success_message ),
 		];
 		if ( is_wp_error( $result ) ) {
 			$query_args['is_error'] = true;
-			$query_args['message'] = $result->get_error_message();
+			$query_args['message']  = rawurlencode( $result->get_error_message() );
 		} else {
 			$query_args['is_success'] = true;
 		}
@@ -797,14 +799,23 @@ class Group_Subscription_MyAccount {
 	/**
 	 * Handle the invite member form submission.
 	 */
-	public static function handle_invite_member() {
+	public static function handle_invite_member(): never {
 		check_admin_referer( self::INVITE_NONCE_ACTION );
 		[ $subscription_id, $redirect_url ] = self::get_subscription_context();
 		self::verify_permission( $subscription_id, $redirect_url, 'invites' );
 		self::verify_active( $subscription_id, $redirect_url, 'invites' );
 
-		$email  = filter_input( INPUT_POST, 'newspack-group-subscription-invite-email', FILTER_SANITIZE_EMAIL ) ?? '';
-		$invite = Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
+		// The invite field takes a list, which the page's script sends to the review step
+		// instead. A list that reaches this handler anyway would lose its separators, or a
+		// `Name <address>` its brackets, to the email filter and could fuse into one
+		// valid-looking address, so it is refused. Separators around a single address are
+		// only trimmed.
+		$typed  = isset( $_POST['newspack-group-subscription-invite-email'] ) ? wp_unslash( $_POST['newspack-group-subscription-invite-email'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only checked for separators here; FILTER_SANITIZE_EMAIL and is_email() clean the address that is used.
+		$typed  = trim( (string) $typed, " \t\n\r\0\x0B,;" );
+		$email  = (string) filter_var( $typed, FILTER_SANITIZE_EMAIL );
+		$invite = preg_match( '/[\s,;<>]/', $typed )
+			? new \WP_Error( 'newspack_group_subscription_invite_several_emails', __( 'Enter one email address at a time.', 'newspack-plugin' ) )
+			: Group_Subscription_Invite::generate_invite( $subscription_id, $email, true, Group_Subscription_Invite::SOURCE_MY_ACCOUNT );
 
 		self::redirect(
 			$invite,

@@ -136,29 +136,8 @@ if ( $is_completely_empty ) :
 			<?php endif; ?>
 			<?php if ( $is_active ) : ?>
 				<div class="newspack-my-account__group_subscription__empty-actions">
-					<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite-member"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
-					<div class="newspack-ui__dropdown">
-						<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__dropdown__toggle" aria-expanded="false">
-							<?php esc_html_e( 'More ways to invite', 'newspack-plugin' ); ?>
-							<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
-						</button>
-						<div class="newspack-ui__dropdown__content">
-							<ul>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
-								</li>
-								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
-								</li>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
-								</li>
-								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
-								</li>
-							</ul>
-						</div>
-					</div>
+					<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 				</div>
 			<?php endif; ?>
 		</div>
@@ -440,78 +419,11 @@ if ( $is_completely_empty ) :
 <?php endif; // ! $is_completely_empty ?>
 
 	<!-- .newspack-ui__modal: invite by email -->
-	<dialog id="newspack-my-account__group_subscription--invite-member" class="newspack-ui__modal-container">
-		<div class="newspack-ui__modal-container__overlay"></div>
-		<div class="newspack-ui__modal newspack-ui__modal--small">
-				<header class="newspack-ui__modal__header">
-					<h2>
-						<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %s: lowercase singular group label. */
-								__( 'Invite a %s member', 'newspack-plugin' ),
-								$group_label_lower
-							)
-						);
-						?>
-					</h2>
-
-					<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
-						<span class="screen-reader-text"><?php esc_html_e( 'Close', 'newspack-plugin' ); ?></span>
-						<?php Newspack_UI_Icons::print_svg( 'close' ); ?>
-					</button>
-				</header>
-
-				<section class="newspack-ui__modal__content">
-					<?php if ( $is_at_limit ) : ?>
-						<p>
-							<?php
-							echo esc_html( Group_Subscription_MyAccount::get_seat_limit_message( $subscription, $current_user_id ) );
-							?>
-						</p>
-					<?php else : ?>
-						<p>
-							<?php
-							echo esc_html(
-								sprintf(
-									/* translators: 1: lowercase singular group label, 2: duration label like "30 days" or "1 hour". */
-									__( 'They\'ll get an email with a link to join the %1$s. The link expires in %2$s.', 'newspack-plugin' ),
-									$group_label_lower,
-									Group_Subscription_Invite::get_expiration_label()
-								)
-							);
-							?>
-						</p>
-						<form name="newspack-group-subscription-invite-member" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-							<input type="hidden" name="action" value="newspack_group_subscription_invite">
-							<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
-							<?php wp_nonce_field( Group_Subscription_MyAccount::INVITE_NONCE_ACTION ); ?>
-							<p>
-								<label for="newspack-group-subscription-invite-email"><?php esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
-								<input type="email" name="newspack-group-subscription-invite-email" id="newspack-group-subscription-invite-email" autocomplete="off" required<?php echo null !== $seats['free'] ? ' aria-describedby="newspack-group-subscription-invite-email-help"' : ''; ?>>
-								<?php if ( null !== $seats['free'] ) : ?>
-									<span id="newspack-group-subscription-invite-email-help" class="newspack-ui__helper-text">
-										<?php
-										/* translators: %s: number of people who can still be invited */
-										echo esc_html( sprintf( _n( 'You can invite %s more person.', 'You can invite %s more people.', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) ) );
-										?>
-									</span>
-								<?php endif; ?>
-							</p>
-
-							<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"><span><?php esc_html_e( 'Invite', 'newspack-plugin' ); ?></span></button>
-						</form>
-					<?php endif; ?>
-				</section>
-			</div><!-- .newspack-ui__modal__small -->
-	</dialog>
-
-	<!-- .newspack-ui__modal: invite in bulk -->
-	<dialog id="newspack-my-account__group_subscription--invite-bulk" class="newspack-ui__modal-container">
+	<dialog id="newspack-my-account__group_subscription--invite" class="newspack-ui__modal-container">
 		<div class="newspack-ui__modal-container__overlay"></div>
 		<div class="newspack-ui__modal newspack-ui__modal--small">
 			<header class="newspack-ui__modal__header">
-				<h2><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></h2>
+				<h2><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></h2>
 				<button class="newspack-ui__button newspack-ui__button--icon newspack-ui__button--ghost newspack-ui__modal__close">
 					<span class="screen-reader-text"><?php esc_html_e( 'Close', 'newspack-plugin' ); ?></span>
 					<?php Newspack_UI_Icons::print_svg( 'close' ); ?>
@@ -525,13 +437,26 @@ if ( $is_completely_empty ) :
 						?>
 					</p>
 				<?php else : ?>
-					<div class="newspack-ui__notice newspack-ui__notice--error newspack-my-account__group_subscription__invite-bulk__error hidden" role="alert"><?php Newspack_UI::print_notice_icon( 'error' ); ?><p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p></div>
-					<?php // Step 1: the list. The server parses it, so the review below shows exactly what it will send. ?>
+					<?php
+					$invite_help = __( 'Enter one address, or several separated by commas, spaces or new lines.', 'newspack-plugin' );
+					if ( null !== $seats['free'] && $seats['free'] <= Group_Subscription_Bulk_Invite::MAX_INVITES ) {
+						/* translators: %s: number of people who can still be invited */
+						$invite_help .= ' ' . sprintf( _n( 'You can invite %s more person.', 'You can invite %s more people.', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) );
+					} else {
+						/* translators: %s: the most people one list may invite. */
+						$invite_help .= ' ' . sprintf( _n( 'Up to %s person at a time.', 'Up to %s people at a time.', Group_Subscription_Bulk_Invite::MAX_INVITES, 'newspack-plugin' ), number_format_i18n( Group_Subscription_Bulk_Invite::MAX_INVITES ) );
+					}
+					?>
 					<form
-						class="newspack-my-account__group_subscription__invite-bulk__input"
-						data-error-text="<?php echo esc_attr( __( 'Couldn\'t process that list. Try again.', 'newspack-plugin' ) ); ?>"
+						class="newspack-my-account__group_subscription__invite__input"
+						method="post"
+						action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
+						data-error-text="<?php echo esc_attr( __( 'Couldn\'t send the invitations. Try again.', 'newspack-plugin' ) ); ?>"
 						data-unfinished-text="<?php echo esc_attr( __( 'The request didn\'t finish, so some invitations may have been sent. Check the Invitations tab before trying again.', 'newspack-plugin' ) ); ?>"
 					>
+						<input type="hidden" name="action" value="newspack_group_subscription_invite">
+						<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
+						<?php wp_nonce_field( Group_Subscription_MyAccount::INVITE_NONCE_ACTION ); ?>
 						<p>
 							<?php
 							echo esc_html(
@@ -544,36 +469,40 @@ if ( $is_completely_empty ) :
 							?>
 						</p>
 						<p>
-							<label for="newspack-group-subscription-invite-bulk-emails"><?php esc_html_e( 'Email addresses', 'newspack-plugin' ); ?></label>
-							<textarea id="newspack-group-subscription-invite-bulk-emails" name="emails" rows="5" aria-describedby="newspack-group-subscription-invite-bulk-help"></textarea>
-							<span id="newspack-group-subscription-invite-bulk-help" class="newspack-ui__helper-text">
-								<?php
-								echo esc_html(
-									sprintf(
-										/* translators: %d: the most people one list may invite. */
-										__( 'Separate addresses with commas, spaces or new lines, or upload a CSV file with the addresses in its first column. Up to %d people at a time.', 'newspack-plugin' ),
-										Group_Subscription_Bulk_Invite::MAX_INVITES
-									)
-								);
-								?>
+							<label for="newspack-group-subscription-invite-email"><?php esc_html_e( 'Email addresses', 'newspack-plugin' ); ?></label>
+							<textarea id="newspack-group-subscription-invite-email" name="newspack-group-subscription-invite-email" rows="3" autocomplete="off" required aria-describedby="newspack-group-subscription-invite-email-help newspack-group-subscription-invite-email-error"></textarea>
+							<span id="newspack-group-subscription-invite-email-help" class="newspack-ui__helper-text"><?php echo esc_html( $invite_help ); ?></span>
+							<span id="newspack-group-subscription-invite-email-error" class="newspack-ui__inline-error newspack-my-account__group_subscription__invite__error hidden" role="alert">
+								<?php Newspack_UI::print_notice_icon( 'error' ); ?>
+								<span class="newspack-my-account__group_subscription__invite__error-text"></span>
 							</span>
 						</p>
-						<input type="file" class="newspack-my-account__group_subscription__invite-bulk__file" name="csv" accept=".csv,text/csv" hidden>
-						<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide newspack-my-account__group_subscription__invite-bulk__upload"><?php esc_html_e( 'Upload CSV', 'newspack-plugin' ); ?></button>
-						<div class="newspack-my-account__group_subscription__invite-bulk__file-row">
-							<span class="newspack-my-account__group_subscription__invite-bulk__filename"></span>
-							<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-my-account__group_subscription__invite-bulk__remove-file hidden"><?php esc_html_e( 'Remove file', 'newspack-plugin' ); ?></button>
+						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-half newspack-my-account__group_subscription__invite__csv">
+							<input type="file" class="newspack-my-account__group_subscription__invite__file" accept=".csv,text/csv" hidden>
+							<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload" aria-describedby="newspack-group-subscription-invite-csv-help"><?php esc_html_e( 'Upload email addresses', 'newspack-plugin' ); ?></button>
+							<span id="newspack-group-subscription-invite-csv-help" class="newspack-ui__helper-text newspack-my-account__group_subscription__invite__csv-help"><?php esc_html_e( 'Use a spreadsheet saved as a CSV file, with addresses in the first column.', 'newspack-plugin' ); ?></span>
+							<div class="newspack-my-account__group_subscription__invite__file-row hidden">
+								<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+									<span id="newspack-group-subscription-invite-filename" class="newspack-my-account__group_subscription__invite__filename"></span>
+									<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__remove-file" aria-describedby="newspack-group-subscription-invite-filename"><?php esc_html_e( 'Remove file', 'newspack-plugin' ); ?></button>
+								</div>
+							</div>
+							<?php /* translators: %s: name of the file attached to the invite form. */ ?>
+							<span class="screen-reader-text newspack-my-account__group_subscription__invite__file-status" aria-live="polite" data-template="<?php echo esc_attr( __( '%s attached.', 'newspack-plugin' ) ); ?>"></span>
 						</div>
-						<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"><span><?php esc_html_e( 'Review', 'newspack-plugin' ); ?></span></button>
+						<button
+							type="submit"
+							class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"
+							data-single-label="<?php echo esc_attr( __( 'Send invitation', 'newspack-plugin' ) ); ?>"
+							data-several-label="<?php echo esc_attr( __( 'Send invitations', 'newspack-plugin' ) ); ?>"
+						><span><?php esc_html_e( 'Send invitation', 'newspack-plugin' ); ?></span></button>
 					</form>
-					<?php // Step 2: the review, then the outcome. Filled in by group-subscriptions.js. ?>
-					<div class="newspack-my-account__group_subscription__invite-bulk__review hidden" tabindex="-1">
-						<ul class="newspack-my-account__group_subscription__invite-bulk__summary"></ul>
-						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite-bulk__send"><span><?php esc_html_e( 'Send invitations', 'newspack-plugin' ); ?></span></button>
-						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-center">
-							<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite-bulk__back"><?php esc_html_e( 'Back', 'newspack-plugin' ); ?></button>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-my-account__group_subscription__invite__result hidden" tabindex="-1">
+						<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__group_subscription__invite__outcome">
+							<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
+							<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
 						</div>
-						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites' ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite-bulk__done hidden"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
+						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( [ 'message', 'is_success', 'is_error' ] ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
 					</div>
 				<?php endif; ?>
 			</section>

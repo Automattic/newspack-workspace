@@ -126,10 +126,6 @@
 		.newspack-ui__button {
 			margin: 0;
 		}
-
-		.newspack-ui__dropdown__content {
-			text-align: start;
-		}
 	}
 
 	@container group-people ( width < 560px ) {
@@ -141,20 +137,9 @@
 			align-self: stretch;
 			flex-direction: column;
 
-			> .newspack-ui__button,
-			.newspack-ui__dropdown,
-			.newspack-ui__dropdown__toggle {
+			.newspack-ui__button {
 				justify-content: center;
 				width: 100%;
-			}
-
-			.newspack-ui__dropdown__content {
-				inset-inline: 0;
-				min-width: 0;
-
-				.newspack-ui__button {
-					white-space: normal;
-				}
 			}
 		}
 	}
@@ -183,20 +168,5 @@
 	to {
 		opacity: 1;
 		transform: translateY(0);
-	}
-}
-
-.newspack-ui .newspack-my-account__group_subscription__invite-bulk__input .newspack-my-account__group_subscription__invite-bulk__file-row {
-	align-items: center;
-	display: flex;
-	gap: var(--newspack-ui-spacer-2);
-	justify-content: space-between;
-
-	.newspack-my-account__group_subscription__invite-bulk__remove-file.newspack-ui__button {
-		margin: 0;
-	}
-
-	&:has(.newspack-my-account__group_subscription__invite-bulk__remove-file:not(.hidden)) {
-		margin-bottom: var(--newspack-ui-spacer-2);
 	}
 }

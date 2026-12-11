@@ -79,21 +79,18 @@
 		margin-top: var(--newspack-ui-spacer-8);
 	}
 
-	.newspack-my-account__subscription--actions,
-	.newspack-my-account__group_subscription__empty-actions {
-		.newspack-ui__dropdown__toggle {
-			svg {
-				margin-block: calc(var(--newspack-ui-spacer-half) / -2);
-				transition: transform var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
+	.newspack-my-account__subscription--actions .newspack-ui__dropdown__toggle {
+		svg {
+			margin-block: calc(var(--newspack-ui-spacer-half) / -2);
+			transition: transform var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
 
-				@media (prefers-reduced-motion: reduce) {
-					transition: none;
-				}
+			@media (prefers-reduced-motion: reduce) {
+				transition: none;
 			}
+		}
 
-			&[aria-expanded="true"] svg {
-				transform: rotate(180deg);
-			}
+		&[aria-expanded="true"] svg {
+			transform: rotate(180deg);
 		}
 	}
 

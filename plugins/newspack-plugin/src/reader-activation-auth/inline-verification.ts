@@ -19,17 +19,21 @@ interface VerificationOTPError extends Error {
  * Send the verification OTP email.
  *
  * @param {Object} config
- * @param {string} config.url   The admin-ajax URL to POST to.
- * @param {string} config.nonce Nonce authorizing the OTP request.
+ * @param {string} config.url           The admin-ajax URL to POST to.
+ * @param {string} config.nonce         Nonce authorizing the OTP request.
+ * @param {string} [config.redirectUrl] My Account URL the emailed link returns the reader to.
  *
  * @return {Promise<any>} Resolves with the JSON response on success, rejects on failure.
  *                        A rejection carrying `isServerMessage` has the server's own
  *                        localized wording in `message`.
  */
-export function sendVerificationOTP( { url, nonce }: { url?: string; nonce?: string } ) {
+export function sendVerificationOTP( { url, nonce, redirectUrl }: { url?: string; nonce?: string; redirectUrl?: string } ) {
 	const body = new FormData();
 	body.set( 'action', 'newspack_reader_registration_verification' );
 	body.set( 'nonce', nonce as string );
+	if ( redirectUrl ) {
+		body.set( 'redirect', redirectUrl );
+	}
 	return fetch( url as string, {
 		method: 'POST',
 		headers: { Accept: 'application/json' },

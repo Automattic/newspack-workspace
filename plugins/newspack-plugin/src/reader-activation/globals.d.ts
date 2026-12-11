@@ -54,6 +54,8 @@ interface NewspackReaderActivationLabels {
 		success_description: string;
 		[ key: string ]: unknown;
 	};
+	/** Title and confirmation of the modal when it verifies a signed-in reader's email. */
+	verify_modal?: { title: string; success_title: string };
 	invalid_email: string;
 	invalid_password: string;
 	blocked_popup: string;

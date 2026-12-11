@@ -439,6 +439,50 @@ describe( 'auth form steps', () => {
 		expect( container.querySelector( '[data-action="otp"] [data-back-target]' ).hidden ).toBe( false );
 	} );
 
+	describe( 'for a reader who is already signed in', () => {
+		const signInAndWait = config => {
+			jest.useFakeTimers();
+			container.config = config;
+			container.setFormAction( 'otp' );
+			window.newspackReaderActivation.setAuthenticated( true );
+			jest.advanceTimersByTime( 1100 );
+			jest.useRealTimers();
+			return container.querySelector( 'input[name="action"]' ).value;
+		};
+
+		it( 'keeps the code step of a modal opened to verify them', () => {
+			expect( signInAndWait( { skipAuthenticatedCheck: true, verifyingAccount: true } ) ).toBe( 'otp' );
+		} );
+
+		it( 'still finishes the flow for openers that only skip the signed-in check, as the content gate does', () => {
+			expect( signInAndWait( { skipAuthenticatedCheck: true } ) ).toBe( 'success' );
+		} );
+
+		it( 'still finishes the flow for a reader who signs in elsewhere while the modal is open', () => {
+			expect( signInAndWait( {} ) ).toBe( 'success' );
+		} );
+	} );
+
+	describe( 'success step labels', () => {
+		const finish = config => {
+			container.config = config;
+			container.querySelector( 'form' ).endLoginFlow( 'Signed in', 200, { email: 'a@example.test', authenticated: 1 } );
+			return container.querySelector( '.success-title' ).innerHTML;
+		};
+
+		it( 'uses the labels the opener passes', () => {
+			const labels = { signin: { title: 'Verify', success_title: 'Your email address is verified.' } };
+
+			expect( finish( { labels } ) ).toBe( 'Your email address is verified.' );
+		} );
+
+		it( 'uses the sign-in labels when the opener passes none', () => {
+			window.newspack_reader_activation_labels.signin.success_title = 'Success! You’re signed in.';
+
+			expect( finish( {} ) ).toBe( 'Success! You’re signed in.' );
+		} );
+	} );
+
 	it( 'clears a rejected code when the step changes', () => {
 		const code = container.querySelector( 'input[name="otp_code"]' );
 		const submit = container.querySelector( '[type="submit"]' );
