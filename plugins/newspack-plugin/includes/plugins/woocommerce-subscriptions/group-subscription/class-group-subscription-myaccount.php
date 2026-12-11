@@ -478,7 +478,7 @@ class Group_Subscription_MyAccount {
 	 * @param bool                                                                                          $is_active        Whether the group's subscription is active.
 	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
 	 *
-	 * @return array{heading: string, text: string} Unescaped text; `text` is empty when there is nothing to add.
+	 * @return array{heading: string, text: string} Unescaped text; `text` is empty only for an inactive group.
 	 */
 	public static function get_empty_group_copy( array $seats, bool $is_active, bool $can_change_seats = false ): array {
 		$group_label_lower = Group_Subscription::get_label_lower( 'singular' );
@@ -509,12 +509,18 @@ class Group_Subscription_MyAccount {
 				'text'    => __( 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.', 'newspack-plugin' ),
 			];
 		}
+		if ( 1 === $seats['free'] ) {
+			return [
+				'heading' => $heading,
+				'text'    => __( 'You can add 1 person. They get everything your subscription includes, at no extra cost.', 'newspack-plugin' ),
+			];
+		}
 		return [
 			'heading' => $heading,
 			'text'    => sprintf(
 				/* translators: %s: number of people the reader can still invite. */
 				_n(
-					'You can add %s person. They get everything your subscription includes, at no extra cost.',
+					'You can add up to %s person. They get everything your subscription includes, at no extra cost.',
 					'You can add up to %s people. They get everything your subscription includes, at no extra cost.',
 					$seats['free'],
 					'newspack-plugin'

@@ -917,8 +917,6 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( '_wcsnonce=', $html );
 	}
 
-	// ---- Empty group ----
-
 	/**
 	 * Seats for a group with nobody in it but the owner.
 	 *
@@ -938,33 +936,32 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Seat counts an empty group can have, with the line each one gets.
+	 *
+	 * @return array
+	 */
+	public function empty_group_capacity_provider(): array {
+		return [
+			'five free seats' => [ 6, 'You can add up to 5 people. They get everything your subscription includes, at no extra cost.' ],
+			'one free seat'   => [ 2, 'You can add 1 person. They get everything your subscription includes, at no extra cost.' ],
+			'no seat limit'   => [ null, 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.' ],
+		];
+	}
+
+	/**
 	 * An empty group with room says how many people the owner can add, rather than
 	 * showing a seats meter beside a group nobody has joined.
+	 *
+	 * @dataProvider empty_group_capacity_provider
+	 *
+	 * @param int|null $capacity Seats in the group, or null for no limit.
+	 * @param string   $text     The line the card should show.
 	 */
-	public function test_empty_group_copy_counts_free_seats() {
-		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), true );
+	public function test_empty_group_copy_names_capacity( ?int $capacity, string $text ) {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( $capacity ), true );
 
 		$this->assertSame( 'Invite people to your group', $copy['heading'] );
-		$this->assertSame( 'You can add up to 5 people. They get everything your subscription includes, at no extra cost.', $copy['text'] );
-	}
-
-	/**
-	 * One free seat reads in the singular.
-	 */
-	public function test_empty_group_copy_singular_for_one_free_seat() {
-		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 2 ), true );
-
-		$this->assertSame( 'You can add 1 person. They get everything your subscription includes, at no extra cost.', $copy['text'] );
-	}
-
-	/**
-	 * A group without a seat limit names no number.
-	 */
-	public function test_empty_group_copy_without_seat_limit() {
-		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( null ), true );
-
-		$this->assertSame( 'Invite people to your group', $copy['heading'] );
-		$this->assertSame( 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.', $copy['text'] );
+		$this->assertSame( $text, $copy['text'] );
 	}
 
 	/**

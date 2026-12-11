@@ -130,17 +130,6 @@
 		.newspack-ui__dropdown__content {
 			text-align: start;
 		}
-
-		.newspack-ui__dropdown__toggle {
-			svg {
-				margin-block: calc(var(--newspack-ui-spacer-half) / -2);
-				transition: transform var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
-			}
-
-			&[aria-expanded="true"] svg {
-				transform: rotate(180deg);
-			}
-		}
 	}
 
 	@container group-people ( width < 560px ) {
