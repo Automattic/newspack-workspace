@@ -3,7 +3,8 @@
  * Boots the WooCommerce Email Editor package for the newsletters CPT.
  *
  * Initializes the email-editor package container, opts the newsletters CPT into
- * the editor, and registers a wrapping block template.
+ * the editor, registers a wrapping block template, and keeps a web-restricted
+ * newsletter off the package's front-end canvas.
  *
  * @package Newspack
  */
@@ -31,6 +32,11 @@ class Editor_Bootstrap {
 	 * Slug of the wrapping block template.
 	 */
 	const TEMPLATE_SLUG = 'newspack-newsletter';
+
+	/**
+	 * File name of the template the package's front-end takeover returns.
+	 */
+	const CANVAS_TEMPLATE = 'single-email-post-template.php';
 
 	/**
 	 * Per-render memoization of the built WP_Theme_JSON, keyed by post ID.
@@ -80,6 +86,15 @@ class Editor_Bootstrap {
 		// between init:10 and init:11).
 		add_action( 'init', [ __CLASS__, 'reassert_cpt_when_enabled' ], 11 );
 
+		// Close the public-status gate before the package decides what to render.
+		// See enforce_public_status_gate() for why the package's takeover skips it.
+		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
+
+		// Run the content gate for the newsletter the canvas renders, which the gate's
+		// own hook misses. Last on `template_include`, once the template is final.
+		// See stage_content_gate().
+		add_filter( 'template_include', [ __CLASS__, 'stage_content_gate' ], PHP_INT_MAX );
+
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
 
@@ -109,6 +124,226 @@ class Editor_Bootstrap {
 		if ( Feature_Flag::is_enabled() ) {
 			\Newspack_Newsletters::register_cpt();
 		}
+	}
+
+	/**
+	 * Run the public-status gate before the package chooses a template.
+	 *
+	 * `Newspack_Newsletters::fix_public_status()` is hooked to `the_post`, so it runs
+	 * inside a loop. With the flag on, the package takes over `single_template` and
+	 * returns a canvas (`Email_Editor::load_email_preview_template`) that echoes the
+	 * rendered email and runs no loop, so `the_post` never fires and the gate never
+	 * runs. That leaves an Email-only newsletter at `publish` serving its full body
+	 * to anonymous readers.
+	 *
+	 * A scheduled send is how a newsletter reaches that status: the `future` to
+	 * `publish` transition goes through `wp_publish_post()`, and the handler on it
+	 * only sends to the ESP, so nothing writes the status back to `private`.
+	 *
+	 * Two routes reach the canvas, and both are gated here, because
+	 * `Email_Editor::get_current_post()` reads `$_GET['post']` before the global post
+	 * and `single_template` is filtered on every singular request:
+	 *
+	 * 1. The newsletter's own permalink. Handled first, and with a refresh, because
+	 *    this request's main query already holds the post at its old status; see the
+	 *    `$refresh` parameter on `fix_public_status()` for why continuing in-request
+	 *    would still render the body. Two readers then diverge on the refreshed
+	 *    request. An anonymous reader 404s in the main query, so the hierarchy goes to
+	 *    `get_404_template()` and `single_template` is never applied: the package is
+	 *    not consulted at all. A reader who passes `current_user_can( 'read_post' )`
+	 *    still reaches the package, whose own guard permits the render, so an editor
+	 *    keeps seeing the newsletter. Both match the flag-off path.
+	 * 2. Any other single post's URL with `?post=<newsletter-id>` appended, which the
+	 *    main query cannot see (`post` is not a public query var). The queried post
+	 *    here is something else and has to keep rendering, so the status is corrected
+	 *    without a refresh. The package calls `get_post()` after this hook, past the
+	 *    cache `wp_update_post()` cleared, so it reads `private` and declines.
+	 *
+	 * Covers the template path only. An anonymous core REST read of the CPT reaches
+	 * neither `the_post` nor `template_redirect` and is untouched by this, with the
+	 * flag on or off.
+	 *
+	 * @return void
+	 */
+	public static function enforce_public_status_gate() {
+		// `single_template` is only filtered on a singular request, so nothing else
+		// reaches the package's canvas. Checked ahead of the flag so a flag-off site
+		// pays only a property read on $wp_query on every page view.
+		if ( ! is_singular() ) {
+			return;
+		}
+		if ( ! Feature_Flag::is_enabled() ) {
+			return;
+		}
+
+		// Route 1 first: it can end the request, and it must, while route 2 must not.
+		if ( is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+			$queried = get_queried_object();
+			if ( $queried instanceof \WP_Post ) {
+				\Newspack_Newsletters::fix_public_status( $queried );
+			}
+		}
+
+		// Route 2.
+		$requested = self::get_requested_newsletter();
+		if ( $requested instanceof \WP_Post ) {
+			\Newspack_Newsletters::fix_public_status( $requested, false );
+		}
+	}
+
+	/**
+	 * The post ID the package's canvas resolves from the request's `post` argument.
+	 *
+	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']` before
+	 * the global post: a string is `intval`ed, and anything else counts as 0. The
+	 * package then calls `get_post()` on that ID, and core's `get_post()` returns the
+	 * global post for an empty ID. So 0, from `?post=0`, `?post=`, `?post=abc` or
+	 * `?post[]=1`, renders the queried post exactly as if the argument were absent,
+	 * and only a negative ID makes the package decline.
+	 *
+	 * @return int|null The resolved ID, or null when the request has no `post` argument.
+	 */
+	private static function get_requested_post_id(): ?int {
+		if ( ! isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+			return null;
+		}
+		if ( ! is_string( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+			return 0;
+		}
+		return intval( wp_unslash( $_GET['post'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+	}
+
+	/**
+	 * The newsletter named by the request's `post` query argument, if there is one.
+	 *
+	 * Only a positive ID names a post. 0 falls back to the queried post and a
+	 * negative ID renders nothing, so both are the caller's to handle. See
+	 * get_requested_post_id().
+	 *
+	 * @return \WP_Post|null The newsletter, or null when the argument names anything else.
+	 */
+	private static function get_requested_newsletter(): ?\WP_Post {
+		$post_id = self::get_requested_post_id();
+		if ( null === $post_id || $post_id <= 0 ) {
+			return null;
+		}
+		$post = get_post( $post_id );
+		if ( ! $post instanceof \WP_Post || \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post->post_type ) {
+			return null;
+		}
+		return $post;
+	}
+
+	/**
+	 * Run the content gate for the newsletter the canvas is about to render.
+	 *
+	 * Newspack's content gate stages a restricted post's teaser and gate markup on
+	 * `the_post`, which the canvas never fires, so a gated public newsletter was
+	 * served its whole body to anonymous readers (NPPD-2754).
+	 * `Content_Gate::restrict_rendered_post()` stages the same pieces for a render
+	 * that runs no loop, and the canvas's own `the_content` pass then picks them up
+	 * through the gate's existing filters.
+	 *
+	 * Staging claims the gate's once-per-request render lock, so it must happen only
+	 * when the canvas really renders. A lock claimed on a request the canvas leaves
+	 * alone disarms the gate for whatever the theme renders instead, which serves
+	 * that post whole. So this runs last on `template_include`, after every
+	 * `{type}_template` callback and every other `template_include` callback has
+	 * had its say, and stages only when the template core is about to include is
+	 * the package's canvas. That reads the decision rather than predicting it: a
+	 * plugin or theme that swaps the template later, a caller of
+	 * `get_single_template()` outside the template loader, or a second copy of the
+	 * package (one vendored here, one inside WooCommerce core) all resolve
+	 * correctly, because only the file actually included counts.
+	 *
+	 * Which newsletter the canvas renders still comes from get_canvas_newsletter(),
+	 * since the template path doesn't say. That mirror of the package's lookup is
+	 * the one remaining prediction; its tests pin each `post` argument shape.
+	 *
+	 * enforce_public_status_gate() stays on `template_redirect` because it has to
+	 * correct a status before another handler can end the request.
+	 *
+	 * What this does not restore is what the gate prints outside the content. Its
+	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
+	 * so an inline layout renders without them. On a classic theme the overlay
+	 * layout hangs off `get_footer`, which the canvas never calls either, so the
+	 * body is trimmed with no call to action. On a block theme the gate injects the
+	 * overlay from `render_block` after `core/post-content`, which the canvas does
+	 * render, so that markup reaches the page without the styles or the dismissal
+	 * script it needs. All of it belongs to the open half of NPPD-2150, which asks
+	 * what a public newsletter's web page should contain.
+	 *
+	 * No return type: the callback hands `$template` back as it found it, and an
+	 * earlier callback that returned null would otherwise throw.
+	 *
+	 * @param string|null $template Path to the template core is about to include.
+	 * @return string|null The same value, unchanged.
+	 */
+	public static function stage_content_gate( $template ) {
+		if ( ! self::is_canvas_template( $template ) || ! Feature_Flag::is_enabled() ) {
+			return $template;
+		}
+		// The gate ships in newspack-plugin, which this plugin works without.
+		// `::class` resolves without autoloading, so an absent gate stays absent.
+		if ( ! method_exists( \Newspack\Content_Gate::class, 'restrict_rendered_post' ) ) {
+			return $template;
+		}
+
+		$newsletter = self::get_canvas_newsletter();
+		if ( ! $newsletter instanceof \WP_Post ) {
+			return $template;
+		}
+
+		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+
+		return $template;
+	}
+
+	/**
+	 * Whether a template path is the package's front-end canvas.
+	 *
+	 * Matched on the file name so a copy of the package inside WooCommerce core,
+	 * which lives at another path, counts too.
+	 *
+	 * @param mixed $template Template path.
+	 * @return bool
+	 */
+	private static function is_canvas_template( $template ): bool {
+		return is_string( $template ) && self::CANVAS_TEMPLATE === basename( $template );
+	}
+
+	/**
+	 * The newsletter the package's canvas will render on this request, if any.
+	 *
+	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']`
+	 * before the global post and takes the global when that argument is absent or
+	 * resolves to 0 (see get_requested_post_id()), and then the package's own
+	 * authorization check,
+	 * which renders a post that is publicly viewable or that this reader can read.
+	 * Both routes are resolved here because the package reads that argument before
+	 * the global post, so the canvas can take over a URL whose queried post is
+	 * something else.
+	 *
+	 * Read after enforce_public_status_gate() has run, so a newsletter it moved
+	 * back to `private` is seen at that status and declined here as the package
+	 * declines it.
+	 *
+	 * @return \WP_Post|null The newsletter, or null when the canvas will not render one.
+	 */
+	private static function get_canvas_newsletter(): ?\WP_Post {
+		$post_id    = self::get_requested_post_id();
+		$newsletter = self::get_requested_newsletter();
+		if ( ! $post_id && is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+			$queried    = get_queried_object();
+			$newsletter = $queried instanceof \WP_Post ? $queried : null;
+		}
+		if ( ! $newsletter instanceof \WP_Post ) {
+			return null;
+		}
+		if ( ! is_post_publicly_viewable( $newsletter ) && ! current_user_can( 'read_post', $newsletter->ID ) ) {
+			return null;
+		}
+		return $newsletter;
 	}
 
 	/**
