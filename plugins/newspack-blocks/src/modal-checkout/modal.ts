@@ -1073,7 +1073,7 @@ domReady( () => {
 	 * trigger — unrelated params (UTMs, plain-permalink ids) and the hash
 	 * survive.
 	 */
-	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id' ];
+	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id', 'newspack_gift' ];
 
 	/**
 	 * Remove the modal checkout trigger params from the address bar.
@@ -1198,6 +1198,7 @@ domReady( () => {
 		const form = resolveCheckoutButtonForm( document, productId, variationId, {
 			variationModalClassPrefix: VARIATON_MODAL_CLASS_PREFIX,
 			iframeName: IFRAME_NAME,
+			gift: '1' === new URLSearchParams( window.location.search ).get( 'newspack_gift' ),
 		} );
 		if ( form ) {
 			// A page-authored form wins with its own context; say so when that

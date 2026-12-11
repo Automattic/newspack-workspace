@@ -591,3 +591,33 @@ describe( 'getDroppedLinkContext', () => {
 		expect( getDroppedLinkContext( null, '?coupon=X&after_success_behavior=custom' ) ).toEqual( [ 'coupon', 'after_success_behavior' ] );
 	} );
 } );
+
+describe( 'resolveCheckoutButtonForm — gift buttons', () => {
+	const giftButton = checkoutData =>
+		`<div class="wp-block-newspack-blocks-checkout-button"><form data-checkout='${ JSON.stringify(
+			checkoutData
+		) }'><input type="hidden" name="newspack_gift" value="1"><button type="submit">Give a subscription</button></form></div>`;
+
+	it( 'never serves a plain checkout link with a gift button', () => {
+		const root = render( giftButton( { product_id: '1406' } ) );
+		expect( resolveCheckoutButtonForm( root, '1406', null, PICKER_OPTIONS ) ).toBeNull();
+	} );
+
+	it( 'serves a plain checkout link with the regular button next to a gift one', () => {
+		const root = render( giftButton( { product_id: '1406' } ) + checkoutButton( { product_id: '1406' } ) );
+		const regularForm = root.querySelectorAll( '.wp-block-newspack-blocks-checkout-button form' )[ 1 ];
+		expect( resolveCheckoutButtonForm( root, '1406', null, PICKER_OPTIONS ) ).toBe( regularForm );
+	} );
+
+	it( 'never lends a gift button the picker context for a plain link', () => {
+		const root = render( giftButton( { product_id: '1406', is_variable: true } ) + variationPicker( '1406', [ '1407' ] ) );
+		const result = resolveCheckoutButtonForm( root, '1406', '1407', PICKER_OPTIONS );
+		expect( result?.querySelector( 'input[name="newspack_gift"]' ) ).toBeFalsy();
+	} );
+
+	it( 'serves a link that asks for a gift with the gift button', () => {
+		const root = render( giftButton( { product_id: '1406' } ) );
+		const giftForm = root.querySelector( '.wp-block-newspack-blocks-checkout-button form' );
+		expect( resolveCheckoutButtonForm( root, '1406', null, { ...PICKER_OPTIONS, gift: true } ) ).toBe( giftForm );
+	} );
+} );
