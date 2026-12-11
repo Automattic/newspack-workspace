@@ -166,8 +166,8 @@ if ( '' !== $group_title ) {
 		?>
 		<?php if ( ! empty( $dropdown_actions ) ) : ?>
 		<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
-			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
-				<?php echo esc_html( $is_donation ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>
+			<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false" aria-label="<?php echo esc_attr( $is_donation ? __( 'Manage donation', 'newspack-plugin' ) : __( 'Manage subscription', 'newspack-plugin' ) ); ?>">
+				<?php esc_html_e( 'Manage', 'newspack-plugin' ); ?>
 				<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
 			</button>
 			<div class="newspack-ui__dropdown__content">

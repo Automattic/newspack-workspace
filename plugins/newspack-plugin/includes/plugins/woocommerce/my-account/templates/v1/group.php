@@ -83,7 +83,14 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 					</button>
 				<?php endif; ?>
 				<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
-					<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
+					<?php
+					$manage_label = sprintf(
+						/* translators: %s: lowercase singular group label, such as "group" or "team" */
+						__( 'Manage %s', 'newspack-plugin' ),
+						Group_Subscription::get_label_lower( 'singular' )
+					);
+					?>
+					<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false" aria-label="<?php echo esc_attr( $manage_label ); ?>">
 						<?php esc_html_e( 'Manage', 'newspack-plugin' ); ?>
 						<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
 					</button>

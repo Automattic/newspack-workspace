@@ -485,6 +485,19 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The group page's menu shows "Manage" and names the group for screen readers, in the
+	 * site's own word for a group.
+	 */
+	public function test_group_menu_shows_manage_and_names_the_group() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+
+		$header = $this->get_header( $this->render_group_page( $subscription, $owner_id ) );
+
+		$this->assertMatchesRegularExpression( '#__dropdown__toggle" aria-expanded="false" aria-label="Manage group">\s*Manage\s*<svg#', $header );
+	}
+
+	/**
 	 * A rename made through the settings filter reaches the member's title, as it reaches the
 	 * owner's line about the group.
 	 */
