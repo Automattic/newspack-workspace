@@ -171,30 +171,59 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The content gate is staged from the core template filter the package's
-	 * takeover answers to.
+	 * Content gate staging runs last on `template_include`, once the template core
+	 * is about to include is final.
 	 *
-	 * Staging claims the gate's once-per-request render lock, so it has to run only
-	 * where the canvas renders. Core applies `single_template` from
-	 * `get_single_template()` alone, which makes the hook that condition itself. An
-	 * earlier version of this read `is_singular()` on `template_redirect`, which
-	 * admits a page: the lock was claimed, the canvas never took the template over,
-	 * and the theme served that page's restricted body in full to anyone who
-	 * appended `?post=<newsletter-id>` to its URL.
-	 *
-	 * Priority 11 runs it after the package's own callback at 10. Either order is
-	 * in time, since core includes the resolved template once the filter has run.
+	 * Staging claims the gate's once-per-request render lock, so it has to read the
+	 * template actually chosen. A callback that swaps the canvas out afterwards
+	 * would otherwise leave the lock held while the theme serves a gated post whole.
 	 */
-	public function test_content_gate_staging_hooks_the_canvas_template_filter() {
+	public function test_content_gate_staging_runs_last_on_template_include() {
 		$this->assertSame(
-			11,
+			PHP_INT_MAX,
+			has_filter( 'template_include', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
+			'Content gate staging must run last on template_include.'
+		);
+		$this->assertFalse(
 			has_filter( 'single_template', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
-			'Content gate staging must run on the single_template filter at priority 11.'
+			'Staging must stay off single_template, which a later callback can still overrule.'
 		);
 		$this->assertFalse(
 			has_action( 'template_redirect', [ Editor_Bootstrap::class, 'stage_content_gate' ] ),
 			'Staging must stay off template_redirect, which fires for requests the canvas never renders.'
 		);
+	}
+
+	/**
+	 * Only the package's canvas template counts, wherever that copy of the package
+	 * lives.
+	 *
+	 * @dataProvider canvas_template_paths
+	 *
+	 * @param mixed $template Template path.
+	 * @param bool  $expected Whether it is the canvas.
+	 */
+	public function test_canvas_template_is_recognized_by_file_name( $template, bool $expected ) {
+		$check = new \ReflectionMethod( Editor_Bootstrap::class, 'is_canvas_template' );
+		$check->setAccessible( true );
+
+		$this->assertSame( $expected, $check->invoke( null, $template ) );
+	}
+
+	/**
+	 * Template paths and whether each is the canvas.
+	 *
+	 * @return array<string,array{0:mixed,1:bool}>
+	 */
+	public function canvas_template_paths(): array {
+		return [
+			'vendored package'     => [ '/plugins/newspack-newsletters/vendor/woocommerce/email-editor/src/Engine/Templates/single-email-post-template.php', true ],
+			'copy in WooCommerce'  => [ '/plugins/woocommerce/packages/email-editor/src/Engine/Templates/single-email-post-template.php', true ],
+			'theme single'         => [ '/themes/newspack-theme/single.php', false ],
+			'theme newsletter'     => [ '/themes/newspack-theme/single-newspack_nl_cpt.php', false ],
+			'similar name'         => [ '/themes/x/single-email-post-template.php.bak', false ],
+			'null from a callback' => [ null, false ],
+		];
 	}
 
 	/**
@@ -213,8 +242,8 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		try {
 			$this->assertSame(
-				'/theme/single-newspack_nl_cpt.php',
-				Editor_Bootstrap::stage_content_gate( '/theme/single-newspack_nl_cpt.php' ),
+				'/vendor/Templates/single-email-post-template.php',
+				Editor_Bootstrap::stage_content_gate( '/vendor/Templates/single-email-post-template.php' ),
 				'Staging must return the template path it was given.'
 			);
 		} finally {
@@ -346,7 +375,7 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 
 		add_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		try {
-			Editor_Bootstrap::stage_content_gate( '/theme/single.php' );
+			Editor_Bootstrap::stage_content_gate( '/vendor/Templates/single-email-post-template.php' );
 		} finally {
 			remove_filter( 'newspack_newsletters_use_woo_renderer', '__return_true' );
 		}

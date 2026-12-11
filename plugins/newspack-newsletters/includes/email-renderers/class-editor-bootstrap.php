@@ -34,6 +34,11 @@ class Editor_Bootstrap {
 	const TEMPLATE_SLUG = 'newspack-newsletter';
 
 	/**
+	 * File name of the template the package's front-end takeover returns.
+	 */
+	const CANVAS_TEMPLATE = 'single-email-post-template.php';
+
+	/**
 	 * Per-render memoization of the built WP_Theme_JSON, keyed by post ID.
 	 *
 	 * The merge_theme_json() filter fires several times per render, so the build
@@ -85,10 +90,10 @@ class Editor_Bootstrap {
 		// See enforce_public_status_gate() for why the package's takeover skips it.
 		add_action( 'template_redirect', [ __CLASS__, 'enforce_public_status_gate' ], 0 );
 
-		// Run the content gate for the newsletter the canvas will render, which the
-		// gate's own hook misses. Hung off the core template filter the package's
-		// takeover answers to. See stage_content_gate().
-		add_filter( 'single_template', [ __CLASS__, 'stage_content_gate' ], 11 );
+		// Run the content gate for the newsletter the canvas renders, which the gate's
+		// own hook misses. Last on `template_include`, once the template is final.
+		// See stage_content_gate().
+		add_filter( 'template_include', [ __CLASS__, 'stage_content_gate' ], PHP_INT_MAX );
 
 		// Inject per-newsletter theme colors at render time. See merge_theme_json().
 		add_filter( 'woocommerce_email_editor_theme_json', [ __CLASS__, 'merge_theme_json' ] );
@@ -239,34 +244,24 @@ class Editor_Bootstrap {
 	 * that runs no loop, and the canvas's own `the_content` pass then picks them up
 	 * through the gate's existing filters.
 	 *
-	 * Hooked to `single_template`, the core filter the package's takeover answers
-	 * to, because staging claims the gate's once-per-request render lock. A lock
-	 * claimed on a request the canvas leaves alone disarms the gate for the post
-	 * the theme goes on to render, which is the same whole-body exposure this
-	 * closes, reached by appending the query argument to a gated page's URL. Core
-	 * applies `single_template` from `get_single_template()` alone, so hooking it
-	 * is close to that condition itself. The request shape does not predict it.
-	 * `is_singular()` admits a page, which core sends to `get_page_template()`. An
-	 * attachment request reaches `get_single_template()` whenever the theme ships
-	 * no template for its mime type, since `locate_template()` has no
-	 * `theme-compat` fallback for one, so the canvas can take a PDF's URL over. An
-	 * embed request never gets there, because `theme-compat/embed.php` always
-	 * resolves and template-loader breaks at that branch first.
+	 * Staging claims the gate's once-per-request render lock, so it must happen only
+	 * when the canvas really renders. A lock claimed on a request the canvas leaves
+	 * alone disarms the gate for whatever the theme renders instead, which serves
+	 * that post whole. So this runs last on `template_include`, after every
+	 * `{type}_template` callback and every other `template_include` callback has
+	 * had its say, and stages only when the template core is about to include is
+	 * the package's canvas. That reads the decision rather than predicting it: a
+	 * plugin or theme that swaps the template later, a caller of
+	 * `get_single_template()` outside the template loader, or a second copy of the
+	 * package (one vendored here, one inside WooCommerce core) all resolve
+	 * correctly, because only the file actually included counts.
 	 *
-	 * Read the hook as core's resolution point, which is where the package is
-	 * asked. It falls short of an identity in two ways: anyone calling
-	 * `get_single_template()` applies the filter too, and a callback at a higher
-	 * priority could replace the canvas the package returned. Neither happens
-	 * anywhere in this workspace today, and both would hold the lock for a canvas
-	 * that never renders. Priority 11 sits after the package's own callback at 10,
-	 * which also covers a site carrying two copies of the package, one vendored
-	 * here and one inside WooCommerce core, since both register at 10.
+	 * Which newsletter the canvas renders still comes from get_canvas_newsletter(),
+	 * since the template path doesn't say. That mirror of the package's lookup is
+	 * the one remaining prediction; its tests pin each `post` argument shape.
 	 *
 	 * enforce_public_status_gate() stays on `template_redirect` because it has to
-	 * correct a status before another handler can end the request. Staging has no
-	 * such deadline: core includes the template this filter resolves once every
-	 * callback here has run, and a canonical redirect earlier in the request ends
-	 * it before any of this work is done.
+	 * correct a status before another handler can end the request.
 	 *
 	 * What this does not restore is what the gate prints outside the content. Its
 	 * styles and scripts are enqueued for `wp_head`, which the canvas never calls,
@@ -279,13 +274,13 @@ class Editor_Bootstrap {
 	 * what a public newsletter's web page should contain.
 	 *
 	 * No return type: the callback hands `$template` back as it found it, and an
-	 * earlier `single_template` callback that returned null would otherwise throw.
+	 * earlier callback that returned null would otherwise throw.
 	 *
-	 * @param string|null $template Path to the template core resolved for this request.
+	 * @param string|null $template Path to the template core is about to include.
 	 * @return string|null The same value, unchanged.
 	 */
 	public static function stage_content_gate( $template ) {
-		if ( ! Feature_Flag::is_enabled() ) {
+		if ( ! self::is_canvas_template( $template ) || ! Feature_Flag::is_enabled() ) {
 			return $template;
 		}
 		// The gate ships in newspack-plugin, which this plugin works without.
@@ -302,6 +297,19 @@ class Editor_Bootstrap {
 		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
 
 		return $template;
+	}
+
+	/**
+	 * Whether a template path is the package's front-end canvas.
+	 *
+	 * Matched on the file name so a copy of the package inside WooCommerce core,
+	 * which lives at another path, counts too.
+	 *
+	 * @param mixed $template Template path.
+	 * @return bool
+	 */
+	private static function is_canvas_template( $template ): bool {
+		return is_string( $template ) && self::CANVAS_TEMPLATE === basename( $template );
 	}
 
 	/**

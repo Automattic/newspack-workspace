@@ -238,11 +238,11 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 	 * Staging claims the once-per-request render lock, so a loop that runs later in
 	 * the same request finds the gate staged and adds no second one.
 	 *
-	 * The claim is what makes the caller's choice of hook load-bearing. A request
-	 * where the loopless render never happens keeps the lock, and `restrict_post()`
-	 * then declines to stage for the post that does render, which would serve that
-	 * post's restricted body whole. Editor_Bootstrap in newspack-newsletters hangs
-	 * its staging off `single_template` for this reason.
+	 * So the caller has to stage only when the loopless render follows. A request
+	 * where it never happens keeps the lock, and `restrict_post()` then declines to
+	 * stage for the post that does render, which would serve that post's
+	 * restricted body whole. Editor_Bootstrap in newspack-newsletters stages last
+	 * on `template_include`, and only for the canvas template, for this reason.
 	 */
 	public function test_staging_claims_the_render_lock() {
 		$post_id = $this->create_restricted_post();
