@@ -241,6 +241,13 @@ class Content_Gate {
 	private static bool $overlay_gate_output = false;
 
 	/**
+	 * Whether the gate's assets have been staged in this execution.
+	 *
+	 * @var boolean
+	 */
+	private static bool $gate_assets_staged = false;
+
+	/**
 	 * What {@see self::restrict_post()} decided for the post being read, keyed
 	 * by post ID: true when it restricted the post as the article, false when it
 	 * decided not to (an entitled reader, or a view metering let through). A
@@ -2134,27 +2141,225 @@ class Content_Gate {
 			return;
 		}
 
-		$handle = 'newspack-content-gate';
-		\wp_enqueue_script(
-			$handle,
-			Newspack::plugin_url() . '/dist/content-gate.js',
-			[],
-			filemtime( dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.js' ),
-			true
-		);
-		\wp_script_add_data( $handle, 'async', true );
-		\wp_localize_script( $handle, 'newspack_content_gate', self::get_frontend_script_data( $renders_gate, $is_preview ) );
+		self::enqueue_gate_script( $renders_gate, $is_preview );
 
 		// Only a rendering gate needs the styles.
 		if ( ! $renders_gate ) {
 			return;
 		}
-		\wp_enqueue_style(
+		self::enqueue_gate_style();
+	}
+
+	/**
+	 * Enqueue the gate's own front-end script.
+	 *
+	 * Split out of enqueue_scripts() so stage_gate_assets() enqueues it on the
+	 * same handle, URL, version and payload, for a render that never fires
+	 * `wp_enqueue_scripts`.
+	 *
+	 * The payload goes with the handle because gate.ts reads
+	 * `newspack_content_gate.metadata` while the module evaluates: a handle
+	 * printed without it throws before either of the script's `domReady`
+	 * callbacks is registered.
+	 *
+	 * @param bool $renders_gate Whether a gate renders on this request.
+	 * @param bool $is_preview   Whether this is a gate preview request.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_gate_script( bool $renders_gate, bool $is_preview ) {
+		$handle = 'newspack-content-gate';
+		$path   = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.js';
+		\wp_enqueue_script(
 			$handle,
+			Newspack::plugin_url() . '/dist/content-gate.js',
+			[],
+			// The file's timestamp, with the same fallback as the stylesheet below.
+			file_exists( $path ) ? filemtime( $path ) : NEWSPACK_PLUGIN_VERSION,
+			true
+		);
+		\wp_script_add_data( $handle, 'async', true );
+		\wp_localize_script( $handle, 'newspack_content_gate', self::get_frontend_script_data( $renders_gate, $is_preview ) );
+	}
+
+	/**
+	 * Enqueue the gate's own stylesheet.
+	 *
+	 * Split out of enqueue_scripts() so get_gate_style_tags() enqueues it on the
+	 * same handle, URL and version, for a render that never fires
+	 * `wp_enqueue_scripts`.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_gate_style() {
+		$path = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css';
+		\wp_enqueue_style(
+			'newspack-content-gate',
 			Newspack::plugin_url() . '/dist/content-gate.css',
 			[],
-			filemtime( dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css' )
+			// The file's own timestamp, as before. Newspack::asset_version() reads
+			// the version webpack writes for the entry's script, which a change to
+			// this stylesheet alone need not move. A checkout with nothing built,
+			// which is what the test suite runs against, falls back to the plugin
+			// version, because filemtime() on an absent file warns and returns
+			// false.
+			file_exists( $path ) ? filemtime( $path ) : NEWSPACK_PLUGIN_VERSION
 		);
+	}
+
+	/**
+	 * Enqueue every asset a gate renders with.
+	 *
+	 * For a render that produces a whole document without firing
+	 * `wp_enqueue_scripts`, so nothing here is on the register yet. Each asset is
+	 * enqueued by the code that owns it, which keeps the handles, URLs and
+	 * versions in step with the front end.
+	 *
+	 * @return void
+	 */
+	private static function stage_gate_assets() {
+		if ( self::$gate_assets_staged ) {
+			// Both getters stage, and some of this adds to what a handle already
+			// carries: WP_Scripts::localize() puts another copy in front of the
+			// handle's existing data, and colors_css_wrap() adds a second inline
+			// block to newspack-ui. Staging once leaves one copy of each in the
+			// document.
+			return;
+		}
+		self::$gate_assets_staged = true;
+
+		// Core's block stylesheet: a gate layout is block content a publisher
+		// composes in the editor, and the classes core's blocks carry for alignment
+		// and for hiding text visually are defined there. On a block theme this
+		// handle is the common styles alone, and the per-block stylesheets arrive
+		// as the layout's blocks render; printing the queue below takes those too.
+		\wp_enqueue_style( 'wp-block-library' );
+		// newspack-ui styles the layout's buttons, boxes and inputs, and carries the
+		// `--newspack-ui-*` custom properties the rest read. Its theme-derived color
+		// properties are an inline addition to that handle, so they print with it.
+		Newspack_UI::enqueue_assets();
+		if ( \wp_theme_has_theme_json() ) {
+			// Mirrors the condition Newspack_UI::init() hooks this on.
+			Newspack_UI::colors_css_wrap();
+		}
+		self::enqueue_gate_style();
+		// The gate's own script, with the payload it reads as it evaluates. It
+		// stamps the gate's post ID into the layout's forms, wires the email
+		// verification prompt, and reloads the page once a reader registers so the
+		// article behind the gate appears.
+		self::enqueue_gate_script( true, Content_Gate\Gate_Preview::is_preview_request() );
+		// Google's api.js, the client that puts a token in the form, and the badge's
+		// stylesheet. Staged before the reader activation library, which names this
+		// handle as a dependency when a captcha is configured. An unregistered
+		// dependency makes WP_Dependencies refuse the whole chain, so this order
+		// decides whether any script prints at all.
+		Recaptcha::register_scripts();
+		Reader_Activation::enqueue_scripts();
+		Blocks\ReaderRegistration\enqueue_scripts();
+	}
+
+	/**
+	 * Print handles from a register and hand back the tags.
+	 *
+	 * A handle the register already holds as done prints nothing, and the point
+	 * here is to produce the tags whatever the rest of the request has printed.
+	 * Emptying the register for the duration asks for all of them, and restoring
+	 * it afterwards keeps this a question the caller can ask twice without the
+	 * answer deciding what the rest of the request prints.
+	 *
+	 * `do_items()` prints the register's queue, and each handle's dependencies,
+	 * without the `wp_print_styles` or `wp_print_scripts` action a page's head
+	 * would fire. The queue is the right question to ask of it, because a gate
+	 * layout is block content a publisher composes: its blocks enqueue their own
+	 * assets as they render, which happens before this is asked for, so a list of
+	 * handles written here would name none of them.
+	 *
+	 * The register and the buffer are put back whatever happens, because
+	 * `do_items()` runs other people's `style_loader_tag` and `script_loader_tag`
+	 * callbacks: one of those throwing would otherwise leave every handle looking
+	 * unprinted for the rest of the request, and a buffer open.
+	 *
+	 * @param \WP_Dependencies $register The style or script register.
+	 * @param string[]|false   $handles  Handles to print, or false for the queue.
+	 *
+	 * @return string The tags.
+	 */
+	private static function print_from_register( \WP_Dependencies $register, $handles = false ): string {
+		$done           = $register->done;
+		$register->done = [];
+		$level          = ob_get_level();
+		ob_start();
+		try {
+			$register->do_items( $handles );
+			return (string) ob_get_clean();
+		} finally {
+			$register->done = $done;
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+		}
+	}
+
+	/**
+	 * The gate's stylesheets, as the tags that load them.
+	 *
+	 * For a renderer that produces a whole document without firing `wp_head` or
+	 * `wp_enqueue_scripts`, so the gate's markup arrives with none of its CSS. The
+	 * WooCommerce email editor's front-end canvas is such a renderer: see
+	 * `Editor_Bootstrap::stage_content_gate()` in newspack-newsletters, which
+	 * stages the gate for that page and splices these tags into its head.
+	 *
+	 * Link tags, so the browser fetches the files themselves. It then caches them
+	 * across page views, and they keep the container queries and custom properties
+	 * the gate's layout reads. The newspack-ui stylesheet alone is around 90KB,
+	 * which is a lot to repeat in every page's head.
+	 *
+	 * Everything the register holds, which on such a render is what the gate put
+	 * there: the layout's own blocks, whose per-block stylesheets a block theme
+	 * enqueues one at a time as they render, and the handles staged below.
+	 *
+	 * @return string The tags, or '' when gating enforces nothing.
+	 */
+	public static function get_gate_style_tags(): string {
+		if ( ! self::is_gating_active() ) {
+			return '';
+		}
+
+		self::stage_gate_assets();
+
+		return self::print_from_register( \wp_styles() );
+	}
+
+	/**
+	 * The gate's scripts, as the tags that load them.
+	 *
+	 * The companion to get_gate_style_tags(), for the same documents, spliced in
+	 * where a page would print its footer.
+	 *
+	 * Everything the register holds, for the same reason: a paywall layout's
+	 * checkout button enqueues the modal checkout as it renders, and a list
+	 * written here would leave that button with nothing behind it. What the gate
+	 * stages carries a chain of its own, the registration block's script depending
+	 * on the reader activation library, which depends on the shared modules and,
+	 * where a site has a captcha configured, on the reCAPTCHA client.
+	 *
+	 * That captcha is why these travel with the gate. `process_form()` in the
+	 * registration block verifies the token before it reads the email address, and
+	 * `Recaptcha::verify_captcha()` fails the submission the moment the token is
+	 * missing. The token is written into the form by a script. Without it the only
+	 * call to action a gate has cannot be completed on a site that followed the
+	 * reader activation setup, which lists reCAPTCHA among its prerequisites.
+	 *
+	 * @return string The tags, or '' when gating enforces nothing.
+	 */
+	public static function get_gate_script_tags(): string {
+		if ( ! self::is_gating_active() ) {
+			return '';
+		}
+
+		self::stage_gate_assets();
+
+		return self::print_from_register( \wp_scripts() );
 	}
 
 	/**
