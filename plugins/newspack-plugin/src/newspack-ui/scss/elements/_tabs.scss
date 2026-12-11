@@ -85,6 +85,8 @@
 
 					&::before {
 						@include mixins.focus-line( $inset: true );
+
+						inset-block-end: 2px;
 					}
 				}
 
