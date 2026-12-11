@@ -101,17 +101,39 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An email saved after it was created is left alone.
+	 * An email saved after it was created is updated too, and its modified date is kept.
 	 */
-	public function test_edited_email_is_unchanged() {
-		$content = self::content( self::OLD_BLOCK, self::OLD_STYLE );
-		$html    = self::html( self::OLD_STYLE, self::OLD_CSS );
-		$id      = self::create_email( $content, $html, true );
+	public function test_edited_email_with_the_default_heading_is_updated() {
+		$id = self::create_email(
+			self::content( self::OLD_BLOCK, self::OLD_STYLE ),
+			self::html( self::OLD_STYLE, self::OLD_CSS ),
+			true
+		);
 
 		Emails::maybe_shrink_default_heading();
 
-		$this->assertSame( $content, get_post( $id )->post_content );
-		$this->assertSame( $html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		$post = get_post( $id );
+		$this->assertSame( self::content( self::NEW_BLOCK, self::NEW_STYLE ), $post->post_content );
+		$this->assertSame( self::html( self::NEW_STYLE, self::NEW_CSS ), get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		$this->assertSame( '2026-02-01 10:00:00', $post->post_modified_gmt );
+	}
+
+	/**
+	 * An email whose heading the publisher customised is left alone, edited or not.
+	 */
+	public function test_customised_heading_is_unchanged() {
+		$custom_block = '"fontSize":"52px","fontStyle":"normal","fontWeight":"500"';
+		$custom_style = 'style="font-size:52px;font-style:normal;font-weight:500"';
+		$content      = self::content( $custom_block, $custom_style );
+		$html         = self::html( $custom_style, self::OLD_CSS );
+		$ids          = [ self::create_email( $content, $html, true ), self::create_email( $content, $html ) ];
+
+		Emails::maybe_shrink_default_heading();
+
+		foreach ( $ids as $id ) {
+			$this->assertSame( $content, get_post( $id )->post_content );
+			$this->assertSame( $html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		}
 	}
 
 	/**
@@ -126,6 +148,14 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 
 		$this->assertSame( $content, get_post( $id )->post_content );
 		$this->assertSame( $html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+
+		$content = self::content( '"fontSize":"46px","fontStyle":"normal","fontWeight":"700"', self::OLD_STYLE );
+		$id      = self::create_email( $content, $html );
+		delete_option( 'newspack_email_heading_size_migrated' );
+
+		Emails::maybe_shrink_default_heading();
+
+		$this->assertSame( $content, get_post( $id )->post_content );
 	}
 
 	/**

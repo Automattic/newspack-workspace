@@ -398,14 +398,14 @@ class Emails {
 	}
 
 	/**
-	 * Shrink the default 46px heading in email templates the publisher never saved.
+	 * Shrink the default 46px heading in email templates.
 	 *
-	 * A template counts as unedited when its modified date equals its publish
-	 * date, the same marker the v1 migration relies on. Only the exact default
-	 * heading markup is replaced, in the block content and in the stored HTML,
-	 * and the modified date is left alone so the post still reads as unedited.
-	 * Both writes go straight to the database so no post or meta hooks fire,
-	 * which keeps the Newsletters ESP providers from syncing during the upgrade.
+	 * Only posts that still hold the exact default heading markup are changed,
+	 * in the block content and in the stored HTML, whatever else was edited. A
+	 * heading the publisher customised does not match and is left alone. Both
+	 * writes go straight to the database so no post or meta hooks fire, which
+	 * keeps the Newsletters ESP providers from syncing during the upgrade, and
+	 * the modified date is not changed.
 	 */
 	public static function maybe_shrink_default_heading() {
 		if ( 'v1' === get_option( 'newspack_email_heading_size_migrated', '' ) ) {
@@ -434,9 +434,6 @@ class Emails {
 		$migrated = true;
 
 		foreach ( $templates as $template ) {
-			if ( $template->post_date_gmt !== $template->post_modified_gmt ) {
-				continue;
-			}
 			if ( false === strpos( $template->post_content, $old_block ) || false === strpos( $template->post_content, $old_style ) ) {
 				continue;
 			}
