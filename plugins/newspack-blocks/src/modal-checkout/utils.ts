@@ -770,3 +770,25 @@ export function keepHelperTextDescribed( root: HTMLElement ): void {
 		attributeFilter: [ 'aria-describedby' ],
 	} );
 }
+
+/**
+ * Pick the errors about some fields out of WooCommerce's checkout error notices.
+ *
+ * @param messages HTML of the error notices.
+ * @param fieldIds Ids of the fields whose errors to keep.
+ *
+ * @return An error list holding only those fields' errors, or '' when there are none.
+ */
+export function getFieldErrors( messages: string, fieldIds: string[] ): string {
+	if ( ! messages ) {
+		return '';
+	}
+	// An inert document, so parsing the notices runs nothing in them.
+	const wrapper = document.implementation.createHTMLDocument( '' ).createElement( 'div' );
+	wrapper.innerHTML = messages;
+	const items = [ ...wrapper.querySelectorAll( 'li[data-id]' ) ].filter( item => fieldIds.includes( item.getAttribute( 'data-id' ) || '' ) );
+	if ( ! items.length ) {
+		return '';
+	}
+	return '<ul class="woocommerce-error" role="alert">' + items.map( item => item.outerHTML ).join( '' ) + '</ul>';
+}

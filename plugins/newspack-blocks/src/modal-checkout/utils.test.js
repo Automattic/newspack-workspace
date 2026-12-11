@@ -6,6 +6,7 @@ import {
 	afterDeferredScripts,
 	afterModalExit,
 	getCheckoutData,
+	getFieldErrors,
 	getFirstField,
 	getInitialFocus,
 	getPaymentFocus,
@@ -665,5 +666,40 @@ describe( 'keepHelperTextDescribed()', () => {
 		field.removeAttribute( 'aria-describedby' );
 		await flush();
 		expect( field.getAttribute( 'aria-describedby' ) ).toBe( 'email_help' );
+	} );
+} );
+
+describe( 'getFieldErrors', () => {
+	const messages =
+		'\n<ul class="woocommerce-error" role="alert">' +
+		'<li data-id="wcsg_gift_recipients_email">Enter someone else’s email address.</li>' +
+		'<li data-id="billing_first_name"><strong>Billing First name</strong> is a required field.</li>' +
+		'<li>A gift can’t be free.</li>' +
+		'</ul>\n';
+
+	it( 'keeps only the errors about the given fields', () => {
+		const errors = getFieldErrors( messages, [ 'wcsg_gift_recipients_email', 'newspack_gift_recipient_first_name' ] );
+		const list = document.createElement( 'div' );
+		list.innerHTML = errors;
+		const items = list.querySelectorAll( 'ul.woocommerce-error > li' );
+		expect( items ).toHaveLength( 1 );
+		expect( items[ 0 ].dataset.id ).toBe( 'wcsg_gift_recipients_email' );
+		expect( items[ 0 ].textContent ).toBe( 'Enter someone else’s email address.' );
+	} );
+
+	it( 'returns nothing when no error is about the given fields', () => {
+		expect( getFieldErrors( messages, [ 'newspack_gift_note' ] ) ).toBe( '' );
+	} );
+
+	it( 'returns nothing for no messages or messages without a list', () => {
+		expect( getFieldErrors( '', [ 'billing_first_name' ] ) ).toBe( '' );
+		expect( getFieldErrors( undefined, [ 'billing_first_name' ] ) ).toBe( '' );
+		expect( getFieldErrors( '<div class="woocommerce-error">Something went wrong.</div>', [ 'billing_first_name' ] ) ).toBe( '' );
+	} );
+
+	it( 'does not run anything in the messages while reading them', () => {
+		window.fieldErrorsRan = false;
+		getFieldErrors( '<ul><li data-id="x"><img src="x" onerror="window.fieldErrorsRan = true"></li></ul>', [ 'x' ] );
+		expect( window.fieldErrorsRan ).toBe( false );
 	} );
 } );

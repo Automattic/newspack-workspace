@@ -82,4 +82,7 @@ $allowed_tags = [
 			<?php echo esc_html( $email ); ?>
 		<?php endif; ?>
 	</div>
+	<?php if ( $is_gift_mode ) : ?>
+	<button class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-ui__spacing-top--5 newspack-wcsg--step-action" id="checkout_gift_continue" type="submit" hidden><?php esc_html_e( 'Continue', 'newspack-blocks' ); ?></button>
+	<?php endif; ?>
 </div>

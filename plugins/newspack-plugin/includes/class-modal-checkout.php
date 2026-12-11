@@ -286,6 +286,7 @@ final class Modal_Checkout {
 		add_action( 'woocommerce_checkout_before_customer_details', [ __CLASS__, 'render_before_customer_details' ] );
 		add_filter( 'woocommerce_enable_order_notes_field', [ __CLASS__, 'enable_order_notes_field' ] );
 		add_action( 'woocommerce_checkout_process', [ __CLASS__, 'wcsg_apply_gift_subscription' ] );
+		add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'tag_gift_recipient_errors' ], 20, 2 );
 		add_filter( 'woocommerce_subscriptions_display_recurring_totals', [ __CLASS__, 'gift_hide_recurring_totals' ] );
 		add_filter( 'woocommerce_cart_item_subtotal', [ __CLASS__, 'gift_cart_item_subtotal' ], 99, 3 );
 		add_filter( 'wcs_cart_totals_order_total_html', [ __CLASS__, 'gift_order_total_html' ], 99, 2 );
@@ -1662,12 +1663,16 @@ final class Modal_Checkout {
 				'error_icon'            => method_exists( '\Newspack\Newspack_UI', 'get_notice_icons' ) ? \Newspack\Newspack_UI_Icons::get_svg( \Newspack\Newspack_UI::get_notice_icons()['error'] ) : '',
 				'is_error'              => ! is_checkout() && ! is_order_received_page(),
 				'labels'                => [
-					'billing_details'  => self::get_modal_checkout_labels( 'billing_details' ),
-					'shipping_details' => self::get_modal_checkout_labels( 'shipping_details' ),
-					'gift_recipient'   => self::get_modal_checkout_labels( 'gift_recipient' ),
-					'gift_for'         => self::get_modal_checkout_labels( 'gift_for' ),
-					'critical_error'   => self::get_modal_checkout_labels( 'checkout_critical_error' ),
-					'complete_button'  => self::order_button_text_with_price(),
+					'billing_details'          => self::get_modal_checkout_labels( 'billing_details' ),
+					'shipping_details'         => self::get_modal_checkout_labels( 'shipping_details' ),
+					'gift_recipient'           => self::get_modal_checkout_labels( 'gift_recipient' ),
+					'gift_for'                 => self::get_modal_checkout_labels( 'gift_for' ),
+					'gift_first_name_required' => self::get_modal_checkout_labels( 'gift_first_name_required' ),
+					'gift_last_name_required'  => self::get_modal_checkout_labels( 'gift_last_name_required' ),
+					'gift_email_required'      => self::get_modal_checkout_labels( 'gift_email_required' ),
+					'gift_email_invalid'       => self::get_modal_checkout_labels( 'gift_email_invalid' ),
+					'critical_error'           => self::get_modal_checkout_labels( 'checkout_critical_error' ),
+					'complete_button'          => self::order_button_text_with_price(),
 				],
 			]
 		);
@@ -3052,6 +3057,25 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Tie the gift recipient's name errors to their fields, so the checkout can show
+	 * each error on its field and send the reader back to the step that holds it.
+	 *
+	 * @param array     $data   Posted data.
+	 * @param \WP_Error $errors Checkout errors.
+	 */
+	public static function tag_gift_recipient_errors( $data, $errors ) {
+		$fields = [
+			'newspack_gift_first_name' => 'newspack_gift_recipient_first_name',
+			'newspack_gift_last_name'  => 'newspack_gift_recipient_last_name',
+		];
+		foreach ( $fields as $code => $field_id ) {
+			if ( $errors->get_error_message( $code ) && null === $errors->get_error_data( $code ) ) {
+				$errors->add_data( [ 'id' => $field_id ], $code );
+			}
+		}
+	}
+
+	/**
 	 * Auto-apply a coupon attached to a Checkout Button block to the current
 	 * cart, gated on validation.
 	 *
@@ -3995,6 +4019,10 @@ final class Modal_Checkout {
 				'gift_recipient'             => __( 'Gift recipient', 'newspack-plugin' ),
 				/* translators: %s: gift recipient name. */
 				'gift_for'                   => __( 'Gift for %s', 'newspack-plugin' ),
+				'gift_first_name_required'   => __( 'Enter their first name.', 'newspack-plugin' ),
+				'gift_last_name_required'    => __( 'Enter their last name.', 'newspack-plugin' ),
+				'gift_email_required'        => __( 'Enter their email address.', 'newspack-plugin' ),
+				'gift_email_invalid'         => __( 'Enter a valid email address for them.', 'newspack-plugin' ),
 				'checkout_modal_title'       => __( 'Complete your transaction', 'newspack-plugin' ),
 				'variation_modal_title'      => __( 'Complete your transaction', 'newspack-plugin' ),
 				'auth_modal_title'           => __( 'Complete your transaction', 'newspack-plugin' ),
@@ -4019,6 +4047,7 @@ final class Modal_Checkout {
 				'checkout_confirm'           => __( 'Complete transaction', 'newspack-plugin' ),
 				'checkout_confirm_variation' => __( 'Purchase', 'newspack-plugin' ),
 				'checkout_edit_billing'      => __( 'Edit billing information', 'newspack-plugin' ),
+				'checkout_edit_gift'         => __( 'Edit gift details', 'newspack-plugin' ),
 				'checkout_success'           => __( 'Transaction successful', 'newspack-plugin' ),
 				'checkout_nyp'               => __( "Your contribution directly funds our work. If you're moved to do so, you can opt to pay more than the standard rate.", 'newspack-plugin' ),
 				'checkout_nyp_thankyou'      => __( "Thank you for your generosity! We couldn't do this without you!", 'newspack-plugin' ),

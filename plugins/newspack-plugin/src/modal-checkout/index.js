@@ -11,6 +11,8 @@ import { manageCheckoutAttempt, manageCheckoutSuccess, manageLoaded, managePagin
 import {
 	afterDeferredScripts,
 	domReady,
+	getFieldErrors,
+	getFirstField,
 	getPaymentFocus,
 	getTabbableElements,
 	isPaymentChallengeShown,
@@ -132,6 +134,15 @@ import { initGroupSetup } from './group-setup';
 				const $customer_details = $( '#customer_details' );
 				const $after_customer_details = $( '#after_customer_details' );
 				const $gift_options = $( '.newspack-wcsg--wrapper' );
+				const $gift_recipient = $customer_details.children( '.newspack-wcsg--gift-mode' );
+				const hasGiftSteps = Boolean( $gift_recipient.length && $( '#checkout_gift_continue' ).length );
+				const GIFT_RECIPIENT_FIELDS = [
+					'newspack_gift_recipient_first_name',
+					'newspack_gift_recipient_last_name',
+					'wcsg_gift_recipients_email',
+					'newspack_gift_note',
+				];
+				let giftStep = 'recipient';
 
 				/**
 				 * Handle styling update for selected payment method.
@@ -500,6 +511,17 @@ import { initGroupSetup } from './group-setup';
 				keepHelperTextDescribed( document.body );
 
 				/**
+				 * A gift checkout asks who the gift is for before the billing details.
+				 */
+				if ( hasGiftSteps ) {
+					$( '#checkout_gift_continue, #checkout_edit_gift_actions' ).prop( 'hidden', false );
+					$form.on( 'click', '#checkout_edit_gift', function ( ev ) {
+						ev.preventDefault();
+						showGiftStep( 'recipient' );
+					} );
+				}
+
+				/**
 				 * Initialize the 2-step checkout form.
 				 */
 				if ( $checkout_continue.length ) {
@@ -832,8 +854,66 @@ import { initGroupSetup } from './group-setup';
 					if ( $form.is( '.modal-processing' ) ) {
 						return;
 					}
+					if ( hasGiftSteps && 'recipient' === giftStep ) {
+						const recipientErrors = getGiftRecipientErrors();
+						if ( recipientErrors ) {
+							handleFormError( recipientErrors );
+						} else {
+							validateForm();
+						}
+						return;
+					}
 					validateForm();
 					managePagination( 'continue' ); // TODOGA4: this is firing whether or not the form validates.
+				}
+
+				/**
+				 * Show one step of the gift details: who the gift is for, or the billing details.
+				 *
+				 * @param {string} step The step to show: 'recipient' or 'billing'.
+				 */
+				function showGiftStep( step ) {
+					giftStep = step;
+					clearNotices();
+					$customer_details.attr( 'data-gift-step', step );
+					const root = 'recipient' === step ? $gift_recipient[ 0 ] : $customer_details[ 0 ];
+					let target = getFirstField( root );
+					if ( ! target ) {
+						target = root.querySelector( 'h3' );
+						target?.setAttribute( 'tabindex', '-1' );
+					}
+					target?.focus( { preventScroll: true } );
+					window.scroll( { top: 0, left: 0, behavior: getScrollBehavior() } );
+				}
+
+				/**
+				 * Check the recipient fields before asking the server, so a missing or malformed
+				 * value shows its error without a round trip.
+				 *
+				 * @return {string} An error list for the recipient fields, or '' when they look valid.
+				 */
+				function getGiftRecipientErrors() {
+					const { labels } = newspackBlocksModalCheckout;
+					const errors = [];
+					const isEmpty = id => ! String( $( '#' + id ).val() || '' ).trim();
+					if ( isEmpty( 'newspack_gift_recipient_first_name' ) ) {
+						errors.push( [ 'newspack_gift_recipient_first_name', labels.gift_first_name_required ] );
+					}
+					if ( isEmpty( 'newspack_gift_recipient_last_name' ) ) {
+						errors.push( [ 'newspack_gift_recipient_last_name', labels.gift_last_name_required ] );
+					}
+					const email = document.getElementById( 'wcsg_gift_recipients_email' );
+					if ( isEmpty( 'wcsg_gift_recipients_email' ) ) {
+						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_required ] );
+					} else if ( email?.validity.typeMismatch ) {
+						errors.push( [ 'wcsg_gift_recipients_email', labels.gift_email_invalid ] );
+					}
+					if ( ! errors.length ) {
+						return '';
+					}
+					const $list = $( '<ul class="woocommerce-error" role="alert" />' );
+					errors.forEach( ( [ id, message ] ) => $list.append( $( '<li />' ).attr( 'data-id', id ).text( message ) ) );
+					return String( $list.prop( 'outerHTML' ) );
 				}
 
 				/**
@@ -864,7 +944,11 @@ import { initGroupSetup } from './group-setup';
 						}
 						$customer_details.show();
 						$after_customer_details.hide();
-						$customer_details.find( 'input' ).first().focus();
+						if ( hasGiftSteps ) {
+							showGiftStep( giftStep );
+						} else {
+							$customer_details.find( 'input' ).first().focus();
+						}
 						// Remove default form event handlers.
 						originalFormHandlers = getEventHandlers( $form[ 0 ], 'submit' ).slice( 0 );
 						originalFormHandlers.forEach( handler => {
@@ -1077,6 +1161,25 @@ import { initGroupSetup } from './group-setup';
 							}
 
 							unblockForm( $form );
+
+							if ( hasGiftSteps && ! silent ) {
+								// A recipient error, such as their email being the reader's own, is fixed on the recipient step.
+								const recipientErrors = getFieldErrors( result.messages, GIFT_RECIPIENT_FIELDS );
+								if ( recipientErrors ) {
+									if ( 'recipient' !== giftStep ) {
+										showGiftStep( 'recipient' );
+									}
+									handleFormError( recipientErrors );
+									cb( result );
+									return;
+								}
+								// The billing fields' errors wait for the billing step's own Continue.
+								if ( 'recipient' === giftStep ) {
+									showGiftStep( 'billing' );
+									cb( result );
+									return;
+								}
+							}
 
 							// Result will always be 'failure' from the server. We'll check for
 							// 'messages' in the response to see if it was successful.
