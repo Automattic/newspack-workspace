@@ -37,6 +37,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		global $subscriptions_database, $orders_database;
 		$subscriptions_database = [];
 		$orders_database        = [];
+		Group_Subscription_Checkout_Prompt::reset_cache();
 		$this->buyer_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
 	}
@@ -48,6 +49,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		global $subscriptions_database, $orders_database;
 		$subscriptions_database = [];
 		$orders_database        = [];
+		Group_Subscription_Checkout_Prompt::reset_cache();
 		set_query_var( 'order-received', '' );
 		wp_set_current_user( 0 );
 		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
@@ -144,7 +146,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		set_query_var( 'order-received', (string) $order->get_id() );
 
 		ob_start();
-		Group_Subscription_Checkout_Prompt::render_steps_for_modal_checkout();
+		Group_Subscription_Checkout_Prompt::render_steps_for_modal_checkout( $order );
 		$steps_html = ob_get_clean();
 		ob_start();
 		Group_Subscription_Checkout_Prompt::render_for_modal_checkout();
@@ -157,6 +159,9 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-step="invite"', $steps_html );
 		$this->assertStringContainsString( 'Step 1 of 2', $steps_html );
 		$this->assertStringContainsString( 'Name your team', $steps_html );
+		$this->assertMatchesRegularExpression( '/class="newspack-group-setup [^"]*"\s+hidden/', $steps_html, 'The panel stays hidden until the script opens it.' );
+		$this->assertStringContainsString( 'aria-labelledby="newspack-group-setup-name-title newspack-group-setup-name-progress"', $steps_html );
+		$this->assertStringNotContainsString( 'type="file"', $steps_html );
 		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $steps_html );
 		$this->assertSame( '', $link_html );
 		$this->assertStringContainsString( 'woocommerce-info', $page_html );
@@ -210,17 +215,18 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 	 */
 	public function test_several_groups_link_to_the_list() {
 		[ $order ] = $this->place_order( true, 'active', '' );
-		wcs_create_subscription(
+		$second    = wcs_create_subscription(
 			[
 				'customer_id' => $this->buyer_id,
 				'status'      => 'active',
 				'parent_id'   => $order->get_id(),
 			]
-		)->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		);
+		$second->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$second->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 10 );
+		Group_Subscription_Checkout_Prompt::reset_cache();
 
-		if ( 2 !== count( Group_Subscription_Checkout_Prompt::get_managed_group_subscriptions( $order, $this->buyer_id ) ) ) {
-			$this->markTestSkipped( 'The mock order stores one subscription.' );
-		}
+		$this->assertCount( 2, Group_Subscription_Checkout_Prompt::get_managed_group_subscriptions( $order, $this->buyer_id ) );
 		$this->assertSame( '', Group_Subscription_Checkout_Prompt::get_steps_html( $order, $this->buyer_id ) );
 		$this->assertStringContainsString( 'Manage your groups', Group_Subscription_Checkout_Prompt::get_prompt_html( $order, $this->buyer_id, true ) );
 	}
