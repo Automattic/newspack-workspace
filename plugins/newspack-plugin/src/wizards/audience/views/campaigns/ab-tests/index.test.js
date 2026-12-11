@@ -468,7 +468,7 @@ describe( 'A/B Tests tab', () => {
 						competitors: [
 							{ id: 7, title: 'Newer overlay', edit_link: '/wp-admin/post.php?post=7&action=edit', segments: [] },
 							{ id: 8, title: 'Members overlay', edit_link: null, segments: [ 'Members', 'Donors' ] },
-							{ id: 9, title: '', edit_link: '/wp-admin/post.php?post=9&action=edit', segments: [] },
+							{ id: 9, title: ' ', edit_link: '/wp-admin/post.php?post=9&action=edit', segments: [] },
 						],
 					}
 				),
