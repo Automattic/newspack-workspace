@@ -745,8 +745,8 @@ declare const wc_checkout_params: {
 					setReady();
 				}
 
-				// After switching gift mode, keep the reader on the checkbox they just used.
-				if ( switchedGiftMode ) {
+				// A gift checkout opens on its checkbox, where there is one, and stays on it after the switch.
+				if ( switchedGiftMode || ( hasGiftSteps && $( '#newspack_wcsg_is_gift' ).length ) ) {
 					$( '#newspack_wcsg_is_gift' ).trigger( 'focus' );
 				}
 
