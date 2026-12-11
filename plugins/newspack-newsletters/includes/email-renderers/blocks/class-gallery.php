@@ -2,17 +2,17 @@
 /**
  * Newspack override of the WC email-editor rendering of core/gallery.
  *
- * Gallery images arrive with no `width` or `height` attribute at all, held only by `max-width: 100%`. In Outlook Windows (classic) they render at the source file's size, so a three-column gallery of 1024px files stretched its row to three times the email width.
+ * Gallery images arrive with no `width` or `height` attribute, held only by
+ * `max-width: 100%`, which Outlook Windows (classic) does not apply, so they render at
+ * their source file's width there.
  *
- * The cell the image sits in already declares the width it should take, so this override
- * hands the package's finished markup to `Image_Sizing`, which reads that back and writes
- * it onto the image as a pixel width the Word engine will use.
+ * The cell each image sits in already declares the width it should take, so this
+ * override hands the package's finished markup to `Image_Sizing`, which reads that back
+ * and writes it onto the image as a pixel width the Word engine will use.
  *
- * This leans on the package declaring the image cell's width as a percentage in a `style`
- * attribute. A bump that moved those cells to a `width` attribute or to px would make the
- * sizing pass a no-op and bring the Outlook defect back with nothing to show for it, so the
- * end-to-end tests in `tests/email-renderers/test-wc-renderer-image-sizing.php` assert the
- * rendered widths and are what catches it.
+ * This leans on the package declaring the image cells' widths as percentages. A bump
+ * that moved them to px would make the pass a no-op, so the end-to-end tests in
+ * `tests/email-renderers/test-wc-renderer-image-sizing.php` assert the rendered widths.
  *
  * @package Newspack
  */
@@ -52,7 +52,7 @@ class Gallery extends Package_Gallery {
 			Nested_Blocks::variables_map()
 		);
 
-		return Image_Sizing::size_cells( $html, $block_width );
+		return Image_Sizing::size_cells( $html, $block_width, Image_Sizing::source_widths( $parsed_block ) );
 	}
 }
 

@@ -28,6 +28,20 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Run the sizing pass, measuring every fixture image as a 4000px original: the large
+	 * unsuffixed file the fixtures stand in for.
+	 *
+	 * @param string $html         Markup.
+	 * @param int    $layout_width Layout width in px.
+	 * @return string
+	 */
+	private function size_cells( string $html, int $layout_width ): string {
+		preg_match_all( '/\bsrc="(https:\/\/example\.test\/[^"]+)"/i', $html, $srcs );
+
+		return Image_Sizing::size_cells( $html, $layout_width, array_fill_keys( $srcs[1], 4000 ) );
+	}
+
+	/**
 	 * Remove uploaded images; the database rollback leaves files.
 	 */
 	public function tear_down() {
@@ -44,7 +58,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_cell_width_resolves_to_pixels( string $style, int $expected ) {
 		$html   = '<table><tr><td style="' . $style . '"><img src="https://example.test/a.jpg"></td></tr></table>';
-		$sized  = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized  = $this->size_cells( $html, self::LAYOUT_WIDTH );
 		$widths = [];
 		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
 		$this->assertSame( [ (string) $expected ], $widths[1] );
@@ -78,7 +92,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_height_follows_the_source_proportions() {
 		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="1200" height="800" src="https://example.test/a.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertSame( 1, preg_match( '/<img\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"|<img\b[^>]*\bheight="(\d+)"[^>]*\bwidth="(\d+)"/', $sized ), 'The image carries both dimensions: ' . $sized );
 		preg_match( '/\bwidth="(\d+)"/', $sized, $width );
@@ -92,7 +106,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_height_falls_back_to_the_resized_file_name() {
 		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/photo-1024x683.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="187"', $sized );
 		$this->assertStringContainsString( 'height="125"', $sized, 'Height keeps the 1024x683 proportions: ' . $sized );
@@ -103,7 +117,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_own_dimensions_win_over_the_file_name() {
 		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="1200" height="800" src="https://example.test/photo-1024x683.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'height="191"', $sized, 'Height follows the 3:2 attributes, not the 1024x683 name: ' . $sized );
 	}
@@ -113,7 +127,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_image_without_dimensions_gets_width_only() {
 		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="187"', $sized );
 		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'No height is invented without proportions to use.' );
@@ -125,7 +139,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	public function test_cell_width_does_not_outlive_its_cell() {
 		$html  = '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '<img src="https://example.test/b.jpg">';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertSame( 1, preg_match_all( '/<img\b[^>]*\bwidth=/', $sized ), 'Only the image inside the cell is sized: ' . $sized );
 	}
@@ -137,7 +151,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;">'
 			. '<img src="https://example.test/a.jpg"><img src="https://example.test/b.jpg">'
 			. '</td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 		$widths = [];
 		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
 
@@ -149,7 +163,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_upper_case_markup_is_sized() {
 		$html  = '<TABLE><TR><TD STYLE="width: 50%; padding: 10px;"><IMG SRC="https://example.test/a.jpg"></TD></TR></TABLE>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="286"', $sized, 'The pass does not skip on tag case: ' . $sized );
 	}
@@ -159,7 +173,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_resizing_query_string_leaves_the_height_alone() {
 		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/photo-1024x683.jpg?resize=400,400&crop=1"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="187"', $sized );
 		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'No height is taken from a file name the query string overrides: ' . $sized );
@@ -174,7 +188,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_image_is_never_widened_past_its_source( string $img, string $expected ) {
 		$html  = '<table><tr><td style="width: 50%; padding: 10px;">' . $img . '</td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		preg_match( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $width );
 		$this->assertSame( $expected, $width[1] ?? '', 'The image keeps its own width inside a 286px cell: ' . $sized );
@@ -199,7 +213,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_height_follows_a_width_left_at_the_source_size() {
 		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="150" height="100" src="https://example.test/a.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="150"', $sized );
 		$this->assertStringContainsString( 'height="100"', $sized, 'The height is scaled to the width written on, not to the cell: ' . $sized );
@@ -212,7 +226,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		$html  = '<table><tr><td style="width: 50%; padding: 0 8%;">'
 			. '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '</td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		// The outer cell leaves 208px (half of 612, less 8% of 612 on each side); a third of
 		// that, less 8px of padding on each side, leaves 53.
@@ -227,7 +241,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			. '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '<img src="https://example.test/b.jpg">'
 			. '</td></tr></table>';
-		$sized  = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized  = $this->size_cells( $html, self::LAYOUT_WIDTH );
 		$widths = [];
 		preg_match_all( '/<img\b[^>]*\bwidth="(\d+)"/', $sized, $widths );
 
@@ -242,7 +256,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			. '<table><tr><td style="vertical-align: top;">'
 			. '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '</td></tr></table></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="143"', $sized, 'The middle cell hands the outer 286px down, so the inner half is 143: ' . $sized );
 	}
@@ -259,7 +273,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			. '<table><tr><td width="612px">'
 			. '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '</td></tr></table></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		// The 612px cell is capped at the 286px cell holding it; a padded third of that is 79.
 		$this->assertStringContainsString( 'width="79"', $sized, 'The nested width claim is capped at the parent cell: ' . $sized );
@@ -274,7 +288,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_percentage_on_the_width_attribute_sizes_its_images() {
 		$html  = '<table><tr><td width="50%" style="padding: 10px;"><img src="https://example.test/a.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="286"', $sized, 'The image fills the padded half of the layout: ' . $sized );
 	}
@@ -286,7 +300,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		$html  = '<table><tr><td width="50%">'
 			. '<table><tr><td style="width: 100%;"><img src="https://example.test/a.jpg"></td></tr></table>'
 			. '</td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="306"', $sized, 'The nested cell is a share of the column and not of the email: ' . $sized );
 	}
@@ -302,7 +316,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @dataProvider unmeasured_cells
 	 */
 	public function test_image_in_an_unmeasured_cell_is_left_alone( string $html ) {
-		$this->assertSame( $html, Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH ) );
+		$this->assertSame( $html, $this->size_cells( $html, self::LAYOUT_WIDTH ) );
 	}
 
 	/**
@@ -325,7 +339,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	public function test_unclosed_cell_does_not_leave_its_table() {
 		$html  = '<table><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></tr></table>'
 			. '<img src="https://example.test/b.jpg">';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertSame( 1, preg_match_all( '/<img\b[^>]*\bwidth=/', $sized ), 'Only the image inside the table is sized: ' . $sized );
 		$this->assertStringContainsString( 'width="306"', $sized );
@@ -336,7 +350,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_dimension_shaped_label_is_not_read_as_pixels() {
 		$html  = '<table><tr><td style="width: 33.33%; padding: 8px;"><img src="https://example.test/plan-16x9.jpg"></td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="187"', $sized, 'The label caps nothing, so the cell width stands: ' . $sized );
 		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'And gives no height: ' . $sized );
@@ -354,7 +368,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 */
 	public function test_unusable_dimensions_drop_the_height( string $img ) {
 		$html  = '<table><tr><td style="width: 50%; padding: 10px;">' . $img . '</td></tr></table>';
-		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH );
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
 
 		$this->assertStringContainsString( 'width="286"', $sized );
 		$this->assertDoesNotMatchRegularExpression( '/<img\b[^>]*\bheight=/', $sized, 'The height that no longer matches the width is gone: ' . $sized );
@@ -489,7 +503,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @dataProvider untouched
 	 */
 	public function test_unqualified_markup_is_untouched( string $html, int $layout_width ) {
-		$this->assertSame( $html, Image_Sizing::size_cells( $html, $layout_width ) );
+		$this->assertSame( $html, $this->size_cells( $html, $layout_width ) );
 	}
 
 	/**
@@ -504,6 +518,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 			'no images'                          => [ '<td style="width: 50%;"><p>Text.</p></td>', self::LAYOUT_WIDTH ],
 			'unknown layout width'               => [ '<td style="width: 50%;"><img src="https://example.test/a.jpg"></td>', 0 ],
 			'padding wider than the cell'        => [ '<table><tr><td style="width: 5%; padding: 20px;"><img src="https://example.test/a.jpg"></td></tr></table>', self::LAYOUT_WIDTH ],
+			'source width unknown'               => [ '<td style="width: 50%;"><img src="https://example.org/unmeasured.jpg"></td>', self::LAYOUT_WIDTH ],
 		];
 	}
 
@@ -559,7 +574,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @return int|null Width in px, or null when the markup carries neither.
 	 */
 	private function derived_cell_width( string $html ): ?int {
-		if ( ! preg_match( '/<td[^>]*\bwidth="(\d+)px"[^>]*>\s*<table[^>]*table-layout: fixed/', $html, $column ) ) {
+		if ( ! preg_match( '/<td[^>]*\bwidth="(\d+)(?:px)?"[^>]*>\s*<table[^>]*table-layout: fixed/', $html, $column ) ) {
 			return null;
 		}
 		if ( ! preg_match( '/width: ([\d.]+)%; padding: (\d+)px/', $html, $cell ) ) {
@@ -587,6 +602,38 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$widths = $this->content_image_widths( $html );
 		$this->assertSame( [ 286 ], $widths, 'The media image fills its padded half of the 612px column: ' . $html );
+	}
+
+	/**
+	 * A table's own padding comes off the width its cells share.
+	 *
+	 * A gallery dropped into a padded cell renders as a table whose padding sits between
+	 * the cell and the gallery's own cells, so the images get what is left inside it.
+	 */
+	public function test_table_padding_comes_off_its_cells() {
+		$html  = '<table style="padding: 16px;"><tr><td style="width: 50%;"><img src="https://example.test/a.jpg"></td></tr></table>';
+		$sized = $this->size_cells( $html, self::LAYOUT_WIDTH );
+
+		$this->assertStringContainsString( 'width="290"', $sized, 'Half of the 580px left inside 16px of padding each side: ' . $sized );
+	}
+
+	/**
+	 * A full-size gallery image smaller than its cell keeps its own width.
+	 *
+	 * An unsuffixed original names no size in its URL and the package writes no width
+	 * attribute, so only the attachment says how wide the file is. Writing the cell width
+	 * on instead enlarged a 150px image to the cell in every client.
+	 */
+	public function test_small_full_size_gallery_image_is_not_widened() {
+		$file = wp_tempnam( 'small.png' );
+		$im   = imagecreatetruecolor( 150, 100 );
+		imagepng( $im, $file );
+		$copy = sys_get_temp_dir() . '/small-gallery-image.png';
+		copy( $file, $copy );
+
+		$html = $this->render( $this->gallery_markup( 3, '', 'full', $copy ) );
+
+		$this->assertSame( [ 150, 150, 150 ], $this->content_image_widths( $html ), 'Each image keeps its 150px file width: ' . $html );
 	}
 
 	/**
@@ -701,12 +748,14 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	 * @param int    $columns Columns, one image each.
 	 * @param string $attrs   Extra block attributes, as JSON to append inside the comment.
 	 * @param string $size    Image size slug the images are served at.
+	 * @param string $file    Image file to upload, or '' for the bundled canola.jpg.
 	 * @return string Block markup.
 	 */
-	private function gallery_markup( int $columns, string $attrs = '', string $size = 'full' ): string {
+	private function gallery_markup( int $columns, string $attrs = '', string $size = 'full', string $file = '' ): string {
 		$images = [];
+		$file   = '' === $file ? DIR_TESTDATA . '/images/canola.jpg' : $file;
 		foreach ( range( 1, $columns ) as $ignored ) {
-			$id       = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+			$id       = self::factory()->attachment->create_upload_object( $file );
 			$src      = esc_url( (string) wp_get_attachment_image_url( $id, $size ) );
 			$images[] = '<!-- wp:image {"id":' . $id . ',"sizeSlug":"' . $size . '"} --><figure class="wp-block-image size-' . $size . '"><img src="' . $src . '" alt="" class="wp-image-' . $id . '"/></figure><!-- /wp:image -->';
 		}

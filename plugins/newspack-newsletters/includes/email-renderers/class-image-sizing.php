@@ -53,8 +53,16 @@ final class Image_Sizing {
 	 * Resolving every percentage against the whole block instead sizes a nested gallery to
 	 * the row, several times the column it sits in.
 	 *
-	 * An image is never widened: where its source's own width is known, that caps the width
-	 * written on, so a small image stays small inside a wide cell.
+	 * An image is never widened: its source's own width caps the width written on, so a
+	 * small image stays small inside a wide cell. The source width comes from the image's
+	 * `width` attribute, then its file name's `-WxH` suffix, then `$source_widths`, which
+	 * the block overrides build from the attachments their blocks name (see
+	 * source_widths()). An image none of those can measure is left as rendered:
+	 * writing the cell width onto it would enlarge an image smaller than its cell in every
+	 * client, which is worse than leaving it unsized for Outlook.
+	 *
+	 * A table's own horizontal padding comes off the width its cells share, so a padded
+	 * gallery inside a column sizes its images to what is left inside the padding.
 	 *
 	 * Two kinds of cell the walk cannot read. A cell inside an Outlook conditional comment,
 	 * `<!--[if mso | IE]><td ...><![endif]-->`, is one comment token to the tag processor, so
@@ -64,11 +72,12 @@ final class Image_Sizing {
 	 * width comes from a stylesheet is invisible too: this reads the `style` attribute the
 	 * package writes, which is the only place a width is visible without a CSS engine.
 	 *
-	 * @param string $html         Rendered block HTML.
-	 * @param int    $layout_width Width in px the block was laid out in.
+	 * @param string $html          Rendered block HTML.
+	 * @param int    $layout_width  Width in px the block was laid out in.
+	 * @param array  $source_widths Map of image `src` to the width in px of the file it serves.
 	 * @return string
 	 */
-	public static function size_cells( string $html, int $layout_width ): string {
+	public static function size_cells( string $html, int $layout_width, array $source_widths = [] ): string {
 		if ( $layout_width < 1 || false === stripos( $html, '<img' ) ) {
 			return $html;
 		}
@@ -84,11 +93,15 @@ final class Image_Sizing {
 				// closing tag came from markup that never closed a cell. Winding back to the
 				// depth the table opened at keeps a stale width from leaving the table.
 				if ( $processor->is_tag_closer() ) {
-					$depth = array_pop( $tables );
-					$open  = array_slice( $open, 0, $depth ?? 0 );
+					$table = array_pop( $tables );
+					$open  = array_slice( $open, 0, $table['depth'] ?? 0 );
 					continue;
 				}
-				$tables[] = count( $open );
+				$outer    = [] === $open ? $layout_width : end( $open )['width'];
+				$tables[] = [
+					'depth' => count( $open ),
+					'inset' => self::horizontal_padding( (string) $processor->get_attribute( 'style' ), $outer ),
+				];
 				continue;
 			}
 
@@ -98,6 +111,11 @@ final class Image_Sizing {
 					continue;
 				}
 				$parent = [] === $open ? $layout_width : end( $open )['width'];
+				$table  = [] === $tables ? null : end( $tables );
+				if ( null !== $table && count( $open ) === $table['depth'] ) {
+					// The cell belongs to the innermost table, whose padding sits between them.
+					$parent = max( 0, $parent - $table['inset'] );
+				}
 				$open[] = self::cell(
 					(string) $processor->get_attribute( 'style' ),
 					$processor->get_attribute( 'width' ),
@@ -111,8 +129,11 @@ final class Image_Sizing {
 				continue;
 			}
 
-			$source = self::source_width( $processor );
-			$width  = null === $source ? $cell['width'] : min( $cell['width'], $source );
+			$source = self::source_width( $processor, $source_widths );
+			if ( null === $source ) {
+				continue;
+			}
+			$width  = min( $cell['width'], $source );
 			$height = self::scaled_height( $width, self::source_ratio( $processor ) );
 			$processor->set_attribute( 'width', (string) $width );
 			if ( null !== $height ) {
@@ -374,22 +395,62 @@ final class Image_Sizing {
 	 * as `source_ratio()` applies, and a cap read from a resized file name is the more
 	 * cautious reading either way: the file is no wider than its name says.
 	 *
-	 * @param \WP_HTML_Tag_Processor $processor Processor positioned on an `img` tag.
-	 * @return int|null Source width in px, or null when the markup does not say.
+	 * Failing both, an unsuffixed original names no size, so `$source_widths` is asked for
+	 * the file at that `src`.
+	 *
+	 * @param \WP_HTML_Tag_Processor $processor     Processor positioned on an `img` tag.
+	 * @param array                  $source_widths Map of image `src` to file width in px.
+	 * @return int|null Source width in px, or null when nothing says.
 	 */
-	private static function source_width( \WP_HTML_Tag_Processor $processor ): ?int {
+	private static function source_width( \WP_HTML_Tag_Processor $processor, array $source_widths = [] ): ?int {
 		$attribute = $processor->get_attribute( 'width' );
+		$width     = null;
 		if ( self::is_number( $attribute ) ) {
 			$width = (int) (float) $attribute;
 		} else {
 			$suffix = self::suffix_dimensions( $processor->get_attribute( 'src' ) );
-			if ( null === $suffix ) {
-				return null;
+			if ( null !== $suffix ) {
+				$width = (int) $suffix[0];
+			} else {
+				$width = (int) ( $source_widths[ (string) $processor->get_attribute( 'src' ) ] ?? 0 );
 			}
-			$width = (int) $suffix[0];
 		}
 
-		return $width > 0 ? $width : null;
+		return null !== $width && $width > 0 ? $width : null;
+	}
+
+	/**
+	 * Map each image a block names to the width of the file it serves, for `size_cells()`.
+	 *
+	 * The one WordPress lookup in this class, kept apart so the walk stays testable on
+	 * strings. Reads the block's own image (`mediaId`, as media-text stores it, or `id`)
+	 * and its inner image blocks (a gallery's), each at its own size slug, and keys the
+	 * width by the URL WordPress serves for that size, which is the `src` the package writes.
+	 *
+	 * @param array $parsed_block Parsed block.
+	 * @return array<string,int> Map of image URL to width in px.
+	 */
+	public static function source_widths( array $parsed_block ): array {
+		$images = [];
+		$attrs  = $parsed_block['attrs'] ?? [];
+		if ( ! empty( $attrs['mediaId'] ) ) {
+			$images[] = [ (int) $attrs['mediaId'], $attrs['mediaSizeSlug'] ?? 'full' ];
+		}
+		foreach ( $parsed_block['innerBlocks'] ?? [] as $inner ) {
+			if ( 'core/image' === ( $inner['blockName'] ?? '' ) && ! empty( $inner['attrs']['id'] ) ) {
+				$images[] = [ (int) $inner['attrs']['id'], $inner['attrs']['sizeSlug'] ?? 'full' ];
+			}
+		}
+
+		$widths = [];
+		foreach ( $images as list( $id, $size ) ) {
+			$source = wp_get_attachment_image_src( $id, (string) $size );
+			if ( is_array( $source ) && ! empty( $source[0] ) && (int) $source[1] > 0 ) {
+				$widths[ (string) $source[0] ] = (int) $source[1];
+			}
+		}
+
+		return $widths;
 	}
 
 	/**
