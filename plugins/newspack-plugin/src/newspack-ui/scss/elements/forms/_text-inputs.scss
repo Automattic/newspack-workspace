@@ -78,9 +78,18 @@
 		border-width: var(--newspack-ui-field-border-width);
 		color: var(--newspack-ui-field-ink);
 		font-family: var(--newspack-ui-field-font-family);
+		font-size: var(--newspack-ui-field-font-size, var(--newspack-ui-font-size-body));
+		line-height: var(--newspack-ui-field-line-height, var(--newspack-ui-line-height-body));
+		min-height: var(--newspack-ui-field-min-height, var(--newspack-ui-spacer-9));
+		padding: var(--newspack-ui-field-padding-block, calc(var(--newspack-ui-spacer-2) - 1px)) var(--newspack-ui-field-padding-inline, var(--newspack-ui-control-padding-inline));
 
 		&::placeholder {
-			color: var(--newspack-ui-field-ink-subtle, var(--newspack-ui-color-text-subtle));
+			color: var(--newspack-ui-field-placeholder, var(--newspack-ui-field-ink-subtle, var(--newspack-ui-color-text-subtle)));
+		}
+
+		&:focus,
+		&:focus-visible {
+			@include mixins.focus-edge( var(--newspack-ui-field-border-focus, var(--newspack-ui-color-input-border-focus)), $halo: var(--newspack-ui-color-input-border-focus) );
 		}
 
 		@media ( prefers-contrast: more ) {
@@ -89,14 +98,14 @@
 	}
 
 	textarea {
-		min-height: calc(var(--newspack-ui-spacer-9) * 2);
+		min-height: calc(var(--newspack-ui-field-min-height, var(--newspack-ui-spacer-9)) * 2);
 	}
 
 	&__currency-input {
 		border: var(--newspack-ui-field-border-width) solid var(--newspack-ui-field-border-color, var(--newspack-ui-color-input-border));
 		border-radius: var(--newspack-ui-field-radius);
 		display: grid;
-		grid-template-columns: calc(var(--newspack-ui-spacer-9) - 2px) 1fr;
+		grid-template-columns: calc(var(--newspack-ui-field-min-height, var(--newspack-ui-spacer-9)) - 2px) 1fr;
 		overflow: hidden;
 		transition: border-color var(--newspack-ui-duration-color) ease, box-shadow var(--newspack-ui-duration-color) ease;
 
@@ -111,7 +120,7 @@
 		}
 
 		&:focus-within {
-			@include mixins.focus-edge( var(--newspack-ui-color-input-border-focus), $over-content: true );
+			@include mixins.focus-edge( var(--newspack-ui-field-border-focus, var(--newspack-ui-color-input-border-focus)), $halo: var(--newspack-ui-color-input-border-focus), $over-content: true );
 		}
 
 		&__currency {

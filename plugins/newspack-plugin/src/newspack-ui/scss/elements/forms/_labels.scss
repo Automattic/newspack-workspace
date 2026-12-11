@@ -4,15 +4,18 @@
 	label {
 		color: var(--newspack-ui-label-color);
 		display: block;
-		font-family: var(--newspack-ui-font-family-control);
-		font-size: var(--newspack-ui-font-size-body);
-		font-weight: var(--newspack-ui-font-weight-medium);
-		line-height: var(--newspack-ui-line-height-body);
+		font-family: var(--newspack-ui-label-font-family, var(--newspack-ui-font-family-control));
+		font-size: var(--newspack-ui-label-font-size, var(--newspack-ui-font-size-body));
+		font-weight: var(--newspack-ui-label-font-weight, var(--newspack-ui-font-weight-medium));
+		line-height: var(--newspack-ui-label-line-height, var(--newspack-ui-line-height-body));
 		margin: 0 0 var(--newspack-ui-spacer-1);
 
 		// For labels containing radio, checkbox inputs:
 		&:has(input[type="checkbox"]),
 		&:has(input[type="radio"]) {
+			--newspack-ui-label-font-size: initial;
+			--newspack-ui-label-line-height: initial;
+
 			@include mixins.choice-layout;
 
 			// For creating a bordered 'list' of radio, checkbox inputs:

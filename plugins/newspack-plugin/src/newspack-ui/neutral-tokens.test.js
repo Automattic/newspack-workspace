@@ -128,7 +128,9 @@ describe( 'Newspack UI Neutral tokens', () => {
 
 	it( 'read the field tokens only from the text input and select selectors', () => {
 		const reading = [ ...stylesheet.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ].filter( ( [ , , body ] ) =>
-			/var\(--newspack-ui-field-(?:radius|border-width|border-color|bg|ink|font-family)/.test( body )
+			/var\(--newspack-ui-field-(?:radius|border-width|border-color|border-focus|bg|ink|placeholder|font-family|font-size|line-height|min-height|padding-block|padding-inline)/.test(
+				body
+			)
 		);
 		const uncovered = /type="?(?:range|date|month|week|time|datetime|datetime-local|zip|color|file|checkbox|radio)"?\]/;
 		expect( reading.length ).toBeGreaterThan( 0 );
@@ -169,6 +171,18 @@ describe( 'Newspack UI Neutral tokens', () => {
 		);
 		expect( stylesheet ).toMatch( /::placeholder\s*\{[^}]*var\(--newspack-ui-field-ink-subtle, var\(--newspack-ui-color-text-subtle\)\)/ );
 		expect( stylesheet ).toMatch( /--newspack-ui-button-ink:\s*var\(--newspack-ui-field-ink-muted, var\(--newspack-ui-color-text-muted\)\)/ );
+	} );
+
+	it( "read the label tokens with today's fallbacks, keeping choice labels at the body size", () => {
+		const rules = rulesOf( stylesheet );
+		const label = rules.find( ( [ , selector ] ) => selector.trim() === '.newspack-ui label' );
+		expect( label[ 2 ] ).toMatch( /font-family:\s*var\(--newspack-ui-label-font-family, var\(--newspack-ui-font-family-control\)\)/ );
+		expect( label[ 2 ] ).toMatch( /font-size:\s*var\(--newspack-ui-label-font-size, var\(--newspack-ui-font-size-body\)\)/ );
+		expect( label[ 2 ] ).toMatch( /font-weight:\s*var\(--newspack-ui-label-font-weight, var\(--newspack-ui-font-weight-medium\)\)/ );
+		expect( label[ 2 ] ).toMatch( /line-height:\s*var\(--newspack-ui-label-line-height, var\(--newspack-ui-line-height-body\)\)/ );
+		const choice = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui label:has\(input\[type=checkbox\]\)/.test( selector ) );
+		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-font-size:\s*initial/ );
+		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-line-height:\s*initial/ );
 	} );
 
 	it( 'return the covered field border to the input border under high contrast', () => {

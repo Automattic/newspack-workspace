@@ -49,13 +49,25 @@ class Newspack_UI_Theme_Style {
 		'--newspack-ui-link-hover-decoration' => 'text-decoration',
 		'--newspack-ui-field-radius'          => 'length',
 		'--newspack-ui-field-border-width'    => 'length',
-		'--newspack-ui-field-border-color'    => 'color',
-		'--newspack-ui-field-bg'              => 'color',
-		'--newspack-ui-field-ink'             => 'color',
+		'--newspack-ui-field-border-color'    => 'any-color',
+		'--newspack-ui-field-border-focus'    => 'any-color',
+		'--newspack-ui-field-bg'              => 'any-color',
+		'--newspack-ui-field-ink'             => 'any-color',
+		'--newspack-ui-field-placeholder'     => 'any-color',
 		'--newspack-ui-field-font-family'     => 'font-family',
+		'--newspack-ui-field-font-size'       => 'dimension',
+		'--newspack-ui-field-line-height'     => 'line-height',
+		'--newspack-ui-field-padding-block'   => 'dimension',
+		'--newspack-ui-field-padding-inline'  => 'dimension',
+		'--newspack-ui-field-min-height'      => 'dimension',
 		'--newspack-ui-field-caret'           => 'reference',
-		'--newspack-ui-field-ink-subtle'      => 'color',
-		'--newspack-ui-field-ink-muted'       => 'color',
+		'--newspack-ui-field-ink-subtle'      => 'any-color',
+		'--newspack-ui-field-ink-muted'       => 'any-color',
+		'--newspack-ui-label-color'           => 'any-color',
+		'--newspack-ui-label-font-family'     => 'font-family',
+		'--newspack-ui-label-font-size'       => 'dimension',
+		'--newspack-ui-label-font-weight'     => 'weight',
+		'--newspack-ui-label-line-height'     => 'line-height',
 		'--newspack-ui-elevation-ink'         => 'color',
 		'--newspack-ui-elevation-edge'        => 'color-mix',
 		'--newspack-ui-elevation-strength'    => 'number',
@@ -89,8 +101,19 @@ class Newspack_UI_Theme_Style {
 		[ 'elements', 'heading' ],
 		[ 'elements', 'textInput' ],
 		[ 'elements', 'select' ],
+		[ 'elements', 'label' ],
 		[ 'typography' ],
 	];
+
+	/**
+	 * Functions a color value may call.
+	 */
+	const COLOR_FUNCTIONS = [ 'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color-mix', 'calc', 'var' ];
+
+	/**
+	 * Keywords a color function may hold, as a regular expression alternation, longest first.
+	 */
+	const COLOR_KEYWORDS = 'srgb-linear|display-p3|prophoto-rgb|a98-rgb|rec2020|xyz-d50|xyz-d65|srgb|oklab|oklch|lab|lch|hsl|hwb|xyz|in|shorter|longer|increasing|decreasing|hue|none|transparent|currentcolor';
 
 	/**
 	 * A font family list: quoted names (a quote of the other kind may sit inside) and plain names.
@@ -343,7 +366,8 @@ class Newspack_UI_Theme_Style {
 			self::get_color_properties( $global_styles, $settings, $user_styles, $variation_styles, $has_palette ),
 			self::get_radius_properties( $global_styles ),
 			self::get_typography_properties( $global_styles, $settings ),
-			self::get_field_properties( $global_styles )
+			self::get_field_properties( $global_styles ),
+			self::get_label_properties( $global_styles )
 		);
 
 		if ( ! isset( $properties['--newspack-ui-field-caret'] ) ) {
@@ -712,6 +736,9 @@ class Newspack_UI_Theme_Style {
 			[ 'blocks', 'core/button', 'typography', 'fontSize' ],
 			[ 'elements', 'button', 'typography', 'fontSize' ],
 			[ 'elements', 'caption', 'typography', 'fontSize' ],
+			[ 'elements', 'textInput', 'typography', 'fontSize' ],
+			[ 'elements', 'select', 'typography', 'fontSize' ],
+			[ 'elements', 'label', 'typography', 'fontSize' ],
 		] as $path ) {
 			$raw = self::dig( $authored, $path );
 			if ( ! is_string( $raw ) || '' === trim( $raw ) || 0 === strpos( trim( $raw ), 'var' ) || null === self::dig( $styles, $path ) ) {
@@ -875,8 +902,9 @@ class Newspack_UI_Theme_Style {
 	/**
 	 * The field tokens, from the text input and select element styles.
 	 *
-	 * Background and text color print as a pair of plain hex colors from one element, or not at all, with the placeholder, toggle and caret tones solved against that pair.
-	 * The border color is the publisher's choice and is not checked.
+	 * Background and text color print as a pair from one element, or not at all, with the placeholder, toggle and caret tones solved against that pair.
+	 * A pair of plain hex colors gets APCA-solved tones and a caret; any other pair gets tones mixed in CSS at Neutral's shares, and the caret follows the base.
+	 * The border, focus border and placeholder colors are the publisher's choice and are not checked.
 	 *
 	 * @param array $global_styles Resolved global styles.
 	 *
@@ -910,28 +938,65 @@ class Newspack_UI_Theme_Style {
 		foreach ( $elements as $element ) {
 			$border = $global_styles['elements'][ $element ]['border'] ?? null;
 			$color  = is_array( $border ) ? self::border_value( $border, 'color' ) : null;
-			if ( '' !== self::sanitize_value( $color, 'color' ) ) {
+			if ( '' !== self::sanitize_value( $color, 'any-color' ) ) {
 				$properties['--newspack-ui-field-border-color'] = $color;
 				break;
 			}
 		}
 
 		foreach ( $elements as $element ) {
-			$background = $global_styles['elements'][ $element ]['color']['background'] ?? null;
-			$text       = $global_styles['elements'][ $element ]['color']['text'] ?? null;
-			if ( is_string( $background ) && is_string( $text ) && '' !== self::expand_hex( $background ) && '' !== self::expand_hex( $text ) ) {
-				$properties['--newspack-ui-field-bg']  = $background;
-				$properties['--newspack-ui-field-ink'] = $text;
-				$properties                           += self::get_field_tones( $background, $text );
-				break;
+			foreach ( [ ':focus-visible', ':focus' ] as $state ) {
+				$border = $global_styles['elements'][ $element ][ $state ]['border'] ?? null;
+				$color  = is_array( $border ) ? self::border_value( $border, 'color' ) : null;
+				if ( '' !== self::sanitize_value( $color, 'any-color' ) ) {
+					$properties['--newspack-ui-field-border-focus'] = $color;
+					break 2;
+				}
 			}
 		}
 
 		foreach ( $elements as $element ) {
-			$family = $global_styles['elements'][ $element ]['typography']['fontFamily'] ?? null;
-			if ( '' !== self::sanitize_value( $family, 'font-family' ) ) {
-				$properties['--newspack-ui-field-font-family'] = $family;
+			$background = $global_styles['elements'][ $element ]['color']['background'] ?? null;
+			$text       = $global_styles['elements'][ $element ]['color']['text'] ?? null;
+			if ( '' !== self::sanitize_value( $background, 'any-color' ) && '' !== self::sanitize_value( $text, 'any-color' ) ) {
+				$properties['--newspack-ui-field-bg']  = trim( $background );
+				$properties['--newspack-ui-field-ink'] = trim( $text );
+				$properties                           += self::get_field_tones( trim( $background ), trim( $text ) );
 				break;
+			}
+		}
+
+		$placeholder = $global_styles['elements']['textInput']['::placeholder']['color']['text'] ?? null;
+		if ( '' !== self::sanitize_value( $placeholder, 'any-color' ) ) {
+			$properties['--newspack-ui-field-placeholder'] = $placeholder;
+		}
+
+		$typography = [
+			'--newspack-ui-field-font-family' => [ [ 'typography', 'fontFamily' ], 'font-family' ],
+			'--newspack-ui-field-font-size'   => [ [ 'typography', 'fontSize' ], 'dimension' ],
+			'--newspack-ui-field-line-height' => [ [ 'typography', 'lineHeight' ], 'line-height' ],
+			'--newspack-ui-field-min-height'  => [ [ 'dimensions', 'minHeight' ], 'dimension' ],
+		];
+		foreach ( $typography as $name => $definition ) {
+			foreach ( $elements as $element ) {
+				$value = self::scalar( self::dig( $global_styles, array_merge( [ 'elements', $element ], $definition[0] ) ) );
+				if ( '' !== self::sanitize_value( $value, $definition[1] ) ) {
+					$properties[ $name ] = $value;
+					break;
+				}
+			}
+		}
+
+		foreach ( [
+			'block'  => [ 'top', 'bottom' ],
+			'inline' => [ 'left', 'right' ],
+		] as $axis => $sides ) {
+			foreach ( $elements as $element ) {
+				$value = self::padding_value( $global_styles['elements'][ $element ]['spacing']['padding'] ?? null, $sides );
+				if ( '' !== $value ) {
+					$properties[ '--newspack-ui-field-padding-' . $axis ] = $value;
+					break;
+				}
 			}
 		}
 
@@ -939,21 +1004,92 @@ class Newspack_UI_Theme_Style {
 	}
 
 	/**
+	 * One axis of a field's padding, as a single value.
+	 *
+	 * @param mixed    $padding The element's padding: one value for every side, or a value per side.
+	 * @param string[] $sides   The two sides of the axis.
+	 *
+	 * @return string Empty unless both sides are set to the same valid dimension.
+	 */
+	private static function padding_value( mixed $padding, array $sides ): string {
+		if ( ! is_array( $padding ) ) {
+			return self::sanitize_value( self::scalar( $padding ), 'dimension' );
+		}
+		$start = self::scalar( $padding[ $sides[0] ] ?? null );
+		$end   = self::scalar( $padding[ $sides[1] ] ?? null );
+		if ( ! is_string( $start ) || ! is_string( $end ) || trim( $start ) !== trim( $end ) ) {
+			return '';
+		}
+
+		return self::sanitize_value( $start, 'dimension' );
+	}
+
+	/**
+	 * The label tokens, from the label element styles.
+	 *
+	 * The label color is the publisher's choice and is not checked.
+	 *
+	 * @param array $global_styles Resolved global styles.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function get_label_properties( array $global_styles ): array {
+		$label      = $global_styles['elements']['label'] ?? [];
+		$properties = [];
+		$values     = [
+			'--newspack-ui-label-color'       => [ [ 'color', 'text' ], 'any-color' ],
+			'--newspack-ui-label-font-family' => [ [ 'typography', 'fontFamily' ], 'font-family' ],
+			'--newspack-ui-label-font-size'   => [ [ 'typography', 'fontSize' ], 'dimension' ],
+			'--newspack-ui-label-font-weight' => [ [ 'typography', 'fontWeight' ], 'weight' ],
+			'--newspack-ui-label-line-height' => [ [ 'typography', 'lineHeight' ], 'line-height' ],
+		];
+		foreach ( $values as $name => $definition ) {
+			$value = self::scalar( is_array( $label ) ? self::dig( $label, $definition[0] ) : null );
+			if ( '' !== self::sanitize_value( $value, $definition[1] ) ) {
+				$properties[ $name ] = trim( $value );
+			}
+		}
+
+		return $properties;
+	}
+
+	/**
+	 * A number as a string; anything else as it is.
+	 *
+	 * @param mixed $value The value.
+	 *
+	 * @return mixed
+	 */
+	private static function scalar( mixed $value ): mixed {
+		return is_int( $value ) || is_float( $value ) ? (string) $value : $value;
+	}
+
+	/**
 	 * The select caret and the placeholder and toggle tones for a field background and text color.
+	 *
+	 * Plain hex colors get APCA-solved tones and the caret that reads best; other colors get the tones as
+	 * oklab mixes at Neutral's starting shares, and no caret, since a caret image cannot follow a color PHP cannot read.
 	 *
 	 * @param string $background The field background.
 	 * @param string $text       The field text color.
 	 *
-	 * @return array<string,string> Empty unless both are plain hex colors.
+	 * @return array<string,string>
 	 */
 	private static function get_field_tones( string $background, string $text ): array {
-		$background = self::expand_hex( $background );
-		$text       = self::expand_hex( $text );
-		if ( '' === $background || '' === $text ) {
-			return [];
+		$background_hex = self::expand_hex( $background );
+		$text_hex       = self::expand_hex( $text );
+		if ( '' === $background_hex || '' === $text_hex ) {
+			$mix = static function ( string $role ) use ( $background, $text ): string {
+				return 'color-mix(in oklab, ' . $text . ' ' . Newspack_UI_Palette::START_SHARES[ $role ] . '%, ' . $background . ')';
+			};
+
+			return [
+				'--newspack-ui-field-ink-subtle' => $mix( 'text-subtle' ),
+				'--newspack-ui-field-ink-muted'  => $mix( 'text-muted' ),
+			];
 		}
-		$tones = Newspack_UI_Palette::text_tones( $text, $background );
-		$dark  = self::prefers_dark_caret( $background );
+		$tones = Newspack_UI_Palette::text_tones( $text_hex, $background_hex );
+		$dark  = self::prefers_dark_caret( $background_hex );
 
 		return [
 			'--newspack-ui-field-caret'      => 'var(--newspack-ui-field-caret-' . ( $dark ? 'dark' : 'light' ) . ')',
@@ -1104,7 +1240,7 @@ class Newspack_UI_Theme_Style {
 	 * Check a value against the allow-list for its property type.
 	 *
 	 * @param mixed  $value The value.
-	 * @param string $type  One of 'color', 'color-mix', 'number', 'reference', 'font-family', 'length', 'line-height', 'weight', 'letter-spacing', 'text-transform', 'white-space', 'text-decoration'.
+	 * @param string $type  One of 'color', 'any-color', 'color-mix', 'number', 'reference', 'font-family', 'length', 'dimension', 'line-height', 'weight', 'letter-spacing', 'text-transform', 'white-space', 'text-decoration'.
 	 *
 	 * @return string The trimmed value, or an empty string when it is not allowed.
 	 */
@@ -1127,6 +1263,8 @@ class Newspack_UI_Theme_Style {
 		switch ( $type ) {
 			case 'color':
 				return 1 === preg_match( '/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $value ) || self::is_var( $value, 'color' ) ? $value : '';
+			case 'any-color':
+				return self::is_any_color( $value ) ? $value : '';
 			case 'color-mix':
 				return 1 === preg_match( '/^color-mix\(in oklab, (.+) \d+(?:\.\d+)?%, transparent\)$/', $value, $match ) && '' !== self::sanitize_value( $match[1], 'color' ) ? $value : '';
 			case 'number':
@@ -1137,6 +1275,8 @@ class Newspack_UI_Theme_Style {
 				return self::is_var( $value, 'font-family' ) || 1 === preg_match( self::FONT_FAMILY_PATTERN, $value ) ? $value : '';
 			case 'length':
 				return self::is_length( $value ) || self::is_var( $value, 'length' ) ? $value : '';
+			case 'dimension':
+				return '0' === $value || ( '-' !== $value[0] && self::is_length( $value, true ) ) || self::is_var( $value, 'dimension' ) ? $value : '';
 			case 'line-height':
 				return 1 === preg_match( '/^\d+(\.\d+)?$/', $value ) || self::is_length( $value ) || self::is_var( $value, 'line-height' ) ? $value : '';
 			case 'weight':
@@ -1349,13 +1489,60 @@ class Newspack_UI_Theme_Style {
 	}
 
 	/**
-	 * Whether a value is a length, or a clamp(), min(), max() or calc() of lengths.
+	 * Whether a value is one color: a hex color, a var() reference, or a color function of numbers, colors and keywords.
+	 *
+	 * Every function must be a color function, so nothing that loads a resource, such as url() or image-set(), gets through.
 	 *
 	 * @param string $value The value.
 	 *
 	 * @return bool
 	 */
-	private static function is_length( string $value ): bool {
+	private static function is_any_color( string $value ): bool {
+		if ( 1 === preg_match( '/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $value ) || self::is_var( $value, 'any-color' ) ) {
+			return true;
+		}
+		if ( 1 === preg_match( '/^(?:transparent|currentcolor)$/i', $value ) ) {
+			return true;
+		}
+		if ( 1 !== preg_match( '/^([a-z-]+)\(/i', $value, $outer ) || ! in_array( strtolower( $outer[1] ), self::COLOR_FUNCTIONS, true ) || ')' !== substr( $value, -1 ) ) {
+			return false;
+		}
+		$depth = 0;
+		$last  = strlen( $value ) - 1;
+		for ( $i = strlen( $outer[1] ); $i <= $last; $i++ ) {
+			if ( '(' === $value[ $i ] ) {
+				++$depth;
+			} elseif ( ')' === $value[ $i ] && 0 === --$depth && $i < $last ) {
+				return false;
+			}
+		}
+		if ( 0 !== $depth ) {
+			return false;
+		}
+		preg_match_all( '/([A-Za-z0-9_-]*)\(/', $value, $calls );
+		foreach ( $calls[1] as $name ) {
+			if ( ! in_array( strtolower( $name ), self::COLOR_FUNCTIONS, true ) ) {
+				return false;
+			}
+		}
+		$rest = preg_replace( '/var\(\s*--[A-Za-z0-9_-]+/', '(', $value );
+		$rest = preg_replace( '/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![0-9a-z])/i', '', (string) $rest );
+		$rest = preg_replace( '/(?<![A-Za-z0-9_-])(?:' . implode( '|', array_map( 'preg_quote', self::COLOR_FUNCTIONS ) ) . ')\(/i', '(', (string) $rest );
+		$rest = preg_replace( '/(?<![A-Za-z0-9_-])(?:' . self::COLOR_KEYWORDS . ')(?![A-Za-z0-9_-])/i', '', (string) $rest );
+		$rest = preg_replace( '/(?<![A-Za-z0-9_-])(?:\d+(?:\.\d+)?|\.\d+)(?:%|deg|grad|rad|turn)?(?![A-Za-z0-9_-])/i', '', (string) $rest );
+
+		return 1 === preg_match( '/^[\s.,%\/+*()-]*$/', (string) $rest );
+	}
+
+	/**
+	 * Whether a value is a length, or a clamp(), min(), max() or calc() of lengths.
+	 *
+	 * @param string $value     The value.
+	 * @param bool   $with_vars Whether the function forms may also hold var() references without a fallback.
+	 *
+	 * @return bool
+	 */
+	private static function is_length( string $value, bool $with_vars = false ): bool {
 		$number = '-?\d+(?:\.\d+)?';
 		if ( 1 === preg_match( '/^' . $number . '(?:px|rem|em|%)$/', $value ) ) {
 			return true;
@@ -1363,7 +1550,8 @@ class Newspack_UI_Theme_Style {
 		if ( 1 !== preg_match( '/^(?:clamp|min|max|calc)\(/', $value ) || ! self::balanced( $value ) ) {
 			return false;
 		}
-		$rest = preg_replace( '/(?:clamp|min|max|calc)(?=\()/', '', $value );
+		$rest = $with_vars ? preg_replace( '/var\(\s*--[A-Za-z0-9_-]+\s*\)/', '1', $value ) : $value;
+		$rest = preg_replace( '/(?:clamp|min|max|calc)(?=\()/', '', (string) $rest );
 		$rest = preg_replace( '/\d+(?:\.\d+)?(?:px|rem|em|vw|vh|%)?/', '', (string) $rest );
 
 		return 1 === preg_match( '/^[\s+\-*\/,.()]*$/', (string) $rest );
