@@ -284,6 +284,10 @@
 		margin-bottom: 0;
 	}
 
+	[data-gift-step] h3[tabindex="-1"]:focus {
+		outline: none;
+	}
+
 	.newspack-ui__button--wide:has(+ .newspack-wcsg--step-action) {
 		margin-bottom: 0;
 	}

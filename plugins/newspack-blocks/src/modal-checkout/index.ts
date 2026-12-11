@@ -756,7 +756,7 @@ declare const wc_checkout_params: {
 				 * @param error_message
 				 */
 				function handleFormError( error_message: string ) {
-					$form.find( '.input-text, select, input:checkbox' ).trigger( 'validate' ).trigger( 'blur' );
+					getStepFields().trigger( 'validate' ).trigger( 'blur' );
 
 					let $fieldToFocus: JQueryInstance | false = false;
 
@@ -1092,13 +1092,30 @@ declare const wc_checkout_params: {
 					clearNotices();
 					$customer_details.attr( 'data-gift-step', step );
 					const root = 'recipient' === step ? $gift_recipient[ 0 ] : $customer_details[ 0 ];
-					let target = getFirstField( root );
-					if ( ! target ) {
-						target = root.querySelector< HTMLElement >( 'h3' );
-						target?.setAttribute( 'tabindex', '-1' );
-					}
-					target?.focus( { preventScroll: true } );
+					// Both steps start with "First name", so the step's heading is what tells a screen reader it changed.
+					const heading = [ ...root.querySelectorAll< HTMLElement >( 'h3' ) ].find( element => element.getClientRects().length > 0 );
+					heading?.setAttribute( 'tabindex', '-1' );
+					( heading || getFirstField( root ) )?.focus( { preventScroll: true } );
 					window.scroll( { top: 0, left: 0, behavior: getScrollBehavior() } );
+				}
+
+				/**
+				 * The checkout fields to check for errors. With gift steps, the step that isn't
+				 * showing is left out, so its fields aren't marked and announced as invalid.
+				 *
+				 * @return The fields.
+				 */
+				function getStepFields(): JQueryInstance {
+					const $fields = $form.find( '.input-text, select, input:checkbox' );
+					if ( ! hasGiftSteps ) {
+						return $fields;
+					}
+					const $hiddenStep =
+						'recipient' === giftStep
+							? $customer_details.children().filter( ( i, element ) => element !== $gift_recipient[ 0 ] )
+							: $gift_recipient;
+					const hidden = $hiddenStep.find( '.input-text, select, input:checkbox' ).get();
+					return $fields.filter( ( i, element ) => ! hidden.includes( element ) );
 				}
 
 				/**
