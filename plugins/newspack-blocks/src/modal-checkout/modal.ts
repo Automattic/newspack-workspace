@@ -357,7 +357,8 @@ domReady( () => {
 
 			// Revert modal title and width default value.
 			setModalSize();
-			setModalTitle( container.dataset.modalTitle || checkoutTitle );
+			checkoutTitle = container.dataset.modalTitle || checkoutTitle;
+			setModalTitle( checkoutTitle );
 			setModalHeaderHidden( false );
 			if ( iframe.contentWindow?.newspackBlocksModalCheckout?.checkout_nonce ) {
 				// Store the checkout nonce for later use.

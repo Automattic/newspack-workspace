@@ -114,4 +114,14 @@ describe( 'modal checkout title from a Checkout Button', () => {
 		window.newspackCloseModalCheckout();
 		expect( await checkoutFrom( regularForm ) ).toBe( 'Complete your transaction' );
 	} );
+
+	it( 'keeps the gift title when a gift order from a Checkout Button comes back without a thank-you screen', async () => {
+		const giftForm = document.querySelector( '.wp-block-newspack-blocks-checkout-button form' );
+
+		await checkoutFrom( giftForm, 'Give a subscription' );
+		const container = checkout.querySelector( 'iframe' ).contentDocument.getElementById( 'newspack_modal_checkout_container' );
+		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+
+		expect( checkout.querySelector( '.newspack-ui__modal__header h2' ).innerText ).toBe( 'Give a subscription' );
+	} );
 } );
