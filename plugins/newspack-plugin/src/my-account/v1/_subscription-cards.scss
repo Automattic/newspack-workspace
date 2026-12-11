@@ -20,9 +20,14 @@
 		}
 	}
 
+	&__heading {
+		word-spacing: var(--newspack-ui-spacer-half);
+	}
+
 	&__title {
 		display: inline;
 		overflow-wrap: anywhere;
+		word-spacing: normal;
 	}
 
 	&__meta {

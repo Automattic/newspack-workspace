@@ -25,8 +25,8 @@
 	align-items: center;
 	display: inline-flex;
 	gap: var(--newspack-ui-spacer-1);
-	margin-inline-start: var(--newspack-ui-spacer-half);
 	vertical-align: middle;
+	word-spacing: normal;
 
 	> * {
 		display: flex;
