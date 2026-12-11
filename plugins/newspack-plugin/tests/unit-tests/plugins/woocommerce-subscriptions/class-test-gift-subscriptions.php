@@ -2030,12 +2030,52 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				],
 			]
 		);
+		// Signed in to an account with the recipient's address, the step's check would now fail.
+		wp_set_current_user( $this->recipient_id );
 		Gift_Subscriptions::mark_gift( $subscription );
 
 		$this->assertTrue( Gift_Subscriptions::is_gift( $subscription ) );
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $subscription ) );
 		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $subscription ) );
 		$this->assertSame( 'Enjoy!', (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE ) );
+	}
+
+	/**
+	 * Through the Store API, a gift the recipient step passed is still refused when it would
+	 * go to the buyer's own billing address, when a coupon makes it free, and, with the
+	 * plan's own message, when gifts were turned off since.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_store_api_gift_runs_the_checkout_checks() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$this->post_recipient();
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$_POST = [];
+		$GLOBALS['newspack_test_wc']->store_api = true;
+		$customer                               = new WC_Customer( 0 );
+		$GLOBALS['newspack_test_wc']->customer  = $customer;
+
+		$customer->set_billing_email( 'Sam.Okafor@YourGroovyDomain.com' );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertStringContainsString( 'You can’t send a gift to yourself', (string) array_key_first( $this->get_notices() ) );
+
+		$GLOBALS['wc_mock_notices'] = [];
+		$customer->set_billing_email( 'maya.chen@yourgroovydomain.com' );
+		$GLOBALS['newspack_test_wc']->cart->total = 0;
+		Gift_Subscriptions::check_cart_items();
+		$this->assertStringContainsString( 'A gift can’t be free', (string) array_key_first( $this->get_notices() ) );
+
+		$GLOBALS['wc_mock_notices']               = [];
+		$GLOBALS['newspack_test_wc']->cart->total = 8;
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices() );
+
+		Gift_Subscriptions::update_setting( false );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'This plan can’t be given as a gift anymore. Choose another plan.' ], array_keys( $this->get_notices() ) );
 	}
 
 	/**
@@ -2067,6 +2107,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			 * @var bool
 			 */
 			public $store_api;
+
+			/**
+			 * Customer.
+			 *
+			 * @var object|null
+			 */
+			public $customer = null;
 
 			/**
 			 * Constructor.

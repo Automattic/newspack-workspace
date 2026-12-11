@@ -1290,20 +1290,41 @@ final class Gift_Subscriptions {
 		if ( ! $item ) {
 			return;
 		}
-		if ( self::is_store_api_request() ) {
-			$recipient = self::get_saved_recipient();
-			if ( ! $recipient ) {
-				\wc_add_notice( __( 'Fill in who this gift is for first, then try again.', 'newspack-plugin' ), 'error' );
-				return;
-			}
-			\WC()->cart->cart_contents[ $item_key ]['wcsg_gift_recipients_email'] = $recipient['email'];
+		if ( ! self::is_enabled() || ! self::is_giftable_product( $item['variation_id'] ? $item['variation_id'] : $item['product_id'] ) ) {
+			\wc_add_notice( __( 'This plan can’t be given as a gift anymore. Choose another plan.', 'newspack-plugin' ), 'error' );
+			return;
 		}
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
 			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
 		}
-		if ( ! self::is_enabled() || ! self::is_giftable_product( $item['variation_id'] ? $item['variation_id'] : $item['product_id'] ) ) {
-			\wc_add_notice( __( 'This plan can’t be given as a gift anymore. Choose another plan.', 'newspack-plugin' ), 'error' );
+		if ( self::is_store_api_request() ) {
+			self::check_store_api_gift( $item_key );
 		}
+	}
+
+	/**
+	 * The checks the classic checkout runs on a gift, for one bought through the Store API,
+	 * which only has what the recipient step kept: who it's for, that it isn't the buyer's
+	 * own address, and that it isn't free.
+	 *
+	 * @param string $item_key Cart item key of the gift.
+	 */
+	private static function check_store_api_gift( string $item_key ): void {
+		$recipient = self::get_saved_recipient();
+		if ( ! $recipient ) {
+			\wc_add_notice( __( 'Fill in who this gift is for first, then try again.', 'newspack-plugin' ), 'error' );
+			return;
+		}
+		$billing_email = ! empty( \WC()->customer ) && is_callable( [ \WC()->customer, 'get_billing_email' ] ) ? (string) \WC()->customer->get_billing_email() : '';
+		if ( '' !== $billing_email && 0 === strcasecmp( $billing_email, $recipient['email'] ) ) {
+			\wc_add_notice( __( 'Enter someone else’s email address. You can’t send a gift to yourself.', 'newspack-plugin' ), 'error' );
+			return;
+		}
+		if ( 0 >= (float) \WC()->cart->get_total( 'edit' ) ) {
+			\wc_add_notice( __( 'A gift can’t be free. Remove the coupon, or choose another plan.', 'newspack-plugin' ), 'error' );
+			return;
+		}
+		\WC()->cart->cart_contents[ $item_key ]['wcsg_gift_recipients_email'] = $recipient['email'];
 	}
 
 	/**
@@ -1426,9 +1447,12 @@ final class Gift_Subscriptions {
 	/**
 	 * Who the gift in the cart is for, as kept when the checkout's recipient step passed.
 	 *
+	 * @param bool $check Whether to check it again. Once the order exists, the buyer may be
+	 *                    signed in to a new account, so a check could disagree with the one
+	 *                    that let the order through.
 	 * @return array{first_name: string, last_name: string, note: string, email: string}|null Null when nothing valid was kept for this cart's gift.
 	 */
-	public static function get_saved_recipient(): ?array {
+	public static function get_saved_recipient( bool $check = true ): ?array {
 		if ( ! function_exists( 'WC' ) || empty( \WC()->session ) || ! self::is_gift_cart() ) {
 			return null;
 		}
@@ -1443,6 +1467,9 @@ final class Gift_Subscriptions {
 			'note'       => (string) ( $saved['note'] ?? '' ),
 			'email'      => (string) ( $saved['email'] ?? '' ),
 		];
+		if ( ! $check ) {
+			return '' !== $recipient['email'] ? $recipient : null;
+		}
 		return self::is_valid_recipient( $recipient ) ? $recipient : null;
 	}
 
@@ -1481,7 +1508,7 @@ final class Gift_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() || ! self::has_gift_line_item( $subscription ) ) {
 			return;
 		}
-		$saved = self::is_store_api_request() ? self::get_saved_recipient() : null;
+		$saved = self::is_store_api_request() ? self::get_saved_recipient( false ) : null;
 		if ( $saved && ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			$subscription->update_meta_data( '_recipient_user_email_address', $saved['email'] );
 		}

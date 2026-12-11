@@ -6,12 +6,13 @@
  */
 
 /**
- * Minimal WCS_Gifting stub mirroring the two static methods the plugin's
- * gift-aware code calls: is_gifted_subscription() and get_recipient_user(). A
- * subscription is "gifted" when an entry exists in $recipients. The stub has no
- * reset method, and the store is static and shared across test classes: reset
- * WCS_Gifting::$recipients in set_up(), and in tear_down() so a later class
- * that never touches the stub doesn't inherit a gift.
+ * Minimal WCS_Gifting stub mirroring the static methods the plugin's gift-aware
+ * code calls: is_gifted_subscription(), get_recipient_user() and
+ * email_belongs_to_current_user(). A subscription is "gifted" when an entry
+ * exists in $recipients. The stub has no reset method, and the store is static
+ * and shared across test classes: reset WCS_Gifting::$recipients in set_up(),
+ * and in tear_down() so a later class that never touches the stub doesn't
+ * inherit a gift.
  */
 if ( ! class_exists( 'WCS_Gifting' ) ) {
 	/**
@@ -43,6 +44,17 @@ if ( ! class_exists( 'WCS_Gifting' ) ) {
 		 */
 		public static function get_recipient_user( $subscription ) {
 			return (int) ( self::$recipients[ $subscription->get_id() ] ?? 0 );
+		}
+
+		/**
+		 * Whether an email address is the signed-in user's own.
+		 *
+		 * @param string $email Email address.
+		 * @return bool
+		 */
+		public static function email_belongs_to_current_user( $email ) {
+			$user = wp_get_current_user();
+			return $user->exists() && 0 === strcasecmp( (string) $user->user_email, (string) $email );
 		}
 	}
 }
