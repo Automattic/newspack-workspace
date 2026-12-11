@@ -104,7 +104,7 @@ final class Newspack_Popups_AB_Dashboard {
 		$provider  = self::get_provider();
 		$available = self::availability( $provider );
 		$slug      = self::provider_slug( $provider );
-		$tests     = Newspack_Popups_AB_Tests::get_tests();
+		$tests     = Newspack_Popups_AB_Tests::get_tests( true );
 		foreach ( $tests as $index => $test ) {
 			$tests[ $index ]['cached_stats'] = true === $available ? self::get_cached_stats( $test, (string) $slug ) : null;
 		}
