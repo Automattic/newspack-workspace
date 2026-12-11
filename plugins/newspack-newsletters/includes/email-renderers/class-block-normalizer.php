@@ -61,9 +61,9 @@ class Block_Normalizer {
 
 	/**
 	 * Class marking a stacked table whose two cells sit in the wrong visual order.
-	 * Added alongside STACK_CLASS when the renderer emitted the second half first,
-	 * which is how the package writes a media-text block with its media on the end
-	 * side. The rule lives in add_styles() below.
+	 * Added alongside STACK_CLASS when the renderer emitted the text half first, which
+	 * the package does for a media-text block whose media position resolves to `right`,
+	 * in either direction. The rule lives in add_styles() below.
 	 */
 	const STACK_REVERSE_CLASS = 'newspack-stack-reverse';
 
@@ -390,8 +390,8 @@ class Block_Normalizer {
 	 * ends up on top, which is where WordPress puts it however the halves are
 	 * arranged side by side. Reversing the row needs a flex container, since the
 	 * cells are already blocks by then and block layout has no way to reorder them.
-	 * Only clients that read the media query see any of this, and those are the
-	 * phone clients, all of which lay out flex containers.
+	 * A client that reads the media query but drops `display: flex` still stacks
+	 * the block, in document order, so the text sits above the media there.
 	 *
 	 * The stacked cells drop their side padding. The package sets it asymmetrically
 	 * (10px on the media cell, 0 8% on the text cell), so left in place the two

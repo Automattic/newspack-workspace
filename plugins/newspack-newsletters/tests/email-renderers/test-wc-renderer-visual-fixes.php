@@ -903,6 +903,44 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The reversal marker follows the cell order the package actually emitted.
+	 *
+	 * The unit tests above pin is_text_first() against our reading of the package. This
+	 * one reads the rendered wrapper table instead, so it fails if a package bump changes
+	 * which half it writes first and the marker stops matching.
+	 *
+	 * @param string $position Media position, or '' for the default.
+	 * @dataProvider media_positions
+	 */
+	public function test_reversal_marker_matches_emitted_cell_order( string $position ) {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true, $position ) );
+
+		$this->assertSame(
+			1,
+			preg_match( '/<table\b[^>]*\bemail-block-media-text\b[^>]*>(.*?)Stacking copy\./s', $html, $table ),
+			'The rendered wrapper table should hold the text half.'
+		);
+		$text_first = false === strpos( $table[1], 'wp-image-' . $id );
+		$reversed   = (bool) preg_match( '/<table\b[^>]*\b' . preg_quote( Block_Normalizer::STACK_REVERSE_CLASS, '/' ) . '\b/', $html );
+
+		$this->assertSame( $text_first, $reversed, 'The reversal marker should be present exactly when the text cell comes first.' );
+	}
+
+	/**
+	 * Media positions for the cell-order test.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public function media_positions(): array {
+		return [
+			'default' => [ '' ],
+			'left'    => [ 'left' ],
+			'right'   => [ 'right' ],
+		];
+	}
+
+	/**
 	 * Serialized core/media-text markup with a real attachment.
 	 *
 	 * @param int     $id       Attachment ID for the media half.
