@@ -219,6 +219,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 		$this->assertStringContainsString( My_Account_UI_V1_Passwords::CHANGE_PASSWORD_URL_PARAM . '=1', $toggle );
 		$this->assertStringContainsString( 'newspack-ui__button--small', $toggle );
 		$this->assertStringContainsString( '>Change password</a>', $html );
+		$this->assertStringContainsString( 'You sign in with a password. You can also use a code we email you.', $html );
 		$this->assertMatchesRegularExpression( '#<a[^>]*data-change-password-toggle[^>]*>Change password</a></div><dialog#', $html );
 
 		$modal = $this->tag( '/<dialog id="newspack-my-account__change-password"[^>]*>/', $html );
@@ -279,7 +280,7 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	 */
 	public function test_password_helper_follows_code_sign_in() {
 		$user = $this->sign_in_reader();
-		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You can also sign in with a code we email you.</p>', $this->render_template( $user ) );
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You sign in with a password. You can also use a code we email you.</p>', $this->render_template( $user ) );
 
 		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
 		$html = $this->render_template( $user );
@@ -522,17 +523,54 @@ class Newspack_Test_My_Account_Account_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader without a password keeps the Create a password link, which emails
+	 * With codes off, a passwordless reader is told about the link they sign in with.
+	 */
+	public function test_passwordless_helper_names_the_link_when_codes_are_off() {
+		$user = $this->sign_in_reader( true );
+		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You sign in with a link we email you. Add a password if you&#039;d rather use one.</p>', $html );
+		$this->assertStringNotContainsString( 'a code we email you', $html );
+	}
+
+	/**
+	 * With codes and links both off, a passwordless reader isn't told how they sign in.
+	 */
+	public function test_passwordless_helper_makes_no_claim_without_codes_or_links() {
+		$user = $this->sign_in_reader( true );
+		add_filter( 'newspack_magic_link_otp_enabled', '__return_false' );
+		add_filter( 'newspack_can_magic_link', '__return_false' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You don&#039;t have a password yet. Add one to sign in with it.</p>', $html );
+	}
+
+	/**
+	 * Following the emailed reset link, the helper says a link is on its way.
+	 */
+	public function test_reset_link_flow_helper_mentions_the_emailed_link() {
+		$user = $this->sign_in_reader();
+		update_user_meta( $user->ID, My_Account_UI_V1_Passwords::RESET_FLOW_META, time() );
+		$_GET[ My_Account_UI_V1_Passwords::RESET_PASSWORD_URL_PARAM ] = wp_create_nonce( 'newspack_my_account_reset_password' );
+		$html = $this->render_template( $user );
+
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">We&#039;ll email you a link to choose a new password.</p>', $html );
+	}
+
+	/**
+	 * A reader without a password keeps the Add a password link, which emails
 	 * them a link to set one, and gets no password form.
 	 */
-	public function test_passwordless_reader_keeps_create_password_link() {
+	public function test_passwordless_reader_keeps_add_password_link() {
 		$user = $this->sign_in_reader( true );
 		$html = $this->render_template( $user );
 
-		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">Create a password to secure your account.</p>', $html );
+		$this->assertStringContainsString( '<p class="newspack-ui__helper-text">You sign in with a code we email you. Add a password if you&#039;d rather use one.</p>', $html );
+		$this->assertStringNotContainsString( 'secure your account', $html );
 		$link = $this->tag( '/<a id="newspack-my-account__reset-password"[^>]*>/', $html );
 		$this->assertStringContainsString( WooCommerce_My_Account::RESET_PASSWORD_URL_PARAM . '=', $link );
-		$this->assertStringContainsString( '>Create a password</a>', $html );
+		$this->assertStringContainsString( '>Add a password</a>', $html );
 		$this->assertStringNotContainsString( 'newspack-my-account__password-form', $html );
 		$this->assertStringNotContainsString( 'newspack-my-account__change-password', $html );
 		$this->assertStringNotContainsString( 'data-change-password-toggle', $html );
