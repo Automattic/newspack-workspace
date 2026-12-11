@@ -302,9 +302,37 @@ class Group_Subscription {
 				&& ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
 				&& Access_Rules::email_matches_domains( $user->user_email, $domains )
 			) {
-				self::update_members( $subscription, [ $user->ID ] );
+				self::join( $subscription, (int) $user->ID );
 			}
 		}
+	}
+
+	/**
+	 * Add a reader who joined a group themselves: by accepting an invitation, following
+	 * the invite link, or verifying an address on one of the group's email domains.
+	 * Only a reader who wasn't already a member is announced, so a replayed request
+	 * announces nothing. Adds made for a reader, by an admin, the API or a migration,
+	 * go through update_members() and are not announced.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $user_id      The reader joining.
+	 * @return array|\WP_Error The update_members() result.
+	 */
+	public static function join( \WC_Subscription $subscription, int $user_id ) {
+		$result = self::update_members( $subscription, [ $user_id ] );
+		if ( ! is_wp_error( $result ) && ! empty( $result['members_added'][ $user_id ] ) ) {
+			/**
+			 * Fires after a reader joins a group subscription themselves, by accepting an
+			 * invitation, following the invite link, or verifying an address on one of the
+			 * group's email domains. Not fired for members added by an admin, the API or
+			 * a migration.
+			 *
+			 * @param \WC_Subscription $subscription The group subscription joined.
+			 * @param int              $user_id      The reader who joined.
+			 */
+			\do_action( 'newspack_group_subscription_member_joined', $subscription, $user_id );
+		}
+		return $result;
 	}
 
 	/**
@@ -401,6 +429,21 @@ class Group_Subscription {
 	public static function get_label_lower( $variant = 'singular' ) {
 		$label = self::get_label( $variant );
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $label ) : strtolower( $label );
+	}
+
+	/**
+	 * The *GROUP_LABEL* placeholder of the group emails: its description for the email
+	 * editor, and its value, the site's own lowercase word for a group, escaped for the
+	 * email body.
+	 *
+	 * @return array{label:string,template:string,value:string}
+	 */
+	public static function get_label_placeholder(): array {
+		return [
+			'label'    => __( 'your site\'s word for a group, such as "group" or "team"', 'newspack-plugin' ),
+			'template' => '*GROUP_LABEL*',
+			'value'    => \esc_html( self::get_label_lower( 'singular' ) ),
+		];
 	}
 
 	/**

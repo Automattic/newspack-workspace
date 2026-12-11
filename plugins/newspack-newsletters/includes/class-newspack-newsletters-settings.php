@@ -57,7 +57,7 @@ class Newspack_Newsletters_Settings {
 
 		$esp_list = [
 			[
-				'name'  => esc_html__( 'Select service provider', 'newspack-newsletter' ),
+				'name'  => esc_html__( 'Select service provider', 'newspack-newsletters' ),
 				'value' => '',
 			],
 		];
@@ -90,7 +90,7 @@ class Newspack_Newsletters_Settings {
 				'default'           => get_option( 'newspack_mailchimp_api_key', get_option( 'newspack_newsletters_mailchimp_api_key' ) ),
 				'provider'          => 'mailchimp',
 				'placeholder'       => esc_attr( '123457103961b1f4dc0b2b2fd59c137b-us1' ),
-				'help'              => esc_html__( 'Find or generate your API key', 'newspack-newsletter' ),
+				'help'              => esc_html__( 'Find or generate your API key', 'newspack-newsletters' ),
 				'helpURL'           => esc_url( 'https://mailchimp.com/help/about-api-keys/#Find_or_generate_your_API_key' ),
 				'onboarding'        => true,
 			),
@@ -199,7 +199,7 @@ class Newspack_Newsletters_Settings {
 				'key'               => Newspack_Newsletters_Letterhead::LETTERHEAD_WP_OPTION_KEY,
 				'sanitize_callback' => [ __CLASS__, 'sanitize_credential' ],
 				'type'              => 'text',
-				'help'              => esc_html__( 'Promotions API reference', 'newspack-newsletter' ),
+				'help'              => esc_html__( 'Promotions API reference', 'newspack-newsletters' ),
 				'helpURL'           => esc_url( 'https://help.tryletterhead.com/promotions-api-reference' ),
 				'onboarding'        => false,
 			),
@@ -216,6 +216,26 @@ class Newspack_Newsletters_Settings {
 				'onboarding'        => false,
 			),
 
+			array(
+				'default'           => 'list',
+				'description'       => esc_html__( 'Layout', 'newspack-newsletters' ),
+				'key'               => Newspack_Newsletters_Subscription::MY_ACCOUNT_LAYOUT_OPTION,
+				'sanitize_callback' => [ 'Newspack_Newsletters_Subscription', 'sanitize_my_account_layout' ],
+				'type'              => 'toggle',
+				'options'           => [
+					[
+						'name'  => _x( 'List', 'Newsletters page layout', 'newspack-newsletters' ),
+						'value' => 'list',
+					],
+					[
+						'name'  => _x( 'Grid', 'Newsletters page layout', 'newspack-newsletters' ),
+						'value' => 'grid',
+					],
+				],
+				'help'              => __( "Grid shows each newsletter's image above its name. It works best when every newsletter has an image.", 'newspack-newsletters' ),
+				'group'             => 'my_account',
+				'onboarding'        => false,
+			),
 			array(
 				'default'           => '',
 				'description'       => esc_html__( 'Newsletters Page Title', 'newspack-newsletters' ),

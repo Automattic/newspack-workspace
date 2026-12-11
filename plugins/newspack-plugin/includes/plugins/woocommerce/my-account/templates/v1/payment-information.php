@@ -251,7 +251,7 @@ $types         = \wc_get_account_payment_methods_types();
 			</div>
 		<?php endif; ?>
 		<?php if ( ! empty( $addresses_to_add ) ) : ?>
-			<div class="newspack-ui__button__row newspack-ui__spacing-top--5">
+			<div class="newspack-ui__button__row newspack-ui__spacing-top--5 newspack-my-account__address-actions">
 				<?php foreach ( $addresses_to_add as $address_type ) : ?>
 					<a href="<?php echo esc_url( \wc_get_endpoint_url( 'edit-address', $address_type ) ); ?>" class="newspack-my-account__edit-address newspack-ui__button newspack-ui__button--primary" data-address-type="<?php echo esc_attr( $address_type ); ?>">
 						<?php

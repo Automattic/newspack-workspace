@@ -59,6 +59,9 @@ Engine resolution, the WC render entry, and the producing-engine stamp.
 
 - **`active_engine(): string`** — `'wc'` or `'mjml'` from the flag.
 - **`render_wc( ?WP_Post ): string`** — renders via the package; returns `''` (never fatals) on bad input / missing package / thrown error.
+- **`render_wc()` post-processing.** After the package returns, the finished document is normalized, in this order: link tracking and UTMs, the underline removed from links that wrap an image, px and fractional `width`/`height` attributes rewritten to bare integers, then the custom CSS and the open pixel. The order matters for anyone asking whether later-injected markup passes through the dimension normalizer. It does not, which is safe, because the open pixel is emitted with bare integers already.
+- **`integer_dimension_attributes( string ): string`** — public, pure dimension pass. Rewrites px and fractional `width`/`height` attributes on sized elements (not SVG) to floored bare integers, because Outlook's Word engine discards `width="660px"` (NPPD-1975) and auto columns arrive as decimals. Runs over the document and again inside each `[if mso]` conditional. Delete once the package writes bare integers and the `composer.json` pin is past that release.
+  - **Rollout boundary.** Sends reuse the saved `newspack_email_html` without re-rendering, so a newsletter saved before this ships keeps its px values until it is reopened and saved.
 - **`get_rendering_post(): ?WP_Post`** — the post currently rendering. The theme filter needs it because the package applies theme.json with no post argument and doesn't set the global `$post`.
 - **`stamp_renderer()` / `get_post_renderer()`** — write/read the `newspack_newsletter_renderer` meta. Lossy toward MJML: only an exact `'wc'` stamp resolves to `'wc'`; absent/anything else → `'mjml'` (so pre-feature newsletters resolve correctly).
 

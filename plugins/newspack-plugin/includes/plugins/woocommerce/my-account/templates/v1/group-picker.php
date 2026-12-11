@@ -12,6 +12,7 @@
 use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_MyAccount;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Newspack_UI_Icons;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -34,8 +35,8 @@ usort(
 		</h1>
 		<p>
 			<?php
-			/* translators: %s: singular group label (e.g. "group", "team"). */
-			printf( esc_html__( 'Pick a %s to manage its members.', 'newspack-plugin' ), esc_html( Group_Subscription::get_label( 'singular' ) ) );
+			/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+			printf( esc_html__( 'Pick a %s to manage its members.', 'newspack-plugin' ), esc_html( Group_Subscription::get_label_lower( 'singular' ) ) );
 			?>
 		</p>
 	</header>
@@ -43,37 +44,19 @@ usort(
 	<div class="newspack-ui__grid">
 		<?php foreach ( $managed as $subscription ) : ?>
 			<?php
-			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			// The owner occupies a seat, so pair the owner-inclusive count with the
-			// owner-inclusive capacity (the limit) so the card matches the group's Members tab.
-			// "Seats" rather than "members" because the owner fills one of them without
-			// being a member.
-			$member_count        = Group_Subscription::get_member_count( $subscription );
-			$capacity            = Group_Subscription::get_member_capacity( $subscription );
-			$count_label         = $capacity
-				? sprintf(
-					/* translators: 1: number of seats taken, 2: total seats */
-					_x( '%1$d of %2$d seats', 'group seat count', 'newspack-plugin' ),
-					$member_count,
-					$capacity
-				)
-				: sprintf(
-					/* translators: %d: number of seats taken */
-					_n( '%d seat used', '%d seats used', $member_count, 'newspack-plugin' ),
-					$member_count
-				);
-			$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
-			$status_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
+			$settings    = Group_Subscription_Settings::get_subscription_settings( $subscription );
+			$count_label = Group_Subscription_MyAccount::get_seats_label( Group_Subscription_MyAccount::get_seats( $subscription ) );
 			?>
 			<a href="<?php echo esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ); ?>" class="newspack-ui__box newspack-ui__box--border newspack-my-account__group-picker__card">
 				<div class="newspack-my-account__group-picker__card__content">
-					<span class="newspack-my-account__group-picker__card__name"><?php echo esc_html( $settings['name'] ); ?></span>
+					<div class="newspack-my-account__subscription-card__heading">
+						<span class="newspack-my-account__group-picker__card__name newspack-my-account__subscription-card__title"><?php echo esc_html( $settings['name'] ); ?></span>
+						<span class="newspack-my-account__title-badges"><?php \Newspack\My_Account_UI_V1::render_subscription_status( $subscription ); ?></span>
+					</div>
 					<span class="newspack-my-account__group-picker__card__meta"><?php echo esc_html( $count_label ); ?></span>
 				</div>
 				<div class="newspack-ui__box__actions">
-					<div class="newspack-ui__box__badges">
-						<span class="<?php echo esc_attr( implode( ' ', $status_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
-					</div>
+					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 				</div>
 			</a>
 		<?php endforeach; ?>

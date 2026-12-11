@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import { hasGatedLists, isListGated, listsToKeep, syncListOrder, usesSiteButtonStyle } from './utils';
+import { hasGatedLists, isListGated, listsToKeep, shouldOfferVerification, syncListOrder, usesSiteButtonStyle } from './utils';
 
 describe( 'syncListOrder', () => {
 	it( 'builds the order on first load: lists that are on first, in form order, then the rest', () => {
@@ -108,5 +108,22 @@ describe( 'usesSiteButtonStyle', () => {
 
 	it( 'is false off a block theme', () => {
 		expect( usesSiteButtonStyle( '#dd3333', '#ffffff', false ) ).toBe( false );
+	} );
+} );
+
+describe( 'shouldOfferVerification', () => {
+	const unverified = { registered: true, verified: false, verification_nonce: 'abc' };
+
+	it( 'offers verification to a new unverified reader on a page with a gate', () => {
+		expect( shouldOfferVerification( 200, unverified, true ) ).toBe( true );
+	} );
+
+	it( 'does not offer it on a page without a gate', () => {
+		expect( shouldOfferVerification( 200, unverified, false ) ).toBe( false );
+	} );
+
+	it( 'does not offer it to a verified reader or when the site sends no nonce', () => {
+		expect( shouldOfferVerification( 200, { ...unverified, verified: true }, true ) ).toBe( false );
+		expect( shouldOfferVerification( 200, { ...unverified, verification_nonce: '' }, true ) ).toBe( false );
 	} );
 } );

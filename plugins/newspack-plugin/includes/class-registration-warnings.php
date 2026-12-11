@@ -27,7 +27,7 @@ final class Registration_Warnings {
 	/**
 	 * Hook the warnings in.
 	 */
-	public static function init() {
+	public static function init(): void {
 		add_filter( 'site_status_tests', [ __CLASS__, 'add_site_health_tests' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'render_settings_notices' ] );
 		add_action( 'admin_enqueue_scripts', [ __CLASS__, 'enqueue_settings_script' ] );
@@ -39,7 +39,7 @@ final class Registration_Warnings {
 	 * or hides them as the form changes, filling in the role warning's text and
 	 * color; without it they stay here, at the top.
 	 */
-	public static function render_settings_notices() {
+	public static function render_settings_notices(): void {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( ! $screen || 'options-general' !== $screen->id || ! self::can_see_settings_warnings() ) {
 			return;
@@ -57,9 +57,11 @@ final class Registration_Warnings {
 	/**
 	 * Load the script that updates the warnings before the form is saved.
 	 *
-	 * @param string $hook_suffix Current admin page.
+	 * @param string $hook_suffix Current admin page. Untyped: it is whatever the
+	 *                            action was fired with, and a type would turn a
+	 *                            bad value into a fatal error.
 	 */
-	public static function enqueue_settings_script( $hook_suffix ) {
+	public static function enqueue_settings_script( $hook_suffix ): void {
 		if ( 'options-general.php' !== $hook_suffix || ! self::can_see_settings_warnings() ) {
 			return;
 		}
@@ -90,7 +92,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array{hasBotProtection: bool, riskyRoles: array}
 	 */
-	public static function get_script_data() {
+	public static function get_script_data(): array {
 		return [
 			'hasBotProtection' => self::has_bot_protection(),
 			'riskyRoles'       => self::get_risky_roles(),
@@ -102,7 +104,7 @@ final class Registration_Warnings {
 	 *
 	 * @return bool
 	 */
-	private static function can_see_settings_warnings() {
+	private static function can_see_settings_warnings(): bool {
 		return ! is_multisite() && current_user_can( 'manage_options' );
 	}
 
@@ -115,7 +117,7 @@ final class Registration_Warnings {
 	 * @param string $body_html Body, as escaped HTML; links are the only markup kept.
 	 * @param bool   $visible   Whether it shows before the script runs.
 	 */
-	private static function print_notice( $type, $class, $title, $body_html, $visible ) {
+	private static function print_notice( string $type, string $class, string $title, string $body_html, bool $visible ): void {
 		printf(
 			'<div id="newspack-registration-warning-%1$s" class="notice %2$s inline notice-alt" data-newspack-registration-warning="%1$s"%3$s><p><strong>%4$s</strong></p><p>%5$s</p></div>',
 			esc_attr( $type ),
@@ -131,7 +133,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array
 	 */
-	private static function get_allowed_body_html() {
+	private static function get_allowed_body_html(): array {
 		return [ 'a' => [ 'href' => [] ] ];
 	}
 
@@ -141,7 +143,7 @@ final class Registration_Warnings {
 	 * @param string $severity "warning" or "error".
 	 * @return string
 	 */
-	private static function get_notice_class( $severity ) {
+	private static function get_notice_class( string $severity ): string {
 		return 'warning' === $severity ? 'notice-warning' : 'notice-error';
 	}
 
@@ -150,15 +152,20 @@ final class Registration_Warnings {
 	 *
 	 * @return string
 	 */
-	private static function get_recaptcha_settings_url() {
+	private static function get_recaptcha_settings_url(): string {
 		return admin_url( 'admin.php?page=newspack-settings&scrollTo=newspack-settings-recaptcha' );
 	}
 
 	/**
 	 * Add both checks to Tools → Site Health.
 	 *
-	 * @param array $tests Site Health tests.
-	 * @return array
+	 * @param array|null $tests Site Health tests as filtered so far. Untyped: a
+	 *                          callback that forgot to return leaves null, which
+	 *                          the writes below turn back into an array, and an
+	 *                          `array` type would make that a fatal error. The
+	 *                          return is untyped too, so multisite hands back
+	 *                          whatever it was given.
+	 * @return array|null
 	 */
 	public static function add_site_health_tests( $tests ) {
 		// Multisite controls sign-ups with a network setting these checks don't read.
@@ -185,10 +192,11 @@ final class Registration_Warnings {
 	 * of Site Health so the same problem isn't listed twice, and covers the
 	 * roles core doesn't, such as Author and Contributor.
 	 *
-	 * @param array $tests Site Health tests.
+	 * @param array|null $tests Site Health tests, untyped for the reason given
+	 *                          in add_site_health_tests().
 	 * @return bool
 	 */
-	private static function is_reported_by_core( $tests ) {
+	private static function is_reported_by_core( $tests ): bool {
 		return isset( $tests['direct']['insecure_registration'] )
 			&& in_array( get_option( 'default_role' ), [ 'editor', 'administrator' ], true );
 	}
@@ -200,7 +208,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array Site Health test result.
 	 */
-	public static function site_health_role_test() {
+	public static function site_health_role_test(): array {
 		$is_open = self::is_open();
 		$result  = [
 			'label'       => $is_open ? __( "New accounts get a role that can't edit posts", 'newspack-plugin' ) : __( "WordPress's registration form is closed", 'newspack-plugin' ),
@@ -227,7 +235,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array Site Health test result.
 	 */
-	public static function site_health_bot_protection_test() {
+	public static function site_health_bot_protection_test(): array {
 		$is_open = self::is_open();
 		$result  = [
 			'label'       => $is_open ? __( 'Sign-ups are protected by reCAPTCHA', 'newspack-plugin' ) : __( "Bots can't sign up through WordPress's registration form", 'newspack-plugin' ),
@@ -253,7 +261,7 @@ final class Registration_Warnings {
 	 *
 	 * @return string
 	 */
-	private static function get_closed_description() {
+	private static function get_closed_description(): string {
 		/* translators: "Anyone can register" is WordPress's label for the Membership checkbox; use WordPress's translation of it. */
 		return '<p>' . esc_html__( '"Anyone can register" is off, so no one can create an account through WordPress\'s registration form.', 'newspack-plugin' ) . '</p>';
 	}
@@ -263,7 +271,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array{label: string, color: string}
 	 */
-	private static function get_site_health_badge() {
+	private static function get_site_health_badge(): array {
 		return [
 			'label' => __( 'Security', 'newspack-plugin' ),
 			'color' => 'blue',
@@ -277,7 +285,7 @@ final class Registration_Warnings {
 	 * @param string $text Link text.
 	 * @return string
 	 */
-	private static function get_site_health_link( $url, $text ) {
+	private static function get_site_health_link( string $url, string $text ): string {
 		return sprintf( '<p><a href="%s">%s</a></p>', esc_url( $url ), esc_html( $text ) );
 	}
 
@@ -289,7 +297,7 @@ final class Registration_Warnings {
 	 *
 	 * @return bool
 	 */
-	public static function is_open() {
+	public static function is_open(): bool {
 		return ! is_multisite() && (bool) get_option( 'users_can_register' );
 	}
 
@@ -299,9 +307,9 @@ final class Registration_Warnings {
 	 * @param string $role Role slug.
 	 * @return bool
 	 */
-	public static function role_can_edit_posts( $role ) {
-		$role_object = get_role( (string) $role );
-		return $role_object ? $role_object->has_cap( 'edit_posts' ) : false;
+	public static function role_can_edit_posts( string $role ): bool {
+		$role_object = get_role( $role );
+		return $role_object && $role_object->has_cap( 'edit_posts' );
 	}
 
 	/**
@@ -312,7 +320,7 @@ final class Registration_Warnings {
 	 *
 	 * @return bool
 	 */
-	public static function has_bot_protection() {
+	public static function has_bot_protection(): bool {
 		return Recaptcha::can_use_captcha();
 	}
 
@@ -321,8 +329,8 @@ final class Registration_Warnings {
 	 *
 	 * @return bool
 	 */
-	public static function has_risky_default_role() {
-		return self::is_open() && self::role_can_edit_posts( get_option( 'default_role' ) );
+	public static function has_risky_default_role(): bool {
+		return self::is_open() && self::role_can_edit_posts( (string) get_option( 'default_role' ) );
 	}
 
 	/**
@@ -330,7 +338,7 @@ final class Registration_Warnings {
 	 *
 	 * @return bool
 	 */
-	public static function is_missing_bot_protection() {
+	public static function is_missing_bot_protection(): bool {
 		return self::is_open() && ! self::has_bot_protection();
 	}
 
@@ -339,10 +347,10 @@ final class Registration_Warnings {
 	 *
 	 * @return array<string, array{title: string, body: string, severity: string}>
 	 */
-	public static function get_risky_roles() {
+	public static function get_risky_roles(): array {
 		$risky_roles = [];
 		foreach ( array_keys( wp_roles()->roles ) as $role ) {
-			$warning = self::get_role_warning( $role );
+			$warning = self::get_role_warning( (string) $role );
 			if ( $warning ) {
 				$risky_roles[ $role ] = $warning;
 			}
@@ -356,7 +364,7 @@ final class Registration_Warnings {
 	 * @param string $role Role slug.
 	 * @return array{title: string, body: string, severity: string}|null
 	 */
-	public static function get_role_warning( $role ) {
+	public static function get_role_warning( string $role ): ?array {
 		if ( ! self::role_can_edit_posts( $role ) ) {
 			return null;
 		}
@@ -386,7 +394,7 @@ final class Registration_Warnings {
 	 * @param string $role Role slug.
 	 * @return string "warning" or "error".
 	 */
-	private static function get_role_severity( $role ) {
+	private static function get_role_severity( string $role ): string {
 		if ( in_array( $role, [ 'author', 'editor', 'administrator' ], true ) ) {
 			return 'error';
 		}
@@ -401,7 +409,7 @@ final class Registration_Warnings {
 	 *
 	 * @return array{title: string, body_html: string}
 	 */
-	public static function get_bot_protection_warning() {
+	public static function get_bot_protection_warning(): array {
 		$link = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( self::get_recaptcha_settings_url() ),
@@ -425,7 +433,7 @@ final class Registration_Warnings {
 	 * @param string $display_name Translated role name.
 	 * @return string
 	 */
-	private static function get_role_title( $role, $display_name ) {
+	private static function get_role_title( string $role, string $display_name ): string {
 		switch ( $role ) {
 			case 'administrator':
 				return __( 'Anyone can register as an Administrator', 'newspack-plugin' );
@@ -449,7 +457,7 @@ final class Registration_Warnings {
 	 *                         Contributor and custom roles.
 	 * @return string
 	 */
-	private static function get_role_sentence( $role, $severity ) {
+	private static function get_role_sentence( string $role, string $severity ): string {
 		switch ( $role ) {
 			case 'administrator':
 				return __( 'Administrators can change any setting, add users and install plugins.', 'newspack-plugin' );
@@ -475,7 +483,7 @@ final class Registration_Warnings {
 	 * @param string $severity The role's severity.
 	 * @return string
 	 */
-	private static function get_role_advice( $role, $severity ) {
+	private static function get_role_advice( string $role, string $severity ): string {
 		$subscriber = translate_user_role( 'Subscriber' );
 		if ( in_array( $role, [ 'editor', 'administrator' ], true ) ) {
 			/* translators: %s: the Subscriber role's name. "Anyone can register" is WordPress's label for the Membership checkbox; use WordPress's translation of it. */
