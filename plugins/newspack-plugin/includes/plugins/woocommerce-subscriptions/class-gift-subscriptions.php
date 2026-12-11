@@ -115,6 +115,7 @@ class Gift_Subscriptions {
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
+		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
 	/**
@@ -1822,7 +1823,9 @@ class Gift_Subscriptions {
 	 * reader signed in to another account is refused, so a link can't switch accounts. The
 	 * link signs the recipient in only to an account this gift created; otherwise the
 	 * reader is sent to sign in (see get_sign_in_url()), and lands on the gift with its
-	 * "Start gift" confirmation open.
+	 * "Start gift" confirmation open. A recipient signed in to an account that still has
+	 * to verify its email address lands on the gift too, where My Account asks them to
+	 * verify first.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -1846,6 +1849,9 @@ class Gift_Subscriptions {
 		}
 		if ( ! $current_id && ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
 			return self::get_sign_in_url( $subscription );
+		}
+		if ( $current_id && self::must_verify( $current_id ) ) {
+			return self::get_start_url( $subscription );
 		}
 
 		Reader_Activation::set_reader_verified( $recipient );
@@ -1876,13 +1882,7 @@ class Gift_Subscriptions {
 	 */
 	public static function get_sign_in_url( \WC_Subscription $subscription ): string {
 		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
-		$return_url  = \add_query_arg(
-			[
-				self::LINK_GIFT_ARG   => $subscription->get_id(),
-				self::START_QUERY_ARG => $subscription->get_id(),
-			],
-			$account_url
-		);
+		$return_url  = self::get_start_url( $subscription );
 		if ( Reader_Activation::should_render_auth_modal() ) {
 			return \add_query_arg( 'redirect', rawurlencode( $return_url ), \home_url( '/' ) ) . '#signin_modal';
 		}
@@ -1893,6 +1893,53 @@ class Gift_Subscriptions {
 			],
 			$account_url
 		);
+	}
+
+	/**
+	 * Address of the gift with its "Start gift" confirmation open, where a recipient
+	 * lands once they've signed in, or verified their email address.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_start_url( \WC_Subscription $subscription ): string {
+		return \add_query_arg(
+			[
+				self::LINK_GIFT_ARG   => $subscription->get_id(),
+				self::START_QUERY_ARG => $subscription->get_id(),
+			],
+			\wc_get_account_endpoint_url( 'subscriptions' )
+		);
+	}
+
+	/**
+	 * Whether a signed-in reader has to verify their email address before they can start
+	 * a gift: My Account shows them only the prompt to verify, so a gift waits too.
+	 *
+	 * @param int $user_id Reader.
+	 * @return bool
+	 */
+	public static function must_verify( int $user_id ): bool {
+		return class_exists( __NAMESPACE__ . '\\WooCommerce_My_Account' ) && WooCommerce_My_Account::is_account_locked_for_user( $user_id );
+	}
+
+	/**
+	 * Send the recipient who followed the gift link back to their gift once the email
+	 * that verifies their account is used: the gift link cookie says which gift.
+	 * Signing in with that email takes them to its address, which the `redirect`
+	 * argument carries through.
+	 *
+	 * @param string   $redirect_to Where the verification email takes the reader.
+	 * @param \WP_User $user        Reader being verified.
+	 * @return string
+	 */
+	public static function return_to_gift_after_verification( $redirect_to, $user ) {
+		$link         = self::get_link();
+		$subscription = $link['gift'] ? \wcs_get_subscription( $link['gift'] ) : null;
+		if ( ! $subscription || ! $user instanceof \WP_User || ! self::is_recipient( $subscription, $user->ID ) || ! self::is_waiting( $subscription ) ) {
+			return $redirect_to;
+		}
+		return \add_query_arg( 'redirect', rawurlencode( self::get_start_url( $subscription ) ), (string) $redirect_to );
 	}
 
 	/**
@@ -1923,7 +1970,8 @@ class Gift_Subscriptions {
 
 	/**
 	 * Show what the gift link leads to. The recipient sees their gift, waiting for them to
-	 * start it. Anyone signed out whom the link can sign in, to an account the gift
+	 * start it, or, while their account still has to verify its email address, is asked to
+	 * verify, and the gift link cookie stays so that verifying brings them back. Anyone signed out whom the link can sign in, to an account the gift
 	 * created, gets the "Start gift" dialog, since following a link must not start the
 	 * gift by itself. Anyone else signed out goes straight to the sign-in modal on the
 	 * homepage, when the site has it, and comes back to the gift. Anyone signed in to
@@ -1941,7 +1989,21 @@ class Gift_Subscriptions {
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
-			if ( $link['gift'] === $subscription_id ) {
+			if ( self::must_verify( $user_id ) ) {
+				if ( self::is_waiting( $subscription ) ) {
+					\add_action(
+						'newspack_woocommerce_before_edit_account_form',
+						function () {
+							?>
+							<div class="newspack-ui__notice newspack-ui__notice--info" role="status">
+								<?php Newspack_UI::print_notice_icon( 'info' ); ?>
+								<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"><?php echo \esc_html( self::get_link_notice( 'verify' ) ); ?></p>
+							</div>
+							<?php
+						}
+					);
+				}
+			} elseif ( $link['gift'] === $subscription_id ) {
 				self::forget_link();
 			}
 			return;
@@ -2062,6 +2124,7 @@ class Gift_Subscriptions {
 			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
 			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
 			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
+			'verify'       => __( 'Verify your email address to start your gift.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}
@@ -2156,14 +2219,15 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Start a waiting gift for its recipient, and say so.
+	 * Start a waiting gift for its recipient, and say so. A recipient who still has to
+	 * verify their email address can't start it yet.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param int              $user_id      Reader asking.
 	 * @return bool Whether the gift started.
 	 */
 	public static function start_gift( \WC_Subscription $subscription, int $user_id ): bool {
-		if ( ! self::is_recipient( $subscription, $user_id ) || ! self::is_waiting( $subscription ) ) {
+		if ( ! self::is_recipient( $subscription, $user_id ) || ! self::is_waiting( $subscription ) || self::must_verify( $user_id ) ) {
 			return false;
 		}
 		if ( ! self::activate( $subscription ) ) {

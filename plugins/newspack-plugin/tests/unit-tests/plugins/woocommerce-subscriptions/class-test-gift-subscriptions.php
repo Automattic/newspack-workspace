@@ -371,6 +371,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * tells the giver nothing until the recipient starts it.
 	 */
 	public function test_gift_never_starts_on_its_own() {
+		$this->verify_recipient();
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
@@ -510,6 +511,14 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		if ( $created_by_it ) {
 			$gift->update_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT, $this->recipient_id );
 		}
+	}
+
+	/**
+	 * Mark the recipient's email address verified, as it is once they've signed in by an
+	 * emailed link or code.
+	 */
+	private function verify_recipient(): void {
+		update_user_meta( $this->recipient_id, Reader_Activation::EMAIL_VERIFIED, true );
 	}
 
 	/**
@@ -888,6 +897,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * Only the recipient can start a waiting gift.
 	 */
 	public function test_only_the_recipient_can_start_a_gift() {
+		$this->verify_recipient();
 		$gift     = $this->create_waiting_gift();
 		$stranger = self::factory()->user->create();
 
@@ -1400,6 +1410,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * and kept for anyone else.
 	 */
 	public function test_gift_link_is_forgotten_once_its_recipient_is_signed_in() {
+		$this->verify_recipient();
 		$gift = $this->create_waiting_gift();
 		$link = $gift->get_id() . ':' . self::KEY;
 
@@ -1519,6 +1530,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * link starts it even for a reader who already has access, since they chose to.
 	 */
 	public function test_open_link_spends_the_key_only_once_the_gift_is_handled() {
+		$this->verify_recipient();
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		wp_set_current_user( $this->recipient_id );
@@ -1841,6 +1853,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * recipient lands on their gift, and anyone else is asked to sign out.
 	 */
 	public function test_signed_in_link_visit_never_opens_the_sign_in_modal() {
+		$this->verify_recipient();
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift );
 
@@ -1856,6 +1869,92 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		}
 		$this->assertSame( [], $this->get_notices(), 'The recipient lands on the gift.' );
 		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+	}
+
+	/**
+	 * A recipient signed in to an account that still has to verify its email address is
+	 * asked to verify when they follow the gift link, and nothing starts the gift before
+	 * they do: not the link, not the "Start gift" form, not the link's own dialog. The
+	 * gift link cookie stays, and the key isn't spent.
+	 */
+	public function test_unverified_recipient_must_verify_before_the_gift_starts() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$link = $gift->get_id() . ':' . self::KEY;
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $link; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->recipient_id );
+		$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ), 'Sanity: the recipient is unverified.' );
+
+		$footer = $this->visit_link_without_redirect( $gift );
+
+		$this->assertSame( [], $this->get_notices(), 'Nothing waits in the session to show up after the reader verifies.' );
+		$locked_screen = $this->capture( fn() => do_action( 'newspack_woocommerce_before_edit_account_form' ) );
+		$this->assertStringContainsString( '>' . Gift_Subscriptions::get_link_notice( 'verify' ) . '</p>', $locked_screen, 'The locked screen says why to verify.' );
+		$this->assertStringNotContainsString( Gift_Subscriptions::OPEN_ACTION, $footer );
+		$this->assertSame( $link, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '', 'The gift link cookie stays.' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		$this->assertFalse( Gift_Subscriptions::start_gift( $gift, $this->recipient_id ) );
+
+		$_POST = [
+			Gift_Subscriptions::FORM_ACTION_FIELD => 'start',
+			'subscription_id'                     => (string) $gift->get_id(),
+			'_wpnonce'                            => wp_create_nonce( Gift_Subscriptions::FORM_ACTION_FIELD . '_start_' . $gift->get_id() ),
+		];
+		$this->get_redirect(
+			function () {
+				$this->visit_account_page();
+			}
+		);
+		$_POST = [];
+
+		$this->assertSame( Gift_Subscriptions::get_start_url( $gift ), Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY ) );
+		$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ), 'The link verifies nobody signed in.' );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * The email that verifies a recipient who followed the gift link brings them back to
+	 * the gift with its "Start gift" confirmation open. Without the gift link cookie, for
+	 * anyone else, or once the gift has started, it goes where it always did.
+	 */
+	public function test_verification_email_brings_the_recipient_back_to_the_gift() {
+		$gift        = $this->create_waiting_gift();
+		$account_url = wc_get_account_endpoint_url( 'dashboard' );
+		$filter      = 'newspack_reader_activation_verification_redirect_url';
+
+		$this->assertSame( $account_url, apply_filters( $filter, $account_url, get_userdata( $this->recipient_id ) ), 'Without the cookie.' );
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$url = apply_filters( $filter, $account_url, get_userdata( $this->recipient_id ) );
+
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame( strtok( $account_url, '?' ), strtok( $url, '?' ) );
+		$this->assertSame( Gift_Subscriptions::get_start_url( $gift ), rawurldecode( $query['redirect'] ) );
+		$this->assertStringNotContainsString( self::KEY, rawurldecode( $url ) );
+		$this->assertSame( $account_url, apply_filters( $filter, $account_url, get_userdata( $this->giver_id ) ), 'For anyone else.' );
+
+		Gift_Subscriptions::activate( $gift );
+		$this->assertSame( $account_url, apply_filters( $filter, $account_url, get_userdata( $this->recipient_id ) ), 'Once the gift started.' );
+	}
+
+	/**
+	 * Once verified, the recipient lands on their gift as any signed-in recipient does:
+	 * no prompt to verify, and the gift link cookie is spent.
+	 */
+	public function test_verified_recipient_lands_on_the_gift() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->recipient_id );
+		Reader_Activation::set_reader_verified( $this->recipient_id );
+		$GLOBALS['wc_mock_notices'] = [];
+
+		$this->visit_link_without_redirect( $gift );
+
+		$this->assertSame( [], $this->get_notices() );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$this->assertTrue( Gift_Subscriptions::start_gift( $gift, $this->recipient_id ) );
 	}
 
 	/**

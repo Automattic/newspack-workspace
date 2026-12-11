@@ -3172,7 +3172,18 @@ final class Reader_Activation {
 			return new \WP_Error( 'newspack_verification_email_interval', __( 'Please wait before requesting another verification email.', 'newspack-plugin' ) );
 		}
 
-		$redirect_to = class_exists( 'Newspack\My_Account' ) ? My_Account::get_endpoint_url() : '';
+		/**
+		 * Filters where the link in the verification email takes the reader once it
+		 * verifies them. The URL must be on this site.
+		 *
+		 * @param string   $redirect_to URL, My Account by default.
+		 * @param \WP_User $user        Reader being verified.
+		 */
+		$redirect_to = (string) \apply_filters(
+			'newspack_reader_activation_verification_redirect_url',
+			class_exists( 'Newspack\My_Account' ) ? My_Account::get_endpoint_url() : '',
+			$user
+		);
 		\update_user_meta( $user->ID, self::LAST_EMAIL_DATE, time() );
 
 		$link = Magic_Link::generate_url( $user, $redirect_to );
