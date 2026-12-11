@@ -322,9 +322,10 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#<td>\s*Group owner\s*</td>#', $page );
 		$this->assertMatchesRegularExpression( '#<section id="leave-group" class="newspack-my-account__settings-row[^"]*">.*<h2 class="newspack-ui__font--m">Leave group</h2>.*Your access ends as soon as you leave\..*newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small newspack-my-account__subscription--leave-group#s', $page );
 	}
+
 	/**
 	 * The hint under the count explains pending invitations only when there are some, and
-	 * offers only the ways to free a seat that the group has.
+	 * a full group gets the advice for what it holds.
 	 */
 	public function test_seats_hint_follows_what_holds_the_seats() {
 		$seats = [
@@ -332,26 +333,73 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 			'capacity' => 6,
 			'free'     => 1,
 			'people'   => 4,
+			'members'  => 3,
 			'pending'  => 1,
 		];
+		$full  = array_merge( $seats, [ 'free' => 0 ] );
 
 		$this->assertSame( "4 members and 1 pending invitation. An invitation holds a seat until it's accepted, canceled or expires.", Group_Subscription_MyAccount::get_seats_hint( $seats ) );
 		$this->assertSame( 83, Group_Subscription_MyAccount::get_seats_fill( $seats ) );
 		$this->assertSame( '', Group_Subscription_MyAccount::get_seats_hint( array_merge( $seats, [ 'pending' => 0 ] ) ) );
-		$this->assertSame( 'Remove a member or cancel an invitation to free a seat.', Group_Subscription_MyAccount::get_seats_hint( array_merge( $seats, [ 'free' => 0 ] ) ) );
-		$this->assertSame(
-			'Remove a member to free a seat.',
-			Group_Subscription_MyAccount::get_seats_hint(
-				array_merge(
-					$seats,
-					[
-						'free'    => 0,
-						'pending' => 0,
-					]
-				)
-			)
-		);
-		$this->assertSame( 100, Group_Subscription_MyAccount::get_seats_fill( array_merge( $seats, [ 'free' => 0 ] ) ) );
+		$this->assertSame( 'Remove a member or cancel an invitation to free a seat.', Group_Subscription_MyAccount::get_seats_hint( $full ) );
+		$this->assertSame( 100, Group_Subscription_MyAccount::get_seats_fill( $full ) );
+	}
+
+	/**
+	 * A full group is only told about what it has to give up or add: an invitation to
+	 * cancel, a member to remove, or seats to buy. A group with none of those is only told
+	 * it's full.
+	 *
+	 * @dataProvider full_group_advice
+	 *
+	 * @param int    $members          Members besides the owner.
+	 * @param int    $pending          Pending invitations.
+	 * @param bool   $can_change_seats Whether the reader can add seats.
+	 * @param string $advice           The expected advice.
+	 * @param string $hint             The expected seats box hint.
+	 */
+	public function test_full_group_advice_offers_only_what_the_group_has( int $members, int $pending, bool $can_change_seats, string $advice, string $hint ) {
+		$seats = [
+			'used'     => 1 + $members + $pending,
+			'capacity' => 1 + $members + $pending,
+			'free'     => 0,
+			'people'   => 1 + $members,
+			'members'  => $members,
+			'pending'  => $pending,
+		];
+
+		$this->assertSame( $advice, Group_Subscription_MyAccount::get_free_seat_advice( $seats, $can_change_seats ) );
+		$this->assertSame( $hint, Group_Subscription_MyAccount::get_seats_hint( $seats, $can_change_seats ) );
+	}
+
+	/**
+	 * Full groups and the advice each gets.
+	 *
+	 * @return array[]
+	 */
+	public function full_group_advice(): array {
+		return [
+			'members and invitations'    => [ 2, 1, true, 'Remove a member or cancel an invitation to free a seat.', 'Remove a member or cancel an invitation to free a seat.' ],
+			'invitations only'           => [ 0, 1, true, 'Cancel an invitation to free a seat.', 'Cancel an invitation to free a seat.' ],
+			'members only'               => [ 2, 0, true, 'Remove a member to free a seat.', 'Remove a member to free a seat.' ],
+			'owner alone, can add seats' => [ 0, 0, true, 'Add seats to invite more people.', 'Add seats to invite more people.' ],
+			'owner alone, fixed seats'   => [ 0, 0, false, '', 'This group has reached its seat limit.' ],
+		];
+	}
+
+	/**
+	 * The invite error for a full group says it's full, then what would make room, so a
+	 * group of one with nobody to remove isn't told to remove a member.
+	 */
+	public function test_seat_limit_message_matches_the_group() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$alone        = $this->create_group( $owner_id, 1 );
+		$with_members = $this->create_group( $owner_id, 2 );
+		$this->add_member( $with_members, 'Marcus Bell' );
+
+		$this->assertSame( 'This group has reached its seat limit.', Group_Subscription_MyAccount::get_seat_limit_message( $alone, $owner_id ) );
+		$this->assertSame( 'This group has reached its seat limit. Remove a member to free a seat.', Group_Subscription_MyAccount::get_seat_limit_message( $with_members, $owner_id ) );
+		$this->assertSame( 'This group has reached its seat limit. Remove a member to free a seat.', Group_Subscription_Invite::generate_invite( $with_members, 'sam.lee@example.test', false )->get_error_message() );
 	}
 
 	/**

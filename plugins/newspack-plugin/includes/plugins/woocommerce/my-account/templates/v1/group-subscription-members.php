@@ -93,7 +93,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 <div class="newspack-my-account__group_subscription__content" data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>" data-invite-link="<?php echo esc_attr( $invite_link_url ); ?>">
 <?php
 if ( $is_active && null !== $seats['capacity'] ) :
-	$seats_hint = Group_Subscription_MyAccount::get_seats_hint( $seats );
+	$seats_hint = Group_Subscription_MyAccount::get_seats_hint( $seats, Group_Subscription_MyAccount::can_change_seats( $subscription, $current_user_id ) );
 	?>
 	<section class="newspack-my-account__group-seats">
 		<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
@@ -444,13 +444,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 					<?php if ( $is_at_limit ) : ?>
 						<p>
 							<?php
-							echo esc_html(
-								sprintf(
-									/* translators: %s: lowercase singular group label. */
-									__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-									$group_label_lower
-								)
-							);
+							echo esc_html( Group_Subscription_MyAccount::get_seat_limit_message( $subscription, $current_user_id ) );
 							?>
 						</p>
 					<?php else : ?>
@@ -505,13 +499,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 				<?php if ( $is_at_limit ) : ?>
 					<p>
 						<?php
-						echo esc_html(
-							sprintf(
-								/* translators: %s: lowercase singular group label. */
-								__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-								$group_label_lower
-							)
-						);
+						echo esc_html( Group_Subscription_MyAccount::get_seat_limit_message( $subscription, $current_user_id ) );
 						?>
 					</p>
 				<?php else : ?>

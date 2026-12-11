@@ -684,11 +684,7 @@ class Group_Subscription_Invite {
 		if ( null !== $seat_limit && $pending_invites_count + count( Group_Subscription::get_members( $subscription ) ) >= $seat_limit ) {
 			return new \WP_Error(
 				'newspack_group_subscription_invite_limit_reached',
-				sprintf(
-					// translators: %s: lowercase singular group label.
-					__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-					Group_Subscription::get_label_lower( 'singular' )
-				)
+				Group_Subscription_MyAccount::get_seat_limit_message( $subscription, get_current_user_id() )
 			);
 		}
 

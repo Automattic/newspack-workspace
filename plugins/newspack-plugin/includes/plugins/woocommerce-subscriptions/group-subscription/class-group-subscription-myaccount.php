@@ -319,7 +319,7 @@ class Group_Subscription_MyAccount {
 	 *
 	 * @param \WC_Subscription $subscription The group subscription.
 	 *
-	 * @return array{used: int, capacity: int|null, free: int|null, people: int, pending: int}
+	 * @return array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int}
 	 *         `capacity` and `free` are null when the group has no seat limit.
 	 */
 	public static function get_seats( \WC_Subscription $subscription ): array {
@@ -330,6 +330,7 @@ class Group_Subscription_MyAccount {
 			'capacity' => Group_Subscription::get_member_capacity( $subscription ),
 			'free'     => Group_Subscription_Bulk_Invite::seats_available( $subscription ),
 			'people'   => $people,
+			'members'  => count( Group_Subscription::get_members( $subscription ) ),
 			'pending'  => $pending,
 		];
 	}
@@ -337,7 +338,7 @@ class Group_Subscription_MyAccount {
 	/**
 	 * Whether a group has a seat limit and no seat left under it.
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
 	 *
 	 * @return bool
 	 */
@@ -348,7 +349,7 @@ class Group_Subscription_MyAccount {
 	/**
 	 * How much of the seats meter to fill, as a percentage.
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
 	 *
 	 * @return int
 	 */
@@ -363,18 +364,69 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
-	 * The line under the seat count: how to free a seat when the group is full, or what
-	 * holds the seats while invitations are pending. Empty when the count says it all.
+	 * What a full group's manager can do to make room, offering only what the group has:
+	 * an invitation to cancel, a member to remove, or seats to add. Empty when none applies.
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
+	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
 	 *
 	 * @return string Unescaped text.
 	 */
-	public static function get_seats_hint( array $seats ): string {
+	public static function get_free_seat_advice( array $seats, bool $can_change_seats ): string {
+		if ( $seats['pending'] > 0 && $seats['members'] > 0 ) {
+			return __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' );
+		}
+		if ( $seats['pending'] > 0 ) {
+			return __( 'Cancel an invitation to free a seat.', 'newspack-plugin' );
+		}
+		if ( $seats['members'] > 0 ) {
+			return __( 'Remove a member to free a seat.', 'newspack-plugin' );
+		}
+		if ( $can_change_seats ) {
+			return __( 'Add seats to invite more people.', 'newspack-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Why an invitation can't be sent to a full group, and what would make room.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $user_id      The reader trying to invite.
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seat_limit_message( \WC_Subscription $subscription, int $user_id ): string {
+		$advice = self::get_free_seat_advice( self::get_seats( $subscription ), self::can_change_seats( $subscription, $user_id ) );
+		return trim( self::get_seat_limit_sentence() . ' ' . $advice );
+	}
+
+	/**
+	 * The sentence that says a group is full.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function get_seat_limit_sentence(): string {
+		return sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'This %s has reached its seat limit.', 'newspack-plugin' ),
+			Group_Subscription::get_label_lower( 'singular' )
+		);
+	}
+
+	/**
+	 * The line under the seat count: what would make room when the group is full, or what
+	 * holds the seats while invitations are pending. Empty when the count says it all.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
+	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seats_hint( array $seats, bool $can_change_seats = false ): string {
 		if ( self::is_full( $seats ) ) {
-			return $seats['pending'] > 0
-				? __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' )
-				: __( 'Remove a member to free a seat.', 'newspack-plugin' );
+			$advice = self::get_free_seat_advice( $seats, $can_change_seats );
+			return '' !== $advice ? $advice : self::get_seat_limit_sentence();
 		}
 		if ( 0 === $seats['pending'] ) {
 			return '';
@@ -398,7 +450,7 @@ class Group_Subscription_MyAccount {
 	/**
 	 * The seat count as a phrase, such as "5 of 6 seats used".
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
 	 *
 	 * @return string Unescaped text.
 	 */
