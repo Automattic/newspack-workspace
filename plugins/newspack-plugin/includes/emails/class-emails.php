@@ -42,6 +42,7 @@ class Emails {
 	 */
 	public static function init() {
 		add_action( 'init', [ __CLASS__, 'register_cpt' ] );
+		add_action( 'admin_init', [ __CLASS__, 'maybe_shrink_default_heading' ] );
 		add_action( 'init', [ __CLASS__, 'register_meta' ] );
 		add_action( 'init', [ __CLASS__, 'register_sender_settings' ] );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_api_endpoints' ] );
@@ -403,11 +404,14 @@ class Emails {
 	 * date, the same marker the v1 migration relies on. Only the exact default
 	 * heading markup is replaced, in the block content and in the stored HTML,
 	 * and the modified date is left alone so the post still reads as unedited.
-	 *
-	 * @param bool $force Run even if the one-off has already completed.
+	 * Both writes go straight to the database so no post or meta hooks fire,
+	 * which keeps the Newsletters ESP providers from syncing during the upgrade.
 	 */
-	public static function maybe_shrink_default_heading( $force = false ) {
-		if ( ! $force && 'v1' === get_option( 'newspack_email_heading_size_migrated', '' ) ) {
+	public static function maybe_shrink_default_heading() {
+		if ( 'v1' === get_option( 'newspack_email_heading_size_migrated', '' ) ) {
+			return;
+		}
+		if ( ! self::supports_emails() ) {
 			return;
 		}
 
@@ -427,6 +431,8 @@ class Emails {
 			]
 		);
 
+		$migrated = true;
+
 		foreach ( $templates as $template ) {
 			if ( $template->post_date_gmt !== $template->post_modified_gmt ) {
 				continue;
@@ -436,15 +442,31 @@ class Emails {
 			}
 
 			$content = str_replace( [ $old_block, $old_style ], [ $new_block, $new_style ], $template->post_content );
-			$wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
-			clean_post_cache( $template->ID );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
+			if ( false === $wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ) ) {
+				$migrated = false;
+				continue;
+			}
 
 			$html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
 			if ( is_string( $html ) && false !== strpos( $html, $old_style ) ) {
 				$html = str_replace( $old_style, $new_style, $html );
 				$html = preg_replace( $css_rule, '$1font-size: 1.875em;$2line-height: 1.2;$2letter-spacing: -0.01em;', $html );
-				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $html );
+				$where = [
+					'post_id'  => $template->ID,
+					'meta_key' => \Newspack_Newsletters::EMAIL_HTML_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				];
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Direct write so no meta hooks fire.
+				if ( false === $wpdb->update( $wpdb->postmeta, [ 'meta_value' => $html ], $where ) ) {
+					$migrated = false;
+				}
 			}
+
+			clean_post_cache( $template->ID );
+		}
+
+		if ( ! $migrated ) {
+			return;
 		}
 
 		update_option( 'newspack_email_heading_size_migrated', 'v1' );

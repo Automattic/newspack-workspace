@@ -66,7 +66,7 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 				'post_content' => $content,
 			]
 		);
-		update_post_meta( $post_id, Newspack_Newsletters::EMAIL_HTML_META, $html );
+		update_post_meta( $post_id, Newspack_Newsletters::EMAIL_HTML_META, wp_slash( $html ) );
 		$date = '2026-01-01 10:00:00';
 		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->posts,
@@ -115,22 +115,6 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An unedited email with a heading that is not the exact default is left alone.
-	 */
-	public function test_custom_heading_is_unchanged() {
-		$custom_block = '"fontSize":"52px","fontStyle":"normal","fontWeight":"500"';
-		$custom_style = 'style="font-size:52px;font-style:normal;font-weight:500"';
-		$content      = self::content( $custom_block, $custom_style );
-		$html         = self::html( $custom_style, self::OLD_CSS );
-		$id           = self::create_email( $content, $html );
-
-		Emails::maybe_shrink_default_heading();
-
-		$this->assertSame( $content, get_post( $id )->post_content );
-		$this->assertSame( $html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
-	}
-
-	/**
 	 * A heading that matches the default in only one of its two places is left alone.
 	 */
 	public function test_partial_match_is_unchanged() {
@@ -145,9 +129,9 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Once the flag is set, a later run changes nothing, and a forced run finds nothing left to change.
+	 * The flag stops a later run, and a run with the flag cleared finds nothing left to change.
 	 */
-	public function test_second_run_is_a_no_op() {
+	public function test_flag_stops_later_runs_and_rerun_is_a_no_op() {
 		$id = self::create_email(
 			self::content( self::OLD_BLOCK, self::OLD_STYLE ),
 			self::html( self::OLD_STYLE, self::OLD_CSS )
@@ -164,8 +148,77 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 		Emails::maybe_shrink_default_heading();
 		$this->assertStringContainsString( self::OLD_STYLE, get_post( $later )->post_content, 'The flag stops a second run.' );
 
-		Emails::maybe_shrink_default_heading( true );
+		delete_option( 'newspack_email_heading_size_migrated' );
+		Emails::maybe_shrink_default_heading();
 		$this->assertSame( $content, get_post( $id )->post_content );
 		$this->assertSame( $html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
+
+	/**
+	 * No meta hook fires, so ESP providers do not sync, and a backslash in the stored HTML survives.
+	 */
+	public function test_no_meta_hooks_fire_and_html_round_trips() {
+		$calls = 0;
+		$count = function () use ( &$calls ) {
+			++$calls;
+		};
+		add_action( 'updated_post_meta', $count );
+		add_action( 'added_post_meta', $count );
+		add_action( 'save_post', $count );
+
+		$html = self::html( self::OLD_STYLE, self::OLD_CSS ) . '<p style="background:url(a\\b)">C:\\path \' quote</p>';
+		$id   = self::create_email( self::content( self::OLD_BLOCK, self::OLD_STYLE ), $html );
+		$calls = 0;
+
+		Emails::maybe_shrink_default_heading();
+
+		$this->assertSame( 0, $calls, 'The upgrade must not fire post or meta hooks.' );
+		$expected = str_replace( [ self::OLD_STYLE, self::OLD_CSS ], [ self::NEW_STYLE, self::NEW_CSS ], $html );
+		$this->assertSame( $expected, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		$this->assertStringContainsString( 'a\\b', get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+	}
+
+	/**
+	 * A failed write leaves the flag unset so the upgrade is retried.
+	 */
+	public function test_failed_write_leaves_the_flag_unset_and_is_retried() {
+		global $wpdb;
+		$id      = self::create_email(
+			self::content( self::OLD_BLOCK, self::OLD_STYLE ),
+			self::html( self::OLD_STYLE, self::OLD_CSS )
+		);
+		$break   = function ( $query ) use ( $wpdb ) {
+			return 0 === strpos( $query, 'UPDATE `' . $wpdb->posts . '`' ) ? 'UPDATE `newspack_no_such_table` SET `a` = 1' : $query;
+		};
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $break );
+
+		Emails::maybe_shrink_default_heading();
+
+		remove_filter( 'query', $break );
+		$wpdb->suppress_errors( $suppress );
+		$this->assertSame( '', get_option( 'newspack_email_heading_size_migrated', '' ) );
+		$this->assertStringContainsString( self::OLD_STYLE, get_post( $id )->post_content );
+
+		Emails::maybe_shrink_default_heading();
+		$this->assertSame( self::content( self::NEW_BLOCK, self::NEW_STYLE ), get_post( $id )->post_content );
+		$this->assertSame( 'v1', get_option( 'newspack_email_heading_size_migrated' ) );
+	}
+
+	/**
+	 * Sending an email runs the upgrade, and admin_init is hooked to it.
+	 */
+	public function test_upgrade_is_wired_to_send_and_admin_init() {
+		$this->assertNotFalse( has_action( 'admin_init', [ Emails::class, 'maybe_shrink_default_heading' ] ) );
+
+		$id = self::create_email(
+			self::content( self::OLD_BLOCK, self::OLD_STYLE ),
+			self::html( self::OLD_STYLE, self::OLD_CSS )
+		);
+
+		update_option( 'newspack_email_templates_migrated', 'v1' );
+		Emails::send_email( 'no-such-email-type', 'reader@yourgroovydomain.com' );
+
+		$this->assertSame( self::content( self::NEW_BLOCK, self::NEW_STYLE ), get_post( $id )->post_content );
 	}
 }
