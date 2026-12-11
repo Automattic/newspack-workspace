@@ -106,7 +106,7 @@ class Group_Subscription_Seats {
 	 */
 	public static function get_bounds( $product ) {
 		$settings = Group_Subscription_Settings::get_product_settings( $product );
-		$min      = max( 1, (int) $settings['min_seats'] );
+		$min      = max( Group_Subscription_Settings::MIN_SEATS, (int) $settings['min_seats'] );
 		$max      = max( 0, (int) $settings['max_seats'] );
 		// Nothing stops a publisher saving a maximum below the minimum, which would
 		// leave the product unbuyable at any seat count, with no error naming why.
@@ -186,8 +186,8 @@ class Group_Subscription_Seats {
 			return new \WP_Error(
 				self::ERROR_CODE,
 				sprintf(
-					/* translators: %d: minimum seats. */
-					__( 'Choose at least %d seats.', 'newspack-plugin' ),
+					/* translators: %d: minimum seats, 2 or more. */
+					__( 'Choose at least %d seats, including your own.', 'newspack-plugin' ),
 					$bounds['min']
 				),
 				[ 'status' => 400 ]

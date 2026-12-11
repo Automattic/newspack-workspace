@@ -676,12 +676,12 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create() );
 		$_REQUEST['switch-subscription'] = 934;
 
-		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 1 ) );
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 2 ) );
 	}
 
 	/**
 	 * Without a switch request there is no group to measure, so a first purchase
-	 * of a single seat still passes.
+	 * of the minimum two seats passes however full someone else's group is.
 	 */
 	public function test_first_purchase_is_not_measured_against_occupancy() {
 		$subscription = $this->make_group_subscription(
@@ -692,7 +692,7 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 1 ) );
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 2 ) );
 	}
 
 	/**
@@ -917,5 +917,146 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		$this->assertFalse( Group_Subscription_Seats::validate_add_to_cart( true, 954, 10, 0, [], [ 'referer' => 'https://example.com' ] ) );
 		$this->assertNotEmpty( $wc_mock_notices );
 		$this->assertSame( 'error', $wc_mock_notices[0]['type'] );
+	}
+
+	/**
+	 * A group is the owner plus at least one more person, so a per-seat plan never
+	 * sells fewer than two seats, even when its stored minimum predates the rule.
+	 */
+	public function test_per_seat_plans_sell_at_least_two_seats() {
+		global $wc_mock_notices;
+		$product = $this->make_per_seat_product( 960, 1, 0 );
+
+		$this->assertSame( 2, Group_Subscription_Seats::get_bounds( $product )['min'] );
+		$this->assertSame( 2, Group_Subscription_Seats::get_field_args( $product )['min'] );
+
+		$result = Group_Subscription_Seats::validate_quantity( $product, 1 );
+		$this->assertWPError( $result );
+		$this->assertSame( 'Choose at least 2 seats, including your own.', $result->get_error_message() );
+		$this->assertTrue( Group_Subscription_Seats::validate_quantity( $product, 2 ) );
+
+		$this->assertFalse( Group_Subscription_Seats::validate_add_to_cart( true, 960, 1 ) );
+		$this->assertSame( 'Choose at least 2 seats, including your own.', $wc_mock_notices[0]['notice'] );
+		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 960, 2 ) );
+		$this->assertSame( 2, Group_Subscription_Seats::clamp_modal_quantity( null, 960, 1 ) );
+	}
+
+	/**
+	 * The cart and the modal checkout's direct add are held to the same two-seat floor.
+	 */
+	public function test_cart_refuses_a_single_seat() {
+		$this->make_per_seat_product( 961, 1, 0 );
+
+		$this->assertFalse( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 961 ], 1 ) );
+		$this->assertTrue( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 961 ], 2 ) );
+
+		$this->expectException( \Exception::class );
+		$this->expectExceptionMessage( 'Choose at least 2 seats, including your own.' );
+		Group_Subscription_Seats::guard_add_cart_item_data( [], 961, 0, 1 );
+	}
+
+	/**
+	 * A one-seat subscription bought before the rule can still renew at the one seat
+	 * it has: the floor applies to what a reader chooses to buy.
+	 */
+	public function test_a_one_seat_subscription_still_renews() {
+		global $wc_mock_notices;
+		$this->make_per_seat_product( 962, 1, 0 );
+		$cart_item_data = [ 'subscription_renewal' => [ 'subscription_id' => 125 ] ];
+
+		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 962, 1, 0, [], $cart_item_data ) );
+		$this->assertSame( $cart_item_data, Group_Subscription_Seats::guard_add_cart_item_data( $cart_item_data, 962, 0, 1 ) );
+		$this->assertEmpty( $wc_mock_notices );
+	}
+
+	/**
+	 * One seat is the owner's own subscription, not a group. Two seats, a flat plan
+	 * and an unlimited one are groups, and a subscription with group features off is
+	 * never one.
+	 */
+	public function test_is_group_needs_room_for_two() {
+		$one_seat   = $this->make_group_subscription( 963, [ 'quantity' => 1 ] );
+		$two_seats  = $this->make_group_subscription( 964, [ 'quantity' => 2 ] );
+		$flat       = $this->make_group_subscription( 965, [ 'per_seat' => false ] );
+		$turned_off = $this->make_group_subscription( 966, [ 'quantity' => 4 ] );
+		$turned_off->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'no' );
+
+		$this->assertFalse( Group_Subscription::is_group( $one_seat ) );
+		$this->assertFalse( Group_Subscription::is_group_subscription( $one_seat ) );
+		$this->assertTrue( Group_Subscription::is_group( $two_seats ) );
+		$this->assertTrue( Group_Subscription::is_group( $flat ) );
+		$this->assertFalse( Group_Subscription::is_group( $turned_off ) );
+		$this->assertTrue( Group_Subscription_Settings::get_subscription_settings( $one_seat )['enabled'], 'The stored settings are left as they are.' );
+		$this->assertSame( 1, Group_Subscription_Settings::get_subscription_settings( $one_seat )['limit'] );
+	}
+
+	/**
+	 * A one-seat subscription that already holds a member, which only data from
+	 * around the seat limit can produce, stays a group, so that member keeps the
+	 * access they have.
+	 */
+	public function test_a_one_seat_group_with_a_member_stays_a_group() {
+		$subscription = $this->make_group_subscription(
+			967,
+			[
+				'quantity' => 1,
+				'members'  => 1,
+			]
+		);
+		$member_id = (int) Group_Subscription::get_members( $subscription )[0];
+
+		$this->assertTrue( Group_Subscription::is_group( $subscription ) );
+		$this->assertContains( 967, Group_Subscription::get_group_subscriptions_for_user( $member_id, true ) );
+	}
+
+	/**
+	 * The owner of a one-seat subscription manages no group: no Groups entry, no
+	 * group name in their reader data, no manager role.
+	 */
+	public function test_one_seat_owner_manages_no_group() {
+		$subscription = $this->make_group_subscription( 968, [ 'quantity' => 1 ] );
+		$owner_id     = (int) $subscription->get_user_id();
+
+		$this->assertSame( [], Group_Subscription::get_managed_subscriptions_for_user( $owner_id ) );
+		$this->assertNull( Group_Subscription::user_is_manager( $owner_id, $subscription ) );
+		$this->assertNotContains( 968, Group_Subscription::get_group_ids_for_user( $owner_id ) );
+
+		$subscription->get_items()[ array_key_first( $subscription->get_items() ) ]->set_quantity( 2 );
+		Group_Subscription::reset_cache();
+		$this->assertSame( [ 968 ], Group_Subscription::get_managed_subscriptions_for_user( $owner_id, true ), 'Adding a second seat makes it a group.' );
+	}
+
+	/**
+	 * An invitation to a one-seat subscription can't be accepted, so nobody is
+	 * signed up to a group that has no seat for them.
+	 */
+	public function test_invitation_to_a_one_seat_subscription_is_refused() {
+		self::factory()->user->create( [ 'user_email' => 'pending-0@example.com' ] );
+		$subscription = $this->make_group_subscription(
+			969,
+			[
+				'quantity'        => 1,
+				'pending_invites' => 1,
+			]
+		);
+
+		$result = Group_Subscription_Invite::accept_invite( $subscription, 'pending-0', 'pending-0@example.com' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'newspack_group_subscription_invite_not_found', $result->get_error_code() );
+		$this->assertSame( [], Group_Subscription::get_members( $subscription ) );
+		$this->assertWPError( Group_Subscription_Invite::generate_invite( $subscription, 'someone@example.com', false ) );
+	}
+
+	/**
+	 * The admin subscriptions list keeps labelling a one-seat subscription, so a
+	 * publisher can find it and add a seat.
+	 */
+	public function test_admin_list_still_labels_a_one_seat_subscription() {
+		$subscription = $this->make_group_subscription( 970, [ 'quantity' => 1 ] );
+
+		$html = Group_Subscription_Settings::filter_subscription_column_content( '', $subscription, 'order_title' );
+
+		$this->assertStringContainsString( '1 of 1 seats', $html );
 	}
 }

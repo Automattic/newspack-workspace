@@ -440,6 +440,75 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A one-seat subscription is the owner's own, not a group, so it gets no Groups entry.
+	 */
+	public function test_menu_item_not_added_for_a_one_seat_subscription() {
+		$owner_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_subscription( $owner_id, true );
+		wp_set_current_user( $owner_id );
+		add_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+
+		$items = apply_filters(
+			'woocommerce_account_menu_items',
+			[
+				'dashboard'     => 'Dashboard',
+				'subscriptions' => 'Subscriptions',
+			]
+		);
+
+		remove_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+		$this->assertArrayNotHasKey( 'group', $items );
+	}
+
+	/**
+	 * A one-seat subscription has no group page, so its owner following an old
+	 * group link lands on the subscription itself.
+	 */
+	public function test_group_endpoint_sends_one_seat_owner_to_the_subscription() {
+		$owner_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$sub      = $this->create_subscription( $owner_id, true );
+		wp_set_current_user( $owner_id );
+		add_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+
+		$redirect_to = null;
+		$capture     = function( $location ) use ( &$redirect_to ) {
+			$redirect_to = $location;
+			throw new \Exception( 'redirect_intercepted' );
+		};
+		$allow_host = fn( $hosts ) => array_merge( $hosts, [ 'example.test' ] );
+		add_filter( 'wp_redirect', $capture, 1 );
+		add_filter( 'allowed_redirect_hosts', $allow_host );
+
+		try {
+			try {
+				\Newspack\Group_Subscription_MyAccount::resolve_group_landing( (string) $sub->get_id() );
+				$this->fail( 'Expected redirect exception' );
+			} catch ( \Exception $e ) {
+				$this->assertStringContainsString( 'redirect_intercepted', $e->getMessage() );
+			}
+			$this->assertSame( $sub->get_view_order_url(), $redirect_to );
+		} finally {
+			remove_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+			remove_filter( 'wp_redirect', $capture, 1 );
+			remove_filter( 'allowed_redirect_hosts', $allow_host );
+			wp_set_current_user( 0 );
+		}
+	}
+
+	/**
+	 * Price a subscription per seat with a single seat bought.
+	 *
+	 * @param array $settings Group settings.
+	 *
+	 * @return array
+	 */
+	public function one_seat( $settings ) {
+		$settings['pricing_mode'] = Group_Subscription_Settings::PRICING_MODE_PER_SEAT;
+		$settings['limit']        = 1;
+		return $settings;
+	}
+
+	/**
 	 * Create a WC_Subscription owned by the given user, optionally with group settings enabled.
 	 *
 	 * @param int  $user_id       Owner user ID.

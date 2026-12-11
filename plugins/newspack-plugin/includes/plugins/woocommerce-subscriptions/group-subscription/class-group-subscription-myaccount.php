@@ -168,6 +168,11 @@ class Group_Subscription_MyAccount {
 
 		if ( $subscription_id ) {
 			$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription_id );
+			// A one-seat subscription has no group page, so its owner lands on the subscription itself.
+			if ( $subscription && $user_id === (int) $subscription->get_user_id() && ! Group_Subscription::is_group( $subscription ) ) {
+				wp_safe_redirect( $subscription->get_view_order_url() );
+				exit;
+			}
 			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) ) {
 				wp_safe_redirect(
 					add_query_arg(
@@ -474,28 +479,17 @@ class Group_Subscription_MyAccount {
 	 * The heading and line of a group page that has no members and no invitations yet. Capacity
 	 * goes in the line, so the page shows no seats meter while the group is empty.
 	 *
-	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
-	 * @param bool                                                                                          $is_active        Whether the group's subscription is active.
-	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats     Seats, from get_seats().
+	 * @param bool                                                                                          $is_active Whether the group's subscription is active.
 	 *
 	 * @return array{heading: string, text: string} Unescaped text; `text` is empty only for an inactive group.
 	 */
-	public static function get_empty_group_copy( array $seats, bool $is_active, bool $can_change_seats = false ): array {
+	public static function get_empty_group_copy( array $seats, bool $is_active ): array {
 		$group_label_lower = Group_Subscription::get_label_lower( 'singular' );
 		if ( ! $is_active ) {
 			return [
 				'heading' => __( "You haven't added anyone yet", 'newspack-plugin' ),
 				'text'    => '',
-			];
-		}
-		if ( self::is_full( $seats ) ) {
-			return [
-				'heading' => sprintf(
-					/* translators: %s: lowercase singular group label, such as "group" or "team". */
-					__( 'Your %s has no free seats', 'newspack-plugin' ),
-					$group_label_lower
-				),
-				'text'    => trim( __( 'Your subscription only covers you.', 'newspack-plugin' ) . ' ' . self::get_free_seat_advice( $seats, $can_change_seats ) ),
 			];
 		}
 		$heading = sprintf(

@@ -299,7 +299,7 @@ class Group_Subscription {
 				(int) $subscription->get_user_id() !== $user->ID
 				// Not is_group_subscription(): it reads false on My Account when WC Memberships is
 				// active, and the verification link lands there.
-				&& ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
+				&& self::is_group( $subscription )
 				&& Access_Rules::email_matches_domains( $user->user_email, $domains )
 			) {
 				self::join( $subscription, (int) $user->ID );
@@ -360,8 +360,42 @@ class Group_Subscription {
 		if ( Memberships::is_active() && function_exists( 'is_account_page' ) && is_account_page() ) {
 			return false;
 		}
-		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-		return $settings['enabled'];
+		return self::is_group( $subscription );
+	}
+
+	/**
+	 * Whether a subscription is a group: group features are on and it has room for
+	 * at least two people, the owner and one more. Unlimited counts as room.
+	 *
+	 * A subscription with a single seat is the owner's own subscription, whatever its
+	 * settings say, unless someone besides the owner already holds a seat in it. That
+	 * can only happen when data reached it around the seat limit, such as a plan moved
+	 * from flat to per-seat pricing after people joined, and those people keep their
+	 * access until the group is sorted out.
+	 *
+	 * Unlike is_group_subscription(), the answer never depends on the page asking.
+	 *
+	 * @param \WC_Subscription|int $subscription The subscription object or ID.
+	 * @param array|null           $settings     The subscription's group settings, when the caller has already read them.
+	 *
+	 * @return bool
+	 */
+	public static function is_group( $subscription, ?array $settings = null ): bool {
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
+		if ( ! $subscription ) {
+			return false;
+		}
+		if ( null === $settings ) {
+			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		}
+		if ( empty( $settings['enabled'] ) ) {
+			return false;
+		}
+		$limit = (int) ( $settings['limit'] ?? 0 );
+		if ( $limit <= 0 || $limit >= Group_Subscription_Settings::MIN_SEATS ) {
+			return true;
+		}
+		return ! empty( self::get_members( $subscription ) );
 	}
 
 	/**
@@ -858,10 +892,10 @@ class Group_Subscription {
 	 *
 	 * The reverse of `get_managers()`: a user manages a group either by owning
 	 * its subscription or by having been promoted to manager of a group they're
-	 * a member of. Owned subscriptions are filtered to group-enabled subs the
+	 * a member of. Owned subscriptions are filtered to groups (see is_group()) the
 	 * user actually owns (gifted subs where they're only the recipient are
 	 * excluded); manager-of subscriptions are read from the user's own manager
-	 * meta and filtered to group-enabled subs.
+	 * meta and filtered the same way.
 	 *
 	 * @param int  $user_id  The user ID.
 	 * @param bool $ids_only If true, return only subscription IDs instead of objects.
@@ -889,8 +923,7 @@ class Group_Subscription {
 			if ( (int) $sub->get_customer_id() !== $user_id ) {
 				continue;
 			}
-			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub ) ) {
 				continue;
 			}
 			$managed[] = $ids_only ? $sub->get_id() : $sub;
@@ -913,8 +946,7 @@ class Group_Subscription {
 			if ( ! $sub instanceof \WC_Subscription ) {
 				continue;
 			}
-			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub ) ) {
 				continue;
 			}
 			$managed[]  = $ids_only ? $sub->get_id() : $sub;
@@ -1387,11 +1419,10 @@ class Group_Subscription {
 			if ( ! $subscription ) {
 				continue;
 			}
-			// Check the group-enabled meta directly rather than calling self::is_group_subscription(),
-			// which has a context-dependent side effect on the My Account page when WC Memberships
-			// is active. Data-layer callers must always see the canonical state.
-			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( empty( $settings['enabled'] ) ) {
+			// is_group() rather than is_group_subscription(), which has a context-dependent side
+			// effect on the My Account page when WC Memberships is active. Data-layer callers must
+			// always see the canonical state.
+			if ( ! self::is_group( $subscription ) ) {
 				continue;
 			}
 			$subscriptions[] = $ids_only ? $subscription_id : $subscription;
@@ -1532,10 +1563,9 @@ class Group_Subscription {
 
 		$map = [];
 		foreach ( $candidates as $sub_id => $sub ) {
-			// Read settings once: it's the authoritative source for `enabled` and `name`,
-			// and is_group_subscription() would call this internally anyway.
+			// Read settings once: it's the authoritative source for `enabled` and `name`.
 			$settings = Group_Subscription_Settings::get_subscription_settings( $sub );
-			if ( empty( $settings['enabled'] ) ) {
+			if ( ! self::is_group( $sub, $settings ) ) {
 				continue;
 			}
 			$map[ $sub_id ] = html_entity_decode( (string) $settings['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );

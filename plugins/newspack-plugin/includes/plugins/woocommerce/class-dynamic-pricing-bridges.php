@@ -130,9 +130,9 @@ final class Dynamic_Pricing_Bridges {
 		}
 		if (
 			$target instanceof \WC_Subscription
-			&& class_exists( '\Newspack\Group_Subscription' )
-			&& method_exists( '\Newspack\Group_Subscription', 'is_group_subscription' )
-			&& Group_Subscription::is_group_subscription( $target )
+			&& class_exists( '\Newspack\Group_Subscription_Settings' )
+			// The setting rather than is_group_subscription(): a one-seat subscription is still billed per seat.
+			&& ! empty( Group_Subscription_Settings::get_subscription_settings( $target )['enabled'] )
 		) {
 			return true;
 		}

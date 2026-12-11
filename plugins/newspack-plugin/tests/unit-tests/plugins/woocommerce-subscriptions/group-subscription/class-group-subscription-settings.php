@@ -710,7 +710,7 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 
 		$defaults = Group_Subscription_Settings::get_product_settings( $bare );
 		$this->assertSame( Group_Subscription_Settings::PRICING_MODE_PER_TEAM, $defaults['pricing_mode'] );
-		$this->assertSame( 1, $defaults['min_seats'] );
+		$this->assertSame( 2, $defaults['min_seats'] );
 		$this->assertSame( 0, $defaults['max_seats'] );
 
 		$settings = Group_Subscription_Settings::get_product_settings( $per_seat );
@@ -777,10 +777,10 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The product editor never shows a seat minimum below 1. The field carries `min="1"`, and
+	 * The product editor never shows a seat minimum below 2. The field carries `min="2"`, and
 	 * the browser refuses to submit the product form while a field sits below its minimum,
-	 * even when the field is hidden because the product isn't priced per seat. A stored 0
-	 * would leave the publisher unable to save the product.
+	 * even when the field is hidden because the product isn't priced per seat. A stored 0 or
+	 * 1, from before groups needed two seats, would leave the publisher unable to save the product.
 	 */
 	public function test_seat_minimum_below_floor_renders_at_floor() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
@@ -789,12 +789,12 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
 
 		$product_id = self::factory()->post->create();
-		update_post_meta( $product_id, $meta_key, 0 );
+		update_post_meta( $product_id, $meta_key, 1 );
 		wc_create_mock_product(
 			[
 				'id'   => $product_id,
 				'type' => 'subscription',
-				'meta' => [ $meta_key => 0 ],
+				'meta' => [ $meta_key => 1 ],
 			]
 		);
 		$GLOBALS['post'] = get_post( $product_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -815,12 +815,12 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$variation_form = ob_get_clean();
 		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
-		$this->assertStringContainsString( 'name="' . $meta_key . '" value="1"', $product_form, 'A product with a stored 0 should show a seat minimum of 1.' );
-		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="1"', $variation_form, 'A variation with a stored 0 should show a seat minimum of 1.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="2"', $product_form, 'A product with a stored 1 should show a seat minimum of 2.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="2"', $variation_form, 'A variation with a stored 0 should show a seat minimum of 2.' );
 	}
 
 	/**
-	 * Saving a product whose seat minimum field is blank stores 1 rather than 0, so the stored
+	 * Saving a product whose seat minimum field is blank stores 2 rather than 0, so the stored
 	 * value is one the field accepts without relying on the editor to correct it on display.
 	 */
 	public function test_blank_seat_minimum_saves_at_floor() {
@@ -851,8 +851,8 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 2 );
 		$_POST = [];
 
-		$this->assertSame( 1, $product->get_meta( $meta_key ), 'A product saved with a blank seat minimum should store 1.' );
-		$this->assertSame( 1, $variation->get_meta( $meta_key ), 'A variation saved with a blank seat minimum should store 1.' );
+		$this->assertSame( 2, $product->get_meta( $meta_key ), 'A product saved with a blank seat minimum should store 2.' );
+		$this->assertSame( 2, $variation->get_meta( $meta_key ), 'A variation saved with a blank seat minimum should store 2.' );
 	}
 
 	/**
@@ -1049,10 +1049,10 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group always has at least the owner's seat, so a zero or negative count
-	 * floors at one rather than erroring.
+	 * A group holds at least two seats, so a smaller count is refused rather than
+	 * quietly rounded up, which would bill the customer for a seat nobody asked for.
 	 */
-	public function test_set_seat_quantity_floors_at_one() {
+	public function test_set_seat_quantity_refuses_fewer_than_two_seats() {
 		$subscription = $this->make_per_seat_subscription(
 			943,
 			[
@@ -1062,9 +1062,16 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertTrue( Group_Subscription_Settings::set_seat_quantity( $subscription, 0 ) );
-		$this->assertSame( 1, Group_Subscription_Settings::get_seat_line_item( $subscription )->get_quantity() );
-		$this->assertSame( 10.0, (float) Group_Subscription_Settings::get_seat_line_item( $subscription )->get_subtotal() );
+		foreach ( [ 0, 1 ] as $seats ) {
+			$result = Group_Subscription_Settings::set_seat_quantity( $subscription, $seats );
+			$this->assertWPError( $result );
+			$this->assertSame( 'A group needs at least 2 seats, including the owner.', $result->get_error_message() );
+		}
+		$this->assertSame( 4, Group_Subscription_Settings::get_seat_line_item( $subscription )->get_quantity(), 'A refused change leaves the line item alone.' );
+
+		$this->assertTrue( Group_Subscription_Settings::set_seat_quantity( $subscription, 2 ) );
+		$this->assertSame( 2, Group_Subscription_Settings::get_seat_line_item( $subscription )->get_quantity() );
+		$this->assertSame( 20.0, (float) Group_Subscription_Settings::get_seat_line_item( $subscription )->get_subtotal() );
 	}
 
 	/**

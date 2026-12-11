@@ -126,13 +126,13 @@ if ( $is_active && null !== $seats['capacity'] && ! $is_completely_empty ) :
 <?php endif; ?>
 <?php
 if ( $is_completely_empty ) :
-	$empty_copy = Group_Subscription_MyAccount::get_empty_group_copy( $seats, $is_active, Group_Subscription_MyAccount::can_change_seats( $subscription, $current_user_id ) );
+	$empty_copy = Group_Subscription_MyAccount::get_empty_group_copy( $seats, $is_active );
 	?>
 	<div class="newspack-ui__box newspack-ui__box--border newspack-ui__box--text-center newspack-ui__box--2x-large newspack-my-account__group_subscription__empty">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 			<h2 class="newspack-ui__font--m"><?php echo esc_html( $empty_copy['heading'] ); ?></h2>
 			<?php if ( '' !== $empty_copy['text'] ) : ?>
-				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3"><?php echo esc_html( $empty_copy['text'] ); ?></p>
+				<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3"><?php echo esc_html( $empty_copy['text'] ); ?></p>
 			<?php endif; ?>
 			<?php if ( $is_active ) : ?>
 				<div class="newspack-my-account__group_subscription__empty-actions">

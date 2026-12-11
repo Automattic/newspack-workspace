@@ -2436,7 +2436,7 @@ class Subscribers_Wizard extends Wizard {
 		$out = [];
 		foreach ( $subscriptions as $subscription ) {
 			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( empty( $settings['enabled'] ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
+			if ( ! Group_Subscription::is_group( $subscription, $settings ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
 				continue;
 			}
 			$ended = self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) );

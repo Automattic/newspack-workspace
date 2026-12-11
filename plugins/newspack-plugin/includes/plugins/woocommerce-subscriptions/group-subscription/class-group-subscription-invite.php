@@ -888,6 +888,9 @@ class Group_Subscription_Invite {
 				)
 			);
 		}
+		if ( ! Group_Subscription::is_group( $subscription_obj ) ) {
+			return new \WP_Error( 'newspack_group_subscription_invite_not_found', __( 'Invalid or expired invitation.', 'newspack-plugin' ) );
+		}
 		$invite = self::get_invite_by_key( $subscription, $key );
 		// Case-insensitively, as cancel_invites() already matches below: sanitize_email()
 		// preserves case and wp_insert_user() does not lowercase user_email, so a stored
@@ -971,7 +974,7 @@ class Group_Subscription_Invite {
 	 */
 	private static function is_valid_invite( $subscription, $key, $email ) {
 		$subscription_obj = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
-		if ( ! $subscription_obj || ! $subscription_obj->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) ) {
+		if ( ! $subscription_obj || ! $subscription_obj->has_status( WooCommerce_Connection::ACTIVE_SUBSCRIPTION_STATUSES ) || ! Group_Subscription::is_group( $subscription_obj ) ) {
 			return false;
 		}
 		$invite = self::get_invite_by_key( $subscription_obj, $key );

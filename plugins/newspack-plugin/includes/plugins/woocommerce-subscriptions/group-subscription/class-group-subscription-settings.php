@@ -22,6 +22,11 @@ class Group_Subscription_Settings {
 	const PRICING_MODE_PER_SEAT = 'per_seat';
 
 	/**
+	 * The fewest seats a group holds, including the owner: the owner and one more person.
+	 */
+	const MIN_SEATS = 2;
+
+	/**
 	 * Default group subscription settings.
 	 */
 	const DEFAULT_SETTINGS = [
@@ -29,7 +34,7 @@ class Group_Subscription_Settings {
 		'limit'        => 0,
 		'name'         => '',
 		'pricing_mode' => self::PRICING_MODE_PER_TEAM,
-		'min_seats'    => 1,
+		'min_seats'    => self::MIN_SEATS,
 		'max_seats'    => 0,
 	];
 
@@ -238,13 +243,17 @@ class Group_Subscription_Settings {
 			'wrapper_class'     => 'show_if_newspack_group_subscription_enabled show_if_newspack_group_subscription_per_seat',
 			'label'             => __( 'Minimum seats (including owner)', 'newspack-plugin' ),
 			'desc_tip'          => true,
-			'description'       => __( 'The fewest seats a buyer can purchase. The subscription price is charged per seat.', 'newspack-plugin' ),
+			'description'       => sprintf(
+				/* translators: %d: the fewest seats a group can have. */
+				__( 'The fewest seats a buyer can purchase, %d or more. The subscription price is charged per seat.', 'newspack-plugin' ),
+				self::MIN_SEATS
+			),
 			'default'           => self::DEFAULT_SETTINGS['min_seats'],
 			'product_types'     => [ 'subscription', 'subscription_variation' ],
 			'type'              => 'number',
 			'custom_attributes' => [
 				'step' => 1,
-				'min'  => 1,
+				'min'  => self::MIN_SEATS,
 			],
 		];
 		$custom_product_pricing_options['newspack_group_subscription_max_seats'] = [
@@ -292,10 +301,12 @@ class Group_Subscription_Settings {
 		if ( 'order_title' !== $column ) {
 			return $column_content;
 		}
-		if ( ! Group_Subscription::is_group_subscription( $subscription ) ) {
+		// The settings rather than is_group_subscription(): a one-seat subscription is not a
+		// group for its reader, but the publisher still needs to find it to add seats.
+		$settings = self::get_subscription_settings( $subscription );
+		if ( empty( $settings['enabled'] ) ) {
 			return $column_content;
 		}
-		$settings = self::get_subscription_settings( $subscription );
 		// The owner occupies a seat, so pair the owner-inclusive count with the
 		// owner-inclusive capacity (the limit) so this matches the member-facing card
 		// and Members tab. "Seats" rather than "members" because the owner fills one of
@@ -341,7 +352,7 @@ class Group_Subscription_Settings {
 	 */
 	public static function normalize_limit( $limit ) {
 		$limit = absint( $limit );
-		return $limit > 0 ? max( 2, $limit ) : 0;
+		return $limit > 0 ? max( self::MIN_SEATS, $limit ) : 0;
 	}
 
 	/**
@@ -385,7 +396,7 @@ class Group_Subscription_Settings {
 		$min_meta                 = $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats', true );
 		$max_meta                 = $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'max_seats', true );
 		$settings['pricing_mode'] = self::PRICING_MODE_PER_SEAT === $mode_meta ? self::PRICING_MODE_PER_SEAT : self::PRICING_MODE_PER_TEAM;
-		$settings['min_seats']    = '' !== $min_meta ? max( 1, absint( $min_meta ) ) : $settings['min_seats'];
+		$settings['min_seats']    = '' !== $min_meta ? max( self::MIN_SEATS, absint( $min_meta ) ) : $settings['min_seats'];
 		$settings['max_seats']    = '' !== $max_meta ? absint( $max_meta ) : $settings['max_seats'];
 
 		/**
@@ -397,7 +408,7 @@ class Group_Subscription_Settings {
 		$settings = apply_filters( 'newspack_group_subscription_product_settings', $settings, $product );
 
 		$settings['limit'] = self::PRICING_MODE_PER_SEAT === $settings['pricing_mode']
-			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; a one-seat group is the owner alone.
+			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; is_group() decides whether one seat is a group.
 			: self::normalize_limit( $settings['limit'] ?? 0 );
 		return $settings;
 	}
@@ -447,7 +458,7 @@ class Group_Subscription_Settings {
 		$settings = apply_filters( 'newspack_group_subscription_settings', $settings, $subscription );
 
 		$settings['limit'] = self::PRICING_MODE_PER_SEAT === $settings['pricing_mode']
-			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; a one-seat group is the owner alone.
+			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; is_group() decides whether one seat is a group.
 			: self::normalize_limit( $settings['limit'] ?? 0 );
 		return $settings;
 	}
@@ -571,10 +582,19 @@ class Group_Subscription_Settings {
 				[ 'status' => 400 ]
 			);
 		}
-		// A group is never smaller than its owner, so anything below one seat is a
-		// one-seat group rather than an error. The meta box can only submit a
-		// non-negative number, so this floor is for direct callers.
-		$seats     = max( 1, (int) $seats );
+		$seats = (int) $seats;
+		if ( $seats < self::MIN_SEATS ) {
+			return new \WP_Error(
+				Group_Subscription_Seats::ERROR_CODE,
+				sprintf(
+					/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
+					__( 'A %1$s needs at least %2$d seats, including the owner.', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'singular' ),
+					self::MIN_SEATS
+				),
+				[ 'status' => 400 ]
+			);
+		}
 		$occupancy = Group_Subscription_Seats::get_occupancy( $subscription );
 		if ( $seats < $occupancy ) {
 			return new \WP_Error(
@@ -871,7 +891,8 @@ class Group_Subscription_Settings {
 						// Capacity in per-seat mode is the purchased seat count, so there is no
 						// limit to override: the admin edits the seat count itself. The min is
 						// only a browser hint; set_seat_quantity() is what refuses a cut below
-						// occupancy.
+						// occupancy or the minimum. A subscription already under the minimum keeps
+						// its own count as the hint, so the field can't block saving the screen.
 						$occupied_seats = Group_Subscription_Seats::get_occupancy( $subscription );
 						\woocommerce_wp_text_input(
 							[
@@ -885,7 +906,7 @@ class Group_Subscription_Settings {
 								'wrapper_class'     => 'show_if_newspack_group_subscription_enabled',
 								'custom_attributes' => [
 									'step' => 1,
-									'min'  => max( 1, $occupied_seats ),
+									'min'  => max( min( self::MIN_SEATS, (int) $settings['limit'] ), $occupied_seats ),
 								],
 							]
 						);

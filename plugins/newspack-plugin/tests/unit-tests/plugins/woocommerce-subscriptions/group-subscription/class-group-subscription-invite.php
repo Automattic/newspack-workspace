@@ -462,7 +462,8 @@ class Test_Group_Subscription_Invite extends WP_UnitTestCase {
 				'id'     => 10,
 				'status' => 'active',
 				'meta'   => [
-					'newspack_group_subscription_invites' => [
+					'_newspack_group_subscription_enabled' => 'yes',
+					'newspack_group_subscription_invites'  => [
 						$key => [
 							'email'      => $email,
 							'expiration' => time() + HOUR_IN_SECONDS,

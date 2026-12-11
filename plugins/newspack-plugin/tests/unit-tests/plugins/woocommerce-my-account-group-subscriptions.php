@@ -539,7 +539,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * The page's free seats run out at the same moment the server starts refusing invitations,
-	 * and come back together, for a flat group and for a per-seat group of one.
+	 * and come back together. A per-seat subscription of one seat is no group at all, so it
+	 * refuses invitations outright.
 	 */
 	public function test_free_seats_match_the_invite_gate() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -587,7 +588,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$refused = Group_Subscription_Invite::generate_invite( $one_seat, 'sam.lee@example.test', false );
 
-		$this->assertSame( 'newspack_group_subscription_invite_limit_reached', $refused->get_error_code() );
+		$this->assertSame( 'newspack_group_subscription_invite_invalid_subscription', $refused->get_error_code() );
 		$this->assertTrue( Group_Subscription_MyAccount::is_full( Group_Subscription_MyAccount::get_seats( $one_seat ) ) );
 	}
 
