@@ -2639,7 +2639,7 @@ final class Gift_Subscriptions {
 	public static function refuse_extension_cart_update( $response, $handler, $request ) {
 		if (
 			! $request instanceof \WP_REST_Request
-			|| ! preg_match( '#^/wc/store(/v\d+)?/cart/extensions$#', $request->get_route() )
+			|| ! preg_match( '#^/wc/store(/v\d+)?/cart/extensions$#i', $request->get_route() )
 			|| 'wcsg-cart' !== $request->get_param( 'namespace' )
 			|| ! self::is_enabled()
 		) {

@@ -1973,6 +1973,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [], apply_filters( 'wcsg_compatible_blocks', [ 'cart', 'checkout' ] ) );
 		$this->assertWPError( Gift_Subscriptions::refuse_extension_cart_update( null, [], $request ) );
 		$this->assertNull( Gift_Subscriptions::refuse_extension_cart_update( null, [], $other ), 'Other extensions are left alone.' );
+		$upper = new WP_REST_Request( 'POST', '/WC/Store/v1/Cart/Extensions' );
+		$upper->set_param( 'namespace', 'wcsg-cart' );
+		$this->assertWPError( Gift_Subscriptions::refuse_extension_cart_update( null, [], $upper ), 'Routes match whatever their case, as in WordPress.' );
 
 		Gift_Subscriptions::update_setting( false );
 		$this->assertSame( [ 'cart', 'checkout' ], apply_filters( 'wcsg_compatible_blocks', [ 'cart', 'checkout' ] ) );
