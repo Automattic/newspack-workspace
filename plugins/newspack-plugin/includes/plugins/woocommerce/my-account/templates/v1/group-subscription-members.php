@@ -46,6 +46,8 @@ $is_active           = Group_Subscription_MyAccount::is_subscription_active( $su
 $active_tab          = ( isset( $_GET['activeTab'] ) && 'invites' === sanitize_key( wp_unslash( $_GET['activeTab'] ) ) ) ? 'invites' : 'members'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 $group_label_lower   = Group_Subscription::get_label_lower( 'singular' );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
+$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
+$owner_id            = (int) $subscription->get_user_id();
 
 /**
  * Render a search field that narrows a table's rows client-side (see
@@ -119,6 +121,46 @@ $render_search_field = static function ( string $list, string $label, string $st
 		</div>
 	</div>
 <?php else : ?>
+	<?php
+	if ( $is_active && null !== $seats['capacity'] ) :
+		$seats_fill = $seats['capacity'] > 0 ? (int) min( 100, round( 100 * $seats['used'] / $seats['capacity'] ) ) : 100;
+		$seats_hint = 0 === $seats['free']
+			? __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' )
+			: sprintf(
+				/* translators: 1: number of people in the group, such as "4 members", 2: number of pending invitations, such as "1 pending invitation" */
+				__( '%1$s and %2$s. Invitations hold a seat until someone accepts or you cancel them.', 'newspack-plugin' ),
+				sprintf(
+					/* translators: %s: number of people in the group */
+					_n( '%s member', '%s members', $seats['people'], 'newspack-plugin' ),
+					number_format_i18n( $seats['people'] )
+				),
+				sprintf(
+					/* translators: %s: number of pending invitations */
+					_n( '%s pending invitation', '%s pending invitations', $seats['pending'], 'newspack-plugin' ),
+					number_format_i18n( $seats['pending'] )
+				)
+			);
+		?>
+		<section class="newspack-my-account__group-seats">
+			<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+					<p class="newspack-ui__font--bold"><?php echo esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) ); ?></p>
+					<?php if ( $seats['free'] > 0 ) : ?>
+						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
+							<?php
+							/* translators: %s: number of seats still free */
+							echo esc_html( sprintf( _n( '%s left', '%s left', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) ) );
+							?>
+						</p>
+					<?php endif; ?>
+				</div>
+				<div class="newspack-ui__meter" aria-hidden="true">
+					<span class="newspack-ui__meter__fill" style="width: <?php echo esc_attr( $seats_fill ); ?>%"></span>
+				</div>
+				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $seats_hint ); ?></p>
+			</div>
+		</section>
+	<?php endif; ?>
 	<div class="newspack-ui__tabs newspack-my-account__group_subscription__tabs">
 		<div class="newspack-ui__tabs__list" role="tablist">
 			<button
@@ -166,13 +208,13 @@ $render_search_field = static function ( string $list, string $label, string $st
 		_n( 'Showing %1$d of %2$d member', 'Showing %1$d of %2$d members', count( $members_by_id ), 'newspack-plugin' )
 	);
 	?>
-	<table id="newspack-my-account__group_subscription__table-members" class="shop_table shop_table_responsive newspack-my-account__group_subscription__members">
+	<table id="newspack-my-account__group_subscription__table-members" class="shop_table newspack-my-account__group_subscription__members newspack-my-account__group_subscription__people">
 		<thead>
 			<tr>
-				<th><?php esc_html_e( 'Name', 'newspack-plugin' ); ?></th>
-				<th><?php esc_html_e( 'Email', 'newspack-plugin' ); ?></th>
-				<th><?php esc_html_e( 'Role', 'newspack-plugin' ); ?></th>
-				<th class="newspack-my-account__group_subscription__members--actions">&nbsp;</th>
+				<th><?php esc_html_e( 'Member', 'newspack-plugin' ); ?></th>
+				<th class="newspack-my-account__group_subscription__wide-only"><?php esc_html_e( 'Role', 'newspack-plugin' ); ?></th>
+				<th class="newspack-my-account__group_subscription__wide-only"><?php esc_html_e( 'Member since', 'newspack-plugin' ); ?></th>
+				<th class="newspack-my-account__group_subscription__members--actions"><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'newspack-plugin' ); ?></span></th>
 			</tr>
 		</thead>
 		<tbody>
@@ -188,22 +230,42 @@ $render_search_field = static function ( string $list, string $label, string $st
 			// newspack_group_subscription_user_is_manager filter user_is_manager() applies, so the
 			// extension point is preserved.
 			$is_manager    = (bool) apply_filters( 'newspack_group_subscription_user_is_manager', in_array( $user_id, $managers, true ), $user_id, $subscription );
-			$is_owner      = $user_id === (int) $subscription->get_user_id();
+			$is_owner      = $user_id === $owner_id;
 			$display_label = newspack_get_user_display_label( $user );
 			$member_role   = $is_manager ? __( 'Manager', 'newspack-plugin' ) : __( 'Member', 'newspack-plugin' );
 			if ( $is_owner ) {
 				$member_role = __( 'Owner', 'newspack-plugin' );
 			}
+			$joined_at = Group_Subscription::get_member_joined_at( $user_id, $subscription );
+			if ( ! $joined_at && $is_owner ) {
+				$joined_at = (int) $subscription->get_time( 'start' );
+			}
+			$member_since = $joined_at ? My_Account_Donations::format_timestamp( (int) $joined_at ) : '';
 			?>
 			<tr data-search-text="<?php echo esc_attr( $display_label . ' ' . sanitize_email( $user->user_email ) ); ?>">
-				<td data-title="<?php esc_attr_e( 'Name', 'newspack-plugin' ); ?>">
-					<strong><?php echo esc_html( $display_label ); ?></strong>
-					<?php if ( $user_id === $current_user_id ) : ?>
-						<?php esc_html_e( ' (you)', 'newspack-plugin' ); ?>
-					<?php endif; ?>
+				<td>
+					<span class="newspack-my-account__group_subscription__person newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-0">
+						<span>
+							<strong><?php echo esc_html( $display_label ); ?></strong>
+							<?php if ( $user_id === $current_user_id ) : ?>
+								<?php esc_html_e( ' (you)', 'newspack-plugin' ); ?>
+							<?php endif; ?>
+						</span>
+						<a class="newspack-ui__font--xs" href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a>
+						<span class="newspack-my-account__group_subscription__narrow-only newspack-ui__font--xs newspack-ui__color-text-gray">
+							<?php echo esc_html( $member_role ); ?>
+							<?php if ( $member_since ) : ?>
+								<span aria-hidden="true">&middot;</span>
+								<?php
+								/* translators: %s: date the person joined the group */
+								echo esc_html( sprintf( __( 'Since %s', 'newspack-plugin' ), $member_since ) );
+								?>
+							<?php endif; ?>
+						</span>
+					</span>
 				</td>
-				<td data-title="<?php esc_attr_e( 'Email', 'newspack-plugin' ); ?>"><a href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a></td>
-				<td data-title="<?php esc_attr_e( 'Role', 'newspack-plugin' ); ?>"><?php echo esc_html( $member_role ); ?></td>
+				<td class="newspack-my-account__group_subscription__wide-only"><?php echo esc_html( $member_role ); ?></td>
+				<td class="newspack-my-account__group_subscription__wide-only"><?php echo esc_html( $member_since ? $member_since : '—' ); ?></td>
 				<td class="newspack-my-account__group_subscription__members--actions order-actions">
 					<?php
 					// The owner's row has no actions. A manager row is only actionable by
@@ -215,7 +277,12 @@ $render_search_field = static function ( string $list, string $label, string $st
 					<div class="newspack-ui__dropdown">
 						<button class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__dropdown__toggle newspack-ui__button--icon" aria-expanded="false">
 							<?php Newspack_UI_Icons::print_svg( 'more' ); ?>
-							<span class="screen-reader-text"><?php \esc_html_e( 'More', 'newspack-plugin' ); ?></span>
+							<span class="screen-reader-text">
+								<?php
+								/* translators: %s: name or email of the person in the row */
+								echo esc_html( sprintf( __( 'Actions for %s', 'newspack-plugin' ), $display_label ) );
+								?>
+							</span>
 						</button>
 							<div class="newspack-ui__dropdown__content">
 								<ul>
@@ -276,34 +343,57 @@ $render_search_field = static function ( string $list, string $label, string $st
 			_n( 'Showing %1$d of %2$d invitation', 'Showing %1$d of %2$d invitations', count( $all_invites ), 'newspack-plugin' )
 		);
 		?>
-	<table id="newspack-my-account__group_subscription__table-invites" class="shop_table shop_table_responsive newspack-my-account__group_subscription__invites">
+	<table id="newspack-my-account__group_subscription__table-invites" class="shop_table newspack-my-account__group_subscription__invites newspack-my-account__group_subscription__people">
 		<thead>
 			<tr>
 				<th><?php esc_html_e( 'Sent to', 'newspack-plugin' ); ?></th>
-				<th><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></th>
-				<th>&nbsp;</th>
+				<th class="newspack-my-account__group_subscription__wide-only"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></th>
+				<th class="newspack-my-account__group_subscription__wide-only"><?php esc_html_e( 'Expires', 'newspack-plugin' ); ?></th>
+				<th class="newspack-my-account__group_subscription__invites--actions"><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'newspack-plugin' ); ?></span></th>
 			</tr>
 		</thead>
 		<tbody>
 		<?php
 		foreach ( $all_invites as $key => $invite ) :
+			$invite_email   = sanitize_email( $invite['email'] );
+			$invite_expired = Group_Subscription_Invite::is_invite_expired( $invite );
+			$invite_expires = ! empty( $invite['expiration'] ) ? My_Account_Donations::format_timestamp( (int) $invite['expiration'] ) : '';
+			ob_start();
+			if ( $invite_expired ) {
+				My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) );
+			} else {
+				My_Account_UI_V1::render_neutral_status( __( 'Pending', 'newspack-plugin' ) );
+			}
+			$invite_status = trim( (string) ob_get_clean() );
 			?>
-			<tr data-search-text="<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>">
-				<td data-title="<?php esc_attr_e( 'Sent to', 'newspack-plugin' ); ?>"><a href="mailto:<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>"><?php echo esc_html( sanitize_email( $invite['email'] ) ); ?></a></td>
-				<td data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php
-					if ( Group_Subscription_Invite::is_invite_expired( $invite ) ) {
-						My_Account_UI_V1::render_status( 'expired', __( 'Expired', 'newspack-plugin' ) );
-					} else {
-						My_Account_UI_V1::render_neutral_status( __( 'Pending', 'newspack-plugin' ) );
-					}
-					?>
+			<tr data-search-text="<?php echo esc_attr( $invite_email ); ?>">
+				<td>
+					<span class="newspack-my-account__group_subscription__person newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-0">
+						<a href="mailto:<?php echo esc_attr( $invite_email ); ?>"><?php echo esc_html( $invite_email ); ?></a>
+						<span class="newspack-my-account__group_subscription__narrow-only newspack-ui__font--xs newspack-ui__color-text-gray">
+							<?php echo $invite_status; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from render_status(), which escapes. ?>
+							<?php if ( $invite_expires && ! $invite_expired ) : ?>
+								<span aria-hidden="true">&middot;</span>
+								<?php
+								/* translators: %s: date the invitation expires */
+								echo esc_html( sprintf( __( 'Expires %s', 'newspack-plugin' ), $invite_expires ) );
+								?>
+							<?php endif; ?>
+						</span>
+					</span>
 				</td>
+				<td class="newspack-my-account__group_subscription__wide-only"><?php echo $invite_status; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from render_status(), which escapes. ?></td>
+				<td class="newspack-my-account__group_subscription__wide-only"><?php echo esc_html( $invite_expires ? $invite_expires : '—' ); ?></td>
 				<td class="newspack-my-account__group_subscription__invites--actions order-actions">
 					<div class="newspack-ui__dropdown">
 						<button class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__dropdown__toggle newspack-ui__button--icon" aria-expanded="false">
 							<?php Newspack_UI_Icons::print_svg( 'more' ); ?>
-							<span class="screen-reader-text"><?php \esc_html_e( 'More', 'newspack-plugin' ); ?></span>
+							<span class="screen-reader-text">
+								<?php
+								/* translators: %s: name or email of the person in the row */
+								echo esc_html( sprintf( __( 'Actions for %s', 'newspack-plugin' ), $invite_email ) );
+								?>
+							</span>
 						</button>
 						<div class="newspack-ui__dropdown__content">
 							<ul>
@@ -312,7 +402,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 										<input type="hidden" name="action" value="newspack_group_subscription_invite">
 										<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
-										<input type="hidden" name="newspack-group-subscription-invite-email" value="<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>">
+										<input type="hidden" name="newspack-group-subscription-invite-email" value="<?php echo esc_attr( $invite_email ); ?>">
 										<?php wp_nonce_field( Group_Subscription_MyAccount::INVITE_NONCE_ACTION ); ?>
 										<button type="submit" class="newspack-ui__button newspack-ui__button--ghost"><?php \esc_html_e( 'Resend invite', 'newspack-plugin' ); ?></button>
 									</form>
@@ -322,7 +412,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 									<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 										<input type="hidden" name="action" value="newspack_group_subscription_cancel_invite">
 										<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
-										<input type="hidden" name="email" value="<?php echo esc_attr( sanitize_email( $invite['email'] ) ); ?>">
+										<input type="hidden" name="email" value="<?php echo esc_attr( $invite_email ); ?>">
 										<?php wp_nonce_field( Group_Subscription_MyAccount::CANCEL_INVITE_NONCE_ACTION ); ?>
 										<button type="submit" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--destructive"><?php \esc_html_e( 'Cancel invite', 'newspack-plugin' ); ?></button>
 									</form>
@@ -373,9 +463,8 @@ $render_search_field = static function ( string $list, string $label, string $st
 							<?php
 							echo esc_html(
 								sprintf(
-									/* translators: 1: lowercase singular group label, 2: lowercase singular group label (again). */
-									__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-									$group_label_lower,
+									/* translators: %s: lowercase singular group label. */
+									__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
 									$group_label_lower
 								)
 							);
@@ -399,8 +488,16 @@ $render_search_field = static function ( string $list, string $label, string $st
 							<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
 							<?php wp_nonce_field( Group_Subscription_MyAccount::INVITE_NONCE_ACTION ); ?>
 							<p>
-								<label for="newspack-group-subscription-invite-email" class="screen-reader-text"><?php esc_html_e( 'Recipient’s email address', 'newspack-plugin' ); ?></label>
-								<input type="email" placeholder="<?php esc_attr_e( 'Recipient’s email address', 'newspack-plugin' ); ?>" name="newspack-group-subscription-invite-email" id="newspack-group-subscription-invite-email" required>
+								<label for="newspack-group-subscription-invite-email"><?php esc_html_e( 'Email address', 'newspack-plugin' ); ?></label>
+								<input type="email" name="newspack-group-subscription-invite-email" id="newspack-group-subscription-invite-email" autocomplete="off" required<?php echo null !== $seats['free'] ? ' aria-describedby="newspack-group-subscription-invite-email-help"' : ''; ?>>
+								<?php if ( null !== $seats['free'] ) : ?>
+									<span id="newspack-group-subscription-invite-email-help" class="newspack-ui__helper-text">
+										<?php
+										/* translators: %s: number of people who can still be invited */
+										echo esc_html( sprintf( _n( 'You can invite %s more person.', 'You can invite %s more people.', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) ) );
+										?>
+									</span>
+								<?php endif; ?>
 							</p>
 
 							<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"><span><?php esc_html_e( 'Invite', 'newspack-plugin' ); ?></span></button>
@@ -427,9 +524,8 @@ $render_search_field = static function ( string $list, string $label, string $st
 						<?php
 						echo esc_html(
 							sprintf(
-								/* translators: 1: lowercase singular group label, 2: lowercase singular group label (again). */
-								__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-								$group_label_lower,
+								/* translators: %s: lowercase singular group label. */
+								__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
 								$group_label_lower
 							)
 						);
@@ -506,7 +602,10 @@ $render_search_field = static function ( string $list, string $label, string $st
 
 				<section class="newspack-ui__modal__content">
 						<p>
-							<?php esc_html_e( 'Any invite link for this group will stop working. You\'ll get a new link to share, and anyone who hasn\'t joined yet will need the new link.', 'newspack-plugin' ); ?>
+							<?php
+							/* translators: %s: lowercase singular group label. */
+							echo esc_html( sprintf( __( 'Any invite link for this %s will stop working. You\'ll get a new link to share, and anyone who hasn\'t joined yet will need the new link.', 'newspack-plugin' ), $group_label_lower ) );
+							?>
 						</p>
 
 						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__regenerate" data-error-text="<?php echo esc_attr( __( 'Couldn\'t regenerate. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Regenerate link', 'newspack-plugin' ); ?></span></button>
@@ -578,7 +677,10 @@ $render_search_field = static function ( string $list, string $label, string $st
 
 				<section class="newspack-ui__modal__content">
 						<p>
-							<?php esc_html_e( 'Any invite link for this group will stop working, and people who haven\'t joined yet won\'t be able to use it. You can create a new link any time.', 'newspack-plugin' ); ?>
+							<?php
+							/* translators: %s: lowercase singular group label. */
+							echo esc_html( sprintf( __( 'Any invite link for this %s will stop working, and people who haven\'t joined yet won\'t be able to use it. You can create a new link any time.', 'newspack-plugin' ), $group_label_lower ) );
+							?>
 						</p>
 
 						<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__disable" data-error-text="<?php echo esc_attr( __( 'Couldn\'t disable. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Disable link', 'newspack-plugin' ); ?></span></button>

@@ -51,13 +51,14 @@ if ( $lead_ended ) {
 				/* translators: %s: date the canceled subscription or donation ends */
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $ends_on ) ) );
 			}
+			$meta[] = Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $subscription,
 					'title'        => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
 					'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
 					'meta'         => $meta,
-					'action_label' => __( 'Manage subscription', 'newspack-plugin' ),
+					'action_label' => My_Account_Subscriptions::get_card_action_label( $subscription, $user_id ),
 					'fire_actions' => true,
 					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription ) ),
 				]
@@ -141,9 +142,6 @@ if ( $has_institutions ) {
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Product', 'newspack-plugin' ); ?>">
 					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>"><?php echo esc_html( My_Account_Subscriptions::get_name( $subscription ) ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
-					<?php if ( Group_Subscription::is_group_subscription( $subscription ) ) : ?>
-						<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></span>
-					<?php endif; ?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php My_Account_UI_V1::render_subscription_status_inline( $subscription ); ?>

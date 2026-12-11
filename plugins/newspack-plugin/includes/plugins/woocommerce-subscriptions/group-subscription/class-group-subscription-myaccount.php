@@ -314,6 +314,127 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
+	 * How many of a group's seats are taken, counted as the invite gate counts them: the
+	 * owner, every member and every pending invitation each hold one.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 *
+	 * @return array{used: int, capacity: int|null, free: int|null, people: int, pending: int}
+	 *         `capacity` and `free` are null when the group has no seat limit.
+	 */
+	public static function get_seats( \WC_Subscription $subscription ): array {
+		$people   = Group_Subscription::get_member_count( $subscription );
+		$pending  = count( Group_Subscription_Invite::get_invites( $subscription, false ) );
+		$capacity = Group_Subscription::get_member_capacity( $subscription );
+		$used     = $people + $pending;
+		return [
+			'used'     => $used,
+			'capacity' => $capacity,
+			'free'     => null === $capacity ? null : max( 0, $capacity - $used ),
+			'people'   => $people,
+			'pending'  => $pending,
+		];
+	}
+
+	/**
+	 * The seat count as a phrase, such as "5 of 6 seats used".
+	 *
+	 * @param array $seats Seats, from get_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seats_label( array $seats ): string {
+		if ( null === $seats['capacity'] ) {
+			return sprintf(
+				/* translators: %s: number of seats taken */
+				_n( '%s seat used', '%s seats used', $seats['used'], 'newspack-plugin' ),
+				number_format_i18n( $seats['used'] )
+			);
+		}
+		return sprintf(
+			/* translators: 1: number of seats taken, 2: number of seats in the group */
+			_n( '%1$s of %2$s seat used', '%1$s of %2$s seats used', $seats['capacity'], 'newspack-plugin' ),
+			number_format_i18n( $seats['used'] ),
+			number_format_i18n( $seats['capacity'] )
+		);
+	}
+
+	/**
+	 * The line a group subscription's card and details show about the group: its seats and a
+	 * link to manage it for anyone who manages it, or who shared it for a member.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $user_id      The reader looking at it.
+	 *
+	 * @return string Escaped HTML, or an empty string when the subscription isn't a group.
+	 */
+	public static function get_group_line( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! Group_Subscription::is_group_subscription( $subscription ) ) {
+			return '';
+		}
+		$settings   = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		$group_name = trim( (string) ( $settings['name'] ?? '' ) );
+		$is_owner   = $user_id === (int) $subscription->get_user_id();
+		$manages    = $is_owner || Group_Subscription::user_is_manager( $user_id, $subscription );
+		$parts      = [];
+		if ( $is_owner ) {
+			$seats   = self::get_seats_label( self::get_seats( $subscription ) );
+			$parts[] = '' !== $group_name
+				? sprintf(
+					/* translators: 1: group name, 2: seat count, such as "5 of 6 seats used" */
+					\esc_html__( '%1$s: %2$s', 'newspack-plugin' ),
+					'<bdi>' . \esc_html( $group_name ) . '</bdi>',
+					\esc_html( $seats )
+				)
+				: \esc_html( $seats );
+		} else {
+			$owner = \get_user_by( 'id', $subscription->get_user_id() );
+			if ( $owner ) {
+				$parts[] = \esc_html(
+					sprintf(
+						/* translators: %s: name of the person who shares the group subscription */
+						__( 'Shared by %s', 'newspack-plugin' ),
+						newspack_get_user_display_label( $owner )
+					)
+				);
+			}
+			$product_id   = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
+			$product      = $product_id ? \wc_get_product( $product_id ) : null;
+			$product_name = $product ? trim( (string) $product->get_name() ) : '';
+			if ( '' !== $group_name && $group_name !== $product_name ) {
+				$parts[] = '<bdi>' . \esc_html( $group_name ) . '</bdi>';
+			}
+		}
+		if ( $manages && self::is_group_page_available() ) {
+			$parts[] = sprintf(
+				'<a href="%1$s" class="newspack-ui__link">%2$s</a>',
+				\esc_url( self::get_group_url( $subscription ) ),
+				\esc_html(
+					sprintf(
+						/* translators: %s: lowercase singular group label, such as "group" or "team" */
+						__( 'Manage %s', 'newspack-plugin' ),
+						Group_Subscription::get_label_lower( 'singular' )
+					)
+				)
+			);
+		}
+		return implode( ' <span aria-hidden="true">&middot;</span> ', $parts );
+	}
+
+	/**
+	 * The label of the action that takes a member out of a group, such as "Leave group".
+	 *
+	 * @return string
+	 */
+	public static function get_leave_label(): string {
+		return sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'Leave %s', 'newspack-plugin' ),
+			Group_Subscription::get_label_lower( 'singular' )
+		);
+	}
+
+	/**
 	 * Whether a user may change the number of seats on a group subscription.
 	 *
 	 * A seat change rides WooCommerce Subscriptions' native switch, which rewrites

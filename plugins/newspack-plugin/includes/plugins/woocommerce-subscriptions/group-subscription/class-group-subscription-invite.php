@@ -682,14 +682,12 @@ class Group_Subscription_Invite {
 		);
 		$seat_limit = Group_Subscription::get_member_seat_limit( $subscription );
 		if ( null !== $seat_limit && $pending_invites_count + count( Group_Subscription::get_members( $subscription ) ) >= $seat_limit ) {
-			$label = Group_Subscription::get_label_lower( 'singular' );
 			return new \WP_Error(
 				'newspack_group_subscription_invite_limit_reached',
 				sprintf(
-					// translators: 1: lowercase singular group label, 2: lowercase singular group label (again).
-					__( 'This %1$s has reached its member limit. To invite more %2$s members, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
-					$label,
-					$label
+					// translators: %s: lowercase singular group label.
+					__( 'This %s has reached its seat limit. To invite more people, remove a member or cancel a pending invitation.', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'singular' )
 				)
 			);
 		}

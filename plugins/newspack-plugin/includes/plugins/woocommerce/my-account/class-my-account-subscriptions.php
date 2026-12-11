@@ -154,6 +154,21 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * The label of a current subscription card's link. A group member can only view the
+	 * subscription someone else pays for, so their card doesn't offer to manage it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return string
+	 */
+	public static function get_card_action_label( \WC_Subscription $subscription, int $user_id ): string {
+		if ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( $user_id, $subscription ) ) {
+			return __( 'View subscription', 'newspack-plugin' );
+		}
+		return __( 'Manage subscription', 'newspack-plugin' );
+	}
+
+	/**
 	 * Whether the reader sees a subscription without its billing: a group member sees
 	 * the owner's subscription, a gift recipient the buyer's, and a complimentary
 	 * subscription has no payments.

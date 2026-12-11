@@ -127,3 +127,28 @@ describe( 'group rename', () => {
 		expect( global.newspackUI.notices.closeNotice ).not.toHaveBeenCalled();
 	} );
 } );
+
+describe( 'invite button', () => {
+	const renderInvite = disabled => {
+		renderRenameModal( `
+			<button type="button" class="newspack-my-account__subscription--invite-member"${ disabled ? ' aria-disabled="true"' : '' }>Invite people</button>
+			<div id="newspack-my-account__group_subscription--invite-member" class="newspack-ui__modal-container"></div>
+		` );
+		return {
+			button: document.querySelector( '.newspack-my-account__subscription--invite-member' ),
+			modal: document.getElementById( 'newspack-my-account__group_subscription--invite-member' ),
+		};
+	};
+
+	it( 'opens the invite dialog', () => {
+		const { button, modal } = renderInvite( false );
+		button.click();
+		expect( modal.getAttribute( 'data-state' ) ).toBe( 'open' );
+	} );
+
+	it( 'stays closed while the group has no free seat', () => {
+		const { button, modal } = renderInvite( true );
+		button.click();
+		expect( modal.getAttribute( 'data-state' ) ).not.toBe( 'open' );
+	} );
+} );

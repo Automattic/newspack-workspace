@@ -1,0 +1,310 @@
+<?php
+/**
+ * Tests for how My Account shows a group subscription to its owner and its members.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Invite;
+use Newspack\Group_Subscription_MyAccount;
+use Newspack\Group_Subscription_Settings;
+use Newspack\My_Account_Subscriptions;
+use Newspack\My_Account_UI_V1;
+
+require_once __DIR__ . '/../../mocks/wc-mocks.php';
+
+/**
+ * Seats, cards, the group page and the member's subscription page.
+ *
+ * @group My_Account_Group_Subscriptions
+ */
+class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
+
+	/**
+	 * Reset the mock subscriptions.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database, $products_database;
+		$subscriptions_database = [];
+		$products_database      = [];
+		update_option( 'date_format', 'F j, Y' );
+	}
+
+	/**
+	 * Reset the mock subscriptions and the group cache.
+	 */
+	public function tear_down() {
+		global $subscriptions_database, $products_database;
+		$subscriptions_database = [];
+		$products_database      = [];
+		Group_Subscription::reset_cache();
+		parent::tear_down();
+	}
+
+	/**
+	 * A reader.
+	 *
+	 * @param string $name Display name.
+	 * @return int User ID.
+	 */
+	private function create_reader( string $name ): int {
+		$user_id = self::factory()->user->create(
+			[
+				'role'         => 'subscriber',
+				'display_name' => $name,
+				'user_email'   => strtolower( str_replace( ' ', '.', $name ) ) . '@example.test',
+			]
+		);
+		update_user_meta( $user_id, '_newspack_reader', true );
+		return $user_id;
+	}
+
+	/**
+	 * An active group subscription with a name and a seat limit.
+	 *
+	 * @param int $owner_id Owner.
+	 * @param int $limit    Seats, the owner's included.
+	 * @return WC_Subscription
+	 */
+	private function create_group( int $owner_id, int $limit ): WC_Subscription {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'    => $owner_id,
+				'status'         => 'active',
+				'billing_period' => 'month',
+			]
+		);
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', (string) $limit );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Harbor Street Desk' );
+		$subscription->save();
+		return $subscription;
+	}
+
+	/**
+	 * Add a member to a group.
+	 *
+	 * @param WC_Subscription $subscription Group.
+	 * @param string          $name         Member's display name.
+	 * @return int User ID.
+	 */
+	private function add_member( WC_Subscription $subscription, string $name ): int {
+		$user_id = $this->create_reader( $name );
+		add_user_meta( $user_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+		Group_Subscription::reset_cache();
+		return $user_id;
+	}
+
+	/**
+	 * Store an invitation on a group.
+	 *
+	 * @param WC_Subscription $subscription Group.
+	 * @param string          $email        Invited address.
+	 * @param bool            $expired      Whether it has expired.
+	 */
+	private function add_invite( WC_Subscription $subscription, string $email, bool $expired = false ): void {
+		$invites                        = (array) $subscription->get_meta( Group_Subscription_Invite::META, true );
+		$invites[ 'test-key-' . $email ] = [
+			'added_by'   => 0,
+			'email'      => $email,
+			'expiration' => $expired ? time() - HOUR_IN_SECONDS : time() + DAY_IN_SECONDS,
+		];
+		$subscription->update_meta_data( Group_Subscription_Invite::META, array_filter( $invites ) );
+		$subscription->save();
+	}
+
+	/**
+	 * Render the group page as the given reader.
+	 *
+	 * @param WC_Subscription $subscription Group.
+	 * @param int             $user_id      Reader.
+	 * @return string
+	 */
+	private function render_group_page( WC_Subscription $subscription, int $user_id ): string {
+		wp_set_current_user( $user_id );
+		ob_start();
+		Group_Subscription_MyAccount::render_group_page( $subscription );
+		return ob_get_clean();
+	}
+
+	/**
+	 * The page header, without the dialogs printed after it.
+	 *
+	 * @param string $html Group page.
+	 * @return string
+	 */
+	private function get_header( string $html ): string {
+		return explode( '</header>', $html )[0];
+	}
+
+	/**
+	 * A pending invitation holds a seat, as it does when the server checks an invite, and an
+	 * expired one gives its seat back.
+	 */
+	public function test_seats_count_the_owner_members_and_pending_invitations() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$this->add_member( $subscription, 'Marcus Bell' );
+		$this->add_member( $subscription, 'Tom Okafor' );
+		$this->add_invite( $subscription, 'sam.lee@example.test' );
+		$this->add_invite( $subscription, 'old.invite@example.test', true );
+
+		$seats = Group_Subscription_MyAccount::get_seats( $subscription );
+
+		$this->assertSame( 4, $seats['used'] );
+		$this->assertSame( 2, $seats['free'] );
+		$this->assertSame( 3, $seats['people'] );
+		$this->assertSame( 1, $seats['pending'] );
+		$this->assertSame( '4 of 6 seats used', Group_Subscription_MyAccount::get_seats_label( $seats ) );
+	}
+
+	/**
+	 * While a seat is free, the group page says how many are left and the primary
+	 * Invite people button works.
+	 */
+	public function test_group_page_shows_free_seats_and_an_enabled_invite_button() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$this->add_member( $subscription, 'Marcus Bell' );
+		$this->add_invite( $subscription, 'sam.lee@example.test' );
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertStringContainsString( '>3 of 6 seats used</p>', $html );
+		$this->assertMatchesRegularExpression( '#>\s*3 left\s*</p>#', $html );
+		$this->assertStringContainsString( '2 members and 1 pending invitation.', $html );
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-ui__button newspack-ui__button--primary[^"]*newspack-my-account__subscription--invite-member"\s*>\s*Invite people#', $this->get_header( $html ) );
+		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $this->get_header( $html ) );
+		$this->assertStringContainsString( 'You can invite 3 more people.', $html );
+	}
+
+	/**
+	 * A full group says so in words, with a meter in the default color, and keeps Invite
+	 * people focusable but unavailable rather than opening a dialog that can't invite.
+	 */
+	public function test_full_group_says_it_is_full_without_a_warning_color() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 3 );
+		$this->add_member( $subscription, 'Marcus Bell' );
+		$this->add_invite( $subscription, 'sam.lee@example.test' );
+
+		$html   = $this->render_group_page( $subscription, $owner_id );
+		$header = $this->get_header( $html );
+
+		$this->assertStringContainsString( '>3 of 3 seats used</p>', $html );
+		$this->assertStringContainsString( 'Remove a member or cancel an invitation to free a seat.', $html );
+		$this->assertStringNotContainsString( ' left', $html );
+		$this->assertStringContainsString( 'class="newspack-ui__meter"', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__meter--', $html );
+		$this->assertMatchesRegularExpression( '#aria-disabled="true"\s+aria-describedby="newspack-my-account__group-seats__hint"#', $header );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-bulk', $header );
+	}
+
+	/**
+	 * Each row's menu is named for the person or address it acts on, so a screen reader
+	 * doesn't hear the same name on every row.
+	 */
+	public function test_row_menus_are_named_for_their_row() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$this->add_member( $subscription, 'Marcus Bell' );
+		$this->add_invite( $subscription, 'sam.lee@example.test' );
+
+		$html = $this->render_group_page( $subscription, $owner_id );
+
+		$this->assertMatchesRegularExpression( '#<span class="screen-reader-text">\s*Actions for Marcus Bell\s*</span>#', $html );
+		$this->assertMatchesRegularExpression( '#<span class="screen-reader-text">\s*Actions for sam\.lee@example\.test\s*</span>#', $html );
+		$this->assertStringNotContainsString( '>More</span>', $html );
+	}
+
+	/**
+	 * The owner's card line reports the seats and links to the group; a member's says who
+	 * shares it with them, offers nothing to manage, and the card only offers to view.
+	 */
+	public function test_card_line_and_action_follow_what_the_reader_can_do() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$member_id    = $this->add_member( $subscription, 'Tom Okafor' );
+
+		$owner_line  = Group_Subscription_MyAccount::get_group_line( $subscription, $owner_id );
+		$member_line = Group_Subscription_MyAccount::get_group_line( $subscription, $member_id );
+
+		$this->assertStringStartsWith( '<bdi>Harbor Street Desk</bdi>: 2 of 6 seats used', $owner_line );
+		$this->assertStringContainsString( '>Manage group</a>', $owner_line );
+		$this->assertStringStartsWith( 'Shared by Olivia Grant', $member_line );
+		$this->assertStringContainsString( 'Harbor Street Desk', $member_line );
+		$this->assertStringNotContainsString( 'Manage group', $member_line );
+		$this->assertSame( 'Manage subscription', My_Account_Subscriptions::get_card_action_label( $subscription, $owner_id ) );
+		$this->assertSame( 'View subscription', My_Account_Subscriptions::get_card_action_label( $subscription, $member_id ) );
+	}
+
+	/**
+	 * Cancelling a group the owner shares tells them the others lose access too; with
+	 * nobody to share it with, the usual sentence stays.
+	 */
+	public function test_cancel_dialog_names_the_members_who_lose_access() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$shared       = $this->create_group( $owner_id, 6 );
+		$alone        = $this->create_group( $owner_id, 6 );
+		$this->add_member( $shared, 'Marcus Bell' );
+		$this->add_member( $shared, 'Tom Okafor' );
+		wp_set_current_user( $owner_id );
+
+		$this->assertSame( 'After that, you and the 2 other members of Harbor Street Desk lose access unless you renew.', My_Account_UI_V1::get_cancel_access_sentence( $shared ) );
+		$this->assertSame( 'After that, your access ends unless you renew.', My_Account_UI_V1::get_cancel_access_sentence( $alone ) );
+	}
+
+	/**
+	 * The picker counts a pending invitation as a used seat, so it agrees with the group
+	 * page and never shows a free seat the next invite would be refused.
+	 */
+	public function test_picker_counts_pending_invitations() {
+		$owner_id = $this->create_reader( 'Olivia Grant' );
+		$full     = $this->create_group( $owner_id, 2 );
+		$empty    = $this->create_group( $owner_id, 5 );
+		$this->add_invite( $full, 'sam.lee@example.test' );
+		wp_set_current_user( $owner_id );
+
+		ob_start();
+		Group_Subscription_MyAccount::render_group_picker( [ $full, $empty ] );
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '>2 of 2 seats used<', $html );
+		$this->assertStringContainsString( '>1 of 5 seats used<', $html );
+		$this->assertStringContainsString( 'Pick a group to manage its members.', $html );
+	}
+
+	/**
+	 * A member's subscription page leads with the facts and ends with a Leave card; the
+	 * header no longer carries the leave button.
+	 */
+	public function test_member_page_puts_leaving_in_a_card_after_the_details() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$member_id    = $this->add_member( $subscription, 'Tom Okafor' );
+		wp_set_current_user( $member_id );
+
+		ob_start();
+		load_template(
+			dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/subscription-header.php',
+			false,
+			[
+				'actions'      => [],
+				'subscription' => $subscription,
+			]
+		);
+		$header = ob_get_clean();
+		$render_page = static function ( WC_Subscription $subscription ): string {
+			ob_start();
+			include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/view-subscription.php';
+			return ob_get_clean();
+		};
+		$page        = $render_page( $subscription );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--leave-group', explode( '</header>', $header )[0] );
+		$this->assertStringContainsString( 'id="newspack-my-account__confirm-leave-group"', $header );
+		$this->assertMatchesRegularExpression( '#<section id="leave-group" class="newspack-my-account__settings-row[^"]*">.*<h2 class="newspack-ui__font--m">Leave group</h2>.*Your access ends as soon as you leave\..*newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small newspack-my-account__subscription--leave-group#s', $page );
+	}
+}

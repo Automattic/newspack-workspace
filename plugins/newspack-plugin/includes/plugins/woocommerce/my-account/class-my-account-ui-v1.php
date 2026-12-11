@@ -556,19 +556,43 @@ class My_Account_UI_V1 {
 	 * @return array{url: string, label: string}|null
 	 */
 	public static function get_back_link( $order ): ?array {
-		$section = My_Account_Donations::get_section( $order );
-		if ( ! isset( \wc_get_account_menu_items()[ $section ] ) ) {
+		$section    = My_Account_Donations::get_section( $order );
+		$menu_items = \wc_get_account_menu_items();
+		if ( ! isset( $menu_items[ $section ] ) ) {
 			return null;
 		}
-		$labels = [
-			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
-			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to all subscriptions', 'newspack-plugin' ),
-			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
-		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
-			'label' => $labels[ $section ],
+			'label' => self::get_back_label( (string) $menu_items[ $section ] ),
 		];
+	}
+
+	/**
+	 * A back link's label, naming the page it goes to as the menu names it.
+	 *
+	 * @param string $destination The destination page's name, such as "Subscriptions".
+	 * @return string
+	 */
+	public static function get_back_label( string $destination ): string {
+		/* translators: %s: name of the page the link goes back to, such as "Subscriptions" */
+		return sprintf( __( 'Back to %s', 'newspack-plugin' ), $destination );
+	}
+
+	/**
+	 * Print the back link above a single subscription, order or group page's title.
+	 *
+	 * @param array{url: string, label: string}|null $back_link Where the link goes, from get_back_link().
+	 */
+	public static function render_back_link( ?array $back_link ): void {
+		if ( empty( $back_link['url'] ) || empty( $back_link['label'] ) ) {
+			return;
+		}
+		?>
+		<a href="<?php echo \esc_url( $back_link['url'] ); ?>" class="newspack-ui__link newspack-my-account__back-link">
+			<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
+			<?php echo \esc_html( $back_link['label'] ); ?>
+		</a>
+		<?php
 	}
 
 	/**
@@ -913,6 +937,33 @@ class My_Account_UI_V1 {
 	}
 
 	/**
+	 * What cancelling a subscription does to access once it ends. A group's owner learns
+	 * that everyone they share it with loses access with them.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @return string Unescaped text.
+	 */
+	public static function get_cancel_access_sentence( \WC_Subscription $subscription ): string {
+		$is_owner = \get_current_user_id() === (int) $subscription->get_user_id();
+		$others   = $is_owner && Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_member_count( $subscription ) - 1 : 0;
+		if ( $others < 1 ) {
+			return __( 'After that, your access ends unless you renew.', 'newspack-plugin' );
+		}
+		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		return sprintf(
+			/* translators: 1: number of other people in the group, 2: group name */
+			_n(
+				'After that, you and the %1$s other member of %2$s lose access unless you renew.',
+				'After that, you and the %1$s other members of %2$s lose access unless you renew.',
+				$others,
+				'newspack-plugin'
+			),
+			number_format_i18n( $others ),
+			(string) $settings['name']
+		);
+	}
+
+	/**
 	 * Confirmation modal to cancel a subscription.
 	 * Rendered when viewing a single subscription page.
 	 *
@@ -992,7 +1043,7 @@ class My_Account_UI_V1 {
 				?>
 			</p>
 			<p class="newspack-ui__color-text-gray">
-				<?php esc_html_e( 'After that, your access ends unless you renew.', 'newspack-plugin' ); ?>
+				<?php echo esc_html( self::get_cancel_access_sentence( $subscription ) ); ?>
 			</p>
 				<?php
 			endif;

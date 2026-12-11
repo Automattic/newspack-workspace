@@ -22,6 +22,15 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 <table class="shop_table subscription_details">
 	<tbody>
 		<?php // No status row. ?>
+		<?php
+		$owner_group_line = ! $is_group_member_subscription && get_current_user_id() === (int) $subscription->get_user_id() ? Group_Subscription_MyAccount::get_group_line( $subscription, get_current_user_id() ) : '';
+		if ( '' !== $owner_group_line ) :
+			?>
+			<tr>
+				<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
+				<td><?php echo wp_kses( $owner_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
+			</tr>
+		<?php endif; ?>
 		<?php if ( ! $is_group_member_subscription ) : ?>
 			<?php do_action( 'wcs_subscription_details_table_before_dates', $subscription ); ?>
 			<?php
@@ -119,7 +128,12 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			if ( $owner ) :
 				?>
 				<tr>
-					<td><?php esc_html_e( 'Subscription owner', 'newspack-plugin' ); ?></td>
+					<td>
+						<?php
+						/* translators: %s: capitalized singular group label, such as "Group" or "Team" */
+						echo esc_html( sprintf( __( '%s owner', 'newspack-plugin' ), Group_Subscription::get_label( 'singular' ) ) );
+						?>
+					</td>
 					<td><?php echo esc_html( newspack_get_user_display_label( $owner ) ); ?></td>
 				</tr>
 				<?php

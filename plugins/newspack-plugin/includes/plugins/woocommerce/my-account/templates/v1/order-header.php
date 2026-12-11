@@ -34,15 +34,11 @@ $status_modifier = My_Account_UI_V1::get_status_modifier( $order_status );
 $badge_classes   = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 $date_created    = $order->get_date_created();
 $back_link       = My_Account_UI_V1::get_back_link( $order );
+My_Account_UI_V1::render_back_link( $back_link );
 ?>
 <header class="newspack-my-account__subscription--header newspack-my-account__order-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 	<div class="newspack-my-account__order-heading newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
 		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
-			<?php if ( $back_link ) : ?>
-				<a href="<?php echo \esc_url( $back_link['url'] ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php echo \esc_attr( $back_link['label'] ); ?>" aria-label="<?php echo \esc_attr( $back_link['label'] ); ?>">
-					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
-				</a>
-			<?php endif; ?>
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
 				<?php
 				/* translators: %s: the order number. */
@@ -66,7 +62,7 @@ $back_link       = My_Account_UI_V1::get_back_link( $order );
 		<?php endforeach; ?>
 	</div>
 	<?php if ( ! empty( $actions ) || $order_again ) : ?>
-		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 			<?php $order_again_printed = false; ?>
 			<?php foreach ( $actions as $key => $action_link ) : ?>
 				<?php

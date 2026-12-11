@@ -1224,7 +1224,7 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 		$this->assertSame(
 			[
 				'url'   => wc_get_account_endpoint_url( $host ),
-				'label' => 'Back to donations',
+				'label' => 'Back to Donations',
 			],
 			My_Account_UI_V1::get_back_link( $donation )
 		);
