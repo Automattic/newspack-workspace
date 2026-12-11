@@ -386,7 +386,7 @@ class Newspack_Blocks {
 				$localized_data['editable_roles'] = Newspack_Blocks\get_authors_roles();
 			}
 
-			if ( class_exists( '\Newspack\Gift_Subscriptions' ) && method_exists( '\Newspack\Gift_Subscriptions', 'is_available' ) && method_exists( '\Newspack\Gift_Subscriptions', 'is_enabled' ) ) {
+			if ( function_exists( 'Newspack_Blocks\Checkout_Button\has_gift_subscriptions' ) && Newspack_Blocks\Checkout_Button\has_gift_subscriptions() ) {
 				$localized_data['gift_subscriptions'] = [
 					'available'    => \Newspack\Gift_Subscriptions::is_available(),
 					'enabled'      => \Newspack\Gift_Subscriptions::is_enabled(),

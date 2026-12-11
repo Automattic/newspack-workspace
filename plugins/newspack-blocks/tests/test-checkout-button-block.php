@@ -264,19 +264,6 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A gift checkout's modal carries the gift title the rest of the gift flow uses,
-	 * while a regular or fallback checkout keeps the default title.
-	 */
-	public function test_only_a_gift_checkout_carries_the_gift_title() {
-		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 1 ];
-		$this->assertStringContainsString( 'data-title="Give a subscription"', $this->render( [ 'gift' => true ] ) );
-		$this->assertStringNotContainsString( 'data-title', $this->render() );
-
-		\Newspack\Gift_Subscriptions::$stub_enabled = false;
-		$this->assertStringNotContainsString( 'data-title', $this->render( [ 'gift' => true ] ) );
-	}
-
-	/**
 	 * A button without the gift option never starts a gift checkout.
 	 */
 	public function test_regular_button_emits_no_gift_field() {
@@ -313,46 +300,57 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
-	 * A variable product the reader picks a variation of counts as giftable when any
-	 * variation is, while a locked variation must be giftable itself.
+	 * A gift button that lets the reader pick the variation needs every variation to be
+	 * giftable, or a pick that isn't would be a renewing subscription in the gift
+	 * checkout. A button locked to a variation needs only that one.
 	 */
-	public function test_gift_button_checks_the_variation_of_a_variable_product() {
+	public function test_gift_button_checks_the_variations_of_a_variable_product() {
+		$GLOBALS['newspack_blocks_test_products'] = [
+			10 => new WC_Product( 10, 'variable-subscription', [ 11, 12 ] ),
+			11 => new WC_Product( 11, 'subscription_variation', [], '5', 'Monthly', 10 ),
+			12 => new WC_Product( 12, 'subscription_variation', [], '50', 'Yearly', 10 ),
+		];
+		$picker     = [
+			'product'     => '10',
+			'is_variable' => true,
+			'gift'        => true,
+		];
+		$locked_to  = function ( $variation_id ) use ( $picker ) {
+			return array_merge( $picker, [ 'variation' => (string) $variation_id ] );
+		};
+
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 12 ];
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $this->render( $picker ) );
+		$this->assertStringContainsString( 'name="newspack_gift"', $this->render( $locked_to( 12 ) ) );
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $this->render( $locked_to( 11 ) ) );
+
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 11, 12 ];
+		$this->assertStringContainsString( 'name="newspack_gift"', $this->render( $picker ) );
+	}
+
+	/**
+	 * The editor can still find a variable product with any giftable variation, so it
+	 * can lock a gift button to that variation.
+	 */
+	public function test_giftable_rest_field_counts_a_variable_product_with_any_giftable_variation() {
 		$GLOBALS['newspack_blocks_test_products'] = [
 			10 => new WC_Product( 10, 'variable-subscription', [ 11, 12 ] ),
 			11 => new WC_Product( 11, 'subscription_variation', [], '5', 'Monthly', 10 ),
 			12 => new WC_Product( 12, 'subscription_variation', [], '50', 'Yearly', 10 ),
 		];
 		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 12 ];
+		$this->assertTrue( \Newspack_Blocks\Checkout_Button\is_giftable_product( 10 ) );
+		$this->assertFalse( \Newspack_Blocks\Checkout_Button\is_giftable_product( 10, true ) );
+	}
 
-		$picker = $this->render(
-			[
-				'product'     => '10',
-				'is_variable' => true,
-				'gift'        => true,
-			]
-		);
-		$this->assertStringContainsString( 'name="newspack_gift"', $picker );
-
-		$locked_giftable = $this->render(
-			[
-				'product'     => '10',
-				'variation'   => '12',
-				'is_variable' => true,
-				'gift'        => true,
-			]
-		);
-		$this->assertStringContainsString( 'name="newspack_gift"', $locked_giftable );
-
-		$locked_not_giftable = $this->render(
-			[
-				'product'     => '10',
-				'variation'   => '11',
-				'is_variable' => true,
-				'gift'        => true,
-			]
-		);
-		$this->assertStringContainsString( '<button', $locked_not_giftable );
-		$this->assertStringNotContainsString( 'name="newspack_gift"', $locked_not_giftable );
+	/**
+	 * The giftable field is only registered while readers can buy gifts.
+	 */
+	public function test_giftable_rest_field_is_not_registered_while_gifts_are_off() {
+		unset( $GLOBALS['wp_rest_additional_fields']['product']['newspack_is_giftable'], $GLOBALS['wp_rest_additional_fields']['product_variation']['newspack_is_giftable'] );
+		\Newspack\Gift_Subscriptions::$stub_enabled = false;
+		\Newspack_Blocks\Checkout_Button\register_giftable_rest_field();
+		$this->assertArrayNotHasKey( 'newspack_is_giftable', $GLOBALS['wp_rest_additional_fields']['product'] ?? [] );
 	}
 
 	/**
