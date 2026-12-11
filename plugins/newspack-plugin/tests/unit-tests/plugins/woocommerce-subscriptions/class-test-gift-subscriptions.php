@@ -1759,6 +1759,12 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#</p>\s*<p class="' . Gift_Subscriptions::NOTE_PARAGRAPH_CLASS . '"[^>]*>[^<]*wrote: “Happy birthday!”</p>#', $body );
 
 		reset_phpmailer_instance();
+		$with_note->update_meta_data( Gift_Subscriptions::META_NOTE, "Happy birthday!\nSee you <soon>" );
+		Gift_Subscriptions::send_received_email( $with_note );
+		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
+		$this->assertStringContainsString( 'Happy birthday!<br>' . "\n" . 'See you &lt;soon&gt;', $body, 'The note keeps its line breaks, and nothing else of the giver\'s turns into markup.' );
+
+		reset_phpmailer_instance();
 		Gift_Subscriptions::send_received_email( $without_note );
 		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
 		$this->assertStringNotContainsString( Gift_Subscriptions::NOTE_PARAGRAPH_CLASS, $body );

@@ -48,8 +48,8 @@ $post_content =
 	<p style="font-style:normal;font-weight:400">' . $email_paragraph . '</p>
 	<!-- /wp:paragraph -->
 
-	<!-- wp:paragraph {"className":"' . $note_class . '","style":{"typography":{"fontStyle":"normal","fontWeight":"400"}}} -->
-	<p class="' . $note_class . '" style="font-style:normal;font-weight:400">*GIFT_NOTE*</p>
+	<!-- wp:paragraph {"className":"' . $note_class . '","style":{"spacing":{"padding":{"top":"24px"}},"typography":{"fontStyle":"normal","fontWeight":"400"}}} -->
+	<p class="' . $note_class . '" style="padding-top:24px;font-style:normal;font-weight:400">*GIFT_NOTE*</p>
 	<!-- /wp:paragraph -->
 
 

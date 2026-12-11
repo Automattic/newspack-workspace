@@ -1684,8 +1684,9 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Send an email, replacing placeholders in its subject as well as its body.
-	 * Values are plain text, since names and notes come from readers.
+	 * Send a gift email. Values are plain text, since names and notes come from readers:
+	 * they're escaped here, and the note keeps the giver's line breaks. A note paragraph
+	 * left empty is taken out of the message.
 	 *
 	 * @param string $type         Email type.
 	 * @param string $to           Recipient.
@@ -1693,10 +1694,7 @@ class Gift_Subscriptions {
 	 * @return bool
 	 */
 	private static function send_email( string $type, string $to, array $placeholders ): bool {
-		$replace_subject = function ( $args ) use ( $placeholders ) {
-			if ( isset( $args['subject'] ) ) {
-				$args['subject'] = str_replace( array_keys( $placeholders ), array_map( 'wp_strip_all_tags', array_values( $placeholders ) ), $args['subject'] );
-			}
+		$remove_empty_note = function ( $args ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
 				$args['message'] = self::remove_empty_note( $args['message'] );
 			}
@@ -1704,16 +1702,23 @@ class Gift_Subscriptions {
 		};
 		$values = [];
 		foreach ( $placeholders as $template => $value ) {
+			if ( '_URL*' === substr( $template, -5 ) ) {
+				$value = \esc_url( $value );
+			} elseif ( '*GIFT_NOTE*' === $template ) {
+				$value = \nl2br( \esc_html( $value ), false );
+			} else {
+				$value = \esc_html( $value );
+			}
 			$values[] = [
 				'template' => $template,
-				'value'    => '_URL*' === substr( $template, -5 ) ? \esc_url( $value ) : \esc_html( $value ),
+				'value'    => $value,
 			];
 		}
-		\add_filter( 'wp_mail', $replace_subject );
+		\add_filter( 'wp_mail', $remove_empty_note );
 		try {
 			return (bool) Emails::send_email( $type, $to, $values );
 		} finally {
-			\remove_filter( 'wp_mail', $replace_subject );
+			\remove_filter( 'wp_mail', $remove_empty_note );
 		}
 	}
 
