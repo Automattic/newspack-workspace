@@ -176,6 +176,8 @@ final class Reader_Activation {
 			'otp_rate_interval'          => Magic_Link::RATE_INTERVAL,
 			'auth_action_result'         => Magic_Link::AUTH_ACTION_RESULT,
 			'account_url'                => My_Account::get_endpoint_url(),
+			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
+			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
