@@ -618,7 +618,7 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Colour of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
+	 * Color of a gift's state, as a `newspack-ui__status` or `newspack-ui__badge` modifier:
 	 * an opened gift reads as success, an unpaid one as a warning, anything else as neutral.
 	 *
 	 * @param string $state State from get_giver_state().
