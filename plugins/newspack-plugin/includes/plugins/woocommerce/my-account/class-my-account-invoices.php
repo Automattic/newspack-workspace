@@ -374,6 +374,42 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * Where the invoice's back link goes, for the reader who owns the order: the page of
+	 * the donation or subscription it pays for (the one it starts, when it starts one),
+	 * else the My Account list that holds it, else the My Account dashboard. Only pages
+	 * the reader can already open.
+	 *
+	 * @param \WC_Order $order The order, which must be the current reader's.
+	 * @return array{url: string, label: string}
+	 */
+	public static function get_back_link( \WC_Order $order ): array {
+		$subscriptions = function_exists( 'wcs_get_subscriptions_for_order' ) ? \wcs_get_subscriptions_for_order( $order, [ 'order_type' => 'any' ] ) : [];
+		usort(
+			$subscriptions,
+			function ( $a, $b ) use ( $order ) {
+				return ( (int) $b->get_parent_id() === (int) $order->get_id() ) <=> ( (int) $a->get_parent_id() === (int) $order->get_id() );
+			}
+		);
+		foreach ( $subscriptions as $subscription ) {
+			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				continue;
+			}
+			return [
+				'url'   => $subscription->get_view_order_url(),
+				'label' => My_Account_Donations::is_donation_subscription( $subscription ) ? __( 'Back to donation', 'newspack-plugin' ) : __( 'Back to subscription', 'newspack-plugin' ),
+			];
+		}
+		$list = My_Account_UI_V1::get_back_link( $order );
+		if ( $list ) {
+			return $list;
+		}
+		return [
+			'url'   => \wc_get_page_permalink( 'myaccount' ),
+			'label' => __( 'Back to My Account', 'newspack-plugin' ),
+		];
+	}
+
+	/**
 	 * Send a reader who opens the order page of their own donation or subscription payment
 	 * to get_order_destination(), and the order page of a subscription to the
 	 * subscription's own page. Someone else's donation or subscription payment answers
@@ -1125,6 +1161,40 @@ class My_Account_Invoices {
 	}
 
 	/**
+	 * How an invoice names a line item: a donation by how often it recurs, as the Donations
+	 * page names it, and anything else by its product name.
+	 *
+	 * @param \WC_Order      $order The order.
+	 * @param \WC_Order_Item $item  The line item.
+	 * @return string
+	 */
+	public static function get_item_name( \WC_Order $order, $item ): string {
+		if ( ! $item instanceof \WC_Order_Item_Product || ! Donations::is_donation_product( $item->get_product_id() ) ) {
+			return (string) $item->get_name();
+		}
+		$product = $item->get_product();
+		if ( $product instanceof \WC_Product && class_exists( 'WC_Subscriptions_Product' ) && \WC_Subscriptions_Product::is_subscription( $product ) ) {
+			return self::get_donation_name( (string) \WC_Subscriptions_Product::get_period( $product ), (int) \WC_Subscriptions_Product::get_interval( $product ) );
+		}
+		$subscription = self::get_item_subscription( $order, $item );
+		if ( $subscription ) {
+			return self::get_donation_name( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+		}
+		return __( 'One-time donation', 'newspack-plugin' );
+	}
+
+	/**
+	 * A recurring donation's name for its billing schedule.
+	 *
+	 * @param string $period   Billing period.
+	 * @param int    $interval Billing interval.
+	 * @return string
+	 */
+	private static function get_donation_name( string $period, int $interval ): string {
+		return My_Account_Donations::get_donation_label_for_period( 1 === $interval ? $period : '' );
+	}
+
+	/**
 	 * An order's first donation line item, or its first line item when it holds no donation.
 	 *
 	 * @param \WC_Order $order The order.
@@ -1167,17 +1237,34 @@ class My_Account_Invoices {
 	 * @return string
 	 */
 	private static function get_subscription_frequency_label( \WC_Order $order, $item ): string {
-		if ( function_exists( 'wcs_get_subscriptions_for_order' ) ) {
-			$product_ids = array_filter( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ] );
-			foreach ( (array) \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] ) as $subscription ) {
-				foreach ( $product_ids as $product_id ) {
-					if ( $subscription->has_product( $product_id ) ) {
-						return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
-					}
+		$subscription = self::get_item_subscription( $order, $item );
+		if ( $subscription ) {
+			return WooCommerce_Subscriptions::get_frequency_label( (string) $subscription->get_billing_period(), (int) $subscription->get_billing_interval() );
+		}
+		return __( 'One-time', 'newspack-plugin' );
+	}
+
+	/**
+	 * The subscription an order paid for that holds a line's product, as its first payment, a
+	 * renewal, a switch or a resubscribe.
+	 *
+	 * @param \WC_Order              $order The order.
+	 * @param \WC_Order_Item_Product $item  The order's line.
+	 * @return \WC_Subscription|null
+	 */
+	private static function get_item_subscription( \WC_Order $order, $item ) {
+		if ( ! function_exists( 'wcs_get_subscriptions_for_order' ) ) {
+			return null;
+		}
+		$product_ids = array_filter( [ (int) $item->get_product_id(), (int) $item->get_variation_id() ] );
+		foreach ( (array) \wcs_get_subscriptions_for_order( $order, [ 'order_type' => [ 'parent', 'renewal', 'switch', 'resubscribe' ] ] ) as $subscription ) {
+			foreach ( $product_ids as $product_id ) {
+				if ( $subscription->has_product( $product_id ) ) {
+					return $subscription;
 				}
 			}
 		}
-		return __( 'One-time', 'newspack-plugin' );
+		return null;
 	}
 
 	/**
@@ -1530,6 +1617,7 @@ class My_Account_Invoices {
 				'totals'         => self::get_invoice_totals( $order ),
 				'page_footer'    => $number . ' · ' . self::price_text( \wc_price( self::get_net_amount( $order ), [ 'currency' => $order->get_currency() ] ) ),
 				'order'          => $order,
+				'back_link'      => self::get_back_link( $order ),
 			]
 		);
 	}
