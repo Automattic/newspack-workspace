@@ -74,6 +74,7 @@
 					content: "";
 					inset-block: 0;
 					inset-inline: calc(var(--newspack-ui-tabs-gap) / -2);
+					border-radius: var(--newspack-ui-radius-tab-inner);
 					position: absolute;
 					transition: box-shadow var(--newspack-ui-duration-color) ease;
 				}
@@ -83,7 +84,7 @@
 					outline: none;
 
 					&::before {
-						@include mixins.focus-line( $inset: true, $radius: var(--newspack-ui-radius-tab-inner) );
+						@include mixins.focus-line( $inset: true );
 					}
 				}
 
@@ -133,20 +134,14 @@
 			--newspack-ui-tabs-baseline: linear-gradient(#000, #000);
 
 			flex-wrap: nowrap;
+			margin-inline: calc(var(--newspack-ui-tabs-gap) / -2);
 			mask-position: 0 100%, 0 0;
 			mask-repeat: no-repeat;
 			mask-size: 100% 1px, 100% 100%;
 			overflow-x: auto;
+			padding-inline: calc(var(--newspack-ui-tabs-gap) / 2);
 			scroll-padding-inline: var(--newspack-ui-tabs-fade);
 			scrollbar-width: none;
-
-			> :first-child::before {
-				inset-inline-start: 0;
-			}
-
-			> :last-child::before {
-				inset-inline-end: 0;
-			}
 
 			&::-webkit-scrollbar {
 				display: none;
