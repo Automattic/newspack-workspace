@@ -255,7 +255,8 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	 * rendering the page never does it.
 	 */
 	public function test_drawer_renders_without_building_the_account_pages() {
-		$this->sign_in_reader( [ 'first_name' => 'Avery' ] );
+		$reader = $this->sign_in_reader( [ 'first_name' => 'Avery' ] );
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, true );
 		$tab_builds = $this->count_tab_builds();
 		$html       = $this->render();
 
