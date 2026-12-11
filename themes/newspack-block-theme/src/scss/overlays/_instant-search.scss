@@ -34,7 +34,7 @@ body .jetpack-instant-search {
 				}
 
 				&-input {
-					height: mixins.$field-min-height !important;
+					height: max(var(--wp--custom--spacing--75), #{mixins.$field-min-height}) !important;
 				}
 			}
 		}

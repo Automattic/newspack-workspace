@@ -21,7 +21,19 @@ $field-font-size: var(--newspack-block-theme-field-font-size, var(--wp--preset--
 $field-line-height: var(--newspack-block-theme-field-line-height, var(--wp--custom--line-height--small));
 $field-focus-color: var(--newspack-block-theme-field-focus-border-color, var(--wp--preset--color--contrast));
 $field-placeholder-color: var(--newspack-block-theme-field-placeholder-color, var(--wp--preset--color--contrast-3));
+$select-border-width: var(--newspack-block-theme-select-border-width, #{$field-border-width});
+$select-border-style: var(--newspack-block-theme-select-border-style, #{$field-border-style});
+$select-border-color: var(--newspack-block-theme-select-border-color, #{$field-border-color});
+$select-border: $select-border-width $select-border-style $select-border-color;
+$select-radius: var(--newspack-block-theme-select-radius, #{$field-radius});
+$select-background: var(--newspack-block-theme-select-background, #{$field-background});
+$select-color: var(--newspack-block-theme-select-color, #{$field-color});
+$select-focus-color: var(--newspack-block-theme-select-focus-border-color, #{$field-focus-color});
 $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--contrast));
+$label-font-family: var(--newspack-block-theme-label-font-family, var(--wp--preset--font-family--inter));
+$label-font-size: var(--newspack-block-theme-label-font-size, var(--wp--preset--font-size--small));
+$label-font-weight: var(--newspack-block-theme-label-font-weight, 500);
+$label-line-height: var(--newspack-block-theme-label-line-height, var(--wp--custom--line-height--small));
 
 @mixin focus-edge($color: var(--wp--preset--color--contrast), $important: null, $halo: $color, $width: 1px) {
 	border-color: $color $important;
@@ -77,11 +89,11 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 /*
  * Input Styles
  */
-@mixin input-skin {
-	background-color: $field-background;
-	border: $field-border;
-	border-radius: $field-radius;
-	color: $field-color;
+@mixin input-skin($background: $field-background, $border: $field-border, $radius: $field-radius, $color: $field-color) {
+	background-color: $background;
+	border: $border;
+	border-radius: $radius;
+	color: $color;
 	font-family: $field-font-family;
 	font-size: $field-font-size;
 	line-height: $field-line-height;
@@ -89,7 +101,7 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 	padding: $field-padding;
 }
 
-@mixin input($fill: true) {
+@mixin input($fill: true, $edge-color: $field-focus-color, $color: $field-color, $background: $field-background) {
 	@at-root :where(#{&}) {
 		display: block;
 
@@ -120,19 +132,19 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 	}
 
 	&:focus-visible:where(:not(.newspack-ui *)) {
-		@include focus-edge($field-focus-color);
+		@include focus-edge($edge-color, $halo: $focus-color);
 	}
 
 	&:disabled {
 		-webkit-text-fill-color: currentcolor;
-		background-color: color-mix(in oklab, #{$field-color} var(--wp--custom--state--fill), #{$field-background});
+		background-color: color-mix(in oklab, #{$color} var(--wp--custom--state--fill), #{$background});
 		border-color: var(--wp--preset--color--base-3);
 		color: var(--wp--preset--color--contrast-3);
 		cursor: not-allowed;
 		opacity: 1;
 
 		@media (prefers-contrast: more) {
-			background-color: color-mix(in oklab, #{$field-color} 19%, #{$field-background});
+			background-color: color-mix(in oklab, #{$color} 19%, #{$background});
 			border-color: var(--wp--preset--color--base-5);
 		}
 	}
@@ -155,7 +167,7 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 	background-color: $field-background;
 	border: $field-border;
 	box-shadow: none;
-	color: var(--wp--preset--color--base);
+	color: $field-background;
 	cursor: pointer;
 	display: inline-grid;
 	flex-shrink: 0;
@@ -211,7 +223,7 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 			}
 
 			&:checked {
-				@include focus-fill(var(--wp--preset--color--base), $important: $important, $width: 1px);
+				@include focus-fill($field-background, $important: $important, $width: 1px);
 
 				transition: background-color motion.$duration-color motion.$ease-color $important;
 			}
@@ -259,8 +271,8 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 	}
 
 	&:checked {
-		background-color: var(--wp--preset--color--contrast);
-		border-color: var(--wp--preset--color--contrast);
+		background-color: $field-color;
+		border-color: $field-color;
 
 		&:where(:not(#{$jetpack-tick}))::before {
 			opacity: 1;
@@ -307,17 +319,17 @@ $label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--c
 	border-radius: 100%;
 
 	&:checked {
-		border-color: var(--wp--preset--color--contrast);
-		box-shadow: inset 0 0 0 5px var(--wp--preset--color--contrast);
+		border-color: $field-color;
+		box-shadow: inset 0 0 0 5px $field-color;
 
 		&[aria-invalid="true"] {
 			box-shadow:
-				inset 0 0 0 5px var(--wp--preset--color--contrast),
+				inset 0 0 0 5px $field-color,
 				0 0 0 1px var(--newspack-ui-color-error, var(--wp--custom--color--error));
 		}
 
 		&:focus-visible:where(:not(.newspack-ui *)) {
-			@include focus-fill(var(--wp--preset--color--base), $important: $important, $inner: inset 0 0 0 5px var(--wp--preset--color--contrast), $width: 1px);
+			@include focus-fill($field-background, $important: $important, $inner: inset 0 0 0 5px $field-color, $width: 1px);
 		}
 	}
 
