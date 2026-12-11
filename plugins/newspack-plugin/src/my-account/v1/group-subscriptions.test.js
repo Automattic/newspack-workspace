@@ -139,7 +139,6 @@ describe( 'invite by email', () => {
 						<textarea name="newspack-group-subscription-invite-email" required></textarea>
 						<span class="newspack-my-account__group_subscription__invite__error hidden" role="alert">
 							<span class="newspack-my-account__group_subscription__invite__error-text"></span>
-							<span class="newspack-my-account__group_subscription__invite__seat-advice hidden">Remove some, or <a href="https://example.test/switch?switch-subscription=12">add seats</a>.</span>
 						</span>
 						<input type="file" class="newspack-my-account__group_subscription__invite__file" hidden>
 						<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload">Upload email addresses</button>
@@ -278,7 +277,12 @@ describe( 'invite by email', () => {
 				Promise.resolve( {
 					code: 'newspack_group_subscription_bulk_invite_over_limit',
 					message: "There aren't enough free seats for this list.",
-					data: { status: 409, requested: 100, seats_available: 5, shortfall: 'You entered 100 new addresses, but only 5 will fit.' },
+					data: {
+						status: 409,
+						requested: 100,
+						seats_available: 5,
+						shortfall: 'You entered 100 new addresses, but your group has 5 free seats.',
+					},
 				} ),
 		} );
 		const { form, textarea, submit, error, result } = renderInvite();
@@ -288,9 +292,8 @@ describe( 'invite by email', () => {
 		await waitFor( () => ! error.classList.contains( 'hidden' ) );
 
 		expect( error.querySelector( '.newspack-my-account__group_subscription__invite__error-text' ).textContent ).toBe(
-			'You entered 100 new addresses, but only 5 will fit.'
+			'You entered 100 new addresses, but your group has 5 free seats.'
 		);
-		expect( error.querySelector( '.newspack-my-account__group_subscription__invite__seat-advice' ).classList.contains( 'hidden' ) ).toBe( false );
 		expect( textarea.getAttribute( 'aria-invalid' ) ).toBe( 'true' );
 		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 		expect( form.classList.contains( 'hidden' ) ).toBe( false );
@@ -307,7 +310,6 @@ describe( 'invite by email', () => {
 		await waitFor( () => ! error.classList.contains( 'hidden' ) );
 
 		expect( error.textContent ).toContain( "2 addresses aren't valid: a@, b.com." );
-		expect( error.querySelector( '.newspack-my-account__group_subscription__invite__seat-advice' ).classList.contains( 'hidden' ) ).toBe( true );
 		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 	} );
 
@@ -336,6 +338,37 @@ describe( 'invite by email', () => {
 		await waitFor( () => ! result.classList.contains( 'hidden' ) );
 
 		expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'warning' );
+	} );
+
+	describe.each( [
+		[ 'the request fails', () => Promise.reject( new Error( 'offline' ) ) ],
+		[
+			'the server answers with a non-JSON error',
+			() => Promise.resolve( { ok: false, status: 502, json: () => Promise.reject( new SyntaxError( 'Unexpected token <' ) ) } ),
+		],
+	] )( 'when %s', ( label, respond ) => {
+		it( 'shows the unfinished warning and reloads the Invitations tab on close', async () => {
+			global.fetch.mockImplementationOnce( respond );
+			const { modal, form, textarea, submit, result } = renderInvite();
+			type( textarea, 'a@example.test b@example.test' );
+
+			form.requestSubmit( submit );
+			await waitFor( () => ! result.classList.contains( 'hidden' ) );
+
+			expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'warning' );
+			expect( shownOutcome( result ).textContent ).toBe( 'Unfinished.' );
+			expect( document.activeElement ).toBe( result );
+
+			const { location } = window;
+			delete window.location;
+			window.location = { href: '' };
+			try {
+				modal.querySelector( '.newspack-ui__modal__close' ).click();
+				expect( window.location.href ).toBe( 'https://example.test/group/12/?activeTab=invites' );
+			} finally {
+				window.location = location;
+			}
+		} );
 	} );
 
 	it( 'starts clean when reopened after an error', async () => {

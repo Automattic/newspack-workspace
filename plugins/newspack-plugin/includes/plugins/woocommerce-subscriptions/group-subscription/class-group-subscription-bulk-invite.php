@@ -357,7 +357,7 @@ final class Group_Subscription_Bulk_Invite {
 				/* translators: 1: number of entries that aren't email addresses, 2: those entries, comma-separated. */
 				_n( '%1$s address isn\'t valid: %2$s.', '%1$s addresses aren\'t valid: %2$s.', count( $named['invalid'] ), 'newspack-plugin' ),
 				number_format_i18n( count( $named['invalid'] ) ),
-				implode( ', ', $named['invalid'] )
+				self::name_some( $named['invalid'] )
 			);
 		}
 		if ( $named['not_eligible'] ) {
@@ -366,7 +366,7 @@ final class Group_Subscription_Bulk_Invite {
 				_n( '%1$s account can\'t join this %2$s: %3$s.', '%1$s accounts can\'t join this %2$s: %3$s.', count( $named['not_eligible'] ), 'newspack-plugin' ),
 				number_format_i18n( count( $named['not_eligible'] ) ),
 				Group_Subscription::get_label_lower( 'singular' ),
-				implode( ', ', $named['not_eligible'] )
+				self::name_some( $named['not_eligible'] )
 			);
 		}
 		if ( $named['failed'] ) {
@@ -374,10 +374,28 @@ final class Group_Subscription_Bulk_Invite {
 				/* translators: 1: number of addresses, 2: those addresses, comma-separated. */
 				_n( '%1$s address couldn\'t be invited: %2$s.', '%1$s addresses couldn\'t be invited: %2$s.', count( $named['failed'] ), 'newspack-plugin' ),
 				number_format_i18n( count( $named['failed'] ) ),
-				implode( ', ', $named['failed'] )
+				self::name_some( $named['failed'] )
 			);
 		}
 		return implode( ' ', $sentences );
+	}
+
+	/**
+	 * Up to three entries as a localized list, with the rest counted, so a long CSV of bad
+	 * rows names enough to find the problem without filling the modal.
+	 *
+	 * @param string[] $entries The entries to name.
+	 *
+	 * @return string Unescaped text, such as "a, b, c and 47 more".
+	 */
+	private static function name_some( array $entries ): string {
+		$shown = array_slice( $entries, 0, 3 );
+		$rest  = count( $entries ) - count( $shown );
+		if ( $rest > 0 ) {
+			/* translators: %s: number of further entries not listed by name. */
+			$shown[] = sprintf( _n( '%s more', '%s more', $rest, 'newspack-plugin' ), number_format_i18n( $rest ) );
+		}
+		return wp_sprintf( '%l', $shown );
 	}
 
 	/**
@@ -391,11 +409,17 @@ final class Group_Subscription_Bulk_Invite {
 	 * @return string Unescaped text.
 	 */
 	public static function seat_shortfall( int $requested, int $available ): string {
-		return sprintf(
-			/* translators: 1: number of new addresses in the list, 2: number of free seats. */
-			_n( 'You entered %1$s new address, but only %2$s will fit.', 'You entered %1$s new addresses, but only %2$s will fit.', $requested, 'newspack-plugin' ),
-			number_format_i18n( $requested ),
+		$free_seats = sprintf(
+			/* translators: %s: number of free seats. */
+			_n( '%s free seat', '%s free seats', $available, 'newspack-plugin' ),
 			number_format_i18n( $available )
+		);
+		return sprintf(
+			/* translators: 1: number of new addresses in the list, 2: lowercase singular group label (e.g. "group", "team"), 3: the free seats, as in "5 free seats". */
+			_n( 'You entered %1$s new address, but your %2$s has %3$s.', 'You entered %1$s new addresses, but your %2$s has %3$s.', $requested, 'newspack-plugin' ),
+			number_format_i18n( $requested ),
+			Group_Subscription::get_label_lower( 'singular' ),
+			$free_seats
 		);
 	}
 

@@ -137,10 +137,9 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 		wc_get_template(
 			'myaccount/group-subscription-members.php',
 			[
-				'subscription'     => $subscription,
-				'actions'          => $actions,
-				'view'             => 'manage-members',
-				'change_seats_url' => $change_seats_url,
+				'subscription' => $subscription,
+				'actions'      => $actions,
+				'view'         => 'manage-members',
 			]
 		);
 		?>

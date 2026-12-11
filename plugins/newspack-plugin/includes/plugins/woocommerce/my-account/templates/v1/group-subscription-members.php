@@ -475,28 +475,6 @@ if ( $is_completely_empty ) :
 							<span id="newspack-group-subscription-invite-email-error" class="newspack-ui__inline-error newspack-my-account__group_subscription__invite__error hidden" role="alert">
 								<?php Newspack_UI::print_notice_icon( 'error' ); ?>
 								<span class="newspack-my-account__group_subscription__invite__error-text"></span>
-								<span class="newspack-my-account__group_subscription__invite__seat-advice hidden">
-									<?php
-									if ( ! empty( $change_seats_url ) ) {
-										echo wp_kses(
-											sprintf(
-												/* translators: 1: opening link tag to change the group's seats, 2: closing link tag. */
-												__( 'Remove some, or %1$sadd seats%2$s.', 'newspack-plugin' ),
-												'<a class="newspack-ui__link newspack-my-account__group_subscription__invite__add-seats" href="' . esc_url( $change_seats_url ) . '">',
-												'</a>'
-											),
-											[
-												'a' => [
-													'class' => true,
-													'href' => true,
-												],
-											]
-										);
-									} else {
-										esc_html_e( 'Remove some and try again.', 'newspack-plugin' );
-									}
-									?>
-								</span>
 							</span>
 						</p>
 						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-half newspack-my-account__group_subscription__invite__csv">

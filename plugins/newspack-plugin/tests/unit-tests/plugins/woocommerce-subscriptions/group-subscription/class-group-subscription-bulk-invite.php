@@ -343,7 +343,7 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 		];
 
 		$this->assertSame(
-			"3 people invited. 1 address already had an invitation, so it wasn't sent again. 2 addresses aren't valid: a@, b.com.",
+			"3 people invited. 1 address already had an invitation, so it wasn't sent again. 2 addresses aren't valid: a@ and b.com.",
 			Group_Subscription_Bulk_Invite::outcome( $result )
 		);
 	}
@@ -378,6 +378,31 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A long list of bad entries names the first three and counts the rest, so the
+	 * paragraph stays short enough to read in the modal.
+	 */
+	public function test_outcome_names_three_entries_and_counts_the_rest() {
+		$invalid = array_map( static fn( $i ) => 'row' . $i, range( 1, 50 ) );
+		$result  = [
+			'invited'      => [ 'a@example.test' ],
+			'not_sent'     => [],
+			'failed'       => [],
+			'invalid'      => $invalid,
+			'not_eligible' => [],
+			'skipped'      => [
+				'duplicate' => 0,
+				'member'    => 0,
+				'invited'   => 0,
+			],
+		];
+
+		$this->assertSame(
+			"1 person invited. 50 addresses aren't valid: row1, row2, row3, and 47 more.",
+			Group_Subscription_Bulk_Invite::outcome( $result )
+		);
+	}
+
+	/**
 	 * A list where nothing could be sent says so first.
 	 */
 	public function test_outcome_says_when_nothing_was_sent() {
@@ -395,6 +420,19 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 		];
 
 		$this->assertSame( 'No invitations were sent. 2 addresses belong to people already in the group.', Group_Subscription_Bulk_Invite::outcome( $result ) );
+	}
+
+	/**
+	 * The shortfall names the group label and reads in the singular for one address or
+	 * one free seat.
+	 */
+	public function test_seat_shortfall_counts_read_in_the_singular() {
+		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
+		$one_seat = Group_Subscription_Bulk_Invite::seat_shortfall( 3, 1 );
+		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
+
+		$this->assertSame( 'You entered 3 new addresses, but your team has 1 free seat.', $one_seat );
+		$this->assertSame( 'You entered 1 new address, but your group has 0 free seats.', Group_Subscription_Bulk_Invite::seat_shortfall( 1, 0 ) );
 	}
 
 	/**
@@ -417,7 +455,7 @@ class Test_Group_Subscription_Bulk_Invite extends WP_UnitTestCase {
 
 		$refused = $dispatch( 'a@example.test b@example.test c@example.test' );
 		$this->assertSame( 409, $refused->get_status() );
-		$this->assertSame( 'You entered 3 new addresses, but only 2 will fit.', $refused->get_data()['data']['shortfall'] );
+		$this->assertSame( 'You entered 3 new addresses, but your group has 2 free seats.', $refused->get_data()['data']['shortfall'] );
 		$this->assertSame( [], $this->pending_invite_emails( $subscription ), 'A refused list must send nothing.' );
 
 		$sent = $dispatch( 'a@example.test b@example.test nope' );

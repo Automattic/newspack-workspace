@@ -90,7 +90,6 @@ domReady( function () {
 	if ( inviteForm && inviteResult ) {
 		const errorNotice = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__error' ) as HTMLElement;
 		const errorMessage = errorNotice.querySelector( '.newspack-my-account__group_subscription__invite__error-text' ) as HTMLElement;
-		const seatAdvice = errorNotice.querySelector( '.newspack-my-account__group_subscription__invite__seat-advice' ) as HTMLElement;
 		const outcomes = [ ...inviteResult.querySelectorAll< HTMLElement >( '.newspack-my-account__group_subscription__invite__outcome' ) ];
 		const doneLink = inviteResult.querySelector( '.newspack-my-account__group_subscription__invite__done' ) as HTMLAnchorElement;
 		const textarea = inviteForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
@@ -116,9 +115,8 @@ domReady( function () {
 		const hasFile = () => !! fileInput.files?.length;
 		const entries = () => textarea.value.split( /[\s,;]+/ ).filter( Boolean );
 		const isList = () => hasFile() || entries().length > 1;
-		const showError = ( message: string, withSeatAdvice = false ) => {
+		const showError = ( message: string ) => {
 			errorMessage.textContent = message;
-			seatAdvice.classList.toggle( 'hidden', ! withSeatAdvice );
 			errorNotice.classList.toggle( 'hidden', ! message );
 			// The field is only marked when it holds what was refused, not for an attached file.
 			if ( message && textarea.value.trim() ) {
@@ -211,19 +209,6 @@ domReady( function () {
 		// A browser can restore the field's text after a reload, so the label follows it from the start.
 		updateForm();
 
-		// Adding seats happens in the seat change modal, which opens in this one's place. The link
-		// leaves out WooCommerce's switch-link class, whose own styles break the sentence apart.
-		const addSeats = seatAdvice.querySelector< HTMLAnchorElement >( 'a' );
-		addSeats?.addEventListener( 'click', event => {
-			const switchId = new URL( addSeats.href ).searchParams.get( 'switch-subscription' );
-			const seatsModal = document.querySelector( `.newspack__subscription-tiers[data-subscription-id="${ switchId }"]` );
-			if ( seatsModal ) {
-				event.preventDefault();
-				inviteModal!.setAttribute( 'data-state', 'closed' );
-				seatsModal.setAttribute( 'data-state', 'open' );
-			}
-		} );
-
 		// Once something was sent, closing the modal reloads the Invitations tab, as Done does.
 		closeButtons.forEach( close => {
 			close.addEventListener( 'click', () => {
@@ -249,11 +234,11 @@ domReady( function () {
 				return;
 			}
 			event.preventDefault();
-			// Closing the modal mid-send would leave the reader unsure what went out, so a close
-			// during or after a send reloads the Invitations tab, as Done does.
-			sent = true;
-			closeButtons.forEach( button => button.setAttribute( 'disabled', '' ) );
 			return withLoadingButton( submitButton, async () => {
+				// Closing the modal mid-send would leave the reader unsure what went out, so a
+				// close during or after a send reloads the Invitations tab, as Done does.
+				sent = true;
+				closeButtons.forEach( button => button.setAttribute( 'disabled', '' ) );
 				showError( '' );
 				try {
 					const data = await postBulk( await readInput() );
@@ -273,7 +258,7 @@ domReady( function () {
 						return;
 					}
 					sent = false;
-					showError( bulkError.shortfall || bulkError.message, !! bulkError.shortfall );
+					showError( bulkError.shortfall || bulkError.message );
 				}
 			} ).finally( () => {
 				closeButtons.forEach( button => button.removeAttribute( 'disabled' ) );

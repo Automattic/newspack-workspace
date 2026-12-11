@@ -1109,22 +1109,6 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 	}
 
 	/**
-	 * When a list doesn't fit, the modal's way out links to the seat change for an owner
-	 * who can buy seats, and asks everyone else to remove some addresses.
-	 */
-	public function test_invite_modal_offers_seats_only_to_an_owner_who_can_buy_them() {
-		$owner_id = $this->create_reader_user();
-		$per_seat = $this->create_priced_group_subscription( $owner_id, Group_Subscription_Settings::PRICING_MODE_PER_SEAT );
-		$plain    = $this->create_group_subscription( $owner_id );
-		wp_set_current_user( $owner_id );
-
-		$this->assertMatchesRegularExpression( '/Remove some, or <a class="newspack-ui__link[^"]*" href="[^"]*switch-subscription=' . $per_seat->get_id() . '[^"]*">add seats<\/a>\./', $this->render_group_page( $per_seat ) );
-		$plain_html = $this->render_group_page( $plain );
-		$this->assertStringContainsString( 'Remove some and try again.', $plain_html );
-		$this->assertStringNotContainsString( 'add seats', $plain_html );
-	}
-
-	/**
 	 * Header markup from a rendered group page.
 	 *
 	 * @param string $html The rendered page.
