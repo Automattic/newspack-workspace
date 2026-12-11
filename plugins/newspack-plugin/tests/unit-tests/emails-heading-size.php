@@ -209,18 +209,22 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A failed write leaves the flag unset so the upgrade is retried.
+	 * A failed write leaves the flag unset and the content matching, so the next run retries both writes.
+	 *
+	 * @dataProvider failing_table_provider
+	 *
+	 * @param string $table Which table's UPDATE fails: posts or postmeta.
 	 */
-	public function test_failed_write_leaves_the_flag_unset_and_is_retried() {
+	public function test_failed_write_leaves_the_flag_unset_and_is_retried( $table ) {
 		global $wpdb;
-		$id      = self::create_email(
-			self::content( self::OLD_BLOCK, self::OLD_STYLE ),
-			self::html( self::OLD_STYLE, self::OLD_CSS )
-		);
-		$break   = function ( $query ) use ( $wpdb ) {
-			return 0 === strpos( $query, 'UPDATE `' . $wpdb->posts . '`' ) ? 'UPDATE `newspack_no_such_table` SET `a` = 1' : $query;
+		$old_content = self::content( self::OLD_BLOCK, self::OLD_STYLE );
+		$old_html    = self::html( self::OLD_STYLE, self::OLD_CSS );
+		$id          = self::create_email( $old_content, $old_html );
+		$target      = 'posts' === $table ? $wpdb->posts : $wpdb->postmeta;
+		$break       = function ( $query ) use ( $target ) {
+			return 0 === strpos( $query, 'UPDATE `' . $target . '`' ) ? 'UPDATE `newspack_no_such_table` SET `a` = 1' : $query;
 		};
-		$suppress = $wpdb->suppress_errors( true );
+		$suppress    = $wpdb->suppress_errors( true );
 		add_filter( 'query', $break );
 
 		Emails::maybe_shrink_default_heading();
@@ -228,11 +232,44 @@ class Newspack_Test_Emails_Heading_Size extends WP_UnitTestCase {
 		remove_filter( 'query', $break );
 		$wpdb->suppress_errors( $suppress );
 		$this->assertSame( '', get_option( 'newspack_email_heading_size_migrated', '' ) );
-		$this->assertStringContainsString( self::OLD_STYLE, get_post( $id )->post_content );
+		if ( 'postmeta' === $table ) {
+			$this->assertSame( $old_content, get_post( $id )->post_content, 'A failed meta write must leave the content matching.' );
+			$this->assertSame( $old_html, get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
+		}
 
 		Emails::maybe_shrink_default_heading();
 		$this->assertSame( self::content( self::NEW_BLOCK, self::NEW_STYLE ), get_post( $id )->post_content );
+		$this->assertSame( self::html( self::NEW_STYLE, self::NEW_CSS ), get_post_meta( $id, Newspack_Newsletters::EMAIL_HTML_META, true ) );
 		$this->assertSame( 'v1', get_option( 'newspack_email_heading_size_migrated' ) );
+	}
+
+	/**
+	 * Tables whose UPDATE is made to fail.
+	 *
+	 * @return array
+	 */
+	public function failing_table_provider() {
+		return [
+			'posts'    => [ 'posts' ],
+			'postmeta' => [ 'postmeta' ],
+		];
+	}
+
+	/**
+	 * A heading whose typography extends the default is left byte-for-byte alone, next to a default one that is updated.
+	 */
+	public function test_extended_typography_is_unchanged_beside_a_default_heading() {
+		$extended_block = '"fontSize":"46px","fontStyle":"normal","fontWeight":"500","lineHeight":"1.1"';
+		$extended_style = 'style="font-size:46px;font-style:normal;font-weight:500;line-height:1.1"';
+		$extended       = '<!-- wp:heading {"style":{"typography":{' . $extended_block . '}}} --><h2 class="wp-block-heading" ' . $extended_style . '>Other</h2><!-- /wp:heading -->';
+		$id             = self::create_email(
+			self::content( self::OLD_BLOCK, self::OLD_STYLE ) . $extended,
+			self::html( self::OLD_STYLE, self::OLD_CSS )
+		);
+
+		Emails::maybe_shrink_default_heading();
+
+		$this->assertSame( self::content( self::NEW_BLOCK, self::NEW_STYLE ) . $extended, get_post( $id )->post_content );
 	}
 
 	/**

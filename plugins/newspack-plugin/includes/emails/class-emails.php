@@ -417,11 +417,12 @@ class Emails {
 
 		global $wpdb;
 
-		$old_block = '"fontSize":"46px","fontStyle":"normal","fontWeight":"500"';
-		$new_block = '"fontSize":"30px","fontStyle":"normal","fontWeight":"500","letterSpacing":"-0.01em","lineHeight":"1.2"';
-		$old_style = 'style="font-size:46px;font-style:normal;font-weight:500"';
-		$new_style = 'style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2"';
-		$css_rule  = '/(h2 \{\s*)font-size: 1\.95em;(\s*)line-height: 1\.36;/';
+		$old_h2      = '<h2 class="wp-block-heading" style="font-size:46px;font-style:normal;font-weight:500">';
+		$new_h2      = '<h2 class="wp-block-heading" style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2">';
+		$block_rule  = '/<!-- wp:heading \{"style":\{"typography":\{"fontSize":"46px","fontStyle":"normal","fontWeight":"500"\}\}\} -->(\s*)' . preg_quote( $old_h2, '/' ) . '/';
+		$block_new   = '<!-- wp:heading {"style":{"typography":{"fontSize":"30px","fontStyle":"normal","fontWeight":"500","letterSpacing":"-0.01em","lineHeight":"1.2"}}} -->$1' . $new_h2;
+		$css_rule    = '/(h2 \{\s*)font-size: 1\.95em;(\s*)line-height: 1\.36;/';
+		$css_new     = '$1font-size: 1.875em;$2line-height: 1.2;$2letter-spacing: -0.01em;';
 
 		$templates = get_posts(
 			[
@@ -434,21 +435,19 @@ class Emails {
 		$migrated = true;
 
 		foreach ( $templates as $template ) {
-			if ( false === strpos( $template->post_content, $old_block ) || false === strpos( $template->post_content, $old_style ) ) {
+			$content = preg_replace( $block_rule, $block_new, $template->post_content );
+			if ( ! is_string( $content ) || $content === $template->post_content ) {
 				continue;
 			}
 
-			$content = str_replace( [ $old_block, $old_style ], [ $new_block, $new_style ], $template->post_content );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
-			if ( false === $wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ) ) {
-				$migrated = false;
-				continue;
-			}
-
+			// The stored HTML is written first, so a failure leaves the content matching and the next run retries both.
 			$html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
-			if ( is_string( $html ) && false !== strpos( $html, $old_style ) ) {
-				$html = str_replace( $old_style, $new_style, $html );
-				$html = preg_replace( $css_rule, '$1font-size: 1.875em;$2line-height: 1.2;$2letter-spacing: -0.01em;', $html );
+			if ( is_string( $html ) && false !== strpos( $html, $old_h2 ) ) {
+				$html = preg_replace( $css_rule, $css_new, str_replace( $old_h2, $new_h2, $html ) );
+				if ( ! is_string( $html ) ) {
+					$migrated = false;
+					continue;
+				}
 				$where = [
 					'post_id'  => $template->ID,
 					'meta_key' => \Newspack_Newsletters::EMAIL_HTML_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
@@ -456,7 +455,13 @@ class Emails {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Direct write so no meta hooks fire.
 				if ( false === $wpdb->update( $wpdb->postmeta, [ 'meta_value' => $html ], $where ) ) {
 					$migrated = false;
+					continue;
 				}
+			}
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
+			if ( false === $wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ) ) {
+				$migrated = false;
 			}
 
 			clean_post_cache( $template->ID );
