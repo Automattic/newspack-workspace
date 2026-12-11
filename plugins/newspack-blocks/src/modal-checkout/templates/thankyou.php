@@ -77,6 +77,7 @@ $after_success_label    = $after_success_params['after_success_button_label'] ??
 			<p class="newspack-ui__color-text-gray"><?php echo esc_html( Modal_Checkout::get_post_checkout_success_text() ); ?></p>
 		</div>
 	</div>
+	<?php do_action( 'newspack_blocks_modal_checkout_thankyou_steps' ); ?>
 	<form>
 		<?php if ( $after_success_behavior ) : ?>
 			<input type="hidden" name="after_success_behavior" value="<?php echo esc_attr( $after_success_behavior ); ?>">

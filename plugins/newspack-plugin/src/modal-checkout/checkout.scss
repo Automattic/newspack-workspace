@@ -1132,3 +1132,30 @@
 		outline: none;
 	}
 }
+
+.newspack-group-setup {
+	text-align: start;
+
+	&:not(.is-complete) + form {
+		display: none;
+	}
+
+	.hidden,
+	[hidden] {
+		display: none;
+	}
+
+	&__actions > button {
+		flex: 1 1 0;
+	}
+
+	&__step input[type="text"],
+	&__step textarea {
+		width: 100%;
+	}
+
+	&__step h3:focus,
+	&__outcome:focus {
+		outline: none;
+	}
+}

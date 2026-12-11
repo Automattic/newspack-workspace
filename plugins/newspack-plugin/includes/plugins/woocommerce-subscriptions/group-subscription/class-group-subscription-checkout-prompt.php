@@ -40,6 +40,19 @@ class Group_Subscription_Checkout_Prompt {
 		// never fires inside the modal. Its template fires this one only for a valid order key.
 		// The hook's name really is spelled "newpack"; correcting it here disconnects the modal.
 		\add_action( 'newpack_blocks_modal_checkout_thankyou', [ __CLASS__, 'render_for_modal_checkout' ], 10, 0 );
+		// Fires inside the modal's confirmation, just before its Continue button.
+		\add_action( 'newspack_blocks_modal_checkout_thankyou_steps', [ __CLASS__, 'render_steps_for_modal_checkout' ], 10, 0 );
+	}
+
+	/**
+	 * Render the optional setup steps on the modal checkout's confirmation screen.
+	 */
+	public static function render_steps_for_modal_checkout(): void {
+		$order_id = absint( \get_query_var( 'order-received' ) );
+		$order    = $order_id ? \wc_get_order( $order_id ) : false;
+		if ( $order ) {
+			echo self::get_steps_html( $order, \get_current_user_id() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
 	}
 
 	/**
@@ -112,9 +125,14 @@ class Group_Subscription_Checkout_Prompt {
 		if ( empty( $subscriptions ) ) {
 			return '';
 		}
+		if ( $is_modal ) {
+			// One new group is set up by the steps before the Continue button. A link follows
+			// only when there are no steps to show, or when the order created several groups.
+			return 1 === count( $subscriptions ) && ! empty( self::get_steps( $subscriptions[0] ) ) ? '' : self::get_modal_link_html( $subscriptions );
+		}
 		$label        = Group_Subscription::get_label_lower( 'singular' );
-		$box_class    = $is_modal ? 'newspack-ui__box newspack-ui__box--border newspack-ui__spacing-top--5' : 'woocommerce-info';
-		$button_class = $is_modal ? 'newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide' : 'button';
+		$box_class    = 'woocommerce-info';
+		$button_class = 'button';
 
 		ob_start();
 		foreach ( $subscriptions as $subscription ) {
@@ -152,16 +170,200 @@ class Group_Subscription_Checkout_Prompt {
 					class="<?php echo esc_attr( $button_class ); ?>"
 					href="<?php echo esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ); ?>"
 					aria-describedby="<?php echo esc_attr( $name_id ); ?>"
-					<?php if ( $is_modal ) : ?>
-						target="_top"
-						onclick="<?php echo esc_attr( self::MODAL_LINK_ONCLICK ); ?>"
-					<?php endif; ?>
 				>
 					<?php echo esc_html( $button_label ); ?>
 				</a>
 			</div>
 			<?php
 		}
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The modal confirmation's link under its Continue button: a single group links to its
+	 * own page, an order that created several to the list of groups.
+	 *
+	 * @param \WC_Subscription[] $subscriptions The group subscriptions the order created.
+	 *
+	 * @return string The markup.
+	 */
+	private static function get_modal_link_html( array $subscriptions ): string {
+		if ( 1 === count( $subscriptions ) ) {
+			$url = Group_Subscription_MyAccount::get_group_url( $subscriptions[0] );
+			/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+			$link_text = sprintf( 0 === Group_Subscription_Bulk_Invite::seats_available( $subscriptions[0] ) ? __( 'Manage your %s', 'newspack-plugin' ) : __( 'Add %s members', 'newspack-plugin' ), Group_Subscription::get_label_lower( 'singular' ) );
+		} else {
+			$url = \wc_get_endpoint_url( Group_Subscription_MyAccount::GROUP_ENDPOINT, '', \wc_get_page_permalink( 'myaccount' ) );
+			/* translators: %s: lowercase plural group label (e.g. "groups", "teams"). */
+			$link_text = sprintf( __( 'Manage your %s', 'newspack-plugin' ), Group_Subscription::get_label_lower( 'plural' ) );
+		}
+		return sprintf(
+			'<div class="newspack-group-subscription-checkout-prompt newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__spacing-top--3"><a class="newspack-ui__link" href="%1$s" target="_top" onclick="%2$s">%3$s</a></div>',
+			\esc_url( $url ),
+			\esc_attr( self::MODAL_LINK_ONCLICK ),
+			\esc_html( $link_text )
+		);
+	}
+
+	/**
+	 * The optional steps to offer the buyer of a new group: naming it, unless it already
+	 * has a name (a site can name groups after the buyer's billing details), and inviting
+	 * people, unless every seat is taken.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 *
+	 * @return string[] Step keys, in order.
+	 */
+	public static function get_steps( \WC_Subscription $subscription ): array {
+		$steps = [];
+		if ( '' === (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) ) {
+			$steps[] = 'name';
+		}
+		if ( 0 !== Group_Subscription_Bulk_Invite::seats_available( $subscription ) ) {
+			$steps[] = 'invite';
+		}
+		return $steps;
+	}
+
+	/**
+	 * Markup of the setup steps for an order's single new group, or an empty string when
+	 * the buyer doesn't manage exactly one group or has no step to take. Until the steps
+	 * are done or skipped, the stylesheet keeps the Continue button that follows hidden.
+	 *
+	 * @param \WC_Order|false $order   The order.
+	 * @param int             $user_id The viewing user's ID.
+	 *
+	 * @return string The markup.
+	 */
+	public static function get_steps_html( $order, int $user_id ): string {
+		$subscriptions = self::get_managed_group_subscriptions( $order, $user_id );
+		if ( 1 !== count( $subscriptions ) ) {
+			return '';
+		}
+		$subscription = $subscriptions[0];
+		$steps        = self::get_steps( $subscription );
+		if ( empty( $steps ) ) {
+			return '';
+		}
+		$label       = Group_Subscription::get_label_lower( 'singular' );
+		$label_title = Group_Subscription::get_label( 'singular' );
+		$total       = count( $steps );
+		$seats       = Group_Subscription_Bulk_Invite::seats_available( $subscription );
+		$help        = __( 'Enter one address, or several separated by commas, spaces or new lines.', 'newspack-plugin' );
+		if ( null !== $seats && $seats <= Group_Subscription_Bulk_Invite::MAX_INVITES ) {
+			/* translators: %s: number of people who can still be invited */
+			$help .= ' ' . sprintf( _n( 'You can invite %s more person.', 'You can invite %s more people.', $seats, 'newspack-plugin' ), number_format_i18n( $seats ) );
+		} else {
+			/* translators: %s: the most people one list may invite. */
+			$help .= ' ' . sprintf( _n( 'Up to %s person at a time.', 'Up to %s people at a time.', Group_Subscription_Bulk_Invite::MAX_INVITES, 'newspack-plugin' ), number_format_i18n( Group_Subscription_Bulk_Invite::MAX_INVITES ) );
+		}
+		$progress = static function ( int $position ) use ( $total ): string {
+			if ( $total < 2 ) {
+				return '';
+			}
+			/* translators: 1: current step number, 2: total number of steps. */
+			return '<p class="newspack-ui__helper-text newspack-group-setup__progress">' . \esc_html( sprintf( __( 'Step %1$d of %2$d', 'newspack-plugin' ), $position, $total ) ) . '</p>';
+		};
+
+		ob_start();
+		?>
+		<div
+			class="newspack-group-setup newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-ui__spacing-bottom--5"
+			data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>"
+			data-rest-url="<?php echo esc_url( \rest_url( Group_Subscription_API::NAMESPACE ) ); ?>"
+			data-nonce="<?php echo esc_attr( \wp_create_nonce( 'wp_rest' ) ); ?>"
+			data-error-text="<?php echo esc_attr( __( 'Something went wrong. Try again.', 'newspack-plugin' ) ); ?>"
+			data-unfinished-text="<?php echo esc_attr( __( 'The request didn\'t finish, so some invitations may have been sent. Check the group page before trying again.', 'newspack-plugin' ) ); ?>"
+			data-copied-text="<?php echo esc_attr( __( 'Invite link copied.', 'newspack-plugin' ) ); ?>"
+			data-copy-failed-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"
+			data-invalid-email-text="<?php echo esc_attr( __( 'Enter a valid email address.', 'newspack-plugin' ) ); ?>"
+		>
+			<?php if ( in_array( 'name', $steps, true ) ) : ?>
+				<section class="newspack-group-setup__step newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3" data-step="name" aria-labelledby="newspack-group-setup-name-title">
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+						<?php echo $progress( 1 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+						<h3 id="newspack-group-setup-name-title" class="newspack-ui__font--m" tabindex="-1">
+							<?php
+							/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+							echo esc_html( sprintf( __( 'Name your %s', 'newspack-plugin' ), $label ) );
+							?>
+						</h3>
+					</div>
+					<form class="newspack-group-setup__form newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3" novalidate>
+						<p>
+							<label for="newspack-group-setup-name">
+								<?php
+								/* translators: %s: singular group label (e.g. "Group", "Team"). */
+								echo esc_html( sprintf( __( '%s name', 'newspack-plugin' ), $label_title ) );
+								?>
+							</label>
+							<input type="text" id="newspack-group-setup-name" name="name" maxlength="<?php echo esc_attr( Group_Subscription_Settings::GROUP_NAME_MAX_LENGTH ); ?>" autocomplete="off" aria-describedby="newspack-group-setup-name-help newspack-group-setup-name-error">
+							<span id="newspack-group-setup-name-help" class="newspack-ui__helper-text"><?php esc_html_e( 'Members see this name in their account. You can change it later.', 'newspack-plugin' ); ?></span>
+							<span id="newspack-group-setup-name-error" class="newspack-ui__inline-error newspack-group-setup__error hidden" role="alert"></span>
+						</p>
+						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-3 newspack-group-setup__actions">
+							<button type="submit" class="newspack-ui__button newspack-ui__button--primary"><span><?php esc_html_e( 'Save name', 'newspack-plugin' ); ?></span></button>
+							<button type="button" class="newspack-ui__button newspack-ui__button--secondary" data-skip><?php esc_html_e( 'Skip', 'newspack-plugin' ); ?></button>
+						</div>
+					</form>
+				</section>
+			<?php endif; ?>
+			<?php if ( in_array( 'invite', $steps, true ) ) : ?>
+				<section class="newspack-group-setup__step newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3" data-step="invite" aria-labelledby="newspack-group-setup-invite-title"<?php echo in_array( 'name', $steps, true ) ? ' hidden' : ''; ?>>
+					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+						<?php echo $progress( $total ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+						<h3 id="newspack-group-setup-invite-title" class="newspack-ui__font--m" tabindex="-1"><?php esc_html_e( 'Invite people', 'newspack-plugin' ); ?></h3>
+						<p class="newspack-ui__color-text-gray">
+							<?php
+							echo esc_html(
+								sprintf(
+									/* translators: %s: duration label like "30 days" or "1 hour". */
+									__( 'Each person gets an email with a link to join. The link expires in %s.', 'newspack-plugin' ),
+									Group_Subscription_Invite::get_expiration_label()
+								)
+							);
+							?>
+						</p>
+					</div>
+					<form class="newspack-group-setup__form newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3" novalidate>
+						<p>
+							<label for="newspack-group-setup-emails"><?php esc_html_e( 'Email addresses', 'newspack-plugin' ); ?></label>
+							<textarea id="newspack-group-setup-emails" name="emails" rows="3" autocomplete="off" aria-describedby="newspack-group-setup-emails-help newspack-group-setup-emails-error"></textarea>
+							<span id="newspack-group-setup-emails-help" class="newspack-ui__helper-text"><?php echo esc_html( $help ); ?></span>
+							<span id="newspack-group-setup-emails-error" class="newspack-ui__inline-error newspack-group-setup__error hidden" role="alert"></span>
+						</p>
+						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-half">
+							<input type="file" class="newspack-group-setup__file" accept=".csv,text/csv" hidden>
+							<button type="button" class="newspack-ui__link newspack-group-setup__upload" aria-describedby="newspack-group-setup-csv-help"><?php esc_html_e( 'Upload email addresses', 'newspack-plugin' ); ?></button>
+							<span id="newspack-group-setup-csv-help" class="newspack-ui__helper-text newspack-group-setup__csv-help"><?php esc_html_e( 'Use a spreadsheet saved as a CSV file, with addresses in the first column.', 'newspack-plugin' ); ?></span>
+							<div class="newspack-group-setup__file-row newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-2 hidden">
+								<span id="newspack-group-setup-filename" class="newspack-group-setup__filename"></span>
+								<button type="button" class="newspack-ui__link newspack-group-setup__remove-file" aria-describedby="newspack-group-setup-filename"><?php esc_html_e( 'Remove file', 'newspack-plugin' ); ?></button>
+							</div>
+							<?php /* translators: %s: name of the file attached to the invite form. */ ?>
+							<span class="screen-reader-text newspack-group-setup__file-status" aria-live="polite" data-template="<?php echo esc_attr( __( '%s attached.', 'newspack-plugin' ) ); ?>"></span>
+						</div>
+						<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-3 newspack-group-setup__actions">
+							<button
+								type="submit"
+								class="newspack-ui__button newspack-ui__button--primary"
+								data-single-label="<?php echo esc_attr( __( 'Send invitation', 'newspack-plugin' ) ); ?>"
+								data-several-label="<?php echo esc_attr( __( 'Send invitations', 'newspack-plugin' ) ); ?>"
+							><span><?php esc_html_e( 'Send invitation', 'newspack-plugin' ); ?></span></button>
+							<button type="button" class="newspack-ui__button newspack-ui__button--secondary" data-skip><?php esc_html_e( 'Skip', 'newspack-plugin' ); ?></button>
+						</div>
+						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center">
+							<button type="button" class="newspack-ui__link newspack-group-setup__copy-link"><span aria-live="polite"><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
+						</div>
+					</form>
+				</section>
+			<?php endif; ?>
+			<div class="newspack-group-setup__outcome newspack-ui__notice newspack-ui__notice--success hidden" role="status" tabindex="-1">
+				<?php Newspack_UI::print_notice_icon( 'success' ); ?>
+				<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
+			</div>
+		</div>
+		<?php
 		return (string) ob_get_clean();
 	}
 }
