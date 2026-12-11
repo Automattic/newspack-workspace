@@ -35,6 +35,7 @@ class Newspack_UI_Theme_Style {
 	 * Custom property prefix to the value type its values are checked as. A property under no prefix is never printed.
 	 */
 	const PROPERTY_TYPES = [
+		'--newspack-ui-color-scheme'          => 'color-scheme',
 		'--newspack-ui-color-'                => 'color',
 		'--newspack-ui-radius-'               => 'length',
 		'--newspack-ui-font-family-'          => 'font-family',
@@ -369,13 +370,16 @@ class Newspack_UI_Theme_Style {
 			self::get_field_properties( $global_styles ),
 			self::get_label_properties( $global_styles )
 		);
-		$properties  = array_merge( $properties, self::get_error_properties( $global_styles, $settings, $properties ) );
 
-		if ( ! isset( $properties['--newspack-ui-field-caret'] ) ) {
-			$base = self::expand_hex( (string) self::get_palette( $global_styles, $settings )['base'] );
-			if ( '' !== $base && ! self::prefers_dark_caret( $base ) ) {
-				$properties['--newspack-ui-field-caret'] = 'var(--newspack-ui-field-caret-light)';
-			}
+		$base = self::expand_hex( (string) self::get_palette( $global_styles, $settings )['base'] );
+		if ( ! isset( $properties['--newspack-ui-field-caret'] ) && '' !== $base && ! self::prefers_dark_caret( $base ) ) {
+			$properties['--newspack-ui-field-caret'] = 'var(--newspack-ui-field-caret-light)';
+		}
+
+		$field_bg = self::expand_hex( (string) ( $properties['--newspack-ui-field-bg'] ?? '' ) );
+		$surface  = '' !== $field_bg ? $field_bg : $base;
+		if ( '' !== $surface ) {
+			$properties['--newspack-ui-color-scheme'] = 'white' === newspack_get_color_contrast( $surface ) ? 'dark' : 'light';
 		}
 
 		return [
@@ -1009,69 +1013,6 @@ class Newspack_UI_Theme_Style {
 	}
 
 	/**
-	 * The error tokens, from the theme's custom error colors.
-	 *
-	 * Reads settings.custom.color 'error', 'error-text' and 'error-tint'. Each must be a plain hex color that differs from
-	 * Neutral's, since a theme default equal to Neutral's adds nothing over the solved status colors. Error text prints when
-	 * it reaches the status text Lc target on the base; the error edge when it reaches the status mark Lc target on the base
-	 * and on the field background, which must be plain hex when it prints; the tint when the error text in effect reaches
-	 * the status text Lc target on it. Anything else keeps the solved value.
-	 *
-	 * @param array $global_styles Resolved global styles.
-	 * @param array $settings      Merged global settings.
-	 * @param array $properties    The properties solved so far.
-	 *
-	 * @return array<string,string>
-	 */
-	private static function get_error_properties( array $global_styles, array $settings, array $properties ): array {
-		$base   = self::expand_hex( (string) self::get_palette( $global_styles, $settings )['base'] );
-		$colors = $settings['custom']['color'] ?? null;
-		if ( '' === $base || ! is_array( $colors ) ) {
-			return [];
-		}
-
-		$theme = [];
-		foreach ( [ 'error', 'error-text', 'error-tint' ] as $role ) {
-			$hex = self::expand_hex( is_string( $colors[ $role ] ?? null ) ? $colors[ $role ] : '' );
-			if ( '' !== $hex && Newspack_UI_Palette::STATUS_DEFAULTS[ $role ] !== $hex ) {
-				$theme[ $role ] = $hex;
-			}
-		}
-
-		$error = [];
-		if ( isset( $theme['error-text'] ) && Newspack_UI_Palette::lc( $theme['error-text'], $base ) >= Newspack_UI_Palette::TEXT_LC ) {
-			$error['--newspack-ui-color-error-text']       = $theme['error-text'];
-			$error['--newspack-ui-color-destructive-text'] = $theme['error-text'];
-		}
-
-		if ( isset( $theme['error'] ) ) {
-			$surfaces = [ $base ];
-			if ( isset( $properties['--newspack-ui-field-bg'] ) ) {
-				$surfaces[] = self::expand_hex( (string) $properties['--newspack-ui-field-bg'] );
-			}
-			$reads = true;
-			foreach ( $surfaces as $surface ) {
-				if ( '' === $surface || Newspack_UI_Palette::lc( $theme['error'], $surface ) < Newspack_UI_Palette::MARK_LC ) {
-					$reads = false;
-				}
-			}
-			if ( $reads ) {
-				$error['--newspack-ui-color-error'] = $theme['error'];
-			}
-		}
-
-		if ( isset( $theme['error-tint'] ) ) {
-			$text = $error['--newspack-ui-color-error-text'] ?? $properties['--newspack-ui-color-error-text'] ?? Newspack_UI_Palette::STATUS_DEFAULTS['error-text'];
-			if ( Newspack_UI_Palette::lc( $text, $theme['error-tint'] ) >= Newspack_UI_Palette::TEXT_LC ) {
-				$error['--newspack-ui-color-error-tint']       = $theme['error-tint'];
-				$error['--newspack-ui-color-error-tint-hover'] = $theme['error-tint'];
-			}
-		}
-
-		return $error;
-	}
-
-	/**
 	 * One axis of a field's padding, as a single value.
 	 *
 	 * @param mixed    $padding The element's padding: one value for every side, or a value per side.
@@ -1308,7 +1249,7 @@ class Newspack_UI_Theme_Style {
 	 * Check a value against the allow-list for its property type.
 	 *
 	 * @param mixed  $value The value.
-	 * @param string $type  One of 'color', 'any-color', 'color-mix', 'number', 'reference', 'font-family', 'length', 'dimension', 'line-height', 'weight', 'letter-spacing', 'text-transform', 'white-space', 'text-decoration'.
+	 * @param string $type  One of 'color', 'color-scheme', 'any-color', 'color-mix', 'number', 'reference', 'font-family', 'length', 'dimension', 'line-height', 'weight', 'letter-spacing', 'text-transform', 'white-space', 'text-decoration'.
 	 *
 	 * @return string The trimmed value, or an empty string when it is not allowed.
 	 */
@@ -1335,6 +1276,8 @@ class Newspack_UI_Theme_Style {
 				return self::is_any_color( $value ) ? $value : '';
 			case 'color-mix':
 				return 1 === preg_match( '/^color-mix\(in oklab, (.+) \d+(?:\.\d+)?%, transparent\)$/', $value, $match ) && '' !== self::sanitize_value( $match[1], 'color' ) ? $value : '';
+			case 'color-scheme':
+				return 1 === preg_match( '/^(?:light|dark)$/', $value ) ? $value : '';
 			case 'number':
 				return 1 === preg_match( '/^\d+(?:\.\d+)?$/', $value ) ? $value : '';
 			case 'reference':

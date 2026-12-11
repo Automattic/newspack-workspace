@@ -360,7 +360,10 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 					'brand'      => '#FFC857',
 					'brand_text' => '',
 				]
-			) + Newspack_UI_Palette::ELEVATION_DARK + [ '--newspack-ui-field-caret' => 'var(--newspack-ui-field-caret-light)' ],
+			) + Newspack_UI_Palette::ELEVATION_DARK + [
+				'--newspack-ui-field-caret'  => 'var(--newspack-ui-field-caret-light)',
+				'--newspack-ui-color-scheme' => 'dark',
+			],
 			$properties
 		);
 
@@ -3239,153 +3242,44 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Global styles and settings for a base and the theme's custom error colors.
-	 *
-	 * @param string $base   The base color.
-	 * @param array  $colors The custom error colors.
-	 *
-	 * @return array{0:array,1:array}
+	 * Native controls take the dark color scheme on a dark field background, or on a dark base when the fields have no background pair.
 	 */
-	private function error_fixture( string $base, array $colors ): array {
-		$styles = [
+	public function test_color_scheme_follows_the_field_background_then_the_base(): void {
+		$light_base = [
 			'color' => [
-				'background' => $base,
-				'text'       => '#1e1e1e' === $base ? '#ffffff' : '#1e1e1e',
-			],
-		];
-
-		return [ $styles, [ 'custom' => [ 'color' => $colors ] ] ];
-	}
-
-	/**
-	 * The theme's error colors replace the solved ones when each reads on what it sits on.
-	 */
-	public function test_theme_error_colors_print_when_they_read(): void {
-		[ $styles, $settings ] = $this->error_fixture(
-			'#1e1e1e',
-			[
-				'error'      => '#FFABAF',
-				'error-text' => '#FFC0C4',
-				'error-tint' => '#332422',
-			]
-		);
-		$properties            = Newspack_UI_Theme_Style::get_properties( $styles, $settings );
-
-		$this->assertSame( '#ffabaf', $properties['--newspack-ui-color-error'] ?? null );
-		$this->assertSame( '#ffc0c4', $properties['--newspack-ui-color-error-text'] ?? null );
-		$this->assertSame( '#ffc0c4', $properties['--newspack-ui-color-destructive-text'] ?? null );
-		$this->assertSame( '#332422', $properties['--newspack-ui-color-error-tint'] ?? null );
-		$this->assertSame( '#332422', $properties['--newspack-ui-color-error-tint-hover'] ?? null );
-		$this->assertStringContainsString( '--newspack-ui-color-error:#ffabaf;', Newspack_UI_Theme_Style::get_css( $styles, $settings ) );
-
-		[ $styles, $settings ] = $this->error_fixture( '#f2f0ea', [ 'error-text' => '#8A2424' ] );
-		$this->assertSame( '#8a2424', Newspack_UI_Theme_Style::get_properties( $styles, $settings )['--newspack-ui-color-error-text'] ?? null );
-	}
-
-	/**
-	 * Error text below the text target on the base, or an edge below the mark target on the base or the field, keeps the solved value.
-	 */
-	public function test_theme_error_colors_omitted_when_they_do_not_read(): void {
-		[ $styles, $settings ] = $this->error_fixture(
-			'#ffffff',
-			[
-				'error'      => '#FACFD2',
-				'error-text' => '#FFABAF',
-				'error-tint' => '#FFF5F5',
-			]
-		);
-		$properties            = Newspack_UI_Theme_Style::get_properties( $styles, $settings );
-
-		$this->assertArrayNotHasKey( '--newspack-ui-color-error', $properties );
-		$this->assertArrayNotHasKey( '--newspack-ui-color-error-text', $properties );
-		$this->assertSame( '#fff5f5', $properties['--newspack-ui-color-error-tint'] ?? null );
-
-		[ $styles, $settings ] = $this->error_fixture( '#ffffff', [ 'error-tint' => '#332422' ] );
-		$this->assertArrayNotHasKey( '--newspack-ui-color-error-tint', Newspack_UI_Theme_Style::get_properties( $styles, $settings ) );
-
-		[ $styles, $settings ]          = $this->error_fixture(
-			'#1e1e1e',
-			[
-				'error'      => '#FACFD2',
-				'error-text' => '#FFC0C4',
-			]
-		);
-		$styles['elements']['textInput'] = [
-			'color' => [
-				'background' => '#ffffff',
-				'text'       => '#111111',
-			],
-		];
-		$properties                     = Newspack_UI_Theme_Style::get_properties( $styles, $settings );
-
-		$this->assertArrayNotHasKey( '--newspack-ui-color-error', $properties );
-		$this->assertSame( '#ffc0c4', $properties['--newspack-ui-color-error-text'] ?? null );
-	}
-
-	/**
-	 * A theme error color that is not plain hex cannot be checked, so the solved value stays.
-	 *
-	 * @dataProvider data_non_hex_error_colors
-	 *
-	 * @param string $role  The custom color role.
-	 * @param string $value The value.
-	 */
-	public function test_theme_error_colors_need_plain_hex( string $role, string $value ): void {
-		$colors          = [
-			'error'      => '#FFABAF',
-			'error-text' => '#FFC0C4',
-			'error-tint' => '#332422',
-		];
-		$colors[ $role ] = $value;
-		[ $styles, $settings ] = $this->error_fixture( '#1e1e1e', $colors );
-		$properties            = Newspack_UI_Theme_Style::get_properties( $styles, $settings );
-		$solved                = Newspack_UI_Theme_Style::get_properties( $styles, [] );
-		$name                  = '--newspack-ui-color-' . $role;
-
-		$this->assertSame( $solved[ $name ] ?? null, $properties[ $name ] ?? null );
-		foreach ( array_diff( array_keys( $colors ), [ $role ] ) as $other ) {
-			$this->assertSame( strtolower( $colors[ $other ] ), $properties[ '--newspack-ui-color-' . $other ] ?? null, $other );
-		}
-	}
-
-	/**
-	 * Non-hex error colors, by role.
-	 *
-	 * @return array
-	 */
-	public function data_non_hex_error_colors(): array {
-		return [
-			'var edge'       => [ 'error', 'var(--wp--preset--color--accent)' ],
-			'rgb text'       => [ 'error-text', 'rgb(255 192 196)' ],
-			'keyword tint'   => [ 'error-tint', 'maroon' ],
-			'hex with alpha' => [ 'error', '#ffabafcc' ],
-		];
-	}
-
-	/**
-	 * Theme error colors equal to Neutral's leave the solved ones alone, which move away from a red brand.
-	 */
-	public function test_theme_error_colors_equal_to_neutral_keep_the_solve(): void {
-		$styles = [
-			'color'    => [
 				'background' => '#ffffff',
 				'text'       => '#1e1e1e',
 			],
-			'elements' => [ 'button' => [ 'color' => [ 'background' => '#b32d2e' ] ] ],
 		];
-		$solved = Newspack_UI_Theme_Style::get_properties( $styles, [] );
-		$this->assertNotSame( '#b32d2e', $this->resolved( $solved, 'error-text' ) );
-
-		$settings = [
-			'custom' => [
+		$dark_base  = [
+			'color' => [
+				'background' => '#1e1e1e',
+				'text'       => '#ffffff',
+			],
+		];
+		$dark_field = [
+			'textInput' => [
 				'color' => [
-					'error'      => '#D63638',
-					'error-text' => '#B32D2E',
-					'error-tint' => '#FCF0F1',
+					'background' => '#2b2b2b',
+					'text'       => '#ffffff',
 				],
 			],
 		];
-		$this->assertSame( $solved, Newspack_UI_Theme_Style::get_properties( $styles, $settings ) );
+		$light_field = [
+			'textInput' => [
+				'color' => [
+					'background' => '#ffffff',
+					'text'       => '#1e1e1e',
+				],
+			],
+		];
+
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $light_base, [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $dark_base, [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $dark_field ], [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $dark_base + [ 'elements' => $light_field ], [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertStringContainsString( '--newspack-ui-color-scheme:dark;', Newspack_UI_Theme_Style::get_css( $dark_base, [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-color-scheme', Newspack_UI_Theme_Style::get_properties( [], [] ) );
 	}
 
 	/**

@@ -16,6 +16,7 @@ $caret-disabled: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 		border: var(--newspack-ui-field-border-width) solid var(--newspack-ui-field-border-color, var(--newspack-ui-color-input-border));
 		border-radius: var(--newspack-ui-field-radius);
 		color: var(--newspack-ui-field-ink);
+		color-scheme: var(--newspack-ui-color-scheme, light);
 		cursor: pointer;
 		display: block;
 		font-family: var(--newspack-ui-field-font-family);

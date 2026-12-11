@@ -137,7 +137,7 @@ In content filtered by `wp_kses_post()`, such as notice messages and modal conte
 
 ## Range slider
 
-A plain `input[type="range"]` inside `.newspack-ui` needs no class. It draws the browser's native slider with no field box, full width in a 20px control area, tinted with `accent-color` from `--newspack-ui-field-ink`: near-black in Neutral, and the field text color from the global styles with the Theme style (the block theme). Keyboard focus draws the focus ring and halo; a disabled slider takes the disabled ink.
+A plain `input[type="range"]` inside `.newspack-ui` needs no class. It draws the browser's native slider with no field box, full width in a 20px control area, tinted with `accent-color` from `--newspack-ui-field-ink`: near-black in Neutral, and the field text color from the global styles with the Theme style (the block theme). It sets `appearance: auto`, so a theme rule that strips native range styling, such as the classic theme's `appearance: none`, cannot remove the track. The track and thumb follow `--newspack-ui-color-scheme`: light in Neutral, and dark with the Theme style when the field background (or the base, when the fields have no background of their own) is dark. Number, date, time, color and select controls follow the same scheme. Keyboard focus draws the focus ring and halo; a disabled slider takes the disabled ink.
 
 Unlike a `meter`, a slider is a control: give it a visible `<label>`, and show the current value as text when the reader needs the exact number.
 

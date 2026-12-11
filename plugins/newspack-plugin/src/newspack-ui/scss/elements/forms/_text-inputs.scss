@@ -63,6 +63,17 @@
 		}
 	}
 
+	input[type="number"],
+	input[type="date"],
+	input[type="month"],
+	input[type="week"],
+	input[type="time"],
+	input[type="datetime"],
+	input[type="datetime-local"],
+	input[type="color"] {
+		color-scheme: var(--newspack-ui-color-scheme, light);
+	}
+
 	input[type="text"],
 	input[type="email"],
 	input[type="url"],

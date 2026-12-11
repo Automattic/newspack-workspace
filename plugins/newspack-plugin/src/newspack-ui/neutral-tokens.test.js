@@ -159,6 +159,22 @@ describe( 'Newspack UI Neutral tokens', () => {
 		expect( range[ 2 ] ).toMatch( /border:\s*0/ );
 		expect( range[ 2 ] ).toMatch( /background:\s*none/ );
 		expect( range[ 2 ] ).toMatch( /block-size:\s*var\(--newspack-ui-spacer-4\)/ );
+		expect( range[ 2 ] ).toMatch( /(^|[;\s])appearance:\s*auto\s*;/ );
+	} );
+
+	it( 'draw native control glyphs in the color scheme the Theme style prints, light by default', () => {
+		const rules = rulesOf( stylesheet );
+		const schemeOf = pattern =>
+			rules
+				.filter( ( [ , selector ] ) => selector.split( ',' ).some( part => pattern.test( part.trim() ) ) )
+				.map( ( [ , , body ] ) => ( body.match( /color-scheme:\s*([^;]+);/ ) || [] )[ 1 ] )
+				.filter( Boolean );
+		[ 'range', 'number', 'date', 'time', 'datetime-local', 'color' ].forEach( type => {
+			expect( schemeOf( new RegExp( `^\\.newspack-ui input\\[type="?${ type }"?\\]$` ) ) ).toEqual( [
+				'var(--newspack-ui-color-scheme, light)',
+			] );
+		} );
+		expect( schemeOf( /^\.newspack-ui select$/ ) ).toEqual( [ 'var(--newspack-ui-color-scheme, light)' ] );
 	} );
 
 	it( 'draw the code input from the field background and ink', () => {
