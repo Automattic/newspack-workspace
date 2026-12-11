@@ -67,6 +67,7 @@ class Group_Subscription_MyAccount {
 		add_filter( 'woocommerce_get_query_vars', [ __CLASS__, 'add_group_endpoint' ] );
 		add_action( 'woocommerce_account_' . self::GROUP_ENDPOINT . '_endpoint', [ __CLASS__, 'resolve_group_landing' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'redirect_legacy_manage_members' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'redirect_one_seat_group_page' ] );
 		add_filter( 'wcs_get_users_subscriptions', [ __CLASS__, 'inject_member_group_subscriptions' ], 15, 2 );
 		add_filter( 'map_meta_cap', [ __CLASS__, 'grant_group_member_view_order_cap' ], 15, 4 );
 		// Remove a departing user from their group memberships before WooCommerce
@@ -168,11 +169,6 @@ class Group_Subscription_MyAccount {
 
 		if ( $subscription_id ) {
 			$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription_id );
-			// A one-seat subscription has no group page, so its owner lands on the subscription itself.
-			if ( $subscription && $user_id === (int) $subscription->get_user_id() && ! Group_Subscription::is_group( $subscription ) ) {
-				wp_safe_redirect( $subscription->get_view_order_url() );
-				exit;
-			}
 			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) ) {
 				wp_safe_redirect(
 					add_query_arg(
@@ -225,6 +221,28 @@ class Group_Subscription_MyAccount {
 	 */
 	public static function render_group_picker( $managed ) {
 		\wc_get_template( 'myaccount/group-picker.php', [ 'managed' => $managed ] );
+	}
+
+	/**
+	 * Send the owner of a one-seat subscription from its group page to the subscription
+	 * itself, since one seat is not a group and has no group page. Anyone else falls
+	 * through to resolve_group_landing()'s own handling.
+	 *
+	 * Runs on template_redirect, before any output, for the same reason as
+	 * redirect_legacy_manage_members().
+	 */
+	public static function redirect_one_seat_group_page() {
+		global $wp;
+		$subscription_id = absint( $wp->query_vars[ self::GROUP_ENDPOINT ] ?? 0 );
+		if ( ! $subscription_id || ! is_user_logged_in() ) {
+			return;
+		}
+		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription_id );
+		if ( ! $subscription || get_current_user_id() !== (int) $subscription->get_user_id() || Group_Subscription::is_group( $subscription ) ) {
+			return;
+		}
+		wp_safe_redirect( $subscription->get_view_order_url() );
+		exit;
 	}
 
 	/**

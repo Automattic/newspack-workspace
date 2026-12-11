@@ -349,7 +349,8 @@ class Group_Subscription {
 	}
 
 	/**
-	 * Check if a subscription is a group subscription.
+	 * Check if a subscription is a group subscription: is_group(), except that it answers
+	 * false on My Account while WooCommerce Memberships is active.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 *

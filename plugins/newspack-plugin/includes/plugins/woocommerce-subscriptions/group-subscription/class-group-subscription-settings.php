@@ -34,7 +34,7 @@ class Group_Subscription_Settings {
 		'limit'        => 0,
 		'name'         => '',
 		'pricing_mode' => self::PRICING_MODE_PER_TEAM,
-		'min_seats'    => self::MIN_SEATS,
+		'min_seats'    => 1,
 		'max_seats'    => 0,
 	];
 
@@ -248,9 +248,11 @@ class Group_Subscription_Settings {
 				__( 'The fewest seats a buyer can purchase, %d or more. The subscription price is charged per seat.', 'newspack-plugin' ),
 				self::MIN_SEATS
 			),
-			'default'           => self::DEFAULT_SETTINGS['min_seats'],
+			'default'           => self::MIN_SEATS,
 			'product_types'     => [ 'subscription', 'subscription_variation' ],
 			'type'              => 'number',
+			// A product saved before groups needed two seats keeps selling from one.
+			'legacy_min'        => 1,
 			'custom_attributes' => [
 				'step' => 1,
 				'min'  => self::MIN_SEATS,
@@ -396,7 +398,7 @@ class Group_Subscription_Settings {
 		$min_meta                 = $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats', true );
 		$max_meta                 = $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'max_seats', true );
 		$settings['pricing_mode'] = self::PRICING_MODE_PER_SEAT === $mode_meta ? self::PRICING_MODE_PER_SEAT : self::PRICING_MODE_PER_TEAM;
-		$settings['min_seats']    = '' !== $min_meta ? max( self::MIN_SEATS, absint( $min_meta ) ) : $settings['min_seats'];
+		$settings['min_seats']    = '' !== $min_meta ? max( 1, absint( $min_meta ) ) : $settings['min_seats'];
 		$settings['max_seats']    = '' !== $max_meta ? absint( $max_meta ) : $settings['max_seats'];
 
 		/**
@@ -565,7 +567,8 @@ class Group_Subscription_Settings {
 	 * switch, which prices the change and takes payment. This is the support-side
 	 * correction -- a goodwill seat, a miscounted order -- so it rescales the
 	 * existing line item in place rather than raising an order. It keeps the floor
-	 * the switch guard applies: seats never fall below the people already in them.
+	 * the switch guard applies: seats never fall below the people already in them,
+	 * and never below MIN_SEATS, the two seats a group needs.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 * @param int                  $seats        The new seat count, including the owner.
@@ -588,7 +591,7 @@ class Group_Subscription_Settings {
 				Group_Subscription_Seats::ERROR_CODE,
 				sprintf(
 					/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
-					__( 'A %1$s needs at least %2$d seats, including the owner.', 'newspack-plugin' ),
+					_n( 'A %1$s needs at least %2$d seat, including the owner.', 'A %1$s needs at least %2$d seats, including the owner.', self::MIN_SEATS, 'newspack-plugin' ),
 					Group_Subscription::get_label_lower( 'singular' ),
 					self::MIN_SEATS
 				),
@@ -891,8 +894,8 @@ class Group_Subscription_Settings {
 						// Capacity in per-seat mode is the purchased seat count, so there is no
 						// limit to override: the admin edits the seat count itself. The min is
 						// only a browser hint; set_seat_quantity() is what refuses a cut below
-						// occupancy or the minimum. A subscription already under the minimum keeps
-						// its own count as the hint, so the field can't block saving the screen.
+						// occupancy or the minimum. The hint never exceeds the current count, so a
+						// subscription already under it can still be saved.
 						$occupied_seats = Group_Subscription_Seats::get_occupancy( $subscription );
 						\woocommerce_wp_text_input(
 							[
@@ -906,7 +909,7 @@ class Group_Subscription_Settings {
 								'wrapper_class'     => 'show_if_newspack_group_subscription_enabled',
 								'custom_attributes' => [
 									'step' => 1,
-									'min'  => max( min( self::MIN_SEATS, (int) $settings['limit'] ), $occupied_seats ),
+									'min'  => min( (int) $settings['limit'], max( self::MIN_SEATS, $occupied_seats ) ),
 								],
 							]
 						);

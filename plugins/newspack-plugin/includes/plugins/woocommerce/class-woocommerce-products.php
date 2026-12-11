@@ -176,20 +176,64 @@ class WooCommerce_Products {
 	 * minimum is hidden that way on every product not priced per seat. A blank value takes
 	 * the option's default.
 	 *
+	 * An option with a `legacy_min` keeps a stored value between that and its minimum, so
+	 * raising a minimum never rewrites what an existing product already sells. It holds
+	 * only while the value is left as stored; anything else meets the current minimum.
+	 *
 	 * @param mixed $value         The stored or submitted value.
 	 * @param array $option_config The option's config.
+	 * @param mixed $stored        The value the product already stores, when there is one.
 	 *
-	 * @return int The value, no lower than the field's minimum.
+	 * @return int The value, no lower than the field's minimum unless it is the stored legacy value.
 	 */
-	private static function get_number_option_value( $value, $option_config ) {
+	private static function get_number_option_value( $value, $option_config, $stored = null ) {
 		if ( null === $value || '' === $value ) {
 			$value = $option_config['default'] ?? 0;
 		}
 		$value = intval( $value );
-		if ( isset( $option_config['custom_attributes']['min'] ) ) {
-			$value = max( intval( $option_config['custom_attributes']['min'] ), $value );
+		if ( ! isset( $option_config['custom_attributes']['min'] ) ) {
+			return $value;
 		}
-		return $value;
+		$min    = intval( $option_config['custom_attributes']['min'] );
+		$legacy = self::get_legacy_number_value( $option_config, $stored );
+		if ( null !== $legacy && ( $value === $legacy || $value === intval( $stored ) ) ) {
+			return $legacy;
+		}
+		return max( $min, $value );
+	}
+
+	/**
+	 * A stored number below its field's minimum that the field still accepts, because the
+	 * option declares a `legacy_min` it meets. Null when there is no such value.
+	 *
+	 * @param array $option_config The option's config.
+	 * @param mixed $stored        The value the product already stores.
+	 *
+	 * @return int|null
+	 */
+	private static function get_legacy_number_value( $option_config, $stored ) {
+		if ( ! isset( $option_config['legacy_min'], $option_config['custom_attributes']['min'] ) || null === $stored || '' === $stored ) {
+			return null;
+		}
+		$stored = max( intval( $option_config['legacy_min'] ), intval( $stored ) );
+		return $stored < intval( $option_config['custom_attributes']['min'] ) ? $stored : null;
+	}
+
+	/**
+	 * Lower a number field's minimum to the legacy value it shows, so the browser still
+	 * submits the form with it.
+	 *
+	 * @param array $option_config The option's config, with its `value` set.
+	 * @param mixed $stored        The value the product already stores.
+	 *
+	 * @return array The config.
+	 */
+	private static function allow_legacy_number_value( $option_config, $stored ) {
+		$legacy = self::get_legacy_number_value( $option_config, $stored );
+		if ( null !== $legacy && intval( $option_config['value'] ) === $legacy ) {
+			$option_config['custom_attributes']['min'] = $legacy;
+		}
+		return $option_config;
 	}
 
 	/**
@@ -322,7 +366,9 @@ class WooCommerce_Products {
 			}
 			$option_type = $option_config['type'];
 			if ( $option_type === 'number' ) {
-				$option_config['value'] = self::get_number_option_value( $product->get_meta( $option_config['id'] ), $option_config );
+				$stored                 = $product->get_meta( $option_config['id'] );
+				$option_config['value'] = self::get_number_option_value( $stored, $option_config, $stored );
+				$option_config          = self::allow_legacy_number_value( $option_config, $stored );
 			}
 			if ( $option_type === 'select' && isset( $option_config['options'] ) ) {
 				\woocommerce_wp_select( $option_config );
@@ -358,7 +404,9 @@ class WooCommerce_Products {
 			$option_config['id']    = $option_id . '_' . $loop;
 			$option_config['name']  = $option_id . '[' . $loop . ']';
 			if ( $option_type === 'number' ) {
-				$option_config['value'] = self::get_number_option_value( $option_config['value'], $option_config );
+				$stored                 = $option_config['value'];
+				$option_config['value'] = self::get_number_option_value( $stored, $option_config, $stored );
+				$option_config          = self::allow_legacy_number_value( $option_config, $stored );
 			}
 
 			// Add form-row class for variations.
@@ -409,7 +457,7 @@ class WooCommerce_Products {
 			if ( $value_type === 'boolean' ) {
 				$option_value = isset( $_POST[ $meta_key ] ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
-				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ] ) ) : null, $option_config ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ] ) ) : null, $option_config, $product->get_meta( $meta_key ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} else {
 				$option_value = isset( $_POST[ $meta_key ] ) ? sanitize_text_field( $_POST[ $meta_key ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}
@@ -447,7 +495,7 @@ class WooCommerce_Products {
 			if ( $value_type === 'boolean' ) {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) && ( $_POST[ $meta_key ][ $i ] === 'yes' || $_POST[ $meta_key ][ $i ] === 'on' ) ? \wc_bool_to_string( true ) : \wc_bool_to_string( false ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} elseif ( $value_type === 'number' ) {
-				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ][ $i ] ) ) : null, $option_config ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+				$option_value = self::get_number_option_value( isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( wp_unslash( $_POST[ $meta_key ][ $i ] ) ) : null, $option_config, $variation->get_meta( $meta_key ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			} else {
 				$option_value = isset( $_POST[ $meta_key ][ $i ] ) ? sanitize_text_field( $_POST[ $meta_key ][ $i ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			}

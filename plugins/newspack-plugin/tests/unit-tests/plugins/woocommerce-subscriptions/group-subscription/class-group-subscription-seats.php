@@ -676,12 +676,12 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create() );
 		$_REQUEST['switch-subscription'] = 934;
 
-		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 2 ) );
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 1 ) );
 	}
 
 	/**
 	 * Without a switch request there is no group to measure, so a first purchase
-	 * of the minimum two seats passes however full someone else's group is.
+	 * of a single seat still passes.
 	 */
 	public function test_first_purchase_is_not_measured_against_occupancy() {
 		$subscription = $this->make_group_subscription(
@@ -692,7 +692,7 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 			]
 		);
 
-		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 2 ) );
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], $this->product_id_for( $subscription ), 0, 1 ) );
 	}
 
 	/**
@@ -920,52 +920,54 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A group is the owner plus at least one more person, so a per-seat plan never
-	 * sells fewer than two seats, even when its stored minimum predates the rule.
+	 * A per-seat plan saved with a minimum of 1 before groups needed two seats keeps
+	 * selling from one seat, everywhere a reader can buy it. Buyers pay what they
+	 * always did; a one-seat purchase is simply not a group.
 	 */
-	public function test_per_seat_plans_sell_at_least_two_seats() {
+	public function test_an_existing_one_seat_minimum_still_sells_one_seat() {
 		global $wc_mock_notices;
 		$product = $this->make_per_seat_product( 960, 1, 0 );
 
-		$this->assertSame( 2, Group_Subscription_Seats::get_bounds( $product )['min'] );
-		$this->assertSame( 2, Group_Subscription_Seats::get_field_args( $product )['min'] );
+		$this->assertSame( 1, Group_Subscription_Seats::get_bounds( $product )['min'] );
+		$this->assertSame( 1, Group_Subscription_Seats::get_field_args( $product )['min'] );
+		$this->assertTrue( Group_Subscription_Seats::validate_quantity( $product, 1 ) );
+		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 960, 1 ) );
+		$this->assertTrue( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 960 ], 1 ) );
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], 960, 0, 1 ) );
+		$this->assertSame( 1, Group_Subscription_Seats::clamp_modal_quantity( null, 960, 1 ) );
+		$this->assertEmpty( $wc_mock_notices );
 
-		$result = Group_Subscription_Seats::validate_quantity( $product, 1 );
-		$this->assertWPError( $result );
-		$this->assertSame( 'Choose at least 2 seats, including your own.', $result->get_error_message() );
-		$this->assertTrue( Group_Subscription_Seats::validate_quantity( $product, 2 ) );
-
-		$this->assertFalse( Group_Subscription_Seats::validate_add_to_cart( true, 960, 1 ) );
-		$this->assertSame( 'Choose at least 2 seats, including your own.', $wc_mock_notices[0]['notice'] );
-		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 960, 2 ) );
-		$this->assertSame( 2, Group_Subscription_Seats::clamp_modal_quantity( null, 960, 1 ) );
+		$this->assertFalse( Group_Subscription::is_group( $this->make_group_subscription( 961, [ 'quantity' => 1 ] ) ), 'The one-seat subscription it sells is not a group.' );
 	}
 
 	/**
-	 * The cart and the modal checkout's direct add are held to the same two-seat floor.
+	 * A plan with a minimum of 2, the default for new products, refuses a single seat
+	 * in the cart and in the modal checkout's direct add.
 	 */
-	public function test_cart_refuses_a_single_seat() {
-		$this->make_per_seat_product( 961, 1, 0 );
+	public function test_a_two_seat_minimum_refuses_one_seat() {
+		global $wc_mock_notices;
+		$this->make_per_seat_product( 962, 2, 0 );
 
-		$this->assertFalse( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 961 ], 1 ) );
-		$this->assertTrue( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 961 ], 2 ) );
+		$this->assertFalse( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 962 ], 1 ) );
+		$this->assertSame( 'Choose at least 2 seats, including your own.', $wc_mock_notices[0]['notice'] );
+		$this->assertTrue( Group_Subscription_Seats::validate_cart_update( true, 'key', [ 'product_id' => 962 ], 2 ) );
 
 		$this->expectException( \Exception::class );
 		$this->expectExceptionMessage( 'Choose at least 2 seats, including your own.' );
-		Group_Subscription_Seats::guard_add_cart_item_data( [], 961, 0, 1 );
+		Group_Subscription_Seats::guard_add_cart_item_data( [], 962, 0, 1 );
 	}
 
 	/**
-	 * A one-seat subscription bought before the rule can still renew at the one seat
-	 * it has: the floor applies to what a reader chooses to buy.
+	 * A one-seat subscription still renews at the one seat it has, even on a plan that
+	 * now sells from two: the minimum applies to what a reader chooses to buy.
 	 */
 	public function test_a_one_seat_subscription_still_renews() {
 		global $wc_mock_notices;
-		$this->make_per_seat_product( 962, 1, 0 );
+		$this->make_per_seat_product( 971, 2, 0 );
 		$cart_item_data = [ 'subscription_renewal' => [ 'subscription_id' => 125 ] ];
 
-		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 962, 1, 0, [], $cart_item_data ) );
-		$this->assertSame( $cart_item_data, Group_Subscription_Seats::guard_add_cart_item_data( $cart_item_data, 962, 0, 1 ) );
+		$this->assertTrue( Group_Subscription_Seats::validate_add_to_cart( true, 971, 1, 0, [], $cart_item_data ) );
+		$this->assertSame( $cart_item_data, Group_Subscription_Seats::guard_add_cart_item_data( $cart_item_data, 971, 0, 1 ) );
 		$this->assertEmpty( $wc_mock_notices );
 	}
 
@@ -1045,7 +1047,9 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		$this->assertWPError( $result );
 		$this->assertSame( 'newspack_group_subscription_invite_not_found', $result->get_error_code() );
 		$this->assertSame( [], Group_Subscription::get_members( $subscription ) );
-		$this->assertWPError( Group_Subscription_Invite::generate_invite( $subscription, 'someone@example.com', false ) );
+		$refused = Group_Subscription_Invite::generate_invite( $subscription, 'someone@example.com', false );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'newspack_group_subscription_invite_invalid_subscription', $refused->get_error_code() );
 	}
 
 	/**
@@ -1058,5 +1062,96 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		$html = Group_Subscription_Settings::filter_subscription_column_content( '', $subscription, 'order_title' );
 
 		$this->assertStringContainsString( '1 of 1 seats', $html );
+	}
+
+	/**
+	 * The Store API reads a per-seat product's stored seat bounds, so the block cart's
+	 * stepper, cart/update-item and the Product Collection add button keep to them. A
+	 * cart item taking a payment for an existing subscription keeps its quantity, and
+	 * other products are left alone.
+	 */
+	public function test_store_api_quantity_limits_follow_the_stored_bounds() {
+		$two_to_five = $this->make_per_seat_product( 972, 2, 5 );
+		$legacy      = $this->make_per_seat_product( 973, 1, 0 );
+		$flat        = $this->make_flat_product( 974 );
+		$renewal     = [ 'subscription_renewal' => [ 'subscription_id' => 126 ] ];
+
+		$this->assertSame( 2, Group_Subscription_Seats::store_api_quantity_minimum( 1, $two_to_five, null ) );
+		$this->assertSame( 5, Group_Subscription_Seats::store_api_quantity_maximum( 9999, $two_to_five, null ) );
+		$this->assertSame( 1, Group_Subscription_Seats::store_api_quantity_minimum( 1, $legacy, null ), 'A product saved with a minimum of 1 keeps it.' );
+		$this->assertSame( 9999, Group_Subscription_Seats::store_api_quantity_maximum( 9999, $legacy, null ) );
+		$this->assertSame( 1, Group_Subscription_Seats::store_api_quantity_minimum( 1, $two_to_five, $renewal ) );
+		$this->assertSame( 9999, Group_Subscription_Seats::store_api_quantity_maximum( 9999, $two_to_five, $renewal ) );
+		$this->assertSame( 1, Group_Subscription_Seats::store_api_quantity_minimum( 1, $flat, null ) );
+	}
+
+	/**
+	 * A group switching on a plan whose maximum was lowered under it keeps the seats it
+	 * already holds as its Store API maximum.
+	 */
+	public function test_store_api_maximum_keeps_a_switching_groups_seats() {
+		$subscription = $this->make_group_subscription(
+			975,
+			[
+				'quantity'  => 8,
+				'min_seats' => 2,
+				'max_seats' => 5,
+			]
+		);
+		wp_set_current_user( (int) $subscription->get_user_id() );
+		$product   = wc_get_product( $this->product_id_for( $subscription ) );
+		$cart_item = [ 'subscription_switch' => [ 'subscription_id' => 975 ] ];
+
+		$this->assertSame( 8, Group_Subscription_Seats::store_api_quantity_maximum( 9999, $product, $cart_item ) );
+	}
+
+	/**
+	 * A per-seat plan stored with a minimum and maximum of 1 sells exactly one seat, at
+	 * one seat's price, as it did before groups needed two seats.
+	 */
+	public function test_a_one_seat_plan_sells_exactly_one_seat() {
+		$product = $this->make_per_seat_product( 976, 1, 1 );
+
+		$this->assertSame(
+			[
+				'min' => 1,
+				'max' => 1,
+			],
+			Group_Subscription_Seats::get_bounds( $product )
+		);
+		$this->assertTrue( Group_Subscription_Seats::validate_quantity( $product, 1 ) );
+		$this->assertWPError( Group_Subscription_Seats::validate_quantity( $product, 2 ) );
+		$this->assertSame( 1, Group_Subscription_Seats::clamp_modal_quantity( null, 976, 1 ) );
+	}
+
+	/**
+	 * A one-seat subscription switching to another period or tier keeps its one seat,
+	 * even when the plan it moves to sells from two. Anything else meets the new plan's
+	 * minimum.
+	 */
+	public function test_a_switch_keeps_the_seats_already_paid_for() {
+		$subscription = $this->make_group_subscription( 977, [ 'quantity' => 1 ] );
+		$this->make_per_seat_product( 978, 2, 0 );
+		wp_set_current_user( (int) $subscription->get_user_id() );
+		$_REQUEST['switch-subscription'] = 977;
+
+		$this->assertSame( [], Group_Subscription_Seats::guard_add_cart_item_data( [], 978, 0, 1 ) );
+		$this->assertSame( 1, Group_Subscription_Seats::clamp_modal_quantity( null, 978, 1 ) );
+		$this->assertSame( 1, Group_Subscription_Seats::store_api_quantity_minimum( 1, wc_get_product( 978 ), [ 'subscription_switch' => [ 'subscription_id' => 977 ] ] ) );
+		$this->assertTrue(
+			Group_Subscription_Seats::validate_cart_update(
+				true,
+				'key',
+				[
+					'product_id'          => 978,
+					'subscription_switch' => [ 'subscription_id' => 977 ],
+				],
+				1 
+			) 
+		);
+
+		unset( $_REQUEST['switch-subscription'] );
+		$this->expectException( \Exception::class );
+		Group_Subscription_Seats::guard_add_cart_item_data( [], 978, 0, 1 );
 	}
 }

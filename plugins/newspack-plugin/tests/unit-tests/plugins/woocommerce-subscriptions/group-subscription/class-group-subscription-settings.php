@@ -710,7 +710,7 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 
 		$defaults = Group_Subscription_Settings::get_product_settings( $bare );
 		$this->assertSame( Group_Subscription_Settings::PRICING_MODE_PER_TEAM, $defaults['pricing_mode'] );
-		$this->assertSame( 2, $defaults['min_seats'] );
+		$this->assertSame( 1, $defaults['min_seats'] );
 		$this->assertSame( 0, $defaults['max_seats'] );
 
 		$settings = Group_Subscription_Settings::get_product_settings( $per_seat );
@@ -777,12 +777,11 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The product editor never shows a seat minimum below 2. The field carries `min="2"`, and
-	 * the browser refuses to submit the product form while a field sits below its minimum,
-	 * even when the field is hidden because the product isn't priced per seat. A stored 0 or
-	 * 1, from before groups needed two seats, would leave the publisher unable to save the product.
+	 * A product saved before groups needed two seats keeps the seat minimum it sells at. The
+	 * editor shows a stored 1 as 1, and a stored 0, which has always sold from one seat, as 1,
+	 * rather than raising either to the new minimum of 2.
 	 */
-	public function test_seat_minimum_below_floor_renders_at_floor() {
+	public function test_existing_seat_minimum_below_two_renders_as_stored() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
 			define( 'NEWSPACK_CONTENT_GATES', true );
 		}
@@ -815,13 +814,62 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$variation_form = ob_get_clean();
 		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
-		$this->assertStringContainsString( 'name="' . $meta_key . '" value="2"', $product_form, 'A product with a stored 1 should show a seat minimum of 2.' );
-		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="2"', $variation_form, 'A variation with a stored 0 should show a seat minimum of 2.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="1"', $product_form, 'A product with a stored 1 should keep showing a seat minimum of 1.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="1"', $variation_form, 'A variation with a stored 0 should show the one seat it sells from.' );
 	}
 
 	/**
-	 * Saving a product whose seat minimum field is blank stores 2 rather than 0, so the stored
-	 * value is one the field accepts without relying on the editor to correct it on display.
+	 * Saving an existing product with its seat minimum of 1 left as it is keeps 1, so an
+	 * unrelated edit never changes what buyers can purchase. A new value has to meet the
+	 * current minimum of 2.
+	 */
+	public function test_existing_seat_minimum_of_one_survives_a_save() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$meta_key = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'min_seats';
+
+		$legacy    = wc_create_mock_product(
+			[
+				'id'   => 9004,
+				'type' => 'subscription',
+				'meta' => [ $meta_key => 1 ],
+			]
+		);
+		$variation = wc_create_mock_product(
+			[
+				'id'   => 9005,
+				'type' => 'subscription_variation',
+				'meta' => [ $meta_key => 1 ],
+			]
+		);
+		$raised    = wc_create_mock_product(
+			[
+				'id'   => 9006,
+				'type' => 'subscription',
+				'meta' => [ $meta_key => 3 ],
+			]
+		);
+
+		$_POST = [
+			'product-type' => 'subscription',
+			$meta_key      => '1',
+		];
+		\Newspack\WooCommerce_Products::save_custom_product_options( $legacy->get_id() );
+		\Newspack\WooCommerce_Products::save_custom_product_options( $raised->get_id() );
+		$_POST = [ $meta_key => [ 2 => '1' ] ];
+		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 2 );
+		$_POST = [];
+
+		$this->assertSame( 1, $legacy->get_meta( $meta_key ), 'A product left at its stored minimum of 1 should keep it.' );
+		$this->assertSame( 1, $variation->get_meta( $meta_key ), 'A variation left at its stored minimum of 1 should keep it.' );
+		$this->assertSame( 2, $raised->get_meta( $meta_key ), 'A product can not be lowered below the minimum of 2.' );
+		$this->assertSame( 1, Group_Subscription_Settings::get_product_settings( $legacy )['min_seats'], 'The product still sells from one seat.' );
+	}
+
+	/**
+	 * A new product's seat minimum defaults to 2, the fewest seats a group can have, so a blank
+	 * field saves 2.
 	 */
 	public function test_blank_seat_minimum_saves_at_floor() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {

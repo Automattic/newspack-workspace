@@ -48,6 +48,10 @@ class Group_Subscription_Seats {
 		\add_filter( 'woocommerce_add_to_cart_validation', [ __CLASS__, 'validate_add_to_cart' ], 10, 6 );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'guard_add_cart_item_data' ], 9, 4 );
 		\add_filter( 'woocommerce_update_cart_validation', [ __CLASS__, 'validate_cart_update' ], 10, 4 );
+		// The block cart's stepper, the Store API's cart/update-item and the Product
+		// Collection add button read their limits here rather than from the classic input.
+		\add_filter( 'woocommerce_store_api_product_quantity_minimum', [ __CLASS__, 'store_api_quantity_minimum' ], 10, 3 );
+		\add_filter( 'woocommerce_store_api_product_quantity_maximum', [ __CLASS__, 'store_api_quantity_maximum' ], 10, 3 );
 
 		// The modal checkout has no quantity field of its own. This turns one on for
 		// per-seat products; newspack-blocks owns the markup and the AJAX round trip.
@@ -106,7 +110,7 @@ class Group_Subscription_Seats {
 	 */
 	public static function get_bounds( $product ) {
 		$settings = Group_Subscription_Settings::get_product_settings( $product );
-		$min      = max( Group_Subscription_Settings::MIN_SEATS, (int) $settings['min_seats'] );
+		$min      = max( 1, (int) $settings['min_seats'] );
 		$max      = max( 0, (int) $settings['max_seats'] );
 		// Nothing stops a publisher saving a maximum below the minimum, which would
 		// leave the product unbuyable at any seat count, with no error naming why.
@@ -170,12 +174,19 @@ class Group_Subscription_Seats {
 	 * @param int             $quantity   Requested seat count.
 	 * @param int             $held_seats Seats the buyer already holds on this plan, which the
 	 *                                    maximum may not push them below. 0 when they hold none.
+	 * @param int             $kept_seats Seats a switching per-seat subscription already pays for,
+	 *                                    which the minimum may not push them above. 0 when not switching.
 	 *
 	 * @return true|\WP_Error True when the quantity fits the bounds, a WP_Error otherwise.
 	 */
-	public static function validate_quantity( $product, $quantity, $held_seats = 0 ) {
+	public static function validate_quantity( $product, $quantity, $held_seats = 0, $kept_seats = 0 ) {
 		$quantity = (int) $quantity;
 		$bounds   = self::get_bounds( $product );
+		// A switch changes the plan, not the group: a one-seat subscription moving to
+		// another billing period or tier keeps its one seat whatever the new plan's minimum.
+		if ( (int) $kept_seats > 0 ) {
+			$bounds['min'] = min( $bounds['min'], (int) $kept_seats );
+		}
 		// A group that already holds more seats than the plan now sells keeps them:
 		// the maximum bounds what may be bought, not what has been. Without this a
 		// publisher lowering it leaves those owners no submittable seat count at all.
@@ -186,8 +197,8 @@ class Group_Subscription_Seats {
 			return new \WP_Error(
 				self::ERROR_CODE,
 				sprintf(
-					/* translators: %d: minimum seats, 2 or more. */
-					__( 'Choose at least %d seats, including your own.', 'newspack-plugin' ),
+					/* translators: %d: minimum seats. */
+					_n( 'Choose at least %d seat, including your own.', 'Choose at least %d seats, including your own.', $bounds['min'], 'newspack-plugin' ),
 					$bounds['min']
 				),
 				[ 'status' => 400 ]
@@ -198,13 +209,58 @@ class Group_Subscription_Seats {
 				self::ERROR_CODE,
 				sprintf(
 					/* translators: %d: maximum seats. */
-					__( 'Choose no more than %d seats.', 'newspack-plugin' ),
+					_n( 'Choose no more than %d seat.', 'Choose no more than %d seats.', $bounds['max'], 'newspack-plugin' ),
 					$bounds['max']
 				),
 				[ 'status' => 400 ]
 			);
 		}
 		return true;
+	}
+
+	/**
+	 * The Store API's minimum quantity for a per-seat product: its seat minimum.
+	 *
+	 * A cart item WooCommerce Subscriptions added to take a payment keeps its quantity,
+	 * the same exemption get_quantity_error() makes.
+	 *
+	 * @param int|float   $minimum   The minimum so far.
+	 * @param \WC_Product $product   The product.
+	 * @param array|null  $cart_item The cart item, when the product is in the cart.
+	 *
+	 * @return int|float
+	 */
+	public static function store_api_quantity_minimum( $minimum, $product, $cart_item = null ) {
+		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || self::is_wcs_payment_cart_item( $cart_item ) ) {
+			return $minimum;
+		}
+		$min       = self::get_bounds( $product )['min'];
+		$switch_id = is_array( $cart_item ) ? (int) ( $cart_item['subscription_switch']['subscription_id'] ?? 0 ) : 0;
+		$kept      = self::get_kept_seats( self::get_owned_switch_subscription( $switch_id ) );
+		return max( $minimum, $kept > 0 ? min( $min, $kept ) : $min );
+	}
+
+	/**
+	 * The Store API's maximum quantity for a per-seat product: its seat maximum, or the
+	 * seats a switching group already holds when that is more.
+	 *
+	 * @param int|float   $maximum   The maximum so far.
+	 * @param \WC_Product $product   The product.
+	 * @param array|null  $cart_item The cart item, when the product is in the cart.
+	 *
+	 * @return int|float
+	 */
+	public static function store_api_quantity_maximum( $maximum, $product, $cart_item = null ) {
+		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) || self::is_wcs_payment_cart_item( $cart_item ) ) {
+			return $maximum;
+		}
+		$bounds = self::get_bounds( $product );
+		if ( $bounds['max'] <= 0 ) {
+			return $maximum;
+		}
+		$switch_id = is_array( $cart_item ) ? (int) ( $cart_item['subscription_switch']['subscription_id'] ?? 0 ) : 0;
+		$held      = self::get_held_seats( self::get_owned_switch_subscription( $switch_id ), $product );
+		return min( $maximum, max( $bounds['max'], $held ) );
 	}
 
 	/**
@@ -242,12 +298,15 @@ class Group_Subscription_Seats {
 		if ( ! $product || ! Group_Subscription_Settings::is_per_seat( $product ) ) {
 			return $vouched;
 		}
-		$bounds   = self::get_bounds( $product );
-		$quantity = max( (int) $requested, $bounds['min'] );
+		$bounds       = self::get_bounds( $product );
+		$subscription = self::get_owned_switch_subscription();
+		$kept         = self::get_kept_seats( $subscription );
+		$min          = $kept > 0 ? min( $bounds['min'], $kept ) : $bounds['min'];
+		$quantity     = max( (int) $requested, $min );
 		// Same exemption validate_quantity() applies: a group above a lowered maximum
 		// keeps its seats, so the clamp must not pull the count under the floor the
 		// occupancy guard enforces.
-		$held = self::get_held_seats( self::get_owned_switch_subscription(), $product );
+		$held = self::get_held_seats( $subscription, $product );
 		$max  = $bounds['max'] > 0 ? max( $bounds['max'], $held ) : 0;
 		return $max > 0 ? min( $quantity, $max ) : $quantity;
 	}
@@ -278,6 +337,10 @@ class Group_Subscription_Seats {
 			}
 			return $args;
 		}
+		$kept = self::get_kept_seats( self::get_owned_switch_subscription() );
+		if ( $kept > 0 ) {
+			$field['min'] = min( $field['min'], $kept );
+		}
 		$args['input_id']     = self::get_quantity_input_id( $product );
 		$args['min_value']    = $field['min'];
 		$args['max_value']    = $field['max'] > 0 ? $field['max'] : '';
@@ -304,7 +367,8 @@ class Group_Subscription_Seats {
 	public static function available_variation_args( $data, $product, $variation ) {
 		$field = self::get_field_args( $variation );
 		if ( $field ) {
-			$data['min_qty'] = $field['min'];
+			$kept            = self::get_kept_seats( self::get_owned_switch_subscription() );
+			$data['min_qty'] = $kept > 0 ? min( $field['min'], $kept ) : $field['min'];
 			$data['max_qty'] = $field['max'] > 0 ? $field['max'] : '';
 		} elseif ( self::is_flat_group( $variation ) ) {
 			$data['max_qty'] = 1;
@@ -509,6 +573,23 @@ class Group_Subscription_Seats {
 	}
 
 	/**
+	 * The seats a per-seat subscription pays for on its seat line, whatever product that
+	 * line is. A switch to another period or tier may keep them, even below the new plan's
+	 * minimum. Zero when there is no subscription or it isn't priced per seat.
+	 *
+	 * @param \WC_Subscription|null $subscription The subscription being switched, if any.
+	 *
+	 * @return int
+	 */
+	public static function get_kept_seats( $subscription ) {
+		if ( ! $subscription || ! Group_Subscription_Settings::is_per_seat( $subscription ) ) {
+			return 0;
+		}
+		$item = Group_Subscription_Settings::get_seat_line_item( $subscription );
+		return $item ? max( 0, (int) $item->get_quantity() ) : 0;
+	}
+
+	/**
 	 * Count the seats a group has already committed.
 	 *
 	 * Everyone in the group — the owner included — occupies a seat, and so does
@@ -694,7 +775,7 @@ class Group_Subscription_Seats {
 			return null;
 		}
 		$subscription = self::get_owned_switch_subscription( $switch_subscription_id );
-		$result       = self::validate_quantity( $product, $quantity, self::get_held_seats( $subscription, $product ) );
+		$result       = self::validate_quantity( $product, $quantity, self::get_held_seats( $subscription, $product ), self::get_kept_seats( $subscription ) );
 		if ( is_wp_error( $result ) ) {
 			return $result->get_error_message();
 		}

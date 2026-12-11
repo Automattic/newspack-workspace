@@ -462,13 +462,15 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 
 	/**
 	 * A one-seat subscription has no group page, so its owner following an old
-	 * group link lands on the subscription itself.
+	 * group link lands on the subscription itself, redirected before any output.
 	 */
 	public function test_group_endpoint_sends_one_seat_owner_to_the_subscription() {
+		global $wp;
 		$owner_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
 		$sub      = $this->create_subscription( $owner_id, true );
 		wp_set_current_user( $owner_id );
 		add_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+		$wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] = (string) $sub->get_id();
 
 		$redirect_to = null;
 		$capture     = function( $location ) use ( &$redirect_to ) {
@@ -481,13 +483,19 @@ class Test_Group_Management_Nav extends \WP_UnitTestCase {
 
 		try {
 			try {
-				\Newspack\Group_Subscription_MyAccount::resolve_group_landing( (string) $sub->get_id() );
+				\Newspack\Group_Subscription_MyAccount::redirect_one_seat_group_page();
 				$this->fail( 'Expected redirect exception' );
 			} catch ( \Exception $e ) {
 				$this->assertStringContainsString( 'redirect_intercepted', $e->getMessage() );
 			}
 			$this->assertSame( $sub->get_view_order_url(), $redirect_to );
+
+			remove_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
+			$redirect_to = null;
+			\Newspack\Group_Subscription_MyAccount::redirect_one_seat_group_page();
+			$this->assertNull( $redirect_to, 'A group\'s own page is left alone.' );
 		} finally {
+			unset( $wp->query_vars[ \Newspack\Group_Subscription_MyAccount::GROUP_ENDPOINT ] );
 			remove_filter( 'newspack_group_subscription_settings', [ $this, 'one_seat' ] );
 			remove_filter( 'wp_redirect', $capture, 1 );
 			remove_filter( 'allowed_redirect_hosts', $allow_host );

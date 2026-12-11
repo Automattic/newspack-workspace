@@ -2407,6 +2407,13 @@ class Subscribers_Wizard extends Wizard {
 			foreach ( Group_Subscription::get_managed_subscriptions_for_user( $user_id ) as $subscription ) {
 				$subscriptions[ (int) $subscription->get_id() ] = $subscription;
 			}
+			// get_managed_subscriptions_for_user() leaves out one-seat subscriptions, which the
+			// list path below keeps, so the profile reads the owned ones the same way.
+			foreach ( $owned_subscriptions as $subscription ) {
+				if ( $subscription instanceof \WC_Subscription && (int) $subscription->get_customer_id() === $user_id ) {
+					$subscriptions[ (int) $subscription->get_id() ] = $subscription;
+				}
+			}
 			foreach ( Group_Subscription::get_group_subscriptions_for_user( $user_id ) as $subscription ) {
 				$subscriptions[ (int) $subscription->get_id() ] = $subscription;
 			}
@@ -2436,7 +2443,9 @@ class Subscribers_Wizard extends Wizard {
 		$out = [];
 		foreach ( $subscriptions as $subscription ) {
 			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			if ( ! Group_Subscription::is_group( $subscription, $settings ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
+			// The setting rather than is_group(): get_individual_subscriptions() skips every
+			// group-enabled subscription, one-seat ones included, so this is where admins find them.
+			if ( empty( $settings['enabled'] ) || ( ! $detailed && self::ended_unpaid( $subscription ) ) ) {
 				continue;
 			}
 			$ended = self::ended( $subscription->get_status(), $this->subscription_date( $subscription, 'end' ) ?? $this->subscription_date( $subscription, 'cancelled' ) );

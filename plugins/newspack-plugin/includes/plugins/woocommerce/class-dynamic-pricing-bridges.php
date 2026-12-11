@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * filter to opt specific products / subscriptions out of dynamic pricing:
  *
  *  - Donation products (via Newspack\Donations::is_donation_product).
- *  - Group subscriptions (via Newspack\Group_Subscription::is_group_subscription).
+ *  - Group subscriptions (via the `enabled` group setting, so a one-seat subscription is still excluded).
  *
  * Also bridges the standalone plugin's reader-facing annotation onto the
  * Newspack Blocks Modal Checkout summary line — the modal's JS does
