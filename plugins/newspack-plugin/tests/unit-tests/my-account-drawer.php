@@ -234,19 +234,39 @@ class Newspack_Test_My_Account_Drawer extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who has not verified their email gets the verify card above the account pages, and a verified reader does not.
+	 * A reader who has not verified their email gets the verify card and Sign out, with no account pages to load, and a verified reader gets the pages.
 	 */
-	public function test_drawer_leads_with_the_verify_card_only_for_an_unverified_reader() {
+	public function test_drawer_has_only_the_verify_card_for_an_unverified_reader() {
 		$this->set_permalink_structure( '/%postname%/' );
 		$reader = $this->sign_in_reader();
 		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, false );
 		$html = $this->render();
 		$this->assertStringContainsString( 'newspack-my-account__verify-card', $html );
 		$this->assertStringContainsString( '#verify_modal', $html );
-		$this->assertLessThan( strpos( $html, 'newspack-reader-account-drawer__nav' ), strpos( $html, 'newspack-my-account__verify-card' ) );
+		$this->assertStringContainsString( 'newspack-my-account__sign-out-link', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__nav', $html );
+		$this->assertStringNotContainsString( 'data-items-url', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__spinner', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__alert', $html );
+		$this->assertStringNotContainsString( 'newspack-reader-account-drawer__list-template', $html );
 
 		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, true );
-		$this->assertStringNotContainsString( 'newspack-my-account__verify-card', $this->render() );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringContainsString( 'newspack-reader-account-drawer__nav', $html );
+		$this->assertStringContainsString( 'data-items-url', $html );
+	}
+
+	/**
+	 * The markup the drawer's route gives a reader who signed in on the page matches the unverified drawer.
+	 */
+	public function test_markup_route_gives_an_unverified_reader_only_the_verify_card() {
+		$this->set_permalink_structure( '/%postname%/' );
+		$reader = $this->sign_in_reader();
+		update_user_meta( $reader->ID, Reader_Activation::EMAIL_VERIFIED, false );
+		$html = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/' . NEWSPACK_API_NAMESPACE . My_Account_Drawer::MARKUP_ROUTE ) )->get_data()['html'];
+		$this->assertStringContainsString( 'newspack-my-account__verify-card', $html );
+		$this->assertStringNotContainsString( 'data-items-url', $html );
 	}
 
 	/**

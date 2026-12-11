@@ -415,35 +415,36 @@ final class My_Account_Drawer {
 					</button>
 				</header>
 				<section class="newspack-ui__modal__content">
-					<?php My_Account_Sign_In_Redirect::print_verify_card(); ?>
-					<div class="newspack-reader-account-drawer__alert" hidden></div>
-					<nav
-						class="newspack-reader-account-drawer__nav"
-						aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
-						data-items-url="<?php echo \esc_url( \rest_url( NEWSPACK_API_NAMESPACE . self::REST_ROUTE ) ); ?>"
-						data-nonce="<?php echo \esc_attr( \wp_create_nonce( 'wp_rest' ) ); ?>"
-						data-account-url="<?php echo \esc_url( My_Account::get_endpoint_url() ); ?>"
-						data-account-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>"
-					>
-						<div class="newspack-ui__spinner">
-							<span></span>
-							<p class="screen-reader-text"><?php \esc_html_e( 'Loading…', 'newspack-plugin' ); ?></p>
-						</div>
-					</nav>
-					<template class="newspack-reader-account-drawer__list-template">
-						<?php
-						$nav_items = [
-							[
-								'url'        => '',
-								'label'      => '',
-								'classes'    => 'woocommerce-MyAccount-navigation-link',
-								'is_current' => false,
-							],
-						];
-						include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
-						?>
-					</template>
-					<?php My_Account_Alerts::print_drawer_templates(); ?>
+					<?php if ( ! My_Account_Sign_In_Redirect::print_verify_card() ) : ?>
+						<div class="newspack-reader-account-drawer__alert" hidden></div>
+						<nav
+							class="newspack-reader-account-drawer__nav"
+							aria-label="<?php \esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>"
+							data-items-url="<?php echo \esc_url( \rest_url( NEWSPACK_API_NAMESPACE . self::REST_ROUTE ) ); ?>"
+							data-nonce="<?php echo \esc_attr( \wp_create_nonce( 'wp_rest' ) ); ?>"
+							data-account-url="<?php echo \esc_url( My_Account::get_endpoint_url() ); ?>"
+							data-account-label="<?php \esc_attr_e( 'My Account', 'newspack-plugin' ); ?>"
+						>
+							<div class="newspack-ui__spinner">
+								<span></span>
+								<p class="screen-reader-text"><?php \esc_html_e( 'Loading…', 'newspack-plugin' ); ?></p>
+							</div>
+						</nav>
+						<template class="newspack-reader-account-drawer__list-template">
+							<?php
+							$nav_items = [
+								[
+									'url'        => '',
+									'label'      => '',
+									'classes'    => 'woocommerce-MyAccount-navigation-link',
+									'is_current' => false,
+								],
+							];
+							include NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/navigation-list.php';
+							?>
+						</template>
+						<?php My_Account_Alerts::print_drawer_templates(); ?>
+					<?php endif; ?>
 				</section>
 				<footer class="newspack-reader-account-drawer__footer">
 					<?php
