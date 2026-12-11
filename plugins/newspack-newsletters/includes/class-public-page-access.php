@@ -12,76 +12,47 @@ use Newspack\Newsletters\Admin\Status_Filter_Builder;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Hold the core REST routes for newsletters to the same rule the front end uses: a
- * newsletter has a web page only when its `is_public` flag is set.
+ * Hold the core REST routes, and the other machine-readable surfaces, to the rule the
+ * front end uses: a newsletter has a web page only when its `is_public` flag is set.
  *
- * A sent newsletter sits at `publish` because that is what the ESP send runs on, and
- * the flag is what decides whether it also gets a page. The front end reconciles the
- * two in `Newspack_Newsletters::fix_public_status()`, which corrects an unflagged
- * newsletter to `private` on `the_post`.
+ * A sent newsletter sits at `publish`, because that is the status the ESP send runs
+ * on, and core reads `publish` as readable by anyone. The front end reconciles the two
+ * in `Newspack_Newsletters::fix_public_status()` on `the_post`. A REST read fires
+ * `the_post` only while it builds the response, after the content is already in it,
+ * so these gates refuse or narrow before the response is prepared. That also leaves
+ * the row at `publish`, which is why the feeds and the sitemap need gates of their own:
+ * nothing on those paths corrects it.
  *
- * That correction does not cover a REST read, for a reason that is easy to miss:
- * `the_post` does fire there, because `WP_REST_Posts_Controller::prepare_item_for_response()`
- * calls `setup_postdata()`. But it fires while the response is being built from the
- * post object already in memory, so the row is corrected only after its content has
- * been rendered into the response. The first anonymous read of each unflagged
- * newsletter therefore returns the full `content.rendered` and then heals the row, and
- * a single collection request does it for every newsletter on the page at once. The
- * routes gated below instead refuse before the response is prepared, which is also why
- * they leave the row's status alone.
+ * Narrowing `show_in_rest` is not an option: the newsletter editor is block-based and
+ * loads and saves this post type over the same routes.
  *
- * Closing this by narrowing `show_in_rest` is not an option: the newsletter editor is
- * block-based and loads and saves this post type over those same routes.
+ * What each surface would expose, and how it is closed:
  *
- * Seven surfaces reach a newsletter at `publish`, so seven hooks. Four of them belong
- * to the post type itself:
+ * - the item route (content): refused before the callback;
+ * - the collection route: the flag is required in SQL, so `X-WP-Total` and paging
+ *   describe only what the caller may read;
+ * - the core search route (title and permalink): a SQL clause that constrains only
+ *   newsletter rows, since one query covers every public post type;
+ * - oEmbed (title and author): refused through `is_post_embeddable`;
+ * - media attached to a newsletter (a `link` built from its slug, which is its subject
+ *   line): refused on the item route, left out of the collection in SQL;
+ * - the comments routes and the comment feeds (comment text, and a `link` carrying the
+ *   slug): refused when a request names a gated newsletter, otherwise left out in SQL;
+ * - the core sitemap (the permalink): the flag is required in its query.
  *
- * - the post type's own item route, refused outright;
- * - its collection route, where the flag is required in SQL;
- * - the core search route, which runs one query across every public post type, so the
- *   rule goes in as a clause that only constrains newsletter rows;
- * - core's oEmbed endpoint, which answers for any publicly viewable post.
+ * The comments gate is wholesale. Core would let a signed-in commenter read their own
+ * comment on any readable post; here they cannot, because a gated newsletter has no
+ * page for the comment to belong to.
  *
- * The core comments routes reach a gated newsletter too, by a path of their own:
- * `WP_REST_Comments_Controller` asks the post type's controller whether the post may be
- * read, so it inherits the same `publish` short-circuit. Gating the item route makes
- * that permanent, because refusing before `the_post` keeps the row at `publish`, where
- * the correction used to close the comments route on the first read. Three more hooks
- * therefore cover it:
+ * Both comment surfaces cache what they read. `WP_Comment_Query` folds no SQL into its
+ * cache key, so the comments route carries a marker in `cache_domain`; the feeds key on
+ * their SQL, so the appended clause partitions them. Neither key is salted on anything a
+ * flag write touches, so `invalidate_comment_caches_on_flag_change()` bumps the comment
+ * group when `is_public` changes.
  *
- * - a read that names a gated newsletter, or a comment on one, refused outright;
- * - a bare `/wp/v2/comments`, where the rule goes in as a SQL clause, since core applies
- *   its own per-comment check after the query and leaves `X-WP-Total` counting rows the
- *   caller may not read;
- * - the comment feeds, sitewide and per-newsletter, which `WP_Query` assembles as a
- *   comment query of its own, so they need the rule on a clause of their own.
- *
- * That gate is wholesale: core would let a signed-in commenter read their own comment on
- * any readable post, and here they cannot, because every comment's `link` carries the
- * newsletter's slug, which is its subject line. A gated newsletter has no page for the
- * comment to belong to, so nothing is lost but the leak.
- *
- * The comment feeds carry the same payload, and `restrict_comment_feed_reads()` is what
- * covers them. `WP_Query` builds them as a direct comment query predicated on the post's
- * status, with no post-type restriction and no `the_post`, so the reconciliation never
- * fires there. That matters more here than it would have before. Refusing a REST read
- * before the response is prepared leaves the row at `publish`, and a gated newsletter has
- * no page whose view would correct it, so the row keeps matching the feed's `post_status`
- * predicate, where the first read used to heal it. Archives and the post feeds do run
- * through the main query, where `fix_public_status()` applies.
- *
- * Both comment surfaces cache what they read, and their keys want different treatment.
- * `WP_Comment_Query` folds no SQL into its key, so the comments route carries a marker in
- * `cache_domain` to hold the gated entry apart from a capability holder's. The feeds key
- * on `md5( $comments_request )`, which the appended clause changes, so they partition
- * themselves and need no marker. Neither key is salted on anything a flag write touches:
- * the post meta actions bump the posts group, and both of these salt on the comment
- * group, so `invalidate_comment_caches_on_flag_change()` bumps that group as well.
- *
- * Comment queries that are neither of these, core's Recent Comments widget among them,
- * stay out of scope here. They show comments on any post they are not told to exclude,
- * which is core's own behavior for a private post too, and covering them would mean
- * installing the clause on front-end comment queries at large.
+ * Other comment queries, core's Recent Comments widget among them, stay out of scope:
+ * they show comments on any post they are not told to exclude, which is core's own
+ * behavior for a private post too.
  */
 class Public_Page_Access {
 	use Status_Filter_Builder;
@@ -112,6 +83,13 @@ class Public_Page_Access {
 	const SEARCH_TOKEN_KEY = '_newspack_nl_public_page_token';
 
 	/**
+	 * Query-args key scoping this class's `posts_where` install on the media collection.
+	 *
+	 * @var string
+	 */
+	const ATTACHMENT_TOKEN_KEY = '_newspack_nl_public_page_attachment_token';
+
+	/**
 	 * Query-vars key scoping this class's `comments_clauses` install.
 	 *
 	 * @var string
@@ -129,7 +107,7 @@ class Public_Page_Access {
 	 * carries `found_comments` with it. `cache_domain` is in the slice and
 	 * `WP_Comment_Query` reads it for nothing else, so it is where a marker changes the
 	 * key. It stays constant, so each population keeps its own cache reuse, and it is
- * appended to whatever domain is already set, which is what the name records.
+	 * appended to whatever domain is already set, which is what the name records.
 	 *
 	 * @var string
 	 */
@@ -137,11 +115,16 @@ class Public_Page_Access {
 
 	/**
 	 * Register hooks.
+	 *
+	 * The query filters run last, so that a later filter replacing `meta_query` or the
+	 * query args cannot drop the flag requirement.
 	 */
 	public static function init(): void {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_item_reads' ], 10, 3 );
-		add_filter( 'rest_' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '_query', [ __CLASS__, 'restrict_collection_reads' ], 10, 2 );
-		add_filter( 'rest_post_search_query', [ __CLASS__, 'restrict_search_reads' ], 10, 2 );
+		add_filter( 'rest_' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT . '_query', [ __CLASS__, 'restrict_collection_reads' ], PHP_INT_MAX, 2 );
+		add_filter( 'rest_post_search_query', [ __CLASS__, 'restrict_search_reads' ], PHP_INT_MAX, 2 );
+		add_filter( 'rest_attachment_query', [ __CLASS__, 'restrict_attachment_collection_reads' ], PHP_INT_MAX, 2 );
+		add_filter( 'wp_sitemaps_posts_query_args', [ __CLASS__, 'restrict_sitemap_entries' ], PHP_INT_MAX, 2 );
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
@@ -205,14 +188,16 @@ class Public_Page_Access {
 	}
 
 	/**
-	 * Refuse a read of a single newsletter that has no public page.
+	 * Refuse a read of a single newsletter that has no public page, or of media attached
+	 * to one.
 	 *
-	 * The match is on the controller the request was dispatched to, since core matches
-	 * route text case-insensitively.
+	 * Only `get_item` is gated, so a collection route carrying an `id` argument is left to
+	 * core, which ignores it there. The match is on the controller the request was
+	 * dispatched to, since core matches route text case-insensitively.
 	 *
-	 * The parameters are deliberately untyped: this filter's later arguments are not
-	 * guaranteed to be present, and the `instanceof` guard below is what handles that.
-	 * A declared type would turn a pass-through into a TypeError.
+	 * The parameters are untyped because other filters may hand on any value; the
+	 * `instanceof` guards below pass anything unexpected through instead of raising a
+	 * TypeError.
 	 *
 	 * @param mixed $response Earlier filter result; passed through if non-null.
 	 * @param mixed $handler  Route handler details.
@@ -231,24 +216,30 @@ class Public_Page_Access {
 		}
 
 		$callback = is_array( $handler ) ? ( $handler['callback'] ?? null ) : null;
-		if ( ! is_array( $callback ) || ! ( $callback[0] instanceof \WP_REST_Posts_Controller ) ) {
+		if ( ! is_array( $callback ) || ! ( $callback[0] instanceof \WP_REST_Posts_Controller ) || 'get_item' !== ( $callback[1] ?? '' ) ) {
 			return $response;
 		}
 
-		// The guard matches the controller's class, which covers whichever instance the
-		// post type object holds: `register_cpt()` runs again on a settings save and on
-		// the editor bootstrap, and `get_rest_controller()` would hand back a fresh
-		// instance if either ever landed after the routes registered. An identity check
-		// would then stop matching with nothing to show for it. The post type check below
-		// is what keeps this precise, and core's own `get_post()` 404s a posts controller
-		// asked for another type's ID.
-		//
-		// Read the ID the way the controller will: `WP_REST_Request` resolves parameters
-		// JSON, then POST, then GET, then the URL match, so a query string shadows the ID
-		// in the path and `get_item()` reads the shadowing value too. Narrowing this to
-		// `get_url_params()` would hand back the path's ID and let
-		// `?id=<gated>` on a public newsletter's route through.
+		// Gate only the newsletter and media routes. Another post type's route answers 404
+		// for a newsletter's ID on its own, and a 401 there would tell the caller the ID
+		// is a gated newsletter. The schema title is the post type the controller serves,
+		// which still matches if the controller is rebuilt after the routes register.
+		$served_type = $callback[0]->get_item_schema()['title'] ?? '';
+		if ( ! in_array( $served_type, [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'attachment' ], true ) ) {
+			return $response;
+		}
+
+		// Read the ID the way `get_item()` will: a query-string `id` shadows the one in the
+		// path, so reading only the URL params would let `?id=<gated>` through on a public
+		// newsletter's route.
 		$post_id = (int) $request->get_param( 'id' );
+
+		// An attachment's `link` is built from its parent's permalink, which for a
+		// newsletter carries the subject line.
+		if ( $post_id && 'attachment' === $served_type ) {
+			$post_id = (int) wp_get_post_parent_id( $post_id );
+		}
+
 		if ( ! $post_id || ! self::is_gated_newsletter( $post_id ) ) {
 			return $response;
 		}
@@ -264,6 +255,25 @@ class Public_Page_Access {
 			__( 'Sorry, you are not allowed to view this newsletter.', 'newspack-newsletters' ),
 			[ 'status' => rest_authorization_required_code() ]
 		);
+	}
+
+	/**
+	 * Meta query clause requiring a public page.
+	 *
+	 * Posts carrying no `is_public` row fail the `meta_key` predicate, which is what makes
+	 * the absent-row case safe and keeps it independent of the join. That still holds when
+	 * another clause in the same query uses a negative compare and `WP_Meta_Query` rewrites
+	 * every join in the statement to a LEFT JOIN: the all-NULL row that produces fails the
+	 * `meta_key` predicate too.
+	 *
+	 * @return array Meta query clause.
+	 */
+	private static function public_only_meta_clause(): array {
+		return [
+			'key'     => 'is_public',
+			'value'   => self::NOT_PUBLIC_VALUES,
+			'compare' => 'NOT IN',
+		];
 	}
 
 	/**
@@ -284,16 +294,7 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		// Posts carrying no `is_public` row fail the `meta_key` predicate, which is what
-		// makes the absent-row case safe and keeps it independent of the join. That still
-		// holds when another clause in the same request uses a negative compare and
-		// `WP_Meta_Query` rewrites every join in the statement to a LEFT JOIN: the
-		// all-NULL row that produces fails the `meta_key` predicate too.
-		$public_only = [
-			'key'     => 'is_public',
-			'value'   => self::NOT_PUBLIC_VALUES,
-			'compare' => 'NOT IN',
-		];
+		$public_only = self::public_only_meta_clause();
 
 		if ( empty( $args['meta_query'] ) ) {
 			$args['meta_query'] = [ $public_only ]; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
@@ -347,14 +348,69 @@ class Public_Page_Access {
 	}
 
 	/**
+	 * Leave media attached to a newsletter with no public page out of the media
+	 * collection, whose items carry a `link` built from the newsletter's slug.
+	 *
+	 * Applied as a SQL clause rather than a `post_parent__not_in` list, so the query does
+	 * not grow with the number of gated newsletters, and `X-WP-Total` still describes what
+	 * was returned.
+	 *
+	 * @param array $args    WP_Query arguments.
+	 * @param mixed $request Incoming REST request.
+	 *
+	 * @return array Filtered arguments.
+	 */
+	public static function restrict_attachment_collection_reads( $args, $request ): array {
+		if ( self::can_read_every_newsletter() ) {
+			return $args;
+		}
+
+		global $wpdb;
+		$clause = $wpdb->prepare(
+			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
+			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
+			'is_public'
+		);
+
+		return self::install_bucket_filter( $args, [ $clause ], self::ATTACHMENT_TOKEN_KEY );
+	}
+
+	/**
+	 * Leave newsletters that have no public page out of the core sitemap.
+	 *
+	 * The sitemap lists every `publish` post of a public post type, so without this a
+	 * gated newsletter's permalink, and the subject line in its slug, would be listed for
+	 * crawlers. It applies whoever is asking, because a sitemap is meant to be cached and
+	 * shared.
+	 *
+	 * @param array  $args      WP_Query arguments.
+	 * @param string $post_type Post type the sitemap page lists.
+	 *
+	 * @return array Filtered arguments.
+	 */
+	public static function restrict_sitemap_entries( $args, $post_type ): array {
+		if ( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT !== $post_type ) {
+			return $args;
+		}
+
+		$public_only = self::public_only_meta_clause();
+
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		$args['meta_query'] = empty( $args['meta_query'] ) ? [ $public_only ] : [
+			'relation' => 'AND',
+			$args['meta_query'],
+			$public_only,
+		];
+
+		return $args;
+	}
+
+	/**
 	 * Refuse to embed a newsletter that has no public page.
 	 *
 	 * Core's oEmbed endpoint answers for any publicly viewable post and returns its
 	 * title and author without going through `the_post`, so the flag has to be checked
 	 * here. This also drops the oEmbed discovery link from the page's head.
-	 *
-	 * The `is_post_embeddable` filter arrived in WordPress 6.8. On anything older this
-	 * does not run, and the endpoint behaves as it did before.
 	 *
 	 * @param mixed $is_embeddable Whether the post is embeddable.
 	 * @param mixed $post          Post object.
@@ -384,7 +440,8 @@ class Public_Page_Access {
 	 * `get_item` resolves the comment named by `id`. Reading `id` on the collection route
 	 * would refuse requests core would have served, since `id` is not a parameter there.
 	 *
-	 * The parameters are untyped for the same reason `restrict_item_reads()` gives.
+	 * The parameters are untyped for the same reason `restrict_item_reads()` gives: other
+	 * filters may hand on any value.
 	 *
 	 * @param mixed $response Earlier filter result; passed through if non-null.
 	 * @param mixed $handler  Route handler details.
@@ -454,11 +511,10 @@ class Public_Page_Access {
 	 * query, so dropping the rows there would leave `X-WP-Total` counting comments the
 	 * caller may not read.
 	 *
-	 * The clause stays registered for the rest of the request, because `get_items()` runs
-	 * a second `WP_Comment_Query` for the total when the first page comes back empty, and
-	 * that query has to see the same rule. A filter that dropped itself after one use
-	 * would leave that total counting gated rows. The token is what keeps the clause off
-	 * every other comment query, including the front end's own.
+	 * The clause stays registered until this request's callback returns, because
+	 * `get_items()` runs a second `WP_Comment_Query` for the total when the first page
+	 * comes back empty, and that query has to see the same rule. The token is what keeps
+	 * the clause off every other comment query, including the front end's own.
 	 *
 	 * @param array $prepared_args WP_Comment_Query arguments.
 	 * @param mixed $request       Incoming REST request.
@@ -496,13 +552,20 @@ class Public_Page_Access {
 		};
 		add_filter( 'comments_clauses', $callback, 10, 2 );
 
-		add_action(
-			'shutdown',
-			static function () use ( $callback ) {
-				remove_filter( 'comments_clauses', $callback, 10 );
-			},
-			0
-		);
+		// Removed once this request's callback returns, so a process that dispatches many
+		// requests (WP-CLI, cron) does not collect one clause per request. A request that
+		// never reaches `rest_request_after_callbacks` falls back to `shutdown`.
+		$remove = static function ( $response = null, $handler = null, $done_request = null ) use ( $callback, $request, &$remove ) {
+			if ( null !== $done_request && $done_request !== $request ) {
+				return $response;
+			}
+			remove_filter( 'comments_clauses', $callback, 10 );
+			remove_filter( 'rest_request_after_callbacks', $remove, 10 );
+			remove_action( 'shutdown', $remove, 0 );
+			return $response;
+		};
+		add_filter( 'rest_request_after_callbacks', $remove, 10, 3 );
+		add_action( 'shutdown', $remove, 0 );
 
 		return $prepared_args;
 	}

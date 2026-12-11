@@ -235,25 +235,62 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The refusal lands before the response is prepared, so `setup_postdata()` never
-	 * runs and `fix_public_status()` never corrects the row. That is a behavior change
-	 * worth pinning: a gate moved later, to `rest_prepare_newspack_nl_cpt` for instance,
-	 * would heal the row and serve the body on the way past.
+	 * The refusal lands before the response is prepared, so the gated newsletter never
+	 * reaches `the_post`, where `fix_public_status()` would change its status and where
+	 * a later gate (on `rest_prepare_newspack_nl_cpt`, say) would already be too late to
+	 * keep the body out.
 	 */
-	public function test_a_refused_read_leaves_the_post_status_alone() {
+	public function test_a_refused_read_never_sets_up_the_gated_newsletter() {
 		wp_set_current_user( 0 );
 
+		$set_up = [];
+		add_action(
+			'the_post',
+			static function ( $post ) use ( &$set_up ) {
+				$set_up[] = $post->ID;
+			}
+		);
+
 		rest_do_request( new WP_REST_Request( 'GET', $this->item_route( $this->gated_id ) ) );
-		$this->assertSame( 'publish', get_post_status( $this->gated_id ), 'After an item read.' );
+		$this->assertNotContains( $this->gated_id, $set_up, 'Item read.' );
 
 		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) );
-		$this->assertSame( 'publish', get_post_status( $this->gated_id ), 'After a collection read.' );
+		$this->assertNotContains( $this->gated_id, $set_up, 'Collection read.' );
+		$this->assertContains( $this->public_id, $set_up, 'The collection read did set up the public newsletter, so the spy is live.' );
+	}
+
+	/**
+	 * Only the item route is gated by ID. On a collection route `id` is no parameter at
+	 * all, so a request carrying one is core's to answer, and refusing it would also tell
+	 * the caller which IDs are gated newsletters.
+	 */
+	public function test_a_collection_route_with_an_id_argument_is_left_to_core() {
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'id', $this->gated_id );
+
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+	}
+
+	/**
+	 * Another post type's route answers for a newsletter's ID as it does for any ID that
+	 * isn't one of its posts, so the response does not reveal which IDs are gated.
+	 */
+	public function test_another_post_types_route_does_not_reveal_a_gated_newsletter() {
+		wp_set_current_user( 0 );
+
+		$gated   = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts/' . $this->gated_id ) );
+		$missing = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts/' . ( $this->public_id + 1000 ) ) );
+
+		$this->assertSame( $missing->get_status(), $gated->get_status() );
+		$this->assertSame( $missing->get_data()['code'], $gated->get_data()['code'] );
 	}
 
 	/**
 	 * A meta query already on the request is kept and the flag is required on top of it.
-	 * No in-repo filter reaches this branch today, because this class registers before
-	 * the ones that add their own clauses, so the test calls the filter directly.
+	 * The filter runs last, so this is what it sees whenever another filter has added a
+	 * clause first.
 	 */
 	public function test_an_existing_meta_query_is_kept_and_narrowed() {
 		wp_set_current_user( 0 );
@@ -716,6 +753,102 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$public = wp_list_pluck( $GLOBALS['wp_query']->comments, 'comment_content' );
 
 		$this->assertContains( 'Public comment', $public, 'a public newsletter keeps its own comment feed' );
+	}
+
+	/**
+	 * Create an image attached to a post.
+	 *
+	 * @param int    $parent_id Post the image is attached to.
+	 * @param string $title     Attachment title.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function make_attachment( $parent_id, $title ) {
+		return self::factory()->attachment->create_object(
+			[
+				'file'           => sanitize_title( $title ) . '.jpg',
+				'post_parent'    => $parent_id,
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => $title,
+			]
+		);
+	}
+
+	/**
+	 * Media attached to a gated newsletter is not readable on its own route. Its `link`
+	 * is built from the newsletter's slug, which is the subject line.
+	 *
+	 * @dataProvider reader_provider
+	 * @param string|null $role     Role, or null for a logged-out request.
+	 * @param int         $expected Expected status.
+	 */
+	public function test_media_attached_to_a_gated_newsletter_is_not_readable( $role, $expected ) {
+		$gated_media  = $this->make_attachment( $this->gated_id, 'Gated chart' );
+		$public_media = $this->make_attachment( $this->public_id, 'Public chart' );
+		wp_set_current_user( $role ? self::factory()->user->create( [ 'role' => $role ] ) : 0 );
+
+		$this->assertSame( $expected, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $gated_media ) )->get_status() );
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $public_media ) )->get_status() );
+	}
+
+	/**
+	 * The media collection leaves it out too, filtered by parent or not, and counts only
+	 * what it returns.
+	 */
+	public function test_the_media_collection_leaves_out_media_attached_to_a_gated_newsletter() {
+		$this->make_attachment( $this->gated_id, 'Gated chart' );
+		$public_media = $this->make_attachment( $this->public_id, 'Public chart' );
+		$loose_media  = $this->make_attachment( 0, 'Unattached chart' );
+		wp_set_current_user( 0 );
+
+		$all = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) );
+		$this->assertEqualSets( [ $public_media, $loose_media ], wp_list_pluck( $all->get_data(), 'id' ) );
+		$this->assertSame( 2, (int) $all->get_headers()['X-WP-Total'] );
+
+		$by_parent = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$by_parent->set_param( 'parent', [ $this->gated_id ] );
+		$this->assertSame( [], rest_do_request( $by_parent )->get_data() );
+	}
+
+	/**
+	 * Someone who can edit newsletters still sees and reads every attachment, which the
+	 * editor's media library depends on.
+	 */
+	public function test_editors_read_media_attached_to_a_gated_newsletter() {
+		$gated_media = $this->make_attachment( $this->gated_id, 'Gated chart' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->assertSame( 200, rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media/' . $gated_media ) )->get_status() );
+		$this->assertContains( $gated_media, wp_list_pluck( rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/media' ) )->get_data(), 'id' ) );
+	}
+
+	/**
+	 * The core sitemap lists a newsletter's permalink, so a gated one stays out, for
+	 * everyone: a sitemap is cached and shared.
+	 */
+	public function test_the_sitemap_leaves_out_a_gated_newsletter() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$urls = wp_list_pluck( ( new WP_Sitemaps_Posts() )->get_url_list( 1, \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ), 'loc' );
+
+		$this->assertSame( [ get_permalink( $this->public_id ) ], $urls );
+	}
+
+	/**
+	 * The clause a comments read installs is removed once the request is answered, so a
+	 * long-running process does not collect one per request.
+	 */
+	public function test_the_comments_clause_does_not_outlive_its_request() {
+		wp_set_current_user( 0 );
+		$count = static function () {
+			return has_filter( 'comments_clauses' ) ? count( $GLOBALS['wp_filter']['comments_clauses']->callbacks, COUNT_RECURSIVE ) : 0;
+		};
+		$before = $count();
+
+		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+		rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/comments' ) );
+
+		$this->assertSame( $before, $count() );
 	}
 
 	/**
