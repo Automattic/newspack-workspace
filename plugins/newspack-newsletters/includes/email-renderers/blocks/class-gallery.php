@@ -52,12 +52,7 @@ class Gallery extends Package_Gallery {
 			Nested_Blocks::variables_map()
 		);
 
-		// Core's gallery CSS stretches a cropped image to its slot (`width: 100%`), and shows
-		// an uncropped one at its own size, so the email does the same. Cropping is on unless
-		// the author turned it off.
-		$crop = false !== ( $parsed_block['attrs']['imageCrop'] ?? true );
-
-		return Image_Sizing::size_cells( $html, $block_width, $crop, $crop ? [] : Image_Sizing::source_widths( $parsed_block ) );
+		return Image_Sizing::size_cells( $html, $block_width );
 	}
 }
 
