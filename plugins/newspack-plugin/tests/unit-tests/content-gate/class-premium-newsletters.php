@@ -1974,6 +1974,31 @@ class Newspack_Test_Premium_Newsletters extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift whose buyer is gone reports no user, and its recipient is still queued.
+	 */
+	public function test_gift_without_a_buyer_still_queues_the_recipient() {
+		$purchaser_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$recipient_id = $this->factory->user->create( [ 'role' => 'subscriber' ] );
+		$this->create_newsletter_gate( [ 100 ], [ $this->create_premium_list() ] );
+		$subscription = $this->create_gifted_subscription( $purchaser_id, $recipient_id, [ 100 ] );
+
+		Premium_Newsletters::maybe_enqueue_access_check(
+			time(),
+			[
+				'user_id'         => 0,
+				'subscription_id' => $subscription->get_id(),
+				'status_before'   => 'pending',
+				'status_after'    => 'active',
+			],
+			0,
+			Premium_Newsletters::SOURCE_SUBSCRIPTION_CHANGED
+		);
+
+		$queued = $this->get_queued_user_ids();
+		$this->assertSame( [ $recipient_id ], array_values( $queued ), 'Only the recipient is queued.' );
+	}
+
+	/**
 	 * The recipient gets the premium lists a gifted subscription covers. The
 	 * purchaser doesn't, because content gates grant a gift only to its recipient.
 	 */
