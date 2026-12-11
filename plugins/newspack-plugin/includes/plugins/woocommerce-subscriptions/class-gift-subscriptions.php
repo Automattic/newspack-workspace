@@ -1114,7 +1114,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Mark a cart item bought from the gift plan picker as a gift.
+	 * Mark a cart item added with the gift field, from the gift plan picker or a gift
+	 * Checkout Button, as a gift.
 	 *
 	 * @param array $cart_item_data Cart item data.
 	 * @param int   $product_id     Product ID.
@@ -1149,7 +1150,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether the cart is in gift mode: its one item came from the gift plan picker.
+	 * Whether the cart is in gift mode: its one item is bought as a gift, from the gift
+	 * plan picker, a gift Checkout Button or the "This is a gift" checkbox.
 	 *
 	 * @return bool
 	 */
@@ -1257,9 +1259,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * A gift picked from the gift plan picker is bought on its own, and only
-	 * while its plan can still be given. Runs for the classic and the block
-	 * checkout.
+	 * A gift is bought on its own, only while its plan can still be given, and never
+	 * through the Store API. Runs for the classic and the block checkout.
 	 */
 	public static function check_cart_items(): void {
 		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
@@ -1338,8 +1339,8 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Carry the gift picker's mark from the cart item to the order and
-	 * subscription line items, so only gifts bought through it become gifts.
+	 * Carry the cart item's gift mark to the order and subscription line items, so only
+	 * items bought as gifts become gifts.
 	 *
 	 * @param \WC_Order_Item_Product $item     Line item.
 	 * @param string                 $cart_key Cart item key.
@@ -2142,12 +2143,13 @@ class Gift_Subscriptions {
 	/**
 	 * Show what the gift link leads to. The recipient sees their gift, waiting for them to
 	 * start it, or, while their account still has to verify its email address, is asked to
-	 * verify, and the gift link cookie stays so that verifying brings them back. Anyone signed out whom the link can sign in, to an account the gift
-	 * created, gets the "Start gift" dialog, since following a link must not start the
-	 * gift by itself. Anyone else signed out goes straight to the sign-in modal on the
-	 * homepage, when the site has it, and comes back to the gift. Anyone signed in to
-	 * another account is asked to sign out. Without the gift link cookie, which lasts an
-	 * hour, the reader is asked to follow the link in the email again.
+	 * verify, and the gift link cookie stays so that verifying brings them back. Anyone
+	 * signed out whom the link can sign in, to an account the gift created, gets the
+	 * "Start gift" dialog, since following a link must not start the gift by itself.
+	 * Anyone else signed out goes straight to the sign-in modal on the homepage, when the
+	 * site has it, and comes back to the gift. Anyone signed in to another account is
+	 * asked to sign out. Without the gift link cookie, which lasts an hour, the reader is
+	 * asked to follow the link in the email again.
 	 *
 	 * @param int $user_id Current reader.
 	 */

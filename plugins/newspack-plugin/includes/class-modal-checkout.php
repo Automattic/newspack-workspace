@@ -2882,7 +2882,8 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Whether the cart holds a gift picked from the gift plan picker.
+	 * Whether the cart holds a gift, from the gift plan picker, a gift Checkout Button
+	 * or the "This is a gift" checkbox.
 	 *
 	 * @return bool
 	 */

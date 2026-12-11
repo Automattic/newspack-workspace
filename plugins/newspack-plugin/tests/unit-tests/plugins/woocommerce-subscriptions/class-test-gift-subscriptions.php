@@ -1223,7 +1223,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * A gift whose payment failed reads as unpaid, so its giver can pay again; one
-	 * whose order was refunded or cancelled has ended.
+	 * whose order was refunded or canceled has ended.
 	 */
 	public function test_failed_payment_reads_as_not_paid_yet() {
 		$gift = $this->create_waiting_gift();
@@ -2365,9 +2365,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Each row of the gifts a reader gave shows its state as a status indicator, an icon and
-	 * a label, in the four states a giver cares about, coloured as the gift page's badge.
+	 * a label, in the four states a giver cares about, colored as the gift page's badge.
 	 */
-	public function test_given_gifts_show_status_indicators_coloured_like_the_gift_page() {
+	public function test_given_gifts_show_status_indicators_colored_like_the_gift_page() {
 		$sent = $this->create_waiting_gift();
 
 		$unpaid = $this->create_waiting_gift();
@@ -2396,7 +2396,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 			wp_set_current_user( $this->giver_id );
 			$page = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
-			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same colour.' );
+			$this->assertStringContainsString( 'newspack-ui__badge--' . ( $modifier ? $modifier : 'secondary' ) . '">' . $label . '</span>', $page, 'The gift page badge takes the same color.' );
 			$this->assertSame( 1, substr_count( $page, '>' . $label . '<' ), 'The gift page shows its state once.' );
 		}
 	}
@@ -2556,7 +2556,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * Once the gift is opened, the giver sees when it started and until when it runs, whether
-	 * it runs on, was cancelled to the end of its term, or is on hold.
+	 * it runs on, was canceled to the end of its term, or is on hold.
 	 */
 	public function test_giver_sees_when_an_opened_gift_started_and_runs_until() {
 		update_option( 'date_format', 'F j, Y' );
@@ -2588,11 +2588,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'January 11, 2027', $rows['Ended'] ?? '' );
 		$this->assertArrayNotHasKey( 'Until', $rows );
 
-		$cancelled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
-		$cancelled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
-		$cancelled->delete_date( 'end' );
-		$rows = $this->get_giver_rows( $cancelled );
-		$this->assertSame( 'December 20, 2026', $rows['Ended'] ?? '', 'Without an end date, the day it was cancelled.' );
+		$canceled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
+		$canceled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
+		$canceled->delete_date( 'end' );
+		$rows = $this->get_giver_rows( $canceled );
+		$this->assertSame( 'December 20, 2026', $rows['Ended'] ?? '', 'Without an end date, the day it was canceled.' );
 	}
 
 	/**
@@ -2616,10 +2616,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'January 11, 2027', $ended['Ended'] ?? '' );
 		$this->assertArrayNotHasKey( 'Until', $ended );
 
-		$cancelled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
-		$cancelled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
-		$cancelled->delete_date( 'end' );
-		$this->assertSame( 'December 20, 2026', $render( $cancelled )['Ended'] ?? '', 'Without an end date, the day it was cancelled.' );
+		$canceled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
+		$canceled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
+		$canceled->delete_date( 'end' );
+		$this->assertSame( 'December 20, 2026', $render( $canceled )['Ended'] ?? '', 'Without an end date, the day it was canceled.' );
 	}
 
 	/**
@@ -2644,7 +2644,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift refunded or cancelled before it was opened shows no dates to its giver.
+	 * A gift refunded or canceled before it was opened shows no dates to its giver.
 	 */
 	public function test_giver_sees_no_dates_for_a_gift_ended_before_it_was_opened() {
 		$gift = $this->create_waiting_gift();
