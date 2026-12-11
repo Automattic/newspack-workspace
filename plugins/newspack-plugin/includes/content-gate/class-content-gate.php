@@ -1079,6 +1079,10 @@ class Content_Gate {
 	 *
 	 * Claims the once-per-request render lock, so a loop that does run later in the
 	 * same request finds the gate staged and adds nothing.
+	 * The lock is request-wide, not per post. So a caller has to stage only when
+	 * the loopless render is certain to follow: a lock claimed for one post leaves
+	 * a different post that the theme renders later in the request ungated, served
+	 * whole.
 	 *
 	 * The caller also has to set the post up as the global before it applies
 	 * 'the_content', because the gate's filters resolve the staged entry from
