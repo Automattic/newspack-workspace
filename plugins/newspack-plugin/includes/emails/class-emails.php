@@ -307,6 +307,7 @@ class Emails {
 		}
 
 		self::maybe_run_ras_acc_template_migration();
+		self::maybe_shrink_default_heading();
 
 		// Switch locale around the FULL send operation, not just
 		// dispatch. get_email_config_by_type's lazy-create path
@@ -396,6 +397,60 @@ class Emails {
 	}
 
 	/**
+	 * Shrink the default 46px heading in email templates the publisher never saved.
+	 *
+	 * A template counts as unedited when its modified date equals its publish
+	 * date, the same marker the v1 migration relies on. Only the exact default
+	 * heading markup is replaced, in the block content and in the stored HTML,
+	 * and the modified date is left alone so the post still reads as unedited.
+	 *
+	 * @param bool $force Run even if the one-off has already completed.
+	 */
+	public static function maybe_shrink_default_heading( $force = false ) {
+		if ( ! $force && 'v1' === get_option( 'newspack_email_heading_size_migrated', '' ) ) {
+			return;
+		}
+
+		global $wpdb;
+
+		$old_block = '"fontSize":"46px","fontStyle":"normal","fontWeight":"500"';
+		$new_block = '"fontSize":"30px","fontStyle":"normal","fontWeight":"500","letterSpacing":"-0.01em","lineHeight":"1.2"';
+		$old_style = 'style="font-size:46px;font-style:normal;font-weight:500"';
+		$new_style = 'style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2"';
+		$css_rule  = '/(h2 \{\s*)font-size: 1\.95em;(\s*)line-height: 1\.36;/';
+
+		$templates = get_posts(
+			[
+				'post_type'      => self::POST_TYPE,
+				'posts_per_page' => -1, // phpcs:ignore WordPressVIPMinimum.Performance.NoPaging -- One-time migration over a handful of email templates.
+				'post_status'    => [ 'publish', 'draft', 'pending', 'private', 'future' ],
+			]
+		);
+
+		foreach ( $templates as $template ) {
+			if ( $template->post_date_gmt !== $template->post_modified_gmt ) {
+				continue;
+			}
+			if ( false === strpos( $template->post_content, $old_block ) || false === strpos( $template->post_content, $old_style ) ) {
+				continue;
+			}
+
+			$content = str_replace( [ $old_block, $old_style ], [ $new_block, $new_style ], $template->post_content );
+			$wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $template->ID ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Updating the content directly keeps the modified date untouched.
+			clean_post_cache( $template->ID );
+
+			$html = get_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, true );
+			if ( is_string( $html ) && false !== strpos( $html, $old_style ) ) {
+				$html = str_replace( $old_style, $new_style, $html );
+				$html = preg_replace( $css_rule, '$1font-size: 1.875em;$2line-height: 1.2;$2letter-spacing: -0.01em;', $html );
+				update_post_meta( $template->ID, \Newspack_Newsletters::EMAIL_HTML_META, $html );
+			}
+		}
+
+		update_option( 'newspack_email_heading_size_migrated', 'v1' );
+	}
+
+	/**
 	 * Send a test email for the given post.
 	 *
 	 * TEST-SEND path — the deliberate admin operation of previewing
@@ -436,6 +491,7 @@ class Emails {
 		}
 
 		self::maybe_run_ras_acc_template_migration();
+		self::maybe_shrink_default_heading();
 
 		$switched_locale = \switch_to_locale( \get_user_locale( \wp_get_current_user() ) );
 		try {
