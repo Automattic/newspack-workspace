@@ -31,6 +31,7 @@ class Newspack_Newsletters_Subscription {
 
 	const MY_ACCOUNT_TITLE_OPTION = 'newspack_newsletters_my_account_title';
 	const MY_ACCOUNT_INTRO_OPTION = 'newspack_newsletters_my_account_intro';
+	const MY_ACCOUNT_LAYOUT_OPTION = 'newspack_newsletters_my_account_layout';
 
 	const MY_ACCOUNT_PREMIUM_MESSAGE_OPTION      = 'newspack_newsletters_my_account_premium_message';
 	const MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION   = 'newspack_newsletters_my_account_premium_link_label';
@@ -68,6 +69,9 @@ class Newspack_Newsletters_Subscription {
 
 		/** User email verification for subscription management. */
 		add_action( 'resetpass_form', [ __CLASS__, 'set_current_user_email_verified' ] );
+		// Newspack Plugin removes this callback by class name, at the default priority, when a reader changes
+		// their password from My Account "Change password" rather than an emailed reset link. Renaming it
+		// or changing its priority keeps that change verifying the email.
 		add_action( 'password_reset', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_magic_link_authenticated', [ __CLASS__, 'set_current_user_email_verified' ] );
 		add_action( 'newspack_reader_verified', [ __CLASS__, 'set_user_email_verified' ] );
@@ -88,6 +92,7 @@ class Newspack_Newsletters_Subscription {
 		add_action( 'init', [ __CLASS__, 'flush_rewrite_rules' ] );
 
 		// The Newspack wizard saves these with update_option(), which skips the settings API.
+		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_LAYOUT_OPTION, [ __CLASS__, 'sanitize_my_account_layout' ] );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_MESSAGE_OPTION, 'sanitize_textarea_field' );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_LINK_LABEL_OPTION, 'sanitize_text_field' );
 		add_filter( 'sanitize_option_' . self::MY_ACCOUNT_PREMIUM_CTA_TYPE_OPTION, [ __CLASS__, 'sanitize_premium_cta_type' ] );
@@ -863,10 +868,35 @@ class Newspack_Newsletters_Subscription {
 		if ( empty( $provider ) ) {
 			return false;
 		}
-		if ( ! method_exists( $provider, 'get_contact_lists' ) || ! method_exists( $provider, 'update_contact_lists' ) ) {
-			return false;
+		return self::supports_subscription_management( $provider );
+	}
+
+	/**
+	 * Whether a provider can read and update a contact's lists.
+	 *
+	 * @param object|string $provider Provider instance or class name.
+	 *
+	 * @return boolean
+	 */
+	private static function supports_subscription_management( object|string $provider ): bool {
+		return method_exists( $provider, 'get_contact_lists' ) && method_exists( $provider, 'update_contact_lists' );
+	}
+
+	/**
+	 * Whether the selected provider supports subscription management, answered
+	 * from the provider's class so it holds before the provider is loaded.
+	 *
+	 * Safe before `init` priority 10, when no provider instance exists and
+	 * has_subscription_management() is false.
+	 *
+	 * @return boolean
+	 */
+	private static function selected_provider_supports_subscription_management(): bool {
+		if ( Newspack_Newsletters::get_service_provider() ) {
+			return self::has_subscription_management();
 		}
-		return true;
+		$provider_class = Newspack_Newsletters::get_provider_class( Newspack_Newsletters::service_provider() );
+		return ! empty( $provider_class ) && self::supports_subscription_management( $provider_class );
 	}
 
 	/**
@@ -1320,9 +1350,15 @@ class Newspack_Newsletters_Subscription {
 
 	/**
 	 * Set current user's email as verified.
+	 *
+	 * @param WP_User|null $user Optional. The user the triggering action is for. When given,
+	 *                           the email is verified only if that user is the current user.
 	 */
-	public static function set_current_user_email_verified() {
+	public static function set_current_user_email_verified( $user = null ) {
 		if ( ! is_user_logged_in() ) {
+			return;
+		}
+		if ( $user instanceof WP_User && get_current_user_id() !== $user->ID ) {
 			return;
 		}
 		self::set_user_email_verified( wp_get_current_user() );
@@ -1535,11 +1571,19 @@ class Newspack_Newsletters_Subscription {
 	 * Add the Newsletters endpoint to the native My Account nav (used when
 	 * WooCommerce is not active). Mirrors add_menu_item()'s gating.
 	 *
+	 * The check must not need a provider instance: newspack-plugin builds its
+	 * rewrite rules from this list before the provider is loaded, and without
+	 * the rule the Newsletters tab links to a 404.
+	 *
+	 * A provider must be registered before those rules are built to get one,
+	 * so one added to `newspack_newsletters_registered_providers` on `init`
+	 * at priority 7 or later still gets the tab without a working link.
+	 *
 	 * @param array $endpoints Map of slug => label.
 	 * @return array
 	 */
 	public static function add_native_my_account_endpoint( $endpoints ) {
-		if ( self::has_subscription_management() ) {
+		if ( self::selected_provider_supports_subscription_management() ) {
 			$endpoints[ self::WC_ENDPOINT ] = __( 'Newsletters', 'newspack-newsletters' );
 		}
 		return $endpoints;
@@ -1790,6 +1834,46 @@ class Newspack_Newsletters_Subscription {
 	 */
 	public static function sanitize_premium_cta_type( $type ) {
 		return 'url' === $type ? 'url' : 'product';
+	}
+
+	/**
+	 * Sanitize how the Newsletters page lays out its lists.
+	 *
+	 * @param mixed $layout Submitted layout.
+	 *
+	 * @return string 'list' or 'grid'.
+	 */
+	public static function sanitize_my_account_layout( mixed $layout ): string {
+		return 'grid' === $layout ? 'grid' : 'list';
+	}
+
+	/**
+	 * How the Newsletters page lays out its lists, 'list' unless the publisher chose 'grid'.
+	 *
+	 * @return string
+	 */
+	public static function get_my_account_layout(): string {
+		return self::sanitize_my_account_layout( get_option( self::MY_ACCOUNT_LAYOUT_OPTION, 'list' ) );
+	}
+
+	/**
+	 * The character a list's image placeholder shows: the first letter or digit of
+	 * its name, with any accents, or its first character when it has neither.
+	 *
+	 * @param string $name List name.
+	 *
+	 * @return string One character, or '' for an empty name.
+	 */
+	public static function get_list_initial( string $name ): string {
+		$name = trim( html_entity_decode( $name, ENT_QUOTES, 'UTF-8' ) );
+		if ( '' === $name ) {
+			return '';
+		}
+		if ( preg_match( '/[\p{L}\p{N}]\p{M}*/u', $name, $match ) ) {
+			return $match[0];
+		}
+		preg_match( '/\X/u', $name, $match );
+		return $match[0] ?? '';
 	}
 
 	/**
@@ -2056,6 +2140,7 @@ class Newspack_Newsletters_Subscription {
 			}
 		}
 
+		$layout     = self::get_my_account_layout();
 		$locked     = $page_lists['locked'];
 		$cta_shown  = empty( $locked );
 		$confirming = isset( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::CONFIRM_UNSUBSCRIBE ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -2079,7 +2164,7 @@ class Newspack_Newsletters_Subscription {
 					$cta_shown = true;
 				}
 				?>
-				<ul class="newspack-newsletters__manage-lists" role="list">
+				<ul class="newspack-newsletters__manage-lists newspack-newsletters__manage-lists--<?php echo esc_attr( $layout ); ?>" role="list">
 					<?php
 					foreach ( $group['lists'] as $list_id => $list ) {
 						$subscribed  = isset( $user_lists[ (string) $list_id ] );
@@ -2095,7 +2180,8 @@ class Newspack_Newsletters_Subscription {
 								'premium'    => isset( $page_lists['premium'][ (string) $list_id ] ),
 								'locked'     => isset( $locked[ (string) $list_id ] ),
 								'confirming' => $subscribed && $is_included && (string) $list_id === $confirming,
-							]
+							],
+							$layout
 						);
 					}
 					?>
@@ -2346,8 +2432,9 @@ class Newspack_Newsletters_Subscription {
 	 *     @type bool $locked     Whether the reader can't sign up for it.
 	 *     @type bool $confirming Whether to show the step that confirms unsubscribing, in place of the button.
 	 * }
+	 * @param string $layout     The page layout, 'list' or 'grid'.
 	 */
-	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [] ) {
+	private static function render_manage_list_item( $list_id, $list, $subscribed, $nonce, $with_image_column = false, $gate_state = [], string $layout = 'list' ) {
 		$gate_state = wp_parse_args(
 			$gate_state,
 			[
@@ -2372,7 +2459,7 @@ class Newspack_Newsletters_Subscription {
 		$action    = $subscribed ? 'unsubscribe' : 'subscribe';
 		$image     = $image_id ? wp_get_attachment_image(
 			$image_id,
-			'thumbnail',
+			'grid' === $layout ? 'medium' : 'thumbnail',
 			false,
 			[
 				'class'   => 'newspack-newsletters__manage-list-image',
@@ -2381,7 +2468,7 @@ class Newspack_Newsletters_Subscription {
 			]
 		) : '';
 		if ( ! $image && $with_image_column ) {
-			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true"></span>';
+			$image = '<span class="newspack-newsletters__manage-list-image newspack-newsletters__manage-list-image--placeholder" aria-hidden="true">' . esc_html( self::get_list_initial( $title ) ) . '</span>';
 		}
 		static $badge_count = 0;
 		$badge_id  = $gate_state['premium'] ? 'newspack-newsletters-premium-badge-' . ( ++$badge_count ) : '';
@@ -2406,7 +2493,7 @@ class Newspack_Newsletters_Subscription {
 					<?php endif; ?>
 				</p>
 				<?php if ( ! empty( $list['description'] ) ) : ?>
-					<p class="newspack-newsletters__manage-list-description"><?php echo esc_html( $list['description'] ); ?></p>
+					<p class="newspack-newsletters__manage-list-description newspack-ui__font--xs"><?php echo esc_html( $list['description'] ); ?></p>
 				<?php endif; ?>
 			</div>
 			<?php
@@ -2529,7 +2616,9 @@ class Newspack_Newsletters_Subscription {
 			return;
 		}
 		if ( ! is_user_logged_in() || ! self::is_email_verified() ) {
-			$message = __( 'You need to be signed in and verified to update your subscriptions.', 'newspack-newsletters' );
+			$message = is_user_logged_in()
+				? __( 'Verify your email address to change your newsletters.', 'newspack-newsletters' )
+				: __( 'Sign in to change your newsletters.', 'newspack-newsletters' );
 			if ( $wants_json ) {
 				wp_send_json_error( [ 'message' => $message ], 403 );
 			}
@@ -2594,7 +2683,7 @@ class Newspack_Newsletters_Subscription {
 		if ( false === $result['result'] ) {
 			self::redirect_to_newsletters_page( __( 'You must select newsletters to update.', 'newspack-newsletters' ), 'error' );
 		}
-		self::redirect_to_newsletters_page( __( 'Your subscriptions were updated.', 'newspack-newsletters' ), 'success', self::get_subscribed_query_args( $result['lists_to_add'] ) );
+		self::redirect_to_newsletters_page( __( 'Newsletters updated.', 'newspack-newsletters' ), 'success', self::get_subscribed_query_args( $result['lists_to_add'] ) );
 	}
 
 	/**

@@ -52,6 +52,25 @@ if ( ! $hide_billing ) {
 	do_action( 'woocommerce_subscription_details_after_subscription_table', $subscription );
 }
 
+if ( $is_group_member_subscription ) :
+	$leave_label = Group_Subscription_MyAccount::get_leave_label();
+	?>
+<section id="leave-group" class="newspack-my-account__settings-row newspack-my-account__leave-group">
+	<div class="newspack-ui__box newspack-ui__box--border newspack-my-account__settings-card">
+		<div class="newspack-my-account__settings-row-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
+			<div class="newspack-my-account__settings-row-text newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+				<h2 class="newspack-ui__font--m"><?php echo esc_html( $leave_label ); ?></h2>
+				<p class="newspack-ui__helper-text"><?php esc_html_e( 'Your access ends as soon as you leave.', 'newspack-plugin' ); ?></p>
+			</div>
+			<button type="button" class="newspack-ui__button newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small newspack-my-account__subscription--leave-group">
+				<?php echo esc_html( $leave_label ); ?>
+			</button>
+		</div>
+	</div>
+</section>
+	<?php
+endif;
+
 /*
  * Newspack: No customer information template (order/order-details-customer.php).
  */

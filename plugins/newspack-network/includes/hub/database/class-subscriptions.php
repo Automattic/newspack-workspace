@@ -114,10 +114,10 @@ class Subscriptions {
 			self::POST_STATUS_PREFIX . 'pending'        => _x( 'Pending', 'Subscription status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'active'         => _x( 'Active', 'Subscription status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'on-hold'        => _x( 'On hold', 'Subscription status', 'newspack-network' ),
-			self::POST_STATUS_PREFIX . 'cancelled'      => _x( 'Cancelled', 'Subscription status', 'newspack-network' ),
+			self::POST_STATUS_PREFIX . 'cancelled'      => _x( 'Canceled', 'Subscription status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'switched'       => _x( 'Switched', 'Subscription status', 'newspack-network' ),
 			self::POST_STATUS_PREFIX . 'expired'        => _x( 'Expired', 'Subscription status', 'newspack-network' ),
-			self::POST_STATUS_PREFIX . 'pending-cancel' => _x( 'Pending Cancellation', 'Subscription status', 'newspack-network' ),
+			self::POST_STATUS_PREFIX . 'pending-cancel' => _x( 'Pending cancellation', 'Subscription status', 'newspack-network' ),
 		);
 		foreach ( $subscription_statuses as $status => $label ) {
 			register_post_status(

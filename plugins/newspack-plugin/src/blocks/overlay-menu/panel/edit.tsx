@@ -25,6 +25,7 @@ import {
 /**
  * Internal dependencies
  */
+import { getLegacyTemplateProps } from '../../legacy-template-props';
 import PanelPreviewToggle from '../panel-preview-toggle';
 import { panelToggles, notifySubscribers } from '../preview-refs';
 
@@ -32,8 +33,6 @@ const DIRECTION_CONFIG: Record< string, { positionClass: string } > = {
 	left: { positionClass: 'overlay-menu__panel--left' },
 	right: { positionClass: 'overlay-menu__panel--right' },
 };
-
-const INNER_BLOCKS_TEMPLATE = [ [ 'core/navigation', { layout: { type: 'flex', orientation: 'vertical' } } ] ];
 
 const PANEL_WIDTH_OPTIONS = [
 	{ value: 'x-small', label: __( 'XS', 'newspack-plugin' ), ariaLabel: __( 'Extra small', 'newspack-plugin' ) },
@@ -58,6 +57,7 @@ type OverlayMenuPanelAttributes = {
  * @param props               Block props.
  * @param props.attributes    Block attributes.
  * @param props.clientId      Block client ID.
+ * @param props.name          Block name.
  * @param props.setAttributes Attribute setter.
  *
  * @return The block editor UI.
@@ -65,10 +65,12 @@ type OverlayMenuPanelAttributes = {
 export default function OverlayMenuPanelEdit( {
 	attributes,
 	clientId,
+	name,
 	setAttributes,
 }: {
 	attributes: OverlayMenuPanelAttributes;
 	clientId: string;
+	name: string;
 	setAttributes: ( attributes: Partial< OverlayMenuPanelAttributes > ) => void;
 } ) {
 	const { slideDirection, overlayColor, panelBackgroundColor, panelTextColor, isFullScreen, panelWidth } = attributes;
@@ -239,7 +241,7 @@ export default function OverlayMenuPanelEdit( {
 					</button>
 				</div>
 				<div className="overlay-menu__content">
-					<InnerBlocks template={ INNER_BLOCKS_TEMPLATE } templateLock={ false } />
+					<InnerBlocks { ...getLegacyTemplateProps( name ) } templateLock={ false } />
 				</div>
 			</div>
 		</>
