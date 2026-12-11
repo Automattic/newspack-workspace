@@ -163,6 +163,7 @@ class Group_Subscription_Invite {
 					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
 					'template' => '*RECIPIENT_EMAIL*',
 				],
+				Group_Subscription_Member_Joined_Email::get_group_label_placeholder(),
 			],
 		];
 		return $configs;
@@ -852,6 +853,10 @@ class Group_Subscription_Invite {
 					'template' => '*RECIPIENT_EMAIL*',
 					'value'    => $email,
 				],
+				[
+					'template' => '*GROUP_LABEL*',
+					'value'    => esc_html( Group_Subscription::get_label_lower( 'singular' ) ),
+				],
 			]
 		);
 	}
@@ -915,7 +920,7 @@ class Group_Subscription_Invite {
 			return new \WP_Error( 'newspack_group_subscription_invite_no_user', __( 'No user found for this email address.', 'newspack-plugin' ) );
 		}
 
-		$result = self::join_group( $subscription_obj, (int) $user->ID );
+		$result = Group_Subscription::join( $subscription_obj, (int) $user->ID );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -946,24 +951,6 @@ class Group_Subscription_Invite {
 		do_action( 'newspack_group_subscription_invite_accepted', $subscription_obj, $email, (int) $user->ID );
 
 		return true;
-	}
-
-	/**
-	 * Add a reader to a group because they accepted an invitation or followed the
-	 * invite link, then tell the group's owner. Both reader-driven joins come through
-	 * here, and only a reader who wasn't already a member sends the email, so a
-	 * replayed request sends nothing.
-	 *
-	 * @param \WC_Subscription $subscription The group subscription.
-	 * @param int              $user_id      The reader joining.
-	 * @return array|\WP_Error The update_members() result.
-	 */
-	private static function join_group( \WC_Subscription $subscription, int $user_id ) {
-		$result = Group_Subscription::update_members( $subscription, [ $user_id ] );
-		if ( ! is_wp_error( $result ) && ! empty( $result['members_added'][ $user_id ] ) ) {
-			Group_Subscription_Member_Joined_Email::send( $subscription, $user_id );
-		}
-		return $result;
 	}
 
 	/**
@@ -1262,7 +1249,7 @@ class Group_Subscription_Invite {
 		}
 
 		// Attempt to add the current user as a member.
-		$result = self::join_group( $subscription, (int) $current_user->ID );
+		$result = Group_Subscription::join( $subscription, (int) $current_user->ID );
 		if ( is_wp_error( $result ) || empty( $result['members_added'][ $current_user->ID ] ) ) {
 			// update_members() returns either a WP_Error (subscription invalid, limit reached) or
 			// an array that can legitimately have an empty members_added (e.g. the current user is

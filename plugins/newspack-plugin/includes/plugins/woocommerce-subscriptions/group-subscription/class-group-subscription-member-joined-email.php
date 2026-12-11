@@ -11,12 +11,12 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * The "Group member joined" email, sent to a group subscription's owner each time a
- * reader joins by accepting an invitation or following the group's invite link.
+ * reader joins by accepting an invitation, following the group's invite link or
+ * verifying an address on one of the group's email domains.
  *
- * Only those two reader-driven joins send it: Group_Subscription_Invite calls send()
- * after the membership is saved. Members an admin adds, the Teams migration and
- * email-domain auto-joins go through Group_Subscription::update_members() directly
- * and send nothing, since the owner didn't open the door to them.
+ * Only those reader-driven joins send it, through Group_Subscription::join(). Members
+ * an admin adds, through wp-admin, the API or abilities, and the Teams migration go
+ * through Group_Subscription::update_members() directly and send nothing.
  */
 final class Group_Subscription_Member_Joined_Email {
 	const EMAIL_TYPE = 'group-subscription-member-joined';
@@ -45,8 +45,8 @@ final class Group_Subscription_Member_Joined_Email {
 			'label'                  => __( 'Group member joined', 'newspack-plugin' ),
 			'description'            => __( "Email sent to a group subscription's owner when someone joins their group.", 'newspack-plugin' ),
 			'template'               => dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/group-subscription-member-joined.php',
-			'editor_notice'          => __( "This email is sent to a group subscription's owner each time a reader joins by invitation or invite link. Members added by an admin don't trigger it.", 'newspack-plugin' ),
-			'trigger_description'    => __( 'Sent when a reader accepts an invitation to a group subscription or joins through its invite link.', 'newspack-plugin' ),
+			'editor_notice'          => __( "This email is sent to a group subscription's owner each time a reader joins by invitation, invite link or email domain. Members added by an admin don't trigger it.", 'newspack-plugin' ),
+			'trigger_description'    => __( 'Sent when a reader joins a group subscription by invitation, invite link or email domain.', 'newspack-plugin' ),
 			'available_placeholders' => Reader_Lifecycle_Emails::with_common_placeholders(
 				[
 					[
@@ -58,9 +58,14 @@ final class Group_Subscription_Member_Joined_Email {
 						'template' => '*MEMBER_EMAIL*',
 					],
 					[
+						'label'    => __( "the new member's name and email address, or just the address when they haven't set a name", 'newspack-plugin' ),
+						'template' => '*MEMBER*',
+					],
+					[
 						'label'    => __( 'the group name', 'newspack-plugin' ),
 						'template' => '*GROUP_NAME*',
 					],
+					self::get_group_label_placeholder(),
 					[
 						'label'    => __( 'the seats in use, such as "5 of 6 seats"', 'newspack-plugin' ),
 						'template' => '*SEATS_USED*',
@@ -91,7 +96,9 @@ final class Group_Subscription_Member_Joined_Email {
 			[
 				'*MEMBER_NAME*'  => __( 'Sample Reader', 'newspack-plugin' ),
 				'*MEMBER_EMAIL*' => 'sample.reader@example.com',
+				'*MEMBER*'       => self::format_member( __( 'Sample Reader', 'newspack-plugin' ), 'sample.reader@example.com' ),
 				'*GROUP_NAME*'   => __( 'Newsroom', 'newspack-plugin' ),
+				'*GROUP_LABEL*'  => Group_Subscription::get_label_lower( 'singular' ),
 				'*SEATS_USED*'   => self::format_seats_used( 5, 6 ),
 			]
 		);
@@ -129,18 +136,27 @@ final class Group_Subscription_Member_Joined_Email {
 			$owner->user_email,
 			function () use ( $subscription, $member ) {
 				$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+				$name     = Reader_Activation::has_email_derived_display_name( $member ) ? '' : (string) $member->display_name;
 				return [
 					[
 						'template' => '*MEMBER_NAME*',
-						'value'    => esc_html( Reader_Activation::has_email_derived_display_name( $member ) ? $member->user_email : $member->display_name ),
+						'value'    => esc_html( '' !== $name ? $name : $member->user_email ),
 					],
 					[
 						'template' => '*MEMBER_EMAIL*',
 						'value'    => esc_html( $member->user_email ),
 					],
 					[
+						'template' => '*MEMBER*',
+						'value'    => esc_html( self::format_member( $name, $member->user_email ) ),
+					],
+					[
 						'template' => '*GROUP_NAME*',
 						'value'    => esc_html( (string) ( $settings['name'] ?? '' ) ),
+					],
+					[
+						'template' => '*GROUP_LABEL*',
+						'value'    => esc_html( Group_Subscription::get_label_lower( 'singular' ) ),
 					],
 					[
 						'template' => '*SEATS_USED*',
@@ -158,6 +174,32 @@ final class Group_Subscription_Member_Joined_Email {
 				];
 			}
 		);
+	}
+
+	/**
+	 * Editor description of the *GROUP_LABEL* placeholder, which the group emails fill
+	 * with the site's own word for a group, as set in its group subscription settings.
+	 *
+	 * @return array
+	 */
+	public static function get_group_label_placeholder(): array {
+		return [
+			'label'    => __( 'your site\'s word for a group, such as "group" or "team"', 'newspack-plugin' ),
+			'template' => '*GROUP_LABEL*',
+		];
+	}
+
+	/**
+	 * A new member as the email names them: their name and address, or the address
+	 * alone when they have no name of their own.
+	 *
+	 * @param string $name  Name, or empty.
+	 * @param string $email Email address.
+	 * @return string
+	 */
+	private static function format_member( string $name, string $email ): string {
+		/* translators: 1: member's name. 2: member's email address. */
+		return '' !== $name ? sprintf( __( '%1$s (%2$s)', 'newspack-plugin' ), $name, $email ) : $email;
 	}
 
 	/**

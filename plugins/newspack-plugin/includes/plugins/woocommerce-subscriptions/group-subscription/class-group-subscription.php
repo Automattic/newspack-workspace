@@ -302,9 +302,28 @@ class Group_Subscription {
 				&& ! empty( Group_Subscription_Settings::get_subscription_settings( $subscription )['enabled'] )
 				&& Access_Rules::email_matches_domains( $user->user_email, $domains )
 			) {
-				self::update_members( $subscription, [ $user->ID ] );
+				self::join( $subscription, (int) $user->ID );
 			}
 		}
+	}
+
+	/**
+	 * Add a reader who joined a group themselves: by accepting an invitation, following
+	 * the invite link, or verifying an address on one of the group's email domains.
+	 * The group's owner is told about each reader who wasn't already a member, so a
+	 * replayed request sends nothing. Adds made for a reader, by an admin, the API or
+	 * a migration, go through update_members() and tell no one.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $user_id      The reader joining.
+	 * @return array|\WP_Error The update_members() result.
+	 */
+	public static function join( \WC_Subscription $subscription, int $user_id ) {
+		$result = self::update_members( $subscription, [ $user_id ] );
+		if ( ! is_wp_error( $result ) && ! empty( $result['members_added'][ $user_id ] ) ) {
+			Group_Subscription_Member_Joined_Email::send( $subscription, $user_id );
+		}
+		return $result;
 	}
 
 	/**

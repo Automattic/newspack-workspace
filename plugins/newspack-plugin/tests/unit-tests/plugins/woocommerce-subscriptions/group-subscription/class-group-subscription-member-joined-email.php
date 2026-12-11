@@ -9,6 +9,7 @@ use Newspack\Group_Subscription;
 use Newspack\Group_Subscription_Invite;
 use Newspack\Group_Subscription_Member_Joined_Email;
 use Newspack\Group_Subscription_Settings;
+use Newspack\Reader_Activation;
 
 require_once __DIR__ . '/../../../../mocks/newsletters-mocks.php';
 require_once __DIR__ . '/../../../../mocks/wc-mocks.php';
@@ -41,7 +42,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$this->email_post_id = $this->create_email_post(
 			Group_Subscription_Member_Joined_Email::EMAIL_TYPE,
 			'*MEMBER_NAME* joined *GROUP_NAME*',
-			'<p>*MEMBER_NAME*|*MEMBER_EMAIL*|*GROUP_NAME*|*SEATS_USED*|*GROUP_URL*</p>'
+			'<p>*MEMBER*|*GROUP_NAME*|*GROUP_LABEL*|*SEATS_USED*|*GROUP_URL*</p>'
 		);
 	}
 
@@ -51,6 +52,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 	public function tear_down() {
 		global $subscriptions_database;
 		$subscriptions_database = [];
+		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
 		$this->tear_down_lifecycle_emails();
 		wp_set_current_user( 0 );
 		unset( $_GET['action'], $_GET['subscription'], $_GET['key'] );
@@ -159,7 +161,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$sent = $this->last_sent();
 		$this->assertSame( 'olivia@example.test', $sent->to[0][0] );
 		$this->assertSame( 'Sam Lee joined Harbor Desk', $sent->subject );
-		$this->assertStringContainsString( 'Sam Lee|sam@example.test|Harbor Desk|2 of 6 seats|', $sent->body );
+		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|2 of 6 seats|', $sent->body );
 
 		$this->assertTrue( Group_Subscription_Invite::accept_invite( $group, $key, 'sam@example.test' ) );
 		$this->assertSame( 1, $this->sent_count(), 'A replayed acceptance adds no one, so it emails no one.' );
@@ -179,12 +181,12 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
 		$this->assertSame( 1, $this->sent_count() );
 		$this->assertSame( 'olivia@example.test', $this->last_sent()->to[0][0] );
-		$this->assertStringContainsString( 'Sam Lee|sam@example.test|Harbor Desk|2 seats|', $this->last_sent()->body );
+		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|2 seats|', $this->last_sent()->body );
 	}
 
 	/**
 	 * A reader whose account was made for them on joining has a name generated from
-	 * their email address, so the email names them by the address instead.
+	 * their email address, so the email names them by the address alone, once.
 	 */
 	public function test_generated_display_name_is_replaced_by_the_email_address() {
 		$group     = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
@@ -193,6 +195,53 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$this->follow_invite_link( $group, $reader_id );
 
 		$this->assertSame( 'sam-lee@example.test joined Harbor Desk', $this->last_sent()->subject );
+		$this->assertStringContainsString( '<p>sam-lee@example.test|Harbor Desk|', $this->last_sent()->body );
+	}
+
+	/**
+	 * Verifying an address on one of the group's email domains is a reader joining,
+	 * so the owner hears about it once.
+	 */
+	public function test_joining_by_email_domain_emails_the_owner() {
+		$group = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$group->update_meta_data( Group_Subscription_Settings::EMAIL_DOMAINS_META_KEY, 'newsroom.test' );
+		$group->save();
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@newsroom.test' );
+
+		Reader_Activation::set_reader_verified( $reader_id );
+		Group_Subscription::auto_join_by_email_domain( get_userdata( $reader_id ) );
+
+		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
+		$this->assertSame( 1, $this->sent_count(), 'A second pass over the same reader adds no one.' );
+		$this->assertSame( 'Sam Lee joined Harbor Desk', $this->last_sent()->subject );
+	}
+
+	/**
+	 * The emails use the site's own word for a group, read when the email is sent.
+	 */
+	public function test_emails_use_the_sites_group_label() {
+		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
+		$group = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+
+		$this->follow_invite_link( $group, $this->create_reader( 'Sam Lee', 'sam@example.test' ) );
+		$this->assertStringContainsString( '|Harbor Desk|team|', $this->last_sent()->body );
+
+		$this->register_email_config( [ Group_Subscription_Invite::class, 'add_email_config' ] );
+		$this->create_email_post( Group_Subscription_Invite::EMAIL_TYPE, 'Invited', '<p>Join my *GROUP_LABEL*</p>' );
+		Group_Subscription_Invite::generate_invite( $group, 'jordan@example.test' );
+		$this->assertStringContainsString( 'Join my team', $this->last_sent()->body );
+	}
+
+	/**
+	 * The default template heads the email with the group, and keeps the new
+	 * member's name for the subject line.
+	 */
+	public function test_template_heading_names_the_group_and_subject_names_the_member() {
+		$template = require dirname( NEWSPACK_PLUGIN_FILE ) . '/includes/templates/reader-revenue-emails/group-subscription-member-joined.php';
+
+		$this->assertSame( '*MEMBER_NAME* joined *GROUP_NAME*', $template['post_title'] );
+		$this->assertStringContainsString( '>New member in *GROUP_NAME*</h2>', $template['post_content'] );
+		$this->assertStringContainsString( '>New member in *GROUP_NAME*</h2>', $template['email_html'] );
 	}
 
 	/**
