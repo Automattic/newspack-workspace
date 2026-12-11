@@ -138,9 +138,10 @@ final class My_Account_Sign_In_Redirect {
 	 * Whether a URL is this site's My Account page or one of its endpoints.
 	 *
 	 * The URL must carry nothing that could act on the account once the reader
-	 * lands there: no query string, fragment or credentials, and no path that
-	 * steps out of the account page. A site whose account page is the homepage
-	 * has no account URL to tell apart from the rest of the site.
+	 * lands there: no fragment or credentials, no path that steps out of the
+	 * account page, and no query string other than allowed arguments with numeric
+	 * values. A site whose account page is the homepage has no account URL to
+	 * tell apart from the rest of the site.
 	 *
 	 * @param string $url URL to check.
 	 * @return bool
@@ -155,10 +156,13 @@ final class My_Account_Sign_In_Redirect {
 		if ( ! is_array( $parts ) || ! is_array( $account ) || empty( $parts['host'] ) || empty( $account['host'] ) ) {
 			return false;
 		}
-		foreach ( [ 'query', 'fragment', 'user', 'pass' ] as $part ) {
+		foreach ( [ 'fragment', 'user', 'pass' ] as $part ) {
 			if ( isset( $parts[ $part ] ) ) {
 				return false;
 			}
+		}
+		if ( isset( $parts['query'] ) && ! self::has_allowed_query( $parts['query'] ) ) {
+			return false;
 		}
 		if (
 			strtolower( $parts['host'] ) !== strtolower( $account['host'] )
@@ -176,6 +180,32 @@ final class My_Account_Sign_In_Redirect {
 			return false;
 		}
 		return $path === $account_path || 0 === strpos( $path, $account_path . '/' );
+	}
+
+	/**
+	 * Whether a return URL's query string holds only allowed arguments, each with a
+	 * numeric value, such as the ID of a gift to show once the reader signs in.
+	 *
+	 * @param string $query Query string.
+	 * @return bool
+	 */
+	private static function has_allowed_query( string $query ): bool {
+		/**
+		 * Filters the query arguments a sign-in return URL may carry. Their values must be numeric.
+		 *
+		 * @param string[] $args Argument names.
+		 */
+		$allowed = (array) \apply_filters( 'newspack_my_account_sign_in_return_query_args', [] );
+		parse_str( $query, $args );
+		if ( '' === $query || empty( $args ) ) {
+			return false;
+		}
+		foreach ( $args as $key => $value ) {
+			if ( ! in_array( $key, $allowed, true ) || ! is_string( $value ) || ! ctype_digit( $value ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

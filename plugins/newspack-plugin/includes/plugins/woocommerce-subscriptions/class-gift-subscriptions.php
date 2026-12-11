@@ -117,6 +117,7 @@ class Gift_Subscriptions {
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
+		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
 		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
@@ -1969,7 +1970,7 @@ class Gift_Subscriptions {
 		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
 		$return_url  = self::get_start_url( $subscription );
 		if ( self::is_sign_in_modal_available() ) {
-			return \add_query_arg( 'redirect', rawurlencode( $return_url ), \home_url( '/' ) ) . '#signin_modal';
+			return \add_query_arg( My_Account_Sign_In_Redirect::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . My_Account_Sign_In_Redirect::MODAL_HASH;
 		}
 		return \add_query_arg(
 			[
@@ -2029,15 +2030,23 @@ class Gift_Subscriptions {
 
 	/**
 	 * Whether signed-out readers sign in through the Audience Management modal on the
-	 * homepage, by the same test My Account uses for its own sign-in where it has one.
+	 * homepage, by the same test My Account uses for its own sign-in.
 	 *
 	 * @return bool
 	 */
 	private static function is_sign_in_modal_available(): bool {
-		if ( class_exists( __NAMESPACE__ . '\\My_Account_Sign_In_Redirect' ) ) {
-			return My_Account_Sign_In_Redirect::signs_in_with_modal();
-		}
-		return Reader_Activation::should_render_auth_modal();
+		return My_Account_Sign_In_Redirect::signs_in_with_modal();
+	}
+
+	/**
+	 * Let the gift's return URL through the sign-in modal, which otherwise only
+	 * returns readers to account URLs with no query string.
+	 *
+	 * @param string[] $args Allowed query arguments.
+	 * @return string[]
+	 */
+	public static function allow_sign_in_return_args( $args ): array {
+		return array_merge( (array) $args, [ self::LINK_GIFT_ARG, self::START_QUERY_ARG ] );
 	}
 
 	/**
