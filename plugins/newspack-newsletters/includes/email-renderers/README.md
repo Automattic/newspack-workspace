@@ -59,7 +59,7 @@ Engine resolution, the WC render entry, and the producing-engine stamp.
 
 - **`active_engine(): string`** — `'wc'` or `'mjml'` from the flag.
 - **`render_wc( ?WP_Post ): string`** — renders via the package; returns `''` (never fatals) on bad input / missing package / thrown error.
-- **`render_wc()` post-processing.** After the package returns, the finished document is normalized, in this order: link tracking and UTMs, the underline removed from links that wrap an image, px and fractional `width`/`height` attributes rewritten to bare integers, then the custom CSS and the open pixel. The order matters for anyone asking whether later-injected markup passes through the dimension normalizer. It does not, which is safe, because the open pixel is emitted with bare integers already.
+- **`render_wc()` post-processing.** After the package returns, the finished document is normalized, in this order: link tracking and UTMs, the underline removed from links that wrap an image, the masthead logo plate (`Logo_Plate::apply()`), px and fractional `width`/`height` attributes rewritten to bare integers, then the custom CSS and the open pixel. The order matters for anyone asking whether later-injected markup passes through the dimension normalizer. It does not, which is safe, because the open pixel is emitted with bare integers already.
 - **`integer_dimension_attributes( string ): string`** — public, pure dimension pass. Rewrites px and fractional `width`/`height` attributes on sized elements (not SVG) to floored bare integers, because Outlook's Word engine discards `width="660px"` (NPPD-1975) and auto columns arrive as decimals. Runs over the document and again inside each `[if mso]` conditional. Delete once the package writes bare integers and the `composer.json` pin is past that release.
   - **Rollout boundary.** Sends reuse the saved `newspack_email_html` without re-rendering, so a newsletter saved before this ships keeps its px values until it is reopened and saved.
 - **`get_rendering_post(): ?WP_Post`** — the post currently rendering. The theme filter needs it because the package applies theme.json with no post argument and doesn't set the global `$post`.
@@ -110,6 +110,26 @@ It also makes core's block-hooks pass on `the_content` (priority 8) use core's p
 
 ### `Nested_Blocks` — `class-nested-blocks.php`
 `render( $markup, $width )` renders markup a block pulls in from elsewhere — posts inserted by the Posts Inserter, an ad's content. During a render the package's parser preprocesses every `parse_blocks()` call as top-level email content, giving each block the email gutter and a full-email width again; this strips the distributed padding and recomputes widths against the host block's width.
+
+### `Logo_Plate` — `class-logo-plate.php`
+A `finalize_html()` pass that composites a transparent masthead logo onto an opaque plate in the band's own background color, and points the logo `<img>` at that derivative.
+
+Gmail (Android and iOS), Outlook 2024 for Windows and Outlook.com force a dark palette by repainting element backgrounds to near-black while leaving image pixels alone. They honor neither `color-scheme` nor a `bgcolor` attribute, both of which were measured against this masthead and found to be no-ops, so a dark wordmark on a transparent background is lost against the repainted band. The image is the only surface those clients leave alone, which is why the background has to go inside the file.
+
+It plates a logo only when every one of these holds, so the clients that render the masthead correctly today see no change:
+
+- The site logo (`custom_logo` theme mod) is a PNG whose alpha channel is used (over 2% of sampled pixels fully transparent).
+- Its opaque pixels average below `INK_LUMINANCE_MAX` (110 of 255). A white wordmark is the inverse case: it survives the dark repaint, and a light plate would hide it in light mode.
+- The band it sits on is a flat color. A section carrying a background image, a Cover block included, leaves the logo unplated: no flat plate can match a photograph, and one painted over the picture would be worse in every client than the wordmark on the picture.
+- GD is loaded, the file is readable and the uploads directory is writable.
+
+The pass runs where the rest of `finalize_html()` runs: on the `post-html` request the editor makes after every save, which is well before dispatch. Since the ESP reads the stored `newspack_email_html` and never re-renders (see **At send** above), a plate generated during an editor refresh is what a reader receives, and a scheduled newsletter sends the markup baked at its last save.
+
+Plates are written to `uploads/newspack-email-logos/`, named for the attachment, the rendered size and a hash of the band color and the source file's mtime, so later renders reuse one. Each is written to a temp file in that directory and renamed into place, and a path is reused only when the file there terminates in a PNG `IEND` chunk; `imagepng()` reports success even when its writes fail, so a plate cut short must never become the cached answer. The ink analysis is cached in the `_newspack_email_logo_ink` attachment meta against the same mtime. A logo's plates are deleted when the logo attachment is deleted, and a temp file older than an hour is swept on the next draw; plates for a logo that was merely replaced are kept, since a newsletter sent earlier holds their URLs in the HTML its ESP already has. The band color is read from the nearest ancestor of the logo that declares a background, since which element carries the masthead background varies by layout; it falls back to the newsletter's own `background_color`. The walk stops at that first declared background and reports a background image or gradient as one, which is what keeps a logo on a Cover unplated: a Cover declares a flat fallback color on the same element as its picture, and reading the color alone plated the logo in that fallback and covered the photograph. That same walk measures the room the logo has, narrowing the content width by each ancestor's declared width, percentage and horizontal padding, and the plate is capped at the result, so a logo a publisher places in a column stays inside its column. `apply()` catches every `Throwable` and returns the markup untouched, because a cosmetic masthead must never cost a newsletter its HTML.
+
+Constants: `HORIZONTAL_PADDING`, `VERTICAL_PADDING`, `INK_LUMINANCE_MAX`, `ALPHA_MIN_FRACTION`, `SAMPLE_EDGE`, `RASTER_SCALE`, `SUBDIR`, `INK_META_KEY`.
+
+Filter: `newspack_newsletters_logo_plate_enabled` (`$enabled`, `$post`, `$attachment_id`). The luminance test is a heuristic and will judge some real wordmarks wrongly, so returning false turns the pass off for a site without waiting on a release.
 
 ### `Block_Renderer_Registry` + `blocks/`
 The block override system. The package sets each block's `render_email_callback` during the `block_type_metadata_settings` filter (priority 10); this registry hooks the same filter later and re-points that callback for the blocks Newspack overrides. See [below](#adding-an-override).
