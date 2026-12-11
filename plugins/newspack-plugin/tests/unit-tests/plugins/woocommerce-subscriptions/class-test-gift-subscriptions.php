@@ -659,6 +659,30 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Removing a gift's personal data erases the recipient's names, email and the note.
+	 */
+	public function test_personal_data_removal_erases_what_the_giver_entered() {
+		$gift = $this->create_waiting_gift();
+		$keys = [
+			Gift_Subscriptions::META_RECIPIENT_FIRST => 'Sam',
+			Gift_Subscriptions::META_RECIPIENT_LAST  => 'Okafor',
+			Gift_Subscriptions::META_RECIPIENT_NAME  => 'Sam Okafor',
+			Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+			Gift_Subscriptions::META_NOTE            => 'Enjoy!',
+		];
+		foreach ( $keys as $key => $value ) {
+			$gift->update_meta_data( $key, $value );
+		}
+
+		do_action( 'woocommerce_privacy_before_remove_subscription_personal_data', $gift );
+
+		foreach ( array_keys( $keys ) as $key ) {
+			$this->assertSame( '', (string) $gift->get_meta( $key ), $key );
+		}
+		$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );
+	}
+
+	/**
 	 * An account the gift created that can't use magic links is sent to sign in.
 	 */
 	public function test_open_link_respects_magic_link_opt_out() {

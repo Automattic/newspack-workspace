@@ -127,6 +127,7 @@ class Gift_Subscriptions {
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
 		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
+		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
 		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
@@ -2093,6 +2094,22 @@ class Gift_Subscriptions {
 			&& Magic_Link::can_magic_link( $recipient->ID )
 			&& true === Reader_Activation::is_reader_without_password( $recipient )
 			&& ! \get_user_meta( $recipient->ID, self::USER_META_SIGNED_IN, true );
+	}
+
+	/**
+	 * Erase what the giver entered about the recipient when a gift's personal data is
+	 * removed, as the gifting extension does for its own recipient data.
+	 *
+	 * @param \WC_Subscription|mixed $subscription Subscription.
+	 */
+	public static function remove_personal_data( $subscription ): void {
+		if ( ! self::is_gift( $subscription ) ) {
+			return;
+		}
+		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE ] as $key ) {
+			$subscription->delete_meta_data( $key );
+		}
+		$subscription->save();
 	}
 
 	/**
