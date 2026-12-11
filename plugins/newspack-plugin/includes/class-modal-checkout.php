@@ -1003,8 +1003,9 @@ final class Modal_Checkout {
 		$button_label = isset( $_GET['after_success_button_label'] ) && is_string( $_GET['after_success_button_label'] ) ? sanitize_text_field( wp_unslash( $_GET['after_success_button_label'] ) ) : '';
 		$behavior     = isset( $_GET['after_success_behavior'] ) && is_string( $_GET['after_success_behavior'] ) ? sanitize_text_field( wp_unslash( $_GET['after_success_behavior'] ) ) : '';
 		$after_url    = isset( $_GET['after_success_url'] ) && is_string( $_GET['after_success_url'] ) ? esc_url_raw( wp_unslash( $_GET['after_success_url'] ) ) : '';
+		$gift         = isset( $_GET['newspack_gift'] ) && is_scalar( $_GET['newspack_gift'] ) && absint( $_GET['newspack_gift'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		return self::build_url_triggered_button_attrs(
+		$attrs = self::build_url_triggered_button_attrs(
 			$product->get_type(),
 			$product_id,
 			$variation_id,
@@ -1015,6 +1016,11 @@ final class Modal_Checkout {
 				'button_label' => $button_label,
 			]
 		);
+		// The block decides whether the gift can be sold, as it does for one an editor added.
+		if ( $attrs && $gift ) {
+			$attrs['gift'] = true;
+		}
+		return $attrs;
 	}
 
 	/**
@@ -1935,6 +1941,7 @@ final class Modal_Checkout {
 		}
 		$class_prefix = self::get_class_prefix();
 		$wc_errors    = wc_get_notices( 'error' );
+		$gift_title   = is_checkout() && ! is_order_received_page() ? self::get_gift_mode_title() : '';
 		ob_start();
 		?>
 		<!doctype html>
@@ -1945,7 +1952,7 @@ final class Modal_Checkout {
 			<link rel="profile" href="https://gmpg.org/xfn/11" />
 			<?php wp_head(); ?>
 		</head>
-		<body <?php body_class( "$class_prefix {$class_prefix}__modal__content" ); ?> id="newspack_modal_checkout_container">
+		<body <?php body_class( "$class_prefix {$class_prefix}__modal__content" ); ?> id="newspack_modal_checkout_container"<?php echo $gift_title ? ' data-modal-title="' . esc_attr( $gift_title ) . '"' : ''; ?>>
 			<?php
 			if ( is_checkout() || is_order_received_page() ) {
 				echo do_shortcode( '[woocommerce_checkout]' );
@@ -2852,6 +2859,19 @@ final class Modal_Checkout {
 			method_exists( '\Newspack\Gift_Subscriptions', 'is_gift_cart' ) &&
 			\WC()->cart &&
 			\Newspack\Gift_Subscriptions::is_gift_cart();
+	}
+
+	/**
+	 * Title of the modal while the cart holds a gift, the same however the reader
+	 * started it, so the title can't disagree with the checkout under it.
+	 *
+	 * @return string Empty when the cart holds no gift.
+	 */
+	public static function get_gift_mode_title(): string {
+		if ( ! method_exists( '\Newspack\Gift_Subscriptions', 'get_checkout_title' ) || ! self::is_gift_mode() ) {
+			return '';
+		}
+		return (string) \Newspack\Gift_Subscriptions::get_checkout_title();
 	}
 
 	/**

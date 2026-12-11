@@ -378,6 +378,15 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Title of the checkout that buys a gift, wherever the reader starts it.
+	 *
+	 * @return string
+	 */
+	public static function get_checkout_title(): string {
+		return __( 'Give a subscription', 'newspack-plugin' );
+	}
+
+	/**
 	 * Whether readers can buy new gifts. Gifts already bought keep working
 	 * when this turns off, and run out on their own.
 	 *

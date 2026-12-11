@@ -274,6 +274,7 @@ domReady( () => {
 
 			// Revert modal title and width default value.
 			setModalSize();
+			checkoutTitle = container.dataset.modalTitle || checkoutTitle;
 			setModalTitle( checkoutTitle );
 			setModalHeaderHidden( false );
 			if ( iframe.contentWindow?.newspackBlocksModalCheckout?.checkout_nonce ) {
@@ -973,6 +974,9 @@ domReady( () => {
 					form.prepend( modalCheckoutHiddenInput.cloneNode() );
 				}
 				form.target = IFRAME_NAME;
+				form.addEventListener( 'submit', () => {
+					checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+				} );
 				form.addEventListener( 'submit', handleCheckoutFormSubmit );
 			} );
 		} );
@@ -983,7 +987,7 @@ domReady( () => {
 	 * trigger — unrelated params (UTMs, plain-permalink ids) and the hash
 	 * survive.
 	 */
-	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id' ];
+	const CHECKOUT_TRIGGER_PARAMS = [ 'checkout', 'type', 'layout', 'frequency', 'amount', 'other', 'product_id', 'variation_id', 'newspack_gift' ];
 
 	/**
 	 * Remove the modal checkout trigger params from the address bar.
@@ -1108,6 +1112,7 @@ domReady( () => {
 		const form = resolveCheckoutButtonForm( document, productId, variationId, {
 			variationModalClassPrefix: VARIATON_MODAL_CLASS_PREFIX,
 			iframeName: IFRAME_NAME,
+			gift: '1' === new URLSearchParams( window.location.search ).get( 'newspack_gift' ),
 		} );
 		if ( form ) {
 			// A page-authored form wins with its own context; say so when that
