@@ -683,7 +683,10 @@ declare const wc_checkout_params: {
 							$gift_toggle.prop( 'checked', ! gift );
 							return;
 						}
-						setExpressCheckoutHidden( document.body, gift );
+						const expressHidden = document.body.classList.contains( 'newspack-gift-no-express' );
+						if ( gift ) {
+							setExpressCheckoutHidden( document.body, true );
+						}
 						requestGiftMode( newspackBlocksModalCheckout.ajax_url, newspackBlocksModalCheckout.gift_mode_nonce, gift ).then( switched => {
 							if ( switched ) {
 								stashCheckoutFields( $customer_details[ 0 ] );
@@ -692,7 +695,7 @@ declare const wc_checkout_params: {
 							}
 							unblockForm( $form );
 							$gift_toggle.prop( 'checked', ! gift );
-							setExpressCheckoutHidden( document.body, ! gift );
+							setExpressCheckoutHidden( document.body, expressHidden );
 							handleFormError(
 								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>',
 								false
