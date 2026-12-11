@@ -259,6 +259,10 @@
 
 .newspack-my-account__gift-callout > .newspack-ui__stack {
 	@include mixins.media-below( mobile ) {
-		align-items: flex-start;
+		align-items: stretch;
+
+		> form .newspack-ui__button {
+			width: 100%;
+		}
 	}
 }
