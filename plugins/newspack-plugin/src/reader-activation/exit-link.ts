@@ -26,8 +26,10 @@ function isSameOrigin( url: string, origin: string ): boolean {
 }
 
 function rememberPage( role: unknown, storyUrl: unknown, storage: Storage ): void {
-	if ( 'story' === role && 'string' === typeof storyUrl && storyUrl ) {
-		storage.setItem( STORY_STORAGE_KEY, storyUrl );
+	if ( 'story' === role ) {
+		if ( 'string' === typeof storyUrl && isSameOrigin( storyUrl, window.location.origin ) ) {
+			storage.setItem( STORY_STORAGE_KEY, storyUrl );
+		}
 	} else if ( 'forget' === role ) {
 		storage.removeItem( STORY_STORAGE_KEY );
 	}
@@ -63,7 +65,7 @@ export default function setupExitLink( role: unknown, storyUrl?: unknown ): void
 				const hasStory = !! story && isSameOrigin( story, window.location.origin );
 				links.forEach( ( { link, href, label } ) => {
 					link.href = hasStory ? ( story as string ) : href;
-					link.textContent = hasStory ? link.dataset.storyLabel || label : label;
+					link.textContent = hasStory ? ( link.dataset.storyLabel as string ) : label;
 				} );
 			} catch {
 				// Storage that refuses writes (a full quota, or blocked by the browser) leaves the homepage link in place.

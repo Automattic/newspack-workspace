@@ -584,8 +584,10 @@ class My_Account {
 
 	/**
 	 * The address of the story being viewed, for My Account's exit link to
-	 * return to. It is the story's own URL, without the query arguments that
+	 * return to: its permalink on this site, without the query arguments that
 	 * open a checkout or finish a sign-in, so returning never repeats them.
+	 * Not the canonical URL, which can point at another site, such as the
+	 * origin of a post distributed across a Newspack Network.
 	 *
 	 * @return string The story's URL, or an empty string when this page is not a story.
 	 */
@@ -593,8 +595,7 @@ class My_Account {
 		if ( 'story' !== self::get_exit_link_page_role() ) {
 			return '';
 		}
-		$url = \wp_get_canonical_url();
-		return $url ? $url : (string) \get_permalink();
+		return (string) \get_permalink( \get_queried_object_id() );
 	}
 
 	/**

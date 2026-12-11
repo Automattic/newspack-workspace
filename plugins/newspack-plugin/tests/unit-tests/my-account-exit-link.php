@@ -20,6 +20,7 @@ class Newspack_Test_My_Account_Exit_Link extends WP_UnitTestCase {
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		delete_option( My_Account::PAGE_ID_OPTION );
 		remove_all_filters( 'newspack_my_account_exit_link_story_post_types' );
+		remove_all_filters( 'get_canonical_url' );
 		parent::tear_down();
 	}
 
@@ -42,6 +43,23 @@ class Newspack_Test_My_Account_Exit_Link extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'story', My_Account::get_exit_link_page_role() );
+		$this->assertSame( get_permalink( $story_id ), My_Account::get_exit_link_story_url() );
+	}
+
+	/**
+	 * A story whose canonical URL is on another site, as a post distributed across a Network is, still returns to this site's copy.
+	 */
+	public function test_story_url_stays_on_this_site_when_the_canonical_url_points_elsewhere() {
+		$story_id = self::factory()->post->create();
+		add_filter(
+			'get_canonical_url',
+			function () {
+				return 'https://hub.example.test/2026/12/a-story/';
+			}
+		);
+
+		$this->go_to( get_permalink( $story_id ) );
+
 		$this->assertSame( get_permalink( $story_id ), My_Account::get_exit_link_story_url() );
 	}
 

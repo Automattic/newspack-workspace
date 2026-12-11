@@ -80,6 +80,26 @@ describe( 'My Account exit link', () => {
 		expect( link.href ).toBe( storyA );
 	} );
 
+	it( 'keeps the remembered story when a story names an address on another site', () => {
+		visit( '/2026/12/a-story/', 'story', storyA );
+		visit( '/2026/12/another-story/', 'story', 'https://hub.example.test/2026/12/another-story/' );
+		const link = renderExitLink();
+		visit( '/my-account/', 'keep' );
+
+		expect( link.href ).toBe( storyA );
+	} );
+
+	it( 'goes back to the homepage when My Account is restored after a page that is not a story', () => {
+		visit( '/2026/12/a-story/', 'story', storyA );
+		const link = renderExitLink();
+		const restoreAccount = visit( '/my-account/', 'keep' );
+		visit( '/section/politics/', 'forget' );
+		restoreAccount( { persisted: true } );
+
+		expect( link.textContent ).toBe( 'Go to homepage' );
+		expect( link.href ).toBe( `${ origin }/` );
+	} );
+
 	it.each( [ [ 'https://elsewhere.test/a-story/' ], [ 'javascript:alert(1)' ] ] )(
 		'ignores a remembered story that is not a page on this site: %s',
 		storedUrl => {
