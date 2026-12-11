@@ -146,9 +146,17 @@ function is_giftable_product( $product_id, bool $every_variation = false ): bool
 	}
 	$product = function_exists( 'wc_get_product' ) ? \wc_get_product( $product_id ) : null;
 	if ( $product && $product->is_type( [ 'variable', 'variable-subscription' ] ) ) {
+		if ( ! $every_variation ) {
+			foreach ( $product->get_children() as $variation_id ) {
+				if ( \Newspack\Gift_Subscriptions::is_giftable_product( (int) $variation_id ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
 		$variation_ids = get_priced_variation_ids( $product );
 		$giftable_ids  = array_filter( $variation_ids, [ '\Newspack\Gift_Subscriptions', 'is_giftable_product' ] );
-		return $every_variation ? $variation_ids && count( $giftable_ids ) === count( $variation_ids ) : (bool) $giftable_ids;
+		return $variation_ids && count( $giftable_ids ) === count( $variation_ids );
 	}
 	return \Newspack\Gift_Subscriptions::is_giftable_product( (int) $product_id );
 }
