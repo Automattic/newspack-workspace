@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Gift subscriptions.
  */
-class Gift_Subscriptions {
+final class Gift_Subscriptions {
 	const ENABLE_OPTION         = 'woocommerce_subscriptions_gifting_enable_gifting';
 	const DEFAULT_OPTION        = 'woocommerce_subscriptions_gifting_default_option';
 	const META_GIFT             = '_newspack_gift';

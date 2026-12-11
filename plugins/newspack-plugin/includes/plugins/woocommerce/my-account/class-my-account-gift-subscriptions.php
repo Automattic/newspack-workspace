@@ -13,7 +13,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * My Account gift subscriptions.
  */
-class My_Account_Gift_Subscriptions {
+final class My_Account_Gift_Subscriptions {
 	const PICKER_ID           = 'gift-plan-picker';
 	const SUBSCRIBE_QUERY_ARG = 'newspack_gift_subscribe';
 
