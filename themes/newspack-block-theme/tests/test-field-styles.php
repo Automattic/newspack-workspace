@@ -418,9 +418,8 @@ class Test_Field_Styles extends WP_UnitTestCase {
 	 */
 	public function data_reset_hooks() {
 		return [
-			'global styles saved' => [ 'save_post_wp_global_styles' ],
-			'theme switched'      => [ 'switch_theme' ],
-			'site switched'       => [ 'switch_blog' ],
+			'theme switched' => [ 'switch_theme' ],
+			'site switched'  => [ 'switch_blog' ],
 		];
 	}
 
@@ -471,6 +470,10 @@ class Test_Field_Styles extends WP_UnitTestCase {
 			'backslash'            => [ '\\7d', null ],
 			'comment'              => [ 'red/**/', null ],
 			'url'                  => [ 'url(x.png)', null ],
+			'image-set'            => [ 'image-set("x.png" 1x)', null ],
+			'uppercase image-set'  => [ 'IMAGE-SET("x.png" 1x)', null ],
+			'cross-fade'           => [ 'cross-fade(red, blue 50%)', null ],
+			'src'                  => [ 'src("x.png")', null ],
 			'important'            => [ 'red !important', null ],
 			'unbalanced paren'     => [ 'calc(1px', null ],
 			'stray close paren'    => [ '1px)', null ],

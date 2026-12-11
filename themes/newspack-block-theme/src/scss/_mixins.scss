@@ -21,7 +21,7 @@ $field-font-size: var(--newspack-block-theme-field-font-size, var(--wp--preset--
 $field-line-height: var(--newspack-block-theme-field-line-height, var(--wp--custom--line-height--small));
 $field-focus-color: var(--newspack-block-theme-field-focus-border-color, var(--wp--preset--color--contrast));
 $field-placeholder-color: var(--newspack-block-theme-field-placeholder-color, var(--wp--preset--color--contrast-3));
-$field-invalid-color: var(--newspack-block-theme-field-invalid-border-color, var(--newspack-ui-color-error, var(--wp--custom--color--error)));
+$field-invalid-color: var(--newspack-block-theme-field-invalid-border-color, var(--wp--custom--color--error));
 $field-color-scheme: var(--wp--custom--color-scheme, light);
 $select-border-width: var(--newspack-block-theme-select-border-width, #{$field-border-width});
 $select-border-style: var(--newspack-block-theme-select-border-style, #{$field-border-style});

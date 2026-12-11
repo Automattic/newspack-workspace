@@ -219,7 +219,7 @@ final class Field_Styles {
 			$value = 'var(--wp--' . str_replace( '|', '--', substr( $value, 4 ) ) . ')';
 		}
 
-		if ( preg_match( '/[;{}<>\\\\!@\x00-\x1f\x7f]|\/\*|\*\/|url\s*\(|expression\s*\(/i', $value ) ) {
+		if ( preg_match( '/[;{}<>\\\\!@\x00-\x1f\x7f]|\/\*|\*\/|(?:url|image-set|cross-fade|src|expression)\s*\(/i', $value ) ) {
 			return null;
 		}
 

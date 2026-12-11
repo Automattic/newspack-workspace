@@ -141,10 +141,7 @@
 			]
 		},
 		"custom": {
-			"className": "ledger",
-			"color": {
-				"error-text": "#8A2424"
-			}
+			"className": "ledger"
 		}
 	},
 	"styles": {

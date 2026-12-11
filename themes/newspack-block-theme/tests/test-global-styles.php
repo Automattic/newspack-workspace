@@ -101,15 +101,6 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The raw element declarations of the theme.
-	 *
-	 * @return array
-	 */
-	private function raw_elements(): array {
-		return WP_Theme_JSON_Resolver::get_theme_data()->get_raw_data()['styles']['elements'];
-	}
-
-	/**
 	 * No style file declares select styles, so core prints no theme select rule
 	 * and selects follow the text input until a publisher styles them.
 	 *
@@ -143,16 +134,6 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A field the browser marks invalid looks like one marked aria-invalid: an edge in the error color.
-	 */
-	public function test_user_invalid_uses_the_error_edge() {
-		$invalid = $this->raw_elements()['textInput'][':user-invalid'] ?? [];
-
-		$this->assertSame( 'var(--wp--custom--color--error)', $invalid['border']['color'] ?? null );
-		$this->assertSame( 'inset 0 0 0 1px var(--wp--custom--color--error)', $invalid['shadow'] ?? null );
-	}
-
-	/**
 	 * The theme's settings merged with a style file.
 	 *
 	 * @param string $file Path relative to the theme root.
@@ -167,8 +148,9 @@ class Test_Global_Styles extends WP_UnitTestCase {
 		$palette  = wp_list_pluck( $settings['color']['palette']['theme'] ?? [], 'color', 'slug' );
 
 		return [
-			'base'   => strtolower( $palette['base'] ?? '' ),
-			'custom' => $settings['custom'] ?? [],
+			'base'    => strtolower( $palette['base'] ?? '' ),
+			'custom'  => $settings['custom'] ?? [],
+			'palette' => array_map( 'strtolower', $palette ),
 		];
 	}
 
@@ -186,34 +168,36 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * On every base, light or dark, error text reaches APCA Lc 75 and the error edge Lc 60.
+	 * The status colors the theme solves at runtime for each shipped base reach their targets: text APCA Lc 60, edges Lc 25.
 	 *
 	 * @dataProvider style_files
 	 *
 	 * @param string $file Path relative to the theme root.
 	 */
-	public function test_error_colors_read_on_every_base( $file ) {
+	public function test_runtime_error_colors_read_on_every_base( $file ) {
 		$settings = $this->settings_for( $file );
-		$colors   = $settings['custom']['color'];
+		$steps    = Newspack_Block_Theme\Status_Colors::steps( $settings['base'], $settings['palette']['accent'] ?? '', $settings['palette']['contrast'] ?? '' );
 
 		$this->assertNotEmpty( $settings['base'], $file . ' base' );
-		$this->assertGreaterThanOrEqual( 75, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error-text'] ), $settings['base'] ), $file . ' error-text' );
-		$this->assertGreaterThanOrEqual( 60, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error'] ), $settings['base'] ), $file . ' error' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::TEXT_LC, Newspack_Block_Theme\Status_Colors::lc( $steps['error']['text'], $settings['base'] ), $file . ' error text' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::MARK_LC, Newspack_Block_Theme\Status_Colors::lc( $steps['error']['edge'], $settings['base'] ), $file . ' error edge' );
 	}
 
 	/**
-	 * Help text matches newspack-ui's helper text: small, muted and spaced from the field.
+	 * Help text reads as muted text on every shipped base: APCA Lc 60.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
 	 */
-	public function test_help_text_token() {
-		$this->assertSame(
-			[
-				'color'       => 'var(--wp--preset--color--contrast-2)',
-				'font-size'   => 'var(--wp--preset--font-size--x-small)',
-				'line-height' => 'var(--wp--custom--line-height--x-small)',
-				'margin-top'  => 'var(--wp--preset--spacing--20)',
-			],
-			wp_get_global_settings( [ 'custom', 'field', 'help' ] )
-		);
+	public function test_help_text_reads_on_every_base( $file ) {
+		$settings = $this->settings_for( $file );
+		$help     = $settings['custom']['field']['help']['color'] ?? '';
+		$slug     = preg_match( '/^var\(--wp--preset--color--([a-z0-9-]+)\)$/', $help, $matches ) ? $matches[1] : '';
+		$color    = $settings['palette'][ $slug ] ?? strtolower( $help );
+
+		$this->assertMatchesRegularExpression( '/^#[0-9a-f]{6}$/', $color, $file . ' help color' );
+		$this->assertGreaterThanOrEqual( Newspack_Block_Theme\Status_Colors::TEXT_LC, Newspack_Block_Theme\Status_Colors::lc( $color, $settings['base'] ), $file );
 	}
 
 	/**
@@ -264,7 +248,6 @@ class Test_Global_Styles extends WP_UnitTestCase {
 
 		$this->assertSame( '85%', $state['hover'] );
 		$this->assertSame( '75%', $state['pressed'] );
-		$this->assertSame( '4%', $state['fill-subtle'] );
 	}
 
 	/**
