@@ -23,7 +23,7 @@ $site_icon_url = apply_filters( 'newspack_my_account_site_logo_url', get_site_ic
 $site_name     = get_bloginfo( 'name' );
 $shows_pages   = ! My_Account_Sign_In_Redirect::reader_must_verify();
 ?>
-<div class="woocommerce-MyAccount-navigation newspack-ui">
+<div class="woocommerce-MyAccount-navigation newspack-ui<?php echo $shows_pages ? '' : ' newspack-my-account__navigation--verify'; ?>">
 	<nav class="newspack-my-account__navigation-pages" aria-label="<?php esc_attr_e( 'Account pages', 'newspack-plugin' ); ?>">
 		<div class="newspack-my-account__navigation-header">
 			<?php if ( ! empty( $site_icon_url ) ) : ?>

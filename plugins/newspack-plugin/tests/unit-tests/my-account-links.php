@@ -624,10 +624,12 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'newspack-my-account__navigation-tabs', $html );
 		$this->assertStringContainsString( 'newspack-my-account__home-link', $html );
 		$this->assertStringContainsString( 'newspack-my-account__sign-out-link', $html );
+		$this->assertStringContainsString( 'newspack-my-account__navigation--verify', $html );
 
 		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
 		$html = $this->render_sidebar();
 		$this->assertStringContainsString( 'newspack-my-account__navigation-list', $html );
 		$this->assertStringContainsString( 'newspack-my-account__navigation-tabs', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__navigation--verify', $html );
 	}
 }

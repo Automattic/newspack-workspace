@@ -201,7 +201,8 @@
 				}
 			}
 
-			&:has(.newspack-my-account__navigation-tabs) {
+			&:has(.newspack-my-account__navigation-tabs),
+			&.newspack-my-account__navigation--verify {
 				.newspack-my-account__navigation-list,
 				.newspack-my-account__navigation-footer .newspack-my-account__account {
 					display: none;
