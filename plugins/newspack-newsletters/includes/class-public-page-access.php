@@ -77,7 +77,7 @@ class Public_Page_Access {
 		add_filter( 'rest_attachment_query', [ __CLASS__, 'restrict_attachment_collection_reads' ], PHP_INT_MAX, 2 );
 		add_filter( 'wp_sitemaps_posts_query_args', [ __CLASS__, 'restrict_sitemap_entries' ], PHP_INT_MAX, 2 );
 		add_filter( 'newspack_blocks_build_articles_query', [ __CLASS__, 'restrict_block_articles' ], PHP_INT_MAX, 1 );
-		add_filter( 'posts_where', [ __CLASS__, 'filter_marked_queries' ], 10, 2 );
+		add_filter( 'posts_where', [ __CLASS__, 'filter_marked_queries' ], PHP_INT_MAX, 2 );
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
@@ -349,7 +349,6 @@ class Public_Page_Access {
 			'is_public'
 		);
 	}
-
 
 	/**
 	 * Leave newsletters with no public page out of the core sitemap, for every caller,

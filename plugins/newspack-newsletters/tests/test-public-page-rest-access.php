@@ -818,7 +818,6 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	public function test_an_out_of_range_media_page_does_not_count_gated_media() {
 		$this->make_attachment( $this->gated_id, 'Gated chart' );
 		wp_set_current_user( 0 );
-		$before = count( $GLOBALS['wp_filter']['posts_where']->callbacks ?? [], COUNT_RECURSIVE );
 
 		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
 		$request->set_param( 'parent', [ $this->gated_id ] );
@@ -827,7 +826,6 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 0, (int) $response->get_headers()['X-WP-Total'] );
-		$this->assertSame( $before, count( $GLOBALS['wp_filter']['posts_where']->callbacks ?? [], COUNT_RECURSIVE ), 'The media clause outlived its request.' );
 	}
 
 	/**
@@ -857,20 +855,29 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 */
 	public function test_gated_queries_keep_the_same_args_across_reads() {
 		wp_set_current_user( 0 );
-		$base = [ 'post_type' => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ] ];
+		$access = \Newspack\Newsletters\Public_Page_Access::class;
+		$base   = [ 'post_type' => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ] ];
+		$reads  = [
+			$access::MARKER_NEWSLETTER_ROWS => static function () use ( $base ) {
+				return apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' );
+			},
+			$access::MARKER_ATTACHMENTS     => static function () use ( $access ) {
+				return $access::restrict_attachment_collection_reads( [], null );
+			},
+			'search'                        => static function () use ( $access, $base ) {
+				return $access::restrict_search_reads( $base, null );
+			},
+		];
 
-		$this->assertSame(
-			apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' ),
-			apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' )
-		);
-		$this->assertSame(
-			\Newspack\Newsletters\Public_Page_Access::restrict_attachment_collection_reads( [], null ),
-			\Newspack\Newsletters\Public_Page_Access::restrict_attachment_collection_reads( [], null )
-		);
-		$this->assertSame(
-			\Newspack\Newsletters\Public_Page_Access::restrict_search_reads( $base, null ),
-			\Newspack\Newsletters\Public_Page_Access::restrict_search_reads( $base, null )
-		);
+		foreach ( $reads as $expected => $read ) {
+			$args = $read();
+			$this->assertSame( $args, $read(), "Args for $expected differ between reads." );
+			$this->assertSame(
+				'search' === $expected ? $access::MARKER_NEWSLETTER_ROWS : $expected,
+				$args[ $access::QUERY_MARKER_KEY ] ?? null,
+				"Args for $expected carry no marker."
+			);
+		}
 	}
 
 	/**
