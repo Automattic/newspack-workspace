@@ -26,6 +26,10 @@ interface NewspackRasConfig {
 	otp_rate_interval?: string | number;
 	auth_action_result?: string;
 	account_url?: string;
+	/** What this page view means for My Account's exit link (My_Account::get_exit_link_page_role()). */
+	exit_link_page_role?: 'story' | 'keep' | 'forget';
+	/** The story's own URL for My Account's exit link, or '' when this page is not a story. */
+	exit_link_story_url?: string;
 	is_ras_enabled?: string | boolean;
 	/** admin-ajax URL for the post-registration verification OTP request. */
 	verification_url?: string;

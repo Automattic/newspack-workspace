@@ -108,8 +108,9 @@ $email_html = '
 		}
 
 		h2 {
-			font-size: 1.95em;
-			line-height: 1.36;
+			font-size: 1.875em;
+			line-height: 1.2;
+			letter-spacing: -0.01em;
 		}
 
 		h3 {

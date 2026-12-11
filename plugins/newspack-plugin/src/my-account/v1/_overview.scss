@@ -1,0 +1,59 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account__overview-grid {
+	&.newspack-ui__grid {
+		@include mixins.media-below( desktop ) {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	&--single > * {
+		grid-column: 1 / -1;
+	}
+}
+
+.newspack-my-account__overview-card {
+	&__title {
+		margin: 0;
+	}
+
+	&__actions {
+		row-gap: 0;
+	}
+}
+
+@include mixins.media( mobile ) {
+	.newspack-my-account__row-link > svg {
+		display: none;
+	}
+}
+
+.newspack-my-account__overview-nowrap {
+	white-space: nowrap;
+}
+
+.newspack-my-account__overview-email {
+	overflow-wrap: anywhere;
+}
+
+@include mixins.media-below( mobile ) {
+	.newspack-my-account__overview.newspack-ui__stack {
+		gap: 0;
+	}
+
+	.newspack-my-account__overview-grid.newspack-ui__grid {
+		gap: 0;
+	}
+
+	.newspack-my-account__overview > .newspack-my-account__overview-grid:first-child {
+		border-top: 1px solid var(--newspack-ui-color-border);
+	}
+
+	.newspack-ui__box.newspack-my-account__overview-card {
+		gap: 0;
+	}
+
+	.newspack-my-account .newspack-ui__box.newspack-my-account__overview-card > .newspack-my-account__subscription-card__details.newspack-ui__stack {
+		gap: var(--newspack-ui-spacer-1);
+	}
+}

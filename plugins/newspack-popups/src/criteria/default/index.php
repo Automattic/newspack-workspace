@@ -150,7 +150,7 @@ $criteria = [
 				'value' => 'non-donors',
 			],
 			[
-				'label' => __( 'Former donors (who cancelled a recurring donation)', 'newspack-popups' ),
+				'label' => __( 'Former donors (who canceled a recurring donation)', 'newspack-popups' ),
 				'value' => 'former-donors',
 			],
 		],

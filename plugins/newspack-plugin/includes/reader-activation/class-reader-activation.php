@@ -176,6 +176,8 @@ final class Reader_Activation {
 			'otp_rate_interval'          => Magic_Link::RATE_INTERVAL,
 			'auth_action_result'         => Magic_Link::AUTH_ACTION_RESULT,
 			'account_url'                => My_Account::get_endpoint_url(),
+			'exit_link_page_role'        => My_Account::get_exit_link_page_role(),
+			'exit_link_story_url'        => My_Account::get_exit_link_story_url(),
 			'is_ras_enabled'             => self::is_enabled(),
 			'verify_new_reader_accounts' => self::show_post_registration_verification(),
 			'verification_url'           => \admin_url( 'admin-ajax.php' ),
@@ -434,6 +436,8 @@ final class Reader_Activation {
 			'my_account_links_menu'                        => '',
 			'my_account_drawer'                            => false,
 			'my_account_avatar_upload'                     => false,
+			'my_account_alerts'                            => true,
+			'my_account_overview'                          => false,
 		];
 
 		/**
@@ -2221,8 +2225,8 @@ final class Reader_Activation {
 
 		// Capture UTM params before reconstructing the URL (which drops query params).
 		$registration_utm = [];
+		$query_params     = [];
 		if ( ! empty( $current_page_url['query'] ) ) {
-			$query_params = [];
 			\wp_parse_str( $current_page_url['query'], $query_params );
 			foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $utm_param ) {
 				if ( ! empty( $query_params[ $utm_param ] ) ) {
@@ -2236,6 +2240,9 @@ final class Reader_Activation {
 		}
 
 		$redirect = ! empty( $redirect_url ) ? $redirect_url : $current_page_url;
+		if ( empty( $redirect_url ) && \is_string( $current_page_url ) ) {
+			$redirect = \add_query_arg( Renewal_Payment_Link::get_link_args( $query_params ), $current_page_url );
+		}
 
 		// Honeypot trap.
 		if ( ! empty( $honeypot ) ) {

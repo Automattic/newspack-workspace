@@ -1,0 +1,74 @@
+@use "../../newspack-ui/scss/mixins";
+
+.newspack-my-account {
+	.newspack-ui__box:is(.newspack-my-account__profile-card, .newspack-my-account__settings-card) {
+		margin-bottom: 0;
+
+		@include mixins.media-below( mobile ) {
+			border: 0;
+			border-radius: 0;
+			padding: 0;
+		}
+	}
+
+	.newspack-ui__box.newspack-my-account__profile-card > h2 {
+		margin: 0 0 var(--newspack-ui-spacer-4);
+	}
+
+	.woocommerce-MyAccount-content > :is(.newspack-my-account__profile, .newspack-my-account__settings-row) + .newspack-my-account__settings-row {
+		@include mixins.media( mobile ) {
+			border-top: 0;
+			margin-top: var(--newspack--my-account--card-gap);
+			padding-top: 0;
+		}
+	}
+
+	.newspack-my-account__settings-row-header.newspack-ui__stack {
+		@include mixins.media-below( mobile ) {
+			align-items: flex-start;
+		}
+	}
+
+	.newspack-my-account__settings-row-text {
+		min-width: 0;
+	}
+
+	.newspack-my-account__settings-row-header > .newspack-ui__button {
+		flex: none;
+	}
+
+	@include mixins.media-below( mobile ) {
+		.newspack-my-account__settings-row-header > .newspack-ui__button,
+		.newspack-my-account__add-payment-method,
+		.newspack-my-account__address-actions > .newspack-ui__button {
+			--newspack-ui-button-white-space: normal;
+
+			justify-content: center;
+			text-align: center;
+			width: 100%;
+		}
+
+		.newspack-my-account__address-actions {
+			display: grid;
+			gap: var(--newspack-ui-spacer-1);
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-flow: column;
+
+			&:has(> :nth-child(3)) {
+				grid-auto-flow: row;
+			}
+
+			> .newspack-ui__button {
+				margin: 0;
+			}
+		}
+	}
+
+	.lost_reset_password input[hidden] {
+		display: none;
+	}
+
+	.woocommerce-MyAccount-content .lost_reset_password.newspack-my-account__password-form {
+		margin-top: var(--newspack-ui-spacer-5);
+	}
+}

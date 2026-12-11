@@ -56,6 +56,7 @@ final class Products_Ui extends Products {
 		add_filter( 'woocommerce_my_account_my_orders_columns', [ $this, 'listing_order_status_column' ] );
 		add_action( 'woocommerce_my_account_my_orders_column_order-listing-status', [ $this, 'listing_order_status_column_content' ] );
 		add_action( 'woocommerce_order_details_after_order_table', [ $this, 'listing_append_details' ] );
+		add_filter( 'newspack_my_account_order_opens_invoice', [ $this, 'listing_order_keeps_order_page' ], 10, 2 );
 		add_action( 'woocommerce_subscription_status_active', [ $this, 'listing_subscription_associate_primary_post' ] );
 		add_action( 'woocommerce_subscription_status_updated', [ $this, 'listing_subscription_unpublish_associated_posts' ], 10, 3 );
 		add_action( 'woocommerce_subscription_details_after_subscription_table', [ $this, 'listing_subscription_manage_premium_listings' ] );
@@ -73,6 +74,48 @@ final class Products_Ui extends Products {
 	 */
 	public function get_base_url() {
 		return isset( $_SERVER['REQUEST_URI'] ) ? site_url( strtok( sanitize_text_field( $_SERVER['REQUEST_URI'] ), '?' ) ) : get_permalink( get_option( 'woocommerce_myaccount_page_id' ) );
+	}
+
+	/**
+	 * Keep the My Account order page for a listing order, including a listing
+	 * subscription's payments: it is the only place that shows the listing's details
+	 * and its edit, view and renew actions.
+	 *
+	 * @param bool     $opens_invoice Whether the order opens its invoice in place of its order page.
+	 * @param WC_Order $order         WooCommerce order object.
+	 *
+	 * @return bool
+	 */
+	public function listing_order_keeps_order_page( $opens_invoice, $order ) {
+		if ( ! $opens_invoice || ! $order ) {
+			return $opens_invoice;
+		}
+		return ! self::is_listing_order( $order );
+	}
+
+	/**
+	 * Whether an order buys a listing: a listing is tied to it, or one of its items is a
+	 * self-serve listing product, as a listing subscription's renewals are.
+	 *
+	 * @param WC_Order $order WooCommerce order object.
+	 *
+	 * @return bool
+	 */
+	public static function is_listing_order( $order ) {
+		if ( self::get_listing_by_order_id( $order->get_id() ) ) {
+			return true;
+		}
+		$products = self::get_products();
+		if ( ! is_array( $products ) ) {
+			return false;
+		}
+		$listing_product_ids = array_map( 'intval', array_values( $products ) );
+		foreach ( $order->get_items() as $item ) {
+			if ( in_array( (int) $item->get_product_id(), $listing_product_ids, true ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

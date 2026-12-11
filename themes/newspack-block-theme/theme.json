@@ -63,8 +63,8 @@
 			]
 		},
 		"layout": {
-			"contentSize": "632px",
-			"wideSize": "1296px"
+			"contentSize": "800px",
+			"wideSize": "1216px"
 		},
 		"shadow": {
 			"presets": [
@@ -1342,14 +1342,14 @@
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1296px)"
+			"title": "Single - Wide Image (1216px)"
 		},
 		{
 			"name": "single/wide-image--no-featured-image",
 			"postTypes": [
 				"post"
 			],
-			"title": "Single - Wide Image (1296px) (No featured image)"
+			"title": "Single - Wide Image (1216px) (No featured image)"
 		},
 		{
 			"name": "single/full-width-image",

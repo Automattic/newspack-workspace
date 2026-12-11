@@ -16,8 +16,10 @@
 			color: var(--newspack-ui-color-text);
 			font-weight: var(--newspack-ui-font-weight-medium);
 			padding-inline: 0;
+			overflow-wrap: break-word;
 			text-align: start;
 			vertical-align: top;
+			word-break: normal;
 
 			&:first-child {
 				color: var(--newspack-ui-color-text-muted);
@@ -25,6 +27,10 @@
 				padding-inline-end: var(--newspack-ui-spacer-3);
 				width: calc(var(--newspack-ui-spacer-1) * 25);
 			}
+		}
+
+		td:not(:first-child) {
+			overflow-wrap: anywhere;
 		}
 
 		.subscription-payment-method {
@@ -73,6 +79,24 @@
 		margin-top: var(--newspack-ui-spacer-8);
 	}
 
+	.newspack-my-account__subscription--actions,
+	.newspack-my-account__group_subscription__empty-actions {
+		.newspack-ui__dropdown__toggle {
+			svg {
+				margin-block: calc(var(--newspack-ui-spacer-half) / -2);
+				transition: transform var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
+
+				@media (prefers-reduced-motion: reduce) {
+					transition: none;
+				}
+			}
+
+			&[aria-expanded="true"] svg {
+				transform: rotate(180deg);
+			}
+		}
+	}
+
 	.newspack-my-account__subscription {
 		&--header {
 			margin-bottom: var(--newspack-ui-spacer-4);
@@ -81,7 +105,7 @@
 				margin-bottom: var(--newspack-ui-spacer-6);
 
 				> :first-child {
-					flex: 1 1 var(--newspack-ui-width-xs);
+					flex: 1 1 calc(var(--newspack-ui-width-xs) * 2 / 3);
 				}
 			}
 
@@ -97,63 +121,72 @@
 
 		&--title {
 			min-width: 0;
-			row-gap: var(--newspack-ui-spacer-1);
 
 			h1.newspack-my-account__page-title {
+				display: inline;
 				margin: 0;
 				overflow-wrap: anywhere;
-			}
-
-			.newspack-ui__badge {
-				margin-top: var(--newspack-ui-spacer-half);
-			}
-		}
-
-		&--back-link {
-			align-self: flex-start;
-			margin: 0;
-
-			@include mixins.media( tablet ) {
-				margin-inline-start: calc(var(--newspack-ui-spacer-8) * -1 - var(--newspack-ui-spacer-1));
 			}
 		}
 
 		&--actions {
+			flex: none;
+			max-width: 100%;
+
 			@include mixins.media-below( mobile ) {
 				align-items: stretch;
+				display: grid;
+				grid-auto-columns: minmax(0, 1fr);
+				grid-auto-flow: column;
+				position: relative;
 				width: 100%;
+
+				.newspack-ui__dropdown {
+					position: static;
+				}
+
+				.newspack-my-account__subscription--actions-container {
+					display: contents;
+				}
+
+				> *,
+				.newspack-my-account__subscription--actions-container > * {
+					min-width: 0;
+				}
+
+				&:has(> :nth-child(3)),
+				&:has(> .newspack-my-account__subscription--actions-container > :nth-child(3)),
+				&:has(> .newspack-my-account__subscription--actions-container > :nth-child(2)):has(> :nth-child(2)) {
+					grid-auto-flow: row;
+				}
 
 				.newspack-ui__button {
 					width: 100%;
 				}
 
-				.newspack-ui__dropdown {
-					display: flex;
-					width: 100%;
+				.newspack-ui__button:not(.newspack-ui__dropdown__content *) {
+					--newspack-ui-button-white-space: normal;
+
+					height: 100%;
+					justify-content: center;
+					text-align: center;
 				}
-
-				.newspack-ui__dropdown__content {
-					min-width: 0;
-				}
-			}
-		}
-
-		&--actions .newspack-ui__dropdown__toggle {
-			svg {
-				margin-block: calc(var(--newspack-ui-spacer-half) / -2);
-				transition: transform var(--newspack-ui-duration-indicator) var(--newspack-ui-ease-out);
-			}
-
-			&[aria-expanded="true"] svg {
-				transform: rotate(180deg);
 			}
 		}
 
 		&--actions-dropdown .newspack-ui__dropdown__content {
-			inset-inline: 0;
+			inset-inline: auto 0;
+		}
 
-			@include mixins.media( mobile ) {
-				inset-inline-start: auto;
+		&--actions .newspack-ui__dropdown__content {
+			@include mixins.media-below( mobile ) {
+				inset-inline: 0;
+				min-width: 0;
+
+				.newspack-ui__button {
+					text-align: start;
+					white-space: normal;
+				}
 			}
 		}
 	}
@@ -170,9 +203,31 @@
 		min-width: 0;
 	}
 
+	.newspack-my-account__back-link {
+		align-items: center;
+		display: inline-flex;
+		gap: var(--newspack-ui-spacer-1);
+		margin-bottom: var(--newspack-ui-spacer-4);
+
+		svg {
+			height: var(--newspack-ui-spacer-3);
+			margin-inline-start: calc(var(--newspack-ui-spacer-half) / -2);
+			width: var(--newspack-ui-spacer-3);
+		}
+	}
+
+	.woocommerce-MyAccount-content > .newspack-my-account__leave-group {
+		margin-top: var(--newspack-ui-spacer-8);
+	}
+
 	.newspack-my-account__order-date,
 	.newspack-my-account__order-subscription {
 		color: var(--newspack-ui-color-text-muted);
+	}
+
+	table.shop_table.subscription_details td .newspack-ui__link {
+		font-size: inherit;
+		line-height: inherit;
 	}
 
 	.newspack-my-account__order-subscription .newspack-ui__link {

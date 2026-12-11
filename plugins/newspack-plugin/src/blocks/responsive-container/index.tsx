@@ -37,6 +37,10 @@ export const settings = {
 		'A container that shows one set of blocks on desktop and another on mobile, swapping automatically at a breakpoint. Ideal for responsive headers and footers.',
 		'newspack-plugin'
 	),
+	template: [
+		[ 'newspack/responsive-container-breakpoint', { view: 'desktop' } ],
+		[ 'newspack/responsive-container-breakpoint', { view: 'mobile' } ],
+	],
 	edit: Edit,
 	save: () => (
 		<div { ...useBlockProps.save( { className: 'newspack-responsive-container' } ) }>
