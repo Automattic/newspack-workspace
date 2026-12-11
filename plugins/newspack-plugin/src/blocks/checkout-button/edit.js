@@ -258,7 +258,7 @@ function CheckoutButtonEdit( props ) {
 		announceGiftWarning.current = false;
 	}, [ gift ] );
 	let giftHelp = gift
-		? __( "Readers pay once for one billing period, and it doesn't renew. Only products that can be gifted are listed.", 'newspack-plugin' )
+		? __( 'Readers pay once for one billing period, and it doesn’t renew. Only products that can be gifted are listed.', 'newspack-plugin' )
 		: __( "Readers pay once for one billing period, and it doesn't renew.", 'newspack-plugin' );
 	if ( 'unavailable' === giftAvailability ) {
 		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-plugin' );

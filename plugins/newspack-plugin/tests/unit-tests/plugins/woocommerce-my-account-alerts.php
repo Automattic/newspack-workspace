@@ -639,17 +639,17 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$alert = My_Account_Alerts::get_alerts()[0];
 		$this->assertSame( 'payment', $alert['kind'] );
 		$this->assertSame( 'warning', $alert['type'] );
-		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( 'Your gift for Ben Carter isn’t paid yet. We’ll send it once you pay.', $alert['message'] );
 		$this->assertSame( 'Pay $8.00', $alert['button']['label'] );
 		$this->assertSame( $gift->get_parent()->get_checkout_payment_url(), $alert['button']['url'] );
 
 		foreach ( [ 'edit-account', 'orders', 'subscriptions', 'donations' ] as $endpoint ) {
 			$html = $this->page_alert_html( [ $endpoint => '' ] );
 			$this->assertStringContainsString( 'newspack-ui__notice--warning', $html, $endpoint );
-			$this->assertStringContainsString( 'Your gift for Ben Carter isn&#039;t paid yet.', $html, $endpoint );
+			$this->assertStringContainsString( 'Your gift for Ben Carter isn’t paid yet.', $html, $endpoint );
 			$this->assertStringContainsString( '>Pay $8.00 <span', $html, $endpoint );
 		}
-		$this->assertStringContainsString( 'isn&#039;t paid yet', $this->page_alert_html( [ 'view-subscription' => (string) $gift->get_id() ] ), 'The gift page asks for no payment of its own.' );
+		$this->assertStringContainsString( 'isn’t paid yet', $this->page_alert_html( [ 'view-subscription' => (string) $gift->get_id() ] ), 'The gift page asks for no payment of its own.' );
 	}
 
 	/**
@@ -661,7 +661,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->reset_caches();
 
 		$alert = My_Account_Alerts::get_alerts()[0];
-		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( 'Your gift for Ben Carter isn’t paid yet. We’ll send it once you pay.', $alert['message'] );
 		$this->assertSame( $gift->get_parent()->get_checkout_payment_url(), $alert['button']['url'] );
 	}
 
@@ -674,12 +674,12 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$recipient = $this->factory->user->create();
 		$gift      = $this->make_gift( $giver_id, $recipient, 'pending', [ Gift_Subscriptions::META_RECIPIENT_NAME => 'Ben &amp; Co' ] );
 		$this->reset_caches();
-		$this->assertStringContainsString( "Your gift for Ben & Co isn't paid yet.", My_Account_Alerts::get_alerts()[0]['message'] );
+		$this->assertStringContainsString( 'Your gift for Ben & Co isn’t paid yet.', My_Account_Alerts::get_alerts()[0]['message'] );
 
 		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_NAME, '' );
 		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'ben@yourgroovydomain.com' );
 		$this->reset_caches();
-		$this->assertStringContainsString( "Your gift for ben@yourgroovydomain.com isn't paid yet.", My_Account_Alerts::get_alerts()[0]['message'] );
+		$this->assertStringContainsString( 'Your gift for ben@yourgroovydomain.com isn’t paid yet.', My_Account_Alerts::get_alerts()[0]['message'] );
 	}
 
 	/**
@@ -693,7 +693,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$alert = $this->request_drawer()['alert'];
 
 		$this->assertSame( 'warning', $alert['type'] );
-		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( 'Your gift for Ben Carter isn’t paid yet. We’ll send it once you pay.', $alert['message'] );
 		$this->assertSame( 'Pay $8.00', $alert['label'] );
 		$this->assertSame( esc_url_raw( $gift->get_parent()->get_checkout_payment_url() ), $alert['url'] );
 	}
