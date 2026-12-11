@@ -250,8 +250,9 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
-	 * Overlays in different categories meet on a post filed under both; one
-	 * with no categories shows wherever the test does.
+	 * Overlays in different categories meet on a post filed under both, but
+	 * not on one filed under a child of either; one with no categories shows
+	 * wherever the test does.
 	 */
 	public function test_categories_decide_shared_pages() {
 		$news   = self::factory()->category->create();
@@ -263,10 +264,45 @@ class ABTestCompetitorsTest extends WP_UnitTestCase_PageWithPopups {
 		$newer = $this->prompt( '2026-01-03 00:00:00' );
 		wp_set_post_categories( $newer, [ $sports ] );
 		self::assertSame( [], $this->competitors(), 'No post is filed under both.' );
+		$local = self::factory()->category->create( [ 'parent' => $news ] );
+		self::factory()->post->create( [ 'post_category' => [ $local, $sports ] ] );
+		self::assertSame( [], $this->competitors(), 'A post is filed under a child of one.' );
 		self::factory()->post->create( [ 'post_category' => [ $news, $sports ] ] );
 		self::assertSame( [ $newer => [] ], $this->competitors(), 'A post is filed under both.' );
 		wp_set_post_categories( $newer, [] );
 		self::assertSame( [ $newer => [] ], $this->competitors(), 'No categories.' );
+	}
+
+	/**
+	 * Overlays with different tags meet on a post tagged with both.
+	 */
+	public function test_tags_decide_shared_pages() {
+		$this->running_test();
+		foreach ( Newspack_Popups_AB_Tests::get_test_prompts( 'test' ) as $version ) {
+			wp_set_post_tags( $version['id'], [ 'elections' ] );
+		}
+		$newer = $this->prompt( '2026-01-03 00:00:00' );
+		wp_set_post_tags( $newer, [ 'weather' ] );
+		self::assertSame( [], $this->competitors(), 'No post has both tags.' );
+		self::factory()->post->create( [ 'tags_input' => [ 'elections', 'weather' ] ] );
+		self::assertSame( [ $newer => [] ], $this->competitors(), 'A post has both tags.' );
+	}
+
+	/**
+	 * Another running test's newer version keeps its own date on posts where
+	 * that test's oldest version can't show, so it outranks this test there.
+	 */
+	public function test_other_running_test_ranks_by_versions_on_the_page() {
+		$news   = self::factory()->category->create();
+		$sports = self::factory()->category->create();
+		self::factory()->post->create( [ 'post_category' => [ $sports ] ] );
+		$this->running_test();
+		$older = $this->prompt( '2025-12-01 00:00:00', [], [], 'other', 'a' );
+		$newer = $this->prompt( '2026-01-03 00:00:00', [], [], 'other', 'b' );
+		wp_set_post_categories( $older, [ $news ] );
+		wp_set_post_categories( $newer, [ $sports ] );
+		Newspack_Popups_AB_Tests::reset_config_cache();
+		self::assertSame( [ $newer => [] ], $this->competitors() );
 	}
 
 	/**
