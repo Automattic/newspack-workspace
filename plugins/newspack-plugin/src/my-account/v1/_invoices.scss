@@ -11,6 +11,14 @@
 	margin-top: var(--newspack-ui-spacer-9);
 }
 
+.newspack-my-account__billing-history-button {
+	@include mixins.media-below( mobile ) {
+		--newspack-ui-button-white-space: normal;
+
+		width: 100%;
+	}
+}
+
 .newspack-my-account__billing-history-form {
 	fieldset {
 		border: 0;

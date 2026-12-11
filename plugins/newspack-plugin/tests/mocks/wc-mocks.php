@@ -3231,6 +3231,7 @@ function wc_get_notices() {
 function wc_set_notices( $notices ) {
 	$GLOBALS['newspack_test_wc_notices'] = $notices;
 }
+function wc_print_notices() {}
 function wcs_get_subscription_status_name( $status ) {
 	if ( 'cancelled' === $status ) {
 		return _x( 'Cancelled', 'Subscription status', 'woocommerce-subscriptions' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch

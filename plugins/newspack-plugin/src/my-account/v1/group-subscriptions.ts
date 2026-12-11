@@ -67,6 +67,9 @@ domReady( function () {
 		openInviteModal.forEach( open => {
 			open.addEventListener( 'click', event => {
 				event.preventDefault();
+				if ( 'true' === open.getAttribute( 'aria-disabled' ) ) {
+					return;
+				}
 				inviteModal.setAttribute( 'data-state', 'open' );
 			} );
 		} );

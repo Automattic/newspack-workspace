@@ -1,9 +1,4 @@
 .newspack-my-account__group {
-	&__back {
-		display: inline-flex;
-		margin-bottom: var(--newspack-ui-spacer-4);
-	}
-
 	&__content {
 		padding-top: var(--newspack-ui-spacer-1);
 	}
@@ -15,6 +10,8 @@
 	}
 
 	&__card {
+		min-width: 0;
+
 		&__content {
 			display: flex;
 			flex-direction: column;
@@ -23,6 +20,7 @@
 		}
 
 		&__name {
+			overflow-wrap: anywhere;
 			font-size: var(--newspack-ui-font-size-body);
 			font-weight: var(--newspack-ui-font-weight-strong);
 			line-height: var(--newspack-ui-line-height-body);
@@ -33,5 +31,21 @@
 			font-size: var(--newspack-ui-font-size-small);
 			line-height: var(--newspack-ui-line-height-small);
 		}
+
+		.newspack-ui__box__actions {
+			justify-content: center;
+		}
+
+		.newspack-ui__box__actions > svg {
+			align-self: flex-end;
+			color: var(--newspack-ui-color-text-subtle);
+			flex: none;
+			height: var(--newspack-ui-spacer-4);
+			width: var(--newspack-ui-spacer-4);
+		}
 	}
+}
+
+.newspack-my-account__group-seats {
+	margin-bottom: var(--newspack-ui-spacer-5);
 }

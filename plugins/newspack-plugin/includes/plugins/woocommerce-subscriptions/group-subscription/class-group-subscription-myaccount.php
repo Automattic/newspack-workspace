@@ -314,6 +314,261 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
+	 * How many of a group's seats are taken, counted as the invite gate counts them: the
+	 * owner, every member and every pending invitation each hold one.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 *
+	 * @return array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int}
+	 *         `capacity` and `free` are null when the group has no seat limit.
+	 */
+	public static function get_seats( \WC_Subscription $subscription ): array {
+		$people  = Group_Subscription::get_member_count( $subscription );
+		$pending = count( Group_Subscription_Invite::get_invites( $subscription, false ) );
+		return [
+			'used'     => $people + $pending,
+			'capacity' => Group_Subscription::get_member_capacity( $subscription ),
+			'free'     => Group_Subscription_Bulk_Invite::seats_available( $subscription ),
+			'people'   => $people,
+			'members'  => count( Group_Subscription::get_members( $subscription ) ),
+			'pending'  => $pending,
+		];
+	}
+
+	/**
+	 * Whether a group has a seat limit and no seat left under it.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return bool
+	 */
+	public static function is_full( array $seats ): bool {
+		return null !== $seats['free'] && 0 === $seats['free'];
+	}
+
+	/**
+	 * How much of the seats meter to fill, as a percentage.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return int
+	 */
+	public static function get_seats_fill( array $seats ): int {
+		if ( self::is_full( $seats ) ) {
+			return 100;
+		}
+		if ( empty( $seats['capacity'] ) ) {
+			return 0;
+		}
+		return (int) min( 100, round( 100 * $seats['used'] / $seats['capacity'] ) );
+	}
+
+	/**
+	 * What a full group's manager can do to make room, offering only what the group has:
+	 * an invitation to cancel, a member to remove, or seats to add. Empty when none applies.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
+	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_free_seat_advice( array $seats, bool $can_change_seats ): string {
+		if ( $seats['pending'] > 0 && $seats['members'] > 0 ) {
+			return __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' );
+		}
+		if ( $seats['pending'] > 0 ) {
+			return __( 'Cancel an invitation to free a seat.', 'newspack-plugin' );
+		}
+		if ( $seats['members'] > 0 ) {
+			return __( 'Remove a member to free a seat.', 'newspack-plugin' );
+		}
+		if ( $can_change_seats ) {
+			return __( 'Add seats to invite more people.', 'newspack-plugin' );
+		}
+		return '';
+	}
+
+	/**
+	 * Why an invitation can't be sent to a full group, and what would make room.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 * @param int              $user_id      The reader trying to invite.
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seat_limit_message( \WC_Subscription $subscription, int $user_id ): string {
+		$advice = self::get_free_seat_advice( self::get_seats( $subscription ), self::can_change_seats( $subscription, $user_id ) );
+		return trim( self::get_seat_limit_sentence() . ' ' . $advice );
+	}
+
+	/**
+	 * The sentence that says a group is full.
+	 *
+	 * @return string Unescaped text.
+	 */
+	private static function get_seat_limit_sentence(): string {
+		return sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'This %s has reached its seat limit.', 'newspack-plugin' ),
+			Group_Subscription::get_label_lower( 'singular' )
+		);
+	}
+
+	/**
+	 * The line under the seat count: what would make room when the group is full, or what
+	 * holds the seats while invitations are pending. Empty when the count says it all.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
+	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seats_hint( array $seats, bool $can_change_seats = false ): string {
+		if ( self::is_full( $seats ) ) {
+			$advice = self::get_free_seat_advice( $seats, $can_change_seats );
+			return '' !== $advice ? $advice : self::get_seat_limit_sentence();
+		}
+		if ( 0 === $seats['pending'] ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: number of people in the group, such as "4 members", 2: number of pending invitations, such as "1 pending invitation" */
+			__( '%1$s and %2$s. An invitation holds a seat until it\'s accepted, canceled or expires.', 'newspack-plugin' ),
+			sprintf(
+				/* translators: %s: number of people in the group */
+				_n( '%s member', '%s members', $seats['people'], 'newspack-plugin' ),
+				number_format_i18n( $seats['people'] )
+			),
+			sprintf(
+				/* translators: %s: number of pending invitations */
+				_n( '%s pending invitation', '%s pending invitations', $seats['pending'], 'newspack-plugin' ),
+				number_format_i18n( $seats['pending'] )
+			)
+		);
+	}
+
+	/**
+	 * The seat count as a phrase, such as "5 of 6 seats used".
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seats_label( array $seats ): string {
+		if ( null === $seats['capacity'] ) {
+			return sprintf(
+				/* translators: %s: number of seats taken */
+				_n( '%s seat used', '%s seats used', $seats['used'], 'newspack-plugin' ),
+				number_format_i18n( $seats['used'] )
+			);
+		}
+		return sprintf(
+			/* translators: 1: number of seats taken, 2: number of seats in the group */
+			_n( '%1$s of %2$s seat used', '%1$s of %2$s seats used', $seats['capacity'], 'newspack-plugin' ),
+			number_format_i18n( $seats['used'] ),
+			number_format_i18n( $seats['capacity'] )
+		);
+	}
+
+	/**
+	 * The name a group member knows a group subscription by: the name its group was given, as
+	 * the `newspack_group_subscription_settings` filter leaves it. The owner who pays for it
+	 * keeps the subscription's own name, and so does a member whose group was never named, so
+	 * a title is never blank.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $user_id      The reader looking at it.
+	 *
+	 * @return string The group's name, or an empty string when the subscription keeps its own name.
+	 */
+	public static function get_member_title( \WC_Subscription $subscription, int $user_id ): string {
+		if (
+			$user_id === (int) $subscription->get_user_id()
+			|| ! Group_Subscription::is_group_subscription( $subscription )
+			|| ! Group_Subscription::user_is_member( $user_id, $subscription )
+		) {
+			return '';
+		}
+		// The settings fall back to the product's name for a group never named, so only a group
+		// with a name of its own takes its title from them.
+		if ( '' === trim( (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) ) ) {
+			return '';
+		}
+		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		return trim( (string) ( $settings['name'] ?? '' ) );
+	}
+
+	/**
+	 * The line a group subscription's card and details show about the group: its seats and a
+	 * link to the group page for the owner and the managers, and who shares it for any other
+	 * member. The group's name is left out where it already titles the subscription.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $user_id      The reader looking at it.
+	 *
+	 * @return string Escaped HTML, or an empty string when the subscription isn't a group.
+	 */
+	public static function get_group_line( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! Group_Subscription::is_group_subscription( $subscription ) ) {
+			return '';
+		}
+		$settings   = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		$group_name = '' === self::get_member_title( $subscription, $user_id ) ? trim( (string) ( $settings['name'] ?? '' ) ) : '';
+		$is_owner   = $user_id === (int) $subscription->get_user_id();
+		$manages    = $is_owner || Group_Subscription::user_is_manager( $user_id, $subscription );
+		$parts      = [];
+		if ( $manages ) {
+			$seats   = self::get_seats_label( self::get_seats( $subscription ) );
+			$parts[] = '' !== $group_name
+				? sprintf(
+					/* translators: 1: group name, 2: seat count, such as "5 of 6 seats used" */
+					\esc_html__( '%1$s: %2$s', 'newspack-plugin' ),
+					'<bdi>' . \esc_html( $group_name ) . '</bdi>',
+					\esc_html( $seats )
+				)
+				: \esc_html( $seats );
+		} else {
+			$owner = \get_user_by( 'id', $subscription->get_user_id() );
+			if ( $owner ) {
+				$parts[] = \esc_html(
+					sprintf(
+						/* translators: %s: name of the person who shares the group subscription */
+						__( 'Shared by %s', 'newspack-plugin' ),
+						newspack_get_user_display_label( $owner )
+					)
+				);
+			}
+		}
+		if ( $manages && Content_Gate::is_newspack_feature_enabled() && self::is_group_page_available() ) {
+			$parts[] = sprintf(
+				'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
+				\esc_url( self::get_group_url( $subscription ) ),
+				\esc_html(
+					sprintf(
+						/* translators: %s: lowercase singular group label, such as "group" or "team" */
+						__( 'Manage %s', 'newspack-plugin' ),
+						Group_Subscription::get_label_lower( 'singular' )
+					)
+				)
+			);
+		}
+		return implode( ' <span aria-hidden="true">&middot;</span> ', $parts );
+	}
+
+	/**
+	 * The label of the action that takes a member out of a group, such as "Leave group".
+	 *
+	 * @return string
+	 */
+	public static function get_leave_label(): string {
+		return sprintf(
+			/* translators: %s: lowercase singular group label. */
+			__( 'Leave %s', 'newspack-plugin' ),
+			Group_Subscription::get_label_lower( 'singular' )
+		);
+	}
+
+	/**
 	 * Whether a user may change the number of seats on a group subscription.
 	 *
 	 * A seat change rides WooCommerce Subscriptions' native switch, which rewrites

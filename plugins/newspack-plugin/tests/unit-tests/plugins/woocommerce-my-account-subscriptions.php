@@ -920,6 +920,28 @@ class Newspack_Test_My_Account_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The header menu shows "Manage" and names what it manages for screen readers, with the
+	 * visible word first so a spoken "Manage" still finds it.
+	 */
+	public function test_header_menu_shows_manage_and_names_its_object() {
+		$user_id = $this->sign_in_reader();
+		$cancel  = [
+			'cancel' => [
+				'url'  => 'https://example.test/?change_subscription_to=cancelled',
+				'name' => 'Cancel',
+			],
+		];
+		$donation = $this->make_subscription( $user_id, self::DONATION_MONTHLY, 'active' );
+		$digital  = $this->make_subscription( $user_id, self::DIGITAL, 'active' );
+
+		$donation_header = $this->render_header( $donation, $cancel );
+		$digital_header  = $this->render_header( $digital, $cancel );
+
+		$this->assertMatchesRegularExpression( '#__dropdown__toggle" aria-expanded="false" aria-label="Manage donation">\s*Manage\s*<svg#', $donation_header );
+		$this->assertMatchesRegularExpression( '#__dropdown__toggle" aria-expanded="false" aria-label="Manage subscription">\s*Manage\s*<svg#', $digital_header );
+	}
+
+	/**
 	 * A manual-renewal donation says the reader gives each time; other subscriptions say they pay each renewal.
 	 */
 	public function test_manual_renewal_wording_follows_donation_or_subscription() {
