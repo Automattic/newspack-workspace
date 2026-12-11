@@ -28,6 +28,22 @@ type PlacementOption = { value: string; label: string };
 type AdSlotAttributes = { placement: string };
 
 /**
+ * Every Ad Slot block shares one placements request, since the Templates
+ * screen can show 100+ blocks at once. A failed request is cleared for retry.
+ */
+let placementsRequest: Promise< Record< string, Placement > > | null = null;
+
+function fetchPlacements(): Promise< Record< string, Placement > > {
+	if ( ! placementsRequest ) {
+		placementsRequest = apiFetch< Record< string, Placement > >( { path: '/newspack-ads/v1/placements' } ).catch( error => {
+			placementsRequest = null;
+			throw error;
+		} );
+	}
+	return placementsRequest;
+}
+
+/**
  * Hook: fetch the list of registered placements from the REST endpoint that
  * the ads wizard already consumes. We rely on whatever endpoint is in place;
  * if the endpoint shape changes we'll surface it here, not in PHP.
@@ -39,7 +55,7 @@ function usePlacementOptions(): PlacementOption[] | null {
 
 	useEffect( () => {
 		let cancelled = false;
-		apiFetch< Record< string, Placement > >( { path: '/newspack-ads/v1/placements' } )
+		fetchPlacements()
 			.then( placements => {
 				if ( cancelled ) {
 					return;

@@ -29,6 +29,28 @@ class Renderer_Controller {
 	const ENGINE_WC = 'wc';
 
 	/**
+	 * Elements whose `width`/`height` attributes are a presentational pixel count.
+	 *
+	 * On SVG (which can arrive through a Custom HTML block) the same names are geometry,
+	 * where px and fractions are legal, so the dimension pass leaves everything else alone.
+	 *
+	 * @var string[]
+	 */
+	private const DIMENSION_ELEMENTS = [
+		'IMG',
+		'TABLE',
+		'TD',
+		'TH',
+		'COL',
+		'IFRAME',
+		'VIDEO',
+		'EMBED',
+		'OBJECT',
+		'CANVAS',
+		'INPUT',
+	];
+
+	/**
 	 * The newsletter post currently being rendered by render_wc().
 	 *
 	 * The `woocommerce_email_editor_theme_json` hook provides no post argument and
@@ -189,9 +211,94 @@ class Renderer_Controller {
 			$html = (string) \Newspack_Newsletters_Renderer::process_links( $html, $post );
 		}
 		$html = self::undecorate_image_links( $html );
+		$html = Logo_Plate::apply( $html, $post );
+		$html = self::integer_dimension_attributes( $html );
 		$html = self::inject_custom_css( $html, $post );
 		$html = self::inject_tracking_pixel( $html, $post );
 		return $html;
+	}
+
+	/**
+	 * Rewrite px and fractional `width`/`height` attributes to bare integers.
+	 *
+	 * Presentational dimensions are a whole number of pixels. Outlook's Word engine
+	 * discards `width="660px"`, which left social icons at their intrinsic size there
+	 * (NPPD-1975). The package writes px values at several sites (lane, columns, social
+	 * icons, images) and resolves auto columns to decimals such as `214.67`, with no
+	 * post-render filter, so the finished document is normalized here.
+	 *
+	 * The tag processor reads an `[if mso]` conditional as one comment token, so each
+	 * conditional's payload goes through the same tag pass and is spliced back. Only
+	 * attributes change: text, other attribute values, `style`, percentages and bare
+	 * integers are left as they are. On a PCRE failure the document is returned as is.
+	 *
+	 * Delete once the package writes bare integers and the `composer.json` pin is past
+	 * that release.
+	 *
+	 * @param string $html Email HTML.
+	 * @return string
+	 */
+	public static function integer_dimension_attributes( string $html ): string {
+		if ( ! preg_match( '/(?<![\w-])(?:width|height)\s*=\s*["\']?\s*(?:\d+(?:\.\d+)?\s*px|\d*\.\d+)/i', $html ) ) {
+			return $html;
+		}
+
+		$html = self::integer_dimension_tags( $html );
+
+		$normalized = preg_replace_callback(
+			'/(<!--\[if\b[^\]]*\]>)(.*?)(<!\[endif\]-->)/is',
+			static function ( array $conditional ): string {
+				return $conditional[1] . self::integer_dimension_tags( $conditional[2] ) . $conditional[3];
+			},
+			$html
+		);
+
+		return is_string( $normalized ) ? $normalized : $html;
+	}
+
+	/**
+	 * Rewrite the dimension attributes on every sized tag in a document or fragment.
+	 *
+	 * @param string $html Markup, whole or a fragment.
+	 * @return string
+	 */
+	private static function integer_dimension_tags( string $html ): string {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			if ( ! in_array( (string) $processor->get_tag(), self::DIMENSION_ELEMENTS, true ) ) {
+				continue;
+			}
+			foreach ( [ 'width', 'height' ] as $attribute ) {
+				$value = $processor->get_attribute( $attribute );
+				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?|\.\d+)\s*(px)?\s*$/i', $value, $matches ) ) {
+					continue;
+				}
+				if ( empty( $matches[2] ) && false === strpos( $matches[1], '.' ) ) {
+					continue; // Already a bare integer.
+				}
+				$processor->set_attribute( $attribute, self::dimension_pixels( $matches[1] ) );
+			}
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Floor a pixel length to a bare integer, never below 1.
+	 *
+	 * Outlook honors these values, and auto columns rounded up can sum past their lane,
+	 * which the Word engine answers by widening the table. Flooring always fits.
+	 *
+	 * @param string $length Pixel count: digits with an optional fraction.
+	 * @return string
+	 */
+	private static function dimension_pixels( string $length ): string {
+		$pixels = (float) $length;
+		$floor  = (int) floor( $pixels );
+		if ( $pixels > 0 && $floor < 1 ) {
+			$floor = 1;
+		}
+		return (string) $floor;
 	}
 
 	/**

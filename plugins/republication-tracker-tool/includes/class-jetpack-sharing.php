@@ -201,6 +201,15 @@ final class Republication_Tracker_Tool_Jetpack_Sharing {
 	}
 
 	/**
+	 * Name of the button in Jetpack's sharing settings.
+	 *
+	 * @return string
+	 */
+	public static function get_service_name(): string {
+		return __( 'Republish', 'republication-tracker-tool' );
+	}
+
+	/**
 	 * Icon markup for the button.
 	 *
 	 * @return string
@@ -248,13 +257,17 @@ final class Republication_Tracker_Tool_Jetpack_Sharing {
 	}
 
 	/**
-	 * Print the icon for the settings script to copy into the button's tile,
-	 * which Jetpack renders as escaped text.
+	 * Print the icon for the settings script to copy into the Republish button.
+	 *
+	 * From Jetpack 16.3 the settings screen gives services it doesn't know a
+	 * generic share icon and marks them only by name, so the template carries
+	 * the name.
 	 */
 	public static function print_icon_template(): void {
 		printf(
-			'<template id="%s">%s</template>',
+			'<template id="%1$s" data-service-name="%2$s">%3$s</template>',
 			esc_attr( self::ICON_TEMPLATE_ID ),
+			esc_attr( self::get_service_name() ),
 			self::get_icon() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static icon markup.
 		);
 	}

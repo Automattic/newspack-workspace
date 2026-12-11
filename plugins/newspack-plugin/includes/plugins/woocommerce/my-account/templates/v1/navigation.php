@@ -24,16 +24,14 @@ if ( function_exists( 'wc_memberships_for_teams' ) ) {
 	$teams_area_sections = $teams_area->get_teams_area_navigation_items( $team );
 }
 
-$back_link = [
-	'url'   => home_url( '/' ),
-	'label' => __( 'Back to homepage', 'newspack-plugin' ),
-];
+$back_link = \Newspack\My_Account::get_exit_link();
 $nav_items = [];
 if ( $team ) {
 	$back_section = array_shift( $teams_area_sections );
 	$back_link    = [
-		'url'   => $back_section['url'],
-		'label' => $back_section['label'],
+		'url'     => $back_section['url'],
+		'label'   => $back_section['label'],
+		'is_back' => true,
 	];
 	foreach ( $teams_area_sections as $section_id => $section_data ) {
 		$classes     = wc_get_account_menu_item_classes( $section_id ) . ' ' . $section_data['class'];

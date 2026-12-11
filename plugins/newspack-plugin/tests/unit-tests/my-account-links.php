@@ -354,6 +354,52 @@ class Newspack_Test_My_Account_Links extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A classic menu link keeps its own label when WooCommerce is set to rewrite the
+	 * next title on an account page, and the page still gets its rewritten title.
+	 */
+	public function test_classic_menu_labels_skip_the_account_endpoint_title() {
+		if ( ! function_exists( 'wc_page_endpoint_title' ) ) {
+			/**
+			 * Stand-in for WooCommerce's one-shot account endpoint title filter.
+			 *
+			 * @param string $title Title.
+			 * @return string
+			 */
+			function wc_page_endpoint_title( $title ) {
+				remove_filter( 'the_title', 'wc_page_endpoint_title' );
+				return 'Subscription #485';
+			}
+		}
+		$menu_id = wp_create_nav_menu( 'Reader Help ' . wp_generate_password( 6, false ) );
+		$help_id = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Help',
+			]
+		);
+		wp_update_nav_menu_item(
+			$menu_id,
+			0,
+			[
+				'menu-item-title'     => '',
+				'menu-item-object'    => 'page',
+				'menu-item-object-id' => $help_id,
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			]
+		);
+		wp_update_nav_menu_item( $menu_id, 0, $this->menu_item( 'Contact', 'https://example.test/contact/' ) );
+		$this->choose( 'nav_menu:' . $menu_id );
+		add_filter( 'the_title', 'wc_page_endpoint_title', 10, 2 );
+
+		$labels = array_column( My_Account_Links::get_items(), 'label' );
+
+		$this->assertSame( [ 'Help', 'Contact' ], $labels );
+		$this->assertSame( 'Subscription #485', apply_filters( 'the_title', 'Account', 0 ) );
+		remove_filter( 'the_title', 'wc_page_endpoint_title' );
+	}
+
+	/**
 	 * A classic menu is read for each request, so a plugin that filters its items
 	 * per reader (by role, say) shows each reader their own links.
 	 */

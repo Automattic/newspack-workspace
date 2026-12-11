@@ -763,6 +763,335 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The phone styles collapse a marked table into one column, which is how a
+	 * media-text block stacks its media above its text.
+	 */
+	public function test_phone_styles_stack_marked_tables() {
+		$styles = Block_Normalizer::add_styles( '' );
+
+		$this->assertStringContainsString( '@media screen and (max-width: 660px)', $styles, 'The phone styles should be scoped to the email width.' );
+		$this->assertStringContainsString( '.' . Block_Normalizer::STACK_CLASS, $styles, 'The stacking class should be targeted.' );
+		$this->assertStringContainsString( 'display: block !important', $styles, 'Marked cells should become blocks so they stack.' );
+	}
+
+	/**
+	 * The stacking rule sets box-sizing. The package gives the media-text cells their
+	 * own padding, so under the default content box a full-width cell renders wider
+	 * than the screen and the email overflows sideways — 403px of document on a 375px
+	 * phone, measured before this was added.
+	 */
+	public function test_stacked_cells_use_border_box() {
+		$this->assertStringContainsString( 'box-sizing: border-box !important', Block_Normalizer::add_styles( '' ), 'Stacked cells must use the border box or their padding widens the email.' );
+	}
+
+	/**
+	 * The stacking rule stays on the marked table's own rows, so a table nested inside
+	 * one of its cells is still laid out as a table.
+	 */
+	public function test_stacking_rule_does_not_reach_nested_tables() {
+		$styles = Block_Normalizer::add_styles( '' );
+		$stack  = '.' . Block_Normalizer::STACK_CLASS;
+
+		$this->assertStringContainsString( $stack . ' > tbody > tr > td', $styles, 'The cell selector should be a child chain, not a descendant one.' );
+		// Match the selector itself, not a formatting of it: a descendant regression would
+		// appear mid-list as `<stack> td,` or `<stack> td{`, neither of which has a space
+		// before the brace, so asserting on `<stack> td {` would pass for the regression.
+		$this->assertDoesNotMatchRegularExpression(
+			'/' . preg_quote( $stack, '/' ) . '\s+td\s*[,{]/',
+			$styles,
+			'A descendant selector would collapse tables nested inside the stacked cells.'
+		);
+	}
+
+	/**
+	 * A row whose halves were emitted text-first is laid out bottom to top, so the media
+	 * sits on top as it does in WordPress.
+	 *
+	 * The cells are already blocks by the time this applies, and block layout has no way
+	 * to reorder two siblings, so the row becomes a flex container. The rule carries both
+	 * classes, which outranks the rule that made the row a block; the order check is the
+	 * second guard on that, since equal specificity would make the later rule win anyway.
+	 */
+	public function test_phone_styles_reverse_a_text_first_row() {
+		$styles   = Block_Normalizer::add_styles( '' );
+		$base     = '.' . Block_Normalizer::STACK_CLASS . ' > tbody > tr';
+		$selector = '.' . Block_Normalizer::STACK_CLASS . '.' . Block_Normalizer::STACK_REVERSE_CLASS . ' > tbody > tr';
+
+		$this->assertStringContainsString( $selector, $styles, 'The reversal rule should target a stacked, reversed table.' );
+		$this->assertMatchesRegularExpression(
+			'/' . preg_quote( $selector, '/' ) . '\s*\{[^}]*flex-direction:\s*column-reverse\s*!important/',
+			$styles,
+			'The reversed row should lay its cells out bottom to top.'
+		);
+		$this->assertGreaterThan(
+			strpos( $styles, $base ),
+			strpos( $styles, $selector ),
+			'The reversal rule has to follow the rule that makes the row a block.'
+		);
+	}
+
+	/**
+	 * End to end: a rendered media-text block carries the marker, and the rule that acts
+	 * on it survives into the final HTML.
+	 *
+	 * The unit tests above cover each half on its own. This is the one that fails if they
+	 * stop meeting: if the package renames its wrapper table class the marker never lands,
+	 * and if the inliner drops the rule the marker does nothing. Either way the block
+	 * silently goes back to sitting side by side on a phone.
+	 */
+	public function test_rendered_media_text_is_marked_and_the_rule_survives() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true ) );
+
+		$this->assertStringContainsString( 'email-block-media-text', $html, 'The package should have rendered a media-text wrapper table.' );
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The rendered wrapper table should carry the stacking marker.' );
+		$this->assertMatchesRegularExpression(
+			'/@media[^{]*max-width:\s*660px[^{]*\{[^}]*' . preg_quote( Block_Normalizer::STACK_CLASS, '/' ) . '/',
+			$html,
+			'The phone rule for the marker should survive into the final HTML.'
+		);
+	}
+
+	/**
+	 * An author who turns off Stack on mobile gets the block left alone.
+	 */
+	public function test_rendered_media_text_opted_out_is_not_marked() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, false ) );
+
+		$this->assertStringContainsString( 'email-block-media-text', $html, 'The package should still have rendered the block.' );
+		$this->assertStringNotContainsString( Block_Normalizer::STACK_CLASS, $html, 'An opted-out block should not be marked for stacking.' );
+	}
+
+	/**
+	 * End to end: a block with its media on the right is marked for reversal, so a phone
+	 * puts the media on top the way WordPress does.
+	 *
+	 * This is the left-to-right half of the case. A right-to-left email reaches the same
+	 * marker through the package's fallback, on every block that leaves `mediaPosition`
+	 * alone; test_media_text_resolves_the_emitted_order covers that resolution.
+	 */
+	public function test_rendered_media_right_block_is_marked_for_reversal() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true, 'right' ) );
+
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The block should still be marked for stacking.' );
+		$this->assertStringContainsString( Block_Normalizer::STACK_REVERSE_CLASS, $html, 'A media-right block should be marked for reversal.' );
+		// Walk from the phone media query's opening brace to the rule, crossing the braces
+		// of the rules that precede it but stopping at another media query or the end of
+		// the style block, so this still fails if the rule is hoisted out of the query and
+		// starts reversing the row on desktop. Then pin the selector to its declaration.
+		$this->assertMatchesRegularExpression(
+			'/@media[^{]*max-width:\s*660px[^{]*\{(?:(?!@media|<\/style>).)*?'
+			. preg_quote( '.' . Block_Normalizer::STACK_REVERSE_CLASS, '/' )
+			. '[^{}]*\{[^}]*flex-direction:\s*column-reverse/s',
+			$html,
+			'The reversal rule should survive into the final HTML, inside the phone media query.'
+		);
+	}
+
+	/**
+	 * A default block in a left-to-right email keeps document order, which already puts
+	 * its media first. The unused rule is dropped from the email along with its selector.
+	 */
+	public function test_rendered_default_media_text_is_not_reversed() {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true ) );
+
+		$this->assertStringContainsString( Block_Normalizer::STACK_CLASS, $html, 'The block should still be marked for stacking.' );
+		$this->assertStringNotContainsString( Block_Normalizer::STACK_REVERSE_CLASS, $html, 'A default block in an LTR email should keep document order.' );
+	}
+
+	/**
+	 * The reversal marker follows the cell order the package actually emitted.
+	 *
+	 * The unit tests above pin is_text_first() against our reading of the package. This
+	 * one reads the rendered wrapper table instead, so it fails if a package bump changes
+	 * which half it writes first and the marker stops matching.
+	 *
+	 * @param string $position Media position, or '' for the default.
+	 * @dataProvider media_positions
+	 */
+	public function test_reversal_marker_matches_emitted_cell_order( string $position ) {
+		list( $id, ) = $this->image_block();
+		$html        = $this->render( $this->media_text_block( $id, true, $position ) );
+
+		$this->assertSame(
+			1,
+			preg_match( '/<table\b[^>]*\bemail-block-media-text\b[^>]*>(.*?)Stacking copy\./s', $html, $table ),
+			'The rendered wrapper table should hold the text half.'
+		);
+		$text_first = false === strpos( $table[1], 'wp-image-' . $id );
+		$reversed   = (bool) preg_match( '/<table\b[^>]*\b' . preg_quote( Block_Normalizer::STACK_REVERSE_CLASS, '/' ) . '\b/', $html );
+
+		$this->assertSame( $text_first, $reversed, 'The reversal marker should be present exactly when the text cell comes first.' );
+	}
+
+	/**
+	 * Media positions for the cell-order test.
+	 *
+	 * @return array<string,array{0:string}>
+	 */
+	public function media_positions(): array {
+		return [
+			'default' => [ '' ],
+			'left'    => [ 'left' ],
+			'right'   => [ 'right' ],
+		];
+	}
+
+	/**
+	 * Serialized core/media-text markup with a real attachment.
+	 *
+	 * @param int     $id       Attachment ID for the media half.
+	 * @param boolean $stacked  Whether the block stacks on mobile.
+	 * @param string  $position Media position, or '' to leave it at the default, which
+	 *                          is what WordPress serializes for a left-hand media.
+	 * @return string
+	 */
+	private function media_text_block( int $id, bool $stacked, string $position = '' ): string {
+		$src   = esc_url( wp_get_attachment_url( $id ) );
+		$attrs = [
+			'mediaId'   => $id,
+			'mediaType' => 'image',
+		];
+		if ( ! $stacked ) {
+			$attrs['isStackedOnMobile'] = false;
+		}
+		if ( '' !== $position ) {
+			$attrs['mediaPosition'] = $position;
+		}
+		$class  = $stacked ? 'wp-block-media-text is-stacked-on-mobile' : 'wp-block-media-text';
+		$class .= 'right' === $position ? ' has-media-on-the-right' : '';
+		return '<!-- wp:media-text ' . wp_json_encode( $attrs ) . ' --><div class="' . $class . '">'
+			. '<figure class="wp-block-media-text__media"><img src="' . $src . '" alt="" class="wp-image-' . $id . ' size-full"/></figure>'
+			. '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Stacking copy.</p><!-- /wp:paragraph --></div>'
+			. '</div><!-- /wp:media-text -->';
+	}
+
+	/**
+	 * Every `width`/`height` attribute the engine emits is a bare integer.
+	 *
+	 * Outlook's Word engine discards a `px` length, and auto columns arrive as decimals.
+	 * NPPD-1975.
+	 */
+	public function test_dimension_attributes_are_bare_integers() {
+		list( , $image ) = $this->image_block();
+		$html            = $this->render(
+			'<!-- wp:columns --><div class="wp-block-columns">'
+			. '<!-- wp:column --><div class="wp-block-column">' . $image . '</div><!-- /wp:column -->'
+			. '<!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Second column.</p><!-- /wp:paragraph --></div><!-- /wp:column -->'
+			. '</div><!-- /wp:columns -->'
+		);
+
+		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
+		preg_match_all( '/(?<![\w-])(?:width|height)=(["\'])\s*(?:\d+(?:\.\d+)?\s*px|\d*\.\d+)\s*\1/i', $html, $offenders );
+		$this->assertSame( [], $offenders[0], 'No width or height attribute carries a px length or a fraction.' );
+	}
+
+	/**
+	 * The Outlook-only content lane keeps its width where the Word engine reads it.
+	 *
+	 * The lane lives in an `[if mso]` conditional, which the tag processor reads as one
+	 * comment token, so it needs its own normalization pass. The CSS length in `style`
+	 * is valid and stays.
+	 *
+	 * Every conditional table that sets a CSS width is checked, rather than whichever
+	 * conditional comes first: a template that grows an `<!--[if mso]><style>` block in
+	 * the head would otherwise fail this test against markup it does not name. Attributes
+	 * are read one at a time so that an upstream reorder is not a failure either.
+	 */
+	public function test_outlook_lane_width_is_a_bare_integer() {
+		$html = $this->render( '<!-- wp:paragraph --><p>Lane.</p><!-- /wp:paragraph -->' );
+
+		$this->assertGreaterThan(
+			0,
+			preg_match_all( '/<!--\[if\b[^\]]*\]>(.*?)<!\[endif\]-->/is', $html, $conditionals ),
+			'The email carries an Outlook conditional wrapper.'
+		);
+
+		$lanes = [];
+		foreach ( $conditionals[1] as $payload ) {
+			if ( ! preg_match_all( '/<table\b[^>]*>/i', $payload, $tags ) ) {
+				continue;
+			}
+			foreach ( $tags[0] as $tag ) {
+				if ( preg_match( '/\bstyle="[^"]*\bwidth:\s*(\d+(?:\.\d+)?)px/i', $tag, $css ) ) {
+					$lanes[] = [ $tag, $css[1] ];
+				}
+			}
+		}
+
+		$this->assertNotSame( [], $lanes, 'A table inside an Outlook conditional sets a CSS width: ' . $html );
+
+		foreach ( $lanes as $lane ) {
+			list( $tag, $css_width ) = $lane;
+			$this->assertSame(
+				1,
+				preg_match( '/\bwidth="(\d+)"/', $tag, $attribute ),
+				'The lane table carries a bare integer width attribute: ' . $tag
+			);
+			$this->assertSame(
+				(string) (int) $css_width,
+				$attribute[1],
+				'The width attribute matches the CSS length: ' . $tag
+			);
+		}
+	}
+
+	/**
+	 * Only real dimension attributes are rewritten, in the document and in a conditional.
+	 *
+	 * The pass is a pure helper over a string so that its documented contract is reachable
+	 * without booting the package, which is this directory's convention for a transform.
+	 * Each payload is run twice, bare and wrapped in an `[if mso]` conditional, because the
+	 * two go through different code: the tag processor reads a conditional as a single
+	 * comment token, so its payload gets a pass of its own, and the two have to agree. The
+	 * payloads are markup the package does not emit, which is the point of reaching the
+	 * helper directly.
+	 *
+	 * @param string $payload  Markup handed to the pass.
+	 * @param string $expected Expected markup after the pass.
+	 * @dataProvider dimension_payloads
+	 */
+	public function test_dimension_pass_rewrites_attributes_only( string $payload, string $expected ) {
+		$this->assertSame(
+			$expected,
+			Renderer_Controller::integer_dimension_attributes( $payload ),
+			'The document pass rewrites attributes only.'
+		);
+		$this->assertSame(
+			'<!--[if mso | IE]>' . $expected . '<![endif]-->',
+			Renderer_Controller::integer_dimension_attributes( '<!--[if mso | IE]>' . $payload . '<![endif]-->' ),
+			'The conditional pass agrees with the document pass.'
+		);
+	}
+
+	/**
+	 * Markup handed to the dimension pass and what it should leave behind.
+	 *
+	 * @return array<string,array{0:string,1:string}>
+	 */
+	public function dimension_payloads(): array {
+		return [
+			'dimension attribute'  => [ '<table width="660px">', '<table width="660">' ],
+			'both dimensions'      => [ '<td width="24px" height="24px">', '<td width="24" height="24">' ],
+			'decimal floors'       => [ '<img height="12.6px">', '<img height="12">' ],
+			'sub-pixel floors to1' => [ '<img width="0.4px">', '<img width="1">' ],
+			'css length stays'     => [ '<table style="width: 660px;" width="660px">', '<table style="width: 660px;" width="660">' ],
+			'percentage stays'     => [ '<table width="50%">', '<table width="50%">' ],
+			'bare integer stays'   => [ '<table width="24">', '<table width="24">' ],
+			'bare decimal floors'  => [ '<td width="214.67">', '<td width="214">' ],
+			'spaced equals'        => [ '<img width = "10px">', '<img width="10">' ],
+			'svg geometry stays'   => [ '<svg width="1.5px" height="1.5px"></svg>', '<svg width="1.5px" height="1.5px"></svg>' ],
+			'uppercase attribute'  => [ '<IMG WIDTH="10PX">', '<IMG width="10">' ],
+			'dimension in text'    => [ '<td>width="12px"</td>', '<td>width="12px"</td>' ],
+			'dimension in a value' => [ '<td alt="the width=\'24px\' lane">', '<td alt="the width=\'24px\' lane">' ],
+			'dimension in a title' => [ '<td title=\'width="24px"\'>', '<td title=\'width="24px"\'>' ],
+		];
+	}
+
+	/**
 	 * Button padding has to survive clients that do not implement calc().
 	 *
 	 * Outlook's Word engine and Yahoo's sanitizer both drop a calc() declaration

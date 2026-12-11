@@ -4,7 +4,7 @@
  *
  * Expects these variables in scope:
  *
- * @var array{url: string, label: string} $back_link        Where the back link goes.
+ * @var array{url: string, label: string, story_label?: string, is_back?: bool} $back_link The link beside Sign out: My Account's exit, or a back link with a chevron when `is_back` is set.
  * @var array[]                          $nav_items        Items with `url`, `label`, `classes` and `is_current`.
  * @var string                           $sign_out_url     Sign-out URL, or an empty string to leave sign-out out.
  * @var string                           $sign_out_label   Sign-out label.
@@ -26,13 +26,23 @@ $site_name     = get_bloginfo( 'name' );
 		<div class="newspack-my-account__navigation-header">
 			<?php if ( ! empty( $site_icon_url ) ) : ?>
 			<a class="newspack-my-account__site-logo" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-				<img src="<?php echo esc_url( $site_icon_url ); ?>" alt="<?php echo esc_attr( $site_name ? $site_name : __( 'Back to homepage', 'newspack-plugin' ) ); ?>" />
+				<img src="<?php echo esc_url( $site_icon_url ); ?>" alt="<?php echo esc_attr( $site_name ? $site_name : __( 'Go to homepage', 'newspack-plugin' ) ); ?>" />
 			</a>
 			<?php endif; ?>
 
 			<div class="newspack-my-account__navigation-back newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
-				<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__home-link newspack-ui__link newspack-ui__link--muted">
-					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
+				<a
+					href="<?php echo esc_url( $back_link['url'] ); ?>"
+					class="newspack-my-account__home-link newspack-ui__link"
+					<?php if ( ! empty( $back_link['story_label'] ) ) : ?>
+					data-story-label="<?php echo esc_attr( $back_link['story_label'] ); ?>"
+					<?php endif; ?>
+				>
+					<?php
+					if ( ! empty( $back_link['is_back'] ) ) {
+						Newspack_UI_Icons::print_svg( 'chevronLeft' );
+					}
+					?>
 					<?php echo esc_html( $back_link['label'] ); ?>
 				</a>
 				<?php if ( $sign_out_url ) : ?>

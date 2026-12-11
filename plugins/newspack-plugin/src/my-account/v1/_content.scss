@@ -10,7 +10,7 @@
 
 		@include mixins.media( tablet ) {
 			--newspack-my-account-content-gutter: clamp(var(--newspack-ui-spacer-5), 7vw, calc(var(--newspack-ui-spacer-1) * 13));
-			--newspack-my-account-content-max: calc(var(--newspack-ui-width-content) + 2 * var(--newspack-my-account-content-gutter));
+			--newspack-my-account-content-max: calc(var(--newspack--my-account--width-main) + 2 * var(--newspack-my-account-content-gutter));
 
 			margin-inline-start: calc(var(--newspack-ui-width-sidebar) + max(0px, (100% - var(--newspack-ui-width-sidebar) - var(--newspack-my-account-content-max)) / 2));
 			max-width: var(--newspack-my-account-content-max);
@@ -18,7 +18,7 @@
 		}
 
 		> :not(dialog) {
-			max-width: var(--newspack-ui-width-content);
+			max-width: var(--newspack--my-account--width-main);
 		}
 
 		&.is-loading {
@@ -28,6 +28,14 @@
 
 		.wp-block-details + .wp-block-details {
 			margin-top: 0;
+		}
+
+		> .newspack-my-account__alert {
+			margin: 0 0 var(--newspack-ui-spacer-5);
+
+			@include mixins.media( tablet ) {
+				margin-bottom: var(--newspack-ui-spacer-6);
+			}
 		}
 
 		h1.newspack-my-account__page-title {
