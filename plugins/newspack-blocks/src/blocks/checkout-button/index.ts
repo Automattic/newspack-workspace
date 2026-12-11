@@ -14,6 +14,7 @@ import { button } from '@wordpress/icons';
 import edit from './edit';
 import metadata from './block.json';
 import deprecated from './deprecated';
+import { getGiftSubscriptionsData, giftVariation } from './gift';
 
 const { name } = metadata;
 
@@ -28,5 +29,6 @@ export const settings = {
 	},
 	edit,
 	deprecated,
+	variations: getGiftSubscriptionsData()?.available ? [ giftVariation ] : [],
 	save: () => null, // to use view.php.
 };

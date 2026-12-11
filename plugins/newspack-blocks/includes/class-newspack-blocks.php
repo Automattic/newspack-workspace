@@ -386,6 +386,14 @@ class Newspack_Blocks {
 				$localized_data['editable_roles'] = Newspack_Blocks\get_authors_roles();
 			}
 
+			if ( class_exists( '\Newspack\Gift_Subscriptions' ) && method_exists( '\Newspack\Gift_Subscriptions', 'is_available' ) && method_exists( '\Newspack\Gift_Subscriptions', 'is_enabled' ) ) {
+				$localized_data['gift_subscriptions'] = [
+					'available'    => \Newspack\Gift_Subscriptions::is_available(),
+					'enabled'      => \Newspack\Gift_Subscriptions::is_enabled(),
+					'settings_url' => current_user_can( 'manage_options' ) ? admin_url( 'admin.php?page=newspack-audience#/my-account' ) : '',
+				];
+			}
+
 			if ( class_exists( '\Newspack\Authors_Custom_Fields' ) ) {
 				$localized_data['author_custom_fields'] = \Newspack\Authors_Custom_Fields::get_custom_fields();
 			}
