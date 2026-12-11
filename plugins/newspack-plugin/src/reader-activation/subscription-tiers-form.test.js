@@ -1,20 +1,36 @@
 import init from './subscription-tiers-form';
+import { onOverlaysClose, queuePageReload } from './utils';
+
+jest.mock( './utils', () => ( {
+	...jest.requireActual( './utils' ),
+	onOverlaysClose: jest.fn(),
+	queuePageReload: jest.fn(),
+} ) );
 
 /**
  * Build a tiers form the way Subscriptions_Tiers::render_form() does.
  *
- * @param {Object}  options                Form options.
- * @param {boolean} options.flatIsCurrent  Whether the flat tier wears the "current" badge.
- * @param {boolean} options.flatIsSelected Whether the flat tier starts out checked.
- * @param {string}  options.seatsValue     Initial seats value.
- * @param {string}  options.originalValue  Seats the reader already pays for, if any.
- * @param {number}  options.seatsFloor     Seats already in use, which the field cannot go below.
+ * @param {Object}  options                  Form options.
+ * @param {boolean} options.flatIsCurrent    Whether the flat tier wears the "current" badge.
+ * @param {boolean} options.flatIsSelected   Whether the flat tier starts out checked.
+ * @param {string}  options.seatsValue       Initial seats value.
+ * @param {string}  options.originalValue    Seats the reader already pays for, if any.
+ * @param {number}  options.seatsFloor       Seats already in use, which the field cannot go below.
+ * @param {string}  options.paymentReturnUrl The return URL My Account gives the form, if any.
  */
-function renderForm( { flatIsCurrent = false, flatIsSelected = true, seatsValue = '3', originalValue = '', seatsFloor = 0 } = {} ) {
+function renderForm( {
+	flatIsCurrent = false,
+	flatIsSelected = true,
+	seatsValue = '3',
+	originalValue = '',
+	seatsFloor = 0,
+	paymentReturnUrl = '',
+} = {} ) {
 	const hidden = flatIsSelected ? ' hidden' : '';
 	const disabled = flatIsSelected ? ' disabled' : '';
+	const returnAttribute = paymentReturnUrl ? ` data-payment-return-url="${ paymentReturnUrl }"` : '';
 	document.body.innerHTML = `
-		<form class="newspack__subscription-tiers__form">
+		<form class="newspack__subscription-tiers__form"${ returnAttribute }>
 			<label class="newspack-ui__input-card${ flatIsCurrent ? ' current' : '' }">
 				<input type="radio" name="product_id" value="311"${ flatIsSelected ? ' checked' : '' }>
 			</label>
@@ -126,5 +142,49 @@ describe( 'subscription tiers form seats field', () => {
 
 		expect( seats.min ).toBe( '6' );
 		expect( seats.value ).toBe( '6' );
+	} );
+} );
+
+describe( 'subscription tiers form after a completed checkout', () => {
+	let checkout;
+
+	beforeEach( () => {
+		jest.clearAllMocks();
+		window.newspackOpenModalCheckout = jest.fn( options => ( checkout = options ) );
+	} );
+
+	afterEach( () => {
+		delete window.newspackOpenModalCheckout;
+	} );
+
+	it( 'returns through My Account to what was paid for when My Account opened the form', () => {
+		const { submit } = renderForm( { paymentReturnUrl: 'https://example.test/my-account/' } );
+
+		submit.click();
+		checkout.onCheckoutComplete( { order_id: 90 } );
+		checkout.onClose();
+
+		expect( queuePageReload ).not.toHaveBeenCalled();
+		expect( onOverlaysClose ).toHaveBeenCalledTimes( 1 );
+		const { location } = window;
+		delete window.location;
+		window.location = { href: '' };
+		try {
+			onOverlaysClose.mock.calls[ 0 ][ 0 ]();
+			expect( window.location.href ).toBe( 'https://example.test/my-account/?newspack_payment_return=90' );
+		} finally {
+			window.location = location;
+		}
+	} );
+
+	it( 'reloads the page when the form came from anywhere else', () => {
+		const { submit } = renderForm();
+
+		submit.click();
+		checkout.onCheckoutComplete( { order_id: 91 } );
+		checkout.onClose();
+
+		expect( onOverlaysClose ).not.toHaveBeenCalled();
+		expect( queuePageReload ).toHaveBeenCalledTimes( 1 );
 	} );
 } );

@@ -1299,8 +1299,8 @@ class Access_Rules {
 	 * A null $cutoff walks the whole history. On the front end that happens in
 	 * the fallback for an older WooCommerce (see
 	 * customer_bought_product_matches_id_only()) and in the My Account listing
-	 * of one-time purchases when a gate grants lifetime access, which caps the
-	 * walk with $max_matches. Callers pass user IDs only: a string in `customer`
+	 * of one-time purchases, which always reads it whole and caps the walk with
+	 * $max_matches. Callers pass user IDs only: a string in `customer`
 	 * would match billing emails, which has_one_time_purchase() does not trust.
 	 * `date ID` is the sort key because `date` alone is not unique: same-second
 	 * orders (imports, batch renewals) could straddle a page boundary and be

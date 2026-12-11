@@ -3,6 +3,7 @@
  * Internal dependencies
  */
 import './style.scss';
+import { shouldOfferVerification } from './utils';
 
 /** Activity metadata echoed back by the subscribe endpoint. */
 interface SubscribeMetadata {
@@ -74,28 +75,35 @@ function domReady( callback: () => void ) {
  * @param {HTMLElement} container         The block container holding the data-after-success-* config.
  * @param {HTMLElement} responseContainer The success response container to append the button to.
  * @param {HTMLElement} submitButton      The original form submit button, used to copy color styling.
- * @return {void}
+ * @param {string}      messageId         The id of the success message, which describes the button.
+ * @return {boolean} Whether the button was rendered.
  */
-function maybeRenderAfterSuccessButton( container: HTMLElement, responseContainer: HTMLElement, submitButton: HTMLElement ) {
+function maybeRenderAfterSuccessButton(
+	container: HTMLElement,
+	responseContainer: HTMLElement,
+	submitButton: HTMLElement,
+	messageId: string
+): boolean {
 	const behavior = container.getAttribute( 'data-after-success-behavior' );
 	if ( ! behavior ) {
-		return;
+		return false;
 	}
 	const url = container.getAttribute( 'data-after-success-url' );
 	// Match the Checkout Button: a 'custom' redirect with no URL is a no-op.
 	if ( 'custom' === behavior && ! url ) {
-		return;
+		return false;
 	}
 	// Idempotency guard. endFlow runs once per submit and the success branch
 	// detaches the form, so this can't be reached twice today — but bail if a
 	// Continue button already exists so a future control-flow change can't
 	// append a duplicate.
 	if ( responseContainer.querySelector( '.newspack-newsletters-subscribe__continue' ) ) {
-		return;
+		return false;
 	}
 	const label = container.getAttribute( 'data-after-success-label' ) || 'Continue';
 	const button = document.createElement( 'button' );
 	button.type = 'button';
+	button.setAttribute( 'aria-describedby', messageId );
 	button.textContent = label;
 	// Inherit the form button's classes and inline color styling for full visual
 	// parity (block-theme `wp-element-button`, named-palette `has-*` color classes,
@@ -121,6 +129,7 @@ function maybeRenderAfterSuccessButton( container: HTMLElement, responseContaine
 	// whole point of this button is to move the reader onward, focusing it helps
 	// keyboard and screen-reader users act on it.
 	button.focus();
+	return true;
 }
 
 /**
@@ -201,8 +210,8 @@ domReady( function () {
 			form.classList.remove( 'in-progress' );
 			messageNode.innerHTML = wasSubscribed ? container.getAttribute( 'data-success-message' )! : message;
 			messageNode.className = `message status-${ status }`;
+			messageNode.id = messageId;
 			if ( status !== 200 ) {
-				messageNode.id = messageId;
 				messageNode.setAttribute( 'role', 'alert' );
 			}
 			messageContainer.appendChild( messageNode );
@@ -210,7 +219,12 @@ domReady( function () {
 			if ( status === 200 ) {
 				container.replaceChild( responseContainer, form );
 				form.dispatchEvent( successEvent );
-				maybeRenderAfterSuccessButton( container, responseContainer, submit );
+				if ( ! maybeRenderAfterSuccessButton( container, responseContainer, submit, messageId ) ) {
+					// A status message inserted along with its text is often not announced, and the form
+					// that held focus is gone, so focus the message instead.
+					messageNode.tabIndex = -1;
+					messageNode.focus();
+				}
 				window.newspackRAS = window.newspackRAS || [];
 				const formData = new FormData( form );
 				const lists = formData.getAll( 'lists[]' );
@@ -293,15 +307,7 @@ domReady( function () {
 						// that reach here; passed through unchanged, as in the original.
 						form.endFlow( message!, res.status, wasSubscribed, metadata, 'invalid_email' === code );
 
-						// Post-registration email verification. When newspack-plugin signals that the
-						// freshly registered reader needs to verify, hand off to the verification modal
-						// exposed on window.newspackReaderActivation. The flow:
-						//   1. Verification prompt → reader clicks "Send code" or dismisses.
-						//   2. On Send code: auth modal opens in OTP state (newsletters signup is skipped
-						//      because the reader just subscribed via this form).
-						// Degrades gracefully when running against an older newspack-plugin that doesn't
-						// expose the helpers.
-						if ( res.status === 200 && data?.registered && data?.verified !== true && data?.verification_nonce ) {
+						if ( shouldOfferVerification( res.status, data, !! document.querySelector( '.newspack-content-gate__gate' ) ) ) {
 							window.newspackRAS = window.newspackRAS || [];
 							window.newspackRAS.push( ras => {
 								if ( typeof ras?.openVerificationModal !== 'function' ) {

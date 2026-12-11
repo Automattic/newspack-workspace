@@ -2,7 +2,7 @@
 /**
  * Title: Jetpack sharing buttons
  * Slug: newspack-block-theme/jetpack-sharing-buttons
- * Viewport Width: 632
+ * Viewport Width: 800
  * Inserter: false
  *
  * @package Newspack_Block_Theme

@@ -28,34 +28,21 @@ $settings = Group_Subscription_Settings::get_subscription_settings( $subscriptio
 $custom_name         = (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true );
 $group_label_lower   = Group_Subscription::get_label_lower( 'singular' );
 $user_id             = get_current_user_id();
-$managed             = Group_Subscription::get_managed_subscriptions_for_user( $user_id );
-$multi_group         = count( $managed ) > 1;
 $is_active           = Group_Subscription_MyAccount::is_subscription_active( $subscription );
 $invite_link         = \Newspack\Group_Subscription_Invite::get_link_invite( $subscription );
 $members             = Group_Subscription::get_members( $subscription );
 $all_invites         = \Newspack\Group_Subscription_Invite::get_invites( $subscription );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
 
-$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
-$status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 ?>
 <div class="newspack-my-account__group">
 	<header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
-		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
-			<?php if ( $multi_group ) : ?>
-				<?php /* translators: %s: lowercase plural group label (e.g. "groups", "teams"). */ ?>
-				<?php $back_label = sprintf( __( 'Back to %s', 'newspack-plugin' ), Group_Subscription::get_label_lower( 'plural' ) ); ?>
-				<a href="<?php echo esc_url( wc_get_endpoint_url( Group_Subscription_MyAccount::GROUP_ENDPOINT, '', wc_get_page_permalink( 'myaccount' ) ) ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php echo esc_attr( $back_label ); ?>" aria-label="<?php echo esc_attr( $back_label ); ?>">
-					<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
-				</a>
-			<?php endif; ?>
+		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l" data-group-name><?php echo esc_html( $settings['name'] ); ?></h1>
-			<span class="<?php echo esc_attr( implode( ' ', $status_badge_classes ) ); ?>">
-				<?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?>
-			</span>
+			<span class="newspack-my-account__title-badges"><?php \Newspack\My_Account_UI_V1::render_subscription_status( $subscription ); ?></span>
 		</div>
-		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--align-center newspack-ui__stack--gap-1">
-			<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-1">
+			<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 				<?php
 				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
 				$rename_label          = sprintf( __( 'Rename %s', 'newspack-plugin' ), $group_label_lower );
@@ -78,16 +65,48 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 					$change_seats_url = \WC_Subscriptions_Switcher::get_switch_url( $seat_item->get_id(), $seat_item, $subscription );
 				}
 				// Rename and View subscription stay available whatever the subscription's status;
-				// only inviting is tied to an active group that still has room.
+				// only inviting is tied to an active group.
 				$show_invite_actions = $is_active && ! $is_completely_empty;
+				$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
+				$is_full             = Group_Subscription_MyAccount::is_full( $seats );
 				?>
+				<?php if ( $show_invite_actions ) : ?>
+					<button
+						type="button"
+						class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__subscription--invite-member"
+						<?php if ( $is_full ) : ?>
+							aria-disabled="true"
+							aria-describedby="newspack-my-account__group-seats__hint"
+						<?php endif; ?>
+					>
+						<?php esc_html_e( 'Invite people', 'newspack-plugin' ); ?>
+					</button>
+				<?php endif; ?>
 				<div class="newspack-ui__dropdown newspack-my-account__subscription--actions-dropdown">
-					<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false">
+					<?php
+					$manage_label = sprintf(
+						/* translators: %s: lowercase singular group label, such as "group" or "team" */
+						__( 'Manage %s', 'newspack-plugin' ),
+						Group_Subscription::get_label_lower( 'singular' )
+					);
+					?>
+					<button class="newspack-ui__button newspack-ui__button--outline newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__dropdown__toggle" aria-expanded="false" aria-label="<?php echo esc_attr( $manage_label ); ?>">
 						<?php esc_html_e( 'Manage', 'newspack-plugin' ); ?>
 						<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
 					</button>
 					<div class="newspack-ui__dropdown__content">
 						<ul>
+							<?php if ( $show_invite_actions ) : ?>
+								<li>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
+								</li>
+								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
+								</li>
+								<li>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
+								</li>
+							<?php endif; ?>
 							<li>
 								<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group--rename"><?php echo esc_html( $rename_label ); ?></button>
 							</li>
@@ -102,18 +121,6 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 								<?php endif; ?>
 							<?php endif; ?>
 							<?php if ( $show_invite_actions ) : ?>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-member"><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
-								</li>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
-								</li>
-								<li>
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Could not copy. Please try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
-								</li>
-								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
-									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
-								</li>
 								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
 								</li>
@@ -153,7 +160,7 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 			<form
 				class="newspack-ui__modal__content newspack-my-account__group--rename-form"
 				data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>"
-				data-error-text="<?php echo esc_attr( __( 'Could not rename. Please try again.', 'newspack-plugin' ) ); ?>"
+				data-error-text="<?php echo esc_attr( __( 'Couldn\'t rename. Try again.', 'newspack-plugin' ) ); ?>"
 			>
 				<p>
 					<label for="newspack-my-account__group--rename-input" class="screen-reader-text">

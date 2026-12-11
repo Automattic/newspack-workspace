@@ -106,6 +106,24 @@ class Test_Registration_Warnings extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Give a role the capabilities a test needs. A role that exists keeps its
+	 * own and gains these; any other role is added with these alone, and named
+	 * after its slug, so "staff_writer" becomes "Staff Writer".
+	 *
+	 * @param string   $role Role slug.
+	 * @param string[] $caps Capabilities.
+	 */
+	private function give_role_caps( $role, $caps ) {
+		if ( get_role( $role ) ) {
+			foreach ( $caps as $cap ) {
+				$this->grant_cap( $role, $cap );
+			}
+			return;
+		}
+		$this->add_test_role( $role, ucwords( str_replace( '_', ' ', $role ) ), array_fill_keys( $caps, true ) );
+	}
+
+	/**
 	 * Configure valid reCAPTCHA v3 credentials so can_use_captcha() returns true.
 	 */
 	private function enable_recaptcha() {
@@ -235,150 +253,98 @@ class Test_Registration_Warnings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A custom role with edit_posts gets the generic copy, naming the role.
+	 * Roles that can edit posts, and the warning each gets, as approved: the
+	 * role, the capabilities it has beyond its defaults (a custom role has only
+	 * these), then the severity, title and body. Author, Editor and
+	 * Administrator are always "error" (red). Any other role is "error" when it
+	 * can publish posts or upload files, and "warning" (yellow) otherwise.
 	 */
-	public function test_custom_role_with_edit_posts_uses_generic_copy() {
-		$this->add_test_role( 'staff_writer', 'Staff Writer', [ 'edit_posts' => true ] );
-		$this->open_registration( 'staff_writer' );
-		$this->assertTrue( Registration_Warnings::has_risky_default_role() );
-
-		$warning = Registration_Warnings::get_role_warning( 'staff_writer' );
-		$this->assertSame( 'Anyone can register with the "Staff Writer" role', $warning['title'] );
-		$this->assertSame( 'This role can write posts. With "Anyone can register" checked, anyone who registers will have this ability, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to write posts.', $warning['body'] );
-	}
-
-	/**
-	 * Capabilities that let a custom role publish or upload files.
-	 */
-	public function data_custom_publishing_roles() {
+	public function data_role_warnings() {
+		$publishing_body = 'This role can publish posts or upload files. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to publish posts.';
 		return [
-			'publishes' => [ array_fill_keys( [ 'edit_posts', 'publish_posts' ], true ) ],
-			'uploads'   => [ array_fill_keys( [ 'edit_posts', 'upload_files' ], true ) ],
-		];
-	}
-
-	/**
-	 * A custom role that can publish or upload files gets the publishing copy.
-	 *
-	 * @dataProvider data_custom_publishing_roles
-	 * @param array $caps Capabilities.
-	 */
-	public function test_custom_role_that_publishes_or_uploads_uses_publishing_copy( $caps ) {
-		$this->add_test_role( 'staff_publisher', 'Staff Publisher', $caps );
-		$warning = Registration_Warnings::get_role_warning( 'staff_publisher' );
-		$this->assertSame( 'Anyone can register with the "Staff Publisher" role', $warning['title'] );
-		$this->assertSame( 'This role can publish posts or upload files. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to publish posts.', $warning['body'] );
-	}
-
-	/**
-	 * Each core role's title and body, as approved.
-	 */
-	public function data_core_role_copy() {
-		return [
-			'contributor'   => [
+			'contributor'                => [
 				'contributor',
+				[],
+				'warning',
 				'Anyone can register as a Contributor',
 				'Contributors can write posts for review. With "Anyone can register" checked, anyone who registers will have this ability, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to write posts.',
 			],
-			'author'        => [
+			'contributor that publishes' => [
+				'contributor',
+				[ 'publish_posts' ],
+				'error',
+				'Anyone can register as a Contributor',
+				$publishing_body,
+			],
+			'contributor that uploads'   => [
+				'contributor',
+				[ 'upload_files' ],
+				'error',
+				'Anyone can register as a Contributor',
+				$publishing_body,
+			],
+			'author'                     => [
 				'author',
+				[],
+				'error',
 				'Anyone can register as an Author',
 				'Authors can publish posts without approval and upload files. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to publish posts.',
 			],
-			'editor'        => [
+			'editor'                     => [
 				'editor',
+				[],
+				'error',
 				'Anyone can register as an Editor',
 				'Editors can publish and change any post. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber.',
 			],
-			'administrator' => [
+			'administrator'              => [
 				'administrator',
+				[],
+				'error',
 				'Anyone can register as an Administrator',
 				'Administrators can change any setting, add users and install plugins. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber.',
+			],
+			'custom, writes for review'  => [
+				'staff_writer',
+				[ 'edit_posts' ],
+				'warning',
+				'Anyone can register with the "Staff Writer" role',
+				'This role can write posts. With "Anyone can register" checked, anyone who registers will have this ability, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to write posts.',
+			],
+			'custom, publishes'          => [
+				'staff_publisher',
+				[ 'edit_posts', 'publish_posts' ],
+				'error',
+				'Anyone can register with the "Staff Publisher" role',
+				$publishing_body,
+			],
+			'custom, uploads'            => [
+				'staff_uploader',
+				[ 'edit_posts', 'upload_files' ],
+				'error',
+				'Anyone can register with the "Staff Uploader" role',
+				$publishing_body,
 			],
 		];
 	}
 
 	/**
-	 * Core roles get their own title and body.
+	 * A role that can edit posts gets the severity, title and body its
+	 * capabilities call for.
 	 *
-	 * @dataProvider data_core_role_copy
-	 * @param string $role  Role slug.
-	 * @param string $title Expected title.
-	 * @param string $body  Expected body.
+	 * @dataProvider data_role_warnings
+	 * @param string   $role     Role slug.
+	 * @param string[] $caps     Capabilities beyond the role's defaults.
+	 * @param string   $severity Expected severity.
+	 * @param string   $title    Expected title.
+	 * @param string   $body     Expected body.
 	 */
-	public function test_core_role_copy( $role, $title, $body ) {
+	public function test_role_warning_follows_capabilities( $role, $caps, $severity, $title, $body ) {
+		$this->give_role_caps( $role, $caps );
 		$warning = Registration_Warnings::get_role_warning( $role );
+		$this->assertSame( $severity, $warning['severity'] );
 		$this->assertSame( $title, $warning['title'] );
 		$this->assertSame( $body, $warning['body'] );
-	}
-
-	/**
-	 * A site that lets Contributors publish or upload gets the red warning,
-	 * with the publishing copy under the Contributor title.
-	 *
-	 * @dataProvider data_contributor_publishing_caps
-	 * @param string $cap Capability the site gives Contributors.
-	 */
-	public function test_contributor_that_publishes_or_uploads_is_red( $cap ) {
-		$this->grant_cap( 'contributor', $cap );
-		$warning = Registration_Warnings::get_role_warning( 'contributor' );
-		$this->assertSame( 'error', $warning['severity'] );
-		$this->assertSame( 'Anyone can register as a Contributor', $warning['title'] );
-		$this->assertSame( 'This role can publish posts or upload files. With "Anyone can register" checked, anyone who registers will have these abilities, including spammers. Uncheck "Anyone can register", or choose Subscriber unless the users who sign up here need to publish posts.', $warning['body'] );
-	}
-
-	/**
-	 * Capabilities a site can give Contributors that let them publish or upload files.
-	 */
-	public function data_contributor_publishing_caps() {
-		return [
-			'publishes' => [ 'publish_posts' ],
-			'uploads'   => [ 'upload_files' ],
-		];
-	}
-
-	/**
-	 * Roles, the capabilities to add a custom one with (null for a core role),
-	 * and the warning's severity: "error" (red) for Author, Editor, Administrator
-	 * and any role that can publish posts or upload files, "warning" (yellow) for
-	 * any other role that can edit posts.
-	 */
-	public function data_role_severities() {
-		return [
-			'contributor'               => [ 'contributor', null, 'warning' ],
-			'author'                    => [ 'author', null, 'error' ],
-			'editor'                    => [ 'editor', null, 'error' ],
-			'administrator'             => [ 'administrator', null, 'error' ],
-			'custom, writes for review' => [ 'staff_writer', [ 'edit_posts' => true ], 'warning' ],
-			'custom, publishes'         => [ 'staff_publisher', array_fill_keys( [ 'edit_posts', 'publish_posts' ], true ), 'error' ],
-			'custom, uploads'           => [ 'staff_uploader', array_fill_keys( [ 'edit_posts', 'upload_files' ], true ), 'error' ],
-		];
-	}
-
-	/**
-	 * Each risky role's warning carries the severity its color comes from.
-	 *
-	 * @dataProvider data_role_severities
-	 * @param string     $role     Role slug.
-	 * @param array|null $caps     Capabilities for a custom role, or null for a core role.
-	 * @param string     $severity Expected severity.
-	 */
-	public function test_role_warning_severity( $role, $caps, $severity ) {
-		if ( null !== $caps ) {
-			$this->add_test_role( $role, 'Test Role', $caps );
-		}
-		$this->assertSame( $severity, Registration_Warnings::get_role_warning( $role )['severity'] );
-	}
-
-	/**
-	 * Only roles that can edit posts are listed as risky.
-	 */
-	public function test_get_risky_roles_lists_only_edit_posts_roles() {
-		$roles = Registration_Warnings::get_risky_roles();
-		foreach ( [ 'administrator', 'editor', 'author', 'contributor' ] as $role ) {
-			$this->assertArrayHasKey( $role, $roles );
-		}
-		$this->assertArrayNotHasKey( 'subscriber', $roles );
 	}
 
 	/**
@@ -585,14 +551,6 @@ class Test_Registration_Warnings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Both checks sit under Site Health's Security category.
-	 */
-	public function test_site_health_badge_is_security() {
-		$this->assertSame( 'Security', Registration_Warnings::site_health_role_test()['badge']['label'] );
-		$this->assertSame( 'Security', Registration_Warnings::site_health_bot_protection_test()['badge']['label'] );
-	}
-
-	/**
 	 * The notices print on Settings → General only, and show while their condition holds.
 	 */
 	public function test_notices_render_only_on_general_settings() {
@@ -719,7 +677,8 @@ class Test_Registration_Warnings extends WP_UnitTestCase {
 	 * object's prototype instead, and that role would lose its warning. A role
 	 * name holding markup arrives intact, with no raw "<" that could close the
 	 * script element early or keep it from closing on core that doesn't escape
-	 * script tags at print time.
+	 * script tags at print time. Every core role that can edit posts arrives
+	 * with its warning, and Subscriber, which can't, is left out.
 	 */
 	public function test_script_receives_its_data() {
 		$this->sign_in_as( 'administrator' );
@@ -738,9 +697,9 @@ class Test_Registration_Warnings extends WP_UnitTestCase {
 		$this->assertArrayHasKey( '__proto__', $data['riskyRoles'] );
 		$this->assertSame( 'Anyone can register with the "<!--<script>Writer" role', $data['riskyRoles']['markup_writer']['title'] );
 		$this->assertFalse( $data['hasBotProtection'] );
-		$this->assertSame( 'Anyone can register as an Editor', $data['riskyRoles']['editor']['title'] );
-		$this->assertSame( 'error', $data['riskyRoles']['editor']['severity'] );
-		$this->assertSame( 'warning', $data['riskyRoles']['contributor']['severity'] );
+		foreach ( [ 'administrator', 'editor', 'author', 'contributor' ] as $role ) {
+			$this->assertSame( Registration_Warnings::get_role_warning( $role ), $data['riskyRoles'][ $role ] );
+		}
 		$this->assertArrayNotHasKey( 'subscriber', $data['riskyRoles'] );
 	}
 

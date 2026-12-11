@@ -51,6 +51,103 @@ class OverlaySortTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Mock up a version of a running A/B test.
+	 *
+	 * @param int    $segment_count Number of segments to assign to the overlay.
+	 * @param int    $id            Identifier used to verify relative ordering.
+	 * @param string $test_id       The test the version belongs to.
+	 * @return array Minimal overlay array carrying the test's ID.
+	 */
+	private function make_version( int $segment_count, int $id, string $test_id ): array {
+		return $this->make_overlay( $segment_count, $id ) + [ 'ab_test_id' => $test_id ];
+	}
+
+	/**
+	 * Sort the given overlays and return their IDs in the resulting order.
+	 *
+	 * @param array $overlays Overlays, newest first.
+	 * @return int[] IDs in sorted order.
+	 */
+	private function sorted_ids( array $overlays ): array {
+		return array_column( self::$sort_overlays_by_specificity->invoke( null, $overlays ), 'id' );
+	}
+
+	/**
+	 * An overlay published between versions A and B ranks ahead of both, so
+	 * readers of either version see it alike, rather than B outranking it while
+	 * it outranks A.
+	 */
+	public function test_overlay_between_test_versions_ranks_ahead_of_both() {
+		$this->assertSame(
+			[ 2, 1, 3 ],
+			$this->sorted_ids(
+				[
+					$this->make_version( 1, 1, 'spring' ), // Version B, newest.
+					$this->make_overlay( 1, 2 ),
+					$this->make_version( 1, 3, 'spring' ), // Version A, oldest.
+				]
+			)
+		);
+	}
+
+	/**
+	 * Overlays outside a test keep their order around the test's versions, and
+	 * a test with more than two versions ranks at its oldest.
+	 */
+	public function test_other_overlays_keep_their_order_around_a_test() {
+		$this->assertSame(
+			[ 10, 11, 12, 1, 2, 3, 13 ],
+			$this->sorted_ids(
+				[
+					$this->make_overlay( 0, 10 ),
+					$this->make_version( 0, 1, 'spring' ),
+					$this->make_overlay( 0, 11 ),
+					$this->make_version( 0, 2, 'spring' ),
+					$this->make_overlay( 0, 12 ),
+					$this->make_version( 0, 3, 'spring' ),
+					$this->make_overlay( 0, 13 ),
+				]
+			)
+		);
+	}
+
+	/**
+	 * Two tests whose versions interleave each rank at their own oldest version.
+	 */
+	public function test_interleaved_tests_rank_at_their_own_oldest_versions() {
+		$this->assertSame(
+			[ 3, 2, 4, 1, 5 ],
+			$this->sorted_ids(
+				[
+					$this->make_version( 0, 1, 'first' ),
+					$this->make_version( 0, 2, 'second' ),
+					$this->make_overlay( 0, 3 ),
+					$this->make_version( 0, 4, 'second' ),
+					$this->make_version( 0, 5, 'first' ),
+				]
+			)
+		);
+	}
+
+	/**
+	 * Versions with different segments sit in different tiers, and each ranks
+	 * among its own tier only: a version's place is not taken from an older
+	 * version in another tier.
+	 */
+	public function test_versions_in_different_tiers_rank_within_their_own_tier() {
+		$this->assertSame(
+			[ 1, 2, 3 ],
+			$this->sorted_ids(
+				[
+					$this->make_version( 1, 1, 'spring' ),
+					$this->make_overlay( 1, 2 ),
+					$this->make_version( 2, 3, 'spring' ),
+				]
+			)
+		);
+	}
+
+	/**
 	 * Overlays with zero segments assigned must appear after all segmented overlays.
 	 */
 	public function test_unsegmented_overlays_sort_last() {

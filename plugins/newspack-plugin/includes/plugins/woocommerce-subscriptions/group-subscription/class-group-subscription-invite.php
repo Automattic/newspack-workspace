@@ -114,6 +114,7 @@ class Group_Subscription_Invite {
 			return;
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
+		add_filter( 'newspack_email_preview_substitutions', [ __CLASS__, 'add_preview_substitutions' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_link_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'render_invite_notice' ] );
@@ -163,9 +164,23 @@ class Group_Subscription_Invite {
 					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
 					'template' => '*RECIPIENT_EMAIL*',
 				],
+				Group_Subscription::get_label_placeholder(),
 			],
 		];
 		return $configs;
+	}
+
+	/**
+	 * The site's own word for a group, for the email previews.
+	 *
+	 * @param array $substitutions Substitutions by bucket.
+	 * @return array
+	 */
+	public static function add_preview_substitutions( $substitutions ) {
+		if ( is_array( $substitutions ) ) {
+			$substitutions['html']['*GROUP_LABEL*'] = Group_Subscription::get_label_lower( 'singular' );
+		}
+		return $substitutions;
 	}
 
 	/**
@@ -682,7 +697,10 @@ class Group_Subscription_Invite {
 		);
 		$seat_limit = Group_Subscription::get_member_seat_limit( $subscription );
 		if ( null !== $seat_limit && $pending_invites_count + count( Group_Subscription::get_members( $subscription ) ) >= $seat_limit ) {
-			return new \WP_Error( 'newspack_group_subscription_invite_limit_reached', __( 'You have reached the group member limit for this subscription. Please remove some members or cancel pending invitations before inviting more group members.', 'newspack-plugin' ) );
+			return new \WP_Error(
+				'newspack_group_subscription_invite_limit_reached',
+				Group_Subscription_MyAccount::get_seat_limit_message( $subscription, get_current_user_id() )
+			);
 		}
 
 		// Add the new invite.
@@ -843,6 +861,7 @@ class Group_Subscription_Invite {
 					'template' => '*RECIPIENT_EMAIL*',
 					'value'    => $email,
 				],
+				Group_Subscription::get_label_placeholder(),
 			]
 		);
 	}
@@ -906,7 +925,7 @@ class Group_Subscription_Invite {
 			return new \WP_Error( 'newspack_group_subscription_invite_no_user', __( 'No user found for this email address.', 'newspack-plugin' ) );
 		}
 
-		$result = Group_Subscription::update_members( $subscription, [ $user->ID ] );
+		$result = Group_Subscription::join( $subscription_obj, (int) $user->ID );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -1235,7 +1254,7 @@ class Group_Subscription_Invite {
 		}
 
 		// Attempt to add the current user as a member.
-		$result = Group_Subscription::update_members( $subscription, [ $current_user->ID ] );
+		$result = Group_Subscription::join( $subscription, (int) $current_user->ID );
 		if ( is_wp_error( $result ) || empty( $result['members_added'][ $current_user->ID ] ) ) {
 			// update_members() returns either a WP_Error (subscription invalid, limit reached) or
 			// an array that can legitimately have an empty members_added (e.g. the current user is

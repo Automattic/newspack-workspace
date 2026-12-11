@@ -18,10 +18,10 @@ import {
 	Notice,
 	SelectControl,
 	__experimentalDropdownContentWrapper as DropdownContentWrapper, // eslint-disable-line @wordpress/no-unsafe-wp-apis
-	__experimentalItemGroup as ItemGroup, // eslint-disable-line @wordpress/no-unsafe-wp-apis
 } from '@wordpress/components';
 
 import { Stack, Text } from '@wordpress/ui';
+import classnames from 'classnames';
 import { reset as resetIcon } from '@wordpress/icons';
 
 /**
@@ -137,7 +137,7 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
 };
 
 /**
- * One color in the brand palette list. A changed color gets a reset button.
+ * One color in the brand palette, shown as a swatch that opens a color picker.
  *
  * @param props           Props.
  * @param props.name      Color name.
@@ -145,7 +145,7 @@ const menuUsage = ( id: number, brand: Brand, brands: Brand[] ) => {
  * @param props.isChanged Whether the brand changed it from the starting color.
  * @param props.onChange  Sets the color; an empty value resets it.
  */
-function BrandColorRow( {
+function BrandColorSwatch( {
 	name,
 	color,
 	isChanged,
@@ -157,35 +157,41 @@ function BrandColorRow( {
 	onChange: ( value: string ) => void;
 } ) {
 	return (
-		<div className="newspack-brand__color">
-			<Dropdown
-				className="newspack-brand__color-dropdown"
-				popoverProps={ { placement: 'left-start', offset: 36, shift: true } }
-				renderToggle={ ( { isOpen, onToggle } ) => (
-					<Button __next40pxDefaultSize className="newspack-brand__color-toggle" onClick={ onToggle } aria-expanded={ isOpen }>
-						<Stack direction="row" gap="sm" align="center">
-							<ColorIndicator colorValue={ color } />
-							{ name }
-						</Stack>
-					</Button>
-				) }
-				renderContent={ () => (
-					<DropdownContentWrapper paddingSize="medium">
-						<ColorPicker color={ color } onChange={ onChange } />
-					</DropdownContentWrapper>
-				) }
-			/>
-			{ isChanged && (
+		<Dropdown
+			className="newspack-brand__color"
+			popoverProps={ { placement: 'bottom-start', shift: true } }
+			renderToggle={ ( { isOpen, onToggle } ) => (
 				<Button
-					className="newspack-brand__color-reset"
-					size="small"
-					icon={ resetIcon }
-					onClick={ () => onChange( '' ) }
-					/* translators: %s: color name. */
-					label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
-				/>
+					className={ classnames( 'newspack-brand__color-toggle', { 'is-changed': isChanged } ) }
+					onClick={ onToggle }
+					aria-expanded={ isOpen }
+					label={ name }
+					description={ isChanged ? __( 'Changed for this brand', 'newspack-plugin' ) : undefined }
+					showTooltip
+				>
+					<ColorIndicator colorValue={ color } />
+				</Button>
 			) }
-		</div>
+			renderContent={ () => (
+				<DropdownContentWrapper paddingSize="medium">
+					<Stack direction="column" gap="sm">
+						<Stack direction="row" gap="sm" align="center" justify="space-between">
+							<Text variant="body-md">{ name }</Text>
+							<Button
+								size="small"
+								icon={ resetIcon }
+								onClick={ () => onChange( '' ) }
+								disabled={ ! isChanged }
+								accessibleWhenDisabled
+								/* translators: %s: color name. */
+								label={ sprintf( __( 'Reset %s', 'newspack-plugin' ), name ) }
+							/>
+						</Stack>
+						<ColorPicker color={ color } onChange={ onChange } />
+					</Stack>
+				</DropdownContentWrapper>
+			) }
+		/>
 	);
 }
 
@@ -254,9 +260,9 @@ export function BlockThemeColors( {
 					{ __( 'The active theme has no palette colors.', 'newspack-plugin' ) }
 				</Text>
 			) }
-			<ItemGroup isBordered className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
+			<div role="group" className="newspack-brand__colors" aria-label={ __( 'Brand colors', 'newspack-plugin' ) }>
 				{ startingColors.map( ( { slug, name, color: start } ) => (
-					<BrandColorRow
+					<BrandColorSwatch
 						key={ slug }
 						name={ name }
 						color={ picks[ slug ] ?? start }
@@ -264,7 +270,7 @@ export function BlockThemeColors( {
 						onChange={ ( value: string ) => setColor( slug, value ) }
 					/>
 				) ) }
-			</ItemGroup>
+			</div>
 		</Stack>
 	);
 }
