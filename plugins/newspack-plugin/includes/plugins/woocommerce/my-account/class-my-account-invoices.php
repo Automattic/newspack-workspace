@@ -394,9 +394,16 @@ class My_Account_Invoices {
 			if ( (int) $subscription->get_customer_id() !== (int) $order->get_customer_id() || ! \current_user_can( 'view_order', $subscription->get_id() ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				continue;
 			}
+			if ( Gift_Subscriptions::is_gift( $subscription ) ) {
+				$label = __( 'Back to gift', 'newspack-plugin' );
+			} elseif ( My_Account_Donations::is_donation_subscription( $subscription ) ) {
+				$label = __( 'Back to donation', 'newspack-plugin' );
+			} else {
+				$label = __( 'Back to subscription', 'newspack-plugin' );
+			}
 			return [
 				'url'   => $subscription->get_view_order_url(),
-				'label' => My_Account_Donations::is_donation_subscription( $subscription ) ? __( 'Back to donation', 'newspack-plugin' ) : __( 'Back to subscription', 'newspack-plugin' ),
+				'label' => $label,
 			];
 		}
 		$list = My_Account_UI_V1::get_back_link( $order );
