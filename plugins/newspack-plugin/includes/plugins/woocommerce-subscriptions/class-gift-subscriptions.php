@@ -2514,11 +2514,16 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Erase what a gift holds about the reader who bought it, and nothing else. The gift
-	 * carries on for its recipient, who no longer sees the giver's name or email, and the
-	 * giver is no longer told when it is opened, as when the giver deletes their account.
-	 * The note is the giver's own writing, so it goes. The recipient's details stay, so an
-	 * unopened gift can still be delivered.
+	 * Erase what a gift holds about the reader who bought it, as far as WooCommerce
+	 * Subscriptions does for a subscription it erases: the billing and shipping details, the
+	 * IP address and the user agent. The gift carries on for its recipient, who no longer
+	 * sees the giver's name or email, and the giver is no longer told when it is opened, as
+	 * when the giver deletes their account. The note is the giver's own writing, so it goes.
+	 * The recipient's details stay, so an unopened gift can still be delivered.
+	 *
+	 * Not touched: the subscription's order notes, which can name the giver; what other
+	 * extensions erase through their own hooks, which don't fire for a gift; and the
+	 * payment gateway's own data.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 */
@@ -2526,14 +2531,19 @@ final class Gift_Subscriptions {
 		if ( ! self::is_gift( $subscription ) ) {
 			return;
 		}
-		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'postcode', 'state', 'country', 'phone', 'email' ] as $field ) {
+		foreach ( [ 'first_name', 'last_name', 'company', 'address_1', 'address_2', 'city', 'postcode', 'state', 'country' ] as $field ) {
 			$subscription->{"set_billing_$field"}( '' );
+			$subscription->{"set_shipping_$field"}( '' );
 		}
+		$subscription->set_billing_phone( '' );
+		$subscription->set_billing_email( '' );
+		$subscription->set_customer_ip_address( '' );
+		$subscription->set_customer_user_agent( '' );
 		$subscription->set_customer_id( 0 );
 		$subscription->delete_meta_data( self::META_NOTE );
 		$subscription->update_meta_data( self::META_BUYER_DELETED, time() );
 		$subscription->save();
-		self::$gifts_cache = [];
+		self::flush_cache();
 	}
 
 	/**

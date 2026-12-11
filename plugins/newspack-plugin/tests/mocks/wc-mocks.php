@@ -1958,10 +1958,10 @@ class WC_Subscription {
 		// Address getters: get_billing_first_name(), get_shipping_city(), etc.
 		// resolve to flat data keys ('billing_first_name'), matching how the
 		// fixtures stage address data.
-		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'get_billing_' ) || 0 === strpos( $name, 'get_shipping_' ) || in_array( $name, [ 'get_customer_ip_address', 'get_customer_user_agent' ], true ) ) {
 			return $this->data[ substr( $name, 4 ) ] ?? '';
 		}
-		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) ) {
+		if ( 0 === strpos( $name, 'set_billing_' ) || 0 === strpos( $name, 'set_shipping_' ) || in_array( $name, [ 'set_customer_ip_address', 'set_customer_user_agent' ], true ) ) {
 			$this->data[ substr( $name, 4 ) ] = $arguments[0] ?? '';
 			return;
 		}

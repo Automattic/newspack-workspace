@@ -908,9 +908,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_giver_erasure_keeps_the_gift_and_erases_the_giver() {
 		$gift = $this->create_waiting_gift(
 			[
-				'billing_first_name' => 'Maya',
-				'billing_last_name'  => 'Chen',
-				'billing_email'      => 'maya.chen@yourgroovydomain.com',
+				'billing_first_name'  => 'Maya',
+				'billing_last_name'   => 'Chen',
+				'billing_email'       => 'maya.chen@yourgroovydomain.com',
+				'shipping_city'       => 'Leeds',
+				'shipping_last_name'  => 'Chen',
+				'customer_ip_address' => '203.0.113.7',
+				'customer_user_agent' => 'Mozilla/5.0',
 			]
 		);
 		$gift->update_status( 'active' );
@@ -925,6 +929,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( '', $gift->get_billing_first_name() );
 		$this->assertSame( '', $gift->get_billing_email() );
 		$this->assertSame( 0, (int) $gift->get_customer_id() );
+		$this->assertSame( '', $gift->get_shipping_city() );
+		$this->assertSame( '', $gift->get_shipping_last_name() );
+		$this->assertSame( '', $gift->get_customer_ip_address() );
+		$this->assertSame( '', $gift->get_customer_user_agent() );
 		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_NOTE ), 'The giver’s note goes.' );
 		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $gift ), 'The recipient’s details stay.' );
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
