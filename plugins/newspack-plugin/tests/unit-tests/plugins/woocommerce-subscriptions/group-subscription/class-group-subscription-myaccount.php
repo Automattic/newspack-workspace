@@ -1123,7 +1123,6 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 	}
 
 	/**
-/**
 	 * The invites table shows an expired invitation as an error status and an outstanding one as a neutral pending status, each an icon and its label.
 	 */
 	public function test_invites_table_shows_statuses_as_icon_and_text() {
