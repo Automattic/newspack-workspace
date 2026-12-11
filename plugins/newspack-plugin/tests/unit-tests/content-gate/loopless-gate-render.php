@@ -308,6 +308,10 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
 		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
 		$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $rendered );
+
+		// The fade is an inline-layout control, so a forced overlay layout must not
+		// carry it: the gradient is hardcoded white and absolutely positioned.
+		$this->assertStringNotContainsString( 'linear-gradient', $rendered );
 	}
 
 	/**

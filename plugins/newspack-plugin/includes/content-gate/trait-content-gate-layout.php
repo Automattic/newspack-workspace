@@ -261,6 +261,15 @@ trait Content_Gate_Layout {
 			return '';
 		}
 
+		// A layout that is inline only because the caller forced it never had the
+		// fade configured: the editor offers that control to inline layouts alone,
+		// so an overlay layout carries the meta default. The gradient is hardcoded
+		// white and absolutely positioned, so a render that resolves neither would
+		// get a white smear over the teaser.
+		if ( 'inline' !== $style ) {
+			$with_fade = false;
+		}
+
 		// Build gate content.
 		$gate_content = '<div style=\'content:"";clear:both;display:table;\'></div>';
 		if ( $gate_layout_post ) {
