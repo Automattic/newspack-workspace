@@ -322,6 +322,14 @@ class Editor_Bootstrap {
 			return $content;
 		}
 
+		// `newspack_gate_content` also runs over the restricted article's teaser,
+		// which Content_Gate_Layout::get_visible_content() sends through the same
+		// filter, and a teaser can be cached past this render. The gate's wrapper
+		// class is what separates the two.
+		if ( ! str_contains( $content, 'newspack-content-gate__gate' ) ) {
+			return $content;
+		}
+
 		$rules = '.newspack-registration--hidden{display:none}'
 			. '.newspack-registration .nphp,.newspack-registration input[type="email"].nphp'
 			. '{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;'
