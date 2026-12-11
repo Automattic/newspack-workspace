@@ -110,25 +110,113 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The select element declares the same values as text inputs, so the two
-	 * fields stay alike. Selects have no placeholder.
+	 * No style file declares select styles, so core prints no theme select rule
+	 * and selects follow the text input until a publisher styles them.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
 	 */
-	public function test_select_element_matches_text_input() {
-		$elements = $this->raw_elements();
-		unset( $elements['textInput']['::placeholder'] );
-		$this->assertEquals( $elements['textInput'], $elements['select'] );
+	public function test_no_select_element_styles( $file ) {
+		$data = wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] );
+		$this->assertArrayNotHasKey( 'select', $data['styles']['elements'] ?? [], $file );
 	}
 
 	/**
-	 * Field elements resolve to literals newspack-ui can read.
+	 * The theme origin stylesheet has no rule for selects.
+	 */
+	public function test_theme_stylesheet_has_no_select_rule() {
+		$css = WP_Theme_JSON_Resolver::get_theme_data()->get_stylesheet( [ 'styles' ] );
+
+		$this->assertDoesNotMatchRegularExpression( '/(^|[{},\s])select\s*[:{,]/', $css );
+	}
+
+	/**
+	 * The text input element resolves to literals newspack-ui can read.
 	 */
 	public function test_field_elements_resolve_to_literals() {
-		$elements = $this->resolved_styles()['elements'];
-		foreach ( [ 'textInput', 'select' ] as $name ) {
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['color']['background'] );
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['border']['color'] );
-			$this->assertStringNotContainsString( 'var(', $elements[ $name ]['typography']['fontFamily'] );
+		$text_input = $this->resolved_styles()['elements']['textInput'];
+
+		$this->assertStringNotContainsString( 'var(', $text_input['color']['background'] );
+		$this->assertStringNotContainsString( 'var(', $text_input['border']['color'] );
+		$this->assertStringNotContainsString( 'var(', $text_input['typography']['fontFamily'] );
+	}
+
+	/**
+	 * A field the browser marks invalid looks like one marked aria-invalid: an edge in the error color.
+	 */
+	public function test_user_invalid_uses_the_error_edge() {
+		$invalid = $this->raw_elements()['textInput'][':user-invalid'] ?? [];
+
+		$this->assertSame( 'var(--wp--custom--color--error)', $invalid['border']['color'] ?? null );
+		$this->assertSame( 'inset 0 0 0 1px var(--wp--custom--color--error)', $invalid['shadow'] ?? null );
+	}
+
+	/**
+	 * The theme's settings merged with a style file.
+	 *
+	 * @param string $file Path relative to the theme root.
+	 * @return array
+	 */
+	private function settings_for( string $file ): array {
+		$theme = WP_Theme_JSON_Resolver::get_theme_data();
+		if ( 'theme.json' !== $file ) {
+			$theme->merge( new WP_Theme_JSON( wp_json_file_decode( dirname( __DIR__ ) . '/' . $file, [ 'associative' => true ] ), 'theme' ) );
 		}
+		$settings = $theme->get_settings();
+		$palette  = wp_list_pluck( $settings['color']['palette']['theme'] ?? [], 'color', 'slug' );
+
+		return [
+			'base'   => strtolower( $palette['base'] ?? '' ),
+			'custom' => $settings['custom'] ?? [],
+		];
+	}
+
+	/**
+	 * Native control glyphs match the base: a dark base asks for the dark color scheme.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
+	 */
+	public function test_color_scheme_follows_the_base( $file ) {
+		$settings = $this->settings_for( $file );
+
+		$this->assertSame( Newspack_Block_Theme\Status_Colors::is_dark( $settings['base'] ) ? 'dark' : 'light', $settings['custom']['color-scheme'] ?? null, $file );
+	}
+
+	/**
+	 * On a dark base, error text reaches APCA Lc 75 and the error edge Lc 60.
+	 *
+	 * @dataProvider style_files
+	 *
+	 * @param string $file Path relative to the theme root.
+	 */
+	public function test_error_colors_read_on_dark_bases( $file ) {
+		$settings = $this->settings_for( $file );
+		$colors   = $settings['custom']['color'];
+		if ( ! Newspack_Block_Theme\Status_Colors::is_dark( $settings['base'] ) ) {
+			$this->assertNotEmpty( $colors['error'] );
+			return;
+		}
+
+		$this->assertGreaterThanOrEqual( 75, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error-text'] ), $settings['base'] ), $file . ' error-text' );
+		$this->assertGreaterThanOrEqual( 60, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error'] ), $settings['base'] ), $file . ' error' );
+	}
+
+	/**
+	 * Help text matches newspack-ui's helper text: small, muted and spaced from the field.
+	 */
+	public function test_help_text_token() {
+		$this->assertSame(
+			[
+				'color'       => 'var(--wp--preset--color--contrast-2)',
+				'font-size'   => 'var(--wp--preset--font-size--x-small)',
+				'line-height' => 'var(--wp--custom--line-height--x-small)',
+				'margin-top'  => 'var(--wp--preset--spacing--20)',
+			],
+			wp_get_global_settings( [ 'custom', 'field', 'help' ] )
+		);
 	}
 
 	/**
@@ -179,6 +267,7 @@ class Test_Global_Styles extends WP_UnitTestCase {
 
 		$this->assertSame( '85%', $state['hover'] );
 		$this->assertSame( '75%', $state['pressed'] );
+		$this->assertSame( '4%', $state['fill-subtle'] );
 	}
 
 	/**

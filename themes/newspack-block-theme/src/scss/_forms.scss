@@ -15,6 +15,10 @@ label:where(:not(.newspack-ui *)) {
 	margin-bottom: var(--wp--preset--spacing--20);
 }
 
+label:where(:not(.newspack-ui *)) > :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
+	margin-top: var(--wp--preset--spacing--20);
+}
+
 :is(
 	input[type="text"],
 	input[type="email"],
@@ -41,9 +45,44 @@ label:where(:not(.newspack-ui *)) {
 	@include mixins.input;
 }
 
+:is(
+	input[type="date"],
+	input[type="month"],
+	input[type="week"],
+	input[type="time"],
+	input[type="datetime"],
+	input[type="datetime-local"]
+):where(:not(.newspack-ui *)) {
+	&::-webkit-datetime-edit-fields-wrapper {
+		padding-block: 0;
+	}
+
+	&::-webkit-calendar-picker-indicator {
+		cursor: pointer;
+	}
+}
+
 input[type="color"]:where(:not(.newspack-ui *)) {
 	@include mixins.input-skin;
 	@include mixins.input($fill: false);
+	block-size: mixins.$field-min-height;
+	cursor: pointer;
+	inline-size: mixins.$field-min-height;
+	padding: var(--wp--custom--spacing--10);
+
+	&::-webkit-color-swatch-wrapper {
+		padding: 0;
+	}
+
+	&::-webkit-color-swatch {
+		border: 1px solid color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill-hover), transparent);
+		border-radius: var(--wp--custom--border--radius-small);
+	}
+
+	&::-moz-color-swatch {
+		border: 1px solid color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill-hover), transparent);
+		border-radius: var(--wp--custom--border--radius-small);
+	}
 }
 
 :root textarea:where(:not(.newspack-ui *, .wc-block-components-textarea)) {
@@ -52,10 +91,12 @@ input[type="color"]:where(:not(.newspack-ui *)) {
 }
 
 :root select:where([multiple], [size]):where(:not(.newspack-ui *)) {
+	@include mixins.select-skin;
 	@include mixins.input($edge-color: mixins.$select-focus-color, $color: mixins.$select-color, $background: mixins.$select-background);
 }
 
 :root select:where(:not([multiple], [size], .newspack-ui *)) {
+	@include mixins.select-skin;
 	@include mixins.input($edge-color: mixins.$select-focus-color, $color: mixins.$select-color, $background: mixins.$select-background);
 	appearance: none;
 	background-image: $select-caret;
@@ -191,6 +232,11 @@ $jetpack-choice: ":root .contact-form .grunion-field-wrap:not(.is-style-button-w
 	margin-bottom: var(--wp--preset--spacing--20);
 }
 
+.contact-form :is(.contact-form__field-help, .contact-form__field-format),
+.woocommerce-input-wrapper > .description:where(:not(.newspack-ui *)) {
+	@include mixins.help-text;
+}
+
 .contact-form .grunion-field-wrap legend.grunion-field-label:where(:not(.is-style-outlined *, .is-style-animated *)) {
 	margin-bottom: 0;
 }
@@ -256,14 +302,14 @@ input[type="submit"]:not(.newspack-ui__button) {
 	}
 
 	&:disabled {
-		background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), transparent);
+		background: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill-subtle), transparent);
 		color: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--disabled-text), transparent);
 		cursor: default;
 	}
 }
 
 :root .select2-container.select2-container--default:where(:not(.newspack-ui *)) .select2-selection--single {
-	@include mixins.input-skin(mixins.$select-background, mixins.$select-border, mixins.$select-radius, mixins.$select-color);
+	@include mixins.select-skin;
 	@include mixins.input($edge-color: mixins.$select-focus-color, $color: mixins.$select-color, $background: mixins.$select-background);
 	align-items: center;
 	background-image: $select-caret;
@@ -326,9 +372,9 @@ input[type="submit"]:not(.newspack-ui__button) {
 	background-color: mixins.$select-background;
 	border: mixins.$select-border;
 	border-radius: mixins.$select-radius;
-	font-family: mixins.$field-font-family;
-	font-size: mixins.$field-font-size;
-	line-height: mixins.$field-line-height;
+	font-family: mixins.$select-font-family;
+	font-size: mixins.$select-font-size;
+	line-height: mixins.$select-line-height;
 	overflow: hidden;
 }
 

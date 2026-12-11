@@ -114,36 +114,32 @@ class Test_Field_Styles extends WP_UnitTestCase {
 		$properties = Field_Styles::get_properties();
 
 		$expected = [
-			'field-border-width'        => '1px',
-			'field-border-style'        => 'solid',
-			'field-border-color'        => 'var(--wp--preset--color--base-5)',
-			'field-radius'              => 'var(--wp--custom--border--radius-large)',
-			'field-background'          => 'var(--wp--preset--color--base)',
-			'field-color'               => 'var(--wp--preset--color--contrast)',
-			'field-min-height'          => 'var(--wp--custom--spacing--75)',
-			'field-font-family'         => 'var(--wp--preset--font-family--inter)',
-			'field-font-size'           => 'var(--wp--preset--font-size--small)',
-			'field-line-height'         => 'var(--wp--custom--line-height--small)',
-			'field-focus-border-color'  => 'var(--wp--preset--color--contrast)',
-			'field-placeholder-color'   => 'var(--wp--preset--color--contrast-3)',
-			'field-padding-top'         => 'calc(var(--wp--custom--spacing--25) - 1px)',
-			'field-padding-left'        => 'calc(var(--wp--custom--spacing--25) + 1px)',
-			'select-border-width'       => '1px',
-			'select-border-style'       => 'solid',
-			'select-border-color'       => 'var(--wp--preset--color--base-5)',
-			'select-radius'             => 'var(--wp--custom--border--radius-large)',
-			'select-background'         => 'var(--wp--preset--color--base)',
-			'select-color'              => 'var(--wp--preset--color--contrast)',
-			'select-focus-border-color' => 'var(--wp--preset--color--contrast)',
-			'label-color'               => 'var(--wp--preset--color--contrast)',
-			'label-font-family'         => 'var(--wp--preset--font-family--inter)',
-			'label-font-size'           => 'var(--wp--preset--font-size--small)',
-			'label-font-weight'         => '500',
-			'label-line-height'         => 'var(--wp--custom--line-height--small)',
+			'field-border-width'         => '1px',
+			'field-border-style'         => 'solid',
+			'field-border-color'         => 'var(--wp--preset--color--base-5)',
+			'field-radius'               => 'var(--wp--custom--border--radius-large)',
+			'field-background'           => 'var(--wp--preset--color--base)',
+			'field-color'                => 'var(--wp--preset--color--contrast)',
+			'field-min-height'           => 'var(--wp--custom--spacing--75)',
+			'field-font-family'          => 'var(--wp--preset--font-family--inter)',
+			'field-font-size'            => 'var(--wp--preset--font-size--small)',
+			'field-line-height'          => 'var(--wp--custom--line-height--small)',
+			'field-focus-border-color'   => 'var(--wp--preset--color--contrast)',
+			'field-placeholder-color'    => 'var(--wp--preset--color--contrast-3)',
+			'field-padding-top'          => 'calc(var(--wp--custom--spacing--25) - 1px)',
+			'field-padding-left'         => 'calc(var(--wp--custom--spacing--25) + 1px)',
+			'field-invalid-border-color' => 'var(--wp--custom--color--error)',
+			'label-color'                => 'var(--wp--preset--color--contrast)',
+			'label-font-family'          => 'var(--wp--preset--font-family--inter)',
+			'label-font-size'            => 'var(--wp--preset--font-size--small)',
+			'label-font-weight'          => '500',
+			'label-line-height'          => 'var(--wp--custom--line-height--small)',
 		];
 		foreach ( $expected as $name => $value ) {
 			$this->assertSame( $value, $properties[ $name ] ?? null, $name );
 		}
+
+		$this->assertSame( [], preg_grep( '/^select-/', array_keys( $properties ) ), 'Selects fall back to the text input properties.' );
 
 		$css = Field_Styles::get_css();
 		$this->assertStringStartsWith( ':root {', $css );
@@ -200,6 +196,19 @@ class Test_Field_Styles extends WP_UnitTestCase {
 		$this->assertSame( '#003da5', $properties['field-focus-border-color'] );
 		$this->assertSame( 'var(--wp--preset--color--contrast-2)', $properties['field-placeholder-color'] );
 		$this->assertSame( '#5d5d5d', $properties['label-color'] );
+	}
+
+	/**
+	 * The invalid state colour follows a user edit of the text input's :user-invalid border.
+	 */
+	public function test_user_invalid_border_flows_through() {
+		$properties = $this->get_properties_with_user_styles(
+			[
+				'textInput' => [ ':user-invalid' => [ 'border' => [ 'color' => 'var:preset|color|accent' ] ] ],
+			]
+		);
+
+		$this->assertSame( 'var(--wp--preset--color--accent)', $properties['field-invalid-border-color'] );
 	}
 
 	/**
@@ -316,10 +325,33 @@ class Test_Field_Styles extends WP_UnitTestCase {
 						'text'       => 'var:preset|color|accent',
 					],
 					':focus-visible' => [ 'border' => [ 'color' => '#003da5' ] ],
+					'dimensions'     => [ 'minHeight' => '40px' ],
+					'spacing'        => [
+						'padding' => [
+							'top'    => '6px',
+							'right'  => '10px',
+							'bottom' => '6px',
+							'left'   => 'var:preset|spacing|20',
+						],
+					],
+					'typography'     => [
+						'fontFamily' => 'var:preset|font-family|inter',
+						'fontSize'   => '20px',
+						'lineHeight' => '1.2',
+					],
 				],
 			]
 		);
 
+		$this->assertSame( '40px', $properties['select-min-height'] );
+		$this->assertSame( '6px', $properties['select-padding-top'] );
+		$this->assertSame( '10px', $properties['select-padding-right'] );
+		$this->assertSame( 'var(--wp--preset--spacing--20)', $properties['select-padding-left'] );
+		$this->assertSame( 'var(--wp--preset--font-family--inter)', $properties['select-font-family'] );
+		$this->assertSame( wp_get_typography_font_size_value( [ 'size' => '20px' ] ), $properties['select-font-size'] );
+		$this->assertSame( '1.2', $properties['select-line-height'] );
+		$this->assertSame( 'calc(var(--wp--custom--spacing--25) + 1px)', $properties['field-padding-right'] );
+		$this->assertSame( 'var(--wp--preset--font-size--small)', $properties['field-font-size'] );
 		$this->assertSame( '#aa0000', $properties['select-border-color'] );
 		$this->assertSame( '0px', $properties['select-radius'] );
 		$this->assertSame( '2px', $properties['select-border-width'] );

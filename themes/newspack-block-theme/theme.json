@@ -280,6 +280,7 @@
 				"lighten-hover": "25%",
 				"lighten-pressed": "40%",
 				"fill": "7%",
+				"fill-subtle": "4%",
 				"fill-hover": "13%",
 				"fill-pressed": "19%",
 				"inactive": "65.5%",
@@ -344,6 +345,15 @@
 				"warning-30": "#DBA617",
 				"warning-5": "#F5E6AB",
 				"warning-0": "#FCF9E8"
+			},
+			"color-scheme": "light",
+			"field": {
+				"help": {
+					"color": "var(--wp--preset--color--contrast-2)",
+					"font-size": "var(--wp--preset--font-size--x-small)",
+					"line-height": "var(--wp--custom--line-height--x-small)",
+					"margin-top": "var(--wp--preset--spacing--20)"
+				}
 			},
 			"focus": {
 				"color": "var(--wp--preset--color--contrast)",
@@ -1219,39 +1229,6 @@
 					"text": "var(--wp--preset--color--accent)"
 				}
 			},
-			"select": {
-				":focus-visible": {
-					"border": {
-						"color": "var(--wp--preset--color--contrast)"
-					}
-				},
-				"border": {
-					"color": "var(--wp--preset--color--base-5)",
-					"radius": "var(--wp--custom--border--radius-large)",
-					"style": "solid",
-					"width": "1px"
-				},
-				"color": {
-					"background": "var(--wp--preset--color--base)",
-					"text": "var(--wp--preset--color--contrast)"
-				},
-				"dimensions": {
-					"minHeight": "var(--wp--custom--spacing--75)"
-				},
-				"spacing": {
-					"padding": {
-						"bottom": "calc(var(--wp--custom--spacing--25) - 1px)",
-						"left": "calc(var(--wp--custom--spacing--25) + 1px)",
-						"right": "calc(var(--wp--custom--spacing--25) + 1px)",
-						"top": "calc(var(--wp--custom--spacing--25) - 1px)"
-					}
-				},
-				"typography": {
-					"fontFamily": "var(--wp--preset--font-family--inter)",
-					"fontSize": "var(--wp--preset--font-size--small)",
-					"lineHeight": "var(--wp--custom--line-height--small)"
-				}
-			},
 			"textInput": {
 				"::placeholder": {
 					"color": {
@@ -1262,6 +1239,12 @@
 					"border": {
 						"color": "var(--wp--preset--color--contrast)"
 					}
+				},
+				":user-invalid": {
+					"border": {
+						"color": "var(--wp--custom--color--error)"
+					},
+					"shadow": "inset 0 0 0 1px var(--wp--custom--color--error)"
 				},
 				"border": {
 					"color": "var(--wp--preset--color--base-5)",

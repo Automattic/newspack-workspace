@@ -13,7 +13,8 @@ defined( 'ABSPATH' ) || exit;
  * Exposes the text input, select and label global styles as CSS custom
  * properties, so controls that theme.json has no element for (date and color
  * inputs, checkboxes, radios, select2, the search block wrapper) follow the
- * same Global Styles edits as text inputs.
+ * same Global Styles edits as text inputs. theme.json sets no select styles,
+ * so selects take the text input values unless the select element is styled.
  *
  * Values keep their theme.json references (`var(--wp--preset--…)`,
  * `var(--wp--custom--…)`, `calc(…)`) rather than being resolved, so they follow
@@ -45,8 +46,12 @@ final class Field_Styles {
 	 * Paths in the select styles, keyed by the custom property suffix they feed.
 	 */
 	const SELECT_PATHS = [
-		'select-background' => [ 'color', 'background' ],
-		'select-color'      => [ 'color', 'text' ],
+		'select-background'  => [ 'color', 'background' ],
+		'select-color'       => [ 'color', 'text' ],
+		'select-min-height'  => [ 'dimensions', 'minHeight' ],
+		'select-font-family' => [ 'typography', 'fontFamily' ],
+		'select-font-size'   => [ 'typography', 'fontSize' ],
+		'select-line-height' => [ 'typography', 'lineHeight' ],
 	];
 
 	/**
@@ -149,9 +154,18 @@ final class Field_Styles {
 			self::read_paths( $label, self::LABEL_PATHS )
 		);
 
-		$padding = $field['spacing']['padding'] ?? null;
-		foreach ( self::SIDES as $side ) {
-			$properties[ 'field-padding-' . $side ] = is_array( $padding ) ? ( $padding[ $side ] ?? null ) : $padding;
+		$invalid_border = self::dig( $field, [ ':user-invalid', 'border' ] );
+
+		$properties['field-invalid-border-color'] = is_array( $invalid_border ) ? self::border_value( $invalid_border, 'color' ) : null;
+
+		foreach ( [
+			'field'  => $field,
+			'select' => $select,
+		] as $prefix => $styles ) {
+			$padding = $styles['spacing']['padding'] ?? null;
+			foreach ( self::SIDES as $side ) {
+				$properties[ $prefix . '-padding-' . $side ] = is_array( $padding ) ? ( $padding[ $side ] ?? null ) : $padding;
+			}
 		}
 
 		self::$properties = [];

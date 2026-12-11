@@ -141,7 +141,13 @@
 			]
 		},
 		"custom": {
-			"className": "nocturne"
+			"className": "nocturne",
+			"color": {
+				"error": "#FFABAF",
+				"error-text": "#FACFD2",
+				"error-tint": "#332422"
+			},
+			"color-scheme": "dark"
 		}
 	},
 	"styles": {
