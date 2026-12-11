@@ -752,6 +752,7 @@ export function getFieldErrors( messages, fieldIds ) {
 
 const GIFT_MODE_STASH_KEY = 'newspack-modal-checkout-gift-mode';
 const GIFT_MODE_STASH_TTL = 60 * 1000;
+const STASHED_FIELD_NAME = /^(billing|shipping)_/;
 const STASHED_FIELDS =
 	'input[name]:not([type="hidden"], [type="password"], [type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"]), select[name], textarea[name]';
 
@@ -792,7 +793,8 @@ export function getGiftModeUrl( href, gift ) {
 }
 
 /**
- * Keep what the reader typed in the checkout fields across the reload that switches gift mode.
+ * Keep what the reader typed in the billing and shipping fields across the reload that
+ * switches gift mode. The recipient's details are left out: they shouldn't outlive the gift.
  *
  * @param {HTMLElement} root    The element holding the fields.
  * @param {Storage}     storage Where to keep them for the reload.
@@ -800,7 +802,9 @@ export function getGiftModeUrl( href, gift ) {
 export function stashCheckoutFields( root, storage = window.sessionStorage ) {
 	const fields = {};
 	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
-		fields[ field.name ] = field.value;
+		if ( STASHED_FIELD_NAME.test( field.name ) ) {
+			fields[ field.name ] = field.value;
+		}
 	} );
 	try {
 		storage.setItem( GIFT_MODE_STASH_KEY, JSON.stringify( { time: Date.now(), fields } ) );
@@ -831,7 +835,11 @@ export function restoreCheckoutFields( root, storage = window.sessionStorage, no
 	}
 	const { fields } = stash;
 	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
-		if ( Object.prototype.hasOwnProperty.call( fields, field.name ) && field.value !== fields[ field.name ] ) {
+		if (
+			STASHED_FIELD_NAME.test( field.name ) &&
+			Object.prototype.hasOwnProperty.call( fields, field.name ) &&
+			field.value !== fields[ field.name ]
+		) {
 			field.value = fields[ field.name ];
 			field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 		}

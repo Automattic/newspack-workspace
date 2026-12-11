@@ -747,17 +747,22 @@ describe( 'gift mode switch', () => {
 		expect( getGiftModeUrl( gift, false ) ).toBe( 'https://example.com/checkout/?modal_checkout=1&newspack_gift_mode=0' );
 	} );
 
-	it( 'keeps typed fields across the reload, once', () => {
+	it( 'keeps typed billing and shipping fields across the reload, once', () => {
 		document.body.innerHTML = `
 			<div id="before">
 				<input name="billing_first_name" value="Olivia" />
+				<input name="shipping_city" value="Riverbend" />
+				<input name="wcsg_gift_recipients_email" value="daniel.brooks@yourgroovydomain.com" />
+				<textarea name="newspack_gift_note">Happy reading</textarea>
 				<select name="billing_country"><option value="US">US</option><option value="GB" selected>GB</option></select>
 				<input type="password" name="account_password" value="secret" />
 				<input type="hidden" name="newspack_wcsg_is_gift" value="1" />
 				<input type="checkbox" name="newspack_wcsg_is_gift" checked />
 			</div>`;
 		stashCheckoutFields( document.getElementById( 'before' ) );
-		expect( window.sessionStorage.getItem( 'newspack-modal-checkout-gift-mode' ) ).not.toContain( 'secret' );
+		const stashed = window.sessionStorage.getItem( 'newspack-modal-checkout-gift-mode' );
+		expect( stashed ).toContain( 'Riverbend' );
+		[ 'secret', 'daniel.brooks', 'Happy reading' ].forEach( value => expect( stashed ).not.toContain( value ) );
 
 		document.body.innerHTML = `
 			<div id="after">
