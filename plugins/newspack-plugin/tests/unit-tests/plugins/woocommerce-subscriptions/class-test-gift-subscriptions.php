@@ -682,8 +682,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * A recipient's erasure request clears what their gifts hold about them, found by their
 	 * account, by the address the giver entered, or by the gifting extension's copy of it,
-	 * while the store's setting for erasing subscription data is on. A gift not paid for yet
-	 * and other people's gifts are left alone.
+	 * while the store's setting for erasing subscription data is on. A gift that can still be
+	 * paid for and other people's gifts are left alone; canceled and refused free gifts aren't.
 	 */
 	public function test_recipient_erasure_clears_their_gifts() {
 		$this->assertArrayHasKey( 'newspack-gift-subscriptions-recipient', apply_filters( 'wp_privacy_personal_data_erasers', [] ) );
@@ -730,6 +730,38 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			]
 		);
 
+		$cancelled = $this->create_waiting_gift(
+			[
+				'status' => 'cancelled',
+				'meta'   => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
+				],
+			]
+		);
+		$free_order   = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 0,
+			]
+		);
+		$refused_free = $this->create_waiting_gift(
+			[
+				'parent_order' => $free_order,
+				'parent_id'    => $free_order->get_id(),
+				'meta'         => [
+					Gift_Subscriptions::META_GIFT   => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
+					'_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com',
+				],
+			]
+		);
+		Gift_Subscriptions::prepare_paid_gifts( $refused_free->get_parent_id() );
+		$this->assertTrue( wcs_get_subscription( $refused_free->get_id() )->has_status( 'cancelled' ), 'The free gift was refused.' );
+
 		delete_option( 'woocommerce_erasure_request_removes_subscription_data' );
 		$response = Gift_Subscriptions::erase_recipient_data( 'sam.okafor@yourgroovydomain.com' );
 		$this->assertFalse( $response['items_removed'] );
@@ -742,7 +774,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertTrue( $response['items_removed'] );
 		$this->assertTrue( $response['items_retained'], 'The gift not paid for yet is reported as kept.' );
-		$this->assertCount( 4, $response['messages'] );
+		$this->assertCount( 6, $response['messages'] );
+		foreach ( [ $cancelled, $refused_free ] as $ended ) {
+			$this->assertSame( '', Gift_Subscriptions::get_gift_email( wcs_get_subscription( $ended->get_id() ) ), 'A gift that can no longer be paid for is erased.' );
+		}
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( wcs_get_subscription( $unpaid->get_id() ) ), 'A gift not paid for yet keeps the address it goes to.' );
 		foreach ( [ $by_account, $by_entered, $by_extension ] as $gift ) {
 			$gift = wcs_get_subscription( $gift->get_id() );

@@ -2272,8 +2272,8 @@ final class Gift_Subscriptions {
 	 * Erase what the gifts someone received hold about them: the name, email address and note
 	 * the giver entered. Follows the store's setting for erasing subscription data, as
 	 * WooCommerce Subscriptions does for the subscriptions a person bought. The gift itself
-	 * stays, since the giver paid for it. A gift not paid for yet keeps the recipient's
-	 * details, since once paid it still has to be sent to them.
+	 * stays, since the giver paid for it. A gift that can still be paid for keeps the
+	 * recipient's details, since once paid it has to be sent to them.
 	 *
 	 * @param string $email_address Email address of the person to erase.
 	 * @param int    $page          Page of results, unused: every gift is handled at once.
@@ -2292,7 +2292,7 @@ final class Gift_Subscriptions {
 		}
 		$erasure_enabled = function_exists( 'wc_string_to_bool' ) && \wc_string_to_bool( \get_option( 'woocommerce_erasure_request_removes_subscription_data', 'no' ) );
 		foreach ( $gifts as $gift ) {
-			if ( ! $gift->get_meta( self::META_PAID ) ) {
+			if ( ! $gift->get_meta( self::META_PAID ) && 'unpaid' === self::get_giver_state( $gift ) ) {
 				/* translators: %s: subscription number. */
 				$response['messages'][]     = sprintf( __( 'Kept the recipient’s personal data in gift subscription %s, which isn’t paid for yet.', 'newspack-plugin' ), $gift->get_order_number() );
 				$response['items_retained'] = true;
