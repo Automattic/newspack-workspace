@@ -1770,8 +1770,8 @@ class Gift_Subscriptions {
 	 * The key is spent once the gift starts; a start that fails leaves the link working. A
 	 * reader signed in to another account is refused, so a link can't switch accounts. The
 	 * link signs the recipient in only to an account this gift created; otherwise the
-	 * reader is sent to sign in, and lands on the gift with its "Start gift" confirmation
-	 * open.
+	 * reader is sent to sign in (see get_sign_in_url()), and lands on the gift with its
+	 * "Start gift" confirmation open.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -1794,21 +1794,7 @@ class Gift_Subscriptions {
 			return \add_query_arg( self::NOTICE_QUERY_ARG, 'signed-in', $account_url );
 		}
 		if ( ! $current_id && ! self::can_sign_in_from_link( $subscription, $recipient ) ) {
-			return \add_query_arg(
-				[
-					self::NOTICE_QUERY_ARG => 'sign-in',
-					'redirect'             => rawurlencode(
-						\add_query_arg(
-							[
-								self::LINK_GIFT_ARG   => $subscription->get_id(),
-								self::START_QUERY_ARG => $subscription->get_id(),
-							],
-							$account_url
-						)
-					),
-				],
-				$account_url
-			);
+			return self::get_sign_in_url( $subscription );
 		}
 
 		Reader_Activation::set_reader_verified( $recipient );
@@ -1827,6 +1813,51 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Where a signed-out recipient signs in before starting their gift: the homepage with
+	 * the Audience Management sign-in modal open, or My Account's sign-in page when the
+	 * modal isn't available. Either way they come back to the gift with its "Start gift"
+	 * confirmation open, since signing in starts nothing by itself. Neither address
+	 * carries the gift's key: once signed in, the recipient's own account is what lets
+	 * them start it.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_sign_in_url( \WC_Subscription $subscription ): string {
+		$account_url = \wc_get_account_endpoint_url( 'subscriptions' );
+		$return_url  = \add_query_arg(
+			[
+				self::LINK_GIFT_ARG   => $subscription->get_id(),
+				self::START_QUERY_ARG => $subscription->get_id(),
+			],
+			$account_url
+		);
+		if ( Reader_Activation::should_render_auth_modal() ) {
+			return \add_query_arg( 'redirect', rawurlencode( $return_url ), \home_url( '/' ) ) . '#signin_modal';
+		}
+		return \add_query_arg(
+			[
+				self::NOTICE_QUERY_ARG => 'sign-in',
+				'redirect'             => rawurlencode( $return_url ),
+			],
+			$account_url
+		);
+	}
+
+	/**
+	 * Whether a signed-out recipient following the gift link goes to the sign-in modal
+	 * rather than seeing the "Start gift" dialog: the link can't sign them in, and the
+	 * site shows the modal.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	private static function signs_in_with_modal( \WC_Subscription $subscription ): bool {
+		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		return $recipient && ! self::can_sign_in_from_link( $subscription, $recipient ) && Reader_Activation::should_render_auth_modal();
+	}
+
+	/**
 	 * Whether the gift link may sign its recipient in: only to the account this
 	 * gift created, and only while that account can use magic links.
 	 *
@@ -1841,10 +1872,12 @@ class Gift_Subscriptions {
 
 	/**
 	 * Show what the gift link leads to. The recipient sees their gift, waiting for them to
-	 * start it. Anyone signed out gets the "Start gift" dialog, since following a link must
-	 * not start the gift by itself. Anyone signed in to another account is asked to sign
-	 * out. Without the gift link cookie, which lasts an hour, the reader is asked to follow
-	 * the link in the email again.
+	 * start it. Anyone signed out whom the link can sign in, to an account the gift
+	 * created, gets the "Start gift" dialog, since following a link must not start the
+	 * gift by itself. Anyone else signed out goes straight to the sign-in modal on the
+	 * homepage, when the site has it, and comes back to the gift. Anyone signed in to
+	 * another account is asked to sign out. Without the gift link cookie, which lasts an
+	 * hour, the reader is asked to follow the link in the email again.
 	 *
 	 * @param int $user_id Current reader.
 	 */
@@ -1868,6 +1901,9 @@ class Gift_Subscriptions {
 			\wc_add_notice( self::get_link_notice( 'link-used', (bool) $user_id ), 'notice' );
 		} elseif ( $user_id ) {
 			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
+		} elseif ( self::signs_in_with_modal( $subscription ) ) {
+			\wp_safe_redirect( self::get_sign_in_url( $subscription ) );
+			exit;
 		} else {
 			\add_action(
 				'wp_footer',
