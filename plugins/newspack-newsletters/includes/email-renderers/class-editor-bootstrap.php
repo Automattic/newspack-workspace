@@ -294,11 +294,25 @@ class Editor_Bootstrap {
 			return $template;
 		}
 
+		// The gate's overlay layout renders inline on this path, so the block-theme
+		// injection that appends an overlay after `core/post-content` has to stand
+		// down or a block theme would carry the layout twice. That injection does
+		// run on this template: measured on a block theme, it reaches
+		// Content_Gate::render_overlay_gate(), which today bails only because the
+		// canvas leaves the queried object unset. That bail is incidental, so this
+		// stands the injection down explicitly.
+		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
+
 		// The canvas enqueues nothing, so the gate arrives without its stylesheet.
 		// A couple of rules have to travel with it; see add_gate_critical_styles().
 		\add_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
-		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
-		\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		try {
+			\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+		} finally {
+			// A throwing block inside the gate layout would otherwise leave this
+			// attached for the rest of the request.
+			\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		}
 
 		return $template;
 	}

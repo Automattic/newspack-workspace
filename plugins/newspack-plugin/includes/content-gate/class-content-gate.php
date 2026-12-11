@@ -1140,10 +1140,11 @@ class Content_Gate {
 		// block ending a secondary loop re-fires `the_post` for the main post.
 		self::mark_gate_as_rendered();
 
-		// The canvas renders no header and no footer, and the block-theme overlay
-		// injection cannot run either, because the lock claimed just above is what
-		// it checks. An overlay layout therefore has no slot of its own on this
-		// path, so it renders inline, which is the only slot this render has.
+		// The canvas renders no header and no footer, so an overlay layout has no
+		// slot of its own here and renders inline, which is the only slot this
+		// render has. The block-theme injection that appends an overlay after
+		// `core/post-content` does still run on this template, so the caller stands
+		// it down; see Editor_Bootstrap::stage_content_gate().
 		$restriction = self::build_restriction( $post, true );
 
 		self::$restricted_content[ $post->ID ] = [
