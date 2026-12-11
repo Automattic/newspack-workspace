@@ -16,13 +16,7 @@ function getSessionStorage(): Storage | null {
 	}
 }
 
-/**
- * Whether a URL is a web page on this site.
- *
- * @param url    URL to check.
- * @param origin This site's origin.
- */
-export function isSameOrigin( url: string, origin: string ): boolean {
+function isSameOrigin( url: string, origin: string ): boolean {
 	try {
 		const parsed = new URL( url, origin );
 		return parsed.origin === origin && [ 'http:', 'https:' ].includes( parsed.protocol );
@@ -31,54 +25,59 @@ export function isSameOrigin( url: string, origin: string ): boolean {
 	}
 }
 
-/**
- * Remember the current page as the story to return to, or forget the
- * remembered one, depending on what the server says this page is.
- *
- * @param role    'story', 'keep' or 'forget', from Newspack\My_Account::get_exit_link_page_role().
- * @param url     The current page's URL.
- * @param storage Where the story is kept.
- */
-export function rememberPage( role: unknown, url: string, storage: Storage ): void {
-	if ( 'story' === role ) {
-		storage.setItem( STORY_STORAGE_KEY, url.split( '#' )[ 0 ] );
+function rememberPage( role: unknown, storyUrl: unknown, storage: Storage ): void {
+	if ( 'story' === role && 'string' === typeof storyUrl && storyUrl ) {
+		storage.setItem( STORY_STORAGE_KEY, storyUrl );
 	} else if ( 'forget' === role ) {
 		storage.removeItem( STORY_STORAGE_KEY );
 	}
 }
 
 /**
- * Point the exit link at the remembered story, if there is one on this site.
+ * Remember or forget the story for this page view, and point any exit link
+ * on the page at the remembered story.
  *
- * @param link    The exit link.
- * @param storage Where the story is kept.
- * @param origin  This site's origin.
+ * @param role     'story', 'keep' or 'forget', from Newspack\My_Account::get_exit_link_page_role().
+ * @param storyUrl The story's own URL when `role` is 'story', from Newspack\My_Account::get_exit_link_story_url().
  */
-export function pointExitLinkAtStory( link: HTMLAnchorElement, storage: Storage, origin: string ): void {
-	const label = link.dataset.storyLabel;
-	const story = storage.getItem( STORY_STORAGE_KEY );
-	if ( ! label || ! story || ! isSameOrigin( story, origin ) ) {
-		return;
-	}
-	link.href = story;
-	link.textContent = label;
-}
-
-export default function setupExitLink( role: unknown ): void {
-	// Pages framed by another, like the checkout modal, are not where the reader is.
-	if ( window.self !== window.top ) {
-		return;
-	}
-	const storage = getSessionStorage();
-	if ( ! storage ) {
-		return;
-	}
+export default function setupExitLink( role: unknown, storyUrl?: unknown ): void {
 	try {
-		rememberPage( role, window.location.href, storage );
-		document.querySelectorAll< HTMLAnchorElement >( EXIT_LINK_SELECTOR ).forEach( link => {
-			pointExitLinkAtStory( link, storage, window.location.origin );
+		// Pages framed by another, like the checkout modal, are not where the reader is.
+		if ( window.self !== window.top ) {
+			return;
+		}
+		const storage = getSessionStorage();
+		if ( ! storage ) {
+			return;
+		}
+		const links = Array.from( document.querySelectorAll< HTMLAnchorElement >( EXIT_LINK_SELECTOR ) ).map( link => ( {
+			link,
+			href: link.href,
+			label: link.textContent || '',
+		} ) );
+
+		const refresh = () => {
+			try {
+				rememberPage( role, storyUrl, storage );
+				const story = storage.getItem( STORY_STORAGE_KEY );
+				const hasStory = !! story && isSameOrigin( story, window.location.origin );
+				links.forEach( ( { link, href, label } ) => {
+					link.href = hasStory ? ( story as string ) : href;
+					link.textContent = hasStory ? link.dataset.storyLabel || label : label;
+				} );
+			} catch {
+				// Storage that refuses writes (a full quota, or blocked by the browser) leaves the homepage link in place.
+			}
+		};
+
+		refresh();
+		// A page restored from the back/forward cache runs no scripts again, but it is the latest page the reader saw.
+		window.addEventListener( 'pageshow', event => {
+			if ( event.persisted ) {
+				refresh();
+			}
 		} );
 	} catch {
-		// Storage that refuses writes (a full quota, or blocked by the browser) leaves the homepage link in place.
+		// The exit link must never stop the rest of reader activation from starting.
 	}
 }

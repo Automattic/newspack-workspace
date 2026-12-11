@@ -557,26 +557,44 @@ class My_Account {
 		return [
 			'url'         => \home_url( '/' ),
 			'label'       => \__( 'Go to homepage', 'newspack-plugin' ),
-			'story_label' => \__( 'Continue reading', 'newspack-plugin' ),
+			'story_label' => \_x( 'Continue reading', 'My Account link back to the story the reader came from', 'newspack-plugin' ),
 		];
 	}
 
 	/**
-	 * What the current page view means for My Account's exit link: a single
-	 * post is remembered as the story to return to, account and checkout pages
-	 * keep whatever was remembered, and any other page forgets it.
+	 * What the current page view means for My Account's exit link: a story is
+	 * remembered as the one to return to, account and checkout pages keep
+	 * whatever was remembered, and any other page forgets it. It depends only
+	 * on the URL, since pages that are cached for everyone carry it.
 	 *
 	 * @return string 'story', 'keep' or 'forget'.
 	 */
 	public static function get_exit_link_page_role(): string {
-		if (
-			self::is_account_page() ||
-			( function_exists( 'is_checkout' ) && \is_checkout() ) ||
-			( method_exists( \Newspack_Blocks\Modal_Checkout::class, 'is_modal_checkout' ) && \Newspack_Blocks\Modal_Checkout::is_modal_checkout() )
-		) {
+		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
 			return 'keep';
 		}
-		return \is_singular( 'post' ) ? 'story' : 'forget';
+		/**
+		 * Filters the post types whose single views count as a story My Account's exit link returns to.
+		 *
+		 * @param string[] $post_types Post types. Default `[ 'post' ]`.
+		 */
+		$story_post_types = (array) \apply_filters( 'newspack_my_account_exit_link_story_post_types', [ 'post' ] );
+		return \is_singular( $story_post_types ) ? 'story' : 'forget';
+	}
+
+	/**
+	 * The address of the story being viewed, for My Account's exit link to
+	 * return to. It is the story's own URL, without the query arguments that
+	 * open a checkout or finish a sign-in, so returning never repeats them.
+	 *
+	 * @return string The story's URL, or an empty string when this page is not a story.
+	 */
+	public static function get_exit_link_story_url(): string {
+		if ( 'story' !== self::get_exit_link_page_role() ) {
+			return '';
+		}
+		$url = \wp_get_canonical_url();
+		return $url ? $url : (string) \get_permalink();
 	}
 
 	/**

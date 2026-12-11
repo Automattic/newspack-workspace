@@ -12,7 +12,7 @@ import initAnalytics from './analytics';
 import setupArticleViewsAggregates from './article-view';
 import setupEngagement from './engagement';
 import initSubscriptionTiersForm from './subscription-tiers-form';
-import setupExitLink from './exit-link';
+import setupExitLink, { STORY_STORAGE_KEY } from './exit-link';
 import { openAuthModal as _openAuthModal } from '../reader-activation-auth/auth-modal';
 import { getApiNonce, hydrateSession } from './session';
 
@@ -915,6 +915,9 @@ function init() {
 		// clear() reassigns the property rather than mutating the object (NPPM-2899).
 		const serverReaderItems = newspack_reader_data?.items;
 		clearReaderStore();
+		try {
+			window.sessionStorage.removeItem( STORY_STORAGE_KEY );
+		} catch {}
 		// Re-read so currentReader reflects the post-clear reseed ({ authenticated:
 		// false }, no email); otherwise the reader object built below would pick the
 		// stale email back up via `initialEmail || currentReader?.email`.
@@ -942,7 +945,7 @@ function init() {
 	emit( EVENTS.reader, reader );
 	initAnalytics( readerActivation );
 	initSubscriptionTiersForm();
-	setupExitLink( data?.exit_link_page_role );
+	setupExitLink( data?.exit_link_page_role, data?.exit_link_story_url );
 	fixClientID();
 	setupArticleViewsAggregates( readerActivation );
 	setupEngagement( readerActivation );

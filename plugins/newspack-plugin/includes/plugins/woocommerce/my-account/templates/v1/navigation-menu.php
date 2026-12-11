@@ -26,12 +26,18 @@ $site_name     = get_bloginfo( 'name' );
 		<div class="newspack-my-account__navigation-header">
 			<?php if ( ! empty( $site_icon_url ) ) : ?>
 			<a class="newspack-my-account__site-logo" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-				<img src="<?php echo esc_url( $site_icon_url ); ?>" alt="<?php echo esc_attr( $site_name ? $site_name : __( 'Back to homepage', 'newspack-plugin' ) ); ?>" />
+				<img src="<?php echo esc_url( $site_icon_url ); ?>" alt="<?php echo esc_attr( $site_name ? $site_name : __( 'Go to homepage', 'newspack-plugin' ) ); ?>" />
 			</a>
 			<?php endif; ?>
 
 			<div class="newspack-my-account__navigation-back newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-between newspack-ui__stack--align-center newspack-ui__stack--gap-3">
-				<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__home-link newspack-ui__link"<?php echo empty( $back_link['story_label'] ) ? '' : ' data-story-label="' . esc_attr( $back_link['story_label'] ) . '"'; ?>>
+				<a
+					href="<?php echo esc_url( $back_link['url'] ); ?>"
+					class="newspack-my-account__home-link newspack-ui__link"
+					<?php if ( ! empty( $back_link['story_label'] ) ) : ?>
+					data-story-label="<?php echo esc_attr( $back_link['story_label'] ); ?>"
+					<?php endif; ?>
+				>
 					<?php
 					if ( ! empty( $back_link['is_back'] ) ) {
 						Newspack_UI_Icons::print_svg( 'chevronLeft' );
