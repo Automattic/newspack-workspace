@@ -32,7 +32,6 @@ label:where(:not(.newspack-ui *)) > :where(input:not([type="checkbox"], [type="r
 }
 
 :is(
-	input[type="range"],
 	input[type="date"],
 	input[type="month"],
 	input[type="week"],
@@ -59,6 +58,30 @@ label:where(:not(.newspack-ui *)) > :where(input:not([type="checkbox"], [type="r
 
 	&::-webkit-calendar-picker-indicator {
 		cursor: pointer;
+	}
+}
+
+input[type="range"]:where(:not(.newspack-ui *)) {
+	accent-color: mixins.$field-color;
+	background: none;
+	block-size: var(--wp--custom--spacing--35);
+	border: 0;
+	border-radius: var(--wp--custom--border--radius-small);
+	box-sizing: border-box;
+	color-scheme: mixins.$field-color-scheme;
+	cursor: pointer;
+	display: block;
+	inline-size: 100%;
+	margin-inline: 0;
+	min-height: 0;
+	padding: 0;
+
+	&:focus-visible {
+		@include mixins.focus-line(mixins.$focus-color);
+	}
+
+	&:disabled {
+		cursor: not-allowed;
 	}
 }
 

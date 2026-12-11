@@ -186,20 +186,17 @@ class Test_Global_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * On a dark base, error text reaches APCA Lc 75 and the error edge Lc 60.
+	 * On every base, light or dark, error text reaches APCA Lc 75 and the error edge Lc 60.
 	 *
 	 * @dataProvider style_files
 	 *
 	 * @param string $file Path relative to the theme root.
 	 */
-	public function test_error_colors_read_on_dark_bases( $file ) {
+	public function test_error_colors_read_on_every_base( $file ) {
 		$settings = $this->settings_for( $file );
 		$colors   = $settings['custom']['color'];
-		if ( ! Newspack_Block_Theme\Status_Colors::is_dark( $settings['base'] ) ) {
-			$this->assertNotEmpty( $colors['error'] );
-			return;
-		}
 
+		$this->assertNotEmpty( $settings['base'], $file . ' base' );
 		$this->assertGreaterThanOrEqual( 75, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error-text'] ), $settings['base'] ), $file . ' error-text' );
 		$this->assertGreaterThanOrEqual( 60, Newspack_Block_Theme\Status_Colors::lc( strtolower( $colors['error'] ), $settings['base'] ), $file . ' error' );
 	}
