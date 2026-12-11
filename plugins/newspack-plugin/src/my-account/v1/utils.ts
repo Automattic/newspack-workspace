@@ -12,7 +12,7 @@ const PAYMENT_RETURN_ACTIONS = [ 'resubscribe', 'renewal_early', 'donation_renew
  * Where to send the reader once a modal checkout closes. A payment toward a donation or
  * subscription returns through My Account, which leads to what was paid for and says
  * what changed. Otherwise: the subscription it paid for, the Donations page after a
- * donation is bought again, or the order's page. Null reloads the current page instead,
+ * donation is restarted or bought again, or the order's page. Null reloads the current page instead,
  * as after paying for a donation the reader is already on.
  *
  * @param data       The order details object.

@@ -169,9 +169,12 @@ describe( 'subscription tiers form after a completed checkout', () => {
 		const { location } = window;
 		delete window.location;
 		window.location = { href: '' };
-		onOverlaysClose.mock.calls[ 0 ][ 0 ]();
-		expect( window.location.href ).toBe( 'https://example.test/my-account/?newspack_payment_return=90' );
-		window.location = location;
+		try {
+			onOverlaysClose.mock.calls[ 0 ][ 0 ]();
+			expect( window.location.href ).toBe( 'https://example.test/my-account/?newspack_payment_return=90' );
+		} finally {
+			window.location = location;
+		}
 	} );
 
 	it( 'reloads the page when the form came from anywhere else', () => {

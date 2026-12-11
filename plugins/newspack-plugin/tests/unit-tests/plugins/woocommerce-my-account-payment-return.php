@@ -103,7 +103,7 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		global $orders_database, $subscriptions_database, $products_database, $wc_mock_notices;
-		unset( $GLOBALS['newspack_test_is_account_page'], $_GET[ My_Account_Payment_Return::QUERY_ARG ], $_REQUEST['my_account_checkout'] );
+		unset( $GLOBALS['newspack_test_is_account_page'], $_GET[ My_Account_Payment_Return::QUERY_ARG ], $_REQUEST['my_account_checkout'], $_SERVER['HTTP_REFERER'] );
 		$orders_database        = [];
 		$subscriptions_database = [];
 		$products_database      = [];
@@ -190,10 +190,9 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 	 * the ended one, and say it restarted.
 	 */
 	public function test_restart_returns_to_the_new_subscription() {
-		[ $order, $ended, $new ] = $this->make_resubscribe( self::DONATION_PRODUCT, 'processing' );
-		$destination             = My_Account_Payment_Return::get_destination( $order );
+		[ $order, , $new ] = $this->make_resubscribe( self::DONATION_PRODUCT, 'processing' );
+		$destination       = My_Account_Payment_Return::get_destination( $order );
 		$this->assertSame( $new->get_view_order_url(), $destination['url'] );
-		$this->assertNotSame( $ended->get_view_order_url(), $destination['url'] );
 		$this->assertSame( 'Your donation has restarted.', $destination['message'] );
 		$this->assertSame( 'success', $destination['notice_type'] );
 
@@ -242,7 +241,7 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 
 	/**
 	 * A payment that hasn't cleared says it is processing rather than claim the change,
-	 * as an informational snackbar. A failed one says nothing: the page shows the failure.
+	 * as an informational notice. A failed one says nothing: the page shows the failure.
 	 */
 	public function test_payment_still_processing_does_not_claim_success() {
 		[ $order, , $new ] = $this->make_resubscribe( self::DONATION_PRODUCT, 'on-hold' );
@@ -262,12 +261,19 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 
 	/**
 	 * An order that isn't for a subscription keeps the destination it had before: a
-	 * one-time donation goes to the reader's Donations, any other order to its own page.
+	 * one-time donation goes back to the page it was paid from, else to the reader's
+	 * Donations, and any other order to its own page.
 	 */
 	public function test_order_without_a_subscription_keeps_its_previous_destination() {
 		$donation = $this->make_order( self::DONATION_PRODUCT, 'completed' );
 		$this->assertSame( wc_get_account_endpoint_url( 'donations' ), My_Account_Payment_Return::get_destination( $donation )['url'] );
 		$this->assertSame( '', My_Account_Payment_Return::get_destination( $donation )['message'] );
+
+		$_SERVER['HTTP_REFERER'] = home_url( '/my-account/donations/' );
+		$this->assertSame( home_url( '/my-account/donations/' ), My_Account_Payment_Return::get_destination( $donation )['url'] );
+
+		$_SERVER['HTTP_REFERER'] = add_query_arg( My_Account_Payment_Return::QUERY_ARG, $donation->get_id(), home_url( '/my-account/' ) );
+		$this->assertSame( wc_get_account_endpoint_url( 'donations' ), My_Account_Payment_Return::get_destination( $donation )['url'] );
 
 		$product_order = $this->make_order( self::DIGITAL_PRODUCT, 'completed' );
 		$this->assertSame( $product_order->get_view_order_url(), My_Account_Payment_Return::get_destination( $product_order )['url'] );
@@ -294,6 +300,24 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 		);
 
 		$wc_mock_notices = [];
+		$not_an_order    = new class(
+			[
+				'customer_id' => $this->reader_id,
+				'status'      => 'active',
+			]
+		) extends WC_Order {
+			/**
+			 * A subscription, which WooCommerce also loads as an order.
+			 *
+			 * @return string
+			 */
+			public function get_type() {
+				return 'shop_subscription';
+			}
+		};
+		$this->assertSame( My_Account_Payment_Return::get_base_url(), $this->follow_return( $not_an_order ) );
+		$this->assertSame( [], $wc_mock_notices );
+
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		$this->assertSame( My_Account_Payment_Return::get_base_url(), $this->follow_return( $renewal ) );
 		$this->assertSame( [], $wc_mock_notices );
@@ -301,8 +325,9 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 
 	/**
 	 * A checkout outside the modal returns to My Account only when it started there and
-	 * pays toward an existing subscription. The modal's own thank-you URL, a checkout
-	 * started anywhere else, and a one-time donation keep WooCommerce's return.
+	 * has paid toward an existing subscription. The modal's own thank-you URL, an order
+	 * not paid yet, a checkout started anywhere else, and a one-time donation keep
+	 * WooCommerce's return.
 	 */
 	public function test_return_url_changes_only_for_my_account_subscription_payments() {
 		$subscription  = $this->make_subscription( self::DONATION_PRODUCT );
@@ -313,6 +338,9 @@ class Newspack_Test_My_Account_Payment_Return extends WP_UnitTestCase {
 
 		$_REQUEST['my_account_checkout'] = '1';
 		$this->assertSame( My_Account_Payment_Return::get_return_url( $renewal ), My_Account_Payment_Return::filter_return_url( $order_receive, $renewal ) );
+
+		$unpaid = $this->make_order( self::DONATION_PRODUCT, 'pending', [ '_subscription_renewal' => $subscription->get_id() ] );
+		$this->assertSame( $order_receive, My_Account_Payment_Return::filter_return_url( $order_receive, $unpaid ) );
 
 		$modal_receive = $order_receive . '?modal_checkout=1';
 		$this->assertSame( $modal_receive, My_Account_Payment_Return::filter_return_url( $modal_receive, $renewal ) );

@@ -11,10 +11,10 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Sends a reader who pays from My Account back to the donation or subscription the
- * payment is for, with a snackbar that says what changed.
+ * payment is for, with a message that says what changed.
  *
  * My Account's checkouts end on /my-account/?newspack_payment_return={order_id}: the
- * modal checkout sends the reader there when it closes, and a checkout outside the
+ * modal checkout sends the reader there when it closes, and a paid checkout outside the
  * modal returns there in place of the order received page. Checkouts started anywhere
  * else never reach it, so they keep WooCommerce's own return.
  */
@@ -49,7 +49,7 @@ final class My_Account_Payment_Return {
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
-		return Reader_Activation::is_enabled() && My_Account_Invoices::is_available();
+		return Reader_Activation::is_enabled() && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
 	}
 
 	/**
@@ -75,7 +75,9 @@ final class My_Account_Payment_Return {
 
 	/**
 	 * Return a checkout started from My Account outside the modal to My Account, when it
-	 * pays for a reader's existing subscription: a resubscribe, a renewal or a switch.
+	 * has paid for a reader's existing subscription: a resubscribe, a renewal or a switch.
+	 * An order that isn't paid yet keeps the order received page, where gateways that
+	 * redirect off-site confirm the payment and offline gateways show their instructions.
 	 * The modal checkout keeps its own thank-you step, which sends the reader on when
 	 * it closes.
 	 *
@@ -89,6 +91,7 @@ final class My_Account_Payment_Return {
 			|| ! \is_user_logged_in()
 			|| (int) $order->get_customer_id() !== \get_current_user_id()
 			|| str_contains( (string) $url, 'modal_checkout=' )
+			|| ! My_Account_Invoices::is_paid_order( $order )
 			|| ! WooCommerce_My_Account::is_from_my_account()
 			|| ! function_exists( 'wcs_order_contains_subscription' )
 			|| ! \wcs_order_contains_subscription( $order, [ 'resubscribe', 'renewal', 'switch' ] )
@@ -99,7 +102,7 @@ final class My_Account_Payment_Return {
 	}
 
 	/**
-	 * Send a reader returning from a payment to get_destination(), with its snackbar.
+	 * Send a reader returning from a payment to get_destination(), with its message.
 	 * Anyone else's order, or one that doesn't exist, leaves the reader on My Account.
 	 */
 	public static function handle_return(): void {
@@ -127,7 +130,8 @@ final class My_Account_Payment_Return {
 
 	/**
 	 * Where a reader goes after paying for one of their orders from My Account, and what
-	 * the snackbar there says. A payment for a subscription leads to that subscription: the
+	 * the message there says: a snackbar once the payment is through, a notice while it
+	 * is still processing. A payment for a subscription leads to that subscription: the
 	 * new one for a resubscribe, the one renewed or switched otherwise. Any other order
 	 * goes where My Account sent it before: back to the page the reader paid from for a
 	 * donation, else the order's page.
@@ -192,7 +196,7 @@ final class My_Account_Payment_Return {
 	}
 
 	/**
-	 * The snackbar for a payment toward a subscription. A payment that hasn't cleared yet,
+	 * The message for a payment toward a subscription. A payment that hasn't cleared yet,
 	 * such as a bank transfer awaiting confirmation, says so rather than claim the change.
 	 *
 	 * @param \WC_Order        $order        The order.
