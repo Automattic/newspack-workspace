@@ -107,6 +107,7 @@ class Audience_Wizard extends Wizard {
 			'show_avatars'               => (bool) get_option( 'show_avatars' ),
 			'can_use_reader_avatars'     => My_Account_Avatar::is_available(),
 			'can_use_gift_subscriptions' => Gift_Subscriptions::is_available(),
+			'gift_description_default'   => Gift_Subscriptions::get_default_description(),
 			'can_use_billing_documents'  => Donations::is_platform_wc() && My_Account_Invoices::is_available(),
 		];
 

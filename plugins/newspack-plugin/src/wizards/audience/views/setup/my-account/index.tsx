@@ -27,6 +27,7 @@ type ReaderActivationValues = {
 	my_account_avatar_upload: boolean;
 	my_account_links_menu: string;
 	gift_subscriptions: boolean;
+	gift_subscriptions_description: string;
 	my_account_alerts: boolean;
 	my_account_overview: boolean;
 };
@@ -55,6 +56,7 @@ const FIELD_SECTIONS: Record< string, SectionKey > = {
 	my_account_overview: 'navigation',
 	my_account_avatar_upload: 'profile',
 	gift_subscriptions: 'subscriptions',
+	gift_subscriptions_description: 'subscriptions',
 	cancel_message: 'donations',
 	giving_summary: 'donations',
 	statements: 'donations',
@@ -74,6 +76,7 @@ const toReaderActivationValues = ( config: Config ): ReaderActivationValues => (
 	my_account_avatar_upload: Boolean( config.my_account_avatar_upload ),
 	my_account_links_menu: config.my_account_links_menu || '',
 	gift_subscriptions: Boolean( config.gift_subscriptions ),
+	gift_subscriptions_description: config.gift_subscriptions_description || '',
 	my_account_alerts: Boolean( config.my_account_alerts ?? true ),
 	my_account_overview: Boolean( config.my_account_overview ),
 } );
@@ -111,6 +114,7 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 	const linksMenus = newspackAudience.my_account_links_menus || [];
 	const hasMemberships = Boolean( newspackAudience.has_memberships );
 	const canUseGiftSubscriptions = Boolean( newspackAudience.can_use_gift_subscriptions );
+	const giftDescriptionDefault = newspackAudience.gift_description_default || '';
 	const canUseBillingDocuments = Boolean( newspackAudience.can_use_billing_documents );
 	const hasNewsletters = Boolean( newspackAudience.emails?.dependencies?.newspackNewsletters );
 
@@ -422,6 +426,21 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								checked={ readerActivation.gift_subscriptions }
 								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions: value } ) ) }
 								disabled={ isBusy }
+							/>
+						) }
+						{ canUseGiftSubscriptions && ! configFailed && readerActivation.gift_subscriptions && (
+							<TextareaControl
+								__nextHasNoMarginBottom
+								label={ __( 'Gift Description', 'newspack-plugin' ) }
+								help={ __(
+									'Shown under “Give a subscription” in My Account. Plain text only. Leave empty to use the default.',
+									'newspack-plugin'
+								) }
+								placeholder={ giftDescriptionDefault }
+								value={ readerActivation.gift_subscriptions_description }
+								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions_description: value } ) ) }
+								disabled={ isBusy }
+								rows={ 2 }
 							/>
 						) }
 						{ memberships && (

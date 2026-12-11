@@ -2012,6 +2012,59 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The "Give a subscription" callout shows the default description until the publisher
+	 * writes one, then theirs, escaped.
+	 */
+	public function test_give_callout_description_default_and_custom() {
+		Gift_Subscriptions::update_setting( true );
+		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		wp_set_current_user( $this->giver_id );
+		$render = fn() => $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+
+		$this->assertStringContainsString( '>You pay once, and it doesn’t renew. They start it when they’re ready.</p>', $render() );
+
+		update_option( Gift_Subscriptions::DESCRIPTION_OPTION, 'Share our reporting with someone you love.' );
+		$html = $render();
+		$this->assertStringContainsString( '>Share our reporting with someone you love.</p>', $html );
+		$this->assertStringNotContainsString( 'You pay once', $html );
+
+		update_option( Gift_Subscriptions::DESCRIPTION_OPTION, '   ' );
+		$this->assertStringContainsString( 'You pay once, and it doesn’t renew.', $render(), 'Blank means the default.' );
+	}
+
+	/**
+	 * The description is saved as one line of plain text, through the Audience Management
+	 * setting the My Account screen saves.
+	 */
+	public function test_give_description_is_sanitized_on_save() {
+		Gift_Subscriptions::update_setting( true );
+		$this->assertArrayHasKey( Gift_Subscriptions::DESCRIPTION_SETTING, Gift_Subscriptions::add_setting_config( [] ) );
+
+		\Newspack\Reader_Activation::update_setting( Gift_Subscriptions::DESCRIPTION_SETTING, "  <b>Give</b> <script>alert(1)</script>the news\nthis year  " );
+
+		$this->assertSame( 'Give the news this year', get_option( Gift_Subscriptions::DESCRIPTION_OPTION ) );
+		$this->assertSame( 'Give the news this year', \Newspack\Reader_Activation::get_setting( Gift_Subscriptions::DESCRIPTION_SETTING ) );
+		$this->assertSame( 'Give the news this year', Gift_Subscriptions::get_description_text() );
+		$this->assertSame( '', Gift_Subscriptions::sanitize_description( [ 'not', 'text' ] ) );
+	}
+
+	/**
+	 * A description is escaped where it shows.
+	 */
+	public function test_give_description_is_escaped_on_output() {
+		Gift_Subscriptions::update_setting( true );
+		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		wp_set_current_user( $this->giver_id );
+		remove_all_filters( 'sanitize_option_' . Gift_Subscriptions::DESCRIPTION_OPTION );
+		update_option( Gift_Subscriptions::DESCRIPTION_OPTION, 'Tom & Jerry say "hi"' );
+		add_filter( 'sanitize_option_' . Gift_Subscriptions::DESCRIPTION_OPTION, [ Gift_Subscriptions::class, 'sanitize_description' ] );
+
+		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+
+		$this->assertStringContainsString( 'Tom &amp; Jerry say &quot;hi&quot;', $html );
+	}
+
+	/**
 	 * With no gifts given, the Give section holds only its heading and callout.
 	 */
 	public function test_give_section_without_gifts_given() {

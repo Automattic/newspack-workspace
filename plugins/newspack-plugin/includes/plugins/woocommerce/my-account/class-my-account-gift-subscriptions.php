@@ -187,7 +187,7 @@ class My_Account_Gift_Subscriptions {
 			echo '<h2>' . esc_html__( 'Give a subscription', 'newspack-plugin' ) . '</h2>';
 			self::render_callout(
 				'',
-				__( 'You pay once, and it doesn’t renew. They start it when they’re ready.', 'newspack-plugin' ),
+				Gift_Subscriptions::get_description_text(),
 				self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
 			);
 			self::render_given_table( $given, false );

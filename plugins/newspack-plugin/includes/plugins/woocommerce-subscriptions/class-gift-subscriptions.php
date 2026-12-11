@@ -61,6 +61,8 @@ class Gift_Subscriptions {
 	const NOTICE_QUERY_ARG      = 'newspack_gift_notice';
 	const REGISTRATION_METHOD   = 'gift-subscription';
 	const SETTING               = 'gift_subscriptions';
+	const DESCRIPTION_SETTING   = 'gift_subscriptions_description';
+	const DESCRIPTION_OPTION    = 'newspack_reader_activation_gift_subscriptions_description';
 	const OFFER_DAYS            = 14;
 
 	/**
@@ -85,6 +87,7 @@ class Gift_Subscriptions {
 		\add_filter( 'newspack_reader_activation_settings_config', [ __CLASS__, 'add_setting_config' ] );
 		\add_filter( 'newspack_reader_activation_setting', [ __CLASS__, 'filter_setting_value' ], 10, 2 );
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
+		\add_filter( 'sanitize_option_' . self::DESCRIPTION_OPTION, [ __CLASS__, 'sanitize_description' ] );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
@@ -350,9 +353,39 @@ class Gift_Subscriptions {
 	 */
 	public static function add_setting_config( $config ) {
 		if ( self::is_available() ) {
-			$config[ self::SETTING ] = false;
+			$config[ self::SETTING ]             = false;
+			$config[ self::DESCRIPTION_SETTING ] = '';
 		}
 		return $config;
+	}
+
+	/**
+	 * The line My Account shows under "Give a subscription" until the publisher writes their own.
+	 *
+	 * @return string
+	 */
+	public static function get_default_description(): string {
+		return __( 'You pay once, and it doesn’t renew. They start it when they’re ready.', 'newspack-plugin' );
+	}
+
+	/**
+	 * The line My Account shows under "Give a subscription": the publisher's, or the default.
+	 *
+	 * @return string Plain text.
+	 */
+	public static function get_description_text(): string {
+		$description = self::sanitize_description( \get_option( self::DESCRIPTION_OPTION, '' ) );
+		return '' === $description ? self::get_default_description() : $description;
+	}
+
+	/**
+	 * Keep the publisher's description to one line of plain text.
+	 *
+	 * @param mixed $value Value to save.
+	 * @return string
+	 */
+	public static function sanitize_description( $value ): string {
+		return is_string( $value ) ? trim( \sanitize_text_field( $value ) ) : '';
 	}
 
 	/**
