@@ -1595,6 +1595,38 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The giver's note is a paragraph of its own in the gift email; with no note, the email
+	 * has no empty paragraph where it would be.
+	 */
+	public function test_gift_email_gives_the_note_its_own_paragraph() {
+		$with_note = $this->create_waiting_gift();
+		$with_note->update_meta_data( Gift_Subscriptions::META_NOTE, 'Happy birthday!' );
+		$without_note = $this->create_waiting_gift();
+
+		Gift_Subscriptions::send_received_email( $with_note );
+		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
+		$this->assertMatchesRegularExpression( '#</p>\s*<p class="' . Gift_Subscriptions::NOTE_PARAGRAPH_CLASS . '"[^>]*>[^<]*wrote: “Happy birthday!”</p>#', $body );
+
+		reset_phpmailer_instance();
+		Gift_Subscriptions::send_received_email( $without_note );
+		$body = quoted_printable_decode( tests_retrieve_phpmailer_instance()->get_sent()->body );
+		$this->assertStringNotContainsString( Gift_Subscriptions::NOTE_PARAGRAPH_CLASS, $body );
+		$this->assertStringNotContainsString( 'wrote:', $body );
+		$this->assertDoesNotMatchRegularExpression( '#<p[^>]*>\s*</p>#', $body, 'No empty paragraph.' );
+	}
+
+	/**
+	 * Only an empty note paragraph comes out of an email.
+	 */
+	public function test_remove_empty_note() {
+		$class = Gift_Subscriptions::NOTE_PARAGRAPH_CLASS;
+		$this->assertSame( '<p>One</p>', Gift_Subscriptions::remove_empty_note( '<p>One</p><p class="' . $class . '" style="padding-top:24px"> </p>' ) );
+		$kept = '<p>One</p><p class="' . $class . '">Hi</p>';
+		$this->assertSame( $kept, Gift_Subscriptions::remove_empty_note( $kept ) );
+		$this->assertSame( '<p class="other"></p>', Gift_Subscriptions::remove_empty_note( '<p class="other"></p>' ) );
+	}
+
+	/**
 	 * Stand in for WooCommerce's cart. Defines WC(), so only a test running in
 	 * its own process may call it.
 	 *

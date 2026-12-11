@@ -40,6 +40,7 @@ class Gift_Subscriptions {
 	const FIELD_LAST_NAME       = 'newspack_gift_recipient_last_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
 	const NOTE_MAX_LENGTH       = 500;
+	const NOTE_PARAGRAPH_CLASS  = 'newspack-gift-note';
 	const RESEND_INTERVAL       = 5 * MINUTE_IN_SECONDS;
 	const RESEND_LIMIT          = 5;
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
@@ -1566,6 +1567,9 @@ class Gift_Subscriptions {
 			if ( isset( $args['subject'] ) ) {
 				$args['subject'] = str_replace( array_keys( $placeholders ), array_map( 'wp_strip_all_tags', array_values( $placeholders ) ), $args['subject'] );
 			}
+			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
+				$args['message'] = self::remove_empty_note( $args['message'] );
+			}
 			return $args;
 		};
 		$values = [];
@@ -1581,6 +1585,18 @@ class Gift_Subscriptions {
 		} finally {
 			\remove_filter( 'wp_mail', $replace_subject );
 		}
+	}
+
+	/**
+	 * Take the note's paragraph out of an email when the giver wrote no note, so the
+	 * email has no empty paragraph or gap where it would be.
+	 *
+	 * @param string $html Email body.
+	 * @return string
+	 */
+	public static function remove_empty_note( string $html ): string {
+		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::NOTE_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
+		return (string) preg_replace( $pattern, '', $html );
 	}
 
 	/**
