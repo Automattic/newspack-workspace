@@ -3,6 +3,50 @@
 
 $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast));
 
+$field-border-width: var(--newspack-block-theme-field-border-width, 1px);
+$field-border-style: var(--newspack-block-theme-field-border-style, solid);
+$field-border-color: var(--newspack-block-theme-field-border-color, var(--wp--preset--color--base-5));
+$field-border: $field-border-width $field-border-style $field-border-color;
+$field-radius: var(--newspack-block-theme-field-radius, var(--wp--custom--border--radius-large));
+$field-background: var(--newspack-block-theme-field-background, var(--wp--preset--color--base));
+$field-color: var(--newspack-block-theme-field-color, var(--wp--preset--color--contrast));
+$field-padding-top: var(--newspack-block-theme-field-padding-top, calc(var(--wp--custom--spacing--25) - 1px));
+$field-padding-right: var(--newspack-block-theme-field-padding-right, calc(var(--wp--custom--spacing--25) + 1px));
+$field-padding-bottom: var(--newspack-block-theme-field-padding-bottom, calc(var(--wp--custom--spacing--25) - 1px));
+$field-padding-left: var(--newspack-block-theme-field-padding-left, calc(var(--wp--custom--spacing--25) + 1px));
+$field-padding: $field-padding-top $field-padding-right $field-padding-bottom $field-padding-left;
+$field-min-height: var(--newspack-block-theme-field-min-height, var(--wp--custom--spacing--75));
+$field-font-family: var(--newspack-block-theme-field-font-family, var(--wp--preset--font-family--inter));
+$field-font-size: var(--newspack-block-theme-field-font-size, var(--wp--preset--font-size--small));
+$field-line-height: var(--newspack-block-theme-field-line-height, var(--wp--custom--line-height--small));
+$field-focus-color: var(--newspack-block-theme-field-focus-border-color, var(--wp--preset--color--contrast));
+$field-placeholder-color: var(--newspack-block-theme-field-placeholder-color, var(--wp--preset--color--contrast-3));
+$field-invalid-color: var(--newspack-block-theme-field-invalid-border-color, var(--wp--custom--color--error));
+$field-color-scheme: var(--wp--custom--color-scheme, light);
+$surface-color-scheme: var(--wp--custom--surface-color-scheme, #{$field-color-scheme});
+$select-border-width: var(--newspack-block-theme-select-border-width, #{$field-border-width});
+$select-border-style: var(--newspack-block-theme-select-border-style, #{$field-border-style});
+$select-border-color: var(--newspack-block-theme-select-border-color, #{$field-border-color});
+$select-border: $select-border-width $select-border-style $select-border-color;
+$select-radius: var(--newspack-block-theme-select-radius, #{$field-radius});
+$select-background: var(--newspack-block-theme-select-background, #{$field-background});
+$select-color: var(--newspack-block-theme-select-color, #{$field-color});
+$select-focus-color: var(--newspack-block-theme-select-focus-border-color, #{$field-focus-color});
+$select-padding:
+	var(--newspack-block-theme-select-padding-top, #{$field-padding-top})
+	var(--newspack-block-theme-select-padding-right, #{$field-padding-right})
+	var(--newspack-block-theme-select-padding-bottom, #{$field-padding-bottom})
+	var(--newspack-block-theme-select-padding-left, #{$field-padding-left});
+$select-min-height: var(--newspack-block-theme-select-min-height, #{$field-min-height});
+$select-font-family: var(--newspack-block-theme-select-font-family, #{$field-font-family});
+$select-font-size: var(--newspack-block-theme-select-font-size, #{$field-font-size});
+$select-line-height: var(--newspack-block-theme-select-line-height, #{$field-line-height});
+$label-color: var(--newspack-block-theme-label-color, var(--wp--preset--color--contrast));
+$label-font-family: var(--newspack-block-theme-label-font-family, var(--wp--preset--font-family--inter));
+$label-font-size: var(--newspack-block-theme-label-font-size, var(--wp--preset--font-size--small));
+$label-font-weight: var(--newspack-block-theme-label-font-weight, 500);
+$label-line-height: var(--newspack-block-theme-label-line-height, var(--wp--custom--line-height--small));
+
 @mixin focus-edge($color: var(--wp--preset--color--contrast), $important: null, $halo: $color, $width: 1px) {
 	border-color: $color $important;
 	box-shadow:
@@ -57,19 +101,43 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 /*
  * Input Styles
  */
-@mixin input-skin {
-	background-color: var(--wp--preset--color--base);
-	border: 1px solid var(--wp--preset--color--base-5);
-	border-radius: var(--wp--custom--border--radius-large);
-	color: var(--wp--preset--color--contrast);
-	font-family: var(--wp--preset--font-family--inter);
-	font-size: var(--wp--preset--font-size--small);
-	line-height: var(--wp--custom--line-height--small);
-	min-height: var(--wp--custom--spacing--75);
-	padding: calc(var(--wp--custom--spacing--25) - 1px) calc(var(--wp--custom--spacing--25) + 1px);
+@mixin input-skin(
+	$background: $field-background,
+	$border: $field-border,
+	$radius: $field-radius,
+	$color: $field-color,
+	$font-family: $field-font-family,
+	$font-size: $field-font-size,
+	$line-height: $field-line-height,
+	$min-height: $field-min-height,
+	$padding: $field-padding
+) {
+	background-color: $background;
+	border: $border;
+	border-radius: $radius;
+	color: $color;
+	font-family: $font-family;
+	font-size: $font-size;
+	line-height: $line-height;
+	min-height: $min-height;
+	padding: $padding;
 }
 
-@mixin input($fill: true) {
+@mixin select-skin {
+	@include input-skin($select-background, $select-border, $select-radius, $select-color, $select-font-family, $select-font-size, $select-line-height, $select-min-height, $select-padding);
+}
+
+@mixin help-text {
+	color: var(--wp--custom--field--help--color);
+	display: block;
+	font-family: $field-font-family;
+	font-size: var(--wp--custom--field--help--font-size);
+	font-weight: 400;
+	line-height: var(--wp--custom--field--help--line-height);
+	margin-top: var(--wp--custom--field--help--margin-top);
+}
+
+@mixin input($fill: true, $edge-color: $field-focus-color, $color: $field-color, $background: $field-background) {
 	@at-root :where(#{&}) {
 		display: block;
 
@@ -80,13 +148,13 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 
 	box-shadow: none;
 	box-sizing: border-box;
+	color-scheme: $field-color-scheme;
 	transition:
 		background-color motion.$duration-color motion.$ease-color,
 		border-color motion.$duration-color motion.$ease-color,
 		box-shadow motion.$duration-color motion.$ease-color;
 
 	&::placeholder {
-		color: var(--wp--preset--color--contrast-3);
 		opacity: 1;
 	}
 
@@ -95,35 +163,39 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 	}
 
 	@include motion.hover {
-		&:hover:where(:not(:disabled, :focus, [aria-invalid="true"])) {
+		&:hover:where(:not(:disabled, :focus, [aria-invalid="true"], :user-invalid)) {
 			border-color: var(--wp--preset--color--contrast-2);
+
+			@media (prefers-contrast: more) {
+				border-color: color-mix(in oklab, var(--wp--preset--color--contrast) 50%, var(--wp--preset--color--contrast-2));
+			}
 		}
 	}
 
 	&:focus-visible:where(:not(.newspack-ui *)) {
-		@include focus-edge;
+		@include focus-edge($edge-color, $halo: $focus-color);
 	}
 
 	&:disabled {
 		-webkit-text-fill-color: currentcolor;
-		background-color: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), var(--wp--preset--color--base));
+		background-color: color-mix(in oklab, #{$color} var(--wp--custom--state--fill), #{$background});
 		border-color: var(--wp--preset--color--base-3);
 		color: var(--wp--preset--color--contrast-3);
 		cursor: not-allowed;
 		opacity: 1;
 
 		@media (prefers-contrast: more) {
-			background-color: color-mix(in oklab, var(--wp--preset--color--contrast) 19%, var(--wp--preset--color--base));
+			background-color: color-mix(in oklab, #{$color} 19%, #{$background});
 			border-color: var(--wp--preset--color--base-5);
 		}
 	}
 
-	&[aria-invalid="true"] {
-		border-color: var(--newspack-ui-color-error, var(--wp--custom--color--error));
-		box-shadow: inset 0 0 0 1px var(--newspack-ui-color-error, var(--wp--custom--color--error));
+	&:is([aria-invalid="true"], :user-invalid) {
+		border-color: $field-invalid-color;
+		box-shadow: inset 0 0 0 1px $field-invalid-color;
 
 		&:focus-visible:where(:not(.newspack-ui *)) {
-			@include focus-edge(var(--newspack-ui-color-error, var(--wp--custom--color--error)), $halo: var(--wp--preset--color--contrast), $width: 2px);
+			@include focus-edge($field-invalid-color, $halo: var(--wp--preset--color--contrast), $width: 2px);
 		}
 	}
 }
@@ -133,10 +205,10 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
  */
 @mixin checkbox-radio($important: null, $margin: 0) {
 	appearance: none;
-	background-color: var(--wp--preset--color--base);
-	border: 1px solid var(--wp--preset--color--base-5);
+	background-color: $field-background;
+	border: $field-border;
 	box-shadow: none;
-	color: var(--wp--preset--color--base);
+	color: $field-background;
 	cursor: pointer;
 	display: inline-grid;
 	flex-shrink: 0;
@@ -162,12 +234,12 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 	}
 
 	&[aria-invalid="true"] {
-		border-color: var(--newspack-ui-color-error, var(--wp--custom--color--error));
-		box-shadow: 0 0 0 1px var(--newspack-ui-color-error, var(--wp--custom--color--error));
+		border-color: $field-invalid-color;
+		box-shadow: 0 0 0 1px $field-invalid-color;
 	}
 
 	&:disabled {
-		background-color: color-mix(in oklab, var(--wp--preset--color--contrast) var(--wp--custom--state--fill), var(--wp--preset--color--base));
+		background-color: color-mix(in oklab, #{$field-color} var(--wp--custom--state--fill), #{$field-background});
 		border-color: var(--wp--preset--color--base-3);
 		border-style: dashed;
 		cursor: not-allowed;
@@ -180,19 +252,19 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 
 		&:focus-visible {
 			&:not(:checked) {
-				@include focus-edge(var(--wp--preset--color--contrast), $important, $halo: $focus-color);
+				@include focus-edge($field-focus-color, $important, $halo: $focus-color);
 
 				transition: background-color motion.$duration-color motion.$ease-color $important;
 			}
 
 			&[aria-invalid="true"]:not(:checked) {
-				@include focus-edge(var(--newspack-ui-color-error, var(--wp--custom--color--error)), $important, $halo: $focus-color, $width: 2px);
+				@include focus-edge($field-invalid-color, $important, $halo: $focus-color, $width: 2px);
 
 				transition: background-color motion.$duration-color motion.$ease-color $important;
 			}
 
 			&:checked {
-				@include focus-fill(var(--wp--preset--color--base), $important: $important, $width: 1px);
+				@include focus-fill($field-background, $important: $important, $width: 1px);
 
 				transition: background-color motion.$duration-color motion.$ease-color $important;
 			}
@@ -240,8 +312,8 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 	}
 
 	&:checked {
-		background-color: var(--wp--preset--color--contrast);
-		border-color: var(--wp--preset--color--contrast);
+		background-color: $field-color;
+		border-color: $field-color;
 
 		&:where(:not(#{$jetpack-tick}))::before {
 			opacity: 1;
@@ -288,22 +360,22 @@ $focus-color: var(--wp--custom--focus--color, var(--wp--preset--color--contrast)
 	border-radius: 100%;
 
 	&:checked {
-		border-color: var(--wp--preset--color--contrast);
-		box-shadow: inset 0 0 0 5px var(--wp--preset--color--contrast);
+		border-color: $field-color;
+		box-shadow: inset 0 0 0 5px $field-color;
 
 		&[aria-invalid="true"] {
 			box-shadow:
-				inset 0 0 0 5px var(--wp--preset--color--contrast),
-				0 0 0 1px var(--newspack-ui-color-error, var(--wp--custom--color--error));
+				inset 0 0 0 5px $field-color,
+				0 0 0 1px $field-invalid-color;
 		}
 
 		&:focus-visible:where(:not(.newspack-ui *)) {
-			@include focus-fill(var(--wp--preset--color--base), $important: $important, $inner: inset 0 0 0 5px var(--wp--preset--color--contrast), $width: 1px);
+			@include focus-fill($field-background, $important: $important, $inner: inset 0 0 0 5px $field-color, $width: 1px);
 		}
 	}
 
 	&:checked:disabled {
-		background-color: var(--wp--preset--color--base);
+		background-color: $field-background;
 		border-color: var(--wp--preset--color--contrast-3);
 		border-style: solid;
 		box-shadow: inset 0 0 0 5px var(--wp--preset--color--contrast-3);

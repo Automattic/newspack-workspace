@@ -128,7 +128,9 @@ describe( 'Newspack UI Neutral tokens', () => {
 
 	it( 'read the field tokens only from the text input and select selectors', () => {
 		const reading = [ ...stylesheet.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ].filter( ( [ , , body ] ) =>
-			/var\(--newspack-ui-field-(?:radius|border-width|border-color|bg|ink|font-family)/.test( body )
+			/var\(--newspack-ui-field-(?:radius|border-width|border-color|border-focus|bg|ink|placeholder|font-family|font-size|line-height|min-height|padding-block|padding-inline)/.test(
+				body
+			)
 		);
 		const uncovered = /type="?(?:range|date|month|week|time|datetime|datetime-local|zip|color|file|checkbox|radio)"?\]/;
 		expect( reading.length ).toBeGreaterThan( 0 );
@@ -140,6 +142,49 @@ describe( 'Newspack UI Neutral tokens', () => {
 	} );
 
 	const rulesOf = css => [ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ];
+
+	it( 'draw the range slider without the field box', () => {
+		const rules = rulesOf( stylesheet );
+		const boxed = rules.filter( ( [ , , body ] ) => /min-height:\s*var\(--newspack-ui-spacer-9\)/.test( body ) );
+		expect( boxed.length ).toBeGreaterThan( 0 );
+		boxed.forEach( ( [ , selector ] ) => expect( selector ).not.toMatch( /type="?range"?\]/ ) );
+		const range = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) );
+		expect( range[ 2 ] ).toMatch( /border:\s*0/ );
+		expect( range[ 2 ] ).toMatch( /background:\s*none/ );
+		expect( range[ 2 ] ).toMatch( /block-size:\s*var\(--newspack-ui-spacer-4\)/ );
+		expect( range[ 2 ] ).toMatch( /(^|[;\s])appearance:\s*auto\s*;/ );
+	} );
+
+	it( 'draw native control glyphs in the color scheme the Theme style prints, light by default', () => {
+		const rules = rulesOf( stylesheet );
+		const schemeOf = pattern =>
+			rules
+				.filter( ( [ , selector ] ) => selector.split( ',' ).some( part => pattern.test( part.trim() ) ) )
+				.map( ( [ , , body ] ) => ( body.match( /color-scheme:\s*([^;]+);/ ) || [] )[ 1 ] )
+				.filter( Boolean );
+		[ 'number', 'date', 'time', 'datetime-local', 'color' ].forEach( type => {
+			expect( schemeOf( new RegExp( `^\\.newspack-ui input\\[type="?${ type }"?\\]$` ) ) ).toEqual( [
+				'var(--newspack-ui-color-scheme, light)',
+			] );
+		} );
+		expect( schemeOf( /^\.newspack-ui select$/ ) ).toEqual( [ 'var(--newspack-ui-color-scheme, light)' ] );
+	} );
+
+	it( 'draw the range slider in the scheme and text color of the surface it sits on, not the field', () => {
+		const range = rulesOf( stylesheet ).find( ( [ , selector ] ) => /^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) );
+		const resolve = ( property, runtime ) =>
+			resolveValue( range[ 2 ].match( new RegExp( `(?:^|[;\\s])${ property }:\\s*([^;]+);` ) )[ 1 ], runtime );
+		const darkFieldsOnLightBase = {
+			'--newspack-ui-color-scheme': 'dark',
+			'--newspack-ui-surface-color-scheme': 'light',
+			'--newspack-ui-field-ink': '#ffffff',
+			'--newspack-ui-color-text': '#1e1e1e',
+		};
+		expect( resolve( 'color-scheme', darkFieldsOnLightBase ) ).toBe( 'light' );
+		expect( resolve( 'accent-color', darkFieldsOnLightBase ) ).toBe( '#1e1e1e' );
+		expect( resolve( 'color-scheme', { '--newspack-ui-color-scheme': 'dark' } ) ).toBe( 'dark' );
+		expect( resolve( 'color-scheme', {} ) ).toBe( 'light' );
+	} );
 
 	it( 'draw the code input from the field background and ink', () => {
 		const rule = rulesOf( stylesheet ).find(
@@ -169,6 +214,18 @@ describe( 'Newspack UI Neutral tokens', () => {
 		);
 		expect( stylesheet ).toMatch( /::placeholder\s*\{[^}]*var\(--newspack-ui-field-ink-subtle, var\(--newspack-ui-color-text-subtle\)\)/ );
 		expect( stylesheet ).toMatch( /--newspack-ui-button-ink:\s*var\(--newspack-ui-field-ink-muted, var\(--newspack-ui-color-text-muted\)\)/ );
+	} );
+
+	it( "read the label tokens with today's fallbacks, keeping choice labels at the body size", () => {
+		const rules = rulesOf( stylesheet );
+		const label = rules.find( ( [ , selector ] ) => selector.trim() === '.newspack-ui label' );
+		expect( label[ 2 ] ).toMatch( /font-family:\s*var\(--newspack-ui-label-font-family, var\(--newspack-ui-font-family-control\)\)/ );
+		expect( label[ 2 ] ).toMatch( /font-size:\s*var\(--newspack-ui-label-font-size, var\(--newspack-ui-font-size-body\)\)/ );
+		expect( label[ 2 ] ).toMatch( /font-weight:\s*var\(--newspack-ui-label-font-weight, var\(--newspack-ui-font-weight-medium\)\)/ );
+		expect( label[ 2 ] ).toMatch( /line-height:\s*var\(--newspack-ui-label-line-height, var\(--newspack-ui-line-height-body\)\)/ );
+		const choice = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui label:has\(input\[type=checkbox\]\)/.test( selector ) );
+		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-font-size:\s*initial/ );
+		expect( choice[ 2 ] ).toMatch( /--newspack-ui-label-line-height:\s*initial/ );
 	} );
 
 	it( 'return the covered field border to the input border under high contrast', () => {

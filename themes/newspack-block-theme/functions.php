@@ -23,6 +23,7 @@ if ( ! defined( 'NEWSPACK_BLOCK_THEME_FILE' ) ) { // phpcs:ignore phpcsSniffs.Co
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-core.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-contrast.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-focus-color.php';
+require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-field-styles.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-button-states.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-status-colors.php';
 require_once NEWSPACK_BLOCK_THEME_FILE_PATH . '/includes/class-elevation.php';

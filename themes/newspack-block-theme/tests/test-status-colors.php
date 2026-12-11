@@ -6,6 +6,7 @@
  */
 
 use Newspack_Block_Theme\Contrast;
+use Newspack_Block_Theme\Field_Styles;
 use Newspack_Block_Theme\Status_Colors;
 
 /**
@@ -18,6 +19,13 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	 * @var string[]
 	 */
 	private $colors = [];
+
+	/**
+	 * The user element styles set by the current test.
+	 *
+	 * @var array
+	 */
+	private $elements = [];
 
 	/**
 	 * The styles queue before the test ran.
@@ -42,6 +50,7 @@ class Test_Status_Colors extends WP_UnitTestCase {
 		remove_filter( 'wp_theme_json_data_user', [ $this, 'set_palette' ] );
 		wp_clean_theme_json_cache();
 		Contrast::reset_button_styles();
+		Field_Styles::reset();
 		$GLOBALS['wp_styles'] = $this->original_styles; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		parent::tear_down();
 	}
@@ -66,6 +75,7 @@ class Test_Status_Colors extends WP_UnitTestCase {
 			[
 				'version'  => 3,
 				'settings' => [ 'color' => [ 'palette' => $palette ] ],
+				'styles'   => [ 'elements' => $this->elements ],
 			]
 		);
 	}
@@ -77,10 +87,12 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	 * @return string
 	 */
 	private function get_css( $colors ) {
-		$this->colors = $colors;
+		$GLOBALS['wp_styles'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$this->colors         = $colors;
 		add_filter( 'wp_theme_json_data_user', [ $this, 'set_palette' ] );
 		wp_clean_theme_json_cache();
 		Contrast::reset_button_styles();
+		Field_Styles::reset();
 
 		Status_Colors::enqueue_block_assets();
 
@@ -108,6 +120,104 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	 */
 	private function get_property( $css, $name ) {
 		return preg_match( '/--wp--custom--color--' . preg_quote( $name, '/' ) . ': (#[0-9a-f]{6});/', $css, $matches ) ? $matches[1] : null;
+	}
+
+	/**
+	 * A dark base gives native controls the dark color scheme at runtime, over the theme's static light token.
+	 */
+	public function test_dark_base_prints_the_dark_color_scheme() {
+		$this->assertStringContainsString( '--wp--custom--color-scheme: dark;', $this->get_css( [ 'base' => '#1e1e1e' ] ) );
+		$this->assertStringNotContainsString( '--wp--custom--color-scheme', $this->get_css( [ 'base' => '#f2f0ea' ] ) );
+	}
+
+	/**
+	 * A dark field background on a light base gives native controls the dark color scheme, and a light one on a dark base the light scheme.
+	 */
+	public function test_field_background_sets_the_color_scheme() {
+		$this->elements = [
+			'textInput' => [
+				'color' => [
+					'background' => '#2b2b2b',
+					'text'       => '#ffffff',
+				],
+			],
+		];
+		$this->assertStringContainsString( '--wp--custom--color-scheme: dark;', $this->get_css( [ 'base' => '#ffffff' ] ) );
+
+		$this->elements = [
+			'textInput' => [
+				'color' => [
+					'background' => '#ffffff',
+					'text'       => '#1e1e1e',
+				],
+			],
+		];
+		$this->assertStringNotContainsString( '--wp--custom--color-scheme', $this->get_css( [ 'base' => '#1e1e1e' ] ) );
+		$this->assertSame( 'light', Status_Colors::color_scheme( '#1e1e1e' ) );
+	}
+
+	/**
+	 * The range slider sits on the page, not in a field box, so it takes the base's color scheme and the contrast color even when the fields are dark on a light base.
+	 */
+	public function test_range_slider_follows_the_base() {
+		$this->elements = [
+			'textInput' => [
+				'color' => [
+					'background' => '#2b2b2b',
+					'text'       => '#ffffff',
+				],
+			],
+		];
+		$colors         = [
+			'base'     => '#ffffff',
+			'contrast' => '#1e1e1e',
+		];
+		$css            = $this->get_css( $colors );
+		$this->assertStringContainsString( '--wp--custom--color-scheme: dark;', $css );
+		$this->assertSame( 'light', $this->resolve_range( 'color-scheme', $css, $colors ) );
+		$this->assertSame( '#1e1e1e', $this->resolve_range( 'accent-color', $css, $colors ) );
+
+		$this->elements = [];
+		$colors         = [
+			'base'     => '#1e1e1e',
+			'contrast' => '#ffffff',
+		];
+		$css            = $this->get_css( $colors );
+		$this->assertStringNotContainsString( '--wp--custom--surface-color-scheme', $css );
+		$this->assertSame( 'dark', $this->resolve_range( 'color-scheme', $css, $colors ) );
+		$this->assertSame( '#ffffff', $this->resolve_range( 'accent-color', $css, $colors ) );
+	}
+
+	/**
+	 * Resolve a declaration of the theme's range slider rule against the custom properties printed at runtime.
+	 *
+	 * @param string   $property The CSS property.
+	 * @param string   $css      The inline status CSS.
+	 * @param string[] $colors   Palette colors keyed by slug.
+	 * @return string
+	 */
+	private function resolve_range( $property, $css, $colors ) {
+		$scss = dirname( __DIR__ ) . '/src/scss/';
+		preg_match( '/^input\[type="range"\]:where\(:not\(\.newspack-ui \*\)\) \{\n(.*?)\n\}/ms', file_get_contents( $scss . '_forms.scss' ), $rule ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		preg_match( '/^\t' . preg_quote( $property, '/' ) . ': (.+);$/m', $rule[1], $declaration );
+		preg_match_all( '/^\$([\w-]+): (.+);$/m', file_get_contents( $scss . '_mixins.scss' ), $variables, PREG_SET_ORDER ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$sass = array_column( $variables, 2, 1 );
+
+		$runtime = [ '--wp--custom--color-scheme' => (string) wp_get_global_settings( [ 'custom', 'color-scheme' ] ) ];
+		foreach ( $colors as $slug => $color ) {
+			$runtime[ '--wp--preset--color--' . $slug ] = $color;
+		}
+		preg_match_all( '/(--[\w-]+): ([^;]+);/', $css . Field_Styles::get_css(), $printed, PREG_SET_ORDER );
+		$runtime = array_merge( $runtime, array_column( $printed, 2, 1 ) );
+
+		$value = $declaration[1];
+		do {
+			$before = $value;
+			$value  = preg_replace_callback( '/(?:mixins\.|#\{)?\$([\w-]+)\}?/', fn( $matches ) => $sass[ $matches[1] ], $value );
+			$value  = preg_replace_callback( '/var\((--[\w-]+)(?:, ([^()]*))?\)/', fn( $matches ) => $runtime[ $matches[1] ] ?? $matches[2] ?? $matches[0], $value );
+		} while ( $before !== $value );
+
+		return $value;
 	}
 
 	/**
@@ -699,7 +809,8 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The stylesheets read roles through newspack-ui's tokens, never numbered steps.
+	 * The stylesheets read roles through newspack-ui's tokens, never numbered steps. A field property printed from
+	 * theme.json may fall back to the theme role it mirrors, since the theme and newspack-ui solve the role alike.
 	 */
 	public function test_scss_reads_roles_not_steps() {
 		$files    = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( dirname( __DIR__ ) . '/src/scss' ) );
@@ -724,6 +835,7 @@ class Test_Status_Colors extends WP_UnitTestCase {
 				},
 				$source
 			);
+			$source = preg_replace( '/var\(--newspack-block-theme-field-[a-z-]+, var\(--wp--custom--color--(?:error|success|warning)(?:-text|-tint)?\)\)/', '', $source );
 			if ( preg_match_all( '/--wp--custom--color--(?:error|success|warning|notice)[a-z-]*(?:-\d+)?|--newspack-ui-color-(?:error|success|warning)[a-z0-9-]*/', $source, $matches ) ) {
 				$leftover = array_merge( $leftover, $matches[0] );
 			}

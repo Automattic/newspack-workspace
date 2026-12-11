@@ -360,7 +360,10 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 					'brand'      => '#FFC857',
 					'brand_text' => '',
 				]
-			) + Newspack_UI_Palette::ELEVATION_DARK + [ '--newspack-ui-field-caret' => 'var(--newspack-ui-field-caret-light)' ],
+			) + Newspack_UI_Palette::ELEVATION_DARK + [
+				'--newspack-ui-field-caret'  => 'var(--newspack-ui-field-caret-light)',
+				'--newspack-ui-color-scheme' => 'dark',
+			],
 			$properties
 		);
 
@@ -2287,7 +2290,7 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 			),
 			[]
 		);
-		$this->assertStringNotContainsString( '--newspack-ui-field-bg', $var );
+		$this->assertStringContainsString( '--newspack-ui-field-bg:var(--wp--preset--color--base);', $var );
 		$this->assertStringNotContainsString( '--newspack-ui-field-caret', $var );
 	}
 
@@ -2433,6 +2436,32 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 			'family nul'        => [ "Geor\0gia", 'font-family', '' ],
 			'color trailing nl' => [ "#fff\n", 'color', '' ],
 			'not a string'      => [ [ '#fff' ], 'color', '' ],
+			'any hex alpha'     => [ '#222222cc', 'any-color', '#222222cc' ],
+			'any rgb'           => [ 'rgb(0 0 0 / 50%)', 'any-color', 'rgb(0 0 0 / 50%)' ],
+			'any oklch'         => [ 'oklch(62.8% 0.25 29.2)', 'any-color', 'oklch(62.8% 0.25 29.2)' ],
+			'any color-mix'     => [ 'color-mix(in oklab, var(--a) 61%, #fff)', 'any-color', 'color-mix(in oklab, var(--a) 61%, #fff)' ],
+			'any keyword'       => [ 'transparent', 'any-color', 'transparent' ],
+			'any none'          => [ 'none', 'any-color', '' ],
+			'any url'           => [ 'url(https://e.com/p.png)', 'any-color', '' ],
+			'any trailing url'  => [ 'rgb(0 0 0) url(x)', 'any-color', '' ],
+			'any nested url'    => [ 'rgb(url(x))', 'any-color', '' ],
+			'any image-set'     => [ 'image-set(x 1x)', 'any-color', '' ],
+			'any attr'          => [ 'color-mix(in oklab, attr(x) 50%, red)', 'any-color', '' ],
+			'any var url'       => [ 'var(--a, url(x))', 'any-color', '' ],
+			'any bare parens'   => [ 'rgb((0) 0 0)', 'any-color', '' ],
+			'any injection'     => [ 'rgb(0 0 0);}body{x:y', 'any-color', '' ],
+			'any bang'          => [ 'red !important', 'any-color', '' ],
+			'any word'          => [ 'notacolor', 'any-color', '' ],
+			'any unknown word'  => [ 'rgb(evil 0 0)', 'any-color', '' ],
+			'any five hex'      => [ 'color-mix(in oklab, #12345 50%, #fff)', 'any-color', '' ],
+			'dim zero'          => [ '0', 'dimension', '0' ],
+			'dim calc var'      => [ 'calc(var(--wp--custom--spacing--25) - 1px)', 'dimension', 'calc(var(--wp--custom--spacing--25) - 1px)' ],
+			'dim var'           => [ 'var(--wp--custom--spacing--75)', 'dimension', 'var(--wp--custom--spacing--75)' ],
+			'dim negative'      => [ '-4px', 'dimension', '' ],
+			'dim auto'          => [ 'auto', 'dimension', '' ],
+			'dim var fallback'  => [ 'calc(var(--a, url(x)) - 1px)', 'dimension', '' ],
+			'dim calc url'      => [ 'calc(1px + url(x))', 'dimension', '' ],
+			'length no vars'    => [ 'calc(var(--a) - 1px)', 'length', '' ],
 		];
 	}
 
@@ -2661,16 +2690,33 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 					],
 				],
 				'textInput' => [
-					'border'     => [
+					'border'         => [
 						'radius' => '2px',
 						'width'  => '1px',
 						'color'  => '#999999',
 					],
-					'color'      => [
+					'color'          => [
 						'background' => '#222222',
 						'text'       => '#eeeeee',
 					],
-					'typography' => [ 'fontFamily' => 'Arial, sans-serif' ],
+					'typography'     => [
+						'fontFamily' => 'Arial, sans-serif',
+						'fontSize'   => '1rem',
+						'lineHeight' => '1.5',
+					],
+					'dimensions'     => [ 'minHeight' => '3rem' ],
+					'spacing'        => [ 'padding' => 'calc(0.75rem - 1px)' ],
+					':focus-visible' => [ 'border' => [ 'color' => '#ffffff' ] ],
+					'::placeholder'  => [ 'color' => [ 'text' => '#aaaaaa' ] ],
+				],
+				'label'     => [
+					'color'      => [ 'text' => '#333333' ],
+					'typography' => [
+						'fontFamily' => 'Arial, sans-serif',
+						'fontSize'   => '0.875rem',
+						'fontWeight' => '600',
+						'lineHeight' => '1.4',
+					],
 				],
 			],
 		];
@@ -2769,27 +2815,43 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A field background or text color that is not plain hex prints no pair, so the tones and the caret never come without it.
+	 * A field background and text color that are not both plain hex still print as a pair, with tones mixed in oklab and no caret.
 	 */
-	public function test_field_pair_needs_plain_hex_on_both_sides(): void {
-		foreach ( [ 'var(--wp--custom--field--bg)', '#222222cc' ] as $background ) {
-			$css = Newspack_UI_Theme_Style::get_css(
-				[
-					'elements' => [
-						'textInput' => [
-							'color' => [
-								'background' => $background,
-								'text'       => '#eeeeee',
-							],
-						],
-					],
-				],
-				[]
-			);
-			$this->assertStringNotContainsString( '--newspack-ui-field-bg', $css, $background );
-			$this->assertStringNotContainsString( '--newspack-ui-field-ink', $css, $background );
+	public function test_non_hex_field_pair_mixes_tones_in_oklab(): void {
+		$pairs = [
+			[ 'var(--wp--preset--color--base)', 'oklch(20% 0 0)' ],
+			[ '#222222cc', '#eeeeee' ],
+			[ 'rgb(34 34 34)', '#eeeeee' ],
+		];
+		foreach ( $pairs as [ $background, $text ] ) {
+			$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ 'color' => compact( 'background', 'text' ) ] ), [] );
+
+			$this->assertStringContainsString( '--newspack-ui-field-bg:' . $background . ';', $css, $background );
+			$this->assertStringContainsString( '--newspack-ui-field-ink:' . $text . ';', $css, $background );
+			$this->assertStringContainsString( '--newspack-ui-field-ink-subtle:color-mix(in oklab, ' . $text . ' ' . Newspack_UI_Palette::START_SHARES['text-subtle'] . '%, ' . $background . ');', $css, $background );
+			$this->assertStringContainsString( '--newspack-ui-field-ink-muted:color-mix(in oklab, ' . $text . ' ' . Newspack_UI_Palette::START_SHARES['text-muted'] . '%, ' . $background . ');', $css, $background );
+			$this->assertStringNotContainsString( '--newspack-ui-field-caret', $css, $background );
 		}
 
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					'color' => [
+						'background' => 'url(https://e.com/p.png)',
+						'text'       => '#eeeeee',
+					],
+				]
+			),
+			[]
+		);
+		$this->assertStringNotContainsString( '--newspack-ui-field-bg', $css );
+		$this->assertStringNotContainsString( '--newspack-ui-field-ink', $css );
+	}
+
+	/**
+	 * A plain hex pair keeps the APCA-solved tones and the caret.
+	 */
+	public function test_hex_field_pair_keeps_solved_tones(): void {
 		$css = Newspack_UI_Theme_Style::get_css(
 			[
 				'elements' => [
@@ -2804,7 +2866,427 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 			[]
 		);
 		$this->assertStringContainsString( '--newspack-ui-field-bg:#222;', $css );
-		$this->assertStringContainsString( '--newspack-ui-field-ink-muted:', $css );
+		$this->assertMatchesRegularExpression( '/--newspack-ui-field-ink-muted:#[0-9a-f]{6};/', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-caret:var(--newspack-ui-field-caret-light);', $css );
+	}
+
+	/**
+	 * The field padding, minimum height, font size and line height print when set.
+	 */
+	public function test_field_sizes_print_when_set(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					'dimensions' => [ 'minHeight' => '3rem' ],
+					'spacing'    => [
+						'padding' => [
+							'top'    => 'calc(0.75rem - 1px)',
+							'right'  => 'calc(0.75rem + 1px)',
+							'bottom' => 'calc(0.75rem - 1px)',
+							'left'   => 'calc(0.75rem + 1px)',
+						],
+					],
+					'typography' => [
+						'fontSize'   => 'clamp( 1.125rem, 0.929rem + 0.402vw, 1.25rem )',
+						'lineHeight' => 1.5,
+					],
+				]
+			),
+			[]
+		);
+
+		$this->assertStringContainsString( '--newspack-ui-field-padding-block:calc(0.75rem - 1px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-padding-inline:calc(0.75rem + 1px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-min-height:3rem;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-font-size:clamp( 1.125rem, 0.929rem + 0.402vw, 1.25rem );', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-line-height:1.5;', $css );
+	}
+
+	/**
+	 * Nothing new prints when the field and label elements set none of it.
+	 */
+	public function test_field_and_label_values_omitted_when_unset(): void {
+		$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ 'border' => [ 'radius' => '4px' ] ] ), [] );
+
+		foreach ( [ 'padding-block', 'padding-inline', 'min-height', 'font-size', 'line-height', 'border-focus', 'placeholder', 'bg', 'ink' ] as $name ) {
+			$this->assertStringNotContainsString( '--newspack-ui-field-' . $name . ':', $css, $name );
+		}
+		$this->assertStringNotContainsString( '--newspack-ui-label-', $css );
+	}
+
+	/**
+	 * Each padding axis prints only when its two sides match; a single padding value sets both.
+	 */
+	public function test_field_padding_axes(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					'spacing' => [
+						'padding' => [
+							'top'    => '10px',
+							'bottom' => '12px',
+							'left'   => '14px',
+							'right'  => '14px',
+						],
+					],
+				]
+			),
+			[]
+		);
+		$this->assertStringNotContainsString( '--newspack-ui-field-padding-block', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-padding-inline:14px;', $css );
+
+		$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ 'spacing' => [ 'padding' => '0' ] ] ), [] );
+		$this->assertStringContainsString( '--newspack-ui-field-padding-block:0;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-padding-inline:0;', $css );
+
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[ 'spacing' => [ 'padding' => [ 'top' => '10px' ] ] ],
+				[
+					'spacing' => [
+						'padding' => [
+							'top'    => '8px',
+							'bottom' => '8px',
+						],
+					],
+				]
+			),
+			[]
+		);
+		$this->assertStringContainsString( '--newspack-ui-field-padding-block:8px;', $css );
+	}
+
+	/**
+	 * Sizes may keep var() references inside calc() when core leaves them unresolved.
+	 */
+	public function test_field_sizes_keep_var_math(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					'dimensions' => [ 'minHeight' => 'var(--wp--custom--spacing--75)' ],
+					'spacing'    => [
+						'padding' => [
+							'top'    => 'calc(var(--wp--custom--spacing--25) - 1px)',
+							'bottom' => 'calc(var(--wp--custom--spacing--25) - 1px)',
+						],
+					],
+				]
+			),
+			[]
+		);
+
+		$this->assertStringContainsString( '--newspack-ui-field-padding-block:calc(var(--wp--custom--spacing--25) - 1px);', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-min-height:var(--wp--custom--spacing--75);', $css );
+	}
+
+	/**
+	 * Unsafe or invalid field and label values are not printed.
+	 */
+	public function test_unsafe_field_and_label_values_rejected(): void {
+		foreach ( [ '-4px', 'auto', '-1rem' ] as $value ) {
+			$css = Newspack_UI_Theme_Style::get_css(
+				[
+					'elements' => [
+						'textInput' => [
+							'dimensions' => [ 'minHeight' => $value ],
+							'spacing'    => [ 'padding' => $value ],
+							'typography' => [ 'fontSize' => $value ],
+						],
+						'label'     => [ 'typography' => [ 'fontSize' => $value ] ],
+					],
+				],
+				[]
+			);
+			$this->assertStringNotContainsString( '--newspack-ui-field-', $css, $value );
+			$this->assertStringNotContainsString( '--newspack-ui-label-', $css, $value );
+		}
+
+		$hostile = [
+			'calc(1px + url(x))',
+			'calc(var(--a, url(x)) - 1px)',
+			'calc(var(--a) - attr(x))',
+			'1px; color: red',
+			'3rem} body {display:none',
+			'expression(alert(1))',
+		];
+		foreach ( $hostile as $value ) {
+			$css = Newspack_UI_Theme_Style::get_css(
+				[
+					'elements' => [
+						'textInput' => [
+							'dimensions'     => [ 'minHeight' => $value ],
+							'spacing'        => [ 'padding' => $value ],
+							'typography'     => [
+								'fontSize'   => $value,
+								'lineHeight' => $value,
+							],
+							':focus-visible' => [ 'border' => [ 'color' => $value ] ],
+							'::placeholder'  => [ 'color' => [ 'text' => $value ] ],
+						],
+						'label'     => [
+							'color'      => [ 'text' => $value ],
+							'typography' => [
+								'fontFamily' => $value,
+								'fontSize'   => $value,
+								'fontWeight' => $value,
+								'lineHeight' => $value,
+							],
+						],
+					],
+				],
+				[]
+			);
+			$this->assertStringNotContainsString( '--newspack-ui-field-', $css, $value );
+			$this->assertStringNotContainsString( '--newspack-ui-label-', $css, $value );
+		}
+
+		foreach ( [ 'url(https://e.com/p.png)', 'rgb(0 0 0) url(x)', 'image-set(x 1x)', 'var(--a, url(x))' ] as $value ) {
+			$css = Newspack_UI_Theme_Style::get_css(
+				[
+					'elements' => [
+						'textInput' => [ '::placeholder' => [ 'color' => [ 'text' => $value ] ] ],
+						'label'     => [
+							'color'      => [ 'text' => $value ],
+							'typography' => [ 'fontWeight' => '650' ],
+						],
+					],
+				],
+				[]
+			);
+			$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css, $value );
+			$this->assertStringNotContainsString( '--newspack-ui-label-', $css, $value );
+		}
+	}
+
+	/**
+	 * The focus border reads :focus-visible first, then :focus, from the text input and then the select.
+	 */
+	public function test_focus_border_reads_focus_visible_then_focus(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					':focus'         => [ 'border' => [ 'color' => '#00ff00' ] ],
+					':focus-visible' => [ 'border' => [ 'color' => 'var(--wp--preset--color--accent)' ] ],
+				]
+			),
+			[]
+		);
+		$this->assertStringContainsString( '--newspack-ui-field-border-focus:var(--wp--preset--color--accent);', $css );
+
+		$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ ':focus' => [ 'border' => [ 'color' => '#00ff00' ] ] ] ), [] );
+		$this->assertStringContainsString( '--newspack-ui-field-border-focus:#00ff00;', $css );
+
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles( [], [ ':focus-visible' => [ 'border' => [ 'color' => '#0000ff' ] ] ] ),
+			[]
+		);
+		$this->assertStringContainsString( '--newspack-ui-field-border-focus:#0000ff;', $css );
+	}
+
+	/**
+	 * The text input's placeholder color prints when it reaches the subtle text Lc target on the field background, or on the base without a field pair.
+	 */
+	public function test_placeholder_color_prints_when_it_reads(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			$this->field_styles(
+				[
+					'color'         => [
+						'background' => '#ffffff',
+						'text'       => '#111111',
+					],
+					'::placeholder' => [ 'color' => [ 'text' => '#6C6C6C' ] ],
+				]
+			),
+			[]
+		);
+		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#6C6C6C;', $css );
+
+		$styles          = $this->field_styles( [ '::placeholder' => [ 'color' => [ 'text' => '#6C6C6C' ] ] ] );
+		$styles['color'] = [
+			'background' => '#ffffff',
+			'text'       => '#111111',
+		];
+		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#6C6C6C;', Newspack_UI_Theme_Style::get_css( $styles, [] ) );
+	}
+
+	/**
+	 * A placeholder color that does not read on the field background, or cannot be checked, is dropped for the solved subtle tone.
+	 */
+	public function test_placeholder_color_omitted_when_it_does_not_read(): void {
+		add_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
+		$this->set_user_styles(
+			[
+				'elements' => [
+					'textInput' => [
+						'color'         => [
+							'background' => '#1e1e1e',
+							'text'       => '#f0f0f0',
+						],
+						'::placeholder' => [ 'color' => [ 'text' => '#6c6c6c' ] ],
+					],
+				],
+			]
+		);
+		$css = Newspack_UI_Theme_Style::get_site_css();
+		$this->assertStringContainsString( '--newspack-ui-field-bg:#1e1e1e;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-ink-subtle:', $css );
+		$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css );
+
+		$unchecked = [
+			[ '#ffffff', 'color-mix(in oklab, #111111 50%, #ffffff)' ],
+			[ 'var(--wp--custom--field-bg)', '#6c6c6c' ],
+		];
+		foreach ( $unchecked as [ $background, $placeholder ] ) {
+			$css = Newspack_UI_Theme_Style::get_css(
+				$this->field_styles(
+					[
+						'color'         => [
+							'background' => $background,
+							'text'       => '#111111',
+						],
+						'::placeholder' => [ 'color' => [ 'text' => $placeholder ] ],
+					]
+				),
+				[]
+			);
+			$this->assertStringContainsString( '--newspack-ui-field-ink-subtle:', $css, $placeholder );
+			$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css, $placeholder );
+		}
+
+		$css = Newspack_UI_Theme_Style::get_css( $this->field_styles( [ '::placeholder' => [ 'color' => [ 'text' => '#6c6c6c' ] ] ] ), [] );
+		$this->assertStringNotContainsString( '--newspack-ui-field-placeholder', $css );
+	}
+
+	/**
+	 * The label tokens come from the label element.
+	 */
+	public function test_label_values_come_from_the_label_element(): void {
+		$css = Newspack_UI_Theme_Style::get_css(
+			[
+				'elements' => [
+					'label' => [
+						'color'      => [ 'text' => '#333333' ],
+						'typography' => [
+							'fontFamily' => '"Source Sans 3", sans-serif',
+							'fontSize'   => '0.875rem',
+							'fontWeight' => 600,
+							'lineHeight' => '1.4',
+						],
+					],
+				],
+			],
+			[]
+		);
+
+		$this->assertStringContainsString( '--newspack-ui-label-color:#333333;', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-font-family:"Source Sans 3", sans-serif;', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-font-size:0.875rem;', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-font-weight:600;', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-line-height:1.4;', $css );
+		$this->assertStringNotContainsString( '--newspack-ui-font-family-control', $css );
+		$this->assertStringNotContainsString( '--newspack-ui-field-', $css );
+	}
+
+	/**
+	 * Label and field values a publisher sets in Global Styles reach the printed rule.
+	 */
+	public function test_user_global_styles_field_and_label_edits_flow_through(): void {
+		add_theme_support( Newspack_UI_Theme_Style::THEME_SUPPORT );
+		$this->set_user_styles(
+			[
+				'elements' => [
+					'label'     => [
+						'color'      => [ 'text' => '#123456' ],
+						'typography' => [ 'fontWeight' => '700' ],
+					],
+					'textInput' => [
+						'color'          => [
+							'background' => '#fafafa',
+							'text'       => '#111111',
+						],
+						'dimensions'     => [ 'minHeight' => '52px' ],
+						':focus-visible' => [ 'border' => [ 'color' => '#aa0000' ] ],
+						'::placeholder'  => [ 'color' => [ 'text' => '#767676' ] ],
+					],
+				],
+			]
+		);
+
+		$css = Newspack_UI_Theme_Style::get_site_css();
+
+		$this->assertStringContainsString( '--newspack-ui-label-color:#123456;', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-font-weight:700;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-bg:#fafafa;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-min-height:52px;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-border-focus:#aa0000;', $css );
+		$this->assertStringContainsString( '--newspack-ui-field-placeholder:#767676;', $css );
+	}
+
+	/**
+	 * Literal field and label font sizes go fluid as core makes them.
+	 */
+	public function test_field_and_label_literal_sizes_go_fluid(): void {
+		$settings = [ 'typography' => [ 'fluid' => true ] ];
+		$authored = [
+			'elements' => [
+				'textInput' => [ 'typography' => [ 'fontSize' => '1.5rem' ] ],
+				'label'     => [ 'typography' => [ 'fontSize' => '1.5rem' ] ],
+			],
+		];
+		$styles   = Newspack_UI_Theme_Style::apply_fluid_sizes( $authored, $authored, $settings );
+		$css      = Newspack_UI_Theme_Style::get_css( $styles, $settings );
+
+		$this->assertStringContainsString( '--newspack-ui-field-font-size:clamp(', $css );
+		$this->assertStringContainsString( '--newspack-ui-label-font-size:clamp(', $css );
+	}
+
+	/**
+	 * Native controls take the dark color scheme on a dark field background, or on a dark base when the fields have no background pair.
+	 * Controls that sit on the page, like the range slider, get the base's scheme when it differs.
+	 */
+	public function test_color_scheme_follows_the_field_background_then_the_base(): void {
+		$light_base = [
+			'color' => [
+				'background' => '#ffffff',
+				'text'       => '#1e1e1e',
+			],
+		];
+		$dark_base  = [
+			'color' => [
+				'background' => '#1e1e1e',
+				'text'       => '#ffffff',
+			],
+		];
+		$dark_field = [
+			'textInput' => [
+				'color' => [
+					'background' => '#2b2b2b',
+					'text'       => '#ffffff',
+				],
+			],
+		];
+		$light_field = [
+			'textInput' => [
+				'color' => [
+					'background' => '#ffffff',
+					'text'       => '#1e1e1e',
+				],
+			],
+		];
+
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $light_base, [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $dark_base, [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $dark_field ], [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $dark_base + [ 'elements' => $light_field ], [] )['--newspack-ui-color-scheme'] ?? null );
+		$this->assertStringContainsString( '--newspack-ui-color-scheme:dark;', Newspack_UI_Theme_Style::get_css( $dark_base, [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-color-scheme', Newspack_UI_Theme_Style::get_properties( [], [] ) );
+
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $dark_field ], [] )['--newspack-ui-surface-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $dark_base + [ 'elements' => $light_field ], [] )['--newspack-ui-surface-color-scheme'] ?? null );
+		$this->assertStringContainsString( '--newspack-ui-surface-color-scheme:light;', Newspack_UI_Theme_Style::get_css( $light_base + [ 'elements' => $dark_field ], [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_properties( $dark_base, [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $light_field ], [] ) );
 	}
 
 	/**

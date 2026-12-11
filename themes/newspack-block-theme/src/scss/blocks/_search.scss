@@ -17,7 +17,7 @@
 	}
 
 	.wp-block-search__input {
-		border-radius: var(--wp--custom--border--radius-large);
+		border-radius: mixins.$field-radius;
 		width: auto;
 	}
 
@@ -28,13 +28,13 @@
 	}
 
 	&__button-inside {
-		border-radius: var(--wp--custom--border--radius-large);
+		border-radius: mixins.$field-radius;
 		width: 100%;
 
 		.wp-block-search__inside-wrapper {
-			background-color: var(--wp--preset--color--base);
-			border-color: var(--wp--preset--color--base-5);
-			border-radius: var(--wp--custom--border--radius-large);
+			background-color: mixins.$field-background;
+			border-color: mixins.$field-border-color;
+			border-radius: mixins.$field-radius;
 			box-sizing: border-box;
 			transition:
 				border-color motion.$duration-color motion.$ease-color,
@@ -51,7 +51,7 @@
 			}
 
 			&:has(.wp-block-search__input:focus-visible):where(:not(.newspack-ui:not(body) *)) {
-				@include mixins.focus-edge;
+				@include mixins.focus-edge(mixins.$field-focus-color, $halo: mixins.$focus-color);
 
 				.wp-block-search__input {
 					outline: none;

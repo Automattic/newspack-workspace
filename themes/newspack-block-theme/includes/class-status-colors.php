@@ -117,6 +117,16 @@ final class Status_Colors {
 				$declarations .= sprintf( ' --wp--custom--color--%s: %s;', $role, $value );
 			}
 		}
+
+		$scheme = self::color_scheme( $base );
+		if ( \wp_get_global_settings( [ 'custom', 'color-scheme' ] ) !== $scheme ) {
+			$declarations .= sprintf( ' --wp--custom--color-scheme: %s;', $scheme );
+		}
+		$surface_scheme = self::is_dark( $base ) ? 'dark' : 'light';
+		if ( $surface_scheme !== $scheme ) {
+			$declarations .= sprintf( ' --wp--custom--surface-color-scheme: %s;', $surface_scheme );
+		}
+
 		if ( '' === $declarations ) {
 			return;
 		}
@@ -125,6 +135,22 @@ final class Status_Colors {
 		\wp_register_style( $handle, false, [], \wp_get_theme()->get( 'Version' ) );
 		\wp_enqueue_style( $handle );
 		\wp_add_inline_style( $handle, ':root:root, :root .editor-styles-wrapper {' . $declarations . ' }' );
+	}
+
+	/**
+	 * The color scheme native controls draw in: dark when the field background is dark, or the base when the fields
+	 * have no plain hex background and text pair of their own.
+	 *
+	 * @param string $base The base hex color.
+	 * @return string 'dark' or 'light'.
+	 */
+	public static function color_scheme( string $base ): string {
+		$properties = Field_Styles::get_properties();
+		$background = Contrast::resolve_color( $properties['field-background'] ?? '' );
+		$text       = Contrast::resolve_color( $properties['field-color'] ?? '' );
+		$surface    = '' !== $background && '' !== $text ? $background : $base;
+
+		return self::is_dark( $surface ) ? 'dark' : 'light';
 	}
 
 	/**

@@ -925,6 +925,14 @@ class Newspack_UI {
 						<label for="ui-demo-disabled">Email address</label>
 						<input id="ui-demo-disabled" type="email" value="robin@example.com" disabled>
 					</p>
+					<p>
+						<label for="ui-demo-text-size">Text size</label>
+						<input id="ui-demo-text-size" type="range" min="80" max="140" step="10" value="100">
+					</p>
+					<p>
+						<label for="ui-demo-text-size-disabled">Text size</label>
+						<input id="ui-demo-text-size-disabled" type="range" min="80" max="140" step="10" value="100" disabled>
+					</p>
 				</form>
 			</section>
 

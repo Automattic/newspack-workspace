@@ -34,7 +34,7 @@ body .jetpack-instant-search {
 				}
 
 				&-input {
-					height: var(--wp--custom--spacing--75) !important;
+					height: max(var(--wp--custom--spacing--75), #{mixins.$field-min-height}) !important;
 				}
 			}
 		}
@@ -175,7 +175,7 @@ body .jetpack-instant-search {
 
 			&:focus-within {
 				@include mixins.focus-line-inset(var(--jp--color--text));
-				border-radius: var(--newspack-ui-radius-control, var(--wp--custom--border--radius-large));
+				border-radius: var(--newspack-ui-radius-control, #{mixins.$field-radius});
 			}
 		}
 
@@ -522,7 +522,7 @@ body .jetpack-instant-search {
 	&__search-sort-select {
 		background-color: transparent;
 		border-color: var(--jp--color--border);
-		border-radius: var(--newspack-ui-radius-control, var(--wp--custom--border--radius-large));
+		border-radius: var(--newspack-ui-radius-control, #{mixins.$field-radius});
 		color: inherit;
 		min-height: var(--wp--preset--spacing--50);
 		padding: calc(var(--newspack-ui-spacer-base, var(--wp--preset--spacing--20)) / 2);
