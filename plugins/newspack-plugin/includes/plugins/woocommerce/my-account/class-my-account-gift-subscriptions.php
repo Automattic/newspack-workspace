@@ -406,6 +406,7 @@ class My_Account_Gift_Subscriptions {
 		<input type="hidden" name="subscription_id" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
 		<?php
 		wp_nonce_field( Gift_Subscriptions::FORM_ACTION_FIELD . '_start_' . $subscription->get_id() );
+		self::render_start_actions();
 		Newspack_UI::generate_modal(
 			[
 				'id'          => $modal_id,
@@ -413,19 +414,23 @@ class My_Account_Gift_Subscriptions {
 				'content'     => ob_get_clean(),
 				'form'        => 'post',
 				'form_action' => \wc_get_account_endpoint_url( 'subscriptions' ),
-				'actions'     => [
-					'confirm' => [
-						'label' => __( 'Start gift', 'newspack-plugin' ),
-						'type'  => 'primary',
-					],
-					'cancel'  => [
-						'label'  => __( 'Not now', 'newspack-plugin' ),
-						'type'   => 'ghost',
-						'action' => 'close',
-					],
-				],
 			]
 		);
+	}
+
+	/**
+	 * The actions of a dialog that starts a gift: the button that starts it, and a link
+	 * under it that closes the dialog, as other newspack-ui dialogs offer a way out.
+	 */
+	private static function render_start_actions(): void {
+		?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-ui__spacing-top--5">
+			<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"><?php esc_html_e( 'Start gift', 'newspack-plugin' ); ?></button>
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--justify-center">
+				<button type="button" class="newspack-ui__link newspack-ui__modal__close"><?php esc_html_e( 'Not now', 'newspack-plugin' ); ?></button>
+			</div>
+		</div>
+		<?php
 	}
 
 	/**
@@ -448,6 +453,7 @@ class My_Account_Gift_Subscriptions {
 		<input type="hidden" name="action" value="<?php echo esc_attr( Gift_Subscriptions::OPEN_ACTION ); ?>">
 		<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::LINK_GIFT_ARG ); ?>" value="<?php echo esc_attr( $subscription->get_id() ); ?>">
 		<?php
+		self::render_start_actions();
 		Newspack_UI::generate_modal(
 			[
 				'id'          => 'open-gift',
@@ -456,17 +462,6 @@ class My_Account_Gift_Subscriptions {
 				'content'     => ob_get_clean(),
 				'form'        => 'post',
 				'form_action' => \admin_url( 'admin-post.php' ),
-				'actions'     => [
-					'confirm' => [
-						'label' => __( 'Start gift', 'newspack-plugin' ),
-						'type'  => 'primary',
-					],
-					'cancel'  => [
-						'label'  => __( 'Not now', 'newspack-plugin' ),
-						'type'   => 'ghost',
-						'action' => 'close',
-					],
-				],
 			]
 		);
 		echo '</div>';

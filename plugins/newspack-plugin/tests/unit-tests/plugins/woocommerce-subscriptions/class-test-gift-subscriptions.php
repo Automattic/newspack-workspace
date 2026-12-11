@@ -1878,6 +1878,26 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Both dialogs that start a gift submit with a "Start gift" button and close with a
+	 * "Not now" link under it, styled as a newspack-ui link, not a button.
+	 */
+	public function test_start_gift_dialogs_offer_not_now_as_a_link() {
+		$gift = $this->create_waiting_gift();
+		wp_set_current_user( $this->recipient_id );
+
+		$dialogs = [
+			'confirm' => $this->capture( fn() => My_Account_Gift_Subscriptions::render_waiting_callout( $gift ) ),
+			'open'    => $this->capture( fn() => My_Account_Gift_Subscriptions::render_open_dialog( $gift ) ),
+		];
+		foreach ( $dialogs as $name => $html ) {
+			$form = substr( $html, (int) strpos( $html, '<form' ), (int) strpos( $html, '</form>' ) - (int) strpos( $html, '<form' ) );
+			$this->assertMatchesRegularExpression( '/<button class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide" type="submit">Start gift<\/button>/', $form, $name );
+			$this->assertMatchesRegularExpression( '/<button class="newspack-ui__link newspack-ui__modal__close" type="button">Not now<\/button>/', $form, $name );
+			$this->assertSame( 1, substr_count( $html, 'Not now' ), $name . ': no ghost button as well.' );
+		}
+	}
+
+	/**
 	 * The giver's resend button is a small button too.
 	 */
 	public function test_resend_button_is_small() {
