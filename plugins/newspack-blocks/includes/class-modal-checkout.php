@@ -1003,8 +1003,9 @@ final class Modal_Checkout {
 		$button_label = isset( $_GET['after_success_button_label'] ) && is_string( $_GET['after_success_button_label'] ) ? sanitize_text_field( wp_unslash( $_GET['after_success_button_label'] ) ) : '';
 		$behavior     = isset( $_GET['after_success_behavior'] ) && is_string( $_GET['after_success_behavior'] ) ? sanitize_text_field( wp_unslash( $_GET['after_success_behavior'] ) ) : '';
 		$after_url    = isset( $_GET['after_success_url'] ) && is_string( $_GET['after_success_url'] ) ? esc_url_raw( wp_unslash( $_GET['after_success_url'] ) ) : '';
+		$gift         = isset( $_GET['newspack_gift'] ) && is_scalar( $_GET['newspack_gift'] ) && absint( $_GET['newspack_gift'] );
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		return self::build_url_triggered_button_attrs(
+		$attrs = self::build_url_triggered_button_attrs(
 			$product->get_type(),
 			$product_id,
 			$variation_id,
@@ -1015,6 +1016,11 @@ final class Modal_Checkout {
 				'button_label' => $button_label,
 			]
 		);
+		// The block decides whether the gift can be sold, as it does for one an editor added.
+		if ( $attrs && $gift ) {
+			$attrs['gift'] = true;
+		}
+		return $attrs;
 	}
 
 	/**

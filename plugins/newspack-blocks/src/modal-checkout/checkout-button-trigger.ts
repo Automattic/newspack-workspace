@@ -55,14 +55,28 @@ export const SYNTHESIZED_CONTAINER_SELECTOR = '.newspack-blocks__url-triggered-c
 const isSynthesized = ( element: Element ): boolean => Boolean( element.closest( SYNTHESIZED_CONTAINER_SELECTOR ) );
 
 /**
- * Whether a checkout button form starts a gift checkout. A link only resolves to
- * one when it asks for a gift, so a plain checkout link never buys a gift.
+ * Whether a checkout button form starts a gift checkout.
  *
  * @param {HTMLFormElement|null} form The form to test.
  *
  * @return {boolean} Whether the form carries the gift flag.
  */
 const isGiftForm = ( form: HTMLFormElement | null ): boolean => Boolean( form?.querySelector( 'input[name="newspack_gift"]' ) );
+
+/**
+ * Whether a button can serve a link for or not for a gift. A plain link never uses a
+ * gift button, and a gift link only uses a page's gift buttons. The synthesized
+ * button is built from the link itself, so it serves a gift link either way: it
+ * carries the gift flag whenever the gift can be sold.
+ *
+ * @param {Element}              button The checkout button block.
+ * @param {HTMLFormElement|null} form   Its form.
+ * @param {boolean}              gift   Whether the link asks for a gift.
+ *
+ * @return {boolean} Whether the button can serve the link.
+ */
+const servesGiftLink = ( button: Element, form: HTMLFormElement | null, gift: boolean ): boolean =>
+	gift ? isSynthesized( button ) || isGiftForm( form ) : ! isGiftForm( form );
 
 /**
  * Find a checkout button form matching the requested product.
@@ -80,8 +94,8 @@ const isGiftForm = ( form: HTMLFormElement | null ): boolean => Boolean( form?.q
  *                                                   page-authored buttons only, true
  *                                                   for synthesized ones only, null
  *                                                   (default) for both.
- * @param {boolean}              options.gift        Whether the link asks for a gift;
- *                                                   gift buttons are skipped otherwise.
+ * @param {boolean}              options.gift        Whether the link asks for a gift.
+ *                                                   See servesGiftLink().
  *
  * @return {HTMLFormElement|null} The matching form, or null.
  */
@@ -104,7 +118,7 @@ export function findCheckoutButtonForm(
 		}
 		const form = button.querySelector( 'form' );
 		const data = readCheckoutData( form );
-		if ( ! data || ( ! gift && isGiftForm( form ) ) ) {
+		if ( ! data || ! servesGiftLink( button, form, gift ) ) {
 			return;
 		}
 		if ( String( data.product_id ) !== String( productId ) ) {
@@ -151,7 +165,7 @@ function findContextDonorForm( root: Document | HTMLElement, productId: string, 
 		}
 		const form = button.querySelector( 'form' );
 		const data = readCheckoutData( form );
-		if ( ! data || String( data.product_id ) !== String( productId ) || ( ! gift && isGiftForm( form ) ) ) {
+		if ( ! data || String( data.product_id ) !== String( productId ) || ! servesGiftLink( button, form, gift ) ) {
 			return;
 		}
 		if ( ! data.variation_id ) {
@@ -391,7 +405,13 @@ export function appendUtmFields( form: HTMLFormElement | null, params: Record< s
  * page-authored form wins the resolution instead, whichever of them that form
  * does not carry never reaches the checkout.
  */
-export const LINK_CONTEXT_PARAMS: string[] = [ 'coupon', 'after_success_behavior', 'after_success_url', 'after_success_button_label' ];
+export const LINK_CONTEXT_PARAMS: string[] = [
+	'coupon',
+	'after_success_behavior',
+	'after_success_url',
+	'after_success_button_label',
+	'newspack_gift',
+];
 
 /**
  * Name the link params the resolved form has no field for.

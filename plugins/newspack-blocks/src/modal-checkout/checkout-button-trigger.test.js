@@ -620,4 +620,28 @@ describe( 'resolveCheckoutButtonForm — gift buttons', () => {
 		const giftForm = root.querySelector( '.wp-block-newspack-blocks-checkout-button form' );
 		expect( resolveCheckoutButtonForm( root, '1406', null, { ...PICKER_OPTIONS, gift: true } ) ).toBe( giftForm );
 	} );
+
+	it( 'serves each link with its own kind of button when a regular one comes first', () => {
+		const root = render( checkoutButton( { product_id: '1406' } ) + giftButton( { product_id: '1406' } ) );
+		const [ regularForm, giftForm ] = root.querySelectorAll( '.wp-block-newspack-blocks-checkout-button form' );
+		expect( resolveCheckoutButtonForm( root, '1406', null, { ...PICKER_OPTIONS, gift: true } ) ).toBe( giftForm );
+		expect( resolveCheckoutButtonForm( root, '1406', null, PICKER_OPTIONS ) ).toBe( regularForm );
+	} );
+
+	it( 'takes the picker context from the gift button for a gift link when a regular one comes first', () => {
+		const root = render(
+			checkoutButton( { product_id: '1406', is_variable: true } ) +
+				giftButton( { product_id: '1406', is_variable: true } ) +
+				variationPicker( '1406', [ '1407' ] )
+		);
+		const result = resolveCheckoutButtonForm( root, '1406', '1407', { ...PICKER_OPTIONS, gift: true } );
+		expect( result?.querySelector( 'input[name="newspack_gift"]' ) ).toBeTruthy();
+	} );
+
+	it( 'serves a gift link on a page with only a regular button with the synthesized button', () => {
+		const synthesized = `<div class="${ SYNTHESIZED_CONTAINER_SELECTOR.slice( 1 ) }">${ checkoutButton( { product_id: '1406' } ) }</div>`;
+		const root = render( checkoutButton( { product_id: '1406' } ) + synthesized );
+		const synthesizedForm = root.querySelector( `${ SYNTHESIZED_CONTAINER_SELECTOR } form` );
+		expect( resolveCheckoutButtonForm( root, '1406', null, { ...PICKER_OPTIONS, gift: true } ) ).toBe( synthesizedForm );
+	} );
 } );
