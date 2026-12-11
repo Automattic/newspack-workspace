@@ -749,7 +749,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		}
 		$this->assertStringContainsString( 'Ben &amp; Co', $html );
 		$this->assertStringContainsString( 'Product 9302, 1 month', $html );
-		$this->assertMatchesRegularExpression( '/<span class="newspack-ui__status newspack-ui__status--warning"><svg.*?<\/svg>Not paid yet<\/span>/s', $html );
+		$this->assertMatchesRegularExpression( '/<span class="newspack-ui__status newspack-ui__status--warning"><svg.*?<\/svg>Unpaid<\/span>/s', $html );
 		$this->assertMatchesRegularExpression( '/<a href="[^"]+" class="newspack-ui__link">\s*View\s*<span class="screen-reader-text">\s*gift for Ben &amp; Co\s*<\/span>/', $html );
 		$this->assertStringNotContainsString( 'Pay ', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__button', $html );

@@ -569,7 +569,7 @@ class Gift_Subscriptions {
 	public static function get_state_label( string $state, bool $for_giver = true ): string {
 		$labels = $for_giver
 			? [
-				'unpaid' => __( 'Not paid yet', 'newspack-plugin' ),
+				'unpaid' => __( 'Unpaid', 'newspack-plugin' ),
 				'sent'   => __( 'Waiting to be opened', 'newspack-plugin' ),
 				'active' => __( 'Opened', 'newspack-plugin' ),
 				'ended'  => __( 'Ended', 'newspack-plugin' ),

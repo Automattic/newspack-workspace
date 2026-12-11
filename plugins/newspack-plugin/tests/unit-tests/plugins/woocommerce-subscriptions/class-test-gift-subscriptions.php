@@ -1135,7 +1135,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift whose payment hasn't come through reads as not paid yet to its giver,
+	 * A gift whose payment hasn't come through reads as unpaid to its giver,
 	 * not sent, until the order is paid.
 	 */
 	public function test_unpaid_gift_reads_as_not_paid_yet() {
@@ -1144,7 +1144,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift->get_parent()->data['status'] = 'on-hold';
 
 		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $gift ) );
-		$this->assertSame( 'Not paid yet', Gift_Subscriptions::get_state_label( 'unpaid' ) );
+		$this->assertSame( 'Unpaid', Gift_Subscriptions::get_state_label( 'unpaid' ) );
 
 		$gift->get_parent()->data['status'] = 'processing';
 		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $gift ), 'Not sent until the gift email can go out.' );
@@ -1154,7 +1154,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift whose payment failed reads as not paid yet, so its giver can pay again; one
+	 * A gift whose payment failed reads as unpaid, so its giver can pay again; one
 	 * whose order was refunded or cancelled has ended.
 	 */
 	public function test_failed_payment_reads_as_not_paid_yet() {
@@ -1909,7 +1909,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$ended->set_status( 'expired' );
 
 		$expected = [
-			[ $unpaid, 'warning', 'Not paid yet' ],
+			[ $unpaid, 'warning', 'Unpaid' ],
 			[ $sent, '', 'Waiting to be opened' ],
 			[ $opened, 'success', 'Opened' ],
 			[ $ended, '', 'Ended' ],
@@ -1933,7 +1933,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_giver_labels_leave_out_active() {
 		$labels = array_map( [ Gift_Subscriptions::class, 'get_state_label' ], [ 'unpaid', 'sent', 'active', 'ended' ] );
 
-		$this->assertSame( [ 'Not paid yet', 'Waiting to be opened', 'Opened', 'Ended' ], $labels );
+		$this->assertSame( [ 'Unpaid', 'Waiting to be opened', 'Opened', 'Ended' ], $labels );
 		$this->assertSame( 'Active', Gift_Subscriptions::get_state_label( 'active', false ), 'The recipient still sees their gift as active.' );
 	}
 
