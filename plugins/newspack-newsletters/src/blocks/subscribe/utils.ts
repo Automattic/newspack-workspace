@@ -75,3 +75,21 @@ export const usesSiteButtonStyle = (
 	textColor: string | undefined,
 	isBlockTheme: boolean = !! window.newspackIsBlockTheme
 ): boolean => isBlockTheme && ( backgroundColor ?? '#dd3333' ) === '#dd3333' && ( textColor ?? '#ffffff' ) === '#ffffff';
+
+/** The verification fields of a subscribe response. */
+type VerificationResponse = { registered?: boolean; verified?: boolean; verification_nonce?: string };
+
+/**
+ * Whether a signup should open the verification modal.
+ *
+ * Only on a page with a content gate: a gate that requires verification stays
+ * closed until the reader verifies, and the page may offer no other way to.
+ * Elsewhere the reader verifies later from My Account.
+ *
+ * @param status      HTTP status of the subscribe response.
+ * @param response    The subscribe response.
+ * @param pageHasGate Whether the page shows a content gate.
+ * @return Whether to open the modal.
+ */
+export const shouldOfferVerification = ( status: number, response: VerificationResponse | undefined, pageHasGate: boolean ): boolean =>
+	pageHasGate && 200 === status && !! response?.registered && true !== response?.verified && !! response?.verification_nonce;
