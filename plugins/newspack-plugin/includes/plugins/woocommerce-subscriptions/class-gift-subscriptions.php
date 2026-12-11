@@ -2350,8 +2350,9 @@ final class Gift_Subscriptions {
 
 	/**
 	 * The gifting extension's eraser for subscriptions someone received, minus gifts. It
-	 * cancels and anonymises each one, which would take a gift from the giver who paid for
-	 * it; erase_recipient_data() clears what a gift holds about its recipient instead.
+	 * cancels and anonymizes each one, which would take a gift from the giver who paid for
+	 * it; erase_recipient_data() clears what a gift holds about its recipient instead, and
+	 * reports it, so the extension's own report leaves gifts out.
 	 *
 	 * @param string $email_address Email address of the person to erase.
 	 * @param int    $page          Page of results.
@@ -2366,15 +2367,28 @@ final class Gift_Subscriptions {
 				'done'           => true,
 			];
 		}
-		$keep_gifts = function ( $erase, $subscription ) {
-			return self::is_gift( $subscription ) ? false : $erase;
+		$skipped        = [];
+		$retained_other = false;
+		$keep_gifts     = function ( $erase, $subscription ) use ( &$skipped, &$retained_other ) {
+			if ( self::is_gift( $subscription ) ) {
+				/* translators: %s: subscription number. */
+				$skipped[] = sprintf( __( 'Personal data within subscription %s has been retained.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
+				return false;
+			}
+			$retained_other = $retained_other || ! $erase;
+			return $erase;
 		};
 		\add_filter( 'woocommerce_privacy_erase_subscription_personal_data', $keep_gifts, PHP_INT_MAX, 2 );
 		try {
-			return call_user_func( self::$extension_gift_eraser, $email_address, $page );
+			$response = call_user_func( self::$extension_gift_eraser, $email_address, $page );
 		} finally {
 			\remove_filter( 'woocommerce_privacy_erase_subscription_personal_data', $keep_gifts, PHP_INT_MAX );
 		}
+		if ( $skipped && is_array( $response ) ) {
+			$response['messages']       = array_values( array_diff( (array) ( $response['messages'] ?? [] ), $skipped ) );
+			$response['items_retained'] = $retained_other;
+		}
+		return $response;
 	}
 
 	/**

@@ -802,10 +802,23 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$plain = $this->create_subscription();
 		$seen  = [];
 		$fake  = function ( $email_address, $page ) use ( $gift, $plain, &$seen ) {
+			$response = [
+				'items_removed'  => false,
+				'items_retained' => false,
+				'messages'       => [],
+				'done'           => true,
+			];
 			foreach ( [ $gift, $plain ] as $subscription ) {
 				$seen[ $subscription->get_id() ] = apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $subscription );
+				if ( $seen[ $subscription->get_id() ] ) {
+					$response['messages'][]    = sprintf( 'Removed personal data from subscription %s.', $subscription->get_order_number() );
+					$response['items_removed'] = true;
+				} else {
+					$response['messages'][]     = sprintf( 'Personal data within subscription %s has been retained.', $subscription->get_order_number() );
+					$response['items_retained'] = true;
+				}
 			}
-			return [ 'done' => true ];
+			return $response;
 		};
 		$register = function ( $erasers ) use ( $fake ) {
 			$erasers[ Gift_Subscriptions::EXTENSION_ERASER ] = [
@@ -819,9 +832,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'wp_privacy_personal_data_erasers', $register );
 
 		$this->assertSame( [ Gift_Subscriptions::class, 'erase_extension_gift_data' ], $erasers[ Gift_Subscriptions::EXTENSION_ERASER ]['callback'] );
-		call_user_func( $erasers[ Gift_Subscriptions::EXTENSION_ERASER ]['callback'], 'sam.okafor@yourgroovydomain.com', 1 );
+		$response = call_user_func( $erasers[ Gift_Subscriptions::EXTENSION_ERASER ]['callback'], 'sam.okafor@yourgroovydomain.com', 1 );
+		$this->assertSame( [ sprintf( 'Removed personal data from subscription %s.', $plain->get_order_number() ) ], $response['messages'], 'The report leaves the gift out.' );
+		$this->assertFalse( $response['items_retained'] );
 
-		$this->assertFalse( $seen[ $gift->get_id() ], 'The gift isn’t cancelled.' );
+		$this->assertFalse( $seen[ $gift->get_id() ], 'The gift isn’t canceled.' );
 		$this->assertTrue( $seen[ $plain->get_id() ], 'Other subscriptions are erased as before.' );
 		$this->assertTrue( apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $gift ), 'Only that eraser skips gifts.' );
 	}
