@@ -126,60 +126,103 @@ class Newspack_Test_My_Account extends WP_UnitTestCase {
 		wp_delete_post( $wc_page_id, true );
 	}
 
+	const WC_ACCOUNT_CONTENT = '<!-- wp:shortcode -->[woocommerce_my_account]<!-- /wp:shortcode -->';
+
 	/**
-	 * WooCommerce adopts the existing native account page rather than creating
-	 * a second one.
+	 * Create a native account page and register it.
+	 *
+	 * @param string $content Page content.
+	 * @param string $status  Page status.
+	 * @return int
 	 */
-	public function test_woocommerce_adopts_native_page() {
+	private function create_native_page( $content, $status = 'publish' ) {
 		$page_id = self::factory()->post->create(
 			[
 				'post_type'    => 'page',
-				'post_name'    => 'my-account',
-				'post_content' => '[newspack_my_account]',
+				'post_status'  => $status,
+				'post_content' => $content,
 			]
 		);
 		update_option( My_Account::PAGE_ID_OPTION, $page_id );
-		delete_option( 'woocommerce_myaccount_page_id' );
-
-		if ( function_exists( 'wc_create_page' ) ) {
-			$result = wc_create_page( 'my-account', 'woocommerce_myaccount_page_id', 'My account', '<!-- wp:shortcode -->[woocommerce_my_account]<!-- /wp:shortcode -->' );
-		} else {
-			$result = apply_filters( 'woocommerce_create_page_id', null, 'my-account', '' );
-		}
-
-		$this->assertSame( $page_id, (int) $result );
-		$this->assertNull( get_page_by_path( 'my-account-3' ) );
-		$this->assertNull( get_page_by_path( 'my-account-2' ) );
-		$this->assertStringContainsString( '[woocommerce_my_account]', get_post( $page_id )->post_content );
-
-		delete_option( 'woocommerce_myaccount_page_id' );
-		delete_option( My_Account::PAGE_ID_OPTION );
-		wp_delete_post( $page_id, true );
+		return $page_id;
 	}
 
 	/**
-	 * Adoption leaves other pages, a customised native page and a missing
-	 * native page alone.
+	 * A plain native page is adopted and its shortcode swapped.
 	 */
-	public function test_woocommerce_adoption_is_conservative() {
-		$page_id = self::factory()->post->create(
-			[
-				'post_type'    => 'page',
-				'post_content' => 'Custom content',
-			]
-		);
-		update_option( My_Account::PAGE_ID_OPTION, $page_id );
+	public function test_woocommerce_adopts_native_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
 
-		$this->assertSame( 0, My_Account::adopt_native_page_for_woocommerce( 0, 'shop' ) );
-		$this->assertSame( 99, My_Account::adopt_native_page_for_woocommerce( 99, 'my-account' ) );
-		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( 0, 'my-account' ) );
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( '[woocommerce_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * Publisher content and block wrappers survive; only the token changes.
+	 */
+	public function test_woocommerce_adoption_keeps_surrounding_content() {
+		$content = '<!-- wp:paragraph --><p>Welcome back</p><!-- /wp:paragraph --><!-- wp:shortcode -->[newspack_my_account]<!-- /wp:shortcode -->';
+		$page_id = $this->create_native_page( $content );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( str_replace( '[newspack_my_account]', '[woocommerce_my_account]', $content ), get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A private native page is still adopted.
+	 */
+	public function test_woocommerce_adopts_private_native_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]', 'private' );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+	}
+
+	/**
+	 * A native page without the account shortcode is not adopted or modified.
+	 */
+	public function test_woocommerce_does_not_adopt_page_without_shortcode() {
+		$page_id = $this->create_native_page( 'Custom content' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
 		$this->assertSame( 'Custom content', get_post( $page_id )->post_content );
+	}
 
-		wp_trash_post( $page_id );
-		$this->assertSame( 0, My_Account::adopt_native_page_for_woocommerce( 0, 'my-account' ) );
+	/**
+	 * An ID WooCommerce already found passes through.
+	 */
+	public function test_woocommerce_adoption_passes_through_found_id() {
+		$this->create_native_page( '[newspack_my_account]' );
 
-		delete_option( My_Account::PAGE_ID_OPTION );
-		wp_delete_post( $page_id, true );
+		$this->assertSame( 99, My_Account::adopt_native_page_for_woocommerce( 99, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+	}
+
+	/**
+	 * Other WooCommerce pages are untouched.
+	 */
+	public function test_woocommerce_adoption_ignores_other_pages() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'cart', '<!-- wp:shortcode -->[woocommerce_cart]<!-- /wp:shortcode -->' ) );
+		$this->assertSame( '[newspack_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A trashed native page is not adopted.
+	 */
+	public function test_woocommerce_does_not_adopt_trashed_page() {
+		$page_id = $this->create_native_page( '[newspack_my_account]', 'trash' );
+
+		$this->assertNull( My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
+		$this->assertSame( '[newspack_my_account]', get_post( $page_id )->post_content );
+	}
+
+	/**
+	 * A translated slug is still recognized through the content.
+	 */
+	public function test_woocommerce_adopts_native_page_with_translated_slug() {
+		$page_id = $this->create_native_page( '[newspack_my_account]' );
+
+		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'mon-compte', self::WC_ACCOUNT_CONTENT ) );
 	}
 
 	/**
