@@ -216,13 +216,7 @@ class My_Account_Gift_Subscriptions {
 			\add_action(
 				'wp_footer',
 				function () use ( $plans ) {
-					self::render_plan_picker(
-						self::PICKER_ID,
-						Gift_Subscriptions::get_checkout_title(),
-						__( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' ),
-						$plans,
-						true
-					);
+					self::render_plan_picker( $plans );
 				}
 			);
 		} else {
@@ -232,15 +226,14 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * A modal to pick a plan, which opens the modal checkout for it.
+	 * A modal to pick the plan to give, which opens the gift checkout for it.
 	 *
-	 * @param string $id          Modal ID.
-	 * @param string $title       Title.
-	 * @param string $description Text under the title.
-	 * @param array  $plans       Products by billing frequency.
-	 * @param bool   $gift        Whether the plan is bought as a gift.
+	 * @param array $plans Products by billing frequency.
 	 */
-	public static function render_plan_picker( string $id, string $title, string $description, array $plans, bool $gift ): void {
+	public static function render_plan_picker( array $plans ): void {
+		$id          = self::PICKER_ID;
+		$title       = Gift_Subscriptions::get_checkout_title();
+		$description = __( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' );
 		$frequencies = array_keys( $plans );
 		?>
 		<dialog id="newspack-my-account__<?php echo esc_attr( $id ); ?>" class="newspack-ui newspack-ui__modal-container" data-state="closed">
@@ -254,9 +247,7 @@ class My_Account_Gift_Subscriptions {
 					</button>
 				</header>
 				<div class="newspack-ui__modal__content">
-					<?php if ( $description ) : ?>
-						<p><?php echo esc_html( $description ); ?></p>
-					<?php endif; ?>
+					<p><?php echo esc_html( $description ); ?></p>
 					<form class="newspack__subscription-tiers__form" target="newspack_modal_checkout_iframe" data-title="<?php echo esc_attr( $title ); ?>">
 						<div class="newspack-ui__segmented-control">
 							<?php
@@ -269,7 +260,7 @@ class My_Account_Gift_Subscriptions {
 									<div class="newspack-ui__segmented-control__panel">
 										<?php
 										foreach ( $products as $index => $product ) {
-											Subscriptions_Tiers::render_product_card( $product, selected: $frequency === $frequencies[0] && 0 === $index, price_html: $gift ? self::get_gift_price_label( $product ) : null );
+											Subscriptions_Tiers::render_product_card( $product, selected: $frequency === $frequencies[0] && 0 === $index, price_html: self::get_gift_price_label( $product ) );
 										}
 										?>
 									</div>
@@ -278,9 +269,7 @@ class My_Account_Gift_Subscriptions {
 						</div>
 						<input type="hidden" name="newspack_checkout" value="1">
 						<input type="hidden" name="modal_checkout" value="1">
-						<?php if ( $gift ) : ?>
-							<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::CART_ITEM_KEY ); ?>" value="1">
-						<?php endif; ?>
+						<input type="hidden" name="<?php echo esc_attr( Gift_Subscriptions::CART_ITEM_KEY ); ?>" value="1">
 						<button type="submit" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide"><?php esc_html_e( 'Continue', 'newspack-plugin' ); ?></button>
 					</form>
 				</div>
