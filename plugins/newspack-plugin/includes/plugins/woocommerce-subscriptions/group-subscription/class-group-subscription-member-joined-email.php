@@ -12,17 +12,30 @@ defined( 'ABSPATH' ) || exit;
 /**
  * The "Group member joined" email, sent to a group subscription's owner each time a
  * reader joins by accepting an invitation, following the group's invite link or
- * verifying an address on one of the group's email domains.
+ * verifying an address on one of the group's email domains. A verification made for
+ * the reader, from WP-CLI or a Google sign-in, also counts as a domain join.
  *
- * Only those reader-driven joins send it, through Group_Subscription::join(). Members
- * an admin adds, through wp-admin, the API or abilities, and the Teams migration go
- * through Group_Subscription::update_members() directly and send nothing.
+ * Only those reader-driven joins send it, through the
+ * `newspack_group_subscription_member_joined` action Group_Subscription::join() fires.
+ * Members an admin adds, through wp-admin, the API or abilities, and the Teams
+ * migration go through Group_Subscription::update_members() directly and send nothing.
  */
 final class Group_Subscription_Member_Joined_Email {
 	const EMAIL_TYPE = 'group-subscription-member-joined';
 
 	/**
-	 * Register the email, behind the same Access Control flag as the invitation.
+	 * Transient prefix marking a member the owner was told about in the last day.
+	 */
+	const NOTIFIED_TRANSIENT_PREFIX = 'newspack_group_joined_notified_';
+
+	/**
+	 * How many characters of a reader's chosen name the email shows.
+	 */
+	const NAME_MAX_LENGTH = 60;
+
+	/**
+	 * Register the email and its sending, behind the same Access Control flag as the
+	 * invitation.
 	 */
 	public static function init(): void {
 		if ( ! Content_Gate::is_newspack_feature_enabled() ) {
@@ -30,6 +43,7 @@ final class Group_Subscription_Member_Joined_Email {
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
 		add_filter( 'newspack_email_preview_substitutions', [ __CLASS__, 'add_preview_substitutions' ], 11, 2 );
+		add_action( 'newspack_group_subscription_member_joined', [ __CLASS__, 'send' ], 10, 2 );
 	}
 
 	/**
@@ -50,7 +64,7 @@ final class Group_Subscription_Member_Joined_Email {
 			'available_placeholders' => Reader_Lifecycle_Emails::with_common_placeholders(
 				[
 					[
-						'label'    => __( "the new member's name", 'newspack-plugin' ),
+						'label'    => __( "the new member's name, or their email address when they haven't set a name", 'newspack-plugin' ),
 						'template' => '*MEMBER_NAME*',
 					],
 					[
@@ -65,10 +79,10 @@ final class Group_Subscription_Member_Joined_Email {
 						'label'    => __( 'the group name', 'newspack-plugin' ),
 						'template' => '*GROUP_NAME*',
 					],
-					self::get_group_label_placeholder(),
+					Group_Subscription::get_label_placeholder(),
 					[
-						'label'    => __( 'the seats in use, such as "5 of 6 seats"', 'newspack-plugin' ),
-						'template' => '*SEATS_USED*',
+						'label'    => __( 'how full the group is, such as "Your group is using 5 of 6 seats." or, with no seat limit, "Your group has 2 members."', 'newspack-plugin' ),
+						'template' => '*GROUP_SIZE*',
 					],
 					[
 						'label'    => __( "link to the group's page in My Account", 'newspack-plugin' ),
@@ -99,7 +113,7 @@ final class Group_Subscription_Member_Joined_Email {
 				'*MEMBER*'       => self::format_member( __( 'Sample Reader', 'newspack-plugin' ), 'sample.reader@example.com' ),
 				'*GROUP_NAME*'   => __( 'Newsroom', 'newspack-plugin' ),
 				'*GROUP_LABEL*'  => Group_Subscription::get_label_lower( 'singular' ),
-				'*SEATS_USED*'   => self::format_seats_used( 5, 6 ),
+				'*GROUP_SIZE*'   => self::format_group_size( 5, 6 ),
 			]
 		);
 		$substitutions['url']  = array_merge(
@@ -113,13 +127,14 @@ final class Group_Subscription_Member_Joined_Email {
 
 	/**
 	 * Email the group's owner that a reader joined. Does nothing when the group has
-	 * no owner, or when the owner is the one joining.
+	 * no owner, when the owner is the one joining, or when the owner was already told
+	 * about this member in the last day, so leaving and rejoining can't flood their inbox.
 	 *
 	 * @param \WC_Subscription|int $subscription The group subscription joined.
 	 * @param int                  $member_id    The reader who joined.
 	 * @return bool Whether the email was sent.
 	 */
-	public static function send( $subscription, int $member_id ): bool {
+	public static function send( \WC_Subscription|int $subscription, int $member_id ): bool {
 		$subscription = WooCommerce_Subscriptions::sanitize_subscription( $subscription );
 		if ( ! $subscription ) {
 			return false;
@@ -130,13 +145,17 @@ final class Group_Subscription_Member_Joined_Email {
 		if ( ! $owner || ! $member || $owner_id === $member_id ) {
 			return false;
 		}
+		$notified_key = self::NOTIFIED_TRANSIENT_PREFIX . $subscription->get_id() . '_' . $member_id;
+		if ( get_transient( $notified_key ) ) {
+			return false;
+		}
 
-		return Reader_Lifecycle_Emails::send(
+		$sent = Reader_Lifecycle_Emails::send(
 			self::EMAIL_TYPE,
 			$owner->user_email,
 			function () use ( $subscription, $member ) {
 				$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-				$name     = Reader_Activation::has_email_derived_display_name( $member ) ? '' : (string) $member->display_name;
+				$name     = Reader_Activation::has_email_derived_display_name( $member ) ? '' : self::shorten_name( (string) $member->display_name );
 				return [
 					[
 						'template' => '*MEMBER_NAME*',
@@ -154,14 +173,11 @@ final class Group_Subscription_Member_Joined_Email {
 						'template' => '*GROUP_NAME*',
 						'value'    => esc_html( (string) ( $settings['name'] ?? '' ) ),
 					],
+					Group_Subscription::get_label_placeholder(),
 					[
-						'template' => '*GROUP_LABEL*',
-						'value'    => esc_html( Group_Subscription::get_label_lower( 'singular' ) ),
-					],
-					[
-						'template' => '*SEATS_USED*',
+						'template' => '*GROUP_SIZE*',
 						'value'    => esc_html(
-							self::format_seats_used(
+							self::format_group_size(
 								Group_Subscription::get_member_count( $subscription ),
 								Group_Subscription::get_member_capacity( $subscription )
 							)
@@ -174,19 +190,20 @@ final class Group_Subscription_Member_Joined_Email {
 				];
 			}
 		);
+		if ( $sent ) {
+			set_transient( $notified_key, 1, DAY_IN_SECONDS );
+		}
+		return $sent;
 	}
 
 	/**
-	 * Editor description of the *GROUP_LABEL* placeholder, which the group emails fill
-	 * with the site's own word for a group, as set in its group subscription settings.
+	 * A reader's chosen name, cut short so a long one can't take over the subject line.
 	 *
-	 * @return array
+	 * @param string $name Display name.
+	 * @return string
 	 */
-	public static function get_group_label_placeholder(): array {
-		return [
-			'label'    => __( 'your site\'s word for a group, such as "group" or "team"', 'newspack-plugin' ),
-			'template' => '*GROUP_LABEL*',
-		];
+	private static function shorten_name( string $name ): string {
+		return function_exists( 'mb_strimwidth' ) ? mb_strimwidth( $name, 0, self::NAME_MAX_LENGTH, '…' ) : $name;
 	}
 
 	/**
@@ -203,20 +220,22 @@ final class Group_Subscription_Member_Joined_Email {
 	}
 
 	/**
-	 * The seats in use, worded as the group's card in My Account words them. The count
-	 * includes the owner, who fills a seat.
+	 * How full the group is, as a sentence: the seats in use out of the seats bought,
+	 * or, for a group with no seat limit, how many members it has. Both counts include
+	 * the owner, who fills a seat.
 	 *
-	 * @param int      $used     People in the group, owner included.
+	 * @param int      $people   People in the group, owner included.
 	 * @param int|null $capacity Total seats, or null when unlimited.
 	 * @return string
 	 */
-	private static function format_seats_used( int $used, ?int $capacity ): string {
+	private static function format_group_size( int $people, ?int $capacity ): string {
+		$label = Group_Subscription::get_label_lower( 'singular' );
 		if ( $capacity ) {
-			/* translators: 1: number of seats taken, 2: total seats */
-			return sprintf( _x( '%1$d of %2$d seats', 'group seat count', 'newspack-plugin' ), $used, $capacity );
+			/* translators: 1: the site's word for a group, such as "group" or "team". 2: seats in use. 3: total seats. */
+			return sprintf( __( 'Your %1$s is using %2$d of %3$d seats.', 'newspack-plugin' ), $label, $people, $capacity );
 		}
-		/* translators: %d: number of seats taken */
-		return sprintf( _n( '%d seat', '%d seats', $used, 'newspack-plugin' ), $used );
+		/* translators: 1: the site's word for a group, such as "group" or "team". 2: number of members. */
+		return sprintf( _n( 'Your %1$s has %2$d member.', 'Your %1$s has %2$d members.', $people, 'newspack-plugin' ), $label, $people );
 	}
 
 	/**

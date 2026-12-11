@@ -114,6 +114,7 @@ class Group_Subscription_Invite {
 			return;
 		}
 		add_filter( 'newspack_email_configs', [ __CLASS__, 'add_email_config' ] );
+		add_filter( 'newspack_email_preview_substitutions', [ __CLASS__, 'add_preview_substitutions' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'process_link_invite_request' ] );
 		add_action( 'template_redirect', [ __CLASS__, 'render_invite_notice' ] );
@@ -163,10 +164,23 @@ class Group_Subscription_Invite {
 					'label'    => __( 'the recipient email address', 'newspack-plugin' ),
 					'template' => '*RECIPIENT_EMAIL*',
 				],
-				Group_Subscription_Member_Joined_Email::get_group_label_placeholder(),
+				Group_Subscription::get_label_placeholder(),
 			],
 		];
 		return $configs;
+	}
+
+	/**
+	 * The site's own word for a group, for the email previews.
+	 *
+	 * @param array $substitutions Substitutions by bucket.
+	 * @return array
+	 */
+	public static function add_preview_substitutions( $substitutions ) {
+		if ( is_array( $substitutions ) ) {
+			$substitutions['html']['*GROUP_LABEL*'] = Group_Subscription::get_label_lower( 'singular' );
+		}
+		return $substitutions;
 	}
 
 	/**
@@ -853,10 +867,7 @@ class Group_Subscription_Invite {
 					'template' => '*RECIPIENT_EMAIL*',
 					'value'    => $email,
 				],
-				[
-					'template' => '*GROUP_LABEL*',
-					'value'    => esc_html( Group_Subscription::get_label_lower( 'singular' ) ),
-				],
+				Group_Subscription::get_label_placeholder(),
 			]
 		);
 	}

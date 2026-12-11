@@ -39,10 +39,12 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		reset_phpmailer_instance();
 		wp_set_current_user( 0 );
 		$this->register_email_config( [ Group_Subscription_Member_Joined_Email::class, 'add_email_config' ] );
+		// The class registers its hooks at plugin load, before any test defines the Access Control flag.
+		add_action( 'newspack_group_subscription_member_joined', [ Group_Subscription_Member_Joined_Email::class, 'send' ], 10, 2 );
 		$this->email_post_id = $this->create_email_post(
 			Group_Subscription_Member_Joined_Email::EMAIL_TYPE,
 			'*MEMBER_NAME* joined *GROUP_NAME*',
-			'<p>*MEMBER*|*GROUP_NAME*|*GROUP_LABEL*|*SEATS_USED*|*GROUP_URL*</p>'
+			'<p>*MEMBER*|*GROUP_NAME*|*GROUP_LABEL*|*GROUP_SIZE*|*GROUP_URL*</p>'
 		);
 	}
 
@@ -53,6 +55,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		global $subscriptions_database;
 		$subscriptions_database = [];
 		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
+		remove_action( 'newspack_group_subscription_member_joined', [ Group_Subscription_Member_Joined_Email::class, 'send' ], 10 );
 		$this->tear_down_lifecycle_emails();
 		wp_set_current_user( 0 );
 		unset( $_GET['action'], $_GET['subscription'], $_GET['key'] );
@@ -74,7 +77,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 				'user_email'   => $email,
 			]
 		);
-		update_user_meta( $user_id, '_newspack_reader', true );
+		update_user_meta( $user_id, Reader_Activation::READER, true );
 		return $user_id;
 	}
 
@@ -145,7 +148,8 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 
 	/**
 	 * Accepting an invitation emails the owner once, naming the new member, the
-	 * group and the seats in use, and a replayed acceptance sends nothing more.
+	 * group and the seats in use, and opening the accepted invitation again sends
+	 * nothing more.
 	 */
 	public function test_accepting_an_invitation_emails_the_owner_once() {
 		$owner_id  = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
@@ -161,15 +165,15 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$sent = $this->last_sent();
 		$this->assertSame( 'olivia@example.test', $sent->to[0][0] );
 		$this->assertSame( 'Sam Lee joined Harbor Desk', $sent->subject );
-		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|2 of 6 seats|', $sent->body );
+		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|Your group is using 2 of 6 seats.|', $sent->body );
 
 		$this->assertTrue( Group_Subscription_Invite::accept_invite( $group, $key, 'sam@example.test' ) );
-		$this->assertSame( 1, $this->sent_count(), 'A replayed acceptance adds no one, so it emails no one.' );
+		$this->assertSame( 1, $this->sent_count(), 'Opening the accepted invitation again sends nothing more.' );
 	}
 
 	/**
-	 * Joining through the invite link emails the owner too, with an unlimited group's
-	 * seats counted without a total.
+	 * Joining through the invite link emails the owner too. A group with no seat limit
+	 * counts its members rather than seats.
 	 */
 	public function test_joining_through_the_invite_link_emails_the_owner() {
 		$owner_id  = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
@@ -181,7 +185,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
 		$this->assertSame( 1, $this->sent_count() );
 		$this->assertSame( 'olivia@example.test', $this->last_sent()->to[0][0] );
-		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|2 seats|', $this->last_sent()->body );
+		$this->assertStringContainsString( 'Sam Lee (sam@example.test)|Harbor Desk|group|Your group has 2 members.|', $this->last_sent()->body );
 	}
 
 	/**
@@ -209,11 +213,44 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$reader_id = $this->create_reader( 'Sam Lee', 'sam@newsroom.test' );
 
 		Reader_Activation::set_reader_verified( $reader_id );
-		Group_Subscription::auto_join_by_email_domain( get_userdata( $reader_id ) );
 
 		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
-		$this->assertSame( 1, $this->sent_count(), 'A second pass over the same reader adds no one.' );
+		$this->assertSame( 1, $this->sent_count() );
 		$this->assertSame( 'Sam Lee joined Harbor Desk', $this->last_sent()->subject );
+
+		Group_Subscription::auto_join_by_email_domain( get_userdata( $reader_id ) );
+		$this->assertSame( 1, $this->sent_count(), 'A second pass over the same reader adds no one.' );
+	}
+
+	/**
+	 * A member who leaves and rejoins within a day is announced to the owner once.
+	 */
+	public function test_leaving_and_rejoining_within_a_day_emails_once() {
+		$group     = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@example.test' );
+
+		$this->follow_invite_link( $group, $reader_id );
+		Group_Subscription::update_members( $group, [], [ $reader_id ] );
+		$this->follow_invite_link( $group, $reader_id );
+
+		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
+		$this->assertSame( 1, $this->sent_count() );
+	}
+
+	/**
+	 * The member's chosen name goes into the subject as plain text and into the body
+	 * escaped, and a long one is cut short.
+	 */
+	public function test_member_name_is_escaped_in_the_body_and_capped() {
+		$group = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$this->follow_invite_link( $group, $this->create_reader( 'Sam "Lee" & O\'Brien', 'sam@example.test' ) );
+
+		$this->assertSame( 'Sam "Lee" & O\'Brien joined Harbor Desk', $this->last_sent()->subject );
+		$this->assertStringContainsString( '<p>Sam &quot;Lee&quot; &amp; O&#039;Brien (sam@example.test)|', $this->last_sent()->body );
+
+		$long_name = str_repeat( 'Reporter ', 12 );
+		$this->follow_invite_link( $group, $this->create_reader( $long_name, 'long@example.test' ) );
+		$this->assertSame( mb_strimwidth( $long_name, 0, 60, '…' ) . ' joined Harbor Desk', $this->last_sent()->subject );
 	}
 
 	/**
@@ -224,7 +261,7 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 		$group = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
 
 		$this->follow_invite_link( $group, $this->create_reader( 'Sam Lee', 'sam@example.test' ) );
-		$this->assertStringContainsString( '|Harbor Desk|team|', $this->last_sent()->body );
+		$this->assertStringContainsString( '|Harbor Desk|team|Your team has 2 members.|', $this->last_sent()->body );
 
 		$this->register_email_config( [ Group_Subscription_Invite::class, 'add_email_config' ] );
 		$this->create_email_post( Group_Subscription_Invite::EMAIL_TYPE, 'Invited', '<p>Join my *GROUP_LABEL*</p>' );
@@ -319,15 +356,17 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without the Access Control flag the email isn't offered to publishers.
+	 * Without the Access Control flag the email isn't offered to publishers, or sent.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
 	 */
 	public function test_not_registered_without_the_access_control_flag() {
 		remove_all_filters( 'newspack_email_configs' );
+		remove_all_actions( 'newspack_group_subscription_member_joined' );
 		Group_Subscription_Member_Joined_Email::init();
 		$this->assertArrayNotHasKey( Group_Subscription_Member_Joined_Email::EMAIL_TYPE, apply_filters( 'newspack_email_configs', [] ) );
+		$this->assertFalse( has_action( 'newspack_group_subscription_member_joined' ), 'Nothing is sent either.' );
 	}
 
 	/**
@@ -339,7 +378,9 @@ class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
 	public function test_registered_with_the_access_control_flag() {
 		define( 'NEWSPACK_CONTENT_GATES', true );
 		remove_all_filters( 'newspack_email_configs' );
+		remove_all_actions( 'newspack_group_subscription_member_joined' );
 		Group_Subscription_Member_Joined_Email::init();
+		$this->assertSame( 10, has_action( 'newspack_group_subscription_member_joined', [ Group_Subscription_Member_Joined_Email::class, 'send' ] ) );
 		$configs = apply_filters( 'newspack_email_configs', [] );
 		$this->assertArrayHasKey( Group_Subscription_Member_Joined_Email::EMAIL_TYPE, $configs );
 		$this->assertSame( 'reader-revenue', $configs[ Group_Subscription_Member_Joined_Email::EMAIL_TYPE ]['category'] );

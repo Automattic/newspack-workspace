@@ -21,12 +21,7 @@ return Email_Template::build(
 				'*SITE_TITLE*',
 				'*GROUP_LABEL*'
 			),
-			sprintf(
-				/* translators: 1: the site's word for a group, such as "group" or "team". 2: seats in use, such as "5 of 6 seats". */
-				__( 'Your %1$s is using %2$s.', 'newspack-plugin' ),
-				'*GROUP_LABEL*',
-				'*SEATS_USED*'
-			),
+			'*GROUP_SIZE*',
 			sprintf(
 				/* translators: %s: the site's word for a group, such as "group" or "team". */
 				__( "Don't recognize them? You can remove members from your %s page.", 'newspack-plugin' ),
@@ -39,7 +34,7 @@ return Email_Template::build(
 		],
 		'footer'     => sprintf(
 			/* translators: 1: the site's word for a group, such as "group" or "team". 2: link to site url, filled in later. */
-			__( 'You received this email because you own a %1$s subscription on %2$s.', 'newspack-plugin' ),
+			__( 'You received this email because you own this %1$s on %2$s.', 'newspack-plugin' ),
 			'*GROUP_LABEL*',
 			'%s'
 		),
