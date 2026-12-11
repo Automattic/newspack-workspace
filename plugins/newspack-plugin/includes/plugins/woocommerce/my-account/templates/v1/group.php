@@ -28,8 +28,6 @@ $settings = Group_Subscription_Settings::get_subscription_settings( $subscriptio
 $custom_name         = (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true );
 $group_label_lower   = Group_Subscription::get_label_lower( 'singular' );
 $user_id             = get_current_user_id();
-$managed             = Group_Subscription::get_managed_subscriptions_for_user( $user_id );
-$multi_group         = count( $managed ) > 1;
 $is_active           = Group_Subscription_MyAccount::is_subscription_active( $subscription );
 $invite_link         = \Newspack\Group_Subscription_Invite::get_link_invite( $subscription );
 $members             = Group_Subscription::get_members( $subscription );
@@ -40,24 +38,14 @@ $status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier(
 $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 ?>
 <div class="newspack-my-account__group">
-	<?php
-	if ( $multi_group ) {
-		\Newspack\My_Account_UI_V1::render_back_link(
-			[
-				'url'   => wc_get_endpoint_url( Group_Subscription_MyAccount::GROUP_ENDPOINT, '', wc_get_page_permalink( 'myaccount' ) ),
-				'label' => \Newspack\My_Account_UI_V1::get_back_label( Group_Subscription::get_label( 'plural' ) ),
-			]
-		);
-	}
-	?>
 	<header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
-		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l" data-group-name><?php echo esc_html( $settings['name'] ); ?></h1>
-			<span class="newspack-my-account__subscription--badges newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+			<span class="newspack-my-account__title-badges">
 				<span class="<?php echo esc_attr( implode( ' ', $status_badge_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
 			</span>
 		</div>
-		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-1">
+		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 			<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 				<?php
 				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */

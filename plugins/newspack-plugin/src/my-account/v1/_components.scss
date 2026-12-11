@@ -20,3 +20,20 @@
 		margin: var(--newspack-ui-spacer-5) 0 0;
 	}
 }
+
+.newspack-my-account__title-badges {
+	align-items: center;
+	display: inline-flex;
+	gap: var(--newspack-ui-spacer-1);
+	margin-inline-start: var(--newspack-ui-spacer-half);
+	vertical-align: middle;
+
+	> * {
+		display: flex;
+	}
+}
+
+.newspack-ui .newspack-my-account__title-badges .newspack-ui__badge.newspack-ui__badge {
+	float: none;
+	margin: 0;
+}

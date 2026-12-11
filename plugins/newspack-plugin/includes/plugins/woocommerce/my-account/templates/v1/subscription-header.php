@@ -62,13 +62,8 @@ if ( My_Account_Subscriptions::shows_ended_notice( $subscription, get_current_us
 
 $product_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
 $product    = $product_id ? \wc_get_product( $product_id ) : null;
-$back_link  = $product ? My_Account_UI_V1::get_back_link( $subscription ) : null;
-if ( $back_link && 'subscriptions' === My_Account_Donations::get_section( $subscription ) && My_Account_Donations::get_single_subscription( get_current_user_id() ) ) {
-	$back_link = null;
-}
 
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
-My_Account_UI_V1::render_back_link( $back_link );
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 	<?php
@@ -76,11 +71,11 @@ My_Account_UI_V1::render_back_link( $back_link );
 		$status_modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription );
 		$classes         = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 		?>
-		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
 				<?php echo \esc_html( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ); ?>
 			</h1>
-			<span class="newspack-my-account__subscription--badges newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+			<span class="newspack-my-account__title-badges">
 				<?php if ( $is_group_subscription ) : ?>
 					<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></span>
 				<?php endif; ?>
@@ -194,7 +189,7 @@ My_Account_UI_V1::render_back_link( $back_link );
 	$actions_more = trim( (string) ob_get_clean() );
 	if ( '' !== $actions_container || '' !== $actions_more ) :
 		?>
-	<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-1">
+	<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 		<?php if ( '' !== $actions_container ) : ?>
 		<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
 			<?php echo $actions_container; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from the escaped markup above. ?>

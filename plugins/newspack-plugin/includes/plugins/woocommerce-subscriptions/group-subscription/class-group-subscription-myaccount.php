@@ -407,7 +407,7 @@ class Group_Subscription_MyAccount {
 		}
 		if ( $manages && self::is_group_page_available() ) {
 			$parts[] = sprintf(
-				'<a href="%1$s" class="newspack-ui__link">%2$s</a>',
+				'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
 				\esc_url( self::get_group_url( $subscription ) ),
 				\esc_html(
 					sprintf(

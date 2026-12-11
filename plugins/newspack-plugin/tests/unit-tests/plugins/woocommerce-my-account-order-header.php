@@ -290,8 +290,7 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		remove_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 		unset( $GLOBALS['teams_mock_subscriptions'] );
 
-		[ $back_link, $header ] = explode( '<header', $html, 2 );
-		[ $header, $notice ]    = explode( '</header>', $header );
+		[ $header, $notice ] = explode( '</header>', $html );
 
 		$this->assertSame( 1, preg_match_all( '/<a class="[^"]*\bpay\b[^"]*"/', $html ) );
 		$this->assertStringContainsString( '>Pay $15.00</a>', $notice );
@@ -299,7 +298,6 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="https://example.test/listing/renew/">Renew listing</a>', $header );
 		$this->assertStringNotContainsString( '>View</a>', $html );
 		$this->assertStringContainsString( 'Renewal for <a class="newspack-ui__link"', $header );
-		$this->assertMatchesRegularExpression( '#<a href="' . preg_quote( esc_url( wc_get_account_endpoint_url( 'donations' ) ), '#' ) . '" class="newspack-ui__link newspack-my-account__back-link">\s*<svg.*</svg>\s*Back to Donations\s*</a>#s', $back_link );
-		$this->assertStringNotContainsString( 'newspack-my-account__subscription--back-link', $html );
+		$this->assertStringNotContainsString( 'back-link', $html );
 	}
 }

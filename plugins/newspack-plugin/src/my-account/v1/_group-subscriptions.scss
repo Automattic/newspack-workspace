@@ -52,13 +52,17 @@
 		vertical-align: middle;
 	}
 
-	@include mixins.media( mobile ) {
+	&__content {
+		container: group-people / inline-size;
+	}
+
+	@container group-people ( width >= 560px ) {
 		&__narrow-only {
 			display: none;
 		}
 	}
 
-	@include mixins.media-below( mobile ) {
+	@container group-people ( width < 560px ) {
 		&__wide-only {
 			display: none;
 		}

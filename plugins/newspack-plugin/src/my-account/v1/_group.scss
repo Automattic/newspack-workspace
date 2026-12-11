@@ -10,6 +10,8 @@
 	}
 
 	&__card {
+		min-width: 0;
+
 		&__content {
 			display: flex;
 			flex-direction: column;
@@ -18,6 +20,7 @@
 		}
 
 		&__name {
+			overflow-wrap: anywhere;
 			font-size: var(--newspack-ui-font-size-body);
 			font-weight: var(--newspack-ui-font-weight-strong);
 			line-height: var(--newspack-ui-line-height-body);

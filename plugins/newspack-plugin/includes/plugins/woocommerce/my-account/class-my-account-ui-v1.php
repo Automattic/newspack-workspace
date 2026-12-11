@@ -58,6 +58,7 @@ class My_Account_UI_V1 {
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_content_around_shortcode' ], 0 );
 		\add_action( 'newspack_subscription_header', [ __CLASS__, 'render_subscription_header' ] );
 		\add_filter( 'woocommerce_my_subscriptions_payment_method', [ __CLASS__, 'formatted_payment_method' ], 10, 2 );
+		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_back_link' ], -1 );
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'render_page_title' ], 1 );
 		\add_action( 'woocommerce_account_content', [ __CLASS__, 'print_urgent_notices' ], 2 );
 		\add_action( 'woocommerce_my_account_my_orders_column_order-status', [ __CLASS__, 'render_order_status_column' ] );
@@ -556,34 +557,70 @@ class My_Account_UI_V1 {
 	 * @return array{url: string, label: string}|null
 	 */
 	public static function get_back_link( $order ): ?array {
-		$section    = My_Account_Donations::get_section( $order );
-		$menu_items = \wc_get_account_menu_items();
-		if ( ! isset( $menu_items[ $section ] ) ) {
+		$section = My_Account_Donations::get_section( $order );
+		if ( ! isset( \wc_get_account_menu_items()[ $section ] ) ) {
 			return null;
 		}
+		$labels = [
+			My_Account_Donations::get_host_endpoint() => __( 'Back to donations', 'newspack-plugin' ),
+			'subscriptions'                           => My_Account_Donations::get_single_subscription( \get_current_user_id() ) ? __( 'Back to subscription', 'newspack-plugin' ) : __( 'Back to subscriptions', 'newspack-plugin' ),
+			'orders'                                  => __( 'Back to orders', 'newspack-plugin' ),
+		];
 		return [
 			'url'   => \wc_get_account_endpoint_url( $section ),
-			'label' => self::get_back_label( (string) $menu_items[ $section ] ),
+			'label' => $labels[ $section ],
 		];
 	}
 
 	/**
-	 * A back link's label, naming the page it goes to as the menu names it.
+	 * Where the current page's back link goes: a single subscription, order or group page
+	 * links back to the list that holds it.
 	 *
-	 * @param string $destination The destination page's name, such as "Subscriptions".
-	 * @return string
+	 * @return array{url: string, label: string}|null
 	 */
-	public static function get_back_label( string $destination ): string {
-		/* translators: %s: name of the page the link goes back to, such as "Subscriptions" */
-		return sprintf( __( 'Back to %s', 'newspack-plugin' ), $destination );
+	public static function get_page_back_link(): ?array {
+		if ( ! function_exists( 'WC' ) || ! \WC()->query ) {
+			return null;
+		}
+		$endpoint = \WC()->query->get_current_endpoint();
+		if ( 'view-subscription' === $endpoint && function_exists( 'wcs_get_subscription' ) ) {
+			$subscription = \wcs_get_subscription( \absint( \get_query_var( 'view-subscription' ) ) );
+			if ( ! $subscription || ! \current_user_can( 'view_order', $subscription->get_id() ) || ! WooCommerce_Subscriptions::get_subscription_product_id( $subscription ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
+				return null;
+			}
+			if ( 'subscriptions' === My_Account_Donations::get_section( $subscription ) && My_Account_Donations::get_single_subscription( \get_current_user_id() ) ) {
+				return null;
+			}
+			return self::get_back_link( $subscription );
+		}
+		if ( 'view-order' === $endpoint ) {
+			$order_id = \absint( \get_query_var( 'view-order' ) );
+			$order    = $order_id ? \wc_get_order( $order_id ) : false;
+			return $order && \current_user_can( 'view_order', $order_id ) ? self::get_back_link( $order ) : null; // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
+		}
+		if ( Group_Subscription_MyAccount::GROUP_ENDPOINT === $endpoint ) {
+			$subscription = WooCommerce_Subscriptions::sanitize_subscription( \absint( \get_query_var( Group_Subscription_MyAccount::GROUP_ENDPOINT ) ) );
+			$user_id      = \get_current_user_id();
+			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) || count( Group_Subscription::get_managed_subscriptions_for_user( $user_id ) ) < 2 ) {
+				return null;
+			}
+			return [
+				'url'   => \wc_get_endpoint_url( Group_Subscription_MyAccount::GROUP_ENDPOINT, '', \wc_get_page_permalink( 'myaccount' ) ),
+				'label' => sprintf(
+					/* translators: %s: lowercase plural group label (e.g. "groups", "teams"). */
+					__( 'Back to %s', 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'plural' )
+				),
+			];
+		}
+		return null;
 	}
 
 	/**
-	 * Print the back link above a single subscription, order or group page's title.
-	 *
-	 * @param array{url: string, label: string}|null $back_link Where the link goes, from get_back_link().
+	 * Print the current page's back link first in the content, above any alert, notice or title.
 	 */
-	public static function render_back_link( ?array $back_link ): void {
+	public static function render_page_back_link(): void {
+		$back_link = self::get_page_back_link();
 		if ( empty( $back_link['url'] ) || empty( $back_link['label'] ) ) {
 			return;
 		}

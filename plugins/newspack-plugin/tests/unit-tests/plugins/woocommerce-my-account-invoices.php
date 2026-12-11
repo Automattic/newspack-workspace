@@ -754,7 +754,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertTrue( current_user_can( 'view_order', $subscription->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
 		$order = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
 		$link  = My_Account_Invoices::get_back_link( $order );
-		$this->assertSame( 'Back to Subscriptions', $link['label'] );
+		$this->assertSame( 'Back to subscriptions', $link['label'] );
 		$this->assertSame( 'https://example.com/my-account/subscriptions/', $link['url'] );
 		remove_filter( 'user_has_cap', $grant, 10 );
 		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
@@ -792,13 +792,13 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		wp_set_current_user( $this->reader_id );
 		$donation = $this->create_order( [] );
 		$shop     = $this->create_order( [ 'product_id' => $this->other_product_id ] );
-		$this->assertSame( 'Back to Orders', My_Account_Invoices::get_back_link( $shop )['label'] );
+		$this->assertSame( 'Back to orders', My_Account_Invoices::get_back_link( $shop )['label'] );
 		$link = My_Account_Invoices::get_back_link( $donation );
 		$this->assertSame( 'Back to My Account', $link['label'] );
 		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $link['url'] );
 
 		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
-		$this->assertSame( 'Back to Donations', My_Account_Invoices::get_back_link( $donation )['label'] );
+		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
 	}
 
 	/**

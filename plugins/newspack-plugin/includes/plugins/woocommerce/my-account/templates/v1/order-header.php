@@ -33,20 +33,18 @@ $order_status    = $order->get_status();
 $status_modifier = My_Account_UI_V1::get_status_modifier( $order_status );
 $badge_classes   = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 $date_created    = $order->get_date_created();
-$back_link       = My_Account_UI_V1::get_back_link( $order );
-My_Account_UI_V1::render_back_link( $back_link );
 ?>
 <header class="newspack-my-account__subscription--header newspack-my-account__order-header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 	<div class="newspack-my-account__order-heading newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
-		<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
 				<?php
 				/* translators: %s: the order number. */
 				echo \esc_html( sprintf( __( 'Order #%s', 'newspack-plugin' ), $order->get_order_number() ) );
 				?>
 			</h1>
-			<span class="<?php echo \esc_attr( implode( ' ', $badge_classes ) ); ?>">
-				<?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?>
+			<span class="newspack-my-account__title-badges">
+				<span class="<?php echo \esc_attr( implode( ' ', $badge_classes ) ); ?>"><?php echo \esc_html( My_Account_UI_V1::get_order_status_label( $order ) ); ?></span>
 			</span>
 		</div>
 		<?php if ( $date_created ) : ?>
