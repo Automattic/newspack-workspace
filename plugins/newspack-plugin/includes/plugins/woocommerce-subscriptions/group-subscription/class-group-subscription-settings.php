@@ -428,6 +428,17 @@ class Group_Subscription_Settings {
 	}
 
 	/**
+	 * Whether a group subscription has a name stored, as opposed to showing the default.
+	 *
+	 * @param \WC_Subscription $subscription The group subscription.
+	 *
+	 * @return bool
+	 */
+	public static function has_name( $subscription ): bool {
+		return '' !== (string) $subscription->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true );
+	}
+
+	/**
 	 * Get the group subscription settings for a subscription.
 	 *
 	 * @param WC_Subscription|int $subscription The subscription object or ID.

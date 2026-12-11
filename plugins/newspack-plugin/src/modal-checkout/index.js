@@ -20,6 +20,7 @@ import {
 	restorePaymentFocus,
 	setReadableBackground,
 } from './utils';
+import { initGroupSetup } from './group-setup';
 
 ( $ => {
 	const getScrollBehavior = () => ( window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches ? 'auto' : 'smooth' );
@@ -97,6 +98,7 @@ import {
 
 		if ( newspackBlocksModalCheckout.is_checkout_complete ) {
 			manageCheckoutSuccess();
+			initGroupSetup();
 
 			/**
 			 * Set the checkout as complete so the modal can resolve post checkout flows.

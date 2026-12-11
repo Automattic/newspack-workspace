@@ -37,6 +37,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		global $subscriptions_database, $orders_database;
 		$subscriptions_database = [];
 		$orders_database        = [];
+		Group_Subscription_Checkout_Prompt::reset_cache();
 		$this->buyer_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
 		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
 	}
@@ -48,6 +49,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		global $subscriptions_database, $orders_database;
 		$subscriptions_database = [];
 		$orders_database        = [];
+		Group_Subscription_Checkout_Prompt::reset_cache();
 		set_query_var( 'order-received', '' );
 		wp_set_current_user( 0 );
 		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
@@ -59,10 +61,11 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 	 *
 	 * @param bool   $is_group            Whether the subscription is a group subscription.
 	 * @param string $subscription_status The subscription's status after checkout.
+	 * @param string $name                The group's name, or '' for an unnamed group.
 	 *
 	 * @return array{0: WC_Order, 1: WC_Subscription} The order and the subscription it created.
 	 */
-	private function place_order( bool $is_group, string $subscription_status = 'active' ): array {
+	private function place_order( bool $is_group, string $subscription_status = 'active', string $name = 'Newsroom Desk' ): array {
 		$order        = new WC_Order(
 			[
 				'status'      => 'processing',
@@ -79,7 +82,9 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 		if ( $is_group ) {
 			$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
 			$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 10 );
-			$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Newsroom Desk' );
+			if ( '' !== $name ) {
+				$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', $name );
+			}
 		}
 		return [ $order, $subscription ];
 	}
@@ -112,6 +117,7 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 
 		$this->assertNotFalse( has_action( 'woocommerce_before_thankyou', [ Group_Subscription_Checkout_Prompt::class, 'render_for_order_id' ] ) );
 		$this->assertNotFalse( has_action( 'newpack_blocks_modal_checkout_thankyou', [ Group_Subscription_Checkout_Prompt::class, 'render_for_modal_checkout' ] ) );
+		$this->assertNotFalse( has_action( 'newspack_blocks_modal_checkout_thankyou_steps', [ Group_Subscription_Checkout_Prompt::class, 'render_steps_for_modal_checkout' ] ) );
 	}
 
 	/**
@@ -130,28 +136,99 @@ class Test_Group_Subscription_Checkout_Prompt extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The modal finds the order from the confirmation URL, and only its link breaks
-	 * out of the checkout iframe, closing the modal on the way.
+	 * The modal finds the order from the confirmation URL and offers the steps before
+	 * its Continue button, with no link after it. The order-received page keeps its
+	 * notice and button.
 	 */
-	public function test_modal_confirmation_renders_the_prompt_for_its_order() {
-		[ $order ] = $this->place_order( true );
+	public function test_modal_confirmation_renders_the_steps_for_its_order() {
+		[ $order ] = $this->place_order( true, 'active', '' );
 		wp_set_current_user( $this->buyer_id );
 		set_query_var( 'order-received', (string) $order->get_id() );
 
 		ob_start();
+		Group_Subscription_Checkout_Prompt::render_steps_for_modal_checkout( $order );
+		$steps_html = ob_get_clean();
+		ob_start();
 		Group_Subscription_Checkout_Prompt::render_for_modal_checkout();
-		$modal_html = ob_get_clean();
+		$link_html = ob_get_clean();
 		ob_start();
 		Group_Subscription_Checkout_Prompt::render_for_order_id( $order->get_id() );
 		$page_html = ob_get_clean();
 
-		$this->assertStringContainsString( 'Newsroom Desk', $modal_html );
-		$this->assertStringContainsString( 'target="_top"', $modal_html );
-		// Leaving through the modal's close flow, so its after-checkout steps still run.
-		$this->assertStringContainsString( 'parent.newspackCloseModalCheckout()', $modal_html );
+		$this->assertStringContainsString( 'data-step="name"', $steps_html );
+		$this->assertStringContainsString( 'data-step="invite"', $steps_html );
+		$this->assertStringContainsString( 'Step 1 of 2', $steps_html );
+		$this->assertStringContainsString( 'Name your team', $steps_html );
+		$this->assertMatchesRegularExpression( '/class="newspack-group-setup [^"]*"\s+hidden/', $steps_html, 'The panel stays hidden until the script opens it.' );
+		$this->assertStringContainsString( 'aria-labelledby="newspack-group-setup-name-title newspack-group-setup-name-progress"', $steps_html );
+		$this->assertStringNotContainsString( 'type="file"', $steps_html );
+		$this->assertStringContainsString( 'data-nonce="' . wp_create_nonce( 'wp_rest' ) . '"', $steps_html );
+		$this->assertSame( '', $link_html );
+		$this->assertStringContainsString( 'woocommerce-info', $page_html );
 		$this->assertStringNotContainsString( 'newspackCloseModalCheckout', $page_html );
-		$this->assertStringContainsString( 'Newsroom Desk', $page_html );
-		$this->assertStringNotContainsString( 'target="_top"', $page_html );
+	}
+
+	/**
+	 * A group that already has a name, such as one named after the buyer's billing
+	 * details, goes straight to the invite step.
+	 */
+	public function test_named_group_skips_the_name_step() {
+		[ $order ] = $this->place_order( true );
+
+		$html = Group_Subscription_Checkout_Prompt::get_steps_html( $order, $this->buyer_id );
+
+		$this->assertStringNotContainsString( 'data-step="name"', $html );
+		$this->assertStringContainsString( 'data-step="invite"', $html );
+		$this->assertStringNotContainsString( 'Step 1 of', $html );
+	}
+
+	/**
+	 * With no free seat there is nothing to invite into, so only the name is asked for.
+	 */
+	public function test_full_group_offers_only_the_name_step() {
+		[ $order, $subscription ] = $this->place_order( true, 'active', '' );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 2 );
+		add_user_meta( self::factory()->user->create(), Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+
+		$this->assertSame( [ 'name' ], Group_Subscription_Checkout_Prompt::get_steps( $subscription ) );
+	}
+
+	/**
+	 * With no step to take, the modal falls back to the link to the group page, which
+	 * breaks out of the iframe through the modal's close flow.
+	 */
+	public function test_modal_links_to_the_group_when_there_is_no_step() {
+		[ $order, $subscription ] = $this->place_order( true );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 2 );
+		add_user_meta( self::factory()->user->create(), Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+
+		$this->assertSame( '', Group_Subscription_Checkout_Prompt::get_steps_html( $order, $this->buyer_id ) );
+		$html = Group_Subscription_Checkout_Prompt::get_prompt_html( $order, $this->buyer_id, true );
+
+		$this->assertStringContainsString( 'Manage your team', $html );
+		$this->assertStringContainsString( 'target="_top"', $html );
+		$this->assertStringContainsString( 'parent.newspackCloseModalCheckout()', $html );
+	}
+
+	/**
+	 * An order that created several groups skips the steps and links to the list.
+	 */
+	public function test_several_groups_link_to_the_list() {
+		[ $order ] = $this->place_order( true, 'active', '' );
+		$second    = wcs_create_subscription(
+			[
+				'customer_id' => $this->buyer_id,
+				'status'      => 'active',
+				'parent_id'   => $order->get_id(),
+			]
+		);
+		$second->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$second->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 10 );
+		Group_Subscription_Checkout_Prompt::reset_cache();
+
+		$this->assertCount( 2, Group_Subscription_Checkout_Prompt::get_managed_group_subscriptions( $order, $this->buyer_id ) );
+		$this->assertSame( '', Group_Subscription_Checkout_Prompt::get_steps_html( $order, $this->buyer_id ) );
+		$this->assertStringContainsString( 'Manage your groups', Group_Subscription_Checkout_Prompt::get_prompt_html( $order, $this->buyer_id, true ) );
 	}
 
 	/**
