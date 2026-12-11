@@ -268,6 +268,11 @@ class Group_Subscription_Seats {
 	 *
 	 * The modal is single-quantity unless this filter returns field args.
 	 *
+	 * The modal opens at the plan's minimum whatever seat count the reader's button
+	 * asked for (see clamp_modal_quantity()), so above one seat its help names that
+	 * minimum. Only the modal says so: it never holds a switch, where a one-seat
+	 * subscription may keep its seat below the minimum.
+	 *
 	 * @param null|array      $args    Field args from an earlier callback, or null.
 	 * @param \WC_Product|int $product The product in the cart.
 	 *
@@ -275,7 +280,22 @@ class Group_Subscription_Seats {
 	 */
 	public static function modal_quantity_field( $args, $product ) {
 		$field = self::get_field_args( $product );
-		return $field ? $field : $args;
+		if ( ! $field ) {
+			return $args;
+		}
+		if ( $field['min'] > 1 ) {
+			$field['help'] = sprintf(
+				/* translators: %d: minimum number of seats, including the buyer's own. */
+				_n(
+					'This plan starts at %d seat, including yours. You pay the subscription price for each seat.',
+					'This plan starts at %d seats, including yours. You pay the subscription price for each seat.',
+					$field['min'],
+					'newspack-plugin'
+				),
+				$field['min']
+			);
+		}
+		return $field;
 	}
 
 	/**

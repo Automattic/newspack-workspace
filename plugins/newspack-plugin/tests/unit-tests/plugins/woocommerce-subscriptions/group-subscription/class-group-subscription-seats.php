@@ -527,11 +527,37 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 	public function test_modal_quantity_field_returns_field_args_for_per_seat_product() {
 		$product = $this->make_per_seat_product( 926, 3, 8 );
 
-		$args = Group_Subscription_Seats::modal_quantity_field( null, $product );
+		$args  = Group_Subscription_Seats::modal_quantity_field( null, $product );
+		$field = Group_Subscription_Seats::get_field_args( $product );
 
-		$this->assertSame( Group_Subscription_Seats::get_field_args( $product ), $args );
+		$this->assertSame( $field['label'], $args['label'] );
 		$this->assertSame( 3, $args['min'] );
 		$this->assertSame( 8, $args['max'] );
+	}
+
+	/**
+	 * The modal opens at the plan's minimum whatever the button asked for, so on a
+	 * plan that starts above one seat the field says why the count is what it is.
+	 */
+	public function test_modal_quantity_field_names_the_minimum_when_it_is_above_one() {
+		$product = $this->make_per_seat_product( 993, 2, 0 );
+
+		$args = Group_Subscription_Seats::modal_quantity_field( null, $product );
+
+		$this->assertSame( 'This plan starts at 2 seats, including yours. You pay the subscription price for each seat.', $args['help'] );
+		$this->assertSame( 2, Group_Subscription_Seats::clamp_modal_quantity( null, 993, 1 ) );
+	}
+
+	/**
+	 * A plan that sells from one seat has no minimum worth naming, and keeps the
+	 * shared help text.
+	 */
+	public function test_modal_quantity_field_keeps_the_shared_help_on_a_one_seat_minimum() {
+		$product = $this->make_per_seat_product( 994, 1, 0 );
+
+		$args = Group_Subscription_Seats::modal_quantity_field( null, $product );
+
+		$this->assertSame( Group_Subscription_Seats::get_field_args( $product )['help'], $args['help'] );
 	}
 
 	/**
