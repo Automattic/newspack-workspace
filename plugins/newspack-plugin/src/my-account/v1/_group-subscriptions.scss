@@ -66,6 +66,10 @@
 		&__wide-only {
 			display: none;
 		}
+
+		&__people thead {
+			@include mixins.visually-hidden;
+		}
 	}
 
 	&__search-field {
