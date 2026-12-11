@@ -628,6 +628,37 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Once the account the gift created is used another way, by setting a password or by a
+	 * sign-in other than the gift link, the link stops signing it in: it still shows the
+	 * gift, and the reader signs in as usual. Signing in through the link doesn't count.
+	 */
+	public function test_open_link_stops_signing_in_once_the_account_is_used() {
+		update_user_meta( $this->recipient_id, Reader_Activation::REGISTRATION_METHOD, Gift_Subscriptions::REGISTRATION_METHOD );
+		update_user_meta( $this->recipient_id, Reader_Activation::WITHOUT_PASSWORD, true );
+
+		$first = $this->create_waiting_gift();
+		$this->email_key( $first, true );
+		Gift_Subscriptions::open_gift( $first->get_id(), self::KEY );
+		$this->assertSame( $this->recipient_id, get_current_user_id(), 'The link signs the new account in.' );
+		$this->assertEmpty( get_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_SIGNED_IN, true ), 'Its own sign-in doesn\'t count.' );
+		wp_set_current_user( 0 );
+
+		$second = $this->create_waiting_gift();
+		$this->email_key( $second, true );
+		$user = get_userdata( $this->recipient_id );
+		do_action( 'wp_login', $user->user_login, $user );
+		wp_set_current_user( 0 );
+		$this->assertSame( Gift_Subscriptions::get_sign_in_url( $second ), Gift_Subscriptions::open_gift( $second->get_id(), self::KEY ), 'After another sign-in, the reader signs in as usual.' );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $second ) );
+
+		delete_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_SIGNED_IN );
+		delete_user_meta( $this->recipient_id, Reader_Activation::WITHOUT_PASSWORD );
+		$this->assertSame( Gift_Subscriptions::get_sign_in_url( $second ), Gift_Subscriptions::open_gift( $second->get_id(), self::KEY ), 'Once a password is set, the same.' );
+		$this->assertSame( 0, get_current_user_id() );
+	}
+
+	/**
 	 * An account the gift created that can't use magic links is sent to sign in.
 	 */
 	public function test_open_link_respects_magic_link_opt_out() {

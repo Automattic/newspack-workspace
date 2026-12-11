@@ -35,6 +35,7 @@ class Gift_Subscriptions {
 	const META_CREATED_ACCOUNT  = '_newspack_gift_created_account';
 	const META_RESENDS          = '_newspack_gift_resends';
 	const META_BUYER_DELETED    = '_newspack_gift_buyer_deleted';
+	const USER_META_SIGNED_IN   = '_newspack_gift_account_signed_in';
 	const CART_ITEM_KEY         = 'newspack_gift';
 	const CART_ITEM_CHECKBOX    = 'newspack_gift_from_checkbox';
 	const FIELD_FIRST_NAME      = 'newspack_gift_recipient_first_name';
@@ -65,6 +66,13 @@ class Gift_Subscriptions {
 	const DESCRIPTION_SETTING   = 'gift_subscriptions_description';
 	const DESCRIPTION_OPTION    = 'newspack_reader_activation_gift_subscriptions_description';
 	const OFFER_DAYS            = 14;
+
+	/**
+	 * Whether the gift link is signing its recipient in on this request.
+	 *
+	 * @var bool
+	 */
+	private static $signing_in_from_link = false;
 
 	/**
 	 * Gifts looked up this request, by reader and direction.
@@ -118,6 +126,7 @@ class Gift_Subscriptions {
 		\add_filter( 'newspack_action_scheduler_hook_labels', [ __CLASS__, 'register_hook_labels' ] );
 		\add_filter( 'newspack_my_account_invoice_item_lines', [ __CLASS__, 'filter_invoice_item_lines' ], 10, 3 );
 		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
+		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
 		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
@@ -1944,7 +1953,12 @@ class Gift_Subscriptions {
 		$started = self::activate( $subscription );
 		self::forget_link();
 		if ( ! $current_id ) {
-			Reader_Activation::set_current_reader( $recipient );
+			self::$signing_in_from_link = true;
+			try {
+				Reader_Activation::set_current_reader( $recipient );
+			} finally {
+				self::$signing_in_from_link = false;
+			}
 		}
 		return \add_query_arg(
 			[
@@ -2065,7 +2079,10 @@ class Gift_Subscriptions {
 
 	/**
 	 * Whether the gift link may sign its recipient in: only to the account this
-	 * gift created, and only while that account can use magic links.
+	 * gift created, only while that account can use magic links, and only until
+	 * the account is used another way, by setting a password or signing in other
+	 * than through the gift link. After that the link still shows the gift, and
+	 * the reader signs in as usual.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param \WP_User         $recipient    Recipient.
@@ -2073,7 +2090,25 @@ class Gift_Subscriptions {
 	 */
 	private static function can_sign_in_from_link( \WC_Subscription $subscription, \WP_User $recipient ): bool {
 		return (int) $subscription->get_meta( self::META_CREATED_ACCOUNT ) === (int) $recipient->ID
-			&& Magic_Link::can_magic_link( $recipient->ID );
+			&& Magic_Link::can_magic_link( $recipient->ID )
+			&& true === Reader_Activation::is_reader_without_password( $recipient )
+			&& ! \get_user_meta( $recipient->ID, self::USER_META_SIGNED_IN, true );
+	}
+
+	/**
+	 * Note that an account a gift created signed in other than through the gift link,
+	 * so the link stops signing it in.
+	 *
+	 * @param string        $user_login User login.
+	 * @param \WP_User|null $user       User.
+	 */
+	public static function note_other_sign_in( $user_login, $user = null ): void {
+		if ( self::$signing_in_from_link || ! $user instanceof \WP_User ) {
+			return;
+		}
+		if ( self::REGISTRATION_METHOD === \get_user_meta( $user->ID, Reader_Activation::REGISTRATION_METHOD, true ) ) {
+			\update_user_meta( $user->ID, self::USER_META_SIGNED_IN, time() );
+		}
 	}
 
 	/**
