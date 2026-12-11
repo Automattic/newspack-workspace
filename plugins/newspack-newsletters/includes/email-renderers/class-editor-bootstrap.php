@@ -294,9 +294,40 @@ class Editor_Bootstrap {
 			return $template;
 		}
 
+		// The canvas enqueues nothing, so the gate arrives without its stylesheet.
+		// A couple of rules have to travel with it; see add_gate_critical_styles().
+		\add_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
 		\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
+		\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
 
 		return $template;
+	}
+
+	/**
+	 * Carry the few rules the gate's markup needs to read correctly.
+	 *
+	 * Two classes in the registration form rely on the stylesheet to keep
+	 * elements out of sight. The honeypot input renders as a second email field,
+	 * which a reader may fill in, and that submission is refused as a bot. The
+	 * response and success boxes announce an account that was never created.
+	 *
+	 * Correctness only. How the gate should look under the canvas is the open
+	 * half of NPPD-2150.
+	 *
+	 * @param string $content The gate's HTML.
+	 * @return string The same HTML, preceded by the rules.
+	 */
+	public static function add_gate_critical_styles( $content ) {
+		if ( '' === trim( (string) $content ) ) {
+			return $content;
+		}
+
+		$rules = '.newspack-registration--hidden{display:none}'
+			. '.newspack-registration .nphp,.newspack-registration input[type="email"].nphp'
+			. '{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;'
+			. 'overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%)}';
+
+		return '<style>' . $rules . '</style>' . $content;
 	}
 
 	/**
