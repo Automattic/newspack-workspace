@@ -471,6 +471,66 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
+	 * The heading and line of a group page that has no members and no invitations yet. Capacity
+	 * goes in the line, so the page shows no seats meter while the group is empty.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, members: int, pending: int} $seats            Seats, from get_seats().
+	 * @param bool                                                                                          $is_active        Whether the group's subscription is active.
+	 * @param bool                                                                                          $can_change_seats Whether the reader can add seats, from can_change_seats().
+	 *
+	 * @return array{heading: string, text: string} Unescaped text; `text` is empty only for an inactive group.
+	 */
+	public static function get_empty_group_copy( array $seats, bool $is_active, bool $can_change_seats = false ): array {
+		$group_label_lower = Group_Subscription::get_label_lower( 'singular' );
+		if ( ! $is_active ) {
+			return [
+				'heading' => __( "You haven't added anyone yet", 'newspack-plugin' ),
+				'text'    => '',
+			];
+		}
+		if ( self::is_full( $seats ) ) {
+			return [
+				'heading' => sprintf(
+					/* translators: %s: lowercase singular group label, such as "group" or "team". */
+					__( 'Your %s has no free seats', 'newspack-plugin' ),
+					$group_label_lower
+				),
+				'text'    => trim( __( 'Your subscription only covers you.', 'newspack-plugin' ) . ' ' . self::get_free_seat_advice( $seats, $can_change_seats ) ),
+			];
+		}
+		$heading = sprintf(
+			/* translators: %s: lowercase singular group label, such as "group" or "team". */
+			__( 'Invite people to your %s', 'newspack-plugin' ),
+			$group_label_lower
+		);
+		if ( null === $seats['free'] ) {
+			return [
+				'heading' => $heading,
+				'text'    => __( 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.', 'newspack-plugin' ),
+			];
+		}
+		if ( 1 === $seats['free'] ) {
+			return [
+				'heading' => $heading,
+				'text'    => __( 'You can add 1 person. They get everything your subscription includes, at no extra cost.', 'newspack-plugin' ),
+			];
+		}
+		return [
+			'heading' => $heading,
+			'text'    => sprintf(
+				/* translators: %s: number of people the reader can still invite. */
+				_n(
+					'You can add up to %s person. They get everything your subscription includes, at no extra cost.',
+					'You can add up to %s people. They get everything your subscription includes, at no extra cost.',
+					$seats['free'],
+					'newspack-plugin'
+				),
+				number_format_i18n( $seats['free'] )
+			),
+		];
+	}
+
+	/**
 	 * The name a group member knows a group subscription by: the name its group was given, as
 	 * the `newspack_group_subscription_settings` filter leaves it. The owner who pays for it
 	 * keeps the subscription's own name, and so does a member whose group was never named, so
