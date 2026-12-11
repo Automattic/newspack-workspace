@@ -44,13 +44,13 @@ function TabsTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex min-h-(--newspack-ui-spacer-9) flex-none cursor-pointer items-center gap-(--newspack-ui-spacer-1) px-0 font-(family-name:--newspack-ui-font-family-control) text-(length:--newspack-ui-font-size-body) leading-(--newspack-ui-line-height-body) font-(weight:--newspack-ui-font-weight-medium) whitespace-nowrap text-(color:--newspack-ui-color-text-subtle)",
+        "relative inline-flex min-h-(--newspack-ui-spacer-9) flex-none cursor-pointer items-center gap-(--newspack-ui-spacer-1) px-0 font-(family-name:--newspack-ui-font-family-control) text-(length:--newspack-ui-font-size-body) leading-(--newspack-ui-line-height-body) font-(weight:--newspack-ui-font-weight-medium) whitespace-nowrap text-(color:--newspack-ui-color-text-subtle) focus-visible:outline-none",
         "[--tab-indicator:0_0_transparent] [transition:color_var(--newspack-ui-duration-color)_ease,box-shadow_var(--newspack-ui-duration-color)_ease] [box-shadow:var(--tab-indicator)]",
         "hover:text-(color:--newspack-ui-color-text)",
         "data-[state=active]:text-(color:--newspack-ui-color-text) data-[state=active]:[--tab-indicator:inset_0_-2px_0_var(--newspack-ui-color-selected)]",
-        "before:absolute before:inset-y-0 before:inset-x-[calc(var(--tabs-gap)/-2)] before:content-[''] before:[transition:box-shadow_var(--newspack-ui-duration-color)_ease]",
+        "before:absolute before:rounded-(--newspack-ui-radius-tab-inner) before:inset-y-0 before:inset-x-[calc(var(--tabs-gap)/-2)] before:content-[''] before:[transition:box-shadow_var(--newspack-ui-duration-color)_ease]",
         "forced-colors:data-[state=active]:border-b-2 forced-colors:data-[state=active]:border-solid forced-colors:data-[state=active]:border-b-[Highlight]",
-        "focus-visible:before:rounded-(--newspack-ui-radius-tab-inner) focus-visible:before:transition-none focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-transparent focus-visible:before:[box-shadow:inset_0_0_0_2px_var(--newspack-ui-color-focus),inset_0_0_0_calc(2px+var(--newspack-ui-focus-halo-width))_var(--newspack-ui-color-focus-halo)]",
+        "focus-visible:before:transition-none focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-transparent focus-visible:before:[box-shadow:inset_0_0_0_2px_var(--newspack-ui-color-focus),inset_0_0_0_calc(2px+var(--newspack-ui-focus-halo-width))_var(--newspack-ui-color-focus-halo)]",
         "disabled:pointer-events-none disabled:text-(color:--newspack-ui-color-disabled-ink) [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
