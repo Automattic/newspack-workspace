@@ -29,6 +29,7 @@ if ( ! $checkout->is_registration_enabled() && $checkout->is_registration_requir
 	<?php if ( $checkout->get_checkout_fields() ) : ?>
 		<?php do_action( 'woocommerce_checkout_before_customer_details' ); ?>
 		<div id="customer_details">
+			<?php \Newspack_Blocks\Modal_Checkout::maybe_show_wcs_gifting_fields( true ); ?>
 			<?php \Newspack_Blocks\Modal_Checkout::maybe_show_gift_mode_fields(); ?>
 			<?php do_action( 'woocommerce_checkout_billing' ); ?>
 			<?php do_action( 'woocommerce_checkout_shipping' ); ?>

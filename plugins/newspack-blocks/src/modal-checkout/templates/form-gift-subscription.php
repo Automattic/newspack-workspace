@@ -19,8 +19,16 @@ $allowed_tags = [
 	],
 ];
 ?>
-<div class="newspack-wcsg--wrapper<?php echo $is_gift_mode ? ' newspack-wcsg--gift-mode' : ''; ?>">
+<div class="newspack-wcsg--wrapper<?php echo $is_gift_mode ? ' newspack-wcsg--gift-mode' : ''; ?><?php echo ! $is_gift_mode && $gift_mode_toggle ? ' newspack-wcsg--before-billing' : ''; ?>">
 	<div class="woocommerce-additional-fields__field-wrapper">
+		<?php if ( $is_gift_mode && $gift_mode_toggle ) : ?>
+		<p class="newspack-wcsg--gift-toggle form-row form-row-wide">
+			<label for="newspack_wcsg_is_gift">
+				<input type="checkbox" id="newspack_wcsg_is_gift" data-gift-mode="1" checked />
+				<?php echo \esc_html( \Newspack_Blocks\Modal_Checkout::subscriptions_gifting_label() ); ?>
+			</label>
+		</p>
+		<?php endif; ?>
 		<?php if ( $is_gift_mode ) : ?>
 		<h3><?php esc_html_e( 'Who’s it for?', 'newspack-blocks' ); ?></h3>
 		<input type="hidden" name="newspack_wcsg_is_gift" value="1" />
@@ -73,14 +81,6 @@ $allowed_tags = [
 					<textarea class="input-text" id="newspack_gift_note" name="newspack_gift_note" rows="3" maxlength="<?php echo esc_attr( $note_max ); ?>" aria-describedby="newspack_gift_note_help" data-helper-text="newspack_gift_note_help"></textarea>
 				</span>
 				<span id="newspack_gift_note_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll add this to the email they get.', 'newspack-blocks' ); ?></span>
-			</p>
-			<?php endif; ?>
-			<?php if ( $is_gift_mode && $gift_mode_toggle ) : ?>
-			<p class="newspack-wcsg--gift-toggle form-row form-row-wide">
-				<label for="newspack_wcsg_is_gift">
-					<input type="checkbox" id="newspack_wcsg_is_gift" data-gift-mode="1" checked />
-					<?php echo \esc_html( \Newspack_Blocks\Modal_Checkout::subscriptions_gifting_label() ); ?>
-				</label>
 			</p>
 			<?php endif; ?>
 		</div>

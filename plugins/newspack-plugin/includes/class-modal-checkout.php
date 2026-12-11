@@ -2822,15 +2822,19 @@ final class Modal_Checkout {
 
 	/**
 	 * If WooCommerce Subscriptions Gifting extension is available, render its fields.
+	 * While gift subscriptions are on, its checkbox switches the checkout to gift mode,
+	 * so it sits above the billing fields, ahead of the recipient fields it brings in.
+	 *
+	 * @param bool $before_billing Whether this is the call above the billing fields.
 	 *
 	 * @return string HTML for the WooCommerce Subscriptions Gifting fields.
 	 */
-	public static function maybe_show_wcs_gifting_fields() {
+	public static function maybe_show_wcs_gifting_fields( $before_billing = false ) {
 		if ( ! self::is_modal_checkout() ) {
 			return;
 		}
 
-		if ( self::is_gift_mode() ) {
+		if ( self::is_gift_mode() || (bool) $before_billing !== self::gift_subscriptions_enabled() ) {
 			return;
 		}
 

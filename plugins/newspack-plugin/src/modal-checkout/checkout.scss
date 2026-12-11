@@ -298,8 +298,13 @@
 			margin: var(--newspack-ui-spacer-5, 24px) 0 0;
 		}
 
-		&--gift-mode {
+		&--gift-mode,
+		&--before-billing {
 			margin: 0 0 var(--newspack-ui-spacer-5, 24px);
+		}
+
+		&--gift-mode &--gift-toggle {
+			margin-bottom: var(--newspack-ui-spacer-5, 24px);
 		}
 
 		&--step-action[hidden] {
