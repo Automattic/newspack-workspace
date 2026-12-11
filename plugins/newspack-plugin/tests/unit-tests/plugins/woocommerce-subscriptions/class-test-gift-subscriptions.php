@@ -973,29 +973,35 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Once a gift's buyer is erased, opening it or its ending reports nothing to Data
-	 * Events: there is no reader or email left to report it for. Other gifts still do.
+	 * Opening a gift whose giver was erased still fires the subscription event, so the
+	 * recipient's access, sync and deals follow, but without a buyer to report: no user and
+	 * no email.
 	 */
-	public function test_erased_giver_gift_fires_no_subscription_data_event() {
-		$dispatched = [];
-		$capture    = function ( $action_name ) use ( &$dispatched ) {
-			$dispatched[] = $action_name;
+	public function test_erased_giver_gift_still_fires_its_event_without_the_buyer() {
+		$events  = [];
+		$capture = function ( $action_name, $timestamp, $data ) use ( &$events ) {
+			$events[ $action_name ][] = $data;
 		};
-		add_action( 'newspack_data_event_dispatch', $capture, 10, 1 );
+		add_action( 'newspack_data_event_dispatch', $capture, 10, 3 );
 
-		$kept = $this->create_waiting_gift();
+		$kept = $this->create_waiting_gift( [ 'billing_email' => 'maya.chen@yourgroovydomain.com' ] );
 		$kept->add_product( new WC_Product( [ 'id' => 5001 ] ) );
 		do_action( 'woocommerce_subscription_status_updated', $kept, 'active', 'pending' );
-		$this->assertContains( 'product_subscription_changed', $dispatched, 'A gift with a buyer still reports.' );
+		$this->assertSame( $this->giver_id, $events['product_subscription_changed'][0]['user_id'], 'A gift with a buyer reports them.' );
 
-		$dispatched = [];
-		$erased     = $this->create_waiting_gift();
+		$events = [];
+		$erased = $this->create_waiting_gift( [ 'billing_email' => 'maya.chen@yourgroovydomain.com' ] );
 		$erased->add_product( new WC_Product( [ 'id' => 5001 ] ) );
 		Gift_Subscriptions::erase_giver_data( $erased );
 		do_action( 'woocommerce_subscription_status_updated', $erased, 'active', 'pending' );
 		remove_action( 'newspack_data_event_dispatch', $capture, 10 );
 
-		$this->assertNotContains( 'product_subscription_changed', $dispatched );
+		$this->assertCount( 1, $events['product_subscription_changed'] ?? [] );
+		$data = $events['product_subscription_changed'][0];
+		$this->assertSame( 0, $data['user_id'] );
+		$this->assertSame( '', $data['email'] );
+		$this->assertSame( $erased->get_id(), $data['subscription_id'] );
+		$this->assertSame( $this->recipient_id, \Newspack\WooCommerce_Subscriptions::get_subscription_readers( $erased->get_id() )['recipient'], 'The recipient is still reached.' );
 	}
 
 	/**
