@@ -290,9 +290,9 @@
 
 	&.newspack-gift-no-express {
 		#wc-stripe-express-checkout-element,
-		#wc-stripe-express-checkout-button-separator,
+		#wc-stripe-payment-request-wrapper,
 		.wcpay-express-checkout-wrapper,
-		#wcpay-express-checkout-button-separator {
+		:is(#wc-stripe-express-checkout-button-separator, #wcpay-express-checkout-button-separator, #wc-stripe-payment-request-button-separator) + .newspack-ui__word-divider {
 			display: none !important;
 		}
 	}
