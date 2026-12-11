@@ -16,9 +16,10 @@ defined( 'ABSPATH' ) || exit;
  * has a web page only when `is_public` is set.
  *
  * Sent newsletters sit at `publish`, which core treats as public. The front end corrects
- * that on `the_post`, but REST reads fire it only after the response is built, so these
- * gates run first. Covered: the item, collection, search, oEmbed, media, comments and
- * comment-feed routes, and the core sitemap.
+ * that on `the_post`, but a REST response is built from the post already loaded, so the
+ * correction comes too late and these gates run first. Covered: the item, collection,
+ * search, oEmbed, media, comments and comment-feed routes, the core sitemap, and the
+ * Homepage Posts and Carousel blocks with their `articles` route.
  *
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
@@ -47,6 +48,13 @@ class Public_Page_Access {
 	const ATTACHMENT_TOKEN_KEY = '_newspack_nl_public_page_attachment_token';
 
 	/**
+	 * Query-args key scoping the Homepage Posts and Carousel blocks' `posts_where` clause.
+	 *
+	 * @var string
+	 */
+	const ARTICLES_TOKEN_KEY = '_newspack_nl_public_page_articles_token';
+
+	/**
 	 * Query-vars key scoping this class's `comments_clauses` install.
 	 *
 	 * @var string
@@ -70,6 +78,7 @@ class Public_Page_Access {
 		add_filter( 'rest_post_search_query', [ __CLASS__, 'restrict_search_reads' ], PHP_INT_MAX, 2 );
 		add_filter( 'rest_attachment_query', [ __CLASS__, 'restrict_attachment_collection_reads' ], PHP_INT_MAX, 2 );
 		add_filter( 'wp_sitemaps_posts_query_args', [ __CLASS__, 'restrict_sitemap_entries' ], PHP_INT_MAX, 2 );
+		add_filter( 'newspack_blocks_build_articles_query', [ __CLASS__, 'restrict_block_articles' ], PHP_INT_MAX, 1 );
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
@@ -132,7 +141,7 @@ class Public_Page_Access {
 	 * @return mixed WP_Error or $response.
 	 */
 	public static function restrict_item_reads( $response, $handler, $request ) {
-		if ( null !== $response || ! $request instanceof \WP_REST_Request ) {
+		if ( is_wp_error( $response ) || ! $request instanceof \WP_REST_Request ) {
 			return $response;
 		}
 
@@ -152,7 +161,8 @@ class Public_Page_Access {
 			return $response;
 		}
 
-		// Read the ID as `get_item()` does, so a query-string `id` can't shadow the path's.
+		// Read the ID as `get_item()` does, which a query-string `id` can shadow, so the gate
+		// checks the post that will be served.
 		$post_id = (int) $request->get_param( 'id' );
 
 		// An attachment's `link` is built from its parent's permalink.
@@ -242,14 +252,44 @@ class Public_Page_Access {
 			return $args;
 		}
 
+		return self::install_bucket_filter( $args, [ self::public_newsletter_rows_sql() ], self::SEARCH_TOKEN_KEY );
+	}
+
+	/**
+	 * SQL keeping newsletter rows only when they have a public page, and leaving rows of
+	 * other post types alone. For queries that span several post types.
+	 *
+	 * @return string SQL predicate, with no leading boolean operator.
+	 */
+	private static function public_newsletter_rows_sql(): string {
 		global $wpdb;
-		$clause = $wpdb->prepare(
+		return $wpdb->prepare(
 			"( {$wpdb->posts}.post_type != %s OR EXISTS ( SELECT 1 FROM {$wpdb->postmeta} WHERE post_id = {$wpdb->posts}.ID AND meta_key = %s AND meta_value NOT IN ( '', '0' ) ) )",
-			$cpt,
+			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 			'is_public'
 		);
+	}
 
-		return self::install_bucket_filter( $args, [ $clause ], self::SEARCH_TOKEN_KEY );
+	/**
+	 * Leave newsletters with no public page out of the Homepage Posts and Carousel blocks,
+	 * on the front end and on their public `articles` route.
+	 *
+	 * @param array $args WP_Query arguments.
+	 *
+	 * @return array Filtered arguments.
+	 */
+	public static function restrict_block_articles( $args ): array {
+		$args = (array) $args;
+		if ( self::can_read_every_newsletter() ) {
+			return $args;
+		}
+
+		$types = isset( $args['post_type'] ) ? (array) $args['post_type'] : [];
+		if ( ! in_array( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, $types, true ) ) {
+			return $args;
+		}
+
+		return self::install_scoped_where( $args, self::public_newsletter_rows_sql(), self::ARTICLES_TOKEN_KEY );
 	}
 
 	/**
@@ -273,7 +313,49 @@ class Public_Page_Access {
 			'is_public'
 		);
 
-		return self::install_bucket_filter( $args, [ $clause ], self::ATTACHMENT_TOKEN_KEY );
+		// Request-scoped, because core reruns the query to count an out-of-range page.
+		return self::install_scoped_where( $args, $clause, self::ATTACHMENT_TOKEN_KEY, $request );
+	}
+
+	/**
+	 * Add a `posts_where` clause to every query carrying these args, until the REST request
+	 * finishes, or until shutdown when there is no request. Unlike a one-shot install, it
+	 * also reaches the re-runs that count results.
+	 *
+	 * @param array  $args      WP_Query arguments.
+	 * @param string $clause    Prepared SQL predicate.
+	 * @param string $token_key Query-args key scoping the clause.
+	 * @param mixed  $request   REST request the clause belongs to, if any.
+	 *
+	 * @return array Arguments carrying the token.
+	 */
+	private static function install_scoped_where( array $args, string $clause, string $token_key, $request = null ): array {
+		$token              = uniqid( $token_key . '_', true );
+		$args[ $token_key ] = $token;
+
+		$callback = static function ( $where, $query ) use ( $token, $token_key, $clause ) {
+			if ( ! is_object( $query ) || $query->get( $token_key ) !== $token ) {
+				return $where;
+			}
+			return $where . ' AND ' . $clause;
+		};
+		add_filter( 'posts_where', $callback, 10, 2 );
+
+		$remove = static function ( $response = null, $handler = null, $done_request = null ) use ( $callback, $request, &$remove ) {
+			if ( null !== $done_request && $done_request !== $request ) {
+				return $response;
+			}
+			remove_filter( 'posts_where', $callback, 10 );
+			remove_filter( 'rest_request_after_callbacks', $remove, 10 );
+			remove_action( 'shutdown', $remove, 0 );
+			return $response;
+		};
+		if ( $request instanceof \WP_REST_Request ) {
+			add_filter( 'rest_request_after_callbacks', $remove, 10, 3 );
+		}
+		add_action( 'shutdown', $remove, 0 );
+
+		return $args;
 	}
 
 	/**
@@ -333,7 +415,7 @@ class Public_Page_Access {
 	 * @return mixed WP_Error or $response.
 	 */
 	public static function restrict_comment_reads( $response, $handler, $request ) {
-		if ( null !== $response || ! $request instanceof \WP_REST_Request ) {
+		if ( is_wp_error( $response ) || ! $request instanceof \WP_REST_Request ) {
 			return $response;
 		}
 

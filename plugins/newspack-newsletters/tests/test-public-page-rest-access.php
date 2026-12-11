@@ -8,10 +8,9 @@
 /**
  * Who can read a newsletter through the core REST routes.
  *
- * A newsletter's `is_public` flag decides whether it has a web page. The front end
- * enforces that on `the_post`, which no REST read reaches, so the routes answered for
- * their own rule: core treats any `publish` post of a public post type as readable by
- * anyone. These tests hold the two rules together.
+ * A newsletter's `is_public` flag decides whether it has a web page. Core treats any
+ * `publish` post of a public post type as readable by anyone, so these tests hold the
+ * REST routes, and the other machine-readable surfaces, to the front end's rule.
  */
 class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
@@ -126,8 +125,7 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	/**
 	 * A newsletter with no public page is not readable by anyone who cannot edit it.
 	 *
-	 * This is the defect: the post sits at `publish` so that the ESP send can run, and
-	 * core reads `publish` as readable by all.
+	 * A sent newsletter sits at `publish`, which core reads as readable by all.
 	 *
 	 * @dataProvider reader_provider
 	 * @param string|null $role     Role, or null for a logged-out request.
@@ -260,17 +258,19 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only the item route is gated by ID. On a collection route `id` is no parameter at
-	 * all, so a request carrying one is core's to answer, and refusing it would also tell
-	 * the caller which IDs are gated newsletters.
+	 * Only the item route is gated by ID. On the collection route `id` is no parameter at
+	 * all, so a request carrying a gated one is answered as a plain list, and refusing it
+	 * would tell the caller which IDs are gated newsletters.
 	 */
 	public function test_a_collection_route_with_an_id_argument_is_left_to_core() {
 		wp_set_current_user( 0 );
 
-		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/' . \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT );
 		$request->set_param( 'id', $this->gated_id );
+		$response = rest_do_request( $request );
 
-		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ $this->public_id ], wp_list_pluck( $response->get_data(), 'id' ) );
 	}
 
 	/**
@@ -476,8 +476,9 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	 * The comments route does not answer for a newsletter with no public page.
 	 *
 	 * `WP_REST_Comments_Controller` asks the post type's own controller whether the post
-	 * may be read, so before the gate it inherited the `publish` short-circuit and served
-	 * each comment's body, its author's name, and a `link` carrying the newsletter's slug.
+	 * may be read, which passes any `publish` post, so this gate refuses first. Otherwise
+	 * the route serves each comment's body, its author's name, and a `link` carrying the
+	 * newsletter's slug.
 	 *
 	 * @dataProvider reader_provider
 	 * @param string|null $role     Role, or null for a logged-out request.
@@ -808,6 +809,66 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 		$by_parent = new WP_REST_Request( 'GET', '/wp/v2/media' );
 		$by_parent->set_param( 'parent', [ $this->gated_id ] );
 		$this->assertSame( [], rest_do_request( $by_parent )->get_data() );
+	}
+
+	/**
+	 * A page past the end is counted by a second query, which the gate reaches too, so the
+	 * response does not reveal that a gated newsletter has media.
+	 */
+	public function test_an_out_of_range_media_page_does_not_count_gated_media() {
+		$this->make_attachment( $this->gated_id, 'Gated chart' );
+		wp_set_current_user( 0 );
+		$before = count( $GLOBALS['wp_filter']['posts_where']->callbacks ?? [], COUNT_RECURSIVE );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media' );
+		$request->set_param( 'parent', [ $this->gated_id ] );
+		$request->set_param( 'page', 2 );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 0, (int) $response->get_headers()['X-WP-Total'] );
+		$this->assertSame( $before, count( $GLOBALS['wp_filter']['posts_where']->callbacks ?? [], COUNT_RECURSIVE ), 'The media clause outlived its request.' );
+	}
+
+	/**
+	 * The Homepage Posts and Carousel blocks, and their public `articles` route, list a
+	 * newsletter's title and excerpt, so a gated one stays out while other post types and
+	 * public newsletters stay in.
+	 */
+	public function test_the_posts_blocks_leave_out_a_gated_newsletter() {
+		$post_id = self::factory()->post->create( [ 'post_title' => 'Plain Post' ] );
+		wp_set_current_user( 0 );
+
+		$this->assertEqualSets( [ $this->public_id, $post_id ], $this->block_article_ids() );
+	}
+
+	/**
+	 * Someone who can edit newsletters sees every newsletter in the blocks, as in the editor.
+	 */
+	public function test_editors_see_every_newsletter_in_the_posts_blocks() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->assertEqualSets( [ $this->gated_id, $this->public_id ], $this->block_article_ids() );
+	}
+
+	/**
+	 * Run a posts block's query, as newspack-blocks builds it, over newsletters and posts.
+	 *
+	 * @return int[] IDs the query returns.
+	 */
+	private function block_article_ids() {
+		$args = apply_filters(
+			'newspack_blocks_build_articles_query',
+			[
+				'post_type'      => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ],
+				'post_status'    => 'publish',
+				'posts_per_page' => 20,
+				'fields'         => 'ids',
+			],
+			[],
+			'newspack-blocks/homepage-articles'
+		);
+		return array_map( 'intval', ( new WP_Query( $args ) )->posts );
 	}
 
 	/**
