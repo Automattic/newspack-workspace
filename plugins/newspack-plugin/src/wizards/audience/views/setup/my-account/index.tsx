@@ -4,7 +4,7 @@
  */
 import { __, _x, sprintf } from '@wordpress/i18n';
 import { createPortal, Fragment, useEffect, useState } from '@wordpress/element';
-import { CheckboxControl, Notice, SelectControl, Snackbar, TextareaControl } from '@wordpress/components';
+import { CheckboxControl, Notice, SelectControl, Snackbar, TextControl, TextareaControl } from '@wordpress/components';
 import { Stack } from '@wordpress/ui';
 
 /**
@@ -429,7 +429,8 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 							/>
 						) }
 						{ canUseGiftSubscriptions && ! configFailed && readerActivation.gift_subscriptions && (
-							<TextareaControl
+							<TextControl
+								__next40pxDefaultSize
 								__nextHasNoMarginBottom
 								label={ __( 'Gift Invitation', 'newspack-plugin' ) }
 								help={ __(
@@ -440,7 +441,6 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 								value={ readerActivation.gift_subscriptions_description }
 								onChange={ value => setReaderActivationDraft( draft => ( { ...draft, gift_subscriptions_description: value } ) ) }
 								disabled={ isBusy }
-								rows={ 2 }
 							/>
 						) }
 						{ memberships && (
