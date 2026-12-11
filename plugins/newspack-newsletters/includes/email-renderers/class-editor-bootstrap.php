@@ -350,13 +350,14 @@ class Editor_Bootstrap {
 	 *
 	 * That marker is for CSS, so the scripts get their own answer: they go in
 	 * before `</body>`, which is where the page they belong to would have printed
-	 * its footer, and which is what the deferred handles they carry expect.
+	 * its footer, and which is what the deferred handles they carry expect. Both
+	 * insertions go through {@see self::splice_before()}.
 	 *
 	 * @param mixed $html The rendered canvas document.
 	 * @return mixed The document with the gate's assets in it.
 	 */
 	public static function add_gate_assets( $html ) {
-		if ( ! is_string( $html ) || ! str_contains( $html, '</head>' ) ) {
+		if ( ! is_string( $html ) || false === stripos( $html, '</head>' ) ) {
 			return $html;
 		}
 		// The gate ships in newspack-plugin; `::class` resolves without autoloading.
@@ -366,15 +367,52 @@ class Editor_Bootstrap {
 
 		$styles = \Newspack\Content_Gate::get_gate_style_tags();
 		if ( '' !== trim( $styles ) ) {
-			$html = (string) preg_replace( '~</head>~i', self::get_global_style_variables() . $styles . '</head>', $html, 1 );
+			$html = self::splice_before( $html, '</head>', self::get_global_style_variables() . $styles );
 		}
 
 		$scripts = \Newspack\Content_Gate::get_gate_script_tags();
-		if ( '' !== trim( $scripts ) && str_contains( $html, '</body>' ) ) {
-			$html = (string) preg_replace( '~</body>~i', $scripts . '</body>', $html, 1 );
+		if ( '' !== trim( $scripts ) ) {
+			$html = self::splice_before( $html, '</body>', $scripts );
 		}
 
 		return $html;
+	}
+
+	/**
+	 * Insert markup into a document, before a closing tag.
+	 *
+	 * `substr_replace()`, because in a `preg_replace()` replacement string PCRE
+	 * reads `$1` and `\1` as references to a capture group and drops them when the
+	 * pattern has none. The markup here carries JSON that the publisher's own
+	 * strings reach, through the labels the reader activation library and the
+	 * registration block localize, so a price or a translation holding one of
+	 * those sequences would come out of a regex replacement missing it, with
+	 * nothing to say so.
+	 *
+	 * The last occurrence of the tag, because a newsletter can hold a Custom HTML
+	 * block: a literal `</body>` in the body copy would otherwise take the
+	 * scripts with it, into the middle of the document.
+	 *
+	 * A document with no such tag gets the markup at the end. For the scripts that
+	 * is the difference between a form a reader can submit and one whose
+	 * submissions are refused for a captcha token that no script was there to
+	 * write.
+	 *
+	 * @param string $html   The document.
+	 * @param string $needle The closing tag to insert before.
+	 * @param string $insert The markup to insert.
+	 *
+	 * @return string The document, with the markup in it.
+	 */
+	public static function splice_before( string $html, string $needle, string $insert ): string {
+		if ( '' === $insert ) {
+			return $html;
+		}
+		$at = strripos( $html, $needle );
+		if ( false === $at ) {
+			return $html . $insert;
+		}
+		return substr_replace( $html, $insert, $at, 0 );
 	}
 
 	/**

@@ -102,4 +102,62 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 
 		$this->assertSame( $fragment, Editor_Bootstrap::add_gate_assets( $fragment ) );
 	}
+
+	/**
+	 * The markup goes in immediately before the closing tag.
+	 *
+	 * Where the tags land is the whole of what this plugin contributes, and the
+	 * getters that produce them live in newspack-plugin, so the insertion is
+	 * tested on its own here.
+	 */
+	public function test_splice_puts_the_markup_before_the_closing_tag() {
+		$spliced = Editor_Bootstrap::splice_before( '<html><head><title>N</title></head><body>B</body></html>', '</head>', '<link rel="stylesheet">' );
+
+		$this->assertSame( '<html><head><title>N</title><link rel="stylesheet"></head><body>B</body></html>', $spliced );
+	}
+
+	/**
+	 * The markup arrives as it was written, dollars and backslashes included.
+	 *
+	 * The script tags carry JSON that the publisher's own strings reach, through
+	 * the labels the reader activation library and the registration block
+	 * localize. A regex replacement would read `$1` in those as a reference to a
+	 * capture group and drop it, so a price would reach the reader with the
+	 * figure missing.
+	 */
+	public function test_splice_keeps_the_markup_it_was_given() {
+		$script = '<script>var c = {"cta":"Subscribe for $5/month","also":"$0 \\1 ${2}","path":"C:\\\\x"};</script>';
+
+		$spliced = Editor_Bootstrap::splice_before( '<html><body>B</body></html>', '</body>', $script );
+
+		$this->assertStringContainsString( $script, $spliced );
+	}
+
+	/**
+	 * The last closing tag in the document.
+	 *
+	 * A newsletter can hold a Custom HTML block, and a literal closing body tag
+	 * in the body copy would otherwise take the scripts into the middle of the
+	 * document, where the elements they look for do not exist yet.
+	 */
+	public function test_splice_targets_the_last_closing_tag() {
+		$document = '<html><body>Copy saying &lt;/body&gt; as text: </body><!-- more --></body></html>';
+
+		$spliced = Editor_Bootstrap::splice_before( $document, '</body>', '<script></script>' );
+
+		$this->assertSame( '<html><body>Copy saying &lt;/body&gt; as text: </body><!-- more --><script></script></body></html>', $spliced );
+	}
+
+	/**
+	 * No closing tag at all: the markup still reaches the document.
+	 *
+	 * Dropping the scripts would leave the gate's form looking ready while its
+	 * submissions are refused for a captcha token that no script was there to
+	 * write, which is a failure nothing on the page or in the log would explain.
+	 */
+	public function test_splice_appends_when_the_closing_tag_is_missing() {
+		$spliced = Editor_Bootstrap::splice_before( '<div>Gate</div>', '</body>', '<script></script>' );
+
+		$this->assertSame( '<div>Gate</div><script></script>', $spliced );
+	}
 }

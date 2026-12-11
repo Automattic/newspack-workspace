@@ -34,6 +34,42 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * The handles staging owns, dropped between tests.
+	 *
+	 * A register lives for the whole process, and a handle keeps the dependencies
+	 * and the localized data it was registered with. Dropping these gives each
+	 * test the register a real request starts from, so staging reads that test's
+	 * settings and leaves one copy of each payload behind.
+	 */
+	private const STAGED_HANDLES = [
+		'newspack-ui',
+		'newspack-content-gate',
+		'newspack_commons',
+		'newspack-reader-activation',
+		'newspack-reader-registration-block',
+		'newspack-recaptcha',
+		'newspack-recaptcha-api',
+	];
+
+	/**
+	 * Give each test an unstaged request.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		$staged = new \ReflectionProperty( Content_Gate::class, 'gate_assets_staged' );
+		$staged->setAccessible( true );
+		$staged->setValue( null, false );
+
+		foreach ( self::STAGED_HANDLES as $handle ) {
+			wp_dequeue_script( $handle );
+			wp_deregister_script( $handle );
+			wp_dequeue_style( $handle );
+			wp_deregister_style( $handle );
+		}
+	}
+
+	/**
 	 * Configure a reCAPTCHA, run the callback, put the settings back.
 	 *
 	 * @param callable $callback What to run with a captcha configured.
@@ -53,16 +89,11 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 				],
 			]
 		);
-		// A handle keeps the dependencies it was registered with, and another test
-		// in this class has already staged this chain with no captcha configured.
-		// A real request stages it once, after reading these settings.
-		wp_deregister_script( 'newspack-reader-activation' );
-		wp_deregister_script( 'newspack-reader-registration-block' );
+		// set_up() has already given this test an unstaged register, so the chain
+		// is registered from here, after these settings are in place.
 		try {
 			$callback();
 		} finally {
-			wp_deregister_script( 'newspack-reader-activation' );
-			wp_deregister_script( 'newspack-reader-registration-block' );
 			update_option( 'newspack_recaptcha_use_captcha', 0 );
 			if ( false === $credentials ) {
 				delete_option( 'newspack_recaptcha_credentials' );
@@ -150,6 +181,104 @@ class Test_Gate_Asset_Tags extends \WP_UnitTestCase {
 		$this->assertFalse( Recaptcha::can_use_captcha(), 'The suite should start without a captcha.' );
 
 		$this->assertStringNotContainsString( 'recaptcha', Content_Gate::get_gate_script_tags() );
+	}
+
+	/**
+	 * Whatever the layout's own blocks asked for, on top of what the gate stages.
+	 *
+	 * A gate layout is block content a publisher composes, and a block enqueues
+	 * its assets as it renders, which on this render has already happened. A
+	 * block theme loads core's blocks one stylesheet at a time, so a layout built
+	 * from columns and buttons reaches the reader laid out only if what the
+	 * render asked for is printed; and a paywall layout's checkout button brings
+	 * the modal checkout's script, without which the button does nothing at all.
+	 */
+	public function test_asset_tags_carry_what_the_layouts_blocks_asked_for() {
+		// What a layout built from columns asks for as it renders on a block theme,
+		// and a stand-in for the modal checkout the paywall patterns' button
+		// brings with it.
+		wp_enqueue_style( 'wp-block-columns' );
+		wp_enqueue_script( 'newspack-blocks-modal', 'https://example.org/modal.js', [], '1.0', true );
+
+		// Core's own per-block stylesheet, which holds the `display: flex` that
+		// lays a columns block out. The handle core prints for `wp-block-library`
+		// on a block theme is the common styles alone and has no such rule.
+		$this->assertStringContainsString( 'blocks/columns/style', Content_Gate::get_gate_style_tags() );
+		$this->assertStringContainsString( 'modal.js', Content_Gate::get_gate_script_tags() );
+	}
+
+	/**
+	 * The gate's own script, with the payload it reads as it evaluates.
+	 *
+	 * It stamps the gate's post ID into the layout's forms, wires the email
+	 * verification prompt, and reloads the page once a reader registers, which is
+	 * what puts the article they signed up for in front of them. The payload is
+	 * not optional: the script reads `newspack_content_gate` while the module
+	 * evaluates, so without it nothing else in the file runs either.
+	 */
+	public function test_script_tags_carry_the_gates_own_script() {
+		$tags = Content_Gate::get_gate_script_tags();
+
+		$this->assertStringContainsString( 'content-gate.js', $tags );
+		$this->assertStringContainsString( 'newspack_content_gate', $tags );
+	}
+
+	/**
+	 * The newspack-ui script, which the same staging asks for.
+	 *
+	 * Its stylesheet reaches the document, and the icons the registration form's
+	 * notices draw are localized onto the script, so leaving the script behind
+	 * renders a refused sign-up's error with no icon in it.
+	 */
+	public function test_script_tags_carry_the_newspack_ui_script() {
+		$tags = Content_Gate::get_gate_script_tags();
+
+		$this->assertStringContainsString( 'newspack-ui.js', $tags );
+		$this->assertStringContainsString( 'newspackUIData', $tags );
+	}
+
+	/**
+	 * Asking for the tags leaves both registers as they were.
+	 *
+	 * Printing a handle marks it done, and a handle already done prints nothing,
+	 * so these getters empty the done list to get every handle and put it back
+	 * afterwards. Without that, asking for the tags would decide what the rest of
+	 * the request prints, which on a page that does reach `wp_head` would mean
+	 * printing everything twice or not at all.
+	 */
+	public function test_asking_for_the_tags_leaves_the_registers_alone() {
+		wp_enqueue_style( 'wp-block-library' );
+		ob_start();
+		wp_print_styles( 'wp-block-library' );
+		ob_end_clean();
+
+		$styles_done  = wp_styles()->done;
+		$scripts_done = wp_scripts()->done;
+
+		Content_Gate::get_gate_style_tags();
+		Content_Gate::get_gate_script_tags();
+
+		$this->assertSame( $styles_done, wp_styles()->done );
+		$this->assertSame( $scripts_done, wp_scripts()->done );
+		$this->assertContains( 'wp-block-library', wp_styles()->done, 'A handle printed before should still read as done.' );
+	}
+
+	/**
+	 * One copy of each payload, however many times the tags are asked for.
+	 *
+	 * Both getters stage, and `WP_Scripts::localize()` puts another copy in front
+	 * of whatever the handle already carries, so staging twice would ship the
+	 * reader activation config twice in a document whose whole script payload is
+	 * a couple of kilobytes.
+	 */
+	public function test_each_payload_arrives_once() {
+		$first = Content_Gate::get_gate_script_tags();
+
+		$this->assertSame( 1, substr_count( $first, 'var newspack_ras_config' ) );
+		$this->assertSame( 1, substr_count( $first, 'var newspack_content_gate' ) );
+		// Asked twice, answered the same: neither call consumes the other's tags.
+		$this->assertSame( $first, Content_Gate::get_gate_script_tags() );
+		$this->assertNotSame( '', trim( $first ) );
 	}
 
 	/**
