@@ -2149,12 +2149,94 @@ class Content_Gate {
 		if ( ! $renders_gate ) {
 			return;
 		}
+		self::enqueue_gate_style();
+	}
+
+	/**
+	 * Enqueue the gate's own stylesheet.
+	 *
+	 * Split out of enqueue_scripts() so get_gate_style_tags() enqueues it on the
+	 * same handle, URL and version, for a render that never fires
+	 * `wp_enqueue_scripts`.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_gate_style() {
+		$path = dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css';
 		\wp_enqueue_style(
-			$handle,
+			'newspack-content-gate',
 			Newspack::plugin_url() . '/dist/content-gate.css',
 			[],
-			filemtime( dirname( NEWSPACK_PLUGIN_FILE ) . '/dist/content-gate.css' )
+			// The file's timestamp, as before. A checkout with nothing built, which
+			// is what the test suite runs against, falls back to the plugin version:
+			// filemtime() on a file that is absent warns and returns false.
+			file_exists( $path ) ? filemtime( $path ) : NEWSPACK_PLUGIN_VERSION
 		);
+	}
+
+	/**
+	 * The gate's stylesheets, as the tags that load them.
+	 *
+	 * For a renderer that produces a whole document without firing `wp_head` or
+	 * `wp_enqueue_scripts`, so the gate's markup arrives with none of its CSS. The
+	 * WooCommerce email editor's front-end canvas is such a renderer: see
+	 * `Editor_Bootstrap::stage_content_gate()` in newspack-newsletters, which
+	 * stages the gate for that page and splices these tags into its head.
+	 *
+	 * Link tags, so the browser fetches the files themselves. It then caches them
+	 * across page views, and they keep the container queries and custom properties
+	 * the gate's layout reads. The newspack-ui stylesheet alone is around 90KB,
+	 * which is a lot to repeat in every page's head.
+	 *
+	 * Four stylesheets, each from the code that owns it so the handles, URLs and
+	 * versions stay in step with the front end:
+	 *
+	 * - core's block stylesheet, because a gate layout is block content a
+	 *   publisher composes in the editor, and the classes core's blocks carry for
+	 *   alignment and for hiding text visually are defined there.
+	 * - newspack-ui, which styles the gate layout's buttons, boxes and inputs, and
+	 *   carries the `--newspack-ui-*` custom properties the rest read. Its
+	 *   theme-derived color properties are an inline addition to that handle, so
+	 *   they print with it.
+	 * - the gate's own stylesheet, for the wrapper around teaser and gate.
+	 * - the reader registration block's, for the form most gate layouts lead with.
+	 *
+	 * Scripts are left out. They are a separate question: the registration block's
+	 * script needs the reader-activation chain behind it, and a document with no
+	 * `wp_footer` has nowhere to print it. The form works without it, posting to
+	 * itself.
+	 *
+	 * @return string The tags, or '' when gating enforces nothing.
+	 */
+	public static function get_gate_style_tags(): string {
+		if ( ! self::is_gating_active() ) {
+			return '';
+		}
+
+		\wp_enqueue_style( 'wp-block-library' );
+		Newspack_UI::enqueue_assets();
+		if ( \wp_theme_has_theme_json() ) {
+			// Mirrors the condition Newspack_UI::init() hooks this on.
+			Newspack_UI::colors_css_wrap();
+		}
+		self::enqueue_gate_style();
+		Blocks\ReaderRegistration\enqueue_scripts();
+
+		$styles = \wp_styles();
+		// A handle the register already holds as done prints nothing, and the whole
+		// point here is to produce the tags whatever the rest of the request has
+		// printed. Emptying the register for the duration asks for all four, and
+		// restoring it afterwards keeps this a question the caller can ask twice
+		// without the answer deciding what the rest of the request prints.
+		$done         = $styles->done;
+		$styles->done = [];
+		ob_start();
+		// Handles given, so this prints those styles and their dependencies without
+		// firing the `wp_print_styles` action a page's head would.
+		\wp_print_styles( [ 'wp-block-library', 'newspack-ui', 'newspack-content-gate', 'newspack-reader-registration-block' ] );
+		$tags         = (string) ob_get_clean();
+		$styles->done = $done;
+		return $tags;
 	}
 
 	/**

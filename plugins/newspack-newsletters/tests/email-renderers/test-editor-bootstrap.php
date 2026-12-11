@@ -67,39 +67,38 @@ class Test_Editor_Bootstrap extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The gate's markup leaves two things to the stylesheet: the registration
-	 * honeypot, which reads as a second email field, and the response and
-	 * success boxes, which announce an account nobody created. The canvas
-	 * enqueues no stylesheet, so those rules travel with the gate.
+	 * The gate's stylesheets come from newspack-plugin, which this plugin works
+	 * without and which this suite runs without. So on the request shape that
+	 * would otherwise carry them, the document comes back as it went in.
+	 *
+	 * What the tags themselves hold is pinned on the other side of that
+	 * boundary, in newspack-plugin's Test_Gate_Style_Tags.
 	 */
-	public function test_critical_styles_travel_with_the_gate() {
-		$gate   = '<div class="newspack-content-gate__gate newspack-content-gate__inline-gate">'
-			. '<div class="newspack-registration"></div></div>';
-		$styled = Editor_Bootstrap::add_gate_critical_styles( $gate );
+	public function test_gate_styles_are_a_no_op_without_the_gate() {
+		$document = '<html><head><!-- Forced Styles --></head><body>Newsletter</body></html>';
 
-		$this->assertStringStartsWith( '<style>', $styled );
-		$this->assertStringContainsString( '.newspack-registration--hidden{display:none}', $styled );
-		$this->assertStringContainsString( '.nphp', $styled );
-		$this->assertStringContainsString( $gate, $styled );
+		$this->assertSame( $document, Editor_Bootstrap::add_gate_styles( $document ) );
 	}
 
 	/**
-	 * An unrestricted post stages no gate, and a bare style block on the page
-	 * would be the only thing this filter had added.
+	 * The package applies this filter with the post it is about to render, and
+	 * its own callback replaces that with the HTML. A callback that runs before
+	 * that one, or on a canvas the package left alone, is handed the post.
 	 */
-	public function test_critical_styles_skip_an_empty_gate() {
-		$this->assertSame( '', Editor_Bootstrap::add_gate_critical_styles( '' ) );
-		$this->assertSame( '   ', Editor_Bootstrap::add_gate_critical_styles( '   ' ) );
+	public function test_gate_styles_hand_back_what_is_not_a_document() {
+		$post = self::factory()->post->create_and_get();
+
+		$this->assertSame( $post, Editor_Bootstrap::add_gate_styles( $post ) );
+		$this->assertSame( '', Editor_Bootstrap::add_gate_styles( '' ) );
 	}
 
 	/**
-	 * The same filter runs over the restricted article's teaser, which can be
-	 * cached past this render. A teaser carries no gate wrapper, so it goes
-	 * through untouched.
+	 * Head is where a stylesheet has to go, so a document without one is left
+	 * alone: anywhere else in it the tags would go unread.
 	 */
-	public function test_critical_styles_leave_the_teaser_alone() {
-		$teaser = '<p class="wp-block-paragraph">The council approved the plan on Tuesday.</p>';
+	public function test_gate_styles_leave_a_document_with_no_head_alone() {
+		$fragment = '<div class="newspack-content-gate__gate">Continue reading</div>';
 
-		$this->assertSame( $teaser, Editor_Bootstrap::add_gate_critical_styles( $teaser ) );
+		$this->assertSame( $fragment, Editor_Bootstrap::add_gate_styles( $fragment ) );
 	}
 }

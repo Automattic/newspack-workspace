@@ -303,53 +303,88 @@ class Editor_Bootstrap {
 		// stands the injection down explicitly.
 		\add_filter( 'newspack_can_render_overlay_gate', '__return_false' );
 
-		// The canvas enqueues nothing, so the gate arrives without its stylesheet.
-		// A couple of rules have to travel with it; see add_gate_critical_styles().
-		\add_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
-		try {
-			\Newspack\Content_Gate::restrict_rendered_post( $newsletter );
-		} finally {
-			// A throwing block inside the gate layout would otherwise leave this
-			// attached for the rest of the request.
-			\remove_filter( 'newspack_gate_content', [ __CLASS__, 'add_gate_critical_styles' ] );
+		if ( \Newspack\Content_Gate::restrict_rendered_post( $newsletter ) ) {
+			// The canvas enqueues nothing, so the gate arrives without its stylesheets.
+			// They are spliced into the document head once it is rendered; see
+			// add_gate_styles().
+			\add_filter( 'woocommerce_email_editor_preview_post_template_html', [ __CLASS__, 'add_gate_styles' ], 11 );
 		}
 
 		return $template;
 	}
 
 	/**
-	 * Carry the few rules the gate's markup needs to read correctly.
+	 * Load the gate's stylesheets on the canvas page.
 	 *
-	 * Two classes in the registration form rely on the stylesheet to keep
-	 * elements out of sight. The honeypot input renders as a second email field,
-	 * which a reader may fill in, and that submission is refused as a bot. The
-	 * response and success boxes announce an account that was never created.
+	 * The canvas calls no `wp_head`, so the gate's own CSS, the reader
+	 * registration block's and the newspack-ui design system the two read from
+	 * are all absent, and the gate renders as unstyled markup under the
+	 * newsletter's email styles. This puts the tags that load them into the
+	 * document head.
 	 *
-	 * Correctness only. How the gate should look under the canvas is the open
-	 * half of NPPD-2150.
+	 * This is the canvas's own filter: the package applies it in
+	 * `single-email-post-template.php` and nowhere else, and
+	 * `Email_Editor::load_email_preview_template()` attaches the callback that
+	 * renders the HTML to it at priority 10. So a callback at 11 sees the finished
+	 * document, on the one route that is a web page. The renderer itself cannot
+	 * host this: `Renderer::render()` is also what sends a newsletter to
+	 * subscribers, and the post the renderer is given does not say which it is
+	 * doing. `Renderer_Controller::get_rendering_post()` tells an email render
+	 * apart, but it returns null for the package's own preview-email route
+	 * (`POST woocommerce-email-editor/v1/send_preview_email`, which renders
+	 * through the same `Send_Preview_Email::render_html()` the canvas uses) as
+	 * well as for the canvas, so gate styles keyed on it would reach a real
+	 * email.
 	 *
-	 * @param string $content The gate's HTML.
-	 * @return string The same HTML, preceded by the rules.
+	 * The tags go in as markup, after the CSS inliner has run, which is the only
+	 * way a stylesheet survives: the renderer collects CSS into one `<style>`
+	 * block, inlines it onto the elements and drops the block. The package keeps
+	 * a `<!-- Forced Styles -->` marker at the end of the canvas template's head
+	 * for the same reason, and fills it in after inlining with the `a:hover` rule
+	 * no inliner can express. Inserting before `</head>` lands in the same place
+	 * whether or not that marker was spent on the hover rule.
+	 *
+	 * @param mixed $html The rendered canvas document.
+	 * @return mixed The document with the gate's stylesheets in its head.
 	 */
-	public static function add_gate_critical_styles( $content ) {
-		if ( '' === trim( (string) $content ) ) {
-			return $content;
+	public static function add_gate_styles( $html ) {
+		if ( ! is_string( $html ) || ! str_contains( $html, '</head>' ) ) {
+			return $html;
 		}
-
-		// `newspack_gate_content` also runs over the restricted article's teaser,
-		// which Content_Gate_Layout::get_visible_content() sends through the same
-		// filter, and a teaser can be cached past this render. The gate's wrapper
-		// class is what separates the two.
-		if ( ! str_contains( $content, 'newspack-content-gate__gate' ) ) {
-			return $content;
+		// The gate ships in newspack-plugin; `::class` resolves without autoloading.
+		if ( ! method_exists( \Newspack\Content_Gate::class, 'get_gate_style_tags' ) ) {
+			return $html;
 		}
+		$tags = \Newspack\Content_Gate::get_gate_style_tags();
+		if ( '' === trim( $tags ) ) {
+			return $html;
+		}
+		return (string) preg_replace( '~</head>~i', self::get_global_style_variables() . $tags . '</head>', $html, 1 );
+	}
 
-		$rules = '.newspack-registration--hidden{display:none}'
-			. '.newspack-registration .nphp,.newspack-registration input[type="email"].nphp'
-			. '{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;border:0;'
-			. 'overflow:hidden;clip:rect(1px,1px,1px,1px);clip-path:inset(50%)}';
-
-		return '<style>' . $rules . '</style>' . $content;
+	/**
+	 * The site's global style custom properties, for the canvas document.
+	 *
+	 * A page WordPress serves carries these in its head, printed from the global
+	 * stylesheet. This document is assembled without `wp_head`, so every
+	 * `var( --wp--* )` in it resolves to nothing: the gate's buttons read the
+	 * theme's accent color through one (see `Newspack_UI::colors_css_wrap()`), and
+	 * a property that resolves to nothing takes the declaration using it down with
+	 * it, leaving a button with no background at all.
+	 *
+	 * The variables alone. The rules the global stylesheet also holds would compete
+	 * with the styles the renderer has inlined onto the newsletter's own elements,
+	 * which are what an email reads. The variables also give values
+	 * to the handful of references the renderer leaves behind in those inline
+	 * styles, which it replaces only for variables the email's own theme.json
+	 * declares (see the package's Variables_Postprocessor); on this page a browser
+	 * can resolve the rest.
+	 *
+	 * @return string A style element, or '' when the theme has no global styles.
+	 */
+	private static function get_global_style_variables(): string {
+		$variables = trim( (string) \wp_get_global_stylesheet( [ 'variables' ] ) );
+		return '' === $variables ? '' : '<style id="newspack-newsletters-canvas-variables">' . $variables . '</style>';
 	}
 
 	/**
