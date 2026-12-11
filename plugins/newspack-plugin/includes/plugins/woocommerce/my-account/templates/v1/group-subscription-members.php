@@ -136,7 +136,7 @@ if ( $is_completely_empty ) :
 			<?php endif; ?>
 			<?php if ( $is_active ) : ?>
 				<div class="newspack-my-account__group_subscription__empty-actions">
-					<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite-member"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 				</div>
 			<?php endif; ?>
@@ -443,8 +443,8 @@ if ( $is_completely_empty ) :
 						/* translators: %s: number of people who can still be invited */
 						$invite_help .= ' ' . sprintf( _n( 'You can invite %s more person.', 'You can invite %s more people.', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) );
 					} else {
-						/* translators: %d: the most people one list may invite. */
-						$invite_help .= ' ' . sprintf( __( 'Up to %d people at a time.', 'newspack-plugin' ), Group_Subscription_Bulk_Invite::MAX_INVITES );
+						/* translators: %s: the most people one list may invite. */
+						$invite_help .= ' ' . sprintf( _n( 'Up to %s person at a time.', 'Up to %s people at a time.', Group_Subscription_Bulk_Invite::MAX_INVITES, 'newspack-plugin' ), number_format_i18n( Group_Subscription_Bulk_Invite::MAX_INVITES ) );
 					}
 					?>
 					<div class="newspack-ui__notice newspack-ui__notice--error newspack-my-account__group_subscription__invite__error hidden" role="alert"><?php Newspack_UI::print_notice_icon( 'error' ); ?><p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p></div>
@@ -474,14 +474,18 @@ if ( $is_completely_empty ) :
 							<textarea id="newspack-group-subscription-invite-email" name="newspack-group-subscription-invite-email" rows="3" autocomplete="off" required aria-describedby="newspack-group-subscription-invite-email-help"></textarea>
 							<span id="newspack-group-subscription-invite-email-help" class="newspack-ui__helper-text"><?php echo esc_html( $invite_help ); ?></span>
 						</p>
-						<div class="newspack-my-account__group_subscription__invite__csv">
+						<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-start newspack-ui__stack--gap-half newspack-my-account__group_subscription__invite__csv">
 							<input type="file" class="newspack-my-account__group_subscription__invite__file" accept=".csv,text/csv" hidden>
-							<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload" aria-describedby="newspack-group-subscription-invite-csv-help"><?php esc_html_e( 'Upload a CSV file', 'newspack-plugin' ); ?></button>
-							<span id="newspack-group-subscription-invite-csv-help" class="newspack-ui__helper-text"><?php esc_html_e( 'Put the addresses in the first column.', 'newspack-plugin' ); ?></span>
+							<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload" aria-describedby="newspack-group-subscription-invite-csv-help"><?php esc_html_e( 'Upload email addresses', 'newspack-plugin' ); ?></button>
+							<span id="newspack-group-subscription-invite-csv-help" class="newspack-ui__helper-text newspack-my-account__group_subscription__invite__csv-help"><?php esc_html_e( 'Use a spreadsheet saved as a CSV file, with addresses in the first column.', 'newspack-plugin' ); ?></span>
 							<div class="newspack-my-account__group_subscription__invite__file-row hidden">
-								<span class="newspack-my-account__group_subscription__invite__filename"></span>
-								<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-my-account__group_subscription__invite__remove-file"><?php esc_html_e( 'Remove file', 'newspack-plugin' ); ?></button>
+								<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-2">
+									<span id="newspack-group-subscription-invite-filename" class="newspack-my-account__group_subscription__invite__filename"></span>
+									<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__remove-file" aria-describedby="newspack-group-subscription-invite-filename"><?php esc_html_e( 'Remove file', 'newspack-plugin' ); ?></button>
+								</div>
 							</div>
+							<?php /* translators: %s: name of the file attached to the invite form. */ ?>
+							<span class="screen-reader-text newspack-my-account__group_subscription__invite__file-status" aria-live="polite" data-template="<?php echo esc_attr( __( '%s attached.', 'newspack-plugin' ) ); ?>"></span>
 						</div>
 						<button
 							type="submit"

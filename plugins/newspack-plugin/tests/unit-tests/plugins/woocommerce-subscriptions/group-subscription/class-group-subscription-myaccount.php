@@ -893,7 +893,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'newspack-my-account__group--rename', $html );
 		$this->assertStringContainsString( 'View subscription', $html );
-		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-member', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite', $html );
 	}
 
 	/**
@@ -1021,7 +1021,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'You can add up to 5 people.', $html );
 		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__group_subscription__empty-actions">(.*?)<\/div>/s', $html, $actions ) );
 		$this->assertSame( 2, preg_match_all( '/<button /', $actions[1] ) );
-		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite-member">Invite by email</', $actions[1] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite">Invite by email</', $actions[1] );
 		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-my-account__group_subscription__invite-link__copy"[^>]*><span>Copy invite link</', $actions[1] );
 		$this->assertStringNotContainsString( 'newspack-ui__dropdown', $actions[1] );
 		$this->assertStringNotContainsString( 'More ways to invite', $html );
@@ -1040,7 +1040,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 
 		$header = $this->get_header( $this->render_group_page( $sub ) );
 
-		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-member', $header );
+		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite', $header );
 		$this->assertStringNotContainsString( 'invite-link__copy', $header );
 		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-regenerate"/', $header );
 		$this->assertMatchesRegularExpression( '/<li class="hidden">\s*<button[^>]*invite-link__confirm-disable"/', $header );
@@ -1095,7 +1095,11 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="action" value="newspack_group_subscription_invite"', $modal[0] );
 		$this->assertSame( 1, preg_match_all( '/<textarea[^>]*name="newspack-group-subscription-invite-email"/', $modal[0] ) );
 		$this->assertStringNotContainsString( 'type="email"', $modal[0] );
-		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload"[^>]*>Upload a CSV file</', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload"[^>]*>Upload email addresses</', $modal[0] );
+		$this->assertStringContainsString( 'Use a spreadsheet saved as a CSV file, with addresses in the first column.', $modal[0] );
+		$this->assertStringContainsString( 'id="newspack-group-subscription-invite-filename"', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<button[^>]*invite__remove-file" aria-describedby="newspack-group-subscription-invite-filename">Remove file</', $modal[0] );
+		$this->assertMatchesRegularExpression( '/<span class="screen-reader-text[^"]*invite__file-status" aria-live="polite"/', $modal[0] );
 		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite__review', $modal[0] );
 		$this->assertStringNotContainsString( 'group_subscription--invite-member', $html );
 		$this->assertStringNotContainsString( 'group_subscription--invite-bulk', $html );
@@ -1136,7 +1140,7 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Your group has no free seats', $html );
 		$this->assertSame( 1, preg_match( '/<p id="newspack-my-account__group-seats__hint"[^>]*>([^<]*)<\/p>/', $html, $hint ) );
 		$this->assertSame( 'Your subscription only covers you.', $hint[1] );
-		$this->assertMatchesRegularExpression( '/class="[^"]*newspack-my-account__subscription--invite-member" aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"/', $html );
+		$this->assertMatchesRegularExpression( '/class="[^"]*newspack-my-account__subscription--invite" aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"/', $html );
 	}
 
 	/**

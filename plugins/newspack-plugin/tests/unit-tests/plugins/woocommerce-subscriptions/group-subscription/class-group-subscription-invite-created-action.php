@@ -210,6 +210,9 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$_SERVER['REQUEST_METHOD'] = 'POST';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
+		// The WooCommerce mocks put My Account on another host than the test site's.
+		$allow_my_account_host = static fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] );
+		add_filter( 'allowed_redirect_hosts', $allow_my_account_host );
 		$location = '';
 		$redirect = function ( $url ) use ( &$location ) {
 			$location = $url;
@@ -224,6 +227,7 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 			}
 		} finally {
 			remove_filter( 'wp_redirect', $redirect, 1 );
+			remove_filter( 'allowed_redirect_hosts', $allow_my_account_host );
 			$_POST    = [];
 			$_REQUEST = [];
 			if ( null === $original_request_method ) {
@@ -346,9 +350,10 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Several addresses posted to the single-invite form, as happens without scripts,
-	 * are refused with a message instead of fusing into one address once the email
-	 * filter strips their separators.
+	 * Several addresses posted to the single-invite form are refused with a message
+	 * instead of fusing into one address once the email filter strips their separators
+	 * or brackets. The page's script sends a list to the review step, so this is defence
+	 * in depth.
 	 *
 	 * @dataProvider several_addresses_provider
 	 *
@@ -358,16 +363,11 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 		$owner_id     = $this->create_user();
 		$subscription = $this->create_group_subscription( $owner_id );
 		wp_set_current_user( $owner_id );
-		// The WooCommerce mocks put My Account on another host than the test site's.
-		$allow_my_account_host = static fn( $hosts ) => array_merge( $hosts, [ 'example.com' ] );
-		add_filter( 'allowed_redirect_hosts', $allow_my_account_host );
 
-		$location = $this->submit_my_account_invite_form( $subscription->get_id(), $emails );
-		remove_filter( 'allowed_redirect_hosts', $allow_my_account_host );
+		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), $emails ) );
 
 		$this->assertCount( 0, $this->fired );
 		$this->assertSame( [], Group_Subscription_Invite::get_invites( $subscription ) );
-		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
 		$this->assertSame( 'Enter one email address at a time.', $query['message'] ?? '' );
 		$this->assertNotEmpty( $query['is_error'] ?? '' );
 	}
@@ -379,24 +379,72 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 	 */
 	public function several_addresses_provider(): array {
 		return [
-			'comma'           => [ 'one@example.test, two@example.test' ],
-			'new line'        => [ "one@example.test\ntwo@example.test" ],
-			'fuses if joined' => [ 'one@example.test,test' ],
+			'comma'              => [ 'one@example.test, two@example.test' ],
+			'new line'           => [ "one@example.test\ntwo@example.test" ],
+			'fuses if joined'    => [ 'one@example.test,test' ],
+			'named address'      => [ 'Maya Chen <maya.chen@example.test>' ],
+			'brackets, no space' => [ 'Maya<maya.chen@example.test>' ],
 		];
 	}
 
 	/**
-	 * Spaces around a single address don't count as a list.
+	 * Whitespace and separators around a single address don't count as a list.
+	 *
+	 * @dataProvider single_address_provider
+	 *
+	 * @param string $typed What was typed into the invite field.
 	 */
-	public function test_my_account_invite_trims_a_single_address() {
+	public function test_my_account_invite_trims_a_single_address( string $typed ) {
 		$owner_id     = $this->create_user();
 		$subscription = $this->create_group_subscription( $owner_id );
 		wp_set_current_user( $owner_id );
 
-		$this->submit_my_account_invite_form( $subscription->get_id(), "  form-invitee@example.test\n" );
+		$this->submit_my_account_invite_form( $subscription->get_id(), $typed );
 
 		$this->assertCount( 1, $this->fired );
 		$this->assertSame( 'form-invitee@example.test', $this->fired[0]['args'][1] );
+	}
+
+	/**
+	 * One address with stray whitespace or separators around it.
+	 *
+	 * @return array
+	 */
+	public function single_address_provider(): array {
+		return [
+			'whitespace'               => [ "  form-invitee@example.test\n" ],
+			'trailing comma'           => [ 'form-invitee@example.test,' ],
+			'trailing semicolon'       => [ 'form-invitee@example.test;' ],
+			'leading comma'            => [ ', form-invitee@example.test' ],
+			'trailing comma and space' => [ 'form-invitee@example.test, ' ],
+		];
+	}
+
+	/**
+	 * A plus address reads back intact in the notice, rather than with a space where
+	 * its `+` was.
+	 */
+	public function test_my_account_invite_notice_keeps_a_plus_address() {
+		$owner_id     = $this->create_user();
+		$subscription = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), 'maya+news@example.test' ) );
+
+		$this->assertSame( 'maya+news@example.test', $this->fired[0]['args'][1] );
+		$this->assertStringStartsWith( 'maya+news@example.test has been invited', $query['message'] ?? '' );
+	}
+
+	/**
+	 * The query of a redirect URL, decoded as PHP decodes the request that follows it.
+	 *
+	 * @param string $location The redirect URL.
+	 *
+	 * @return array The query arguments.
+	 */
+	private function redirect_query( string $location ): array {
+		parse_str( (string) wp_parse_url( $location, PHP_URL_QUERY ), $query );
+		return $query;
 	}
 
 	/**

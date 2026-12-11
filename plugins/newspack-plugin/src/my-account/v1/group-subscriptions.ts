@@ -67,13 +67,15 @@ domReady( function () {
 	const inviteModal = document.getElementById( 'newspack-my-account__group_subscription--invite' );
 	const inviteForm = inviteModal?.querySelector< HTMLFormElement >( '.newspack-my-account__group_subscription__invite__input' );
 	const inviteReview = inviteModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite__review' );
+	let resetInvite = () => {};
 	if ( inviteModal ) {
-		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-member' ) ].forEach( open => {
+		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite' ) ].forEach( open => {
 			open.addEventListener( 'click', event => {
 				event.preventDefault();
 				if ( 'true' === open.getAttribute( 'aria-disabled' ) ) {
 					return;
 				}
+				resetInvite();
 				inviteModal.setAttribute( 'data-state', 'open' );
 			} );
 		} );
@@ -90,6 +92,8 @@ domReady( function () {
 		const fileName = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__filename' ) as HTMLElement;
 		const removeFile = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__remove-file' ) as HTMLElement;
 		const uploadButton = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__upload' ) as HTMLElement;
+		const uploadHelp = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__csv-help' ) as HTMLElement;
+		const fileStatus = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__file-status' ) as HTMLElement;
 		const submitButton = inviteForm.querySelector( 'button[type="submit"]' ) as HTMLButtonElement;
 		const submitLabel = submitButton.querySelector( 'span' ) as HTMLElement;
 		const closeButtons = [ ...inviteModal!.querySelectorAll( '.newspack-ui__modal__close' ) ];
@@ -165,19 +169,30 @@ domReady( function () {
 			return data as BulkInviteResponse;
 		};
 
+		// The file row takes the upload link's place, so focus follows whichever is showing.
 		const showFileName = () => {
-			fileName.textContent = fileInput.files?.[ 0 ]?.name || '';
-			fileRow.classList.toggle( 'hidden', ! fileName.textContent );
+			const name = fileInput.files?.[ 0 ]?.name || '';
+			fileName.textContent = name;
+			fileStatus.textContent = name ? ( fileStatus.getAttribute( 'data-template' ) || '%s' ).replace( '%s', name ) : '';
+			fileRow.classList.toggle( 'hidden', ! name );
+			[ uploadButton, uploadHelp ].forEach( element => element.classList.toggle( 'hidden', !! name ) );
 			updateForm();
 		};
 		uploadButton.addEventListener( 'click', () => fileInput.click() );
-		fileInput.addEventListener( 'change', showFileName );
+		fileInput.addEventListener( 'change', () => {
+			showFileName();
+			if ( hasFile() ) {
+				removeFile.focus();
+			}
+		} );
 		removeFile.addEventListener( 'click', event => {
 			event.preventDefault();
 			fileInput.value = '';
 			showFileName();
 			uploadButton.focus();
 		} );
+		// A browser can restore the field's text after a reload, so the label follows it from the start.
+		updateForm();
 
 		// Send stays focusable while it can't be used, so a keyboard user can reach it and
 		// hear why; the click handler refuses instead.
@@ -203,7 +218,11 @@ domReady( function () {
 					event.preventDefault();
 					textarea.setCustomValidity( emailCheck.validationMessage );
 					textarea.reportValidity();
+					return;
 				}
+				// Posts the address without the stray separators around it, which the server
+				// would otherwise read as a list.
+				textarea.value = address;
 				return;
 			}
 			event.preventDefault();
@@ -229,6 +248,17 @@ domReady( function () {
 			showError( '' );
 			showStep( false );
 		} );
+
+		// A review left open without sending is stale by the next open, which starts again from the list.
+		resetInvite = () => {
+			if ( sent ) {
+				return;
+			}
+			inviteForm.classList.remove( 'hidden' );
+			inviteReview.classList.add( 'hidden' );
+			renderSummary( [] );
+			showError( '' );
+		};
 
 		// Focus goes to the outcome, so it is read before Done.
 		const showDone = () => {

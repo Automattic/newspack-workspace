@@ -74,7 +74,7 @@ $is_completely_empty = empty( $members ) && empty( $all_invites );
 				<?php if ( $show_invite_actions ) : ?>
 					<button
 						type="button"
-						class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__subscription--invite-member"
+						class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-my-account__subscription--invite"
 						<?php if ( $is_full ) : ?>
 							aria-disabled="true"
 							aria-describedby="newspack-my-account__group-seats__hint"

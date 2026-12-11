@@ -131,7 +131,7 @@ describe( 'group rename', () => {
 describe( 'invite by email', () => {
 	const renderInvite = ( disabled = false ) => {
 		renderRenameModal( `
-			<button type="button" class="newspack-my-account__subscription--invite-member"${ disabled ? ' aria-disabled="true"' : '' }>Invite by email</button>
+			<button type="button" class="newspack-my-account__subscription--invite"${ disabled ? ' aria-disabled="true"' : '' }>Invite by email</button>
 			<dialog id="newspack-my-account__group_subscription--invite" class="newspack-ui__modal-container">
 				<div class="newspack-ui__modal">
 					<button class="newspack-ui__modal__close">Close</button>
@@ -139,11 +139,13 @@ describe( 'invite by email', () => {
 					<form class="newspack-my-account__group_subscription__invite__input" method="post" action="https://example.test/wp-admin/admin-post.php" data-error-text="Could not process.">
 						<textarea name="newspack-group-subscription-invite-email" required></textarea>
 						<input type="file" class="newspack-my-account__group_subscription__invite__file" hidden>
-						<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload">Upload a CSV file</button>
+						<button type="button" class="newspack-ui__link newspack-my-account__group_subscription__invite__upload">Upload email addresses</button>
+						<span class="newspack-my-account__group_subscription__invite__csv-help">Use a spreadsheet saved as a CSV file.</span>
 						<div class="newspack-my-account__group_subscription__invite__file-row hidden">
 							<span class="newspack-my-account__group_subscription__invite__filename"></span>
 							<button type="button" class="newspack-my-account__group_subscription__invite__remove-file">Remove file</button>
 						</div>
+						<span class="newspack-my-account__group_subscription__invite__file-status" aria-live="polite" data-template="%s attached."></span>
 						<button type="submit" data-single-label="Send invitation" data-review-label="Review invitations"><span>Send invitation</span></button>
 					</form>
 					<div class="newspack-my-account__group_subscription__invite__review hidden" tabindex="-1">
@@ -164,12 +166,13 @@ describe( 'invite by email', () => {
 			event.preventDefault();
 		} );
 		return {
-			button: document.querySelector( '.newspack-my-account__subscription--invite-member' ),
+			button: document.querySelector( '.newspack-my-account__subscription--invite' ),
 			modal: document.getElementById( 'newspack-my-account__group_subscription--invite' ),
 			form,
 			textarea: form.querySelector( 'textarea' ),
 			submit: form.querySelector( 'button[type="submit"]' ),
 			review: document.querySelector( '.newspack-my-account__group_subscription__invite__review' ),
+			fileInput: form.querySelector( 'input[type="file"]' ),
 			submitted,
 		};
 	};
@@ -199,6 +202,55 @@ describe( 'invite by email', () => {
 
 		expect( submitted ).toEqual( [ true ] );
 		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'posts one address without the separators around it', () => {
+		const { form, textarea, submit, submitted } = renderInvite();
+		type( textarea, 'maya.chen@yourgroovydomain.com,' );
+
+		form.requestSubmit( submit );
+
+		expect( submitted ).toEqual( [ true ] );
+		expect( new FormData( form ).get( 'newspack-group-subscription-invite-email' ) ).toBe( 'maya.chen@yourgroovydomain.com' );
+	} );
+
+	it( 'reviews an attached CSV file before sending it', async () => {
+		global.fetch.mockResolvedValueOnce( {
+			ok: true,
+			json: () => Promise.resolve( { summary: [ '2 new addresses to invite.' ], to_invite: [ 'a', 'b' ] } ),
+		} );
+		const { form, submit, review, fileInput, submitted } = renderInvite();
+		const csv = 'email\nmaya.chen@yourgroovydomain.com\nsam.ortiz@yourgroovydomain.com\n';
+		Object.defineProperty( fileInput, 'files', { value: [ { name: 'team.csv', text: () => Promise.resolve( csv ) } ], configurable: true } );
+		fileInput.dispatchEvent( new Event( 'change' ) );
+
+		expect( submit.textContent ).toBe( 'Review invitations' );
+		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__upload' ).classList.contains( 'hidden' ) ).toBe( true );
+		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__file-status' ).textContent ).toBe( 'team.csv attached.' );
+		form.requestSubmit( submit );
+		await waitFor( () => ! review.classList.contains( 'hidden' ) );
+
+		expect( submitted ).toEqual( [ false ] );
+		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails: '', csv } );
+	} );
+
+	it( 'starts again from the list when reopened without sending', async () => {
+		global.fetch.mockResolvedValueOnce( {
+			ok: true,
+			json: () => Promise.resolve( { summary: [ '2 new addresses to invite.' ], to_invite: [ 'a', 'b' ] } ),
+		} );
+		const { button, modal, form, textarea, submit, review } = renderInvite();
+		button.click();
+		type( textarea, 'maya.chen@yourgroovydomain.com sam.ortiz@yourgroovydomain.com' );
+		form.requestSubmit( submit );
+		await waitFor( () => ! review.classList.contains( 'hidden' ) );
+
+		modal.setAttribute( 'data-state', 'closed' );
+		button.click();
+
+		expect( form.classList.contains( 'hidden' ) ).toBe( false );
+		expect( review.classList.contains( 'hidden' ) ).toBe( true );
+		expect( review.querySelector( 'ul' ).children ).toHaveLength( 0 );
 	} );
 
 	it( 'keeps an address the browser rejects in the modal', () => {

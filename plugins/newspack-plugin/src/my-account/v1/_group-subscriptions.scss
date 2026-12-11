@@ -171,40 +171,6 @@
 	}
 }
 
-.newspack-ui .newspack-my-account__group_subscription__invite__csv {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--newspack-ui-spacer-half);
-
-	.newspack-ui__helper-text {
-		margin: 0;
-	}
-}
-
-.newspack-ui .newspack-my-account__group_subscription__invite__input .newspack-my-account__group_subscription__invite__file-row {
-	align-items: center;
-	align-self: stretch;
-	display: flex;
-	gap: var(--newspack-ui-spacer-2);
-	justify-content: space-between;
-	margin-top: var(--newspack-ui-spacer-1);
-	min-width: 0;
-
-	&.hidden {
-		display: none;
-	}
-
-	.newspack-my-account__group_subscription__invite__filename {
-		overflow-wrap: anywhere;
-	}
-
-	.newspack-my-account__group_subscription__invite__remove-file.newspack-ui__button {
-		flex-shrink: 0;
-		margin: 0;
-	}
-}
-
 .newspack-ui .newspack-my-account__group_subscription__invite__summary {
 	margin-top: 0;
 }

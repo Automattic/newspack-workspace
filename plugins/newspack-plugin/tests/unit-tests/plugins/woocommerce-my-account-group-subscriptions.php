@@ -181,7 +181,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( '>3 of 6 seats used</p>', $html );
 		$this->assertMatchesRegularExpression( '#>\s*3 left\s*</p>#', $html );
 		$this->assertStringContainsString( '2 members and 1 pending invitation.', $html );
-		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-ui__button newspack-ui__button--primary[^"]*newspack-my-account__subscription--invite-member"\s*>\s*Invite by email#', $this->get_header( $html ) );
+		$this->assertMatchesRegularExpression( '#<button\s+type="button"\s+class="newspack-ui__button newspack-ui__button--primary[^"]*newspack-my-account__subscription--invite"\s*>\s*Invite by email#', $this->get_header( $html ) );
 		$this->assertStringNotContainsString( 'invite-bulk', $html );
 		$this->assertStringNotContainsString( 'Invite in bulk', $html );
 		$this->assertStringContainsString( 'You can invite 3 more people.', $html );
@@ -207,7 +207,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'newspack-ui__meter--', $html );
 		$this->assertMatchesRegularExpression( '#aria-disabled="true"\s+aria-describedby="newspack-my-account__group-seats__hint"#', $header );
 		$this->assertStringContainsString( 'This group has reached its seat limit.', $html );
-		$this->assertStringNotContainsString( 'name="newspack-group-subscription-invite-email" rows', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<textarea[^>]*name="newspack-group-subscription-invite-email"/', $html );
 		$this->assertStringNotContainsString( 'You can invite', $html );
 	}
 
