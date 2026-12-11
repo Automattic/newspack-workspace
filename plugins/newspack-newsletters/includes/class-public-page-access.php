@@ -68,7 +68,8 @@ class Public_Page_Access {
 	const COMMENTS_CACHE_DOMAIN_SUFFIX = 'newspack-nl-gated';
 
 	/**
-	 * Register hooks. Query filters run last so a later filter can't drop the rule.
+	 * Register hooks. Query filters run at PHP_INT_MAX, so earlier filters on the same hook
+	 * can't drop the rule.
 	 */
 	public static function init(): void {
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_item_reads' ], 10, 3 );
