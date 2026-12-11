@@ -5,7 +5,7 @@
 import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
 import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
-import { getAccountDrawer, initAccountDrawer } from './account-drawer';
+import { getAccountDrawer, initAccountDrawer, loadAccountDrawer } from './account-drawer';
 
 import { domReady } from '../utils';
 
@@ -127,6 +127,9 @@ window.newspackRAS.push( readerActivation => {
 		 */
 		function handleReaderChanges() {
 			const reader = ( window.newspackReaderActivation as NewspackReaderActivation ).getReader();
+			if ( reader?.authenticated && newspack_ras_config.account_drawer_url ) {
+				loadAccountDrawer( newspack_ras_config.account_drawer_url as string, newspack_ras_config.account_url as string );
+			}
 			const accountLinks = document.querySelectorAll( '.newspack-reader__account-link' );
 			if ( accountLinks?.length ) {
 				accountLinks.forEach( link => {

@@ -215,8 +215,7 @@ final class My_Account_Sign_In_Redirect {
 		if ( ! self::is_account_url( $return_url ) ) {
 			return '';
 		}
-		$hash = $must_verify ? self::VERIFY_MODAL_HASH : self::MODAL_HASH;
-		$url  = \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . $hash;
+		$url = self::build_modal_url( $return_url, $must_verify ? self::VERIFY_MODAL_HASH : self::MODAL_HASH );
 
 		/**
 		 * Filters where a reader who asks for My Account is sent to sign in or to
@@ -231,6 +230,98 @@ final class My_Account_Sign_In_Redirect {
 		 */
 		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url, $must_verify );
 		return '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
+	}
+
+	/**
+	 * Get the homepage URL that opens the sign-in modal on a hash, with the
+	 * account URL to return to.
+	 *
+	 * @param string $return_url The My Account URL the reader returns to.
+	 * @param string $hash       The modal hash.
+	 * @return string
+	 */
+	private static function build_modal_url( string $return_url, string $hash ): string {
+		return \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . $hash;
+	}
+
+	/**
+	 * Whether a signed-in reader who has to verify their email does it in the
+	 * homepage modal: the site has the modal, the account page is somewhere it
+	 * can return the reader to, and the request is not the account page's own
+	 * verification prompt, which the modal sends readers to when it fails.
+	 *
+	 * @return bool
+	 */
+	public static function verifies_with_modal(): bool {
+		return self::reader_must_verify()
+			&& empty( $_GET['verify'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only checks whether the argument is there.
+			&& self::signs_in_with_modal()
+			&& self::is_account_url( My_Account::get_endpoint_url() );
+	}
+
+	/**
+	 * Get the homepage URL that opens the verify modal for a signed-in reader
+	 * who has to verify their email.
+	 *
+	 * @return string The URL, or '' when the reader does not verify in the modal.
+	 */
+	public static function get_verify_url(): string {
+		if ( ! self::verifies_with_modal() ) {
+			return '';
+		}
+		return self::build_modal_url( My_Account::get_endpoint_url(), self::VERIFY_MODAL_HASH );
+	}
+
+	/**
+	 * Get the link that emails a signed-in reader the means to verify their email.
+	 *
+	 * @return string
+	 */
+	private static function get_send_link_url(): string {
+		return \add_query_arg(
+			WooCommerce_My_Account::SEND_MAGIC_LINK_PARAM,
+			\wp_create_nonce( WooCommerce_My_Account::SEND_MAGIC_LINK_PARAM ),
+			My_Account::get_endpoint_url( My_Account::ENDPOINT_EDIT_ACCOUNT )
+		);
+	}
+
+	/**
+	 * Print the card that asks a reader who has not verified their email to do it,
+	 * on the My Account page and in the My Account drawer, since every My Account
+	 * page sends them to verify first. The action opens the verify modal, or emails
+	 * the reader a link when the modal can't verify them.
+	 *
+	 * @return bool Whether the card was printed. False for a verified reader.
+	 */
+	public static function print_verify_card(): bool {
+		if ( ! self::reader_must_verify() ) {
+			return false;
+		}
+		$url       = self::get_verify_url();
+		$with_link = '' === $url;
+		if ( $with_link ) {
+			$url = self::get_send_link_url();
+		}
+		?>
+		<div class="newspack-ui newspack-ui__box newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__verify-card">
+			<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-half">
+				<h2 class="newspack-ui__font--m"><?php \esc_html_e( 'Verify your email', 'newspack-plugin' ); ?></h2>
+				<p class="newspack-ui__color-text-gray">
+					<?php
+					if ( $with_link ) {
+						\esc_html_e( 'We\'ll email you a link to verify your email and open your account pages.', 'newspack-plugin' );
+					} else {
+						\esc_html_e( 'Verify your email to open your account pages.', 'newspack-plugin' );
+					}
+					?>
+				</p>
+			</div>
+			<div>
+				<a class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--small newspack-ui__button--wide-on-mobile" href="<?php echo \esc_url( $url ); ?>"><?php echo $with_link ? \esc_html__( 'Send me a link', 'newspack-plugin' ) : \esc_html__( 'Verify email', 'newspack-plugin' ); ?></a>
+			</div>
+		</div>
+		<?php
+		return true;
 	}
 
 	/**

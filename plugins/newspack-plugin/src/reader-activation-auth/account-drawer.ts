@@ -1,12 +1,13 @@
 /**
- * The My Account drawer: for a signed-in reader, the account link and the My Account
- * button open a side drawer instead of going to the My Account page. The drawer is
- * only on the page for a signed-in reader, so without it every link keeps going to
- * the page, and the signed-out sign-in modal is untouched. Building the reader's list
- * of account pages is costly, so the page renders the drawer without it and loads it
- * once the reader shows intent to open the drawer. Opening and wiring the drawer go
+ * The My Account drawer: the account link and the My Account button open a side drawer
+ * instead of going to the My Account page. The server renders it for a signed-in reader;
+ * for a reader who signs in on the page it is fetched afterwards, so the account links open
+ * it without a reload. Building the reader's list of account pages is costly, so the drawer
+ * loads it once the reader shows intent to open it. Opening and wiring the drawer go
  * through window.newspackUI, so the drawer code ships once, in the newspack-ui script.
  */
+
+import { refreshApiNonce } from '../reader-activation/session';
 
 const ACCOUNT_DRAWER_ID = 'newspack-reader-account-drawer';
 
@@ -44,6 +45,10 @@ interface AccountItem {
 const itemRequests = new WeakMap< HTMLElement, Promise< void > >();
 
 const stateObservers = new WeakMap< HTMLElement, MutationObserver >();
+
+let drawerRequest: Promise< HTMLElement | null > | null = null;
+
+let hasNoDrawer = false;
 
 /**
  * The My Account drawer, if this page has one.
@@ -311,4 +316,70 @@ export function initAccountDrawer( accountUrl?: string ) {
 		trigger.addEventListener( 'focus', handleTriggerIntent );
 		trigger.addEventListener( 'touchstart', handleTriggerIntent, { passive: true } );
 	} );
+}
+
+/**
+ * Add the drawer to a page that was rendered for a signed-out visitor who has now
+ * signed in, so their account links open it, as they would on the next page. The
+ * page's REST nonce was made for the signed-out visitor, so the reader's own is
+ * fetched first. A failed request leaves the account links going to the My Account
+ * page, and is tried again on the next call; an answer that the reader has no
+ * drawer holds for the rest of the page.
+ *
+ * @param drawerUrl  The REST URL of the drawer's markup.
+ * @param accountUrl The My Account page URL, so other links to it open the drawer too.
+ * @return Settles with the drawer, or null when there is none for the reader.
+ */
+export function loadAccountDrawer( drawerUrl: string, accountUrl?: string ): Promise< HTMLElement | null > {
+	if ( getAccountDrawer() ) {
+		return Promise.resolve( getAccountDrawer() );
+	}
+	if ( drawerRequest ) {
+		return drawerRequest;
+	}
+	if ( hasNoDrawer ) {
+		return Promise.resolve( null );
+	}
+	const setupModal = window.newspackUI?.setupModal;
+	if ( ! drawerUrl || ! setupModal ) {
+		return Promise.resolve( null );
+	}
+	const request = refreshApiNonce()
+		.then( nonce => {
+			if ( typeof nonce !== 'string' ) {
+				throw new Error( 'No nonce' );
+			}
+			return fetch( drawerUrl, {
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': nonce },
+			} );
+		} )
+		.then( response => {
+			if ( ! response.ok ) {
+				throw new Error( String( response.status ) );
+			}
+			return response.json() as Promise< { html?: string } >;
+		} )
+		.then( data => {
+			if ( getAccountDrawer() ) {
+				return getAccountDrawer();
+			}
+			const template = document.createElement( 'template' );
+			template.innerHTML = typeof data?.html === 'string' ? data.html : '';
+			const drawer = template.content.querySelector< HTMLElement >( `#${ ACCOUNT_DRAWER_ID }` );
+			if ( ! drawer ) {
+				hasNoDrawer = true;
+				return null;
+			}
+			document.body.appendChild( drawer );
+			setupModal( drawer );
+			initAccountDrawer( accountUrl );
+			return drawer;
+		} )
+		.catch( () => null )
+		.finally( () => {
+			drawerRequest = null;
+		} );
+	drawerRequest = request;
+	return request;
 }

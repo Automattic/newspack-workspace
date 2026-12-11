@@ -859,4 +859,99 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
 		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'render_noscript_link' ] ), 'verified' );
 	}
+
+	/**
+	 * An unverified reader gets one card, with a single button to the verify modal, and a verified reader gets none.
+	 */
+	public function test_verify_card_is_printed_only_for_an_unverified_reader() {
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'print_verify_card' ] ), 'signed out' );
+
+		$user_id = $this->sign_in_unverified_reader();
+		$html    = get_echo( [ My_Account_Sign_In_Redirect::class, 'print_verify_card' ] );
+		$this->assertStringContainsString( 'newspack-ui__box', $html );
+		$this->assertStringContainsString( 'Verify your email', $html );
+		$this->assertStringContainsString( esc_url( $this->verify_url( get_permalink( $this->account_page_id ) ) ), $html );
+		$this->assertSame( 1, substr_count( $html, '<a ' ), 'one action' );
+		$this->assertStringNotContainsStringIgnoringCase( 'password', $html );
+
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'print_verify_card' ] ), 'verified' );
+	}
+
+	/**
+	 * Print the card or the account page's verification template and return the markup.
+	 *
+	 * @param bool $template Whether to include verify.php instead of printing the card.
+	 * @return string
+	 */
+	private function render_verify_card( $template = false ) {
+		$file = NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/verify.php';
+		return get_echo(
+			function () use ( $template, $file ) {
+				if ( $template ) {
+					include $file;
+					return;
+				}
+				My_Account_Sign_In_Redirect::print_verify_card();
+			}
+		);
+	}
+
+	/**
+	 * Assert the card's action emails a link, with no modal link and no password.
+	 *
+	 * @param string $html Card markup.
+	 */
+	private function assert_card_sends_a_link( $html ) {
+		$this->assertStringContainsString( 'newspack-ui__box', $html );
+		$this->assertStringContainsString( 'Send me a link', $html );
+		$this->assertStringContainsString( \Newspack\WooCommerce_My_Account::SEND_MAGIC_LINK_PARAM . '=', $html );
+		$this->assertStringNotContainsString( 'verify_modal', $html );
+		$this->assertSame( 1, substr_count( $html, '<a ' ), 'one action' );
+		$this->assertStringNotContainsStringIgnoringCase( 'password', $html );
+	}
+
+	/**
+	 * Without the sign-in modal, the card emails a link instead.
+	 */
+	public function test_verify_card_sends_a_link_without_the_modal() {
+		$this->sign_in_unverified_reader();
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+
+		$this->assertFalse( My_Account_Sign_In_Redirect::verifies_with_modal() );
+		$this->assertSame( '', My_Account_Sign_In_Redirect::get_verify_url() );
+		$this->assert_card_sends_a_link( $this->render_verify_card() );
+	}
+
+	/**
+	 * The fallback request the modal sends readers to when it fails keeps the card but emails a link, so the reader doesn't loop back to the modal.
+	 */
+	public function test_verify_card_sends_a_link_on_the_manual_verify_request() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+		$_GET['verify'] = 'manual';
+
+		$this->assertFalse( My_Account_Sign_In_Redirect::verifies_with_modal() );
+		$this->assert_card_sends_a_link( $this->render_verify_card( true ) );
+		unset( $_GET['verify'] );
+	}
+
+	/**
+	 * The My Account page prints the same card, linking to the modal when it can verify.
+	 */
+	public function test_account_page_prints_the_card_in_every_case() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+
+		$html = $this->render_verify_card( true );
+		$this->assertStringContainsString( 'newspack-ui__box', $html );
+		$this->assertStringContainsString( 'verify_modal', $html );
+		$this->assertStringNotContainsString( 'newspack-verify-account-message', $html );
+
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		$html = $this->render_verify_card( true );
+		$this->assert_card_sends_a_link( $html );
+		$this->assertStringNotContainsString( 'newspack-verify-account-message', $html );
+	}
 }
