@@ -13,6 +13,7 @@ import {
 	domReady,
 	getFieldErrors,
 	getFirstField,
+	getGiftModeUrl,
 	getPaymentFocus,
 	getTabbableElements,
 	isPaymentChallengeShown,
@@ -20,8 +21,11 @@ import {
 	keepHelperTextDescribed,
 	onCheckoutPlaceOrderProcessing,
 	placeOrderSummary,
+	requestGiftMode,
+	restoreCheckoutFields,
 	restorePaymentFocus,
 	setReadableBackground,
+	stashCheckoutFields,
 } from './utils';
 import { initGroupSetup } from './group-setup';
 
@@ -484,12 +488,40 @@ import { initGroupSetup } from './group-setup';
 					const $gift_toggle = $gift_options.find( '.newspack-wcsg--gift-toggle input' );
 					const $gift_email = $gift_options.find( '.newspack-wcsg--gift-email' );
 					$gift_toggle.on( 'change', function () {
+						if ( $gift_toggle.is( '[data-gift-mode]' ) ) {
+							switchGiftMode( $gift_toggle.is( ':checked' ) );
+							return;
+						}
 						if ( $gift_toggle.is( ':checked' ) ) {
 							$gift_email.addClass( 'visible' );
 						} else {
 							$gift_email.removeClass( 'visible' );
 						}
 					} );
+
+					/**
+					 * Switch the checkout to gift mode, or back, and reload it so it renders as that mode.
+					 *
+					 * @param {boolean} gift Whether the checkout becomes a gift.
+					 */
+					function switchGiftMode( gift ) {
+						if ( ! blockForm( $form ) ) {
+							$gift_toggle.prop( 'checked', ! gift );
+							return;
+						}
+						requestGiftMode( newspackBlocksModalCheckout.ajax_url, newspackBlocksModalCheckout.gift_mode_nonce, gift ).then( switched => {
+							if ( switched ) {
+								stashCheckoutFields( $customer_details[ 0 ] );
+								window.location.replace( getGiftModeUrl( window.location.href, gift ) );
+								return;
+							}
+							unblockForm( $form );
+							$gift_toggle.prop( 'checked', ! gift );
+							handleFormError(
+								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>'
+							);
+						} );
+					}
 				}
 
 				/**
@@ -509,6 +541,8 @@ import { initGroupSetup } from './group-setup';
 				}
 
 				keepHelperTextDescribed( document.body );
+
+				const switchedGiftMode = $customer_details.length > 0 && restoreCheckoutFields( $customer_details[ 0 ] );
 
 				/**
 				 * A gift checkout asks who the gift is for before the billing details.
@@ -534,6 +568,11 @@ import { initGroupSetup } from './group-setup';
 					}
 				} else {
 					setReady();
+				}
+
+				// After switching gift mode, keep the reader on the checkbox they just used.
+				if ( switchedGiftMode ) {
+					$( '#newspack_wcsg_is_gift' ).trigger( 'focus' );
 				}
 
 				/**

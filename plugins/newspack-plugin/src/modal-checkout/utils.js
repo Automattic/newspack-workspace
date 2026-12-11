@@ -749,3 +749,92 @@ export function getFieldErrors( messages, fieldIds ) {
 	}
 	return '<ul class="woocommerce-error" role="alert">' + items.map( item => item.outerHTML ).join( '' ) + '</ul>';
 }
+
+const GIFT_MODE_STASH_KEY = 'newspack-modal-checkout-gift-mode';
+const GIFT_MODE_STASH_TTL = 60 * 1000;
+const STASHED_FIELDS =
+	'input[name]:not([type="hidden"], [type="password"], [type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"]), select[name], textarea[name]';
+
+/**
+ * Ask the server to turn the checkout's item into a gift, or back.
+ *
+ * @param {string}  ajaxUrl The admin-ajax URL.
+ * @param {string}  nonce   The gift mode nonce.
+ * @param {boolean} gift    Whether the item becomes a gift.
+ *
+ * @return {Promise<boolean>} Whether the cart changed as asked.
+ */
+export function requestGiftMode( ajaxUrl, nonce, gift ) {
+	const body = new URLSearchParams( {
+		action: 'newspack_modal_checkout_gift_mode',
+		_ajax_nonce: nonce,
+		gift: gift ? '1' : '0',
+	} );
+	return fetch( ajaxUrl, { method: 'POST', credentials: 'same-origin', body } )
+		.then( response => ( response.ok ? response.json() : null ) )
+		.then( data => Boolean( data?.success ) )
+		.catch( () => false );
+}
+
+/**
+ * The checkout's URL after switching gift mode. It differs from the current one, so the
+ * modal treats the reload as a new checkout screen and shows its loading state.
+ *
+ * @param {string}  href The checkout's current URL.
+ * @param {boolean} gift Whether the checkout becomes a gift.
+ *
+ * @return {string} The URL to load.
+ */
+export function getGiftModeUrl( href, gift ) {
+	const url = new URL( href );
+	url.searchParams.set( 'newspack_gift_mode', gift ? '1' : '0' );
+	return url.toString();
+}
+
+/**
+ * Keep what the reader typed in the checkout fields across the reload that switches gift mode.
+ *
+ * @param {HTMLElement} root    The element holding the fields.
+ * @param {Storage}     storage Where to keep them for the reload.
+ */
+export function stashCheckoutFields( root, storage = window.sessionStorage ) {
+	const fields = {};
+	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
+		fields[ field.name ] = field.value;
+	} );
+	try {
+		storage.setItem( GIFT_MODE_STASH_KEY, JSON.stringify( { time: Date.now(), fields } ) );
+	} catch ( e ) {
+		// Without storage, the reload keeps only what the server prefills.
+	}
+}
+
+/**
+ * Put back the fields kept across a gift mode switch, and forget them.
+ *
+ * @param {HTMLElement} root    The element holding the fields.
+ * @param {Storage}     storage Where they were kept.
+ * @param {number}      now     The current time, in milliseconds.
+ *
+ * @return {boolean} Whether the checkout just switched gift mode.
+ */
+export function restoreCheckoutFields( root, storage = window.sessionStorage, now = Date.now() ) {
+	let stash = null;
+	try {
+		stash = JSON.parse( storage.getItem( GIFT_MODE_STASH_KEY ) || 'null' );
+		storage.removeItem( GIFT_MODE_STASH_KEY );
+	} catch ( e ) {
+		return false;
+	}
+	if ( ! stash?.fields || ! stash.time || now - stash.time > GIFT_MODE_STASH_TTL ) {
+		return false;
+	}
+	const { fields } = stash;
+	root.querySelectorAll( STASHED_FIELDS ).forEach( field => {
+		if ( Object.prototype.hasOwnProperty.call( fields, field.name ) && field.value !== fields[ field.name ] ) {
+			field.value = fields[ field.name ];
+			field.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		}
+	} );
+	return true;
+}

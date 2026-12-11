@@ -301,6 +301,8 @@ final class Modal_Checkout {
 		add_action( 'wp_ajax_nopriv_process_name_your_price_request', [ __CLASS__, 'process_name_your_price_request' ] );
 		add_action( 'wp_ajax_process_quantity_request', [ __CLASS__, 'process_quantity_request' ] );
 		add_action( 'wp_ajax_nopriv_process_quantity_request', [ __CLASS__, 'process_quantity_request' ] );
+		add_action( 'wp_ajax_newspack_modal_checkout_gift_mode', [ __CLASS__, 'process_gift_mode_request' ] );
+		add_action( 'wp_ajax_nopriv_newspack_modal_checkout_gift_mode', [ __CLASS__, 'process_gift_mode_request' ] );
 		add_filter( 'option_woocommerce_woocommerce_payments_settings', [ __CLASS__, 'filter_woocommerce_payments_settings' ] );
 		add_action( 'init', [ __CLASS__, 'unhook_woocommerce_payments_update_billing_fields' ] );
 		add_action( 'init', [ __CLASS__, 'unhook_woocommerce_payments_express_checkout_buttons' ], 20 );
@@ -1655,6 +1657,7 @@ final class Modal_Checkout {
 				'ajax_url'              => admin_url( 'admin-ajax.php' ),
 				'nyp_nonce'             => wp_create_nonce( 'newspack_checkout_name_your_price' ),
 				'quantity_nonce'        => wp_create_nonce( 'newspack_checkout_quantity' ),
+				'gift_mode_nonce'       => wp_create_nonce( 'newspack_checkout_gift_mode' ),
 				'quantity_error'        => __( 'Something went wrong. Please try again.', 'newspack-plugin' ),
 				'checkout_nonce'        => wp_create_nonce( 'newspack_modal_checkout_nonce' ),
 				'newspack_class_prefix' => self::get_class_prefix(),
@@ -2799,6 +2802,25 @@ final class Modal_Checkout {
 	}
 
 	/**
+	 * Turn the checkout into a gift, or back, when the reader ticks or unticks the
+	 * "This is a gift" checkbox. The checkout then reloads, so gift mode renders
+	 * exactly as it does for a gift from the gift plan picker.
+	 */
+	public static function process_gift_mode_request() {
+		if ( ! defined( 'DOING_AJAX' ) || ! function_exists( 'WC' ) || ! \WC()->cart ) {
+			return;
+		}
+
+		check_ajax_referer( 'newspack_checkout_gift_mode' );
+
+		$gift = ! empty( filter_input( INPUT_POST, 'gift', FILTER_SANITIZE_NUMBER_INT ) );
+		if ( ! method_exists( '\Newspack\Gift_Subscriptions', 'set_cart_gift' ) || ! \Newspack\Gift_Subscriptions::set_cart_gift( $gift ) ) {
+			wp_send_json_error();
+		}
+		wp_send_json_success();
+	}
+
+	/**
 	 * If WooCommerce Subscriptions Gifting extension is available, render its fields.
 	 *
 	 * @return string HTML for the WooCommerce Subscriptions Gifting fields.
@@ -2824,9 +2846,10 @@ final class Modal_Checkout {
 			if ( \WCSG_Cart::is_giftable_item( $cart_item ) ) {
 				$email = ( empty( $cart_item['wcsg_gift_recipients_email'] ) ) ? '' : $cart_item['wcsg_gift_recipients_email'];
 				$args  = [
-					'email'        => $email,
-					'is_renewal'   => false,
-					'is_gift_mode' => false,
+					'email'            => $email,
+					'is_renewal'       => false,
+					'is_gift_mode'     => false,
+					'gift_mode_toggle' => self::gift_subscriptions_enabled(),
 				];
 
 				if ( \WCSG_Cart::contains_gifted_renewal() ) {
@@ -2889,9 +2912,10 @@ final class Modal_Checkout {
 		\wc_get_template(
 			'checkout/form-gift-subscription.php',
 			[
-				'email'        => '',
-				'is_renewal'   => false,
-				'is_gift_mode' => true,
+				'email'            => '',
+				'is_renewal'       => false,
+				'is_gift_mode'     => true,
+				'gift_mode_toggle' => method_exists( '\Newspack\Gift_Subscriptions', 'is_checkbox_gift_cart' ) && \Newspack\Gift_Subscriptions::is_checkbox_gift_cart(),
 			]
 		);
 	}
@@ -3024,7 +3048,11 @@ final class Modal_Checkout {
 			method_exists( 'WCS_Gifting', 'update_cart_item_recipient' ) &&
 			method_exists( 'WCSG_Cart', 'is_giftable_item' )
 		) {
-			$is_gift_mode  = self::is_gift_mode();
+			$is_gift_mode = self::is_gift_mode();
+			// While gifts are on, the checkbox switches the checkout to gift mode, so a gift outside it would renew.
+			if ( ! $is_gift_mode && self::gift_subscriptions_enabled() ) {
+				return;
+			}
 			$is_gift       = $is_gift_mode || ! empty( filter_input( INPUT_POST, 'newspack_wcsg_is_gift', FILTER_SANITIZE_SPECIAL_CHARS ) );
 			$cart_item_key = array_keys( $cart_items )[0];
 			$cart_item     = array_values( $cart_items )[0];

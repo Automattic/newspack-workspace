@@ -8,7 +8,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-$is_gift_mode = ! empty( $is_gift_mode );
+$is_gift_mode     = ! empty( $is_gift_mode );
+$gift_mode_toggle = ! empty( $gift_mode_toggle );
 $note_max     = class_exists( '\Newspack\Gift_Subscriptions' ) ? \Newspack\Gift_Subscriptions::NOTE_MAX_LENGTH : 500;
 $required_tag = '<abbr class="required" title="' . esc_attr__( 'required', 'newspack-blocks' ) . '">*</abbr>';
 $allowed_tags = [
@@ -26,12 +27,12 @@ $allowed_tags = [
 		<?php elseif ( ! $is_renewal ) : ?>
 		<p class="newspack-wcsg--gift-toggle form-row form-row-wide">
 			<label for="newspack_wcsg_is_gift">
-				<input type="checkbox" id="newspack_wcsg_is_gift" name="newspack_wcsg_is_gift" />
+				<input type="checkbox" id="newspack_wcsg_is_gift" name="newspack_wcsg_is_gift"<?php echo $gift_mode_toggle ? ' data-gift-mode="1"' : ''; ?> />
 				<?php echo \esc_html( \Newspack_Blocks\Modal_Checkout::subscriptions_gifting_label() ); ?>
 			</label>
 		</p>
 		<?php endif; ?>
-		<?php if ( ! $is_renewal ) : ?>
+		<?php if ( ! $is_renewal && ( $is_gift_mode || ! $gift_mode_toggle ) ) : ?>
 		<div class="<?php echo $is_gift_mode ? 'newspack-wcsg--gift-fields' : 'newspack-wcsg--gift-email'; ?>">
 			<?php if ( $is_gift_mode ) : ?>
 			<p id="newspack_gift_recipient_first_name_field" class="form-row form-row-first validate-required">
@@ -74,8 +75,16 @@ $allowed_tags = [
 				<span id="newspack_gift_note_help" class="newspack-ui__helper-text"><?php esc_html_e( 'We’ll add this to the email they get.', 'newspack-blocks' ); ?></span>
 			</p>
 			<?php endif; ?>
+			<?php if ( $is_gift_mode && $gift_mode_toggle ) : ?>
+			<p class="newspack-wcsg--gift-toggle form-row form-row-wide">
+				<label for="newspack_wcsg_is_gift">
+					<input type="checkbox" id="newspack_wcsg_is_gift" data-gift-mode="1" checked />
+					<?php echo \esc_html( \Newspack_Blocks\Modal_Checkout::subscriptions_gifting_label() ); ?>
+				</label>
+			</p>
+			<?php endif; ?>
 		</div>
-		<?php else : ?>
+		<?php elseif ( $is_renewal ) : ?>
 			<label class="woocommerce_subscriptions_gifting_recipient_email">
 				<?php esc_html_e( 'Recipient: ', 'newspack-blocks' ); ?>
 			</label>

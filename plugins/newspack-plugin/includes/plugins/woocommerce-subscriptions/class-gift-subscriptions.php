@@ -36,6 +36,7 @@ class Gift_Subscriptions {
 	const META_RESENDS          = '_newspack_gift_resends';
 	const META_BUYER_DELETED    = '_newspack_gift_buyer_deleted';
 	const CART_ITEM_KEY         = 'newspack_gift';
+	const CART_ITEM_CHECKBOX    = 'newspack_gift_from_checkbox';
 	const FIELD_FIRST_NAME      = 'newspack_gift_recipient_first_name';
 	const FIELD_LAST_NAME       = 'newspack_gift_recipient_last_name';
 	const FIELD_NOTE            = 'newspack_gift_note';
@@ -110,6 +111,7 @@ class Gift_Subscriptions {
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'hold_gifts_of_deleted_buyer' ], 5 );
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'release_gifts_of_deleted_buyer' ], 11 );
 		\add_action( 'plugins_loaded', [ __CLASS__, 'register_front_end_hooks' ], 20 );
+		\add_action( 'init', [ __CLASS__, 'hide_extension_gift_options' ], 20 );
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
@@ -1144,6 +1146,61 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether the cart is in gift mode because the reader ticked the gifting
+	 * extension's "This is a gift" checkbox, rather than through the gift plan picker.
+	 *
+	 * @return bool
+	 */
+	public static function is_checkbox_gift_cart(): bool {
+		$item = self::get_cart_gift_item();
+		return self::is_gift_cart() && ! empty( $item[ self::CART_ITEM_CHECKBOX ] );
+	}
+
+	/**
+	 * Turn the cart's one item into a gift, or back, from the "This is a gift" checkbox.
+	 * Only a plan that can be given becomes a gift, and only a gift made with the
+	 * checkbox can be turned back, so a gift from the plan picker stays one.
+	 *
+	 * @param bool $gift Whether the item becomes a gift.
+	 * @return bool Whether the cart now matches the request.
+	 */
+	public static function set_cart_gift( bool $gift ): bool {
+		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
+			return false;
+		}
+		$items = \WC()->cart->get_cart();
+		if ( 1 !== count( $items ) ) {
+			return false;
+		}
+		$key  = array_key_first( $items );
+		$item = $items[ $key ];
+		if ( isset( $item['subscription_renewal'] ) || isset( $item['subscription_resubscribe'] ) || isset( $item['subscription_switch'] ) ) {
+			return false;
+		}
+		if ( $gift ) {
+			$product_id = ! empty( $item['variation_id'] ) ? (int) $item['variation_id'] : (int) ( $item['product_id'] ?? 0 );
+			if ( ! self::is_enabled() || ! self::is_giftable_product( $product_id ) ) {
+				return false;
+			}
+			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_KEY ]      = 1;
+			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ] = 1;
+		} else {
+			if ( ! empty( $item[ self::CART_ITEM_KEY ] ) && empty( $item[ self::CART_ITEM_CHECKBOX ] ) ) {
+				return false;
+			}
+			unset(
+				\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_KEY ],
+				\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ],
+				\WC()->cart->cart_contents[ $key ]['wcsg_gift_recipients_email']
+			);
+		}
+		if ( method_exists( \WC()->cart, 'set_session' ) ) {
+			\WC()->cart->set_session();
+		}
+		return true;
+	}
+
+	/**
 	 * The gift bought in an order, if it holds one.
 	 *
 	 * @param \WC_Order|int $order Order or order ID.
@@ -1195,6 +1252,9 @@ class Gift_Subscriptions {
 		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
 			return;
 		}
+		if ( self::has_extension_gift_in_cart() ) {
+			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
+		}
 		$item = null;
 		foreach ( \WC()->cart->get_cart() as $cart_item ) {
 			if ( ! empty( $cart_item[ self::CART_ITEM_KEY ] ) ) {
@@ -1211,6 +1271,31 @@ class Gift_Subscriptions {
 		if ( ! self::is_enabled() || ! self::is_giftable_product( $item['variation_id'] ? $item['variation_id'] : $item['product_id'] ) ) {
 			\wc_add_notice( __( 'This plan can’t be given as a gift anymore. Choose another plan.', 'newspack-plugin' ), 'error' );
 		}
+	}
+
+	/**
+	 * Whether the cart holds a new gift made with the gifting extension alone, which
+	 * would renew on the giver's card. While gifts are on, every new gift is one of
+	 * ours. Renewals and resubscriptions of gifts made before keep their recipient.
+	 *
+	 * @return bool
+	 */
+	private static function has_extension_gift_in_cart(): bool {
+		if ( ! self::is_enabled() ) {
+			return false;
+		}
+		foreach ( \WC()->cart->get_cart() as $cart_item ) {
+			if (
+				! empty( $cart_item['wcsg_gift_recipients_email'] ) &&
+				empty( $cart_item[ self::CART_ITEM_KEY ] ) &&
+				! isset( $cart_item['subscription_renewal'] ) &&
+				! isset( $cart_item['subscription_resubscribe'] ) &&
+				! isset( $cart_item['subscription_switch'] )
+			) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -2324,11 +2409,10 @@ class Gift_Subscriptions {
 	}
 
 	/**
-	 * Keep donations out of the gifting extension's own "This is a gift"
-	 * checkbox. Turning the feature on makes products giftable by default, so a
-	 * donation is giftable only when the product itself turns gifting on. Other
-	 * products keep the checkbox as the extension decides; the gift plan picker
-	 * applies its own rules.
+	 * While gifts are on, the gifting extension's "This is a gift" checkbox shows only
+	 * on plans that can be given, and ticking it makes one of our gifts. A variable
+	 * plan keeps it while any of its variations can be given; each variation is
+	 * checked on its own. With gifts off, the extension decides as before.
 	 *
 	 * @param bool        $is_giftable Whether the product is giftable.
 	 * @param \WC_Product $product     Product.
@@ -2338,12 +2422,31 @@ class Gift_Subscriptions {
 		if ( ! $is_giftable || ! self::is_enabled() || ! $product instanceof \WC_Product ) {
 			return $is_giftable;
 		}
-		$parent_id = $product->get_parent_id() ? $product->get_parent_id() : $product->get_id();
-		if ( ! Donations::is_donation_product( $parent_id ) ) {
-			return $is_giftable;
+		if ( $product->is_type( 'variable-subscription' ) ) {
+			foreach ( $product->get_children() as $variation_id ) {
+				if ( self::is_giftable_product( $variation_id ) ) {
+					return true;
+				}
+			}
+			return false;
 		}
-		$parent = \wc_get_product( $parent_id );
-		return 'enabled' === self::get_product_gifting( $product, $parent ? $parent : $product );
+		return self::is_giftable_product( $product );
+	}
+
+	/**
+	 * While gifts are on, take the gifting extension's own gift options off the product
+	 * page, the cart and the checkout pages. They only ask for an email, so they can't
+	 * make one of our gifts, and would make a gift that renews on the giver's card.
+	 * Gifts are given from the gift plan picker, or the checkbox in the modal checkout.
+	 */
+	public static function hide_extension_gift_options(): void {
+		if ( ! self::is_enabled() ) {
+			return;
+		}
+		\remove_action( 'woocommerce_before_add_to_cart_button', 'WCSG_Product::add_gifting_option_product' );
+		\remove_action( 'woocommerce_after_cart_item_name', 'WCSG_Cart::print_gifting_option_cart', 10 );
+		\remove_filter( 'woocommerce_checkout_cart_item_quantity', 'WCSG_Checkout::add_gifting_option_checkout', 1 );
+		\remove_filter( 'woocommerce_get_item_data', 'WCSG_Checkout::woocommerce_get_item_data', 10 );
 	}
 
 	/**

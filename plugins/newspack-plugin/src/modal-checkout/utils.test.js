@@ -8,6 +8,7 @@ import {
 	getCheckoutData,
 	getFieldErrors,
 	getFirstField,
+	getGiftModeUrl,
 	getInitialFocus,
 	getPaymentFocus,
 	hasFrameProcessingScreen,
@@ -18,8 +19,11 @@ import {
 	placeOrderSummary,
 	preventDisabledCloseClicks,
 	removeFrameProcessingScreen,
+	requestGiftMode,
+	restoreCheckoutFields,
 	restorePaymentFocus,
 	setReadableBackground,
+	stashCheckoutFields,
 } from './utils';
 
 afterEach( () => {
@@ -701,5 +705,84 @@ describe( 'getFieldErrors', () => {
 		window.fieldErrorsRan = false;
 		getFieldErrors( '<ul><li data-id="x"><img src="x" onerror="window.fieldErrorsRan = true"></li></ul>', [ 'x' ] );
 		expect( window.fieldErrorsRan ).toBe( false );
+	} );
+} );
+
+describe( 'gift mode switch', () => {
+	afterEach( () => {
+		delete global.fetch;
+		window.sessionStorage.clear();
+		document.body.innerHTML = '';
+	} );
+
+	it( 'asks the server to switch, and reports whether it did', async () => {
+		global.fetch = jest.fn( () => Promise.resolve( { ok: true, json: () => Promise.resolve( { success: true } ) } ) );
+		await expect( requestGiftMode( '/wp-admin/admin-ajax.php', 'nonce', true ) ).resolves.toBe( true );
+		const [ url, options ] = global.fetch.mock.calls[ 0 ];
+		expect( url ).toBe( '/wp-admin/admin-ajax.php' );
+		expect( options.method ).toBe( 'POST' );
+		expect( Object.fromEntries( options.body ) ).toEqual( {
+			action: 'newspack_modal_checkout_gift_mode',
+			_ajax_nonce: 'nonce',
+			gift: '1',
+		} );
+
+		await requestGiftMode( '/wp-admin/admin-ajax.php', 'nonce', false );
+		expect( global.fetch.mock.calls[ 1 ][ 1 ].body.get( 'gift' ) ).toBe( '0' );
+	} );
+
+	it( 'reports no switch when the server refuses or fails', async () => {
+		global.fetch = jest.fn( () => Promise.resolve( { ok: true, json: () => Promise.resolve( { success: false } ) } ) );
+		await expect( requestGiftMode( '/ajax', 'nonce', true ) ).resolves.toBe( false );
+		global.fetch = jest.fn( () => Promise.resolve( { ok: false } ) );
+		await expect( requestGiftMode( '/ajax', 'nonce', true ) ).resolves.toBe( false );
+		global.fetch = jest.fn( () => Promise.reject( new Error( 'offline' ) ) );
+		await expect( requestGiftMode( '/ajax', 'nonce', true ) ).resolves.toBe( false );
+	} );
+
+	it( 'loads the checkout at a URL that differs from the current one', () => {
+		const href = 'https://example.com/checkout/?modal_checkout=1';
+		const gift = getGiftModeUrl( href, true );
+		expect( gift ).toBe( 'https://example.com/checkout/?modal_checkout=1&newspack_gift_mode=1' );
+		expect( getGiftModeUrl( gift, false ) ).toBe( 'https://example.com/checkout/?modal_checkout=1&newspack_gift_mode=0' );
+	} );
+
+	it( 'keeps typed fields across the reload, once', () => {
+		document.body.innerHTML = `
+			<div id="before">
+				<input name="billing_first_name" value="Olivia" />
+				<select name="billing_country"><option value="US">US</option><option value="GB" selected>GB</option></select>
+				<input type="password" name="account_password" value="secret" />
+				<input type="hidden" name="newspack_wcsg_is_gift" value="1" />
+				<input type="checkbox" name="newspack_wcsg_is_gift" checked />
+			</div>`;
+		stashCheckoutFields( document.getElementById( 'before' ) );
+		expect( window.sessionStorage.getItem( 'newspack-modal-checkout-gift-mode' ) ).not.toContain( 'secret' );
+
+		document.body.innerHTML = `
+			<div id="after">
+				<input name="billing_first_name" value="" />
+				<select name="billing_country"><option value="US" selected>US</option><option value="GB">GB</option></select>
+				<input name="newspack_gift_recipient_first_name" value="" />
+			</div>`;
+		const after = document.getElementById( 'after' );
+		const onChange = jest.fn();
+		after.addEventListener( 'change', onChange );
+
+		expect( restoreCheckoutFields( after ) ).toBe( true );
+		expect( after.querySelector( '[name="billing_first_name"]' ).value ).toBe( 'Olivia' );
+		expect( after.querySelector( '[name="billing_country"]' ).value ).toBe( 'GB' );
+		expect( after.querySelector( '[name="newspack_gift_recipient_first_name"]' ).value ).toBe( '' );
+		expect( onChange ).toHaveBeenCalledTimes( 2 );
+		expect( restoreCheckoutFields( after ) ).toBe( false );
+	} );
+
+	it( 'ignores fields kept too long ago', () => {
+		document.body.innerHTML = '<div id="root"><input name="billing_first_name" value="Olivia" /></div>';
+		const root = document.getElementById( 'root' );
+		stashCheckoutFields( root );
+		root.querySelector( 'input' ).value = '';
+		expect( restoreCheckoutFields( root, window.sessionStorage, Date.now() + 61 * 1000 ) ).toBe( false );
+		expect( root.querySelector( 'input' ).value ).toBe( '' );
 	} );
 } );

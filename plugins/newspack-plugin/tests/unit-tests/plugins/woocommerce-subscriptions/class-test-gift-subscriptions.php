@@ -803,10 +803,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Turning the feature on doesn't make donations giftable; a donation product
-	 * that turns gifting on for itself stays giftable.
+	 * While gifts are on, no donation gets the gifting extension's checkbox, even one
+	 * that turns gifting on for itself. With gifts off, the extension decides.
 	 */
-	public function test_turning_gifting_on_leaves_donations_alone() {
+	public function test_donations_get_no_gift_checkbox_while_gifts_are_on() {
 		Gift_Subscriptions::update_setting( true );
 		$donation = wc_create_mock_product(
 			[
@@ -825,7 +825,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		update_post_meta( 9706, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY, 'yes' );
 
 		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $donation ) );
-		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $opted_in ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $opted_in ) );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $opted_in ), 'With gifts off, the extension decides.' );
 
 		delete_post_meta( 9705, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
 		delete_post_meta( 9706, \Newspack\WooCommerce_Products::DONATION_FLAG_META_KEY );
@@ -1294,10 +1297,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The gifting extension's own checkbox stays on plans the gift picker
-	 * leaves out, such as a plan with a free trial: only donations lose it.
+	 * While gifts are on, the gifting extension's checkbox follows the gift plan
+	 * picker's rules, so it can't make a gift of a plan the picker leaves out, such as
+	 * one with a free trial. With gifts off, the extension decides as before.
 	 */
-	public function test_gifting_checkbox_keeps_plans_the_picker_leaves_out() {
+	public function test_gift_checkbox_follows_the_gift_rules_while_gifts_are_on() {
 		Gift_Subscriptions::update_setting( true );
 		$trial = wc_create_mock_product(
 			[
@@ -1306,9 +1310,89 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'meta' => [ '_subscription_trial_length' => 7 ],
 			]
 		);
+		$plan  = wc_get_product( self::MONTHLY );
 
 		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a trial out.' );
-		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $trial ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $trial ) );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension can still turn gifting off.' );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $trial ), 'With gifts off, the extension decides.' );
+	}
+
+	/**
+	 * A variable plan keeps the checkbox while any of its variations can be given,
+	 * since the extension shows it per variation.
+	 */
+	public function test_variable_plan_keeps_the_gift_checkbox_while_a_variation_can_be_given() {
+		Gift_Subscriptions::update_setting( true );
+		wc_create_mock_product(
+			[
+				'id'        => 9711,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9710,
+				'meta'      => [ '_subscription_trial_length' => 7 ],
+			]
+		);
+		wc_create_mock_product(
+			[
+				'id'        => 9712,
+				'type'      => 'subscription_variation',
+				'parent_id' => 9710,
+			]
+		);
+		$variable = wc_create_mock_product(
+			[
+				'id'       => 9710,
+				'type'     => 'variable-subscription',
+				'children' => [ 9711, 9712 ],
+			]
+		);
+		$trials   = wc_create_mock_product(
+			[
+				'id'       => 9713,
+				'type'     => 'variable-subscription',
+				'children' => [ 9711 ],
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $variable ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $trials ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( 9711 ) ) );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( 9712 ) ) );
+	}
+
+	/**
+	 * While gifts are on, the gifting extension's own gift options leave the product
+	 * page, the cart, the classic checkout and the block cart and checkout, which
+	 * only ask for an email. With gifts off, they stay.
+	 */
+	public function test_extension_gift_options_hide_while_gifts_are_on() {
+		$hooks = [
+			[ 'woocommerce_before_add_to_cart_button', 'WCSG_Product::add_gifting_option_product', 10 ],
+			[ 'woocommerce_after_cart_item_name', 'WCSG_Cart::print_gifting_option_cart', 10 ],
+			[ 'woocommerce_checkout_cart_item_quantity', 'WCSG_Checkout::add_gifting_option_checkout', 1 ],
+			[ 'woocommerce_get_item_data', 'WCSG_Checkout::woocommerce_get_item_data', 10 ],
+		];
+		$add   = function () use ( $hooks ) {
+			foreach ( $hooks as [ $hook, $callback, $priority ] ) {
+				add_filter( $hook, $callback, $priority, 3 );
+			}
+		};
+
+		$add();
+		Gift_Subscriptions::update_setting( false );
+		Gift_Subscriptions::hide_extension_gift_options();
+		foreach ( $hooks as [ $hook, $callback, $priority ] ) {
+			$this->assertSame( $priority, has_filter( $hook, $callback ), "$hook stays with gifts off." );
+		}
+
+		Gift_Subscriptions::update_setting( true );
+		Gift_Subscriptions::hide_extension_gift_options();
+		foreach ( $hooks as [ $hook, $callback ] ) {
+			$this->assertFalse( has_filter( $hook, $callback ), "$hook goes with gifts on." );
+		}
 	}
 
 	/**
@@ -1732,6 +1816,120 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->stub_cart( [ $this->gift_cart_item( 9709 ) ] );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ), 'A plan that can no longer be given is refused.' );
+	}
+
+	/**
+	 * Ticking "This is a gift" turns the cart's plan into a gift, when the plan can
+	 * be given and gifts are on. Unticking turns it back and drops the recipient.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_checkbox_switches_the_cart_to_a_gift_and_back() {
+		Gift_Subscriptions::update_setting( true );
+		$plan = [
+			'product_id'   => self::MONTHLY,
+			'variation_id' => 0,
+		];
+
+		$this->stub_cart( [ 'item' => $plan ] );
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( true ) );
+		$item = WC()->cart->cart_contents['item'];
+		$this->assertSame( 1, $item[ Gift_Subscriptions::CART_ITEM_KEY ] );
+		$this->assertTrue( Gift_Subscriptions::is_gift_cart() );
+		$this->assertTrue( Gift_Subscriptions::is_checkbox_gift_cart() );
+
+		WC()->cart->cart_contents['item']['wcsg_gift_recipients_email'] = 'sam.okafor@yourgroovydomain.com';
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( false ) );
+		$this->assertSame( $plan, WC()->cart->cart_contents['item'], 'Unticking leaves the plan as it was.' );
+		$this->assertFalse( Gift_Subscriptions::is_gift_cart() );
+	}
+
+	/**
+	 * The checkbox can't make a gift of a plan the gift rules leave out, nor make
+	 * any gift while gifts are off, and can't undo a gift from the gift plan picker.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_checkbox_refuses_what_the_rules_leave_out() {
+		Gift_Subscriptions::update_setting( true );
+		wc_create_mock_product(
+			[
+				'id'   => 9709,
+				'type' => 'subscription',
+				'meta' => [ '_subscription_trial_length' => 7 ],
+			]
+		);
+		$plan = [
+			'product_id'   => self::MONTHLY,
+			'variation_id' => 0,
+		];
+
+		$this->stub_cart(
+			[
+				'item' => [
+					'product_id'   => 9709,
+					'variation_id' => 0,
+				],
+			] 
+		);
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'A plan with a trial can’t be given.' );
+		$this->assertArrayNotHasKey( Gift_Subscriptions::CART_ITEM_KEY, WC()->cart->cart_contents['item'] );
+
+		$this->stub_cart( [ 'item' => $plan + [ 'subscription_renewal' => [ 'subscription_id' => 1 ] ] ] );
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'A renewal can’t become a gift.' );
+
+		$this->stub_cart(
+			[
+				'a' => $plan,
+				'b' => $plan,
+			] 
+		);
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'A gift is bought on its own.' );
+
+		$this->stub_cart( [ 'item' => $this->gift_cart_item() ] );
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( false ), 'A gift from the picker stays a gift.' );
+		$this->assertTrue( Gift_Subscriptions::is_gift_cart() );
+		$this->assertFalse( Gift_Subscriptions::is_checkbox_gift_cart() );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->stub_cart( [ 'item' => $plan ] );
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'No gifts while gifts are off.' );
+	}
+
+	/**
+	 * While gifts are on, a cart can't check out a gift made with the gifting
+	 * extension alone, which would renew on the giver's card. Our gifts, renewals and
+	 * resubscriptions of earlier gifts, and every cart while gifts are off, check out.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cart_refuses_a_renewing_gift_while_gifts_are_on() {
+		Gift_Subscriptions::update_setting( true );
+		$extension_gift = [
+			'product_id'                 => self::MONTHLY,
+			'variation_id'               => 0,
+			'wcsg_gift_recipients_email' => 'sam.okafor@yourgroovydomain.com',
+		];
+
+		$this->stub_cart( [ $extension_gift ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ) );
+
+		$this->stub_cart( [ $extension_gift + [ Gift_Subscriptions::CART_ITEM_KEY => 1 ] ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'Our gift checks out.' );
+
+		$this->stub_cart( [ $extension_gift + [ 'subscription_resubscribe' => [ 'subscription_id' => 1 ] ] ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'An earlier gift can be resubscribed to.' );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->stub_cart( [ $extension_gift ] );
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'With gifts off, the extension’s gift checks out.' );
 	}
 
 	/**
