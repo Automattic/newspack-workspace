@@ -439,6 +439,26 @@ describe( 'auth form steps', () => {
 		expect( container.querySelector( '[data-action="otp"] [data-back-target]' ).hidden ).toBe( false );
 	} );
 
+	describe( 'for a reader who is already signed in', () => {
+		const signInAndWait = skipAuthenticatedCheck => {
+			jest.useFakeTimers();
+			container.config = { skipAuthenticatedCheck };
+			container.setFormAction( 'otp' );
+			window.newspackReaderActivation.setAuthenticated( true );
+			jest.advanceTimersByTime( 1100 );
+			jest.useRealTimers();
+			return container.querySelector( 'input[name="action"]' ).value;
+		};
+
+		it( 'keeps the code step of a modal opened to verify them', () => {
+			expect( signInAndWait( true ) ).toBe( 'otp' );
+		} );
+
+		it( 'still finishes the flow for a reader who signs in elsewhere while the modal is open', () => {
+			expect( signInAndWait( false ) ).toBe( 'success' );
+		} );
+	} );
+
 	it( 'clears a rejected code when the step changes', () => {
 		const code = container.querySelector( 'input[name="otp_code"]' );
 		const submit = container.querySelector( '[type="submit"]' );

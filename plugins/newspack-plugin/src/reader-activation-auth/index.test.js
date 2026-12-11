@@ -6,6 +6,7 @@
 
 jest.mock( './auth-modal', () => ( {
 	SIGN_IN_MODAL_HASHES: [ 'signin_modal', 'register_modal' ],
+	VERIFY_MODAL_HASH: 'verify_modal',
 	getModalContainer: jest.fn( () => null ),
 	openAuthModal: jest.fn(),
 } ) );

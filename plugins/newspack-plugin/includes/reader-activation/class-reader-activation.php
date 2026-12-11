@@ -186,6 +186,14 @@ final class Reader_Activation {
 
 		$script_data = array_merge( $script_data, Reader_Registration::get_script_data() );
 
+		$account_return_url = My_Account_Sign_In_Redirect::get_sign_in_return_url();
+		if ( \is_user_logged_in() && '' !== $account_return_url ) {
+			$script_data['account_return_url'] = $account_return_url;
+			if ( My_Account_Sign_In_Redirect::reader_must_verify() ) {
+				$script_data['account_verification_nonce'] = \wp_create_nonce( 'newspack_reader_registration_verification' );
+			}
+		}
+
 		if ( Recaptcha::can_use_captcha() ) {
 			$recaptcha_version                = Recaptcha::get_setting( 'version' );
 			$script_dependencies[]            = Recaptcha::SCRIPT_HANDLE;
@@ -332,6 +340,10 @@ final class Reader_Activation {
 					'register'        => __( 'Sign in to an existing account', 'newspack-plugin' ),
 					'go_back'         => __( 'Go back', 'newspack-plugin' ),
 					'set_password'    => __( 'Set a password (optional)', 'newspack-plugin' ),
+				],
+				'verify_modal'             => [
+					'title'         => __( 'Verify your email address', 'newspack-plugin' ),
+					'success_title' => __( 'Your email address is verified.', 'newspack-plugin' ),
 				],
 				'register'                 => [
 					'title'               => __( 'Create an account', 'newspack-plugin' ),

@@ -122,14 +122,14 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 	private function assert_keeps_signed_out_page( $message = '' ) {
 		$this->assertSame( '', My_Account_Sign_In_Redirect::get_redirect_url(), $message );
 		$this->throw_on_redirect();
-		My_Account_Sign_In_Redirect::redirect_signed_out_reader();
+		My_Account_Sign_In_Redirect::redirect_reader();
 	}
 
 	/**
 	 * The handler runs on template_redirect after the token and form handlers at the default priority.
 	 */
 	public function test_handler_runs_after_the_token_handlers() {
-		$this->assertSame( 20, has_action( 'template_redirect', [ My_Account_Sign_In_Redirect::class, 'redirect_signed_out_reader' ] ) );
+		$this->assertSame( 20, has_action( 'template_redirect', [ My_Account_Sign_In_Redirect::class, 'redirect_reader' ] ) );
 	}
 
 	/**
@@ -155,7 +155,7 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 
 		$location = '';
 		try {
-			My_Account_Sign_In_Redirect::redirect_signed_out_reader();
+			My_Account_Sign_In_Redirect::redirect_reader();
 		} catch ( Exception $e ) {
 			$location = $e->getMessage();
 		}
@@ -552,5 +552,289 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 		$this->assertNotSame( '', My_Account_Sign_In_Redirect::get_redirect_url() );
 		add_filter( 'newspack_my_account_version', fn() => '0.0.0' );
 		$this->assert_keeps_signed_out_page( 'WooCommerce My Account' );
+	}
+
+	/**
+	 * The homepage URL that opens the modal on its verification step and returns the reader to the given URL.
+	 *
+	 * @param string $return_url Account URL to return to.
+	 * @return string
+	 */
+	private function verify_url( $return_url ) {
+		return home_url( '/' ) . '?redirect=' . rawurlencode( $return_url ) . '#verify_modal';
+	}
+
+	/**
+	 * Sign in a reader whose email is not verified.
+	 *
+	 * @return int User ID.
+	 */
+	private function sign_in_unverified_reader() {
+		$user_id = self::factory()->user->create();
+		update_user_meta( $user_id, Reader_Activation::READER, true );
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, false );
+		wp_set_current_user( $user_id );
+		return $user_id;
+	}
+
+	/**
+	 * Assert that the request keeps My Account as it is for the signed-in reader: no redirect URL, and nothing sent.
+	 *
+	 * @param string $message Failure message.
+	 */
+	private function assert_keeps_verify_screen( $message = '' ) {
+		$this->assert_keeps_signed_out_page( $message );
+	}
+
+	/**
+	 * A signed-in reader who has not verified their email is redirected, uncached, to the homepage with the modal on its verification step.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_unverified_reader_is_sent_uncached_to_verify_on_the_homepage() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account( 'group', '83' );
+		$this->throw_on_redirect();
+		$sent_no_cache_headers = false;
+		add_filter(
+			'nocache_headers',
+			function ( $headers ) use ( &$sent_no_cache_headers ) {
+				$sent_no_cache_headers = true;
+				return $headers;
+			}
+		);
+
+		$location = '';
+		try {
+			My_Account_Sign_In_Redirect::redirect_reader();
+		} catch ( Exception $e ) {
+			$location = $e->getMessage();
+		}
+
+		$this->assertSame( $this->verify_url( get_permalink( $this->account_page_id ) . 'group/83/' ), $location );
+		$this->assertTrue( $sent_no_cache_headers );
+	}
+
+	/**
+	 * The account root returns the reader to the account root.
+	 */
+	public function test_unverified_reader_returns_to_the_account_root() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+
+		$this->assertSame( $this->verify_url( get_permalink( $this->account_page_id ) ), My_Account_Sign_In_Redirect::get_redirect_url() );
+	}
+
+	/**
+	 * A verified reader, and a signed-in user who is not a reader, keep My Account.
+	 */
+	public function test_verified_readers_and_other_users_keep_my_account() {
+		$user_id = $this->sign_in_unverified_reader();
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$this->visit_account();
+		$this->assert_keeps_verify_screen( 'verified reader' );
+
+		$admin_id = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin_id );
+		$this->assert_keeps_verify_screen( 'not a reader' );
+	}
+
+	/**
+	 * An unverified reader who reaches My Account with a query string, such as the result of asking for a link, keeps the verification prompt.
+	 *
+	 * @dataProvider query_strings
+	 *
+	 * @param array $query Query arguments.
+	 */
+	public function test_any_query_string_keeps_the_verify_screen( $query ) {
+		$this->sign_in_unverified_reader();
+		$this->visit_account( '', '', $query );
+
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * Endpoints that must stay reachable keep the account page for an unverified reader.
+	 *
+	 * @dataProvider signed_out_endpoints
+	 *
+	 * @param string $endpoint Endpoint slug.
+	 */
+	public function test_signed_out_endpoints_keep_the_verify_screen( $endpoint ) {
+		$this->sign_in_unverified_reader();
+		$this->visit_account( $endpoint, '' );
+
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * Form submissions and other pages are not redirected for an unverified reader.
+	 */
+	public function test_posts_and_other_pages_keep_the_verify_screen() {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$this->assert_keeps_verify_screen( 'POST' );
+
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$this->go_to( get_permalink( self::factory()->post->create( [ 'post_type' => 'page' ] ) ) );
+		$this->assert_keeps_verify_screen( 'other page' );
+	}
+
+	/**
+	 * Without the modal, or when My Account is the front page, the verification prompt stays.
+	 *
+	 * @dataProvider sites_without_the_modal
+	 *
+	 * @param string $filter Filter that turns the modal off.
+	 */
+	public function test_sites_without_the_modal_keep_the_verify_screen( $filter ) {
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+		add_filter( $filter, '__return_false' );
+
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * When My Account is the front page, the verification prompt stays, so the redirect cannot loop.
+	 */
+	public function test_account_page_on_the_front_page_keeps_the_verify_screen() {
+		$this->sign_in_unverified_reader();
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $this->account_page_id );
+		$this->go_to( home_url( '/' ) );
+
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * A site that lets unverified readers into My Account has nothing to redirect.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_sites_that_allow_access_without_verification_keep_my_account() {
+		define( 'NEWSPACK_ALLOW_MY_ACCOUNT_ACCESS_WITHOUT_VERIFICATION', true );
+		$this->sign_in_unverified_reader();
+		$this->visit_account();
+
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * The filter sees whether the reader has to verify, and can send them elsewhere on the site or keep the prompt.
+	 */
+	public function test_filter_receives_whether_the_reader_must_verify() {
+		$args = [];
+		add_filter(
+			'newspack_my_account_sign_in_redirect_url',
+			function ( $url, $return_url, $must_verify ) use ( &$args ) {
+				$args[] = $must_verify;
+				return $url;
+			},
+			10,
+			3
+		);
+		$this->visit_account();
+		My_Account_Sign_In_Redirect::get_redirect_url();
+		$this->sign_in_unverified_reader();
+		My_Account_Sign_In_Redirect::get_redirect_url();
+		$this->assertSame( [ false, true ], $args );
+
+		add_filter( 'newspack_my_account_sign_in_redirect_url', '__return_empty_string', 11 );
+		$this->assert_keeps_verify_screen();
+	}
+
+	/**
+	 * The page script gets the page to return to, and a nonce to send a code, only for an unverified reader on the redirect target.
+	 */
+	public function test_script_data_carries_the_return_url_and_nonce_for_an_unverified_reader() {
+		$account_url = get_permalink( $this->account_page_id );
+		$config      = function () {
+			wp_dequeue_script( Reader_Activation::SCRIPT_HANDLE );
+			wp_deregister_script( Reader_Activation::SCRIPT_HANDLE );
+			Reader_Activation::enqueue_scripts();
+			$data = (string) wp_scripts()->get_data( Reader_Activation::SCRIPT_HANDLE, 'data' );
+			preg_match( '/=\s*(\{.*\});/s', $data, $matches );
+			return json_decode( $matches[1] ?? '{}', true );
+		};
+
+		$this->go_to( add_query_arg( 'redirect', rawurlencode( $account_url ), home_url( '/' ) ) );
+		$this->sign_in_unverified_reader();
+		$data = $config();
+		$this->assertSame( $account_url, $data['account_return_url'] );
+		$this->assertNotEmpty( $data['account_verification_nonce'] );
+
+		$this->go_to( home_url( '/' ) );
+		$data = $config();
+		$this->assertArrayNotHasKey( 'account_return_url', $data );
+		$this->assertArrayNotHasKey( 'account_verification_nonce', $data );
+
+		$this->go_to( add_query_arg( 'redirect', rawurlencode( 'https://evil.example.test/' ), home_url( '/' ) ) );
+		$data = $config();
+		$this->assertArrayNotHasKey( 'account_return_url', $data );
+
+		$user_id = get_current_user_id();
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$this->go_to( add_query_arg( 'redirect', rawurlencode( $account_url ), home_url( '/' ) ) );
+		$data = $config();
+		$this->assertSame( $account_url, $data['account_return_url'] );
+		$this->assertArrayNotHasKey( 'account_verification_nonce', $data );
+	}
+
+	/**
+	 * Ask the verification endpoint to send a code, and return the URL the emailed link returns to.
+	 *
+	 * @param array $post Extra POST fields.
+	 * @return string|null The redirect URL given to the email, or null when no email was sent.
+	 */
+	private function request_verification_code( $post = [] ) {
+		$redirect = null;
+		\Newspack\Magic_Link::clear_user_tokens( wp_get_current_user() );
+		add_filter(
+			'newspack_magic_link_email_config',
+			function ( $config, $type, $user, $redirect_to ) use ( &$redirect ) {
+				$redirect = $redirect_to;
+				return $config;
+			},
+			10,
+			4
+		);
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		add_filter(
+			'wp_die_ajax_handler',
+			function () {
+				return function () {
+					throw new Exception( 'done' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				};
+			}
+		);
+		$_SERVER['HTTP_ACCEPT'] = 'application/json';
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$_POST                  = array_merge( [ 'nonce' => wp_create_nonce( 'newspack_reader_registration_verification' ) ], $post );
+		$_REQUEST               = $_POST;
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		ob_start();
+		try {
+			\Newspack\Blocks\ReaderRegistration\process_verification_request();
+		} catch ( Exception $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+		}
+		ob_end_clean();
+		return $redirect;
+	}
+
+	/**
+	 * The emailed verification link returns to the account page the reader asked for, and only to an account page.
+	 */
+	public function test_emailed_verification_link_returns_to_the_requested_account_page() {
+		$this->sign_in_unverified_reader();
+		$account_url = get_permalink( $this->account_page_id ) . 'group/83/';
+
+		$this->assertSame( $account_url, $this->request_verification_code( [ 'redirect' => $account_url ] ) );
+		$this->assertSame( '', $this->request_verification_code( [ 'redirect' => 'https://evil.example.test/my-account/' ] ) );
+		$this->assertSame( '', $this->request_verification_code( [ 'redirect' => $account_url . '?delete-account-form=nonce' ] ) );
+		$this->assertSame( '', $this->request_verification_code() );
 	}
 }

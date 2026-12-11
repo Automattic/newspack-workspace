@@ -1,6 +1,7 @@
 <?php
 /**
- * Sends signed-out readers from My Account to the sign-in modal.
+ * Sends signed-out readers from My Account to the sign-in modal, and signed-in
+ * readers who still need to verify their email to its verification step.
  *
  * @package Newspack
  */
@@ -11,7 +12,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * A signed-out reader who asks for My Account signs in through the modal on
- * the homepage, and the modal returns them to the account page they asked for.
+ * the homepage, and a signed-in reader who must verify their email does so
+ * there. Either way the modal returns them to the account page they asked for.
  */
 final class My_Account_Sign_In_Redirect {
 	/**
@@ -26,7 +28,13 @@ final class My_Account_Sign_In_Redirect {
 	const MODAL_HASH = 'signin_modal';
 
 	/**
-	 * Endpoints that keep the signed-out My Account page.
+	 * URL fragment that opens the modal on its email verification step for a
+	 * signed-in reader who has not verified their email.
+	 */
+	const VERIFY_MODAL_HASH = 'verify_modal';
+
+	/**
+	 * Endpoints that keep My Account as it is.
 	 */
 	const SIGNED_OUT_ENDPOINTS = [ 'lost-password', 'customer-logout' ];
 
@@ -34,7 +42,7 @@ final class My_Account_Sign_In_Redirect {
 	 * Initialize hooks.
 	 */
 	public static function init(): void {
-		\add_action( 'template_redirect', [ __CLASS__, 'redirect_signed_out_reader' ], 20 );
+		\add_action( 'template_redirect', [ __CLASS__, 'redirect_reader' ], 20 );
 		\add_filter( 'wp_robots', [ __CLASS__, 'add_noindex' ] );
 	}
 
@@ -55,6 +63,18 @@ final class My_Account_Sign_In_Redirect {
 			return true;
 		}
 		return \class_exists( 'Newspack\WooCommerce_My_Account' ) && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+	}
+
+	/**
+	 * Whether the signed-in reader must verify their email before My Account
+	 * shows them anything but the verification prompt.
+	 *
+	 * @return bool
+	 */
+	public static function reader_must_verify(): bool {
+		return \is_user_logged_in()
+			&& \class_exists( 'Newspack\WooCommerce_My_Account' )
+			&& WooCommerce_My_Account::is_account_locked_for_user( \get_current_user_id() );
 	}
 
 	/**
@@ -101,7 +121,7 @@ final class My_Account_Sign_In_Redirect {
 	}
 
 	/**
-	 * Get the endpoints that keep the signed-out My Account page.
+	 * Get the endpoints that keep My Account as it is.
 	 *
 	 * @return string[]
 	 */
@@ -158,21 +178,26 @@ final class My_Account_Sign_In_Redirect {
 	}
 
 	/**
-	 * Get where to send a signed-out reader who asks for My Account.
+	 * Get where to send a reader who asks for My Account and has to sign in or
+	 * verify their email first.
 	 *
-	 * That is the homepage, with the sign-in modal open and the requested
-	 * account URL to return to.
+	 * That is the homepage, with the sign-in modal open, on its verification
+	 * step for a signed-in reader, and the requested account URL to return to.
 	 *
 	 * Only a plain GET for the account page is sent there. Every link that acts
 	 * on an account carries a key, token or message in its query string: password
 	 * resets, email verification and change, account deletion, magic links and
-	 * invitations. So any query string keeps the signed-out account page, and as
+	 * invitations. So any query string keeps the account page, and as
 	 * the homepage URL always has one, the redirect can't loop.
 	 *
-	 * @return string The homepage URL, or '' to keep the signed-out account page.
+	 * @return string The homepage URL, or '' to keep the account page as it is.
 	 */
 	public static function get_redirect_url(): string {
-		if ( \is_user_logged_in() || ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
+		$must_verify = self::reader_must_verify();
+		if ( \is_user_logged_in() && ! $must_verify ) {
+			return '';
+		}
+		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
 			return '';
 		}
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
@@ -189,25 +214,29 @@ final class My_Account_Sign_In_Redirect {
 		if ( ! self::is_account_url( $return_url ) ) {
 			return '';
 		}
-		$url = \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . self::MODAL_HASH;
+		$hash = $must_verify ? self::VERIFY_MODAL_HASH : self::MODAL_HASH;
+		$url  = \add_query_arg( self::RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . $hash;
 
 		/**
-		 * Filters where a signed-out reader who asks for My Account is sent to sign in.
+		 * Filters where a reader who asks for My Account is sent to sign in or to
+		 * verify their email.
 		 *
 		 * The URL must be on this site. Return an empty string to keep the
-		 * signed-out account page.
+		 * account page as it is.
 		 *
-		 * @param string $url        The homepage URL that opens the sign-in modal.
-		 * @param string $return_url The My Account URL the reader returns to after signing in.
+		 * @param string $url         The homepage URL that opens the modal.
+		 * @param string $return_url  The My Account URL the reader returns to afterwards.
+		 * @param bool   $must_verify Whether the reader is signed in and has to verify their email.
 		 */
-		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url );
+		$url = (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url, $must_verify );
 		return '' === $url ? '' : (string) \wp_validate_redirect( $url, '' );
 	}
 
 	/**
-	 * Send a signed-out reader who asks for My Account to sign in on the homepage.
+	 * Send a reader who asks for My Account to sign in, or to verify their
+	 * email, in the modal on the homepage.
 	 */
-	public static function redirect_signed_out_reader(): void {
+	public static function redirect_reader(): void {
 		$url = self::get_redirect_url();
 		if ( '' === $url ) {
 			return;

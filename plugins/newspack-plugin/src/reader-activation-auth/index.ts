@@ -2,7 +2,8 @@
 /**
  * Internal dependencies
  */
-import { SIGN_IN_MODAL_HASHES, getModalContainer, openAuthModal } from './auth-modal';
+import { SIGN_IN_MODAL_HASHES, VERIFY_MODAL_HASH, getModalContainer, openAuthModal } from './auth-modal';
+import { openAccountVerification } from './account-verification';
 import { openVerificationModal as openVerificationModalImpl } from './verification-modal';
 import { getAccountDrawer, initAccountDrawer } from './account-drawer';
 
@@ -39,6 +40,13 @@ window.newspackRAS.push( readerActivation => {
 			}
 
 			const currentHash = window.location.hash.replace( '#', '' );
+			if ( VERIFY_MODAL_HASH === currentHash ) {
+				if ( ev ) {
+					ev.preventDefault();
+				}
+				openAccountVerification( readerActivation as Parameters< typeof openAccountVerification >[ 0 ] );
+				return;
+			}
 			// Both #signin_modal and #register_modal open the unified form. The form decides
 			// signin vs register server-side based on whether the submitted email already
 			// belongs to an account, so the two hashes are functionally equivalent here.

@@ -26,6 +26,10 @@ interface NewspackRasConfig {
 	otp_rate_interval?: string | number;
 	auth_action_result?: string;
 	account_url?: string;
+	/** The My Account URL this page returns a reader to once they have signed in or verified their email. */
+	account_return_url?: string;
+	/** Nonce for emailing a signed-in reader a verification code; present only while their email is unverified. */
+	account_verification_nonce?: string;
 	/** What this page view means for My Account's exit link (My_Account::get_exit_link_page_role()). */
 	exit_link_page_role?: 'story' | 'keep' | 'forget';
 	/** The story's own URL for My Account's exit link, or '' when this page is not a story. */
