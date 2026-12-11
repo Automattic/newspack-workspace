@@ -471,14 +471,15 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
-	 * The name a group member knows a group subscription by: the name its group was given. The
-	 * owner who pays for it keeps the subscription's own name, and so does a member whose group
-	 * was never named, so a title is never blank.
+	 * The name a group member knows a group subscription by: the name its group was given, as
+	 * the `newspack_group_subscription_settings` filter leaves it. The owner who pays for it
+	 * keeps the subscription's own name, and so does a member whose group was never named, so
+	 * a title is never blank.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param int              $user_id      The reader looking at it.
 	 *
-	 * @return string The group's own name, or an empty string when the subscription keeps its own name.
+	 * @return string The group's name, or an empty string when the subscription keeps its own name.
 	 */
 	public static function get_member_title( \WC_Subscription $subscription, int $user_id ): string {
 		if (
@@ -488,7 +489,13 @@ class Group_Subscription_MyAccount {
 		) {
 			return '';
 		}
-		return trim( (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) );
+		// The settings fall back to the product's name for a group never named, so only a group
+		// with a name of its own takes its title from them.
+		if ( '' === trim( (string) $subscription->get_meta( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', true ) ) ) {
+			return '';
+		}
+		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		return trim( (string) ( $settings['name'] ?? '' ) );
 	}
 
 	/**

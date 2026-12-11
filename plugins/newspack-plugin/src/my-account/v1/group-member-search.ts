@@ -10,6 +10,10 @@
  * before this script takes it over.
  */
 
+// Long enough for screen readers to register the emptied live region, so a search that finds
+// the same count as the last one is announced again.
+export const ANNOUNCE_DELAY_MS = 100;
+
 /** One filterable table row: its element and the normalized text to match against. */
 interface SearchRow {
 	element: HTMLElement;
@@ -50,7 +54,7 @@ const initSearchField = ( form: HTMLFormElement ) => {
 	const status = form.querySelector< HTMLElement >( '[data-search-status]' );
 	const empty = table.parentElement!.querySelector< HTMLElement >( '[data-search-empty]' );
 	const statusTemplate = form.dataset.statusTemplate || '';
-	let announceFrame = 0;
+	let announceTimer: ReturnType< typeof setTimeout > | undefined;
 
 	const search = ( query: string ) => {
 		const visibleCount = filterRows( rows, query );
@@ -62,19 +66,17 @@ const initSearchField = ( form: HTMLFormElement ) => {
 		if ( ! status ) {
 			return;
 		}
-		// Empty the live region and refill it on the next frame, so a search that finds the
-		// same count as the last one is still announced.
-		cancelAnimationFrame( announceFrame );
+		clearTimeout( announceTimer );
 		status.textContent = '';
 		if ( ! query ) {
 			return;
 		}
-		announceFrame = requestAnimationFrame( () => {
+		announceTimer = setTimeout( () => {
 			// The no-results copy already says this on screen; keep the count for screen readers only.
 			status.classList.toggle( 'screen-reader-text', hasNoResults );
 			// Tolerate a translation that turned a %d placeholder into %s.
 			status.textContent = statusTemplate.replace( /%1\$[ds]/, String( visibleCount ) ).replace( /%2\$[ds]/, String( rows.length ) );
-		} );
+		}, ANNOUNCE_DELAY_MS );
 	};
 
 	form.querySelectorAll< HTMLButtonElement >( 'button[type="submit"]' ).forEach( button => {

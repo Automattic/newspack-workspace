@@ -1,4 +1,4 @@
-import { initGroupMemberSearch } from './group-member-search';
+import { initGroupMemberSearch, ANNOUNCE_DELAY_MS } from './group-member-search';
 
 const renderPanel = () => {
 	document.body.innerHTML = `
@@ -112,11 +112,13 @@ describe( 'group member search', () => {
 		pressEnter();
 		expect( status() ).toBe( 'Showing 1 of 3 members' );
 
-		// The live region empties as the search runs and refills a frame later, so screen
+		// The live region empties as the search runs and refills a moment later, so screen
 		// readers hear the same count again.
 		document.querySelector( 'form' ).requestSubmit();
 		expect( status() ).toBe( '' );
-		jest.runOnlyPendingTimers();
+		jest.advanceTimersByTime( ANNOUNCE_DELAY_MS - 1 );
+		expect( status() ).toBe( '' );
+		jest.advanceTimersByTime( 1 );
 		expect( status() ).toBe( 'Showing 1 of 3 members' );
 	} );
 

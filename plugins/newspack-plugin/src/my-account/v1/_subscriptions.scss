@@ -138,12 +138,15 @@
 				}
 
 				.newspack-ui__button {
+					width: 100%;
+				}
+
+				.newspack-ui__button:not(.newspack-ui__dropdown__content *) {
 					--newspack-ui-button-white-space: normal;
 
 					height: 100%;
 					justify-content: center;
 					text-align: center;
-					width: 100%;
 				}
 			}
 		}

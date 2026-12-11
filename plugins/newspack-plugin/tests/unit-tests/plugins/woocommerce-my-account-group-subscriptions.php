@@ -438,7 +438,6 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	public function test_subscription_title_follows_who_is_reading( string $reader, string $group_name, bool $product_exists, string $title ) {
 		global $products_database;
 		$product_id = 9101;
-		unset( $products_database[ $product_id ] );
 		if ( $product_exists ) {
 			$products_database[ $product_id ] = new WC_Product(
 				[
@@ -483,6 +482,28 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertSame( $title, My_Account_Subscriptions::get_name( $subscription, $reader_id ) );
 		$this->assertSame( 'Weekend Print Edition - Monthly', My_Account_Subscriptions::get_name( $subscription ) );
+	}
+
+	/**
+	 * A rename made through the settings filter reaches the member's title, as it reaches the
+	 * owner's line about the group.
+	 */
+	public function test_member_title_follows_a_renamed_group() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$member_id    = $this->add_member( $subscription, 'Tom Okafor' );
+		$rename       = static function ( $settings ) {
+			$settings['name'] = 'Harbor Street Newsroom';
+			return $settings;
+		};
+		add_filter( 'newspack_group_subscription_settings', $rename );
+
+		$member_title = My_Account_Subscriptions::get_name( $subscription, $member_id );
+		$owner_line   = Group_Subscription_MyAccount::get_group_line( $subscription, $owner_id );
+
+		remove_filter( 'newspack_group_subscription_settings', $rename );
+		$this->assertSame( 'Harbor Street Newsroom', $member_title );
+		$this->assertStringStartsWith( '<bdi>Harbor Street Newsroom</bdi>', $owner_line );
 	}
 
 	/**
