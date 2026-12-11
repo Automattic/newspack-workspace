@@ -2471,6 +2471,33 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The recipient's page shows "Until" while the gift runs and "Ended" with the real end
+	 * date once it has ended, as the giver's does.
+	 */
+	public function test_recipient_sees_until_then_ended() {
+		update_option( 'date_format', 'F j, Y' );
+		$render = function ( WC_Subscription $gift ): array {
+			wp_set_current_user( $this->recipient_id );
+			$html = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+			preg_match_all( '/<tr>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>\s*<\/tr>/s', $html, $matches );
+			return array_combine( $matches[1], array_map( 'trim', $matches[2] ) );
+		};
+
+		$active = $render( $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ) ) );
+		$this->assertSame( 'January 11, 2027', $active['Until'] ?? '' );
+		$this->assertArrayNotHasKey( 'Ended', $active );
+
+		$ended = $render( $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'expired' ) );
+		$this->assertSame( 'January 11, 2027', $ended['Ended'] ?? '' );
+		$this->assertArrayNotHasKey( 'Until', $ended );
+
+		$cancelled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
+		$cancelled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
+		$cancelled->delete_date( 'end' );
+		$this->assertSame( 'December 20, 2026', $render( $cancelled )['Ended'] ?? '', 'Without an end date, the day it was cancelled.' );
+	}
+
+	/**
 	 * A gift refunded or cancelled before it was opened shows no dates to its giver.
 	 */
 	public function test_giver_sees_no_dates_for_a_gift_ended_before_it_was_opened() {

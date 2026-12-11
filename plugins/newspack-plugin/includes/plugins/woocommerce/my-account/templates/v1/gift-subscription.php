@@ -59,8 +59,11 @@ if ( $is_giver ) {
 	if ( $started ) {
 		$rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
 	}
-	if ( $end ) {
-		$rows[] = [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ];
+	$until = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
+	if ( $until ) {
+		$rows[] = 'ended' === $state
+			? [ __( 'Ended', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ]
+			: [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ];
 	}
 	if ( '' !== $note ) {
 		$rows[] = [ __( 'Note', 'newspack-plugin' ), $note ];
