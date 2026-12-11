@@ -291,4 +291,34 @@ class Test_Loopless_Gate_Render extends \WP_UnitTestCase {
 		$this->assertFalse( Content_Gate::restrict_rendered_post( get_post( $post_id ) ) );
 		$this->assertStringContainsString( self::PAID_MARKER, $this->render_without_loop( $post_id ) );
 	}
+
+	/**
+	 * An overlay layout has nowhere to go on this path: the canvas calls no
+	 * footer, and the block-theme injection checks the render lock this staging
+	 * step has already claimed. So it renders in the one slot the render has.
+	 */
+	public function test_staging_renders_an_overlay_layout_inline() {
+		update_post_meta( $this->gate_layout_id, 'style', 'overlay' );
+		$post_id = $this->create_restricted_post();
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertTrue( Content_Gate::restrict_rendered_post( get_post( $post_id ) ) );
+
+		$rendered = $this->render_without_loop( $post_id );
+		$this->assertStringContainsString( self::FREE_MARKER, $rendered );
+		$this->assertStringNotContainsString( self::PAID_MARKER, $rendered );
+		$this->assertStringContainsString( 'newspack-content-gate__inline-gate', $rendered );
+	}
+
+	/**
+	 * Off this path an overlay layout still declines the inline slot, which is
+	 * what keeps the overlay from printing twice on a theme render.
+	 */
+	public function test_an_overlay_layout_declines_the_inline_slot_by_default() {
+		update_post_meta( $this->gate_layout_id, 'style', 'overlay' );
+		$post_id = $this->create_restricted_post();
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame( '', Content_Gate::get_inline_gate_html( $post_id ) );
+	}
 }
