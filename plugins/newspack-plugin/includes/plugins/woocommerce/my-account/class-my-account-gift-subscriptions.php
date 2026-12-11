@@ -66,7 +66,31 @@ class My_Account_Gift_Subscriptions {
 	 * @param \WC_Subscription $subscription Gift.
 	 */
 	public static function render_received_card( \WC_Subscription $subscription ): void {
-		$meta = [
+		$card = self::get_received_card( $subscription );
+		My_Account_Subscriptions::render_card(
+			[
+				'subscription'  => $subscription,
+				'title'         => $card['title'],
+				'badge'         => $card['badge'],
+				'badge_variant' => $card['badge_variant'],
+				'status'        => $card['status'],
+				'status_label'  => $card['status_label'],
+				'meta'          => $card['lines'],
+				'action_label'  => $card['action_label'],
+				'notice'        => $card['notice'],
+			]
+		);
+	}
+
+	/**
+	 * What a received gift's card shows, on the Subscriptions page and the Overview: who
+	 * it's from and when it ends, its state, and the offer to subscribe.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return array{title: string, badge: string, badge_variant: string, status: string, status_label: string, lines: string[], notice: string, action_label: string} Escaped title and lines.
+	 */
+	public static function get_received_card( \WC_Subscription $subscription ): array {
+		$lines = [
 			/* translators: %s: name of the reader who gave the gift. */
 			esc_html( sprintf( __( 'From %s', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ) ),
 		];
@@ -74,22 +98,20 @@ class My_Account_Gift_Subscriptions {
 		$state = Gift_Subscriptions::get_giver_state( $subscription );
 		if ( $end ) {
 			/* translators: %s: date the gift ends. */
-			$meta[] = esc_html( sprintf( __( 'Until %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
+			$lines[] = esc_html( sprintf( __( 'Until %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
 		}
-		My_Account_Subscriptions::render_card(
-			[
-				'subscription'  => $subscription,
-				'title'         => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
-				'badge'         => __( 'Gift', 'newspack-plugin' ),
-				'badge_variant' => 'outline',
-				'status'        => $state,
-				'status_label'  => Gift_Subscriptions::get_state_label( $state, false ),
-				'meta'          => $meta,
-				'action_label'  => __( 'View details', 'newspack-plugin' ),
-				'notice'        => self::get_subscribe_offer_markup( $subscription, 'card' ),
-			]
-		);
+		return [
+			'title'         => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
+			'badge'         => __( 'Gift', 'newspack-plugin' ),
+			'badge_variant' => 'outline',
+			'status'        => $state,
+			'status_label'  => Gift_Subscriptions::get_state_label( $state, false ),
+			'lines'         => $lines,
+			'notice'        => self::get_subscribe_offer_markup( $subscription, 'card' ),
+			'action_label'  => __( 'View details', 'newspack-plugin' ),
+		];
 	}
+
 
 	/**
 	 * A line and a Subscribe button for a recipient whose gift ends soon or has ended. The

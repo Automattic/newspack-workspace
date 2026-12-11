@@ -264,33 +264,27 @@ final class My_Account_Overview {
 	 * @return array
 	 */
 	private static function get_received_gift_card( \WC_Subscription $subscription ): array {
-		/* translators: %s: name of the reader who gave the gift. */
-		$lines = [ \esc_html( sprintf( __( 'From %s', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ) ) ];
-		$end   = (int) $subscription->get_time( 'end' );
-		$state = Gift_Subscriptions::get_giver_state( $subscription );
-		if ( $end ) {
-			/* translators: %s: date the gift ends. */
-			$lines[] = \esc_html( sprintf( __( 'Until %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
-		}
+		$card = My_Account_Gift_Subscriptions::get_received_card( $subscription );
 		return [
 			'key'           => 'subscription',
 			'wide'          => true,
 			'subscription'  => $subscription,
-			'title'         => \esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
-			'badge'         => __( 'Gift', 'newspack-plugin' ),
-			'badge_variant' => 'outline',
-			'status'        => $state,
-			'status_label'  => Gift_Subscriptions::get_state_label( $state, false ),
-			'lines'         => $lines,
-			'notice'        => My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $subscription, 'card' ),
+			'title'         => $card['title'],
+			'badge'         => $card['badge'],
+			'badge_variant' => $card['badge_variant'],
+			'status'        => $card['status'],
+			'status_label'  => $card['status_label'],
+			'lines'         => $card['lines'],
+			'notice'        => $card['notice'],
 			'actions'       => [
 				[
 					'url'   => $subscription->get_view_order_url(),
-					'label' => __( 'View details', 'newspack-plugin' ),
+					'label' => $card['action_label'],
 				],
 			],
 		];
 	}
+
 
 	/**
 	 * A card for each recurring donation in progress, as the Donations page shows it, the
