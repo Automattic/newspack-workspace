@@ -97,11 +97,56 @@ class My_Account {
 	 */
 	public static function init(): void {
 		\add_action( 'init', [ __CLASS__, 'register_shortcode' ] );
+		\add_filter( 'woocommerce_create_page_id', [ __CLASS__, 'adopt_native_page_for_woocommerce' ], 10, 3 );
 		// Defer the native-shell decision to `plugins_loaded` so the WooCommerce
 		// class-existence check is reliable regardless of plugin load order
 		// (newspack-plugin sorts before woocommerce, so WooCommerce may not be
 		// loaded yet at this file's load time).
 		\add_action( 'plugins_loaded', [ __CLASS__, 'maybe_register_native_hooks' ] );
+	}
+
+	/**
+	 * Let WooCommerce adopt the native account page instead of creating a second one.
+	 *
+	 * WooCommerce only recognizes an existing account page by its
+	 * `[woocommerce_my_account]` content, so a native page holding
+	 * `[newspack_my_account]` is missed and a duplicate is created. The native
+	 * page is handed back and its shortcode token is swapped in place for
+	 * WooCommerce's, which the native renderer still aliases if WooCommerce is
+	 * later deactivated. A page that no longer holds the account shortcode is
+	 * not adopted.
+	 *
+	 * @param int|string|null $page_id      Page ID WooCommerce found, if any.
+	 * @param string          $slug         Slug of the page WooCommerce is creating.
+	 * @param string          $page_content Content of the page WooCommerce is creating.
+	 * @return int|string|null
+	 */
+	public static function adopt_native_page_for_woocommerce( $page_id, $slug, $page_content = '' ) {
+		if ( $page_id || ! preg_match( '/\[woocommerce_my_account[^\]]*\]/', (string) $page_content, $tag ) ) {
+			return $page_id;
+		}
+		$native_id = (int) \get_option( self::PAGE_ID_OPTION, 0 );
+		$native    = $native_id ? \get_post( $native_id ) : null;
+		if ( ! $native instanceof \WP_Post || 'page' !== $native->post_type || \in_array( $native->post_status, [ 'pending', 'trash', 'future', 'auto-draft' ], true ) ) {
+			return $page_id;
+		}
+		if ( false !== strpos( $native->post_content, '[woocommerce_my_account' ) ) {
+			return $native->ID;
+		}
+		if ( false === strpos( $native->post_content, '[newspack_my_account]' ) ) {
+			return $page_id;
+		}
+		$updated = \wp_update_post(
+			[
+				'ID'           => $native->ID,
+				'post_content' => \wp_slash( str_replace( '[newspack_my_account]', $tag[0], $native->post_content ) ),
+			],
+			true
+		);
+		if ( ! $updated || \is_wp_error( $updated ) ) {
+			return $page_id;
+		}
+		return $native->ID;
 	}
 
 	/**
