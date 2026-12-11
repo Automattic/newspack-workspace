@@ -24,10 +24,27 @@ $current_page        = $listed['current_page'];
 $max_num_pages       = $listed['max_num_pages'];
 $has_active_one_time = 1 === $current_page && ! empty( My_Account_One_Time_Access::get_active_entries( $user_id ) );
 $has_institutions    = 1 === $current_page && My_Account_Institution_Access::user_has_entries( $user_id );
+$gifts               = My_Account_Gift_Subscriptions::split( $listed, $user_id );
+$listed              = array_merge(
+	$listed,
+	[
+		'current'  => $gifts['current'],
+		'previous' => $gifts['previous'],
+	]
+);
+$waiting_gifts       = 1 === $current_page ? $gifts['waiting'] : [];
+$given_gifts         = 1 === $current_page ? $gifts['given'] : [];
 $can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $has_active_one_time && ! $has_institutions;
 $lead_ended          = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $listed['previous'], $user_id ) : null;
-if ( $lead_ended ) {
-	$listed['previous'] = array_values( array_filter( $listed['previous'], fn( $row ) => $row !== $lead_ended ) );
+$ended_gift          = $can_lead_with_ended && ! $lead_ended ? My_Account_Gift_Subscriptions::get_lead_ended_gift( $listed['previous'], $user_id ) : null;
+$lead_row            = $lead_ended ?? $ended_gift;
+if ( $lead_row ) {
+	$listed['previous'] = array_values( array_filter( $listed['previous'], fn( $row ) => $row !== $lead_row ) );
+}
+?>
+<?php
+foreach ( $waiting_gifts as $waiting_gift ) {
+	My_Account_Gift_Subscriptions::render_waiting_callout( $waiting_gift );
 }
 ?>
 <?php if ( ! empty( $listed['current'] ) ) : ?>
@@ -36,6 +53,10 @@ if ( $lead_ended ) {
 	<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 		<?php
 		foreach ( $listed['current'] as $subscription ) :
+			if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) ) {
+				My_Account_Gift_Subscriptions::render_received_card( $subscription );
+				continue;
+			}
 			$hide_billing  = My_Account_Subscriptions::hides_billing( $subscription, $user_id );
 			$next_payment  = ! $hide_billing && $subscription->has_status( 'active' ) && $subscription->get_time( 'next_payment' ) > 0 ? (int) $subscription->get_time( 'next_payment' ) : 0;
 			$ends_on       = $subscription->has_status( 'pending-cancel' ) ? (int) $subscription->get_time( 'end' ) : 0;
@@ -79,10 +100,50 @@ if ( $has_institutions ) {
 }
 ?>
 
-<?php if ( ! empty( $listed['previous'] ) || $lead_ended ) : ?>
+<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $ended_gift && ! $has_active_one_time && ! $has_institutions && empty( $waiting_gifts ) && empty( $given_gifts ) ) : ?>
+<section class="newspack-my-account__subscriptions">
+<div class="woocommerce_account_subscriptions">
+	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
+		<?php
+		if ( 1 < $current_page ) :
+			printf(
+				// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
+				esc_html__( 'You\'ve reached the end of your subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
+				'<a href="' . esc_url( wc_get_endpoint_url( 'subscriptions', 1 ) ) . '">',
+				'</a>'
+			);
+		else :
+			esc_html_e( 'You don\'t have any active subscriptions.', 'newspack-plugin' );
+			?>
+			<a class="woocommerce-Button button" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); ?>">
+				<?php esc_html_e( 'Browse products', 'newspack-plugin' ); ?>
+			</a>
+			<?php
+		endif;
+		?>
+	</p>
+</div>
+</section>
+<?php endif; ?>
+
+<?php
+if ( 1 === $current_page ) {
+	My_Account_Gift_Subscriptions::render_give_callout();
+}
+My_Account_Gift_Subscriptions::render_given_section( $given_gifts );
+?>
+
+<?php if ( ! empty( $listed['previous'] ) || $lead_ended || $ended_gift ) : ?>
 <section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--previous">
 	<h2><?php echo esc_html( $listed['has_ended_purchases'] ? __( 'Previous purchases', 'newspack-plugin' ) : __( 'Previous subscriptions', 'newspack-plugin' ) ); ?></h2>
 	<?php
+	if ( $ended_gift ) :
+		?>
+		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
+			<?php My_Account_Gift_Subscriptions::render_received_card( $ended_gift ); ?>
+		</div>
+		<?php
+	endif;
 	if ( $lead_ended ) :
 		?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
@@ -146,7 +207,13 @@ if ( $has_institutions ) {
 					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>"><?php echo esc_html( My_Account_Subscriptions::get_name( $subscription, $user_id ) ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
-					<?php My_Account_UI_V1::render_subscription_status_inline( $subscription ); ?>
+					<?php
+					if ( Gift_Subscriptions::is_recipient( $subscription, $user_id ) ) {
+						My_Account_UI_V1::render_status( 'ended', Gift_Subscriptions::get_state_label( 'ended', false ) );
+					} else {
+						My_Account_UI_V1::render_subscription_status_inline( $subscription );
+					}
+					?>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-date<?php echo $ended_on ? '' : ' newspack-my-account__cell--empty'; ?>" data-title="<?php echo esc_attr_x( 'Ended', 'table heading', 'newspack-plugin' ); ?>">
 					<?php echo esc_html( $ended_on ); ?>
@@ -173,28 +240,4 @@ if ( $has_institutions ) {
 		</div>
 	<?php endif; ?>
 </section>
-<?php endif; ?>
-
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $has_active_one_time && ! $has_institutions ) : ?>
-<div class="woocommerce_account_subscriptions">
-	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
-		<?php
-		if ( 1 < $current_page ) :
-			printf(
-				// translators: %1$s: opening anchor tag. %2$s: closing anchor tag.
-				esc_html__( 'You\'ve reached the end of your subscriptions. Go to the %1$sfirst page%2$s.', 'newspack-plugin' ),
-				'<a href="' . esc_url( wc_get_endpoint_url( 'subscriptions', 1 ) ) . '">',
-				'</a>'
-			);
-		else :
-			esc_html_e( 'You don\'t have any active subscriptions.', 'newspack-plugin' );
-			?>
-			<a class="woocommerce-Button button" href="<?php echo esc_url( apply_filters( 'woocommerce_return_to_shop_redirect', wc_get_page_permalink( 'shop' ) ) ); ?>">
-				<?php esc_html_e( 'Browse products', 'newspack-plugin' ); ?>
-			</a>
-			<?php
-		endif;
-		?>
-	</p>
-</div>
 <?php endif; ?>

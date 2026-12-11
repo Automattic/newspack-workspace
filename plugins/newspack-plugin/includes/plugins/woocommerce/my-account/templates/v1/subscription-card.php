@@ -6,12 +6,13 @@
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The subscription, when the card is for one.
- *     @type string           $status       Status for the badge when there is no subscription, as My_Account_UI_V1::render_state_badge() takes it.
- *     @type string           $status_label Label for that status.
+ *     @type string           $status       Status for the badge, as My_Account_UI_V1::render_state_badge() takes it. Required when there is no subscription; replaces the subscription's own status when given.
+ *     @type string           $status_label Label for that status. Required with $status.
  *     @type string           $url          Link when there is no subscription, if any.
  *     @type string           $title        Card title, escaped.
  *     @type string           $title_tag    Element for the title: `strong` by default, or `h2` where the card is a section of the page.
  *     @type string           $badge        Optional badge label, such as the group label.
+ *     @type string           $badge_variant Optional `newspack-ui__badge` modifier for that badge. Defaults to `outline`.
  *     @type string[]         $meta         Lines under the title, escaped.
  *     @type string           $action_label Label of the link, when there is one.
  *     @type bool             $fire_actions Whether to fire `woocommerce_my_subscriptions_actions` for buttons other plugins add.
@@ -31,6 +32,7 @@ $card_url       = $subscription ? $subscription->get_view_order_url() : (string)
 $card_title     = (string) $args['title'];
 $title_is_h2    = 'h2' === ( $args['title_tag'] ?? 'strong' );
 $badge          = (string) ( $args['badge'] ?? '' );
+$badge_variant  = (string) ( $args['badge_variant'] ?? 'outline' );
 $meta           = array_filter( (array) ( $args['meta'] ?? [] ) );
 $notice         = (string) ( $args['notice'] ?? '' );
 $card_expiry    = $subscription && ( $args['card_expiry'] ?? true );
@@ -61,12 +63,12 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 				<?php if ( $badge || $subscription || '' !== $status_label ) : ?>
 					<span class="newspack-my-account__title-badges">
 						<?php if ( $badge ) : ?>
-							<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $badge ); ?></span>
+							<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_variant ); ?>"><?php echo esc_html( $badge ); ?></span>
 						<?php endif; ?>
 						<?php if ( $subscription || '' !== $status_label ) : ?>
 							<span class="newspack-ui__font--xs">
 								<?php
-								if ( $subscription ) {
+								if ( $subscription && empty( $args['status'] ) ) {
 									My_Account_UI_V1::render_subscription_status( $subscription );
 								} else {
 									My_Account_UI_V1::render_state_badge( (string) $args['status'], $status_label );

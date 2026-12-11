@@ -12,6 +12,7 @@ import {
 	hasFrameProcessingScreen,
 	isPaymentChallengeShown,
 	isSameDocumentRedirect,
+	keepHelperTextDescribed,
 	mountFrameProcessingScreen,
 	placeOrderSummary,
 	preventDisabledCloseClicks,
@@ -641,5 +642,28 @@ describe( 'setReadableBackground()', () => {
 		mockCanvas( { transparent: [ 0, 0, 0, 0 ], 'rgb(255, 255, 255)': [ 0, 0, 0, 255 ] } );
 		setReadableBackground( element );
 		expect( element.style.backgroundColor ).toBe( '' );
+	} );
+} );
+
+describe( 'keepHelperTextDescribed()', () => {
+	const flush = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+
+	it( 'keeps the helper text after an error replaces it and after the error clears', async () => {
+		document.body.innerHTML = `
+			<p class="form-row">
+				<input id="email" aria-describedby="email_help" data-helper-text="email_help" />
+				<span id="email_help">We'll email them a link to their gift.</span>
+			</p>
+		`;
+		const field = document.getElementById( 'email' );
+		keepHelperTextDescribed( document.body );
+
+		field.setAttribute( 'aria-describedby', 'email_description' );
+		await flush();
+		expect( field.getAttribute( 'aria-describedby' ) ).toBe( 'email_description email_help' );
+
+		field.removeAttribute( 'aria-describedby' );
+		await flush();
+		expect( field.getAttribute( 'aria-describedby' ) ).toBe( 'email_help' );
 	} );
 } );

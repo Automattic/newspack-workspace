@@ -14,6 +14,7 @@ import {
 	getTabbableElements,
 	isPaymentChallengeShown,
 	isSameDocumentRedirect,
+	keepHelperTextDescribed,
 	onCheckoutPlaceOrderProcessing,
 	placeOrderSummary,
 	restorePaymentFocus,
@@ -173,6 +174,7 @@ declare const newspackBlocksModalCheckout: {
 		billing_details: string;
 		shipping_details: string;
 		gift_recipient: string;
+		gift_for: string;
 	};
 };
 
@@ -646,6 +648,26 @@ declare const wc_checkout_params: {
 						}
 					} );
 				}
+
+				/**
+				 * Fill the recipient's first name into the gift summary note.
+				 */
+				const $giftSummaryNote = $( '.newspack-wcsg--summary-note' );
+				const $giftNameInput = $( '#newspack_gift_recipient_name' );
+				if ( $giftSummaryNote.length && $giftNameInput.length ) {
+					const syncGiftSummaryNote = () => {
+						const firstName = String( $giftNameInput.val() || '' )
+							.trim()
+							.split( /\s+/ )[ 0 ];
+						const template = String( $giftSummaryNote.data( 'template' ) || '' );
+						const unnamed = String( $giftSummaryNote.data( 'unnamed' ) || '' );
+						$giftSummaryNote.text( firstName ? template.replace( '{name}', firstName ) : unnamed );
+					};
+					$giftNameInput.on( 'input', syncGiftSummaryNote );
+					syncGiftSummaryNote();
+				}
+
+				keepHelperTextDescribed( document.body );
 
 				/**
 				 * Initialize the 2-step checkout form.
@@ -1156,7 +1178,14 @@ declare const wc_checkout_params: {
 					if ( data.hasOwnProperty( 'newspack_wcsg_is_gift' ) && data.hasOwnProperty( 'wcsg_gift_recipients_email' ) ) {
 						if ( !! data.newspack_wcsg_is_gift && !! data.wcsg_gift_recipients_email ) {
 							const $gift = $( '<div class="gift-details" />' ).appendTo( $details );
-							$( '<h3 />' ).text( newspackBlocksModalCheckout.labels.gift_recipient ).appendTo( $gift );
+							const giftName = ( data.newspack_gift_recipient_name || '' ).trim();
+							$( '<h3 />' )
+								.text(
+									giftName
+										? newspackBlocksModalCheckout.labels.gift_for.replace( '%s', giftName )
+										: newspackBlocksModalCheckout.labels.gift_recipient
+								)
+								.appendTo( $gift );
 							$gift.append( makeParagraph( [ data.wcsg_gift_recipients_email ] ) );
 						}
 					}

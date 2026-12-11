@@ -1810,6 +1810,7 @@ class My_Account_UI_V1 {
 			'completed'      => 'published',
 			'cancelled'      => 'notAllowed',
 			'expired'        => 'notAllowed',
+			'ended'          => 'notAllowed',
 			'failed'         => Newspack_UI::get_notice_icons()['warning'],
 			'pending-cancel' => 'scheduled',
 			'refunded'       => 'published',
@@ -1843,7 +1844,7 @@ class My_Account_UI_V1 {
 	 * @param string $icon     A `Newspack_UI_Icons` icon name.
 	 * @param string $label    Label to show.
 	 */
-	private static function print_status( string $modifier, string $icon, string $label ): void {
+	public static function print_status( string $modifier, string $icon, string $label ): void {
 		?>
 		<span class="newspack-ui__status<?php echo $modifier ? ' newspack-ui__status--' . esc_attr( $modifier ) : ''; ?>"><?php Newspack_UI_Icons::print_svg( $icon ); ?><?php echo esc_html( $label ); ?></span>
 		<?php

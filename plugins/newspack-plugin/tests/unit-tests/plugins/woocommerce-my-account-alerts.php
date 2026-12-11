@@ -5,6 +5,7 @@
  * @package Newspack\Tests
  */
 
+use Newspack\Gift_Subscriptions;
 use Newspack\Group_Subscription;
 use Newspack\My_Account;
 use Newspack\My_Account_Alerts;
@@ -580,6 +581,196 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$wp->query_vars = [ 'subscriptions' => '' ];
 		$this->reset_caches();
 		$this->assertSame( 'card', My_Account_Alerts::get_page_alert()['kind'], 'The Subscriptions page has no card for the donation.' );
+	}
+
+	/**
+	 * A gift the reader bought for someone else, as the giver's Subscriptions list holds it.
+	 *
+	 * @param int    $giver_id     Giver.
+	 * @param int    $recipient_id Recipient.
+	 * @param string $order_status Status of the order that pays for it.
+	 * @param array  $meta         Gift meta, over the defaults.
+	 * @return WC_Subscription
+	 */
+	private function make_gift( int $giver_id, int $recipient_id, string $order_status = 'pending', array $meta = [] ): WC_Subscription {
+		$order = new WC_Order(
+			[
+				'status'      => $order_status,
+				'total'       => 8,
+				'currency'    => 'USD',
+				'customer_id' => $giver_id,
+			]
+		);
+		$gift  = $this->make_subscription(
+			$giver_id,
+			self::DIGITAL,
+			'pending',
+			[
+				'parent_order'            => $order,
+				'parent_id'               => $order->get_id(),
+				'requires_manual_renewal' => false,
+				'meta'                    => array_merge(
+					[
+						Gift_Subscriptions::META_GIFT => '1',
+						Gift_Subscriptions::META_RECIPIENT_NAME => 'Ben Carter',
+					],
+					'processing' === $order_status ? [ Gift_Subscriptions::META_PAID => time() ] : [],
+					$meta
+				),
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $recipient_id;
+		Gift_Subscriptions::flush_cache();
+		return $gift;
+	}
+
+	/**
+	 * A gift its giver hasn't paid for raises the payment alert, naming the person it is
+	 * for, on every My Account page, including the Subscriptions page, which holds no card
+	 * for it.
+	 */
+	public function test_unpaid_gift_alert_leads_every_page() {
+		$giver_id  = $this->sign_in_reader();
+		$recipient = $this->factory->user->create();
+		$gift      = $this->make_gift( $giver_id, $recipient );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+
+		$this->reset_caches();
+		$alert = My_Account_Alerts::get_alerts()[0];
+		$this->assertSame( 'payment', $alert['kind'] );
+		$this->assertSame( 'warning', $alert['type'] );
+		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( 'Pay $8.00', $alert['button']['label'] );
+		$this->assertSame( $gift->get_parent()->get_checkout_payment_url(), $alert['button']['url'] );
+
+		foreach ( [ 'edit-account', 'orders', 'subscriptions', 'donations' ] as $endpoint ) {
+			$html = $this->page_alert_html( [ $endpoint => '' ] );
+			$this->assertStringContainsString( 'newspack-ui__notice--warning', $html, $endpoint );
+			$this->assertStringContainsString( 'Your gift for Ben Carter isn&#039;t paid yet.', $html, $endpoint );
+			$this->assertStringContainsString( '>Pay $8.00 <span', $html, $endpoint );
+		}
+		$this->assertStringContainsString( 'isn&#039;t paid yet', $this->page_alert_html( [ 'view-subscription' => (string) $gift->get_id() ] ), 'The gift page asks for no payment of its own.' );
+	}
+
+	/**
+	 * A gift whose payment failed raises the same alert, with a button to pay again.
+	 */
+	public function test_failed_gift_payment_alerts_with_pay() {
+		$giver_id = $this->sign_in_reader();
+		$gift     = $this->make_gift( $giver_id, $this->factory->user->create(), 'failed' );
+		$this->reset_caches();
+
+		$alert = My_Account_Alerts::get_alerts()[0];
+		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( $gift->get_parent()->get_checkout_payment_url(), $alert['button']['url'] );
+	}
+
+	/**
+	 * The alert names the recipient by name, falls back to their email, and shows a name
+	 * stored with entities as text.
+	 */
+	public function test_unpaid_gift_alert_names_the_recipient() {
+		$giver_id  = $this->sign_in_reader();
+		$recipient = $this->factory->user->create();
+		$gift      = $this->make_gift( $giver_id, $recipient, 'pending', [ Gift_Subscriptions::META_RECIPIENT_NAME => 'Ben &amp; Co' ] );
+		$this->reset_caches();
+		$this->assertStringContainsString( "Your gift for Ben & Co isn't paid yet.", My_Account_Alerts::get_alerts()[0]['message'] );
+
+		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_NAME, '' );
+		$gift->update_meta_data( Gift_Subscriptions::META_RECIPIENT_EMAIL, 'ben@yourgroovydomain.com' );
+		$this->reset_caches();
+		$this->assertStringContainsString( "Your gift for ben@yourgroovydomain.com isn't paid yet.", My_Account_Alerts::get_alerts()[0]['message'] );
+	}
+
+	/**
+	 * The drawer leads with the gift alert too.
+	 */
+	public function test_drawer_route_carries_the_unpaid_gift_alert() {
+		$giver_id = $this->sign_in_reader();
+		$this->use_account_tabs();
+		$gift = $this->make_gift( $giver_id, $this->factory->user->create() );
+
+		$alert = $this->request_drawer()['alert'];
+
+		$this->assertSame( 'warning', $alert['type'] );
+		$this->assertSame( "Your gift for Ben Carter isn't paid yet. We'll send it once you pay.", $alert['message'] );
+		$this->assertSame( 'Pay $8.00', $alert['label'] );
+		$this->assertSame( esc_url_raw( $gift->get_parent()->get_checkout_payment_url() ), $alert['url'] );
+	}
+
+	/**
+	 * A gift that is paid for raises nothing, and the recipient never sees the giver's
+	 * alert.
+	 */
+	public function test_only_an_unpaid_gift_alerts_and_only_its_giver() {
+		$giver_id     = $this->factory->user->create();
+		$recipient_id = $this->factory->user->create();
+		$unpaid       = $this->make_gift( $giver_id, $recipient_id );
+
+		wp_set_current_user( $recipient_id );
+		$list_gift = function ( $subscriptions, $user_id ) use ( $recipient_id, $unpaid ) {
+			if ( $user_id === $recipient_id ) {
+				$subscriptions[ $unpaid->get_id() ] = $unpaid;
+			}
+			return $subscriptions;
+		};
+		add_filter( 'wcs_get_users_subscriptions', $list_gift, 10, 2 );
+		$this->reset_caches();
+		$recipient_alerts = My_Account_Alerts::get_alerts();
+		remove_filter( 'wcs_get_users_subscriptions', $list_gift, 10 );
+		$this->assertSame( [], $recipient_alerts );
+
+		$paid_giver = $this->sign_in_reader();
+		$this->make_gift( $paid_giver, $recipient_id, 'processing' );
+		$this->reset_caches();
+		$this->assertSame( [], My_Account_Alerts::get_alerts(), 'A paid gift needs nothing.' );
+	}
+
+	/**
+	 * The giver's gifts are a table of the same kind as the previous donations table: one row
+	 * a gift, with the recipient, plan, status badge, date and a View link that names the gift.
+	 * An unpaid gift's badge is a warning, like its alert, and the table holds no Pay button.
+	 */
+	public function test_given_gifts_table() {
+		update_option( 'date_format', 'F j, Y' );
+		$giver_id = $this->sign_in_reader();
+		$gift     = $this->make_gift( $giver_id, $this->factory->user->create(), 'pending', [ Gift_Subscriptions::META_RECIPIENT_NAME => 'Ben &amp; Co' ] );
+
+		ob_start();
+		\Newspack\My_Account_Gift_Subscriptions::render_given_section( [ $gift ] );
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( '<h2>Gifts you’ve given</h2>', $html );
+		$this->assertStringContainsString( 'woocommerce-orders-table--subscriptions woocommerce-orders-table--gifts', $html );
+		preg_match_all( '/<th class="[^"]*">(?:<span class="[^"]*">)?([^<]+)/', $html, $headings );
+		$this->assertSame( [ 'Recipient', 'Plan', 'Status', 'Given', 'Gift page' ], array_map( 'trim', $headings[1] ) );
+		foreach ( [ 'Recipient', 'Plan', 'Status', 'Given' ] as $label ) {
+			$this->assertStringContainsString( 'data-title="' . $label . '"', $html );
+		}
+		$this->assertStringContainsString( 'Ben &amp; Co', $html );
+		$this->assertStringContainsString( 'Product 9302, 1 month', $html );
+		$this->assertMatchesRegularExpression( '/<span class="newspack-ui__status newspack-ui__status--warning"><svg.*?<\/svg>Not paid yet<\/span>/s', $html );
+		$this->assertMatchesRegularExpression( '/<a href="[^"]+" class="newspack-ui__link">\s*View\s*<span class="screen-reader-text">\s*gift for Ben &amp; Co\s*<\/span>/', $html );
+		$this->assertStringNotContainsString( 'Pay ', $html );
+		$this->assertStringNotContainsString( 'newspack-ui__button', $html );
+
+		ob_start();
+		\Newspack\My_Account_Gift_Subscriptions::render_given_section( [] );
+		$this->assertSame( '', (string) ob_get_clean(), 'No gifts, no section.' );
+	}
+
+	/**
+	 * The received card's Gift badge is an outline badge.
+	 */
+	public function test_received_gift_badge_is_outline() {
+		$giver_id  = $this->factory->user->create();
+		$recipient = $this->sign_in_reader();
+		$gift      = $this->make_gift( $giver_id, $recipient );
+
+		ob_start();
+		\Newspack\My_Account_Gift_Subscriptions::render_received_card( $gift );
+		$received = (string) ob_get_clean();
+		$this->assertStringContainsString( '<span class="newspack-ui__badge newspack-ui__badge--outline">Gift</span>', $received );
 	}
 
 	/**
