@@ -12,6 +12,7 @@ import initAnalytics from './analytics';
 import setupArticleViewsAggregates from './article-view';
 import setupEngagement from './engagement';
 import initSubscriptionTiersForm from './subscription-tiers-form';
+import setupExitLink from './exit-link';
 import { openAuthModal as _openAuthModal } from '../reader-activation-auth/auth-modal';
 import { getApiNonce, hydrateSession } from './session';
 
@@ -941,6 +942,7 @@ function init() {
 	emit( EVENTS.reader, reader );
 	initAnalytics( readerActivation );
 	initSubscriptionTiersForm();
+	setupExitLink( data?.exit_link_page_role );
 	fixClientID();
 	setupArticleViewsAggregates( readerActivation );
 	setupEngagement( readerActivation );

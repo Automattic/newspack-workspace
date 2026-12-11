@@ -547,6 +547,39 @@ class My_Account {
 	}
 
 	/**
+	 * The link beside Sign out that leaves My Account. It goes to the homepage
+	 * until the reader-activation script finds a story the reader came from
+	 * in this tab, and then reads `story_label` and goes back to that story.
+	 *
+	 * @return array{url: string, label: string, story_label: string}
+	 */
+	public static function get_exit_link(): array {
+		return [
+			'url'         => \home_url( '/' ),
+			'label'       => \__( 'Go to homepage', 'newspack-plugin' ),
+			'story_label' => \__( 'Continue reading', 'newspack-plugin' ),
+		];
+	}
+
+	/**
+	 * What the current page view means for My Account's exit link: a single
+	 * post is remembered as the story to return to, account and checkout pages
+	 * keep whatever was remembered, and any other page forgets it.
+	 *
+	 * @return string 'story', 'keep' or 'forget'.
+	 */
+	public static function get_exit_link_page_role(): string {
+		if (
+			self::is_account_page() ||
+			( function_exists( 'is_checkout' ) && \is_checkout() ) ||
+			( method_exists( \Newspack_Blocks\Modal_Checkout::class, 'is_modal_checkout' ) && \Newspack_Blocks\Modal_Checkout::is_modal_checkout() )
+		) {
+			return 'keep';
+		}
+		return \is_singular( 'post' ) ? 'story' : 'forget';
+	}
+
+	/**
 	 * Get the URL for a My Account endpoint.
 	 *
 	 * @param string $endpoint Endpoint slug. Empty string returns the base
@@ -777,10 +810,7 @@ class My_Account {
 			$sign_out_label = $tabs['customer-logout'];
 			unset( $tabs['customer-logout'] );
 		}
-		$back_link = [
-			'url'   => \home_url( '/' ),
-			'label' => \__( 'Back to homepage', 'newspack-plugin' ),
-		];
+		$back_link = self::get_exit_link();
 		$nav_items = [];
 		foreach ( $tabs as $slug => $label ) {
 			$is_current  = ( $slug === $current ) || ( '' === $current && self::ENDPOINT_EDIT_ACCOUNT === $slug );
