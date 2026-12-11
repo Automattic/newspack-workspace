@@ -2258,7 +2258,7 @@ final class Reader_Activation {
 			$redirect_url_query = [];
 			\wp_parse_str( (string) \wp_parse_url( $redirect_url, PHP_URL_QUERY ), $redirect_url_query );
 			$redirect_return_url = My_Account_Sign_In_Redirect::get_return_url_from_query( $redirect_url_query );
-			if ( '' !== $redirect_return_url ) {
+			if ( '' !== $redirect_return_url && ! isset( $redirect_url_query['checkout'] ) ) {
 				$redirect = $redirect_return_url;
 			}
 		}

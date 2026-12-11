@@ -149,4 +149,19 @@ class Newspack_Test_My_Account_Sign_In_Redirect_Auth_Form extends WP_Ajax_UnitTe
 
 		$this->assertSame( $page_url, $this->request_sign_in_link_from( $page_url ) );
 	}
+
+	/**
+	 * A checkout started on the page keeps the emailed link on that page, so the checkout resumes.
+	 */
+	public function test_emailed_link_keeps_a_pending_checkout() {
+		$page_url = add_query_arg(
+			[
+				'redirect' => rawurlencode( My_Account::get_endpoint_url( 'edit-account' ) ),
+				'checkout' => '1',
+			],
+			home_url( '/' )
+		);
+
+		$this->assertSame( $page_url, $this->request_sign_in_link_from( $page_url ) );
+	}
 }
