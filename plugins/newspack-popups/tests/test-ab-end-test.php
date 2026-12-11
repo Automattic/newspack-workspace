@@ -505,6 +505,27 @@ class ABEndTestTest extends WP_UnitTestCase_PageWithPopups {
 	}
 
 	/**
+	 * Frozen results keep the note the source gave with them, so final counts
+	 * that may be short still say so.
+	 */
+	public function test_frozen_results_keep_their_note() {
+		$this->sign_in();
+		$this->create_running_test();
+		$this->end_request( 't', 'b' );
+		$this->backdate_end( 't', gmdate( 'Y-m-d\TH:i:s\Z', time() - 3 * DAY_IN_SECONDS ) );
+
+		$counts         = $this->counts( 1000, 19, 1000, 27 );
+		$counts['note'] = 'Some low-traffic counts may be missing.';
+		$this->use_provider( $counts );
+		$this->stats_request( 't' );
+
+		$this->use_provider( $this->counts( 5000, 10, 5000, 10 ) );
+		$stats = $this->stats_request( 't' )->get_data();
+		$this->assertTrue( $stats['source']['final'] );
+		$this->assertSame( 'Some low-traffic counts may be missing.', $stats['source']['note'] );
+	}
+
+	/**
 	 * An answer with no data yet is never frozen, even once settled.
 	 */
 	public function test_an_empty_answer_is_not_frozen() {

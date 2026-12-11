@@ -463,7 +463,7 @@ final class GA4_Custom_Dimensions {
 	 * @return mixed|\WP_Error The callback's return value, or WP_Error.
 	 */
 	private static function with_admin_client( callable $callback ) {
-		return GA4_Client::with_admin_client( $callback, [ 'require_edit_scope' => true ] );
+		return GA4_Client::with_client( $callback, [ 'require_edit_scope' => true ] );
 	}
 
 	/**

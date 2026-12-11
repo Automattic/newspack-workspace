@@ -228,13 +228,17 @@ class Newspack_Test_GA4_Client extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user who cannot manage options never borrows the owner's token.
+	 * A user without manage_options borrows the owner's token too: the
+	 * caller's entry point decides who may read, not the router. The current
+	 * user is set to an editor to prove the router ignores it; this case fails
+	 * if a role check comes back.
 	 */
-	public function test_owner_token_is_not_lent_below_manage_options() {
+	public function test_owner_token_is_lent_below_manage_options() {
 		$editor = $this->factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( $editor );
 
-		$this->assertSame( 0, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id, $editor ] ) ) );
+		$this->assertSame( $this->owner_id, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id ] ) ) );
+		$this->assertSame( $this->owner_id, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [ $this->owner_id, $editor ] ) ) );
 	}
 
 	/**
@@ -244,5 +248,36 @@ class Newspack_Test_GA4_Client extends WP_UnitTestCase {
 		wp_set_current_user( $this->factory()->user->create( [ 'role' => 'administrator' ] ) );
 
 		$this->assertSame( 0, GA4_Client::choose_site_kit_user( $this->owner_id, $this->tokens_for( [] ) ) );
+	}
+
+	/**
+	 * A caller that requires the edit scope cannot also ask for the owner's
+	 * token: the call is refused before any route is tried.
+	 */
+	public function test_prefer_owner_is_refused_for_writes() {
+		// A token that could write, so only the refusal keeps the callback from running.
+		$this->configure_newspack_oauth();
+		$this->http_routes['oauth2/v1/tokeninfo'] = $this->json_response(
+			200,
+			[
+				'scope' => 'https://www.googleapis.com/auth/analytics ' . Google_OAuth_GA4_Client::EDIT_SCOPE,
+				'email' => 'owner@example.test',
+			]
+		);
+		wp_set_current_user( $this->owner_id );
+		$called = false;
+
+		$result = GA4_Client::with_client(
+			function () use ( &$called ) {
+				$called = true;
+				return true;
+			},
+			[ 'prefer_owner' => true ]
+		);
+
+		$this->assertWPError( $result );
+		$this->assertFalse( $called );
+		// Trying the Newspack route checks the token's scope over HTTP.
+		$this->assertSame( [], $this->http_log );
 	}
 }
