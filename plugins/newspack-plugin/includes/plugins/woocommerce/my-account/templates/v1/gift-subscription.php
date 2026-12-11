@@ -85,19 +85,6 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 	My_Account_Gift_Subscriptions::render_waiting_callout( $subscription );
 } elseif ( $subscribe_offer ) {
 	echo $subscribe_offer; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was built.
-} elseif ( ! $is_giver && $end ) {
-	$notice_type = 'info';
-	$notice_text = 'active' === $state
-		/* translators: 1: name of the reader who gave the gift, 2: date it ends. */
-		? sprintf( __( 'Your gift from %1$s runs until %2$s. It doesn’t renew.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( $end ) )
-		/* translators: 1: name of the reader who gave the gift, 2: date it ended. */
-		: sprintf( __( 'Your gift from %1$s ended on %2$s.', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ), My_Account_Donations::format_timestamp( $end ) );
-	?>
-	<div class="newspack-ui__notice newspack-ui__notice--<?php echo esc_attr( $notice_type ); ?> newspack-my-account__subscription-notice" role="status">
-		<?php Newspack_UI::print_notice_icon( $notice_type ); ?>
-		<p><?php echo esc_html( $notice_text ); ?></p>
-	</div>
-	<?php
 }
 ?>
 
