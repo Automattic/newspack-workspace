@@ -3,7 +3,14 @@
  * Newspack override of the WC email-editor core/media-text renderer.
  *
  * Tags the block so the email's phone styles stack its media and text, which the
- * package's fixed two-cell table never does.
+ * package's fixed two-cell table never does, and sizes its images to their cells
+ * for Outlook Windows (classic), which would otherwise render them at their
+ * intrinsic width.
+ *
+ * The sizing leans on the package declaring the image cell's width as a percentage
+ * in a `style` attribute. The end-to-end tests in
+ * `tests/email-renderers/test-wc-renderer-image-sizing.php` assert the rendered
+ * widths and catch a package bump that moves them.
  *
  * @package Newspack
  */
@@ -12,7 +19,10 @@ namespace Newspack\Newsletters\Email_Renderers\Blocks;
 
 use Automattic\WooCommerce\EmailEditor\Engine\Renderer\ContentRenderer\Rendering_Context;
 use Automattic\WooCommerce\EmailEditor\Integrations\Core\Renderer\Blocks\Media_Text as Package_Media_Text;
+use Automattic\WooCommerce\EmailEditor\Integrations\Utils\Styles_Helper;
 use Newspack\Newsletters\Email_Renderers\Block_Normalizer;
+use Newspack\Newsletters\Email_Renderers\Image_Sizing;
+use Newspack\Newsletters\Email_Renderers\Nested_Blocks;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -54,6 +64,17 @@ class Media_Text extends Package_Media_Text {
 	 */
 	protected function render_content( string $block_content, array $parsed_block, Rendering_Context $rendering_context ): string {
 		$html = parent::render_content( $block_content, $parsed_block, $rendering_context );
+
+		// Size the images to their cells for Outlook, which honors the intrinsic `width`
+		// attribute over `max-width`. The block's width falls back to the email's layout
+		// width; the theme's variable values go with it, so preset padding comes off in px.
+		$block_width = Image_Sizing::block_width(
+			$parsed_block,
+			(int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() ),
+			Nested_Blocks::variables_map()
+		);
+		$html        = Image_Sizing::size_cells( $html, $block_width );
+
 		if ( ! self::should_stack( $parsed_block ) ) {
 			return $html;
 		}

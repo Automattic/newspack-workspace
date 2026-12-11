@@ -8,7 +8,15 @@ Everything here is in the `Newspack\Newsletters\Email_Renderers` namespace, auto
 
 ### Package version
 
-This code targets `woocommerce/email-editor` **`2.20.1`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release — `Full_Bleed_Sections` and the `blocks/` overrides in particular parse the package's canvas output. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the actually-loaded classes may be **newer** than the pin. The render path degrades gracefully (structure mismatch → no-op band, bad override → fail closed), so a drift produces plain-but-correct email rather than a fatal — but a future Woo bump that reshapes the canvas markup can silently disable full-bleed banding or an override. When bumping the pin (or when Woo core moves ahead of it), smoke-test full-bleed sections and the overridden blocks against the loaded version.
+This code targets `woocommerce/email-editor` **`2.20.1`** (pinned in `composer.json`). It depends on the exact rendered markup and renderer APIs of that release. `Full_Bleed_Sections` and the `blocks/` overrides parse the package's canvas output; `Image_Sizing` reads the percentage widths and padding the package writes onto the cells it lays a row out with, and the per-block width the engine stores under `email_attrs`. On a WooCommerce site the same package is also shipped by Woo core through its own jetpack-autoloader, which loads the single highest version site-wide, so the classes that load may be **newer** than the pin.
+
+What drift costs depends on where it lands:
+
+- **During a render, the path degrades.** A structure mismatch leaves the full-bleed band a no-op, an override that throws fails closed, and a cell `Image_Sizing` cannot read leaves its images as the package sized them. The email still renders and still sends.
+- **A markup reshape is quiet.** It can switch off full-bleed banding, an override or image sizing with nothing logged and no visible error, which is the failure mode to watch for after a bump.
+- **Loading is not guarded.** Every file in `blocks/` names a package renderer class in its `extends` clause, so a release that renames or removes one is a PHP `Error` at load time, on every request, outside any `try`/`catch` and whichever way the feature flag is set.
+
+When bumping the pin (or when Woo core moves ahead of it), smoke-test full-bleed sections, the overridden blocks, and gallery and media-text image widths against the version that loads.
 
 ## Reference model: vanilla WordPress, not MJML
 
@@ -111,6 +119,14 @@ It also makes core's block-hooks pass on `the_content` (priority 8) use core's p
 ### `Nested_Blocks` — `class-nested-blocks.php`
 `render( $markup, $width )` renders markup a block pulls in from elsewhere — posts inserted by the Posts Inserter, an ad's content. During a render the package's parser preprocesses every `parse_blocks()` call as top-level email content, giving each block the email gutter and a full-email width again; this strips the distributed padding and recomputes widths against the host block's width.
 
+### `Image_Sizing` — `class-image-sizing.php`
+Pixel `width` and `height` attributes for the images in a rendered email. The package sizes images with `max-width: 100%` and leaves the `width` attribute at the source file's own width, or off it entirely. Outlook's Word engine does not apply `max-width`, so an image with no usable width attribute renders at its source size and stretches the table around it. The NPPD-1975 client review found this on gallery and media-text images.
+
+- **`size_cells( string $html, int $layout_width ): string`** — walks the rendered HTML with `WP_HTML_Tag_Processor`, keeping the open `<td>`/`<th>` as a stack, and sizes each image to the cell holding it. A cell sizes its own images when it declares a **percentage** width, in its `style` or in its `width` attribute; a cell declaring pixels, or nothing at all, hands a width down without sizing, which leaves the single-block cells the package wraps every other block in alone. A table's own horizontal padding comes off the width its cells share. Every image takes its cell's full width, whatever its file's size, matching core's CSS on the site and in the editor, where media-text and gallery images (cropped or not) fill their slots. Its height is scaled to the proportions its attributes or its file name give.
+- **`block_width( array $parsed_block, int $fallback, array $variables = [] ): int`** — the px width a block's own contents are laid out in: the engine's `email_attrs['width']`, with the block's own horizontal padding and border taken off. Returns 0 where that spacing takes the whole width, which stands `size_cells()` down at its own guard.
+
+Pure string and array work, so it is testable on fixture strings; the email theme's variable values, which `var:preset|spacing|*` resolves against, are passed in by the callers. Both methods read the package's own output, so they belong in the smoke test after a package bump (see [Package version](#package-version)).
+
 ### `Logo_Plate` — `class-logo-plate.php`
 A `finalize_html()` pass that composites a transparent masthead logo onto an opaque plate in the band's own background color, and points the logo `<img>` at that derivative.
 
@@ -194,6 +210,7 @@ Tests mirror the source under `tests/email-renderers/`:
 | `test-editor-bootstrap.php` | Template registration + CPT targeting |
 | `test-theme-json-builder.php` | Color/font/preset mapping + palette omission |
 | `test-block-renderer-overrides.php` | Width helper + override wiring |
+| `test-wc-renderer-image-sizing.php` | Image width/height sizing for gallery and media-text |
 | `test-rest-post-html.php` | `post-html` endpoint |
 | `test-stamp-on-send.php` | Send-time stamping |
 
