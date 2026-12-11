@@ -357,7 +357,7 @@ domReady( () => {
 
 			// Revert modal title and width default value.
 			setModalSize();
-			setModalTitle( checkoutTitle );
+			setModalTitle( container.dataset.modalTitle || checkoutTitle );
 			setModalHeaderHidden( false );
 			if ( iframe.contentWindow?.newspackBlocksModalCheckout?.checkout_nonce ) {
 				// Store the checkout nonce for later use.
@@ -579,11 +579,6 @@ domReady( () => {
 					// The shared PICKER_CONTEXT_FIELDS list carries `after_success_token`, so
 					// the signed destination propagates through the picker with everything else.
 					applyContextFields( singleVariationForm, checkoutData );
-					if ( form.dataset.title ) {
-						singleVariationForm.dataset.title = form.dataset.title;
-					} else {
-						delete singleVariationForm.dataset.title;
-					}
 
 					// Append the product data hidden inputs.
 					const data = readCheckoutData( singleVariationForm );
@@ -1066,7 +1061,7 @@ domReady( () => {
 				}
 				form.target = IFRAME_NAME;
 				form.addEventListener( 'submit', () => {
-					checkoutTitle = form.dataset.title || newspackBlocksModal.labels.checkout_modal_title;
+					checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
 				} );
 				form.addEventListener( 'submit', handleCheckoutFormSubmit );
 			} );

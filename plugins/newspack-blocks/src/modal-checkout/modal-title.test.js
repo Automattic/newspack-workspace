@@ -1,12 +1,13 @@
 /**
- * A Checkout Button form can name its checkout's modal title, as a gift button does,
- * so a gift bought from the block is titled like one bought from My Account. Every
- * other button keeps the default title, even after a titled checkout.
+ * A checkout whose cart holds a gift takes the gift title the checkout prints, so a
+ * gift bought from a Checkout Button is titled like one bought from My Account and
+ * the title always matches the checkout under it. Any other checkout keeps the
+ * default title, even right after a gift.
  */
 
-const button = ( title = '' ) => `
+const button = () => `
 	<div class="wp-block-newspack-blocks-checkout-button">
-		<form${ title ? ` data-title="${ title }"` : '' } data-checkout='{"product_id":"12"}'>
+		<form data-checkout='{"product_id":"12"}'>
 			<input type="hidden" name="newspack_checkout" value="1">
 			<button type="submit">Buy</button>
 		</form>
@@ -25,7 +26,7 @@ const PAGE = `
 			</div>
 		</div>
 	</dialog>
-	${ button( 'Give a subscription' ) }
+	${ button() }
 	${ button() }
 `;
 
@@ -75,16 +76,20 @@ describe( 'modal checkout title from a Checkout Button', () => {
 	/**
 	 * Submit a Checkout Button form and load a checkout screen into the iframe.
 	 *
-	 * @param {HTMLFormElement} form The button's form.
+	 * @param {HTMLFormElement} form      The button's form, or null when the checkout is already open.
+	 * @param {string}          giftTitle The title the checkout prints when its cart holds a gift.
 	 *
 	 * @return {Promise<string>} The modal title once the checkout shows.
 	 */
-	async function checkoutFrom( form ) {
-		form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+	async function checkoutFrom( form, giftTitle = '' ) {
+		if ( form ) {
+			form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+		}
 		const iframe = checkout.querySelector( 'iframe' );
 		const doc = iframe.contentDocument;
 		doc.open();
-		doc.write( '<html><body><div id="newspack_modal_checkout_container"><input id="billing_first_name" /></div></body></html>' );
+		const titleAttr = giftTitle ? ` data-modal-title="${ giftTitle }"` : '';
+		doc.write( `<html><body><div id="newspack_modal_checkout_container"${ titleAttr }><input id="billing_first_name" /></div></body></html>` );
 		doc.close();
 		Object.defineProperty( doc, 'URL', { configurable: true, value: `http://localhost/checkout/?load=${ ++loads }` } );
 		iframe.contentWindow.Element.prototype.getClientRects = () => [ {} ];
@@ -93,10 +98,19 @@ describe( 'modal checkout title from a Checkout Button', () => {
 		return checkout.querySelector( '.newspack-ui__modal__header h2' ).innerText;
 	}
 
-	it( 'titles a gift checkout with the title its form carries, and a regular one after it with the default', async () => {
+	it( 'titles a gift checkout with the gift title, and a regular one after it with the default', async () => {
 		const [ giftForm, regularForm ] = document.querySelectorAll( '.wp-block-newspack-blocks-checkout-button form' );
 
-		expect( await checkoutFrom( giftForm ) ).toBe( 'Give a subscription' );
+		expect( await checkoutFrom( giftForm, 'Give a subscription' ) ).toBe( 'Give a subscription' );
+		window.newspackCloseModalCheckout();
+		expect( await checkoutFrom( regularForm ) ).toBe( 'Complete your transaction' );
+	} );
+
+	it( 'gives a regular button the default title after a gift bought from the plan picker', async () => {
+		const regularForm = document.querySelectorAll( '.wp-block-newspack-blocks-checkout-button form' )[ 1 ];
+
+		window.newspackOpenModalCheckout( { url: 'about:blank', title: 'Give a subscription' } );
+		expect( await checkoutFrom( null, 'Give a subscription' ) ).toBe( 'Give a subscription' );
 		window.newspackCloseModalCheckout();
 		expect( await checkoutFrom( regularForm ) ).toBe( 'Complete your transaction' );
 	} );
