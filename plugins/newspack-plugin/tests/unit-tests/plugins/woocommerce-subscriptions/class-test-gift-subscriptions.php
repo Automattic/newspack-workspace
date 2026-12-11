@@ -152,7 +152,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$eraser = new ReflectionProperty( Gift_Subscriptions::class, 'extension_gift_eraser' );
 		$eraser->setAccessible( true );
 		$eraser->setValue( null, null );
-		unset( $GLOBALS['wp']->query_vars['rest_route'] );
+		Gift_Subscriptions::forget_store_api_order_request( null );
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$_GET  = [];
@@ -2057,12 +2057,12 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			}
 		};
 
-		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/cart';
+		$this->serve_route( 'GET', '/wc/store/v1/cart' );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [], $this->get_notices(), 'Reading the cart reports nothing.' );
 		$this->assertArrayNotHasKey( 'wcsg_gift_recipients_email', $GLOBALS['newspack_test_wc']->cart->get_cart()[0] );
 
-		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
 		Gift_Subscriptions::check_cart_items();
 
 		$notices = $this->get_notices();
@@ -2123,11 +2123,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$_POST = [];
 		$GLOBALS['newspack_test_wc']->store_api = true;
 
-		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/cart';
+		$this->serve_route( 'GET', '/wc/store/v1/cart' );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertArrayNotHasKey( 'wcsg_gift_recipients_email', $GLOBALS['newspack_test_wc']->cart->cart_contents['gift-key'], 'Reading the cart leaves the recurring cart key alone.' );
 
-		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [], $this->get_notices() );
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', $GLOBALS['newspack_test_wc']->cart->cart_contents['gift-key']['wcsg_gift_recipients_email'] );
@@ -2183,10 +2183,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->post_recipient();
 		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
 		$_POST = [];
-		$GLOBALS['newspack_test_wc']->store_api   = true;
-		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
-		$customer                                = new WC_Customer( 0 );
-		$GLOBALS['newspack_test_wc']->customer  = $customer;
+		$GLOBALS['newspack_test_wc']->store_api = true;
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
+		$customer                              = new WC_Customer( 0 );
+		$GLOBALS['newspack_test_wc']->customer = $customer;
 
 		$customer->set_billing_email( 'Sam.Okafor@YourGroovyDomain.com' );
 		Gift_Subscriptions::check_cart_items();
@@ -2206,6 +2206,52 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		Gift_Subscriptions::update_setting( false );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [ 'This plan can’t be given as a gift anymore. Choose another plan.' ], array_keys( $this->get_notices() ) );
+	}
+
+	/**
+	 * Only a POST to the Store API's checkout route runs the gift's order checks, whether it
+	 * comes on its own or inside a batch; cart updates and the checkout's totals don't.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_store_api_order_checks_follow_each_dispatched_request() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], true );
+		$refused = function () {
+			$GLOBALS['wc_mock_notices'] = [];
+			Gift_Subscriptions::check_cart_items();
+			return array_key_exists( 'Fill in who this gift is for first, then try again.', $this->get_notices() );
+		};
+
+		$this->serve_route( 'POST', '/wc/store/v1/checkout' );
+		$this->assertTrue( $refused(), 'A checkout POST runs the checks.' );
+		apply_filters( 'rest_request_after_callbacks', null, [], new WP_REST_Request( 'POST', '/wc/store/v1/checkout' ) );
+		$this->assertFalse( $refused(), 'Nothing runs once it is served.' );
+
+		$this->serve_route( 'POST', '/wc/store/v1/batch' );
+		$this->serve_route( 'POST', '/WC/Store/v1/Checkout' );
+		$this->assertTrue( $refused(), 'A checkout sent in a batch runs them too.' );
+
+		$this->serve_route( 'POST', '/wc/store/v1/batch' );
+		$this->serve_route( 'POST', '/wc/store/v1/cart/update-customer' );
+		$this->assertFalse( $refused(), 'A batched cart update doesn’t.' );
+
+		$this->serve_route( 'PATCH', '/wc/store/v1/checkout' );
+		$this->assertFalse( $refused(), 'Updating the checkout’s totals doesn’t.' );
+
+		$this->serve_route( 'POST', '/wc/store/v1/checkout/123' );
+		$this->assertFalse( $refused(), 'Paying for an existing order doesn’t.' );
+	}
+
+	/**
+	 * Start serving a REST request, as WordPress does for it and for each request in a batch.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  Route.
+	 */
+	private function serve_route( string $method, string $route ): void {
+		apply_filters( 'rest_request_before_callbacks', null, [], new WP_REST_Request( $method, $route ) );
 	}
 
 	/**

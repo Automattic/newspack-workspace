@@ -98,6 +98,13 @@ final class Gift_Subscriptions {
 	private static $extension_gift_eraser = null;
 
 	/**
+	 * Whether the REST request being served places an order through the Store API.
+	 *
+	 * @var bool
+	 */
+	private static bool $placing_store_api_order = false;
+
+	/**
 	 * Hooks.
 	 */
 	public static function init(): void {
@@ -135,6 +142,8 @@ final class Gift_Subscriptions {
 		\add_action( 'init', [ __CLASS__, 'hide_extension_gift_options' ], 20 );
 		\add_filter( 'wcsg_compatible_blocks', [ __CLASS__, 'filter_extension_blocks' ] );
 		\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'refuse_extension_cart_update' ], 10, 3 );
+		\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'note_store_api_order_request' ], 5, 3 );
+		\add_filter( 'rest_request_after_callbacks', [ __CLASS__, 'forget_store_api_order_request' ] );
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
@@ -1312,20 +1321,42 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether the request places an order through the Store API, which express checkout
-	 * does. The Store API's cart routes, which the Cart block and mini-cart read, don't.
+	 * Whether the REST request being served places an order through the Store API, which
+	 * express checkout does. The Store API's cart routes, which the Cart block and mini-cart
+	 * read, don't, and neither does updating the checkout's totals.
 	 *
 	 * @return bool
 	 */
 	private static function is_store_api_checkout_request(): bool {
-		if ( ! self::is_store_api_request() ) {
-			return false;
-		}
-		$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? (string) $GLOBALS['wp']->query_vars['rest_route'] : '';
-		if ( '' === $route && isset( $_REQUEST['rest_route'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which route the request is for.
-			$route = \sanitize_text_field( \wp_unslash( $_REQUEST['rest_route'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which route the request is for.
-		}
-		return (bool) preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $route );
+		return self::$placing_store_api_order;
+	}
+
+	/**
+	 * Note whether the REST request about to be served places an order through the Store
+	 * API. Each request in a Store API batch comes through here with its own route, so a
+	 * checkout sent in a batch is caught too.
+	 *
+	 * @param mixed            $response Response so far.
+	 * @param array            $handler  Route handler.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public static function note_store_api_order_request( $response, $handler, $request ) {
+		self::$placing_store_api_order = $request instanceof \WP_REST_Request
+			&& 'POST' === strtoupper( $request->get_method() )
+			&& (bool) preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $request->get_route() );
+		return $response;
+	}
+
+	/**
+	 * Forget it once the REST request is served.
+	 *
+	 * @param mixed $response Response.
+	 * @return mixed
+	 */
+	public static function forget_store_api_order_request( $response ) {
+		self::$placing_store_api_order = false;
+		return $response;
 	}
 
 	/**
