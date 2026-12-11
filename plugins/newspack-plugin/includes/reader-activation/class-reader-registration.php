@@ -243,7 +243,7 @@ final class Reader_Registration {
 	}
 
 	/**
-	 * Strip a recognised table prefix (and optional per-blog segment) from a key.
+	 * Strip a recognized table prefix (and optional per-blog segment) from a key.
 	 *
 	 * WordPress resolves get_user_option() against the blog-prefixed meta key
 	 * (wp__stripe_customer_id, wp_2__wcpay_customer_id) before the unprefixed one,

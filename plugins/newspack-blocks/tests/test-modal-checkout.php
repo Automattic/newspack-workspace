@@ -2856,8 +2856,8 @@ class ModalCheckoutTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 
 	/**
 	 * A one-time purchase on an email that already has an account still completes as a guest
-	 * order; only a subscription forces authentication. The guest order joins the account
-	 * later, through an authenticated path, not here.
+	 * order; only a subscription forces authentication. Nothing joins that order to the
+	 * account automatically.
 	 */
 	public function test_skip_account_creation_keeps_guest_checkout_for_non_subscription_existing_email() {
 		self::factory()->user->create( [ 'user_email' => 'returning@example.test' ] );

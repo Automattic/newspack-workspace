@@ -3627,15 +3627,16 @@ final class Modal_Checkout {
 	}
 
 	/**
-	 * Use the account that owns the billing email as the order's customer, but only
-	 * when the session is signed in as that account.
+	 * Keep the billing email from choosing the order's customer.
 	 *
-	 * The billing email is a submitted field, so it says nothing about who is checking
-	 * out. Binding on it alone would put the order, and the billing details WooCommerce
-	 * saves to its customer, on an account the shopper may not own. A logged-out
-	 * checkout on an email that already has an account therefore becomes a guest
-	 * order, and nothing joins it to that account afterwards. Access granted for a
-	 * one-time purchase is looked up by customer, so that reader doesn't receive it.
+	 * WooCommerce passes the signed-in reader, or 0 for a guest, and this returns that
+	 * unchanged. It stays as a guard so the customer never comes from the billing
+	 * email, which is a submitted field and says nothing about who is checking out:
+	 * binding on it would put the order, and the billing details WooCommerce saves to
+	 * its customer, on an account the shopper may not own. A logged-out checkout on an
+	 * email that already has an account therefore becomes a guest order, and nothing
+	 * joins it to that account automatically. Access granted for a one-time purchase
+	 * is looked up by customer, so that reader doesn't receive it.
 	 *
 	 * @param int $customer_id Current customer ID.
 	 *
