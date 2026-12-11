@@ -130,6 +130,7 @@ final class Gift_Subscriptions {
 		\add_filter( 'newspack_my_account_sign_in_return_query_args', [ __CLASS__, 'allow_sign_in_return_args' ] );
 		\add_action( 'wp_login', [ __CLASS__, 'note_other_sign_in' ], 10, 2 );
 		\add_action( 'woocommerce_privacy_before_remove_subscription_personal_data', [ __CLASS__, 'remove_personal_data' ] );
+		\add_filter( 'wp_privacy_personal_data_erasers', [ __CLASS__, 'register_recipient_eraser' ] );
 		\add_filter( 'newspack_reader_activation_verification_redirect_url', [ __CLASS__, 'return_to_gift_after_verification' ], 10, 2 );
 	}
 
@@ -2118,10 +2119,113 @@ final class Gift_Subscriptions {
 		if ( ! self::is_gift( $subscription ) ) {
 			return;
 		}
-		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE ] as $key ) {
+		foreach ( [ self::META_RECIPIENT_FIRST, self::META_RECIPIENT_LAST, self::META_RECIPIENT_NAME, self::META_RECIPIENT_EMAIL, self::META_NOTE, '_recipient_user_email_address' ] as $key ) {
 			$subscription->delete_meta_data( $key );
 		}
 		$subscription->save();
+	}
+
+	/**
+	 * Add the eraser for gifts someone received. WooCommerce Subscriptions only erases the
+	 * subscriptions a person bought, so a gift would keep its recipient's name, email
+	 * address and note after the recipient asked to be erased.
+	 *
+	 * @param array $erasers Personal data erasers.
+	 * @return array
+	 */
+	public static function register_recipient_eraser( $erasers ) {
+		if ( ! is_array( $erasers ) ) {
+			return $erasers;
+		}
+		$erasers['newspack-gift-subscriptions-recipient'] = [
+			'eraser_friendly_name' => __( 'Gift subscriptions received', 'newspack-plugin' ),
+			'callback'             => [ __CLASS__, 'erase_recipient_data' ],
+		];
+		return $erasers;
+	}
+
+	/**
+	 * Erase what the gifts someone received hold about them: the name, email address and note
+	 * the giver entered. Follows the store's setting for erasing subscription data, as
+	 * WooCommerce Subscriptions does for the subscriptions a person bought. The gift stays
+	 * active, since the giver paid for it.
+	 *
+	 * @param string $email_address Email address of the person to erase.
+	 * @param int    $page          Page of results, unused: every gift is handled at once.
+	 * @return array Eraser response.
+	 */
+	public static function erase_recipient_data( $email_address, $page = 1 ): array {
+		$response = [
+			'items_removed'  => false,
+			'items_retained' => false,
+			'messages'       => [],
+			'done'           => true,
+		];
+		$gifts    = self::get_gifts_received_by_email( (string) $email_address );
+		if ( ! $gifts ) {
+			return $response;
+		}
+		$erasure_enabled = function_exists( 'wc_string_to_bool' ) && \wc_string_to_bool( \get_option( 'woocommerce_erasure_request_removes_subscription_data', 'no' ) );
+		foreach ( $gifts as $gift ) {
+			/** This filter is documented in WooCommerce Subscriptions' WCS_Privacy_Erasers. */
+			if ( \apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', $erasure_enabled, $gift ) ) {
+				self::remove_personal_data( $gift );
+				/* translators: %s: subscription number. */
+				$response['messages'][]    = sprintf( __( 'Removed the recipient’s personal data from gift subscription %s.', 'newspack-plugin' ), $gift->get_order_number() );
+				$response['items_removed'] = true;
+			} else {
+				/* translators: %s: subscription number. */
+				$response['messages'][]     = sprintf( __( 'Kept the recipient’s personal data in gift subscription %s.', 'newspack-plugin' ), $gift->get_order_number() );
+				$response['items_retained'] = true;
+			}
+		}
+		self::$gifts_cache = [];
+		return $response;
+	}
+
+	/**
+	 * Gifts sent to an email address, or received by the account that has it now.
+	 *
+	 * @param string $email_address Email address.
+	 * @return \WC_Subscription[]
+	 */
+	private static function get_gifts_received_by_email( string $email_address ): array {
+		$email_address = \sanitize_email( $email_address );
+		if ( '' === $email_address || ! function_exists( 'wcs_get_subscriptions' ) ) {
+			return [];
+		}
+		$gifts = [];
+		$user  = \get_user_by( 'email', $email_address );
+		if ( $user ) {
+			foreach ( self::get_received_gifts( (int) $user->ID ) as $gift ) {
+				$gifts[ $gift->get_id() ] = $gift;
+			}
+		}
+		foreach ( [ self::META_RECIPIENT_EMAIL, '_recipient_user_email_address' ] as $key ) {
+			$found = \wcs_get_subscriptions(
+				[
+					'subscriptions_per_page' => -1,
+					'subscription_status'    => 'any',
+					'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+						[
+							'key'   => $key,
+							'value' => $email_address,
+						],
+						[
+							'key'   => self::META_GIFT,
+							'value' => '1',
+						],
+					],
+				]
+			);
+			foreach ( $found as $gift ) {
+				if ( self::is_gift( $gift ) ) {
+					$gifts[ $gift->get_id() ] = $gift;
+				}
+			}
+		}
+		ksort( $gifts );
+		return array_values( $gifts );
 	}
 
 	/**

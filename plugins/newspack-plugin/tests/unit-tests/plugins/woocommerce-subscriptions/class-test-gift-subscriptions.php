@@ -255,10 +255,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 					'parent_order' => $order,
 					'parent_id'    => $order->get_id(),
 					'meta'         => [
-						Gift_Subscriptions::META_GIFT => '1',
-						Gift_Subscriptions::META_PAID => time() - HOUR_IN_SECONDS,
+						Gift_Subscriptions::META_GIFT   => '1',
+						Gift_Subscriptions::META_PAID   => time() - HOUR_IN_SECONDS,
 						Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
-						'_recipient_user'             => (string) $this->recipient_id,
+						'_recipient_user'               => (string) $this->recipient_id,
+						'_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com',
 					],
 				],
 				$data
@@ -659,27 +660,104 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Removing a gift's personal data erases the recipient's names, email and the note.
+	 * Removing a gift's personal data erases the recipient's names, email and the note,
+	 * the gifting extension's copy of the email included, so the giver's page can't fall
+	 * back to it.
 	 */
 	public function test_personal_data_removal_erases_what_the_giver_entered() {
 		$gift = $this->create_waiting_gift();
-		$keys = [
+		$keys = $this->add_entered_recipient_data( $gift );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $gift ) );
+
+		do_action( 'woocommerce_privacy_before_remove_subscription_personal_data', $gift );
+
+		foreach ( $keys as $key ) {
+			$this->assertSame( '', (string) $gift->get_meta( $key ), $key );
+		}
+		$this->assertSame( '', Gift_Subscriptions::get_gift_email( $gift ) );
+		$this->assertSame( '', Gift_Subscriptions::get_recipient_name( $gift ) );
+		$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );
+	}
+
+	/**
+	 * A recipient's erasure request clears what their gifts hold about them, found by their
+	 * account, by the address the giver entered, or by the gifting extension's copy of it,
+	 * while the store's setting for erasing subscription data is on. Other gifts are left alone.
+	 */
+	public function test_recipient_erasure_clears_their_gifts() {
+		$this->assertArrayHasKey( 'newspack-gift-subscriptions-recipient', apply_filters( 'wp_privacy_personal_data_erasers', [] ) );
+
+		$by_account = $this->create_waiting_gift();
+		$this->add_entered_recipient_data( $by_account );
+		$by_entered = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
+				],
+			]
+		);
+		$by_extension = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT   => '1',
+					'_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com',
+				],
+			]
+		);
+		$other = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'ada.lowe@yourgroovydomain.com',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Ada Lowe',
+				],
+			]
+		);
+
+		delete_option( 'woocommerce_erasure_request_removes_subscription_data' );
+		$response = Gift_Subscriptions::erase_recipient_data( 'sam.okafor@yourgroovydomain.com' );
+		$this->assertFalse( $response['items_removed'] );
+		$this->assertTrue( $response['items_retained'] );
+		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $by_account ), 'Kept while the store keeps subscription data.' );
+
+		update_option( 'woocommerce_erasure_request_removes_subscription_data', 'yes' );
+		$response = Gift_Subscriptions::erase_recipient_data( 'sam.okafor@yourgroovydomain.com' );
+		delete_option( 'woocommerce_erasure_request_removes_subscription_data' );
+
+		$this->assertTrue( $response['items_removed'] );
+		$this->assertCount( 3, $response['messages'] );
+		foreach ( [ $by_account, $by_entered, $by_extension ] as $gift ) {
+			$gift = wcs_get_subscription( $gift->get_id() );
+			$this->assertSame( '', Gift_Subscriptions::get_gift_email( $gift ), (string) $gift->get_id() );
+			$this->assertSame( '', Gift_Subscriptions::get_recipient_name( $gift ), (string) $gift->get_id() );
+			$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_NOTE ) );
+			$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );
+		}
+		$this->assertSame( 'Ada Lowe', Gift_Subscriptions::get_recipient_name( wcs_get_subscription( $other->get_id() ) ) );
+	}
+
+	/**
+	 * Fill in what a giver enters about the recipient.
+	 *
+	 * @param WC_Subscription $gift Gift.
+	 * @return string[] The keys set.
+	 */
+	private function add_entered_recipient_data( WC_Subscription $gift ): array {
+		$values = [
 			Gift_Subscriptions::META_RECIPIENT_FIRST => 'Sam',
 			Gift_Subscriptions::META_RECIPIENT_LAST  => 'Okafor',
 			Gift_Subscriptions::META_RECIPIENT_NAME  => 'Sam Okafor',
 			Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
 			Gift_Subscriptions::META_NOTE            => 'Enjoy!',
+			'_recipient_user_email_address'          => 'sam.okafor@yourgroovydomain.com',
 		];
-		foreach ( $keys as $key => $value ) {
+		foreach ( $values as $key => $value ) {
 			$gift->update_meta_data( $key, $value );
 		}
-
-		do_action( 'woocommerce_privacy_before_remove_subscription_personal_data', $gift );
-
-		foreach ( array_keys( $keys ) as $key ) {
-			$this->assertSame( '', (string) $gift->get_meta( $key ), $key );
-		}
-		$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );
+		$gift->save();
+		return array_keys( $values );
 	}
 
 	/**
