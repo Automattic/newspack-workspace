@@ -7,3 +7,7 @@
 	--newspack--my-account--color--contrast: var(--wp--preset--color--contrast, var(--newspack-theme-color-against-primary, var(--newspack-ui-color-neutral-0, white)));
 	--newspack--my-account--card-gap: var(--newspack-ui-spacer-3);
 }
+
+.newspack-my-account {
+	--newspack--my-account--width-main: 800px;
+}
