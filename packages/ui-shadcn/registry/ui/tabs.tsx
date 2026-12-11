@@ -50,7 +50,7 @@ function TabsTrigger({
         "data-[state=active]:text-(color:--newspack-ui-color-text) data-[state=active]:[--tab-indicator:inset_0_-2px_0_var(--newspack-ui-color-selected)]",
         "before:absolute before:rounded-(--newspack-ui-radius-tab-inner) before:inset-y-0 before:inset-x-[calc(var(--tabs-gap)/-2)] before:content-[''] before:[transition:box-shadow_var(--newspack-ui-duration-color)_ease]",
         "forced-colors:data-[state=active]:border-b-2 forced-colors:data-[state=active]:border-solid forced-colors:data-[state=active]:border-b-[Highlight]",
-        "focus-visible:before:transition-none focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-transparent focus-visible:before:[box-shadow:inset_0_0_0_2px_var(--newspack-ui-color-focus),inset_0_0_0_calc(2px+var(--newspack-ui-focus-halo-width))_var(--newspack-ui-color-focus-halo)]",
+        "focus-visible:before:bottom-[2px] focus-visible:before:transition-none focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-transparent focus-visible:before:[box-shadow:inset_0_0_0_2px_var(--newspack-ui-color-focus),inset_0_0_0_calc(2px+var(--newspack-ui-focus-halo-width))_var(--newspack-ui-color-focus-halo)]",
         "disabled:pointer-events-none disabled:text-(color:--newspack-ui-color-disabled-ink) [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
