@@ -7,25 +7,33 @@
 import { domReady, setButtonLoading } from '../../utils';
 import { initGroupMemberSearch } from './group-member-search';
 
-/** Response from the invite-bulk endpoint (review and send both return this shape). */
+/** Response from the invite-bulk endpoint, sent with `confirm`. */
 interface BulkInviteResponse {
 	message?: string;
-	summary?: string[];
-	over_limit?: string;
+	outcome?: string;
 	to_invite?: unknown[];
+	not_sent?: unknown[];
+	failed?: unknown[];
+	invalid?: unknown[];
+	not_eligible?: unknown[];
+	data?: { shortfall?: string };
 }
 
-/** The invite-bulk request payload; `confirm` is set only on the send step. */
+/** The invite-bulk request payload. */
 interface BulkInviteBody {
 	subscription_id: number;
 	emails: string;
 	csv: string;
-	confirm?: boolean;
+	confirm: boolean;
 }
 
-/** A failed invite-bulk request, flagged `unfinished` when the server state is unknown. */
+/**
+ * A failed invite-bulk request, flagged `unfinished` when the server state is unknown, and
+ * carrying the seat shortfall when the list didn't fit the free seats.
+ */
 interface BulkInviteError extends Error {
 	unfinished?: boolean;
+	shortfall?: string;
 }
 
 domReady( function () {
@@ -35,6 +43,15 @@ domReady( function () {
 	}
 
 	initGroupMemberSearch( content );
+
+	// The redirect after an action carries its message for the snackbar, which a reload
+	// would otherwise show again.
+	const pageUrl = new URL( window.location.href );
+	const messageArgs = [ 'message', 'is_success', 'is_error' ].filter( arg => pageUrl.searchParams.has( arg ) );
+	if ( messageArgs.length ) {
+		messageArgs.forEach( arg => pageUrl.searchParams.delete( arg ) );
+		window.history.replaceState( window.history.state, '', pageUrl.href );
+	}
 
 	const subId = parseInt( content.getAttribute( 'data-subscription-id' ) as string, 10 );
 	const baseUrl = newspackMyAccountV1?.rest?.base_url;
@@ -60,70 +77,79 @@ domReady( function () {
 		notices.createNotice( msg, type );
 	};
 
-	// Handle invite modal.
-	const inviteModal = document.getElementById( 'newspack-my-account__group_subscription--invite-member' );
-	const openInviteModal = [ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-member' ) ];
-	if ( openInviteModal && inviteModal ) {
-		openInviteModal.forEach( open => {
+	// Invite by email: one address posts the modal's form as is, so a single invite behaves as it
+	// always has. Several addresses or a CSV go to the invite-bulk endpoint, whose parser and seat
+	// check decide what is sent: a list that doesn't fit the free seats is refused whole.
+	const inviteModal = document.getElementById( 'newspack-my-account__group_subscription--invite' );
+	const inviteForm = inviteModal?.querySelector< HTMLFormElement >( '.newspack-my-account__group_subscription__invite__input' );
+	const inviteResult = inviteModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite__result' );
+	let resetInvite = () => {};
+	if ( inviteModal ) {
+		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite' ) ].forEach( open => {
 			open.addEventListener( 'click', event => {
 				event.preventDefault();
 				if ( 'true' === open.getAttribute( 'aria-disabled' ) ) {
 					return;
 				}
+				resetInvite();
 				inviteModal.setAttribute( 'data-state', 'open' );
 			} );
 		} );
 	}
-
-	// Invite in bulk: the list goes to the server twice, once for a review and once to send, so
-	// the server's parser and seat check decide both and the reader confirms what is sent.
-	const bulkModal = document.getElementById( 'newspack-my-account__group_subscription--invite-bulk' );
-	const bulkForm = bulkModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite-bulk__input' );
-	const bulkReview = bulkModal?.querySelector< HTMLElement >( '.newspack-my-account__group_subscription__invite-bulk__review' );
-	// The buttons open the modal even when the group is full: the modal then carries the
-	// at-limit message instead of the form.
-	if ( bulkModal ) {
-		[ ...document.querySelectorAll( '.newspack-my-account__subscription--invite-bulk' ) ].forEach( open => {
-			open.addEventListener( 'click', event => {
-				event.preventDefault();
-				bulkModal.setAttribute( 'data-state', 'open' );
-			} );
-		} );
-	}
-	if ( bulkForm && bulkReview ) {
-		const summary = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__summary' ) as HTMLElement;
-		const errorNotice = bulkModal!.querySelector( '.newspack-my-account__group_subscription__invite-bulk__error' ) as HTMLElement;
-		const sendButton = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__send' ) as HTMLElement;
-		const backButton = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__back' ) as HTMLElement;
-		const doneLink = bulkReview.querySelector( '.newspack-my-account__group_subscription__invite-bulk__done' ) as HTMLAnchorElement;
-		const textarea = bulkForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
-		const fileInput = bulkForm.querySelector( 'input[type="file"]' ) as HTMLInputElement;
-		const fileName = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__filename' ) as HTMLElement;
-		const removeFile = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__remove-file' ) as HTMLElement;
-		const closeButtons = [ ...bulkModal!.querySelectorAll( '.newspack-ui__modal__close' ) ];
-		const errorText = bulkForm.getAttribute( 'data-error-text' ) as string;
-		const unfinishedText = bulkForm.getAttribute( 'data-unfinished-text' ) as string;
+	if ( inviteForm && inviteResult ) {
+		const errorNotice = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__error' ) as HTMLElement;
+		const errorMessage = errorNotice.querySelector( '.newspack-my-account__group_subscription__invite__error-text' ) as HTMLElement;
+		const outcomeText = inviteResult.querySelector( '.newspack-my-account__group_subscription__invite__outcome p' ) as HTMLElement;
+		const doneLink = inviteResult.querySelector( '.newspack-my-account__group_subscription__invite__done' ) as HTMLAnchorElement;
+		const textarea = inviteForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
+		const fileInput = inviteForm.querySelector( 'input[type="file"]' ) as HTMLInputElement;
+		const fileRow = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__file-row' ) as HTMLElement;
+		const fileName = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__filename' ) as HTMLElement;
+		const removeFile = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__remove-file' ) as HTMLElement;
+		const uploadButton = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__upload' ) as HTMLElement;
+		const uploadHelp = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__csv-help' ) as HTMLElement;
+		const fileStatus = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__file-status' ) as HTMLElement;
+		const submitButton = inviteForm.querySelector( 'button[type="submit"]' ) as HTMLButtonElement;
+		const submitLabel = submitButton.querySelector( 'span' ) as HTMLElement;
+		const closeButtons = [ ...inviteModal!.querySelectorAll( '.newspack-ui__modal__close' ) ];
+		const errorText = inviteForm.getAttribute( 'data-error-text' ) as string;
+		const unfinishedText = inviteForm.getAttribute( 'data-unfinished-text' ) as string;
+		// Borrows the browser's own email check and its localized message for a single address,
+		// which the textarea can't give the way an email input did.
+		const emailCheck = document.createElement( 'input' );
+		emailCheck.type = 'email';
+		emailCheck.required = true;
 		let sent = false;
 
-		// Each step hides the button that had focus, so focus moves with the step.
-		const showStep = ( isReview: boolean ) => {
-			bulkForm.classList.toggle( 'hidden', isReview );
-			bulkReview.classList.toggle( 'hidden', ! isReview );
-			( isReview ? bulkReview : textarea ).focus();
-		};
+		const hasFile = () => !! fileInput.files?.length;
+		const entries = () => textarea.value.split( /[\s,;]+/ ).filter( Boolean );
+		const isList = () => hasFile() || entries().length > 1;
 		const showError = ( message: string ) => {
+			errorMessage.textContent = message;
 			errorNotice.classList.toggle( 'hidden', ! message );
-			errorNotice.querySelector( 'p' )!.textContent = message || '';
+			// The field is only marked when it holds what was refused, not for an attached file.
+			if ( message && textarea.value.trim() ) {
+				textarea.setAttribute( 'aria-invalid', 'true' );
+			} else {
+				textarea.removeAttribute( 'aria-invalid' );
+			}
 		};
-		// Lines come from the server and may echo what the reader typed, so they are set as text.
-		const renderSummary = ( lines?: string[] ) => {
-			summary.replaceChildren(
-				...( lines || [] ).map( line => {
-					const item = document.createElement( 'li' );
-					item.textContent = line;
-					return item;
-				} )
-			);
+		const updateForm = () => {
+			submitLabel.textContent = submitButton.getAttribute( isList() ? 'data-several-label' : 'data-single-label' );
+			textarea.required = ! hasFile();
+			textarea.setCustomValidity( '' );
+		};
+		textarea.addEventListener( 'input', () => {
+			updateForm();
+			showError( '' );
+		} );
+
+		// Focus goes to the outcome, so it is read before Done.
+		const showResult = ( message: string ) => {
+			outcomeText.textContent = message;
+			inviteForm.classList.add( 'hidden' );
+			inviteResult.classList.remove( 'hidden' );
+			inviteResult.focus();
 		};
 		const readInput = async (): Promise< BulkInviteBody > => {
 			const file = fileInput.files?.[ 0 ];
@@ -131,10 +157,11 @@ domReady( function () {
 				subscription_id: subId,
 				emails: textarea.value,
 				csv: file ? await file.text() : '',
+				confirm: true,
 			};
 		};
-		// A refusal comes back as a JSON error with a reason. Anything else (a dropped
-		// connection, a timeout page) says nothing about what the server got through.
+		// A refusal comes back as a JSON error with a reason, and sends nothing. Anything else
+		// (a dropped connection, a timeout page) says nothing about what the server got through.
 		const postBulk = async ( body: BulkInviteBody ): Promise< BulkInviteResponse > => {
 			let response: Response;
 			let data: BulkInviteResponse | undefined;
@@ -153,31 +180,39 @@ domReady( function () {
 				throw Object.assign( new Error( errorText ), { unfinished: true } );
 			}
 			if ( ! response.ok ) {
-				throw Object.assign( new Error( data?.message || errorText ), { unfinished: response.status >= 500 } );
+				throw Object.assign( new Error( data?.message || errorText ), {
+					unfinished: response.status >= 500,
+					shortfall: data?.data?.shortfall,
+				} );
 			}
 			return data as BulkInviteResponse;
 		};
 
+		// The file row takes the upload link's place, so focus follows whichever is showing.
 		const showFileName = () => {
-			fileName.textContent = fileInput.files?.[ 0 ]?.name || '';
-			removeFile.classList.toggle( 'hidden', ! fileName.textContent );
+			const name = fileInput.files?.[ 0 ]?.name || '';
+			fileName.textContent = name;
+			fileStatus.textContent = name ? ( fileStatus.getAttribute( 'data-template' ) || '%s' ).replace( '%s', name ) : '';
+			fileRow.classList.toggle( 'hidden', ! name );
+			[ uploadButton, uploadHelp ].forEach( element => element.classList.toggle( 'hidden', !! name ) );
+			updateForm();
+			showError( '' );
 		};
-		const uploadButton = bulkForm.querySelector( '.newspack-my-account__group_subscription__invite-bulk__upload' ) as HTMLElement;
 		uploadButton.addEventListener( 'click', () => fileInput.click() );
-		fileInput.addEventListener( 'change', showFileName );
+		fileInput.addEventListener( 'change', () => {
+			showFileName();
+			if ( hasFile() ) {
+				removeFile.focus();
+			}
+		} );
 		removeFile.addEventListener( 'click', event => {
 			event.preventDefault();
 			fileInput.value = '';
 			showFileName();
 			uploadButton.focus();
 		} );
-
-		// Send stays focusable while it can't be used, so a keyboard user can reach it and
-		// hear why; the click handler refuses instead.
-		const setSendable = ( sendable: boolean ) => {
-			sendButton.setAttribute( 'aria-disabled', sendable ? 'false' : 'true' );
-			sendButton.classList.toggle( 'disabled', ! sendable );
-		};
+		// A browser can restore the field's text after a reload, so the label follows it from the start.
+		updateForm();
 
 		// Once something was sent, closing the modal reloads the Invitations tab, as Done does.
 		closeButtons.forEach( close => {
@@ -188,78 +223,74 @@ domReady( function () {
 			} );
 		} );
 
-		bulkForm.addEventListener( 'submit', event => {
+		inviteForm.addEventListener( 'submit', event => {
+			if ( ! isList() ) {
+				const [ address = '' ] = entries();
+				emailCheck.value = address;
+				if ( ! emailCheck.checkValidity() ) {
+					event.preventDefault();
+					textarea.setCustomValidity( emailCheck.validationMessage );
+					textarea.reportValidity();
+					return;
+				}
+				// Posts the address without the stray separators around it, which the server
+				// would otherwise read as a list.
+				textarea.value = address;
+				return;
+			}
 			event.preventDefault();
-			const reviewButton = bulkForm.querySelector( 'button[type="submit"]' ) as HTMLButtonElement;
-			return withLoadingButton( reviewButton, async () => {
+			return withLoadingButton( submitButton, async () => {
+				// Closing the modal mid-send would leave the reader unsure what went out, so a
+				// close during or after a send reloads the Invitations tab, as Done does.
+				sent = true;
+				closeButtons.forEach( button => button.setAttribute( 'disabled', '' ) );
 				showError( '' );
 				try {
 					const data = await postBulk( await readInput() );
-					renderSummary( data.summary );
-					showError( data.over_limit || '' );
-					setSendable( ! data.over_limit && !! data.to_invite?.length );
-					sendButton.classList.remove( 'hidden' );
-					backButton.classList.remove( 'hidden' );
-					doneLink.classList.add( 'hidden' );
-					showStep( true );
-				} catch ( error ) {
-					showError( ( error as Error ).message );
-				}
-			} );
-		} );
-
-		backButton.addEventListener( 'click', event => {
-			event.preventDefault();
-			showError( '' );
-			showStep( false );
-		} );
-
-		// Focus goes to the outcome, so it is read before Done.
-		const showDone = () => {
-			sendButton.classList.add( 'hidden' );
-			backButton.classList.add( 'hidden' );
-			doneLink.classList.remove( 'hidden' );
-			bulkReview.focus();
-		};
-
-		sendButton.addEventListener( 'click', event => {
-			event.preventDefault();
-			if ( 'true' === sendButton.getAttribute( 'aria-disabled' ) ) {
-				return;
-			}
-			// Nothing else in the modal may act while the send is in flight. Closing it then
-			// would leave a review whose list may already have been sent, so a close during
-			// or after a send reloads the Invitations tab, as Done does.
-			sent = true;
-			[ backButton, ...closeButtons ].forEach( button => button.setAttribute( 'disabled', '' ) );
-			let refused = false;
-			return withLoadingButton( sendButton, async () => {
-				showError( '' );
-				try {
-					const data = await postBulk( { ...( await readInput() ), confirm: true } );
-					renderSummary( data.summary );
-					showDone();
+					if ( ! data.to_invite?.length ) {
+						sent = false;
+						showError( data.outcome || errorText );
+						return;
+					}
+					// Anything the reader still has to act on (an address to fix, an email to resend)
+					// keeps the outcome in the modal, where it can be read in full. Otherwise the
+					// Invitations tab reloads with the outcome as a snackbar, as one address does,
+					// so the list shows who was just invited.
+					const needsAttention = [ data.not_sent, data.failed, data.invalid, data.not_eligible ].some( list => list?.length );
+					if ( needsAttention ) {
+						showResult( data.outcome || '' );
+						return;
+					}
+					const next = new URL( doneLink.href );
+					next.searchParams.set( 'message', data.outcome || '' );
+					next.searchParams.set( 'is_success', '1' );
+					window.location.href = next.href;
+					// The button stays busy until the page unloads, so the list can't go twice.
+					await new Promise( () => {} );
 				} catch ( error ) {
 					const bulkError = error as BulkInviteError;
 					if ( bulkError.unfinished ) {
-						renderSummary( [] );
-						showError( unfinishedText );
-						showDone();
+						showResult( unfinishedText );
 						return;
 					}
-					// A refusal, the seat check included, sends nothing, so the review stays
-					// open, and the same list can't be sent again until it changes.
-					refused = true;
 					sent = false;
-					showError( bulkError.message );
+					showError( bulkError.shortfall || bulkError.message );
 				}
 			} ).finally( () => {
-				[ backButton, ...closeButtons ].forEach( button => button.removeAttribute( 'disabled' ) );
-				if ( refused ) {
-					setSendable( false );
-				}
+				closeButtons.forEach( button => button.removeAttribute( 'disabled' ) );
 			} );
 		} );
+
+		// A form left with an error is stale by the next open, which starts clean; a sent list
+		// reloads the page instead.
+		resetInvite = () => {
+			if ( sent ) {
+				return;
+			}
+			inviteForm.classList.remove( 'hidden' );
+			inviteResult.classList.add( 'hidden' );
+			showError( '' );
+		};
 	}
 
 	// Handle remove-member confirm modal via event delegation.
