@@ -167,12 +167,11 @@ final class My_Account_Drawer {
 	}
 
 	/**
-	 * The signed-in reader's My Account pages and alerts, from the object cache when they
-	 * were built for this reader in this language and sign-in session, with alerts and the
-	 * Overview on or off as now, within the last five minutes. The session matters because an alert's
-	 * button can carry a nonce that only works in the session that built it. Changes the busting hooks don't catch, like joining a group
-	 * subscription or a card coming within reach of its expiry, show after that. Only
-	 * ever for the signed-in user, as the account menu filters read the current user.
+	 * The signed-in reader's My Account pages and alerts, cached per reader and sign-in
+	 * session because an alert's button can carry a nonce that only works in the session
+	 * that built it. Rebuilt after five minutes or when a busting hook fires, so changes
+	 * those hooks don't catch show up after that. Only ever for the signed-in user, as the
+	 * account menu filters read the current user.
 	 *
 	 * @return array{items: array<string, array{label: string, url: string}>, sign_out: ?string, alert: ?array}
 	 */

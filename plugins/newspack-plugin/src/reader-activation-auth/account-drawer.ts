@@ -1,10 +1,9 @@
 /**
- * The My Account drawer: for a signed-in reader, the account link and the My Account
- * button open a side drawer instead of going to the My Account page. The drawer is
- * only on the page for a signed-in reader, so without it every link keeps going to
- * the page, and the signed-out sign-in modal is untouched. Building the reader's list
- * of account pages is costly, so the page renders the drawer without it and loads it
- * once the reader shows intent to open the drawer. Opening and wiring the drawer go
+ * The My Account drawer: the account link and the My Account button open a side drawer
+ * instead of going to the My Account page. The server renders it for a signed-in reader;
+ * for a reader who signs in on the page it is fetched afterwards, so the account links open
+ * it without a reload. Building the reader's list of account pages is costly, so the drawer
+ * loads it once the reader shows intent to open it. Opening and wiring the drawer go
  * through window.newspackUI, so the drawer code ships once, in the newspack-ui script.
  */
 
