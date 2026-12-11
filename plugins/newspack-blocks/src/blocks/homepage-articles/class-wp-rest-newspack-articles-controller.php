@@ -237,13 +237,19 @@ class WP_REST_Newspack_Articles_Controller extends WP_REST_Controller {
 		// unseen posts, so a second page means more remain; otherwise this response is page $page.
 		$show_next_button = ! empty( $exclude_ids ) ? $article_query->max_num_pages > 1 : $article_query->max_num_pages > $page;
 		if ( $show_next_button ) {
+			// Encoded the way view.php encodes the first page's URL: add_query_arg() leaves
+			// values as given, and a free-text attribute holding "&" would otherwise split
+			// into a stray key that the load-more script refuses to follow.
 			$next_url = add_query_arg(
 				array_merge(
-					array_map(
+					map_deep(
+						$attributes,
 						function( $attribute ) {
-							return false === $attribute ? '0' : $attribute;
-						},
-						$attributes
+							if ( null === $attribute ) {
+								return null;
+							}
+							return false === $attribute ? '0' : rawurlencode( $attribute );
+						}
 					),
 					[
 						'exclude_ids' => false,

@@ -29,6 +29,11 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		$this->registered_post_types = [];
 		self::reset_dedup_globals();
 		wp_reset_postdata();
+		// Rendering a block enqueues its view assets, and the handles would otherwise
+		// carry over into later tests.
+		wp_dequeue_script( 'newspack-blocks-homepage-articles' );
+		wp_deregister_script( 'newspack-blocks-homepage-articles' );
+		wp_dequeue_style( 'newspack-blocks-homepage-articles' );
 		parent::tear_down();
 	}
 
@@ -514,6 +519,49 @@ class HomepagePostsBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		}
 
 		self::assertEqualsCanonicalizing( $post_ids, $seen_ids, 'Following the next URLs returns every post exactly once.' );
+	}
+
+	/**
+	 * The next URL carries a text attribute holding "&" as one value. Unencoded, the
+	 * value splits into a stray key, and the load-more script stops at that page.
+	 */
+	public function test_articles_endpoint_next_url_keeps_ampersand_in_text_attribute() {
+		for ( $i = 0; $i < 3; $i++ ) {
+			self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		}
+		wp_set_current_user( 0 );
+
+		$request = new WP_REST_Request( 'GET', '/newspack-blocks/v1/articles' );
+		$request->set_query_params(
+			[
+				'postsToShow'   => 1,
+				'moreButton'    => 1,
+				'sectionHeader' => 'News & Events',
+				'page'          => 2,
+			]
+		);
+		$next = rest_do_request( $request )->get_data()['next'];
+
+		self::assertNotEmpty( $next, 'Posts remain, so the response offers a next URL.' );
+		wp_parse_str( (string) wp_parse_url( $next, PHP_URL_QUERY ), $next_params );
+		self::assertSame( 'News & Events', $next_params['sectionHeader'] );
+		self::assertArrayNotHasKey( 'Events', $next_params );
+	}
+
+	/**
+	 * Load more refuses every URL without the endpoint from the server, so the script
+	 * must get it, and only once however many blocks render.
+	 */
+	public function test_view_assets_print_the_articles_endpoint_once() {
+		// Stands in for the built script, which a test checkout may not have.
+		wp_register_script( 'newspack-blocks-homepage-articles', 'https://example.test/view.js', [], '1', true );
+
+		Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+		Newspack_Blocks::enqueue_view_assets( 'homepage-articles', 'defer' );
+
+		$data = (string) wp_scripts()->get_data( 'newspack-blocks-homepage-articles', 'data' );
+		self::assertSame( 1, substr_count( $data, 'newspackBlocksHomepageArticles' ) );
+		self::assertStringContainsString( '"articlesUrl":"' . rest_url( 'newspack-blocks/v1/articles' ) . '"', $data );
 	}
 
 	/**

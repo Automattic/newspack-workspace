@@ -520,6 +520,18 @@ class Newspack_Blocks {
 				wp_script_add_data( $handle, 'strategy', $strategy );
 			}
 		}
+		// Load more only fetches URLs on this exact endpoint, so the script needs the
+		// endpoint from the server rather than from anything on the page. Localized
+		// data prints before the script and keeps its defer strategy. Checked first
+		// because each call would print the variable again.
+		$handle = "newspack-blocks-{$type}";
+		if ( 'homepage-articles' === $type && wp_script_is( $handle, 'registered' ) && false === strpos( (string) wp_scripts()->get_data( $handle, 'data' ), 'newspackBlocksHomepageArticles' ) ) {
+			wp_localize_script(
+				$handle,
+				'newspackBlocksHomepageArticles',
+				[ 'articlesUrl' => rest_url( 'newspack-blocks/v1/articles' ) ]
+			);
+		}
 	}
 
 	/**
