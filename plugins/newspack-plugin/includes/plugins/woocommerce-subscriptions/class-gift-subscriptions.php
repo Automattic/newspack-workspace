@@ -1306,9 +1306,26 @@ final class Gift_Subscriptions {
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
 			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
 		}
-		if ( self::is_store_api_request() ) {
+		if ( self::is_store_api_checkout_request() ) {
 			self::check_store_api_gift( $item_key );
 		}
+	}
+
+	/**
+	 * Whether the request places an order through the Store API, which express checkout
+	 * does. The Store API's cart routes, which the Cart block and mini-cart read, don't.
+	 *
+	 * @return bool
+	 */
+	private static function is_store_api_checkout_request(): bool {
+		if ( ! self::is_store_api_request() ) {
+			return false;
+		}
+		$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? (string) $GLOBALS['wp']->query_vars['rest_route'] : '';
+		if ( '' === $route && isset( $_REQUEST['rest_route'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which route the request is for.
+			$route = \sanitize_text_field( \wp_unslash( $_REQUEST['rest_route'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which route the request is for.
+		}
+		return (bool) preg_match( '#^/wc/store(/v\d+)?/checkout/?$#i', $route );
 	}
 
 	/**
@@ -1517,15 +1534,15 @@ final class Gift_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() || ! self::has_gift_line_item( $subscription ) ) {
 			return;
 		}
+		$product_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
+		if ( ! $product_id || ! self::is_giftable_product( $product_id ) ) {
+			return;
+		}
 		$saved = self::is_store_api_request() ? self::get_saved_recipient( false ) : null;
 		if ( $saved && ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			$subscription->update_meta_data( '_recipient_user_email_address', $saved['email'] );
 		}
 		if ( ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
-			return;
-		}
-		$product_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
-		if ( ! $product_id || ! self::is_giftable_product( $product_id ) ) {
 			return;
 		}
 		$fields = $saved ?? self::get_posted_fields();

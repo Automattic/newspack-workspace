@@ -149,6 +149,10 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database  = [];
 		WCS_Gifting::$recipients = [];
 		$GLOBALS['wc_mock_notices'] = [];
+		$eraser = new ReflectionProperty( Gift_Subscriptions::class, 'extension_gift_eraser' );
+		$eraser->setAccessible( true );
+		$eraser->setValue( null, null );
+		unset( $GLOBALS['wp']->query_vars['rest_route'] );
 		unset( $GLOBALS['newspack_test_is_account_page'] );
 		unset( $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$_GET  = [];
@@ -2038,6 +2042,12 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			}
 		};
 
+		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/cart';
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices(), 'Reading the cart reports nothing.' );
+		$this->assertArrayNotHasKey( 'wcsg_gift_recipients_email', $GLOBALS['newspack_test_wc']->cart->get_cart()[0] );
+
+		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
 		Gift_Subscriptions::check_cart_items();
 
 		$notices = $this->get_notices();
@@ -2098,6 +2108,11 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$_POST = [];
 		$GLOBALS['newspack_test_wc']->store_api = true;
 
+		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/cart';
+		Gift_Subscriptions::check_cart_items();
+		$this->assertArrayNotHasKey( 'wcsg_gift_recipients_email', $GLOBALS['newspack_test_wc']->cart->cart_contents['gift-key'], 'Reading the cart leaves the recurring cart key alone.' );
+
+		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [], $this->get_notices() );
 		$this->assertSame( 'sam.okafor@yourgroovydomain.com', $GLOBALS['newspack_test_wc']->cart->cart_contents['gift-key']['wcsg_gift_recipients_email'] );
@@ -2114,6 +2129,21 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				],
 			]
 		);
+		$limited = $this->create_subscription(
+			[
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => 9703,
+							'meta'       => [ Gift_Subscriptions::META_GIFT => '1' ],
+						]
+					),
+				],
+			]
+		);
+		Gift_Subscriptions::mark_gift( $limited );
+		$this->assertSame( '', (string) $limited->get_meta( '_recipient_user_email_address' ), 'A plan that can’t be given gets no recipient.' );
+
 		// Signed in to an account with the recipient's address, the step's check would now fail.
 		wp_set_current_user( $this->recipient_id );
 		Gift_Subscriptions::mark_gift( $subscription );
@@ -2138,8 +2168,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->post_recipient();
 		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
 		$_POST = [];
-		$GLOBALS['newspack_test_wc']->store_api = true;
-		$customer                               = new WC_Customer( 0 );
+		$GLOBALS['newspack_test_wc']->store_api   = true;
+		$GLOBALS['wp']->query_vars['rest_route'] = '/wc/store/v1/checkout';
+		$customer                                = new WC_Customer( 0 );
 		$GLOBALS['newspack_test_wc']->customer  = $customer;
 
 		$customer->set_billing_email( 'Sam.Okafor@YourGroovyDomain.com' );
