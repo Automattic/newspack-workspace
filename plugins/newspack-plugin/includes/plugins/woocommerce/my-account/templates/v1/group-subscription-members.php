@@ -234,7 +234,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 								<?php esc_html_e( ' (you)', 'newspack-plugin' ); ?>
 							<?php endif; ?>
 						</span>
-						<a class="newspack-ui__font--xs" href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a>
+						<span class="newspack-ui__font--xs newspack-ui__color-text-gray"><a href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a></span>
 						<span class="newspack-my-account__group_subscription__narrow-only newspack-ui__font--xs newspack-ui__color-text-gray">
 							<?php echo esc_html( $member_role ); ?>
 							<?php if ( $member_since ) : ?>
