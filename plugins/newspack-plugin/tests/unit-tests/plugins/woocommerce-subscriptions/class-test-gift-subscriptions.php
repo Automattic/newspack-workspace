@@ -1842,6 +1842,69 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A gift in the cart is refused through the Store API, which the cart and checkout
+	 * blocks use: gifts are only bought through the modal checkout.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_cart_refuses_a_gift_through_the_store_api() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_cart( [ $this->gift_cart_item() ] );
+		$cart                        = $GLOBALS['newspack_test_wc']->cart;
+		$GLOBALS['newspack_test_wc'] = new class( $cart ) {
+			/**
+			 * Cart.
+			 *
+			 * @var object
+			 */
+			public $cart;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param object $cart Cart.
+			 */
+			public function __construct( $cart ) {
+				$this->cart = $cart;
+			}
+
+			/**
+			 * A Store API request.
+			 *
+			 * @return bool
+			 */
+			public function is_store_api_request() {
+				return true;
+			}
+		};
+
+		Gift_Subscriptions::check_cart_items();
+
+		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ) );
+	}
+
+	/**
+	 * While gifts are on, the gifting extension's blocks option and its Store API update
+	 * are off; with gifts off, they work as before.
+	 */
+	public function test_extension_blocks_option_is_off_while_gifts_are_on() {
+		$request = new WP_REST_Request( 'POST', '/wc/store/v1/cart/extensions' );
+		$request->set_param( 'namespace', 'wcsg-cart' );
+		$other = new WP_REST_Request( 'POST', '/wc/store/v1/cart/extensions' );
+		$other->set_param( 'namespace', 'something-else' );
+
+		Gift_Subscriptions::update_setting( true );
+		$this->assertSame( [], apply_filters( 'wcsg_compatible_blocks', [ 'cart', 'checkout' ] ) );
+		$this->assertWPError( Gift_Subscriptions::refuse_extension_cart_update( null, [], $request ) );
+		$this->assertNull( Gift_Subscriptions::refuse_extension_cart_update( null, [], $other ), 'Other extensions are left alone.' );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->assertSame( [ 'cart', 'checkout' ], apply_filters( 'wcsg_compatible_blocks', [ 'cart', 'checkout' ] ) );
+		$this->assertNull( Gift_Subscriptions::refuse_extension_cart_update( null, [], $request ) );
+	}
+
+	/**
 	 * A gift from the plan picker is bought on its own, and only while its plan
 	 * can still be given.
 	 *

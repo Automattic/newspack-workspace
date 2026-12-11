@@ -120,6 +120,8 @@ class Gift_Subscriptions {
 		\add_action( 'wpmu_delete_user', [ __CLASS__, 'release_gifts_of_deleted_buyer' ], 11 );
 		\add_action( 'plugins_loaded', [ __CLASS__, 'register_front_end_hooks' ], 20 );
 		\add_action( 'init', [ __CLASS__, 'hide_extension_gift_options' ], 20 );
+		\add_filter( 'wcsg_compatible_blocks', [ __CLASS__, 'filter_extension_blocks' ] );
+		\add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'refuse_extension_cart_update' ], 10, 3 );
 		\add_action( self::ENDING_ACTION, [ __CLASS__, 'send_ending_email' ], 10, 2 );
 		\add_action( 'woocommerce_subscription_date_updated', [ __CLASS__, 'reschedule_ending_email' ], 10, 2 );
 		\add_filter( 'woocommerce_email_enabled_customer_notification_subscription_expiry', [ __CLASS__, 'hold_back_expiry_reminder' ], 20, 2 );
@@ -1274,6 +1276,10 @@ class Gift_Subscriptions {
 			}
 		}
 		if ( ! $item ) {
+			return;
+		}
+		if ( self::is_store_api_request() ) {
+			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
 			return;
 		}
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
@@ -2494,10 +2500,55 @@ class Gift_Subscriptions {
 	}
 
 	/**
+	 * Whether the request comes through the Store API, which the cart and checkout blocks
+	 * use. A gift is only bought through the modal checkout, so the blocks never sell one.
+	 *
+	 * @return bool
+	 */
+	private static function is_store_api_request(): bool {
+		return function_exists( 'WC' ) && is_callable( [ \WC(), 'is_store_api_request' ] ) && \WC()->is_store_api_request();
+	}
+
+	/**
+	 * While gifts are on, keep the gifting extension's gift option out of the cart and
+	 * checkout blocks, for the same reason as hide_extension_gift_options().
+	 *
+	 * @param string[] $blocks Blocks the extension adds its option to.
+	 * @return string[]
+	 */
+	public static function filter_extension_blocks( $blocks ) {
+		return self::is_enabled() ? [] : $blocks;
+	}
+
+	/**
+	 * While gifts are on, refuse the gifting extension's Store API update, which sets a
+	 * recipient on a cart item from the cart and checkout blocks without checking that the
+	 * item can be given.
+	 *
+	 * @param mixed            $response Response so far.
+	 * @param array            $handler  Route handler.
+	 * @param \WP_REST_Request $request  Request.
+	 * @return mixed
+	 */
+	public static function refuse_extension_cart_update( $response, $handler, $request ) {
+		if (
+			! $request instanceof \WP_REST_Request
+			|| ! preg_match( '#^/wc/store(/v\d+)?/cart/extensions$#', $request->get_route() )
+			|| 'wcsg-cart' !== $request->get_param( 'namespace' )
+			|| ! self::is_enabled()
+		) {
+			return $response;
+		}
+		return new \WP_Error( 'newspack_gift_extension_disabled', __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), [ 'status' => 400 ] );
+	}
+
+	/**
 	 * While gifts are on, take the gifting extension's own gift options off the product
-	 * page, the cart and the checkout pages. They only ask for an email, so they can't
-	 * make one of our gifts, and would make a gift that renews on the giver's card.
-	 * Gifts are given from the gift plan picker, or the checkbox in the modal checkout.
+	 * page, the cart and the classic checkout. They only ask for an email, so they can't
+	 * make one of our gifts, and would make a gift that renews on the giver's card. The
+	 * blocks lose theirs through filter_extension_blocks() and refuse_extension_cart_update().
+	 * Gifts are given from the gift plan picker, a gift Checkout Button, or the checkbox in
+	 * the modal checkout.
 	 */
 	public static function hide_extension_gift_options(): void {
 		if ( ! self::is_enabled() ) {
