@@ -175,6 +175,11 @@
 			@include mixins.media-below( mobile ) {
 				inset-inline: 0;
 				min-width: 0;
+
+				.newspack-ui__button {
+					text-align: start;
+					white-space: normal;
+				}
 			}
 		}
 	}
