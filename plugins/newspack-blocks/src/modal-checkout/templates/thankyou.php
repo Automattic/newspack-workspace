@@ -105,7 +105,7 @@ $gift_title = $gift_paid ? __( 'Gift sent', 'newspack-blocks' ) : __( 'Gift orde
 				echo esc_html(
 					$gift_first_name
 						/* translators: %s: recipient first name. */
-						? sprintf( __( '%s starts the gift when they’re ready. We’ll let you know when they do.', 'newspack-blocks' ), $gift_first_name )
+						? sprintf( __( '%s chooses when the gift starts. We’ll let you know when it does.', 'newspack-blocks' ), $gift_first_name )
 						: __( 'They start the gift when they’re ready. We’ll let you know when they do.', 'newspack-blocks' )
 				);
 				?>

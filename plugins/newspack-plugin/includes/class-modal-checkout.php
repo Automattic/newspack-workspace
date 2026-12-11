@@ -2956,7 +2956,7 @@ final class Modal_Checkout {
 		}
 		return sprintf(
 			/* translators: 1: length of the gift, such as "1 month". 2: plan name. 3: recipient first name. */
-			__( 'One payment for %1$s of %2$s. %3$s starts it when they’re ready, and it doesn’t renew.', 'newspack-plugin' ),
+			__( 'One payment for %1$s of %2$s. %3$s chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ),
 			$length,
 			$plan_name,
 			'{name}'
