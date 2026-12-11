@@ -2,8 +2,9 @@
 /**
  * A gift subscription's page, for the reader who gave it or the reader who
  * received it. Neither can cancel, renew or change a gift, so it has no actions
- * other than starting it or sending its email again. The giver sees only
- * whether the gift is waiting for payment, was sent, is active or has ended.
+ * other than starting it or sending its email again. The giver sees whether
+ * the gift is waiting for payment, was sent, is active or has ended, and once
+ * it's opened, when it started and when it ends or ended.
  *
  * @var array $args {
  *     @type \WC_Subscription $subscription The gift.
@@ -32,6 +33,15 @@ if ( $is_giver ) {
 	$paid      = (int) $subscription->get_meta( Gift_Subscriptions::META_PAID );
 	$parent    = $subscription->get_parent();
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
+	if ( $started && in_array( $state, [ 'active', 'ended' ], true ) ) {
+		$rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
+		$until  = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
+		if ( $until ) {
+			$rows[] = 'active' === $state
+				? [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ]
+				: [ __( 'Ended', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ];
+		}
+	}
 	if ( $parent && $paid ) {
 		$payment = sprintf(
 			/* translators: 1: amount paid, 2: date paid. */

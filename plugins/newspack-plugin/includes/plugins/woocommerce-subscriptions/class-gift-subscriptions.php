@@ -523,7 +523,8 @@ class Gift_Subscriptions {
 
 	/**
 	 * The state of a gift as its giver sees it: `unpaid`, `sent`, `active` (opened) or
-	 * `ended`. The giver never learns more than this about the recipient.
+	 * `ended`. Besides the state, the giver sees only when an opened gift started and
+	 * when it ends or ended, never anything else about the recipient's account.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return string
@@ -559,8 +560,9 @@ class Gift_Subscriptions {
 
 	/**
 	 * Label of a gift's state. The giver sees whether the gift is paid for, waiting to be
-	 * opened, opened or ended: once it's opened, whether it still runs is the recipient's
-	 * business. The recipient sees whether it has started, runs or has ended.
+	 * opened, opened or ended; an opened gift reads as opened rather than active, and its
+	 * page gives the dates it runs between. The recipient sees whether it has started,
+	 * runs or has ended.
 	 *
 	 * @param string $state     State from get_giver_state().
 	 * @param bool   $for_giver Whether the giver is the one reading it.

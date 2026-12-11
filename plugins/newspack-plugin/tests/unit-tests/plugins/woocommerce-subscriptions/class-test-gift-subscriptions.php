@@ -1993,6 +1993,98 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The rows of a gift's page as its giver sees them, label => value.
+	 *
+	 * @param WC_Subscription $gift Gift.
+	 * @return array<string, string>
+	 */
+	private function get_giver_rows( WC_Subscription $gift ): array {
+		wp_set_current_user( $this->giver_id );
+		$html = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+		preg_match_all( '/<tr>\s*<td>([^<]*)<\/td>\s*<td>(.*?)<\/td>\s*<\/tr>/s', $html, $matches );
+		return array_combine( $matches[1], array_map( 'trim', $matches[2] ) );
+	}
+
+	/**
+	 * The giver sees no dates while the gift waits for payment or to be opened.
+	 */
+	public function test_giver_sees_no_dates_before_the_gift_is_opened() {
+		update_option( 'date_format', 'F j, Y' );
+		$sent   = $this->create_waiting_gift();
+		$unpaid = $this->create_waiting_gift();
+		$unpaid->delete_meta_data( Gift_Subscriptions::META_PAID );
+
+		foreach ( [
+			'sent'   => $sent,
+			'unpaid' => $unpaid,
+		] as $state => $gift ) {
+			$this->assertSame( $state, Gift_Subscriptions::get_giver_state( $gift ) );
+			$rows = $this->get_giver_rows( $gift );
+			$this->assertArrayHasKey( 'For', $rows, $state );
+			foreach ( [ 'Started', 'Until', 'Ended' ] as $label ) {
+				$this->assertArrayNotHasKey( $label, $rows, $state . ': ' . $label );
+			}
+		}
+	}
+
+	/**
+	 * Once the gift is opened, the giver sees when it started and until when it runs, whether
+	 * it runs on, was cancelled to the end of its term, or is on hold.
+	 */
+	public function test_giver_sees_when_an_opened_gift_started_and_runs_until() {
+		update_option( 'date_format', 'F j, Y' );
+		$end = strtotime( '2027-01-11 12:00:00' );
+		foreach ( [ 'active', 'pending-cancel', 'on-hold' ] as $status ) {
+			$gift = $this->create_opened_gift( $end, $status );
+			$this->assertSame( 'active', Gift_Subscriptions::get_giver_state( $gift ), $status );
+
+			$rows = $this->get_giver_rows( $gift );
+
+			$this->assertSame( 'December 12, 2026', $rows['Started'] ?? '', $status );
+			$this->assertSame( 'January 11, 2027', $rows['Until'] ?? '', $status );
+			$this->assertArrayNotHasKey( 'Ended', $rows, $status );
+			$this->assertSame( [ 'For', 'Started', 'Until' ], array_slice( array_keys( $rows ), 0, 3 ), $status );
+		}
+	}
+
+	/**
+	 * An ended gift shows when it started and the day it really ended.
+	 */
+	public function test_giver_sees_when_an_ended_gift_started_and_ended() {
+		update_option( 'date_format', 'F j, Y' );
+		$gift = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'expired' );
+		$this->assertSame( 'ended', Gift_Subscriptions::get_giver_state( $gift ) );
+
+		$rows = $this->get_giver_rows( $gift );
+
+		$this->assertSame( 'December 12, 2026', $rows['Started'] ?? '' );
+		$this->assertSame( 'January 11, 2027', $rows['Ended'] ?? '' );
+		$this->assertArrayNotHasKey( 'Until', $rows );
+
+		$cancelled = $this->create_opened_gift( strtotime( '2027-01-11 12:00:00' ), 'cancelled' );
+		$cancelled->update_dates( [ 'cancelled' => '2026-12-20 12:00:00' ] );
+		$cancelled->delete_date( 'end' );
+		$rows = $this->get_giver_rows( $cancelled );
+		$this->assertSame( 'December 20, 2026', $rows['Ended'] ?? '', 'Without an end date, the day it was cancelled.' );
+	}
+
+	/**
+	 * A gift refunded or cancelled before it was opened shows no dates to its giver.
+	 */
+	public function test_giver_sees_no_dates_for_a_gift_ended_before_it_was_opened() {
+		$gift = $this->create_waiting_gift();
+		$gift->get_parent()->data['status'] = 'refunded';
+		$gift->update_dates( [ 'end' => '2027-01-11 12:00:00' ] );
+		$this->assertSame( 'ended', Gift_Subscriptions::get_giver_state( $gift ) );
+
+		$rows = $this->get_giver_rows( $gift );
+
+		foreach ( [ 'Started', 'Until', 'Ended' ] as $label ) {
+			$this->assertArrayNotHasKey( $label, $rows, $label );
+		}
+	}
+
+	/**
 	 * A gift its recipient opened, ending at a given time.
 	 *
 	 * @param int    $end    When it ends.
