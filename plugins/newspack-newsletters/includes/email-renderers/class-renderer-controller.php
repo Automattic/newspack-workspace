@@ -31,10 +31,8 @@ class Renderer_Controller {
 	/**
 	 * Elements whose `width`/`height` attributes are a presentational pixel count.
 	 *
-	 * On an SVG element the same attribute names are geometry in user units, where a px
-	 * unit is legal and a fractional value is meaningful, so rewriting one would move the
-	 * drawing. Inline SVG reaches a newsletter through a Custom HTML block. Naming the
-	 * elements that take presentational dimensions keeps the pass off everything else.
+	 * On SVG (which can arrive through a Custom HTML block) the same names are geometry,
+	 * where px and fractions are legal, so the dimension pass leaves everything else alone.
 	 *
 	 * @var string[]
 	 */
@@ -220,53 +218,27 @@ class Renderer_Controller {
 	}
 
 	/**
-	 * Rewrite every `width`/`height` attribute carrying a px length to a bare integer.
+	 * Rewrite px and fractional `width`/`height` attributes to bare integers.
 	 *
-	 * HTML presentational dimensions are a number of pixels, so the `width="660px"` the
-	 * engine writes is invalid. Browsers read the leading number and move on; Outlook's
-	 * Word engine discards the value. The NPPD-1975 client review caught this on social
-	 * icons in Outlook Windows (classic), where the discarded width left them at their
-	 * intrinsic size.
+	 * Presentational dimensions are a whole number of pixels. Outlook's Word engine
+	 * discards `width="660px"`, which left social icons at their intrinsic size there
+	 * (NPPD-1975). The package writes px values at several sites (lane, columns, social
+	 * icons, images) and resolves auto columns to decimals such as `214.67`, with no
+	 * post-render filter, so the finished document is normalized here.
 	 *
-	 * The engine emits these from several places (the template canvas for the lane, the
-	 * width preprocessor for columns and nested blocks, the image renderer), all of them
-	 * in the upstream package, so this pass normalizes the finished document.
+	 * The tag processor reads an `[if mso]` conditional as one comment token, so each
+	 * conditional's payload goes through the same tag pass and is spliced back. Only
+	 * attributes change: text, other attribute values, `style`, percentages and bare
+	 * integers are left as they are. On a PCRE failure the document is returned as is.
 	 *
-	 * The defect is at the package's attribute-write sites, not in how it resolves widths:
-	 * `Engine/Renderer/template-canvas.php` writes the lane's `contentSize` straight into
-	 * `width`, `Blocks/class-social-links.php` writes the px icon size into both `width`
-	 * and `height`, and the group and gallery renderers push `email_attrs['width']` into
-	 * table and cell attributes. Fixing it in the width preprocessor is not open to us:
-	 * the `"{$width}px"` it writes is also read back as a CSS length, so dropping the unit
-	 * there would break the CSS side to fix the attribute side. The package exposes no
-	 * post-render HTML filter, which leaves `finalize_html()` as the seam, the same one
-	 * `undecorate_image_links()` uses. A document-wide pass is the right shape here because
-	 * four renderers write these attributes; a per-block fix would have to be repeated in
-	 * each and would miss the lane, which no block renderer owns.
-	 *
-	 * Delete this pass once the package writes bare integers at those sites and the
-	 * `composer.json` pin has moved past that release. Until then a package bump leaves it
-	 * in place, where it is a no-op on any attribute already free of a unit.
-	 *
-	 * Two passes are needed. The tag processor covers the document, but it reads an
-	 * `[if mso]` conditional as a single comment token, so the Outlook-only wrappers inside
-	 * those comments need a pass of their own. What a conditional holds between its opening
-	 * and closing markers is markup, so that pass hands the payload to the same tag processor
-	 * and splices the result back between the markers it came from. Reaching into the
-	 * conditional's text with a pattern would reach too far: it would also rewrite a dimension
-	 * written in visible text or inside another attribute's value, `alt="the width='24px'
-	 * lane"` for instance, where nothing is an attribute to begin with.
-	 *
-	 * Only a px length is rewritten. A bare number, a percentage and any other form are
-	 * left alone, and a `width` inside a `style` attribute stays CSS. A PCRE failure in
-	 * the conditional pass leaves the document as it stands, because an empty return from
-	 * the render path is its failure sentinel.
+	 * Delete once the package writes bare integers and the `composer.json` pin is past
+	 * that release.
 	 *
 	 * @param string $html Email HTML.
 	 * @return string
 	 */
 	public static function integer_dimension_attributes( string $html ): string {
-		if ( ! preg_match( '/(?<![\w-])(?:width|height)=["\']?\s*\d+(?:\.\d+)?\s*px/i', $html ) ) {
+		if ( ! preg_match( '/(?<![\w-])(?:width|height)\s*=\s*["\']?\s*(?:\d+(?:\.\d+)?\s*px|\d*\.\d+)/i', $html ) ) {
 			return $html;
 		}
 
@@ -284,12 +256,7 @@ class Renderer_Controller {
 	}
 
 	/**
-	 * Rewrite the px dimension attributes on every sized tag in a piece of markup.
-	 *
-	 * The tag processor reads attributes off tags, so a dimension in text or in another
-	 * attribute's value is left where it is. It takes a fragment as readily as a document,
-	 * which is what a conditional's payload is: a run of opening tags with their closers in
-	 * the conditional at the other end of the block.
+	 * Rewrite the dimension attributes on every sized tag in a document or fragment.
 	 *
 	 * @param string $html Markup, whole or a fragment.
 	 * @return string
@@ -302,8 +269,11 @@ class Renderer_Controller {
 			}
 			foreach ( [ 'width', 'height' ] as $attribute ) {
 				$value = $processor->get_attribute( $attribute );
-				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?)\s*px\s*$/i', $value, $matches ) ) {
+				if ( ! is_string( $value ) || ! preg_match( '/^\s*(\d+(?:\.\d+)?|\.\d+)\s*(px)?\s*$/i', $value, $matches ) ) {
 					continue;
+				}
+				if ( empty( $matches[2] ) && false === strpos( $matches[1], '.' ) ) {
+					continue; // Already a bare integer.
 				}
 				$processor->set_attribute( $attribute, self::dimension_pixels( $matches[1] ) );
 			}
@@ -313,16 +283,12 @@ class Renderer_Controller {
 	}
 
 	/**
-	 * Floor a px length to the bare integer that fits inside its container.
+	 * Floor a pixel length to a bare integer, never below 1.
 	 *
-	 * Outlook honors these values once they are valid, which makes the conversion rule
-	 * load-bearing. The width preprocessor resolves auto columns to two decimals, so
-	 * cells rounded up can sum past the lane they sit in, and the Word engine answers an
-	 * over-specified row by widening the table or wrapping a cell. Flooring can only ever
-	 * land inside the container. A sub-pixel length floors to 1, so the pass never turns
-	 * a dimension into an instruction to collapse the element.
+	 * Outlook honors these values, and auto columns rounded up can sum past their lane,
+	 * which the Word engine answers by widening the table. Flooring always fits.
 	 *
-	 * @param string $length Px length: digits with an optional fraction.
+	 * @param string $length Pixel count: digits with an optional fraction.
 	 * @return string
 	 */
 	private static function dimension_pixels( string $length ): string {

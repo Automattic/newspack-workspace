@@ -765,9 +765,8 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 	/**
 	 * Every `width`/`height` attribute the engine emits is a bare integer.
 	 *
-	 * HTML presentational dimensions are a number of pixels, so a `px` length in one is
-	 * invalid and Outlook's Word engine discards it. The engine writes them for the
-	 * content lane, for columns and for images. NPPD-1975.
+	 * Outlook's Word engine discards a `px` length, and auto columns arrive as decimals.
+	 * NPPD-1975.
 	 */
 	public function test_dimension_attributes_are_bare_integers() {
 		list( , $image ) = $this->image_block();
@@ -779,8 +778,8 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 		);
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
-		preg_match_all( '/(?<![\w-])(?:width|height)=(["\'])\s*\d+(?:\.\d+)?\s*px\s*\1/i', $html, $offenders );
-		$this->assertSame( [], $offenders[0], 'No width or height attribute carries a px length.' );
+		preg_match_all( '/(?<![\w-])(?:width|height)=(["\'])\s*(?:\d+(?:\.\d+)?\s*px|\d*\.\d+)\s*\1/i', $html, $offenders );
+		$this->assertSame( [], $offenders[0], 'No width or height attribute carries a px length or a fraction.' );
 	}
 
 	/**
@@ -875,6 +874,8 @@ class Test_WC_Renderer_Visual_Fixes extends WP_UnitTestCase {
 			'css length stays'     => [ '<table style="width: 660px;" width="660px">', '<table style="width: 660px;" width="660">' ],
 			'percentage stays'     => [ '<table width="50%">', '<table width="50%">' ],
 			'bare integer stays'   => [ '<table width="24">', '<table width="24">' ],
+			'bare decimal floors'  => [ '<td width="214.67">', '<td width="214">' ],
+			'spaced equals'        => [ '<img width = "10px">', '<img width="10">' ],
 			'svg geometry stays'   => [ '<svg width="1.5px" height="1.5px"></svg>', '<svg width="1.5px" height="1.5px"></svg>' ],
 			'uppercase attribute'  => [ '<IMG WIDTH="10PX">', '<IMG width="10">' ],
 			'dimension in text'    => [ '<td>width="12px"</td>', '<td>width="12px"</td>' ],
