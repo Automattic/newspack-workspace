@@ -2498,6 +2498,27 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An unpaid gift whose order still asks to be paid shows no "We'll email…" line, since
+	 * the alert above already says to pay; one waiting on a manual payment keeps it.
+	 */
+	public function test_unpaid_gift_callout_only_while_payment_is_not_due() {
+		wp_set_current_user( $this->giver_id );
+		$render = fn( $gift ) => $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+
+		$due = $this->create_waiting_gift();
+		$due->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$due->get_parent()->data['status'] = 'pending';
+		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $due ) );
+		$this->assertStringNotContainsString( 'a link to their gift once your payment goes through', $render( $due ) );
+
+		$on_hold = $this->create_waiting_gift();
+		$on_hold->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$on_hold->get_parent()->data['status'] = 'on-hold';
+		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $on_hold ) );
+		$this->assertStringContainsString( 'a link to their gift once your payment goes through', $render( $on_hold ) );
+	}
+
+	/**
 	 * A gift refunded or cancelled before it was opened shows no dates to its giver.
 	 */
 	public function test_giver_sees_no_dates_for_a_gift_ended_before_it_was_opened() {

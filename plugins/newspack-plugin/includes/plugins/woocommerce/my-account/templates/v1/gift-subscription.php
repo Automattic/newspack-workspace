@@ -110,7 +110,7 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 </table>
 
 <?php
-if ( $is_giver && 'unpaid' === $state ) :
+if ( $is_giver && 'unpaid' === $state && ! ( $parent && $parent->needs_payment() ) ) :
 	My_Account_Gift_Subscriptions::render_callout(
 		'',
 		/* translators: %s: email address the gift is for. */
