@@ -29,7 +29,7 @@ $email_button_url   = '*GIFT_URL*';
 $email_button_label = __( 'View gift', 'newspack-plugin' );
 $email_after_button = __( 'You can see all the gifts you’ve given in My Account, under Subscriptions.', 'newspack-plugin' );
 /* translators: %s: link to the site. */
-$email_footer = __( 'You received this email because you sent a gift subscription on %s', 'newspack-plugin' );
+$email_footer = __( 'You received this email because you gave someone a gift subscription to %s', 'newspack-plugin' );
 
 $post_content =
 	'<!-- wp:group {"style":{"spacing":{"padding":{"top":"56px","bottom":"56px","left":"56px","right":"56px"}},"elements":{"link":{"color":{"textColor":"primary","text":"var:preset|color|primary"}}}},"layout":{"type":"constrained"}} -->
