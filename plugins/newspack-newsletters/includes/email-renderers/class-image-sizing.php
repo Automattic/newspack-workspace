@@ -53,13 +53,15 @@ final class Image_Sizing {
 	 * Resolving every percentage against the whole block instead sizes a nested gallery to
 	 * the row, several times the column it sits in.
 	 *
-	 * An image is never widened: its source's own width caps the width written on, so a
-	 * small image stays small inside a wide cell. The source width comes from the image's
-	 * `width` attribute, then its file name's `-WxH` suffix, then `$source_widths`, which
-	 * the block overrides build from the attachments their blocks name (see
-	 * source_widths()). An image none of those can measure is left as rendered:
-	 * writing the cell width onto it would enlarge an image smaller than its cell in every
-	 * client, which is worse than leaving it unsized for Outlook.
+	 * Whether an image may be widened follows core's CSS for the block, which is what the
+	 * editor and the site show. With `$fill`, an image takes its cell's width whatever its
+	 * file's size, as core's `width: 100%` does for media-text and for a gallery that crops
+	 * its images (the default). Without it, as for a gallery with cropping off, core shows
+	 * the image at its own size, so its source's width caps the width written on. That
+	 * source width comes from the image's `width` attribute, then its file name's `-WxH`
+	 * suffix, then `$source_widths`, which the block overrides build from the attachments
+	 * their blocks name (see source_widths()). An image none of those can measure is left
+	 * as rendered, rather than guessed at.
 	 *
 	 * A table's own horizontal padding comes off the width its cells share, so a padded
 	 * gallery inside a column sizes its images to what is left inside the padding.
@@ -74,10 +76,12 @@ final class Image_Sizing {
 	 *
 	 * @param string $html          Rendered block HTML.
 	 * @param int    $layout_width  Width in px the block was laid out in.
-	 * @param array  $source_widths Map of image `src` to the width in px of the file it serves.
+	 * @param bool   $fill          Whether images fill their cells whatever their file's size.
+	 * @param array  $source_widths Map of image `src` to the width in px of the file it serves,
+	 *                              used to cap an image when `$fill` is off.
 	 * @return string
 	 */
-	public static function size_cells( string $html, int $layout_width, array $source_widths = [] ): string {
+	public static function size_cells( string $html, int $layout_width, bool $fill = false, array $source_widths = [] ): string {
 		if ( $layout_width < 1 || false === stripos( $html, '<img' ) ) {
 			return $html;
 		}
@@ -129,11 +133,14 @@ final class Image_Sizing {
 				continue;
 			}
 
-			$source = self::source_width( $processor, $source_widths );
-			if ( null === $source ) {
-				continue;
+			$width = $cell['width'];
+			if ( ! $fill ) {
+				$source = self::source_width( $processor, $source_widths );
+				if ( null === $source ) {
+					continue;
+				}
+				$width = min( $width, $source );
 			}
-			$width  = min( $cell['width'], $source );
 			$height = self::scaled_height( $width, self::source_ratio( $processor ) );
 			$processor->set_attribute( 'width', (string) $width );
 			if ( null !== $height ) {
@@ -423,19 +430,15 @@ final class Image_Sizing {
 	 * Map each image a block names to the width of the file it serves, for `size_cells()`.
 	 *
 	 * The one WordPress lookup in this class, kept apart so the walk stays testable on
-	 * strings. Reads the block's own image (`mediaId`, as media-text stores it, or `id`)
-	 * and its inner image blocks (a gallery's), each at its own size slug, and keys the
-	 * width by the URL WordPress serves for that size, which is the `src` the package writes.
+	 * strings. Reads a gallery's inner image blocks, each at its own size slug, and keys
+	 * the width by the URL WordPress serves for that size, which is the `src` the package
+	 * writes. The package drops the `wp-image-{id}` class, so the URL is the join.
 	 *
 	 * @param array $parsed_block Parsed block.
 	 * @return array<string,int> Map of image URL to width in px.
 	 */
 	public static function source_widths( array $parsed_block ): array {
 		$images = [];
-		$attrs  = $parsed_block['attrs'] ?? [];
-		if ( ! empty( $attrs['mediaId'] ) ) {
-			$images[] = [ (int) $attrs['mediaId'], $attrs['mediaSizeSlug'] ?? 'full' ];
-		}
 		foreach ( $parsed_block['innerBlocks'] ?? [] as $inner ) {
 			if ( 'core/image' === ( $inner['blockName'] ?? '' ) && ! empty( $inner['attrs']['id'] ) ) {
 				$images[] = [ (int) $inner['attrs']['id'], $inner['attrs']['sizeSlug'] ?? 'full' ];

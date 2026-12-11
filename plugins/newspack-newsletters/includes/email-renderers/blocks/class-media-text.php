@@ -73,7 +73,7 @@ class Media_Text extends Package_Media_Text {
 			(int) Styles_Helper::parse_value( $rendering_context->get_layout_width_without_padding() ),
 			Nested_Blocks::variables_map()
 		);
-		$html        = Image_Sizing::size_cells( $html, $block_width, Image_Sizing::source_widths( $parsed_block ) );
+		$html        = Image_Sizing::size_cells( $html, $block_width, true ); // Core sets the media image to `width: 100%`.
 
 		if ( ! self::should_stack( $parsed_block ) ) {
 			return $html;

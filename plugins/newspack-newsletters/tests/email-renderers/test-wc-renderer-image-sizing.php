@@ -38,7 +38,7 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	private function size_cells( string $html, int $layout_width ): string {
 		preg_match_all( '/\bsrc="(https:\/\/example\.test\/[^"]+)"/i', $html, $srcs );
 
-		return Image_Sizing::size_cells( $html, $layout_width, array_fill_keys( $srcs[1], 4000 ) );
+		return Image_Sizing::size_cells( $html, $layout_width, false, array_fill_keys( $srcs[1], 4000 ) );
 	}
 
 	/**
@@ -605,6 +605,18 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * With `$fill`, an image takes its cell's width whatever its own, and an unmeasurable
+	 * one is sized too, as core's `width: 100%` would show them.
+	 */
+	public function test_fill_sizes_every_image_to_its_cell() {
+		$html  = '<table><tr><td style="width: 50%; padding: 10px;"><img width="150" height="100" src="https://example.org/small.jpg"><img src="https://example.org/unmeasured.jpg"></td></tr></table>';
+		$sized = Image_Sizing::size_cells( $html, self::LAYOUT_WIDTH, true );
+
+		$this->assertSame( 2, substr_count( $sized, 'width="286"' ), 'Both images fill the 286px cell: ' . $sized );
+		$this->assertStringContainsString( 'height="191"', $sized, 'The measured one keeps its proportions: ' . $sized );
+	}
+
+	/**
 	 * A table's own padding comes off the width its cells share.
 	 *
 	 * A gallery dropped into a padded cell renders as a table whose padding sits between
@@ -618,44 +630,43 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A full-size gallery image smaller than its cell keeps its own width.
+	 * A small full-size image follows core's gallery CSS: a cropped gallery stretches it
+	 * to its cell, and an uncropped one shows it at its own width.
 	 *
 	 * An unsuffixed original names no size in its URL and the package writes no width
-	 * attribute, so only the attachment says how wide the file is. Writing the cell width
-	 * on instead enlarged a 150px image to the cell in every client.
+	 * attribute, so in the uncropped case only the attachment says how wide the file is.
 	 */
-	public function test_small_full_size_gallery_image_is_not_widened() {
+	public function test_small_full_size_gallery_image_follows_the_crop_setting() {
 		$file = wp_tempnam( 'small.png' );
 		$im   = imagecreatetruecolor( 150, 100 );
 		imagepng( $im, $file );
 		$copy = sys_get_temp_dir() . '/small-gallery-image.png';
 		copy( $file, $copy );
 
-		$html = $this->render( $this->gallery_markup( 3, '', 'full', $copy ) );
+		$cropped = $this->render( $this->gallery_markup( 3, '', 'full', $copy ) );
+		$this->assertSame( [ 187, 187, 187 ], $this->content_image_widths( $cropped ), 'A cropped gallery stretches each image to its third, as core does: ' . $cropped );
 
-		$this->assertSame( [ 150, 150, 150 ], $this->content_image_widths( $html ), 'Each image keeps its 150px file width: ' . $html );
+		$uncropped = $this->render( $this->gallery_markup( 3, ',"imageCrop":false', 'full', $copy ) );
+		$this->assertSame( [ 150, 150, 150 ], $this->content_image_widths( $uncropped ), 'An uncropped gallery keeps each image at its 150px file width: ' . $uncropped );
 	}
 
 	/**
-	 * A gallery image serving a file narrower than its cell keeps the file's width.
+	 * An uncropped gallery image serving a file narrower than its cell keeps the file's width.
 	 *
 	 * A gallery at a smaller size slug serves `*-150x150.jpg`, so the file's own width is
-	 * there to be read and caps the cell's.
+	 * there to be read and caps the cell's, as core's `width: auto` does with cropping off.
 	 */
-	public function test_gallery_image_narrower_than_its_cell_is_not_widened() {
-		$html = $this->render( $this->gallery_markup( 3, '', 'thumbnail' ) );
+	public function test_uncropped_gallery_image_narrower_than_its_cell_is_not_widened() {
+		$html = $this->render( $this->gallery_markup( 3, ',"imageCrop":false', 'thumbnail' ) );
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
 		$this->assertSame( [ 150, 150, 150 ], $this->content_image_widths( $html ), 'Each image keeps its 150px file width, not the 187px cell: ' . $html );
 	}
 
 	/**
-	 * A media-text image smaller than its cell keeps its own size.
-	 *
-	 * Writing the cell's width onto it would stretch a small image across half the row,
-	 * which is the one thing the Word engine will do faithfully.
+	 * A media-text image smaller than its cell fills it, as core's `width: 100%` does.
 	 */
-	public function test_media_text_image_smaller_than_its_cell_is_not_widened() {
+	public function test_media_text_image_smaller_than_its_cell_fills_it() {
 		$id  = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
 		$src = esc_url( wp_get_attachment_url( $id ) );
 
@@ -668,8 +679,8 @@ class Test_WC_Renderer_Image_Sizing extends WP_UnitTestCase {
 		);
 
 		$this->assertNotSame( '', $html, 'The newsletter rendered.' );
-		$this->assertSame( [ 150 ], $this->content_image_widths( $html ), 'The image keeps its 150px, not the 286px cell: ' . $html );
-		$this->assertStringContainsString( 'height="100"', $html, 'And keeps its own height: ' . $html );
+		$this->assertSame( [ 286 ], $this->content_image_widths( $html ), 'The image fills its 286px half, as in the editor: ' . $html );
+		$this->assertStringContainsString( 'height="191"', $html, 'Its height keeps the 3:2 proportions: ' . $html );
 	}
 
 	/**
