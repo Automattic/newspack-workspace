@@ -1344,11 +1344,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'someone', Gift_Subscriptions::get_giver_name( $gift ) );
 
 		reset_phpmailer_instance();
-		$gift->update_meta_data( Gift_Subscriptions::META_OPENED, '' );
-		$method = new ReflectionMethod( Gift_Subscriptions::class, 'send_opened_email' );
-		$method->setAccessible( true );
-		$this->assertFalse( $method->invoke( null, $gift ) );
-		$this->assertSame( [], $this->get_last_email_recipients() );
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ), 'The gift still starts.' );
+		$this->assertSame( [], $this->get_last_email_recipients(), 'Nobody is emailed that it was opened.' );
 	}
 
 	/**
