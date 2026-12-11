@@ -68,8 +68,6 @@ $product    = $product_id ? \wc_get_product( $product_id ) : null;
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 	<?php
 	if ( $product ) :
-		$status_modifier = My_Account_UI_V1::get_subscription_status_modifier( $subscription );
-		$classes         = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 		?>
 		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
@@ -79,7 +77,7 @@ $product    = $product_id ? \wc_get_product( $product_id ) : null;
 				<?php if ( $is_group_subscription ) : ?>
 					<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></span>
 				<?php endif; ?>
-				<span class="<?php echo \esc_attr( implode( ' ', $classes ) ); ?>"><?php echo esc_html( My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
+				<?php My_Account_UI_V1::render_subscription_status( $subscription ); ?>
 			</span>
 		</div>
 	<?php endif; ?>

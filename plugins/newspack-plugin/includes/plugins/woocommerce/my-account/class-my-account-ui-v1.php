@@ -573,18 +573,24 @@ class My_Account_UI_V1 {
 	}
 
 	/**
-	 * Where the current page's back link goes: a single subscription, order or group page
-	 * links back to the list that holds it.
+	 * Where a page's back link goes: a single subscription, order or group page links back to
+	 * the list that holds it.
 	 *
+	 * @param string|null $endpoint The page's My Account endpoint. Defaults to the current one.
+	 * @param mixed       $value    The endpoint's value, such as a subscription ID. Defaults to the current one.
 	 * @return array{url: string, label: string}|null
 	 */
-	public static function get_page_back_link(): ?array {
-		if ( ! function_exists( 'WC' ) || ! \WC()->query ) {
-			return null;
+	public static function get_page_back_link( ?string $endpoint = null, mixed $value = null ): ?array {
+		if ( null === $endpoint ) {
+			if ( ! function_exists( 'WC' ) || ! \WC()->query ) {
+				return null;
+			}
+			$endpoint = (string) \WC()->query->get_current_endpoint();
+			$value    = \get_query_var( $endpoint );
 		}
-		$endpoint = \WC()->query->get_current_endpoint();
+		$id = \absint( $value );
 		if ( 'view-subscription' === $endpoint && function_exists( 'wcs_get_subscription' ) ) {
-			$subscription = \wcs_get_subscription( \absint( \get_query_var( 'view-subscription' ) ) );
+			$subscription = \wcs_get_subscription( $id );
 			if ( ! $subscription || ! \current_user_can( 'view_order', $subscription->get_id() ) || ! WooCommerce_Subscriptions::get_subscription_product_id( $subscription ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-subscription endpoint.
 				return null;
 			}
@@ -594,12 +600,11 @@ class My_Account_UI_V1 {
 			return self::get_back_link( $subscription );
 		}
 		if ( 'view-order' === $endpoint ) {
-			$order_id = \absint( \get_query_var( 'view-order' ) );
-			$order    = $order_id ? \wc_get_order( $order_id ) : false;
-			return $order && \current_user_can( 'view_order', $order_id ) ? self::get_back_link( $order ) : null; // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
+			$order = $id ? \wc_get_order( $id ) : false;
+			return $order && \current_user_can( 'view_order', $id ) ? self::get_back_link( $order ) : null; // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability, checked the same way by the view-order endpoint.
 		}
 		if ( Group_Subscription_MyAccount::GROUP_ENDPOINT === $endpoint ) {
-			$subscription = WooCommerce_Subscriptions::sanitize_subscription( \absint( \get_query_var( Group_Subscription_MyAccount::GROUP_ENDPOINT ) ) );
+			$subscription = WooCommerce_Subscriptions::sanitize_subscription( $id );
 			$user_id      = \get_current_user_id();
 			if ( ! $subscription || ! Group_Subscription::user_is_manager( $user_id, $subscription ) || count( Group_Subscription::get_managed_subscriptions_for_user( $user_id ) ) < 2 ) {
 				return null;

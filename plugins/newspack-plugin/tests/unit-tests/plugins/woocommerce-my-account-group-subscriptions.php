@@ -13,6 +13,8 @@ use Newspack\My_Account_Subscriptions;
 use Newspack\My_Account_UI_V1;
 
 require_once __DIR__ . '/../../mocks/wc-mocks.php';
+require_once __DIR__ . '/../../mocks/wc-account-menu-items.php';
+require_once __DIR__ . '/../../mocks/wc-my-account.php';
 
 /**
  * Seats, cards, the group page and the member's subscription page.
@@ -30,6 +32,9 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		update_option( 'date_format', 'F j, Y' );
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
 	}
 
 	/**
@@ -40,6 +45,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$subscriptions_database = [];
 		$products_database      = [];
 		Group_Subscription::reset_cache();
+		unset( $GLOBALS['newspack_test_is_account_page'] );
 		parent::tear_down();
 	}
 
@@ -181,8 +187,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A full group says so in words, with a meter in the default color, and keeps Invite
-	 * people focusable but unavailable rather than opening a dialog that can't invite.
+	 * A full group says so in words, with a meter in the default color, keeps Invite people
+	 * focusable but unavailable, and Invite in bulk explains the seat limit.
 	 */
 	public function test_full_group_says_it_is_full_without_a_warning_color() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -195,11 +201,13 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '>3 of 3 seats used</p>', $html );
 		$this->assertStringContainsString( 'Remove a member or cancel an invitation to free a seat.', $html );
-		$this->assertStringNotContainsString( ' left', $html );
+		$this->assertDoesNotMatchRegularExpression( '#>\s*\d+ left\s*</p>#', $html );
 		$this->assertStringContainsString( 'class="newspack-ui__meter"', $html );
 		$this->assertStringNotContainsString( 'newspack-ui__meter--', $html );
 		$this->assertMatchesRegularExpression( '#aria-disabled="true"\s+aria-describedby="newspack-my-account__group-seats__hint"#', $header );
-		$this->assertStringNotContainsString( 'newspack-my-account__subscription--invite-bulk', $header );
+		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $header );
+		$this->assertStringContainsString( 'This group has reached its seat limit.', $html );
+		$this->assertStringNotContainsString( 'You can invite', $html );
 	}
 
 	/**
@@ -296,15 +304,173 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 			]
 		);
 		$header = ob_get_clean();
+		$details = static function ( WC_Subscription $subscription ): void {
+			include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/subscription-details.php';
+		};
+		add_action( 'woocommerce_subscription_details_table', $details );
 		$render_page = static function ( WC_Subscription $subscription ): string {
 			ob_start();
 			include dirname( __DIR__, 3 ) . '/includes/plugins/woocommerce/my-account/templates/v1/view-subscription.php';
 			return ob_get_clean();
 		};
 		$page        = $render_page( $subscription );
+		remove_action( 'woocommerce_subscription_details_table', $details );
 
 		$this->assertStringNotContainsString( 'newspack-my-account__subscription--leave-group', explode( '</header>', $header )[0] );
 		$this->assertStringContainsString( 'id="newspack-my-account__confirm-leave-group"', $header );
+		$this->assertGreaterThan( (int) strpos( $page, 'subscription_details' ), (int) strpos( $page, 'id="leave-group"' ) );
+		$this->assertMatchesRegularExpression( '#<td>\s*Group owner\s*</td>#', $page );
 		$this->assertMatchesRegularExpression( '#<section id="leave-group" class="newspack-my-account__settings-row[^"]*">.*<h2 class="newspack-ui__font--m">Leave group</h2>.*Your access ends as soon as you leave\..*newspack-ui__button--destructive newspack-ui__button--outline newspack-ui__button--small newspack-my-account__subscription--leave-group#s', $page );
+	}
+	/**
+	 * The hint under the count explains pending invitations only when there are some, and
+	 * offers only the ways to free a seat that the group has.
+	 */
+	public function test_seats_hint_follows_what_holds_the_seats() {
+		$seats = [
+			'used'     => 5,
+			'capacity' => 6,
+			'free'     => 1,
+			'people'   => 4,
+			'pending'  => 1,
+		];
+
+		$this->assertSame( "4 members and 1 pending invitation. An invitation holds a seat until it's accepted, canceled or expires.", Group_Subscription_MyAccount::get_seats_hint( $seats ) );
+		$this->assertSame( 83, Group_Subscription_MyAccount::get_seats_fill( $seats ) );
+		$this->assertSame( '', Group_Subscription_MyAccount::get_seats_hint( array_merge( $seats, [ 'pending' => 0 ] ) ) );
+		$this->assertSame( 'Remove a member or cancel an invitation to free a seat.', Group_Subscription_MyAccount::get_seats_hint( array_merge( $seats, [ 'free' => 0 ] ) ) );
+		$this->assertSame(
+			'Remove a member to free a seat.',
+			Group_Subscription_MyAccount::get_seats_hint(
+				array_merge(
+					$seats,
+					[
+						'free'    => 0,
+						'pending' => 0,
+					]
+				)
+			)
+		);
+		$this->assertSame( 100, Group_Subscription_MyAccount::get_seats_fill( array_merge( $seats, [ 'free' => 0 ] ) ) );
+	}
+
+	/**
+	 * A member promoted to manager sees the seats and the way to the group page, as the
+	 * owner does, not the member's "Shared by" line.
+	 */
+	public function test_promoted_manager_sees_seats_and_the_group_link() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$manager_id   = $this->add_member( $subscription, 'Priya Natarajan' );
+		Group_Subscription::add_manager( $subscription, $manager_id );
+		Group_Subscription::reset_cache();
+
+		$manager_line = Group_Subscription_MyAccount::get_group_line( $subscription, $manager_id );
+
+		$this->assertStringStartsWith( '<bdi>Harbor Street Desk</bdi>: 2 of 6 seats used', $manager_line );
+		$this->assertStringContainsString( '>Manage group</a>', $manager_line );
+		$this->assertStringNotContainsString( 'Shared by', $manager_line );
+	}
+
+	/**
+	 * The page's free seats run out at the same moment the server starts refusing invitations,
+	 * and come back together, for a flat group and for a per-seat group of one.
+	 */
+	public function test_free_seats_match_the_invite_gate() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 3 );
+		$this->add_member( $subscription, 'Marcus Bell' );
+
+		$first  = Group_Subscription_Invite::generate_invite( $subscription, 'sam.lee@example.test', false );
+		$second = Group_Subscription_Invite::generate_invite( $subscription, 'ana.ruiz@example.test', false );
+		$full   = Group_Subscription_MyAccount::get_seats( $subscription );
+		Group_Subscription_Invite::cancel_invite( $subscription, 'sam.lee@example.test' );
+		$freed = Group_Subscription_MyAccount::get_seats( $subscription );
+		$again = Group_Subscription_Invite::generate_invite( $subscription, 'ana.ruiz@example.test', false );
+
+		$this->assertNotWPError( $first );
+		$this->assertSame( 'newspack_group_subscription_invite_limit_reached', $second->get_error_code() );
+		$this->assertSame( 0, $full['free'] );
+		$this->assertTrue( Group_Subscription_MyAccount::is_full( $full ) );
+		$this->assertSame( 1, $freed['free'] );
+		$this->assertNotWPError( $again );
+
+		wc_create_mock_product(
+			[
+				'id'   => 9801,
+				'meta' => [
+					Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled'      => 'yes',
+					Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+				],
+			]
+		);
+		$one_seat = wcs_create_subscription(
+			[
+				'customer_id' => $owner_id,
+				'status'      => 'active',
+			]
+		);
+		$one_seat->add_item(
+			new WC_Order_Item_Product(
+				[
+					'product_id' => 9801,
+					'quantity'   => 1,
+				]
+			)
+		);
+		$one_seat->save();
+
+		$refused = Group_Subscription_Invite::generate_invite( $one_seat, 'sam.lee@example.test', false );
+
+		$this->assertSame( 'newspack_group_subscription_invite_limit_reached', $refused->get_error_code() );
+		$this->assertTrue( Group_Subscription_MyAccount::is_full( Group_Subscription_MyAccount::get_seats( $one_seat ) ) );
+	}
+
+	/**
+	 * A group page links back to the picker only for someone with more than one group to pick
+	 * from, and a member who can't manage the group gets no link to it.
+	 */
+	public function test_group_page_back_link_needs_a_second_group() {
+		$owner_id  = $this->create_reader( 'Olivia Grant' );
+		$first     = $this->create_group( $owner_id, 6 );
+		$member_id = $this->add_member( $first, 'Tom Okafor' );
+		wp_set_current_user( $owner_id );
+
+		$with_one = My_Account_UI_V1::get_page_back_link( Group_Subscription_MyAccount::GROUP_ENDPOINT, $first->get_id() );
+		$this->create_group( $owner_id, 6 );
+		$with_two = My_Account_UI_V1::get_page_back_link( Group_Subscription_MyAccount::GROUP_ENDPOINT, $first->get_id() );
+		wp_set_current_user( $member_id );
+		$as_member = My_Account_UI_V1::get_page_back_link( Group_Subscription_MyAccount::GROUP_ENDPOINT, $first->get_id() );
+
+		$this->assertNull( $with_one );
+		$this->assertSame( 'Back to groups', $with_two['label'] );
+		$this->assertStringContainsString( Group_Subscription_MyAccount::GROUP_ENDPOINT, $with_two['url'] );
+		$this->assertNull( $as_member );
+	}
+
+	/**
+	 * A member opens the owner's subscription through the read capability the group grants
+	 * on account pages, and gets the same link back to the subscriptions.
+	 */
+	public function test_member_subscription_page_links_back_to_subscriptions() {
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = $this->create_group( $owner_id, 6 );
+		$subscription->add_item( new WC_Order_Item_Product( [ 'product_id' => 9802 ] ) );
+		$subscription->save();
+		$member_id                                = $this->add_member( $subscription, 'Tom Okafor' );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		$with_subscriptions                       = function ( $items ) {
+			return $items + [ 'subscriptions' => 'Subscriptions' ];
+		};
+		add_filter( 'newspack_test_wc_account_menu_items', $with_subscriptions );
+		add_filter( 'map_meta_cap', [ Group_Subscription_MyAccount::class, 'grant_group_member_view_order_cap' ], 15, 4 );
+		wp_set_current_user( $member_id );
+
+		$back_link = My_Account_UI_V1::get_page_back_link( 'view-subscription', $subscription->get_id() );
+		remove_filter( 'map_meta_cap', [ Group_Subscription_MyAccount::class, 'grant_group_member_view_order_cap' ], 15 );
+		remove_filter( 'newspack_test_wc_account_menu_items', $with_subscriptions );
+
+		$this->assertSame( 'Back to subscriptions', $back_link['label'] ?? null );
+		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), $back_link['url'] );
 	}
 }

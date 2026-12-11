@@ -34,16 +34,12 @@ $members             = Group_Subscription::get_members( $subscription );
 $all_invites         = \Newspack\Group_Subscription_Invite::get_invites( $subscription );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
 
-$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
-$status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
 ?>
 <div class="newspack-my-account__group">
 	<header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
 		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l" data-group-name><?php echo esc_html( $settings['name'] ); ?></h1>
-			<span class="newspack-my-account__title-badges">
-				<span class="<?php echo esc_attr( implode( ' ', $status_badge_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
-			</span>
+			<span class="newspack-my-account__title-badges"><?php \Newspack\My_Account_UI_V1::render_subscription_status( $subscription ); ?></span>
 		</div>
 		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--align-center newspack-ui__stack--gap-1">
 			<div class="newspack-my-account__subscription--actions-container newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
@@ -72,7 +68,7 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 				// only inviting is tied to an active group.
 				$show_invite_actions = $is_active && ! $is_completely_empty;
 				$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
-				$is_full             = null !== $seats['free'] && 0 === $seats['free'];
+				$is_full             = Group_Subscription_MyAccount::is_full( $seats );
 				?>
 				<?php if ( $show_invite_actions ) : ?>
 					<button
@@ -100,11 +96,9 @@ $status_badge_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $stat
 								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
 									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
 								</li>
-								<?php if ( ! $is_full ) : ?>
-									<li>
-										<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
-									</li>
-								<?php endif; ?>
+								<li>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
+								</li>
 							<?php endif; ?>
 							<li>
 								<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group--rename"><?php echo esc_html( $rename_label ); ?></button>

@@ -23,12 +23,12 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 	<tbody>
 		<?php // No status row. ?>
 		<?php
-		$owner_group_line = ! $is_group_member_subscription && get_current_user_id() === (int) $subscription->get_user_id() ? Group_Subscription_MyAccount::get_group_line( $subscription, get_current_user_id() ) : '';
-		if ( '' !== $owner_group_line ) :
+		$manager_group_line = Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_manager( get_current_user_id(), $subscription ) ? Group_Subscription_MyAccount::get_group_line( $subscription, get_current_user_id() ) : '';
+		if ( '' !== $manager_group_line && ! $is_group_member_subscription ) :
 			?>
 			<tr>
 				<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
-				<td><?php echo wp_kses( $owner_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
+				<td><?php echo wp_kses( $manager_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
 			</tr>
 		<?php endif; ?>
 		<?php if ( ! $is_group_member_subscription ) : ?>
@@ -116,7 +116,14 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			$product_for_row = $product_id ? wc_get_product( $product_id ) : null;
 			$product_name    = $product_for_row ? trim( (string) $product_for_row->get_name() ) : '';
 			$group_name      = isset( $group_settings['name'] ) ? trim( (string) $group_settings['name'] ) : '';
-			if ( '' !== $group_name && $group_name !== $product_name ) :
+			if ( '' !== $manager_group_line ) :
+				?>
+				<tr>
+					<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
+					<td><?php echo wp_kses( $manager_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
+				</tr>
+				<?php
+			elseif ( '' !== $group_name && $group_name !== $product_name ) :
 				?>
 				<tr>
 					<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>

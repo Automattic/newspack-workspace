@@ -32,6 +32,10 @@
 			line-height: var(--newspack-ui-line-height-small);
 		}
 
+		.newspack-ui__box__actions {
+			justify-content: center;
+		}
+
 		.newspack-ui__box__actions > svg {
 			align-self: flex-end;
 			color: var(--newspack-ui-color-text-subtle);

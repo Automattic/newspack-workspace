@@ -285,7 +285,8 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 				'actions' => array_diff_key( wc_get_account_orders_actions( $order ), [ 'view' => true ] ),
 			]
 		);
-		$html = ob_get_clean();
+		$html      = ob_get_clean();
+		$back_link = My_Account_UI_V1::get_back_link( $order );
 		remove_filter( 'woocommerce_my_account_my_orders_actions', $extra_action );
 		remove_filter( 'newspack_test_wc_account_menu_items', $with_donations );
 		unset( $GLOBALS['teams_mock_subscriptions'] );
@@ -299,5 +300,12 @@ class Newspack_Test_My_Account_Order_Header extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '>View</a>', $html );
 		$this->assertStringContainsString( 'Renewal for <a class="newspack-ui__link"', $header );
 		$this->assertStringNotContainsString( 'back-link', $html );
+		$this->assertSame(
+			[
+				'url'   => wc_get_account_endpoint_url( 'donations' ),
+				'label' => 'Back to donations',
+			],
+			$back_link
+		);
 	}
 }

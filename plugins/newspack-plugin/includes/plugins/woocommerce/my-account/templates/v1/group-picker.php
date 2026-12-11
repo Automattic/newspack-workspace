@@ -44,20 +44,18 @@ usort(
 	<div class="newspack-ui__grid">
 		<?php foreach ( $managed as $subscription ) : ?>
 			<?php
-			$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			$count_label     = Group_Subscription_MyAccount::get_seats_label( Group_Subscription_MyAccount::get_seats( $subscription ) );
-			$status_modifier = \Newspack\My_Account_UI_V1::get_subscription_status_modifier( $subscription );
-			$status_classes = [ 'newspack-ui__badge', 'newspack-ui__badge--' . ( $status_modifier ? $status_modifier : 'secondary' ) ];
+			$settings    = Group_Subscription_Settings::get_subscription_settings( $subscription );
+			$count_label = Group_Subscription_MyAccount::get_seats_label( Group_Subscription_MyAccount::get_seats( $subscription ) );
 			?>
 			<a href="<?php echo esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ); ?>" class="newspack-ui__box newspack-ui__box--border newspack-my-account__group-picker__card">
 				<div class="newspack-my-account__group-picker__card__content">
-					<span class="newspack-my-account__group-picker__card__name"><?php echo esc_html( $settings['name'] ); ?></span>
+					<div class="newspack-my-account__subscription-card__heading">
+						<span class="newspack-my-account__group-picker__card__name newspack-my-account__subscription-card__title"><?php echo esc_html( $settings['name'] ); ?></span>
+						<span class="newspack-my-account__title-badges"><?php \Newspack\My_Account_UI_V1::render_subscription_status( $subscription ); ?></span>
+					</div>
 					<span class="newspack-my-account__group-picker__card__meta"><?php echo esc_html( $count_label ); ?></span>
 				</div>
 				<div class="newspack-ui__box__actions">
-					<div class="newspack-ui__box__badges">
-						<span class="<?php echo esc_attr( implode( ' ', $status_classes ) ); ?>"><?php echo esc_html( \Newspack\My_Account_UI_V1::get_subscription_status_label( $subscription ) ); ?></span>
-					</div>
 					<?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?>
 				</div>
 			</a>

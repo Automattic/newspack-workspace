@@ -323,23 +323,82 @@ class Group_Subscription_MyAccount {
 	 *         `capacity` and `free` are null when the group has no seat limit.
 	 */
 	public static function get_seats( \WC_Subscription $subscription ): array {
-		$people   = Group_Subscription::get_member_count( $subscription );
-		$pending  = count( Group_Subscription_Invite::get_invites( $subscription, false ) );
-		$capacity = Group_Subscription::get_member_capacity( $subscription );
-		$used     = $people + $pending;
+		$people  = Group_Subscription::get_member_count( $subscription );
+		$pending = count( Group_Subscription_Invite::get_invites( $subscription, false ) );
 		return [
-			'used'     => $used,
-			'capacity' => $capacity,
-			'free'     => null === $capacity ? null : max( 0, $capacity - $used ),
+			'used'     => $people + $pending,
+			'capacity' => Group_Subscription::get_member_capacity( $subscription ),
+			'free'     => Group_Subscription_Bulk_Invite::seats_available( $subscription ),
 			'people'   => $people,
 			'pending'  => $pending,
 		];
 	}
 
 	/**
+	 * Whether a group has a seat limit and no seat left under it.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return bool
+	 */
+	public static function is_full( array $seats ): bool {
+		return null !== $seats['free'] && 0 === $seats['free'];
+	}
+
+	/**
+	 * How much of the seats meter to fill, as a percentage.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return int
+	 */
+	public static function get_seats_fill( array $seats ): int {
+		if ( self::is_full( $seats ) ) {
+			return 100;
+		}
+		if ( empty( $seats['capacity'] ) ) {
+			return 0;
+		}
+		return (int) min( 100, round( 100 * $seats['used'] / $seats['capacity'] ) );
+	}
+
+	/**
+	 * The line under the seat count: how to free a seat when the group is full, or what
+	 * holds the seats while invitations are pending. Empty when the count says it all.
+	 *
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
+	 *
+	 * @return string Unescaped text.
+	 */
+	public static function get_seats_hint( array $seats ): string {
+		if ( self::is_full( $seats ) ) {
+			return $seats['pending'] > 0
+				? __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' )
+				: __( 'Remove a member to free a seat.', 'newspack-plugin' );
+		}
+		if ( 0 === $seats['pending'] ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: number of people in the group, such as "4 members", 2: number of pending invitations, such as "1 pending invitation" */
+			__( '%1$s and %2$s. An invitation holds a seat until it\'s accepted, canceled or expires.', 'newspack-plugin' ),
+			sprintf(
+				/* translators: %s: number of people in the group */
+				_n( '%s member', '%s members', $seats['people'], 'newspack-plugin' ),
+				number_format_i18n( $seats['people'] )
+			),
+			sprintf(
+				/* translators: %s: number of pending invitations */
+				_n( '%s pending invitation', '%s pending invitations', $seats['pending'], 'newspack-plugin' ),
+				number_format_i18n( $seats['pending'] )
+			)
+		);
+	}
+
+	/**
 	 * The seat count as a phrase, such as "5 of 6 seats used".
 	 *
-	 * @param array $seats Seats, from get_seats().
+	 * @param array{used: int, capacity: int|null, free: int|null, people: int, pending: int} $seats Seats, from get_seats().
 	 *
 	 * @return string Unescaped text.
 	 */
@@ -361,7 +420,8 @@ class Group_Subscription_MyAccount {
 
 	/**
 	 * The line a group subscription's card and details show about the group: its seats and a
-	 * link to manage it for anyone who manages it, or who shared it for a member.
+	 * link to the group page for the owner and the managers, and who shares it for any other
+	 * member.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param int              $user_id      The reader looking at it.
@@ -377,7 +437,7 @@ class Group_Subscription_MyAccount {
 		$is_owner   = $user_id === (int) $subscription->get_user_id();
 		$manages    = $is_owner || Group_Subscription::user_is_manager( $user_id, $subscription );
 		$parts      = [];
-		if ( $is_owner ) {
+		if ( $manages ) {
 			$seats   = self::get_seats_label( self::get_seats( $subscription ) );
 			$parts[] = '' !== $group_name
 				? sprintf(
@@ -405,7 +465,7 @@ class Group_Subscription_MyAccount {
 				$parts[] = '<bdi>' . \esc_html( $group_name ) . '</bdi>';
 			}
 		}
-		if ( $manages && self::is_group_page_available() ) {
+		if ( $manages && Content_Gate::is_newspack_feature_enabled() && self::is_group_page_available() ) {
 			$parts[] = sprintf(
 				'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
 				\esc_url( self::get_group_url( $subscription ) ),

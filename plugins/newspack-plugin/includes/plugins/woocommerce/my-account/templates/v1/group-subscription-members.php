@@ -30,15 +30,13 @@ if ( ! empty( $managers_and_members ) ) {
 		$members_by_id[ $member_user->ID ] = $member_user;
 	}
 }
-// The seat limit, not the owner-inclusive configured limit: $members excludes the owner,
-// so this is the threshold the server actually gates additions and invites on.
-$member_limit         = Group_Subscription::get_member_seat_limit( $subscription );
 $all_invites          = Group_Subscription_Invite::get_invites( $subscription );
 $pending_invites      = Group_Subscription_Invite::get_invites( $subscription, false );
 $current_user_id      = get_current_user_id();
 $invite_link          = Group_Subscription_Invite::get_link_invite( $subscription );
 $invite_link_url      = $invite_link ? Group_Subscription_Invite::get_link_invite_url( $subscription->get_id(), $invite_link['key'] ) : '';
-$is_at_limit         = $member_limit > 0 && ( count( $members ) + count( $pending_invites ) ) >= $member_limit;
+$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
+$is_at_limit         = Group_Subscription_MyAccount::is_full( $seats );
 $is_manageable       = Group_Subscription_MyAccount::is_subscription_manageable( $subscription );
 // Role changes (and touching peer managers) are the owner's call; a manager only manages plain members.
 $viewer_is_owner     = $current_user_id === (int) $subscription->get_user_id();
@@ -46,7 +44,6 @@ $is_active           = Group_Subscription_MyAccount::is_subscription_active( $su
 $active_tab          = ( isset( $_GET['activeTab'] ) && 'invites' === sanitize_key( wp_unslash( $_GET['activeTab'] ) ) ) ? 'invites' : 'members'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 $group_label_lower   = Group_Subscription::get_label_lower( 'singular' );
 $is_completely_empty = empty( $members ) && empty( $all_invites );
-$seats               = Group_Subscription_MyAccount::get_seats( $subscription );
 $owner_id            = (int) $subscription->get_user_id();
 
 /**
@@ -94,6 +91,32 @@ $render_search_field = static function ( string $list, string $label, string $st
 <?php endif; ?>
 
 <div class="newspack-my-account__group_subscription__content" data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>" data-invite-link="<?php echo esc_attr( $invite_link_url ); ?>">
+<?php
+if ( $is_active && null !== $seats['capacity'] ) :
+	$seats_hint = Group_Subscription_MyAccount::get_seats_hint( $seats );
+	?>
+	<section class="newspack-my-account__group-seats">
+		<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
+			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
+				<p class="newspack-ui__font--bold"><?php echo esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) ); ?></p>
+				<?php if ( $seats['free'] > 0 ) : ?>
+					<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
+						<?php
+						/* translators: %s: number of seats still free */
+						echo esc_html( sprintf( _n( '%s left', '%s left', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) ) );
+						?>
+					</p>
+				<?php endif; ?>
+			</div>
+			<div class="newspack-ui__meter" aria-hidden="true">
+				<span class="newspack-ui__meter__fill" style="width: <?php echo esc_attr( Group_Subscription_MyAccount::get_seats_fill( $seats ) ); ?>%"></span>
+			</div>
+			<?php if ( '' !== $seats_hint ) : ?>
+				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $seats_hint ); ?></p>
+			<?php endif; ?>
+		</div>
+	</section>
+<?php endif; ?>
 <?php if ( $is_completely_empty ) : ?>
 	<div class="newspack-ui__box newspack-ui__box--border newspack-ui__box--text-center newspack-ui__box--2x-large">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-1">
@@ -111,7 +134,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 			</p>
 			<?php if ( $is_active ) : ?>
 				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-my-account__group_subscription__empty-actions">
-					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide newspack-my-account__subscription--invite-member"><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
+					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide newspack-my-account__subscription--invite-member"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
 					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate <?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
@@ -121,46 +144,6 @@ $render_search_field = static function ( string $list, string $label, string $st
 		</div>
 	</div>
 <?php else : ?>
-	<?php
-	if ( $is_active && null !== $seats['capacity'] ) :
-		$seats_fill = $seats['capacity'] > 0 ? (int) min( 100, round( 100 * $seats['used'] / $seats['capacity'] ) ) : 100;
-		$seats_hint = 0 === $seats['free']
-			? __( 'Remove a member or cancel an invitation to free a seat.', 'newspack-plugin' )
-			: sprintf(
-				/* translators: 1: number of people in the group, such as "4 members", 2: number of pending invitations, such as "1 pending invitation" */
-				__( '%1$s and %2$s. Invitations hold a seat until someone accepts or you cancel them.', 'newspack-plugin' ),
-				sprintf(
-					/* translators: %s: number of people in the group */
-					_n( '%s member', '%s members', $seats['people'], 'newspack-plugin' ),
-					number_format_i18n( $seats['people'] )
-				),
-				sprintf(
-					/* translators: %s: number of pending invitations */
-					_n( '%s pending invitation', '%s pending invitations', $seats['pending'], 'newspack-plugin' ),
-					number_format_i18n( $seats['pending'] )
-				)
-			);
-		?>
-		<section class="newspack-my-account__group-seats">
-			<div class="newspack-ui__box newspack-ui__spacing-bottom--0 newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1">
-				<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-baseline newspack-ui__stack--gap-1">
-					<p class="newspack-ui__font--bold"><?php echo esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) ); ?></p>
-					<?php if ( $seats['free'] > 0 ) : ?>
-						<p class="newspack-ui__font--xs newspack-ui__color-text-gray">
-							<?php
-							/* translators: %s: number of seats still free */
-							echo esc_html( sprintf( _n( '%s left', '%s left', $seats['free'], 'newspack-plugin' ), number_format_i18n( $seats['free'] ) ) );
-							?>
-						</p>
-					<?php endif; ?>
-				</div>
-				<div class="newspack-ui__meter" aria-hidden="true">
-					<span class="newspack-ui__meter__fill" style="width: <?php echo esc_attr( $seats_fill ); ?>%"></span>
-				</div>
-				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__font--xs newspack-ui__color-text-gray"><?php echo esc_html( $seats_hint ); ?></p>
-			</div>
-		</section>
-	<?php endif; ?>
 	<div class="newspack-ui__tabs newspack-my-account__group_subscription__tabs">
 		<div class="newspack-ui__tabs__list" role="tablist">
 			<button
@@ -383,7 +366,7 @@ $render_search_field = static function ( string $list, string $label, string $st
 					</span>
 				</td>
 				<td class="newspack-my-account__group_subscription__wide-only"><?php echo $invite_status; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered from render_status(), which escapes. ?></td>
-				<td class="newspack-my-account__group_subscription__wide-only"><?php echo esc_html( $invite_expires ? $invite_expires : '—' ); ?></td>
+				<td class="newspack-my-account__group_subscription__wide-only"><?php echo esc_html( $invite_expires && ! $invite_expired ? $invite_expires : '—' ); ?></td>
 				<td class="newspack-my-account__group_subscription__invites--actions order-actions">
 					<div class="newspack-ui__dropdown">
 						<button class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--small newspack-ui__dropdown__toggle newspack-ui__button--icon" aria-expanded="false">
