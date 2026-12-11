@@ -241,8 +241,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringStartsWith( '<bdi>Harbor Street Desk</bdi>: 2 of 6 seats used', $owner_line );
 		$this->assertStringContainsString( '>Manage group</a>', $owner_line );
-		$this->assertStringStartsWith( 'Shared by Olivia Grant', $member_line );
-		$this->assertStringContainsString( 'Harbor Street Desk', $member_line );
+		$this->assertSame( 'Shared by Olivia Grant', $member_line );
 		$this->assertStringNotContainsString( 'Manage group', $member_line );
 		$this->assertSame( 'Manage subscription', My_Account_Subscriptions::get_card_action_label( $subscription, $owner_id ) );
 		$this->assertSame( 'View subscription', My_Account_Subscriptions::get_card_action_label( $subscription, $member_id ) );
@@ -404,7 +403,8 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 	/**
 	 * A member promoted to manager sees the seats and the way to the group page, as the
-	 * owner does, not the member's "Shared by" line.
+	 * owner does, not the member's "Shared by" line. The group's name already titles the
+	 * subscription for them, so the line leaves it out.
 	 */
 	public function test_promoted_manager_sees_seats_and_the_group_link() {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
@@ -415,9 +415,80 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 
 		$manager_line = Group_Subscription_MyAccount::get_group_line( $subscription, $manager_id );
 
-		$this->assertStringStartsWith( '<bdi>Harbor Street Desk</bdi>: 2 of 6 seats used', $manager_line );
+		$this->assertStringStartsWith( '2 of 6 seats used', $manager_line );
 		$this->assertStringContainsString( '>Manage group</a>', $manager_line );
 		$this->assertStringNotContainsString( 'Shared by', $manager_line );
+		$this->assertStringNotContainsString( 'Harbor Street Desk', $manager_line );
+	}
+
+	/**
+	 * A member knows a group subscription by its group's name, and so does a member promoted
+	 * to manager. The owner who pays for it keeps the product's name, as does a member of a
+	 * group with no name of its own and anyone outside the group.
+	 *
+	 * @dataProvider subscription_titles
+	 *
+	 * @param string $reader     Who reads the subscription: owner, member, manager or stranger.
+	 * @param string $group_name The group's own name.
+	 * @param string $title      The name the reader sees.
+	 */
+	public function test_subscription_title_follows_who_is_reading( string $reader, string $group_name, string $title ) {
+		global $products_database;
+		$product_id                       = 9101;
+		$products_database[ $product_id ] = new WC_Product(
+			[
+				'id'   => $product_id,
+				'name' => 'Weekend Print Edition',
+			]
+		);
+		$owner_id     = $this->create_reader( 'Olivia Grant' );
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'    => $owner_id,
+				'status'         => 'active',
+				'billing_period' => 'month',
+				'items'          => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => $product_id,
+							'name'       => 'Weekend Print Edition',
+						]
+					),
+				],
+			]
+		);
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', '6' );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', $group_name );
+		$subscription->save();
+		$reader_id = $owner_id;
+		if ( 'stranger' === $reader ) {
+			$reader_id = $this->create_reader( 'Jo Park' );
+		} elseif ( 'owner' !== $reader ) {
+			$reader_id = $this->add_member( $subscription, 'Tom Okafor' );
+		}
+		if ( 'manager' === $reader ) {
+			Group_Subscription::add_manager( $subscription, $reader_id );
+			Group_Subscription::reset_cache();
+		}
+
+		$this->assertSame( $title, My_Account_Subscriptions::get_name( $subscription, $reader_id ) );
+		$this->assertSame( 'Weekend Print Edition', My_Account_Subscriptions::get_name( $subscription ) );
+	}
+
+	/**
+	 * Readers, group names and the title each reader sees.
+	 *
+	 * @return array
+	 */
+	public function subscription_titles(): array {
+		return [
+			'member of a named group'         => [ 'member', 'Harbor Street Desk', 'Harbor Street Desk' ],
+			'member of an unnamed group'      => [ 'member', '', 'Weekend Print Edition' ],
+			'manager promoted from the group' => [ 'manager', 'Harbor Street Desk', 'Harbor Street Desk' ],
+			'owner'                           => [ 'owner', 'Harbor Street Desk', 'Weekend Print Edition' ],
+			'reader outside the group'        => [ 'stranger', 'Harbor Street Desk', 'Weekend Print Edition' ],
+		];
 	}
 
 	/**

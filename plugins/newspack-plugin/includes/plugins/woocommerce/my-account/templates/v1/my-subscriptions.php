@@ -55,12 +55,12 @@ if ( $lead_ended ) {
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $subscription,
-					'title'        => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),
+					'title'        => esc_html( My_Account_Subscriptions::get_name( $subscription, $user_id ) ),
 					'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
 					'meta'         => $meta,
 					'action_label' => My_Account_Subscriptions::get_card_action_label( $subscription, $user_id ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription ) ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription, $user_id ) ),
 				]
 			);
 		endforeach;
@@ -89,11 +89,11 @@ if ( $has_institutions ) {
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $lead_ended,
-					'title'        => esc_html( My_Account_Subscriptions::get_name( $lead_ended ) ),
+					'title'        => esc_html( My_Account_Subscriptions::get_name( $lead_ended, $user_id ) ),
 					'meta'         => My_Account_Subscriptions::hides_billing( $lead_ended, $user_id ) ? [] : [ $lead_ended->get_formatted_order_total() ],
 					'action_label' => __( 'View subscription', 'newspack-plugin' ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, My_Account_Subscriptions::get_name( $lead_ended ) ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, My_Account_Subscriptions::get_name( $lead_ended, $user_id ) ),
 				]
 			);
 			?>
@@ -141,7 +141,7 @@ if ( $has_institutions ) {
 				?>
 			<tr class="order woocommerce-orders-table__row woocommerce-orders-table__row--status-<?php echo esc_attr( $subscription->get_status() ); ?>">
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-product-name" data-title="<?php esc_attr_e( 'Product', 'newspack-plugin' ); ?>">
-					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>"><?php echo esc_html( My_Account_Subscriptions::get_name( $subscription ) ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
+					<a href="<?php echo esc_url( $subscription->get_view_order_url() ); ?>"><?php echo esc_html( My_Account_Subscriptions::get_name( $subscription, $user_id ) ); ?><?php Newspack_UI_Icons::print_svg( 'chevronRight' ); ?></a>
 				</td>
 				<td class="woocommerce-orders-table__cell woocommerce-orders-table__cell-order-status" data-title="<?php esc_attr_e( 'Status', 'newspack-plugin' ); ?>">
 					<?php My_Account_UI_V1::render_subscription_status_inline( $subscription ); ?>

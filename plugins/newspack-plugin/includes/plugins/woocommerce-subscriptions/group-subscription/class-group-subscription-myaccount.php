@@ -471,9 +471,27 @@ class Group_Subscription_MyAccount {
 	}
 
 	/**
+	 * The name a group member knows a group subscription by: its group's name. The owner who
+	 * pays for it keeps the product's name, and so does a member whose group has no name of
+	 * its own, so a title is never blank.
+	 *
+	 * @param \WC_Subscription $subscription The subscription.
+	 * @param int              $user_id      The reader looking at it.
+	 *
+	 * @return string The group name, or an empty string when the subscription keeps its own name.
+	 */
+	public static function get_member_title( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! Group_Subscription::is_group_subscription( $subscription ) || ! Group_Subscription::user_is_member( $user_id, $subscription ) ) {
+			return '';
+		}
+		$settings = Group_Subscription_Settings::get_subscription_settings( $subscription );
+		return trim( (string) ( $settings['name'] ?? '' ) );
+	}
+
+	/**
 	 * The line a group subscription's card and details show about the group: its seats and a
 	 * link to the group page for the owner and the managers, and who shares it for any other
-	 * member.
+	 * member. The group's name is left out where it already titles the subscription.
 	 *
 	 * @param \WC_Subscription $subscription The subscription.
 	 * @param int              $user_id      The reader looking at it.
@@ -489,6 +507,9 @@ class Group_Subscription_MyAccount {
 		$is_owner   = $user_id === (int) $subscription->get_user_id();
 		$manages    = $is_owner || Group_Subscription::user_is_manager( $user_id, $subscription );
 		$parts      = [];
+		if ( '' !== self::get_member_title( $subscription, $user_id ) ) {
+			$group_name = '';
+		}
 		if ( $manages ) {
 			$seats   = self::get_seats_label( self::get_seats( $subscription ) );
 			$parts[] = '' !== $group_name
@@ -509,12 +530,6 @@ class Group_Subscription_MyAccount {
 						newspack_get_user_display_label( $owner )
 					)
 				);
-			}
-			$product_id   = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
-			$product      = $product_id ? \wc_get_product( $product_id ) : null;
-			$product_name = $product ? trim( (string) $product->get_name() ) : '';
-			if ( '' !== $group_name && $group_name !== $product_name ) {
-				$parts[] = '<bdi>' . \esc_html( $group_name ) . '</bdi>';
 			}
 		}
 		if ( $manages && Content_Gate::is_newspack_feature_enabled() && self::is_group_page_available() ) {

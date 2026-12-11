@@ -71,7 +71,10 @@ $product    = $product_id ? \wc_get_product( $product_id ) : null;
 		?>
 		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
-				<?php echo \esc_html( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ); ?>
+				<?php
+				$group_title = Group_Subscription_MyAccount::get_member_title( $subscription, get_current_user_id() );
+				echo \esc_html( '' !== $group_title ? $group_title : ( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ) );
+				?>
 			</h1>
 			<span class="newspack-my-account__title-badges">
 				<?php if ( $is_group_subscription ) : ?>

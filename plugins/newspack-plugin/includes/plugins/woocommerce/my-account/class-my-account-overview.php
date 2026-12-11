@@ -189,7 +189,7 @@ final class My_Account_Overview {
 		$cards        = [];
 		$gifts_listed = false;
 		foreach ( $current as $subscription ) {
-			$name  = My_Account_Subscriptions::get_name( $subscription );
+			$name  = My_Account_Subscriptions::get_name( $subscription, $user_id );
 			$lines = self::get_billing_lines(
 				$subscription,
 				$user_id,

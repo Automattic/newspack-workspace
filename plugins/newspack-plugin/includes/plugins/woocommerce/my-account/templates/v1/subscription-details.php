@@ -111,23 +111,11 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 		<?php endif; ?>
 		<?php
 		if ( $is_group_member_subscription ) :
-			$group_settings  = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			$product_id      = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
-			$product_for_row = $product_id ? wc_get_product( $product_id ) : null;
-			$product_name    = $product_for_row ? trim( (string) $product_for_row->get_name() ) : '';
-			$group_name      = isset( $group_settings['name'] ) ? trim( (string) $group_settings['name'] ) : '';
 			if ( '' !== $manager_group_line ) :
 				?>
 				<tr>
 					<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
 					<td><?php echo wp_kses( $manager_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
-				</tr>
-				<?php
-			elseif ( '' !== $group_name && $group_name !== $product_name ) :
-				?>
-				<tr>
-					<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
-					<td><?php echo esc_html( $group_name ); ?></td>
 				</tr>
 				<?php
 			endif;
