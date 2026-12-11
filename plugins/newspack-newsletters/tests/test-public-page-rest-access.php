@@ -852,6 +852,28 @@ class Public_Page_REST_Access_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The gates mark a query with the same args on every read, so WP_Query's cache key,
+	 * built from those args, stays the same across requests and the cache can hit.
+	 */
+	public function test_gated_queries_keep_the_same_args_across_reads() {
+		wp_set_current_user( 0 );
+		$base = [ 'post_type' => [ \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT, 'post' ] ];
+
+		$this->assertSame(
+			apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' ),
+			apply_filters( 'newspack_blocks_build_articles_query', $base, [], 'newspack-blocks/homepage-articles' )
+		);
+		$this->assertSame(
+			\Newspack\Newsletters\Public_Page_Access::restrict_attachment_collection_reads( [], null ),
+			\Newspack\Newsletters\Public_Page_Access::restrict_attachment_collection_reads( [], null )
+		);
+		$this->assertSame(
+			\Newspack\Newsletters\Public_Page_Access::restrict_search_reads( $base, null ),
+			\Newspack\Newsletters\Public_Page_Access::restrict_search_reads( $base, null )
+		);
+	}
+
+	/**
 	 * Run a posts block's query, as newspack-blocks builds it, over newsletters and posts.
 	 *
 	 * @return int[] IDs the query returns.

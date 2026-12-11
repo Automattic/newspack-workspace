@@ -119,8 +119,8 @@ require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/trait-rest-auth
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/trait-rest-status-field.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/trait-rest-terms-field.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/trait-status-filter-builder.php';
-// Uses the trait above, and reads Newspack_Newsletters' post type constant when it
-// registers its hooks, so it must come after both.
+// Reads Newspack_Newsletters' post type constant when it registers its hooks, so it
+// must come after that class.
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/class-public-page-access.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/class-newsletters-list-rest.php';
 require_once NEWSPACK_NEWSLETTERS_PLUGIN_FILE . '/includes/admin/class-ads-list-rest.php';

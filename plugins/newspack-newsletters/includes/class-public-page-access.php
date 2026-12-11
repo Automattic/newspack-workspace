@@ -7,8 +7,6 @@
 
 namespace Newspack\Newsletters;
 
-use Newspack\Newsletters\Admin\Status_Filter_Builder;
-
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -24,8 +22,6 @@ defined( 'ABSPATH' ) || exit;
  * `show_in_rest` stays on because the block editor loads and saves over these routes.
  */
 class Public_Page_Access {
-	use Status_Filter_Builder;
-
 	/**
 	 * Stored `is_public` values that mean "no public page". A missing row counts too.
 	 *
@@ -34,25 +30,27 @@ class Public_Page_Access {
 	const NOT_PUBLIC_VALUES = [ '', '0' ];
 
 	/**
-	 * Query-args key scoping the search route's `posts_where` clause.
+	 * Query-args key marking a query for `filter_marked_queries()`. Its value names the
+	 * clause to add. A fixed value, not a per-call token, keeps the query cache key stable
+	 * across requests, and the gates set it only for readers who cannot see every newsletter.
 	 *
 	 * @var string
 	 */
-	const SEARCH_TOKEN_KEY = '_newspack_nl_public_page_token';
+	const QUERY_MARKER_KEY = '_newspack_nl_public_page_gate';
 
 	/**
-	 * Query-args key scoping the media collection's `posts_where` clause.
+	 * Marker value for queries spanning several post types: newsletter rows need a public page.
 	 *
 	 * @var string
 	 */
-	const ATTACHMENT_TOKEN_KEY = '_newspack_nl_public_page_attachment_token';
+	const MARKER_NEWSLETTER_ROWS = 'newsletter-rows';
 
 	/**
-	 * Query-args key scoping the Homepage Posts and Carousel blocks' `posts_where` clause.
+	 * Marker value for media queries: leave out media attached to a gated newsletter.
 	 *
 	 * @var string
 	 */
-	const ARTICLES_TOKEN_KEY = '_newspack_nl_public_page_articles_token';
+	const MARKER_ATTACHMENTS = 'attachments';
 
 	/**
 	 * Query-vars key scoping this class's `comments_clauses` install.
@@ -79,6 +77,7 @@ class Public_Page_Access {
 		add_filter( 'rest_attachment_query', [ __CLASS__, 'restrict_attachment_collection_reads' ], PHP_INT_MAX, 2 );
 		add_filter( 'wp_sitemaps_posts_query_args', [ __CLASS__, 'restrict_sitemap_entries' ], PHP_INT_MAX, 2 );
 		add_filter( 'newspack_blocks_build_articles_query', [ __CLASS__, 'restrict_block_articles' ], PHP_INT_MAX, 1 );
+		add_filter( 'posts_where', [ __CLASS__, 'filter_marked_queries' ], 10, 2 );
 		add_filter( 'is_post_embeddable', [ __CLASS__, 'restrict_embeds' ], 10, 2 );
 		add_filter( 'rest_request_before_callbacks', [ __CLASS__, 'restrict_comment_reads' ], 10, 3 );
 		add_filter( 'rest_comment_query', [ __CLASS__, 'restrict_comment_collection_reads' ], 10, 2 );
@@ -252,7 +251,8 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		return self::install_bucket_filter( $args, [ self::public_newsletter_rows_sql() ], self::SEARCH_TOKEN_KEY );
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS;
+		return $args;
 	}
 
 	/**
@@ -289,7 +289,8 @@ class Public_Page_Access {
 			return $args;
 		}
 
-		return self::install_scoped_where( $args, self::public_newsletter_rows_sql(), self::ARTICLES_TOKEN_KEY );
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_NEWSLETTER_ROWS;
+		return $args;
 	}
 
 	/**
@@ -306,57 +307,49 @@ class Public_Page_Access {
 			return $args;
 		}
 
+		// The marker travels with the args, so it also reaches the query core reruns to
+		// count an out-of-range page.
+		$args[ self::QUERY_MARKER_KEY ] = self::MARKER_ATTACHMENTS;
+		return $args;
+	}
+
+	/**
+	 * Add the clause a gate marked a query for.
+	 *
+	 * @param string $where WHERE fragment.
+	 * @param mixed  $query The WP_Query being run.
+	 *
+	 * @return string Filtered WHERE fragment.
+	 */
+	public static function filter_marked_queries( $where, $query ): string {
+		if ( ! $query instanceof \WP_Query ) {
+			return (string) $where;
+		}
+
+		switch ( $query->get( self::QUERY_MARKER_KEY ) ) {
+			case self::MARKER_NEWSLETTER_ROWS:
+				return $where . ' AND ' . self::public_newsletter_rows_sql();
+			case self::MARKER_ATTACHMENTS:
+				return $where . ' AND ' . self::public_attachments_sql();
+			default:
+				return (string) $where;
+		}
+	}
+
+	/**
+	 * SQL leaving out media attached to a newsletter with no public page.
+	 *
+	 * @return string SQL predicate, with no leading boolean operator.
+	 */
+	private static function public_attachments_sql(): string {
 		global $wpdb;
-		$clause = $wpdb->prepare(
+		return $wpdb->prepare(
 			"NOT EXISTS ( SELECT 1 FROM {$wpdb->posts} nl WHERE nl.ID = {$wpdb->posts}.post_parent AND nl.post_type = %s AND NOT EXISTS ( SELECT 1 FROM {$wpdb->postmeta} nlm WHERE nlm.post_id = nl.ID AND nlm.meta_key = %s AND nlm.meta_value NOT IN ( '', '0' ) ) )",
 			\Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT,
 			'is_public'
 		);
-
-		// Request-scoped, because core reruns the query to count an out-of-range page.
-		return self::install_scoped_where( $args, $clause, self::ATTACHMENT_TOKEN_KEY, $request );
 	}
 
-	/**
-	 * Add a `posts_where` clause to every query carrying these args, until the REST request
-	 * finishes, or until shutdown when there is no request. Unlike a one-shot install, it
-	 * also reaches the re-runs that count results.
-	 *
-	 * @param array  $args      WP_Query arguments.
-	 * @param string $clause    Prepared SQL predicate.
-	 * @param string $token_key Query-args key scoping the clause.
-	 * @param mixed  $request   REST request the clause belongs to, if any.
-	 *
-	 * @return array Arguments carrying the token.
-	 */
-	private static function install_scoped_where( array $args, string $clause, string $token_key, $request = null ): array {
-		$token              = uniqid( $token_key . '_', true );
-		$args[ $token_key ] = $token;
-
-		$callback = static function ( $where, $query ) use ( $token, $token_key, $clause ) {
-			if ( ! is_object( $query ) || $query->get( $token_key ) !== $token ) {
-				return $where;
-			}
-			return $where . ' AND ' . $clause;
-		};
-		add_filter( 'posts_where', $callback, 10, 2 );
-
-		$remove = static function ( $response = null, $handler = null, $done_request = null ) use ( $callback, $request, &$remove ) {
-			if ( null !== $done_request && $done_request !== $request ) {
-				return $response;
-			}
-			remove_filter( 'posts_where', $callback, 10 );
-			remove_filter( 'rest_request_after_callbacks', $remove, 10 );
-			remove_action( 'shutdown', $remove, 0 );
-			return $response;
-		};
-		if ( $request instanceof \WP_REST_Request ) {
-			add_filter( 'rest_request_after_callbacks', $remove, 10, 3 );
-		}
-		add_action( 'shutdown', $remove, 0 );
-
-		return $args;
-	}
 
 	/**
 	 * Leave newsletters with no public page out of the core sitemap, for every caller,
