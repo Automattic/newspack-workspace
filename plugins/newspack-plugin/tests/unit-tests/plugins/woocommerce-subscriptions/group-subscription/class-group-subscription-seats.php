@@ -1154,4 +1154,33 @@ class Test_Group_Subscription_Seats extends WP_UnitTestCase {
 		$this->expectException( \Exception::class );
 		Group_Subscription_Seats::guard_add_cart_item_data( [], 978, 0, 1 );
 	}
+
+	/**
+	 * A group of two seats or more switching onto a plan with a higher minimum is raised
+	 * to that minimum, as it always was: only a one-seat subscription keeps its seat.
+	 */
+	public function test_a_group_switch_meets_the_new_plans_minimum() {
+		$subscription = $this->make_group_subscription( 979, [ 'quantity' => 3 ] );
+		$product      = $this->make_per_seat_product( 980, 5, 0 );
+		wp_set_current_user( (int) $subscription->get_user_id() );
+		$_REQUEST['switch-subscription'] = 979;
+
+		$this->assertSame( 0, Group_Subscription_Seats::get_kept_seats( $subscription ) );
+		$this->assertSame( 5, Group_Subscription_Seats::clamp_modal_quantity( null, 980, 3 ) );
+		$this->assertSame( 5, Group_Subscription_Seats::store_api_quantity_minimum( 1, $product, [ 'subscription_switch' => [ 'subscription_id' => 979 ] ] ) );
+		$this->assertFalse(
+			Group_Subscription_Seats::validate_cart_update(
+				true,
+				'key',
+				[
+					'product_id'          => 980,
+					'subscription_switch' => [ 'subscription_id' => 979 ],
+				],
+				3 
+			) 
+		);
+
+		$this->expectException( \Exception::class );
+		Group_Subscription_Seats::guard_add_cart_item_data( [], 980, 0, 3 );
+	}
 }

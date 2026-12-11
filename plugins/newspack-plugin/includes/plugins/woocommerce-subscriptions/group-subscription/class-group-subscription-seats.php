@@ -174,8 +174,8 @@ class Group_Subscription_Seats {
 	 * @param int             $quantity   Requested seat count.
 	 * @param int             $held_seats Seats the buyer already holds on this plan, which the
 	 *                                    maximum may not push them below. 0 when they hold none.
-	 * @param int             $kept_seats Seats a switching per-seat subscription already pays for,
-	 *                                    which the minimum may not push them above. 0 when not switching.
+	 * @param int             $kept_seats Seats a switching one-seat subscription already pays for,
+	 *                                    which the minimum may not push it above. 0 otherwise (see get_kept_seats()).
 	 *
 	 * @return true|\WP_Error True when the quantity fits the bounds, a WP_Error otherwise.
 	 */
@@ -573,9 +573,10 @@ class Group_Subscription_Seats {
 	}
 
 	/**
-	 * The seats a per-seat subscription pays for on its seat line, whatever product that
-	 * line is. A switch to another period or tier may keep them, even below the new plan's
-	 * minimum. Zero when there is no subscription or it isn't priced per seat.
+	 * The seats a one-seat subscription pays for on its seat line, whatever product that
+	 * line is. A switch to another period or tier may keep that one seat, even below the
+	 * new plan's minimum. Zero when there is no subscription, it isn't priced per seat, or
+	 * it already holds MIN_SEATS or more, which switch as they always have.
 	 *
 	 * @param \WC_Subscription|null $subscription The subscription being switched, if any.
 	 *
@@ -585,8 +586,9 @@ class Group_Subscription_Seats {
 		if ( ! $subscription || ! Group_Subscription_Settings::is_per_seat( $subscription ) ) {
 			return 0;
 		}
-		$item = Group_Subscription_Settings::get_seat_line_item( $subscription );
-		return $item ? max( 0, (int) $item->get_quantity() ) : 0;
+		$item  = Group_Subscription_Settings::get_seat_line_item( $subscription );
+		$seats = $item ? max( 0, (int) $item->get_quantity() ) : 0;
+		return $seats < Group_Subscription_Settings::MIN_SEATS ? $seats : 0;
 	}
 
 	/**

@@ -1252,6 +1252,31 @@ class Newspack_Test_Subscriptions_Tiers extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group of three switching toward a tier that sells from five sees that tier's
+	 * minimum, as it always has: only a one-seat subscription keeps its seat below it.
+	 */
+	public function test_switch_holds_a_group_to_a_higher_tier_minimum() {
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+		$this->make_tier_product( 353, $this->per_seat_meta( 2, 0 ) );
+		$this->make_tier_product( 354, $this->per_seat_meta( 5, 0 ) );
+		$grouped     = wc_create_mock_product(
+			[
+				'id'       => 355,
+				'type'     => 'grouped',
+				'name'     => 'Tiers',
+				'children' => [ 353, 354 ],
+			]
+		);
+		$switch_data = $this->make_switch_data( $user_id, [ 353, 354 ], 353, 3 );
+
+		$html = $this->render_tier_form( $grouped, $switch_data );
+
+		$this->assertStringContainsString( 'value="354" data-per-seat="1" data-seats-min="5"', $html );
+		$this->assertStringContainsString( 'id="newspack-group-seats-item-' . $switch_data['item_id'] . '" step="1" min="2" value="3"', $html );
+	}
+
+	/**
 	 * Each tier publishes its own seat bounds on its radio, so the single seats
 	 * field can follow whichever tier is checked. A flat tier publishes none,
 	 * which is what tells the field to hide and stop submitting.

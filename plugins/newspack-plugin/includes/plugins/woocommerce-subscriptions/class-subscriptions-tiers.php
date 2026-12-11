@@ -781,7 +781,7 @@ class Subscriptions_Tiers {
 	 * @param bool        $current                   Whether the product should have the "current" badge.
 	 * @param bool        $selected                  Whether the product should be checked.
 	 * @param int         $seats_ceiling             Seats the current plan already holds, so its radio advertises the same widened maximum as the seats field. 0 for every card but the current one.
-	 * @param int         $seats_kept                Seats a switching per-seat subscription pays for, which every tier's minimum gives way to. 0 when not switching.
+	 * @param int         $seats_kept                Seats a switching one-seat subscription pays for, which every tier's minimum gives way to. 0 otherwise.
 	 */
 	private static function render_product_card( $product, $show_variation_attributes = false, $current = false, $selected = false, $seats_ceiling = 0, $seats_kept = 0 ) {
 		// A name-your-price product has no fixed price to print — get_price() is
@@ -1110,8 +1110,8 @@ class Subscriptions_Tiers {
 		$line_product_id  = $line_product ? $line_product->get_id() : 0;
 		$staying_on_plan  = $line_product_id && $selected_product && $line_product_id === $selected_product->get_id();
 		$seats_ceiling    = $staying_on_plan && $line_seats && $line_quantity ? $line_quantity : 0;
-		// A switch keeps the seats a per-seat line already pays for, even below a tier's
-		// minimum (see Group_Subscription_Seats::validate_quantity()).
+		// A one-seat subscription keeps its seat on a switch, even below a tier's minimum
+		// (see Group_Subscription_Seats::get_kept_seats()).
 		$seats_kept = $switch_data ? Group_Subscription_Seats::get_kept_seats( $switch_data['subscription'] ) : 0;
 
 		// Start from the seats the reader already pays for when that line sells
