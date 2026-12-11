@@ -41,6 +41,22 @@ class My_Account {
 	const NOTICE_TRANSIENT_PREFIX = 'newspack_my_account_notice_';
 
 	/**
+	 * Query argument that carries the My Account URL a signed-out reader asked
+	 * for to the homepage, where the auth form reads it as the page to return to.
+	 */
+	const SIGN_IN_RETURN_PARAM = 'redirect';
+
+	/**
+	 * URL fragment that opens the sign-in modal on page load.
+	 */
+	const SIGN_IN_MODAL_HASH = 'signin_modal';
+
+	/**
+	 * Endpoints that stay on the signed-out My Account page.
+	 */
+	const SIGNED_OUT_ENDPOINTS = [ 'lost-password', 'customer-logout' ];
+
+	/**
 	 * Whether WooCommerce owns the My Account shell.
 	 *
 	 * @return bool
@@ -103,6 +119,8 @@ class My_Account {
 		// (newspack-plugin sorts before woocommerce, so WooCommerce may not be
 		// loaded yet at this file's load time).
 		\add_action( 'plugins_loaded', [ __CLASS__, 'maybe_register_native_hooks' ] );
+		\add_action( 'template_redirect', [ __CLASS__, 'redirect_signed_out_reader_to_sign_in' ], 20 );
+		\add_action( 'template_redirect', [ __CLASS__, 'return_signed_in_reader_to_account' ], 20 );
 	}
 
 	/**
@@ -592,6 +610,181 @@ class My_Account {
 	}
 
 	/**
+	 * Whether signed-out readers sign in through the Audience Management modal
+	 * instead of on My Account: the modal renders, and My Account uses
+	 * Newspack's own (v1) templates.
+	 *
+	 * @return bool
+	 */
+	public static function signs_in_with_modal(): bool {
+		if ( ! Reader_Activation::is_enabled() || ! Reader_Activation::should_render_auth_modal() ) {
+			return false;
+		}
+		if ( ! self::woocommerce_owns_shell() ) {
+			return true;
+		}
+		return \class_exists( 'Newspack\WooCommerce_My_Account' ) && version_compare( WooCommerce_My_Account::get_version(), '1.0.0', '>=' );
+	}
+
+	/**
+	 * Get the endpoint slug of the My Account page being viewed, whichever
+	 * shell renders it.
+	 *
+	 * @return string Endpoint slug, or '' for the account root.
+	 */
+	protected static function get_viewed_endpoint(): string {
+		if ( self::woocommerce_owns_shell() && \function_exists( 'WC' ) ) {
+			return (string) \WC()->query->get_current_endpoint();
+		}
+		return self::get_current_endpoint();
+	}
+
+	/**
+	 * Get the URL of the My Account page or endpoint being viewed.
+	 *
+	 * @return string URL, or '' if the account page is not set.
+	 */
+	public static function get_current_url(): string {
+		$endpoint = self::get_viewed_endpoint();
+		if ( '' === $endpoint ) {
+			return self::get_endpoint_url();
+		}
+		return self::get_endpoint_url( $endpoint, (string) \get_query_var( $endpoint ) );
+	}
+
+	/**
+	 * Whether a URL is this site's My Account page or one of its endpoints,
+	 * with nothing that could act on the account once the reader lands there:
+	 * no query string, fragment or credentials, and no path that steps out of
+	 * the account page.
+	 *
+	 * @param string $url URL to check.
+	 * @return bool
+	 */
+	public static function is_account_url( string $url ): bool {
+		$account_url = self::get_endpoint_url();
+		if ( '' === $url || '' === $account_url || '' === \wp_validate_redirect( $url, '' ) ) {
+			return false;
+		}
+		$parts   = \wp_parse_url( $url );
+		$account = \wp_parse_url( $account_url );
+		if ( ! is_array( $parts ) || ! is_array( $account ) || empty( $parts['host'] ) || empty( $account['host'] ) ) {
+			return false;
+		}
+		foreach ( [ 'query', 'fragment', 'user', 'pass' ] as $part ) {
+			if ( isset( $parts[ $part ] ) ) {
+				return false;
+			}
+		}
+		if (
+			strtolower( $parts['host'] ) !== strtolower( $account['host'] )
+			|| ( $parts['scheme'] ?? '' ) !== ( $account['scheme'] ?? '' )
+			|| ( $parts['port'] ?? null ) !== ( $account['port'] ?? null )
+		) {
+			return false;
+		}
+		$path         = $parts['path'] ?? '';
+		$account_path = \untrailingslashit( $account['path'] ?? '' );
+		if ( preg_match( '#(^|/)\.\.?(/|$)|%2e|\\\\#i', $path ) ) {
+			return false;
+		}
+		return $path === $account_path || 0 === strpos( $path, $account_path . '/' );
+	}
+
+	/**
+	 * Where to send a signed-out reader who asks for My Account: the homepage,
+	 * with the sign-in modal open and the requested account URL to return to.
+	 *
+	 * Only plain GET requests for an account page are sent. Every link that
+	 * acts on an account (password reset, email verification and change,
+	 * account deletion, magic links, invitations) carries a key, token or
+	 * message in its query string, so any query string keeps the signed-out
+	 * account page. The homepage URL always has one, so it can't loop.
+	 *
+	 * @return string The homepage URL, or '' to keep the signed-out account page.
+	 */
+	public static function get_sign_in_redirect_url(): string {
+		if ( \is_user_logged_in() || ! self::is_account_page() || ! self::signs_in_with_modal() ) {
+			return '';
+		}
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( \sanitize_text_field( \wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+		if ( ! in_array( $method, [ 'GET', 'HEAD' ], true ) ) {
+			return '';
+		}
+		if ( ! empty( $_GET ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only checks whether there is a query string.
+			return '';
+		}
+		if ( in_array( self::get_viewed_endpoint(), self::SIGNED_OUT_ENDPOINTS, true ) ) {
+			return '';
+		}
+		$return_url = self::get_current_url();
+		if ( ! self::is_account_url( $return_url ) ) {
+			return '';
+		}
+		$url = \add_query_arg( self::SIGN_IN_RETURN_PARAM, rawurlencode( $return_url ), \home_url( '/' ) ) . '#' . self::SIGN_IN_MODAL_HASH;
+
+		/**
+		 * Filters where a signed-out reader who asks for My Account is sent to sign in.
+		 * Return an empty string to keep the signed-out account page.
+		 *
+		 * @param string $url        The homepage URL that opens the sign-in modal.
+		 * @param string $return_url The My Account URL the reader returns to after signing in.
+		 */
+		return (string) \apply_filters( 'newspack_my_account_sign_in_redirect_url', $url, $return_url );
+	}
+
+	/**
+	 * Send a signed-out reader who asks for My Account to sign in on the homepage.
+	 */
+	public static function redirect_signed_out_reader_to_sign_in(): void {
+		$url = self::get_sign_in_redirect_url();
+		if ( '' === $url ) {
+			return;
+		}
+		// The redirect depends on the sign-in cookie, so no browser or proxy may keep it.
+		\nocache_headers();
+		\wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Get the My Account URL a reader sent to sign in on the homepage returns to.
+	 *
+	 * @return string The account URL, or '' if this is not such a request.
+	 */
+	public static function get_sign_in_return_url(): string {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only; the URL is validated below.
+		if ( ! \is_front_page() || empty( $_GET[ self::SIGN_IN_RETURN_PARAM ] ) || ! is_string( $_GET[ self::SIGN_IN_RETURN_PARAM ] ) ) {
+			return '';
+		}
+		$url = \sanitize_url( \wp_unslash( $_GET[ self::SIGN_IN_RETURN_PARAM ] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		return self::is_account_url( $url ) ? $url : '';
+	}
+
+	/**
+	 * Send a reader who is signed in by the time they reach the homepage, such
+	 * as one who opened a magic link sent from the modal, on to the account
+	 * page they asked for.
+	 */
+	public static function return_signed_in_reader_to_account(): void {
+		if ( ! \is_user_logged_in() ) {
+			return;
+		}
+		$url = self::get_sign_in_return_url();
+		if ( '' === $url ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- passed on so the account page can record the magic link sign-in.
+		$auth_result = isset( $_GET[ Magic_Link::AUTH_ACTION_RESULT ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ Magic_Link::AUTH_ACTION_RESULT ] ) ) : '';
+		if ( in_array( $auth_result, [ '0', '1' ], true ) ) {
+			$url = \add_query_arg( Magic_Link::AUTH_ACTION_RESULT, $auth_result, $url );
+		}
+		\wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
 	 * The link beside Sign out that leaves My Account. It goes to the homepage
 	 * until the reader-activation script finds a story the reader came from
 	 * in this tab, and then reads `story_label` and goes back to that story.
@@ -608,14 +801,15 @@ class My_Account {
 
 	/**
 	 * What the current page view means for My Account's exit link: a story is
-	 * remembered as the one to return to, account and checkout pages keep
-	 * whatever was remembered, and any other page forgets it. It depends only
+	 * remembered as the one to return to, account and checkout pages and the
+	 * homepage a reader signs in on for My Account keep whatever was
+	 * remembered, and any other page forgets it. It depends only
 	 * on the URL, since pages that are cached for everyone carry it.
 	 *
 	 * @return string 'story', 'keep' or 'forget'.
 	 */
 	public static function get_exit_link_page_role(): string {
-		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
+		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) || '' !== self::get_sign_in_return_url() ) {
 			return 'keep';
 		}
 		/**
