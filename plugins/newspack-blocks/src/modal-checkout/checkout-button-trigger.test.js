@@ -513,6 +513,14 @@ describe( 'PICKER_CONTEXT_FIELDS', () => {
 			] )
 		);
 	} );
+
+	it( 'carries the gift flag from a gift button into the variation picker, and drops it for the next button', () => {
+		const form = document.createElement( 'form' );
+		applyContextFields( form, { newspack_gift: '1' } );
+		expect( form.querySelector( 'input[name="newspack_gift"]' ).value ).toBe( '1' );
+		applyContextFields( form, {} );
+		expect( form.querySelector( 'input[name="newspack_gift"]' ) ).toBeNull();
+	} );
 } );
 
 describe( 'readUtmParams', () => {

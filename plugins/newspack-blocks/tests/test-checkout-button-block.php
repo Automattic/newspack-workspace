@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/class-newspack-donations-stub.php';
 require_once __DIR__ . '/class-newspack-group-subscription-seats-stub.php';
+require_once __DIR__ . '/class-newspack-gift-subscriptions-stub.php';
 require_once dirname( __DIR__ ) . '/src/blocks/checkout-button/view.php';
 
 /**
@@ -21,6 +22,17 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 		parent::set_up();
 		\Newspack\Donations::$stub_donation_product_ids = [];
 		\Newspack\Donations::$stub_calls                = [];
+		\Newspack\Gift_Subscriptions::$stub_available            = true;
+		\Newspack\Gift_Subscriptions::$stub_enabled              = true;
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [];
+	}
+
+	/**
+	 * Remove test products.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['newspack_blocks_test_products'] );
+		parent::tear_down();
 	}
 
 	/**
@@ -241,6 +253,111 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	public function test_quantity_below_two_emits_no_field() {
 		$this->assertStringNotContainsString( 'name="quantity"', $this->render( [ 'quantity' => 1 ] ) );
 		$this->assertStringNotContainsString( 'name="quantity"', $this->render() );
+	}
+
+	/**
+	 * A gift button for a giftable product starts the gift checkout.
+	 */
+	public function test_gift_button_emits_gift_field_for_a_giftable_product() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 1 ];
+		$this->assertStringContainsString( '<input type="hidden" name="newspack_gift" value="1" />', $this->render( [ 'gift' => true ] ) );
+	}
+
+	/**
+	 * A button without the gift option never starts a gift checkout.
+	 */
+	public function test_regular_button_emits_no_gift_field() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 1 ];
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $this->render() );
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $this->render( [ 'gift' => false ] ) );
+	}
+
+	/**
+	 * With gifts turned off, or not available on the site, a gift button falls
+	 * back to a regular checkout instead of a gift checkout that would be refused.
+	 */
+	public function test_gift_button_falls_back_when_gifts_are_off_or_unavailable() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 1 ];
+
+		\Newspack\Gift_Subscriptions::$stub_enabled = false;
+		$gifts_off                                  = $this->render( [ 'gift' => true ] );
+		$this->assertStringContainsString( '<button', $gifts_off );
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $gifts_off );
+
+		\Newspack\Gift_Subscriptions::$stub_enabled   = true;
+		\Newspack\Gift_Subscriptions::$stub_available = false;
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $this->render( [ 'gift' => true ] ) );
+	}
+
+	/**
+	 * A gift button for a product that can't be given falls back to a regular checkout.
+	 */
+	public function test_gift_button_falls_back_for_a_product_that_cannot_be_gifted() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 2 ];
+		$output = $this->render( [ 'gift' => true ] );
+		$this->assertStringContainsString( '<button', $output );
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $output );
+	}
+
+	/**
+	 * A variable product the reader picks a variation of counts as giftable when any
+	 * variation is, while a locked variation must be giftable itself.
+	 */
+	public function test_gift_button_checks_the_variation_of_a_variable_product() {
+		$GLOBALS['newspack_blocks_test_products'] = [
+			10 => new WC_Product( 10, 'variable-subscription', [ 11, 12 ] ),
+			11 => new WC_Product( 11, 'subscription_variation', [], '5', 'Monthly', 10 ),
+			12 => new WC_Product( 12, 'subscription_variation', [], '50', 'Yearly', 10 ),
+		];
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 12 ];
+
+		$picker = $this->render(
+			[
+				'product'     => '10',
+				'is_variable' => true,
+				'gift'        => true,
+			]
+		);
+		$this->assertStringContainsString( 'name="newspack_gift"', $picker );
+
+		$locked_giftable = $this->render(
+			[
+				'product'     => '10',
+				'variation'   => '12',
+				'is_variable' => true,
+				'gift'        => true,
+			]
+		);
+		$this->assertStringContainsString( 'name="newspack_gift"', $locked_giftable );
+
+		$locked_not_giftable = $this->render(
+			[
+				'product'     => '10',
+				'variation'   => '11',
+				'is_variable' => true,
+				'gift'        => true,
+			]
+		);
+		$this->assertStringContainsString( '<button', $locked_not_giftable );
+		$this->assertStringNotContainsString( 'name="newspack_gift"', $locked_not_giftable );
+	}
+
+	/**
+	 * The giftable field reaches products and variations, since the editor fetches the
+	 * chosen variation separately from its parent.
+	 */
+	public function test_giftable_rest_field_registers_on_products_and_variations() {
+		\Newspack_Blocks\Checkout_Button\register_giftable_rest_field();
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 61 ];
+
+		foreach ( [ 'product', 'product_variation' ] as $object_type ) {
+			$field = $GLOBALS['wp_rest_additional_fields'][ $object_type ]['newspack_is_giftable'] ?? [];
+			$this->assertNotEmpty( $field, "newspack_is_giftable should be registered for the \"$object_type\" object type." );
+			$this->assertSame( 'boolean', $field['schema']['type'] );
+			$this->assertTrue( $field['schema']['readonly'] );
+			$this->assertTrue( $field['get_callback']( [ 'id' => 61 ] ) );
+			$this->assertFalse( $field['get_callback']( [ 'id' => 62 ] ) );
+		}
 	}
 
 	/**

@@ -213,6 +213,7 @@ export const PICKER_CONTEXT_FIELDS: string[] = [
 	'contextual_prompt_condition',
 	'coupon',
 	'quantity',
+	'newspack_gift',
 ];
 
 /**
