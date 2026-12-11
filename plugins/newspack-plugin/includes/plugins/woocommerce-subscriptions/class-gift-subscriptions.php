@@ -2783,8 +2783,9 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * Whether the request comes through the Store API, which the cart and checkout blocks
-	 * use. A gift is only bought through the modal checkout, so the blocks never sell one.
+	 * Whether the request comes through the Store API, which express checkout and the cart
+	 * and checkout blocks use. A gift bought this way needs the details the modal checkout's
+	 * recipient step kept.
 	 *
 	 * @return bool
 	 */

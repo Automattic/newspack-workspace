@@ -724,13 +724,14 @@ declare const wc_checkout_params: {
 
 				const switchedGiftMode = $customer_details.length > 0 && restoreCheckoutFields( $customer_details[ 0 ] );
 
-				/**
-				 * A gift checkout asks who the gift is for before the billing details.
-				 */
 				// Express checkout never sends the recipient's details, so it waits until the recipient step has passed.
 				if ( $gift_recipient.length ) {
 					setExpressCheckoutHidden( document.body, true );
 				}
+
+				/**
+				 * A gift checkout asks who the gift is for before the billing details.
+				 */
 				if ( hasGiftSteps ) {
 					$( '#checkout_gift_continue, #checkout_edit_gift_actions' ).prop( 'hidden', false );
 					$form.on( 'click', '#checkout_edit_gift', function ( ev ) {
