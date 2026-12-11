@@ -288,6 +288,15 @@
 		outline: none;
 	}
 
+	&.newspack-gift-no-express {
+		#wc-stripe-express-checkout-element,
+		#wc-stripe-express-checkout-button-separator,
+		.wcpay-express-checkout-wrapper,
+		#wcpay-express-checkout-button-separator {
+			display: none !important;
+		}
+	}
+
 	.newspack-ui__button--wide:has(+ .newspack-wcsg--step-action) {
 		margin-bottom: 0;
 	}

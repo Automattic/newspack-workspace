@@ -1917,8 +1917,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A gift in the cart is refused through the Store API, which the cart and checkout
-	 * blocks use: gifts are only bought through the modal checkout.
+	 * A gift in the cart is refused through the Store API, which express checkout and the
+	 * cart and checkout blocks use, until the modal checkout's recipient step has passed.
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -1956,7 +1956,198 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		Gift_Subscriptions::check_cart_items();
 
-		$this->assertSame( [ 'error' ], array_values( $this->get_notices() ) );
+		$notices = $this->get_notices();
+		$this->assertSame( [ 'error' ], array_values( $notices ) );
+		$this->assertStringContainsString( 'Fill in who this gift is for', (string) array_key_first( $notices ) );
+	}
+
+	/**
+	 * The recipient step keeps who the gift is for, for this cart's gift only, and forgets
+	 * it when the fields fail, the gift becomes another item or the cart changes.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_recipient_step_keeps_the_recipient_for_this_cart() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$this->post_recipient();
+
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$this->assertSame( $this->saved_recipient(), Gift_Subscriptions::get_saved_recipient() );
+
+		$errors = new WP_Error( 'newspack_gift_first_name', 'Enter their first name.' );
+		Gift_Subscriptions::save_checkout_recipient( [], $errors );
+		$this->assertNull( Gift_Subscriptions::get_saved_recipient(), 'A name error clears it.' );
+
+		$this->post_recipient( [ 'wcsg_gift_recipients_email' => 'not-an-email' ] );
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$this->assertNull( Gift_Subscriptions::get_saved_recipient(), 'An invalid email address clears it.' );
+
+		$this->post_recipient();
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$GLOBALS['newspack_test_wc']->cart->cart_contents = [ 'other-key' => $this->gift_cart_item() + [ 'key' => 'other-key' ] ];
+		$this->assertNull( Gift_Subscriptions::get_saved_recipient(), 'Another cart item never gets it.' );
+
+		$GLOBALS['newspack_test_wc']->cart->cart_contents = [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ];
+		$this->assertNotNull( Gift_Subscriptions::get_saved_recipient() );
+		do_action( 'woocommerce_add_to_cart', 'gift-key' );
+		$this->assertNull( Gift_Subscriptions::get_saved_recipient(), 'A cart change clears it.' );
+
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		do_action( 'woocommerce_cart_emptied' );
+		$this->assertNull( Gift_Subscriptions::get_saved_recipient(), 'Emptying the cart after the order clears it.' );
+	}
+
+	/**
+	 * Once the recipient step has passed, express checkout can buy the gift through the
+	 * Store API, and the gift gets the recipient's details the form would have posted.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_store_api_gift_is_filled_from_the_recipient_step() {
+		Gift_Subscriptions::update_setting( true );
+		$this->stub_checkout( [ 'gift-key' => $this->gift_cart_item() + [ 'key' => 'gift-key' ] ], false );
+		$this->post_recipient();
+		Gift_Subscriptions::save_checkout_recipient( [], new WP_Error() );
+		$_POST = [];
+		$GLOBALS['newspack_test_wc']->store_api = true;
+
+		Gift_Subscriptions::check_cart_items();
+		$this->assertSame( [], $this->get_notices() );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', $GLOBALS['newspack_test_wc']->cart->cart_contents['gift-key']['wcsg_gift_recipients_email'] );
+
+		$subscription = $this->create_subscription(
+			[
+				'items' => [
+					new WC_Order_Item_Product(
+						[
+							'product_id' => self::MONTHLY,
+							'meta'       => [ Gift_Subscriptions::META_GIFT => '1' ],
+						]
+					),
+				],
+			]
+		);
+		Gift_Subscriptions::mark_gift( $subscription );
+
+		$this->assertTrue( Gift_Subscriptions::is_gift( $subscription ) );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( $subscription ) );
+		$this->assertSame( 'Sam Okafor', Gift_Subscriptions::get_recipient_name( $subscription ) );
+		$this->assertSame( 'Enjoy!', (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE ) );
+	}
+
+	/**
+	 * Stand in for a checkout request with a session, through the Store API or not.
+	 *
+	 * @param array $items     Cart items.
+	 * @param bool  $store_api Whether the request comes through the Store API.
+	 */
+	private function stub_checkout( array $items, bool $store_api ): void {
+		$this->stub_cart( $items );
+		$GLOBALS['newspack_test_wc'] = new class( $GLOBALS['newspack_test_wc']->cart, $store_api ) {
+			/**
+			 * Cart.
+			 *
+			 * @var object
+			 */
+			public $cart;
+
+			/**
+			 * Session.
+			 *
+			 * @var object
+			 */
+			public $session;
+
+			/**
+			 * Whether the request comes through the Store API.
+			 *
+			 * @var bool
+			 */
+			public $store_api;
+
+			/**
+			 * Constructor.
+			 *
+			 * @param object $cart      Cart.
+			 * @param bool   $store_api Whether the request comes through the Store API.
+			 */
+			public function __construct( $cart, bool $store_api ) {
+				$this->cart      = $cart;
+				$this->store_api = $store_api;
+				$this->session   = new class() {
+					/**
+					 * Session data.
+					 *
+					 * @var array
+					 */
+					private $data = [];
+
+					/**
+					 * Get a session value.
+					 *
+					 * @param string $key     Key.
+					 * @param mixed  $default Default.
+					 * @return mixed
+					 */
+					public function get( $key, $default = null ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Matches WC_Session.
+						return $this->data[ $key ] ?? $default;
+					}
+
+					/**
+					 * Set a session value.
+					 *
+					 * @param string $key   Key.
+					 * @param mixed  $value Value.
+					 */
+					public function set( $key, $value ) {
+						$this->data[ $key ] = $value;
+					}
+				};
+			}
+
+			/**
+			 * Whether the request comes through the Store API.
+			 *
+			 * @return bool
+			 */
+			public function is_store_api_request() {
+				return $this->store_api;
+			}
+		};
+	}
+
+	/**
+	 * Post the recipient step's fields.
+	 *
+	 * @param array $overrides Fields to change.
+	 */
+	private function post_recipient( array $overrides = [] ): void {
+		$_POST = array_merge(
+			[
+				Gift_Subscriptions::FIELD_FIRST_NAME => 'Sam',
+				Gift_Subscriptions::FIELD_LAST_NAME  => 'Okafor',
+				Gift_Subscriptions::FIELD_NOTE       => 'Enjoy!',
+				'wcsg_gift_recipients_email'         => 'sam.okafor@yourgroovydomain.com',
+			],
+			$overrides
+		);
+	}
+
+	/**
+	 * What post_recipient() keeps.
+	 *
+	 * @return array
+	 */
+	private function saved_recipient(): array {
+		return [
+			'first_name' => 'Sam',
+			'last_name'  => 'Okafor',
+			'note'       => 'Enjoy!',
+			'email'      => 'sam.okafor@yourgroovydomain.com',
+		];
 	}
 
 	/**

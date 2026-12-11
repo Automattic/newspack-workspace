@@ -889,3 +889,15 @@ export function restoreCheckoutFields( root: HTMLElement, storage: Storage = win
 	} );
 	return true;
 }
+
+/**
+ * Hide the express checkout buttons, or show them again. A gift checkout hides them until
+ * its recipient step has passed, since express checkout never sends the recipient's details.
+ * A class rather than inline styles, so a gateway showing its buttons later can't undo it.
+ *
+ * @param body   The checkout's body element.
+ * @param hidden Whether to hide them.
+ */
+export function setExpressCheckoutHidden( body: HTMLElement, hidden: boolean ): void {
+	body.classList.toggle( 'newspack-gift-no-express', hidden );
+}

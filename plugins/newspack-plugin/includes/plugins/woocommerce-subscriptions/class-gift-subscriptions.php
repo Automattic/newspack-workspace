@@ -58,6 +58,7 @@ final class Gift_Subscriptions {
 	const LINK_KEY_ARG          = 'newspack_gift_key';
 	const START_QUERY_ARG       = 'newspack_gift_start';
 	const LINK_COOKIE           = 'newspack_gift_link';
+	const SESSION_RECIPIENT     = 'newspack_gift_recipient';
 	const LINK_COOKIE_TTL       = HOUR_IN_SECONDS;
 	const FORM_ACTION_FIELD     = 'newspack_gift_action';
 	const NOTICE_QUERY_ARG      = 'newspack_gift_notice';
@@ -100,6 +101,10 @@ final class Gift_Subscriptions {
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
+		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
+		\add_action( 'woocommerce_add_to_cart', [ __CLASS__, 'clear_saved_recipient' ] );
+		\add_action( 'woocommerce_cart_item_removed', [ __CLASS__, 'clear_saved_recipient' ] );
+		\add_action( 'woocommerce_cart_emptied', [ __CLASS__, 'clear_saved_recipient' ] );
 		\add_action( 'woocommerce_checkout_create_order_line_item', [ __CLASS__, 'mark_line_item' ], 10, 3 );
 		\add_action( 'woocommerce_checkout_subscription_created', [ __CLASS__, 'mark_gift' ], 20 );
 		\add_filter( 'wcs_is_subscription_order_completed', [ __CLASS__, 'keep_waiting_gifts_pending' ], 10, 4 );
@@ -1213,6 +1218,7 @@ final class Gift_Subscriptions {
 		if ( method_exists( \WC()->cart, 'set_session' ) ) {
 			\WC()->cart->set_session();
 		}
+		self::clear_saved_recipient();
 		return true;
 	}
 
@@ -1260,8 +1266,10 @@ final class Gift_Subscriptions {
 	}
 
 	/**
-	 * A gift is bought on its own, only while its plan can still be given, and never
-	 * through the Store API. Runs for the classic and the block checkout.
+	 * A gift is bought on its own, and only while its plan can still be given. Through the
+	 * Store API, which express checkout uses, only once the checkout's recipient step has
+	 * passed, since that request never sends who the gift is for. Runs for the classic and
+	 * the block checkout.
 	 */
 	public static function check_cart_items(): void {
 		if ( ! function_exists( 'WC' ) || ! \WC()->cart ) {
@@ -1270,10 +1278,12 @@ final class Gift_Subscriptions {
 		if ( self::has_extension_gift_in_cart() ) {
 			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
 		}
-		$item = null;
-		foreach ( \WC()->cart->get_cart() as $cart_item ) {
+		$item     = null;
+		$item_key = '';
+		foreach ( \WC()->cart->get_cart() as $cart_item_key => $cart_item ) {
 			if ( ! empty( $cart_item[ self::CART_ITEM_KEY ] ) ) {
-				$item = $cart_item;
+				$item     = $cart_item;
+				$item_key = (string) $cart_item_key;
 				break;
 			}
 		}
@@ -1281,8 +1291,12 @@ final class Gift_Subscriptions {
 			return;
 		}
 		if ( self::is_store_api_request() ) {
-			\wc_add_notice( __( 'This gift can’t be bought this way. Remove it from your cart, then add it again.', 'newspack-plugin' ), 'error' );
-			return;
+			$recipient = self::get_saved_recipient();
+			if ( ! $recipient ) {
+				\wc_add_notice( __( 'Fill in who this gift is for first, then try again.', 'newspack-plugin' ), 'error' );
+				return;
+			}
+			\WC()->cart->cart_contents[ $item_key ]['wcsg_gift_recipients_email'] = $recipient['email'];
 		}
 		if ( 1 < count( \WC()->cart->get_cart() ) ) {
 			\wc_add_notice( __( 'Buy a gift on its own. Remove the other items from your cart, then try again.', 'newspack-plugin' ), 'error' );
@@ -1387,6 +1401,76 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Keep who the gift is for once the checkout's recipient step passes, for this cart's
+	 * gift only, so express checkout, which never sends it, can still make the gift.
+	 * Anything that doesn't pass the same checks clears what was kept.
+	 *
+	 * @param array     $data   Posted data.
+	 * @param \WP_Error $errors Errors.
+	 */
+	public static function save_checkout_recipient( $data, $errors ): void {
+		if ( ! self::is_gift_cart() || self::is_store_api_request() || empty( \WC()->session ) ) {
+			return;
+		}
+		$email     = isset( $_POST['wcsg_gift_recipients_email'] ) ? \sanitize_email( \wp_unslash( $_POST['wcsg_gift_recipients_email'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- WooCommerce checks the checkout nonce; sanitize_email() sanitizes it.
+		$recipient = array_merge( self::get_posted_fields(), [ 'email' => $email ] );
+		$failed    = $errors instanceof \WP_Error && ( $errors->get_error_message( 'newspack_gift_first_name' ) || $errors->get_error_message( 'newspack_gift_last_name' ) );
+		if ( $failed || ! self::is_valid_recipient( $recipient ) ) {
+			self::clear_saved_recipient();
+			return;
+		}
+		$item = self::get_cart_gift_item();
+		\WC()->session->set( self::SESSION_RECIPIENT, array_merge( $recipient, [ 'cart_item_key' => (string) ( $item['key'] ?? '' ) ] ) );
+	}
+
+	/**
+	 * Who the gift in the cart is for, as kept when the checkout's recipient step passed.
+	 *
+	 * @return array{first_name: string, last_name: string, note: string, email: string}|null Null when nothing valid was kept for this cart's gift.
+	 */
+	public static function get_saved_recipient(): ?array {
+		if ( ! function_exists( 'WC' ) || empty( \WC()->session ) || ! self::is_gift_cart() ) {
+			return null;
+		}
+		$saved = \WC()->session->get( self::SESSION_RECIPIENT );
+		$item  = self::get_cart_gift_item();
+		if ( ! is_array( $saved ) || empty( $saved['cart_item_key'] ) || ( $item['key'] ?? '' ) !== $saved['cart_item_key'] ) {
+			return null;
+		}
+		$recipient = [
+			'first_name' => (string) ( $saved['first_name'] ?? '' ),
+			'last_name'  => (string) ( $saved['last_name'] ?? '' ),
+			'note'       => (string) ( $saved['note'] ?? '' ),
+			'email'      => (string) ( $saved['email'] ?? '' ),
+		];
+		return self::is_valid_recipient( $recipient ) ? $recipient : null;
+	}
+
+	/**
+	 * Forget who the gift in the cart is for, when the cart or its gift changes.
+	 */
+	public static function clear_saved_recipient(): void {
+		if ( function_exists( 'WC' ) && ! empty( \WC()->session ) ) {
+			\WC()->session->set( self::SESSION_RECIPIENT, null );
+		}
+	}
+
+	/**
+	 * Whether a recipient passes the checkout's checks: both names, and a valid email
+	 * address that isn't the giver's own.
+	 *
+	 * @param array $recipient Recipient fields.
+	 * @return bool
+	 */
+	private static function is_valid_recipient( array $recipient ): bool {
+		$email = (string) ( $recipient['email'] ?? '' );
+		if ( '' === (string) ( $recipient['first_name'] ?? '' ) || '' === (string) ( $recipient['last_name'] ?? '' ) || ! \is_email( $email ) ) {
+			return false;
+		}
+		return ! ( method_exists( 'WCS_Gifting', 'email_belongs_to_current_user' ) && \WCS_Gifting::email_belongs_to_current_user( $email ) );
+	}
+
+	/**
 	 * Make a subscription bought through the gift picker a fixed-length gift: it
 	 * never renews, and it has no dates until its recipient opens it. A gift
 	 * made with the gifting extension's own checkbox keeps renewing as before.
@@ -1397,6 +1481,10 @@ final class Gift_Subscriptions {
 		if ( ! $subscription instanceof \WC_Subscription || ! self::is_enabled() || ! self::has_gift_line_item( $subscription ) ) {
 			return;
 		}
+		$saved = self::is_store_api_request() ? self::get_saved_recipient() : null;
+		if ( $saved && ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
+			$subscription->update_meta_data( '_recipient_user_email_address', $saved['email'] );
+		}
 		if ( ! $subscription->get_meta( '_recipient_user_email_address' ) && ! WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) {
 			return;
 		}
@@ -1404,7 +1492,7 @@ final class Gift_Subscriptions {
 		if ( ! $product_id || ! self::is_giftable_product( $product_id ) ) {
 			return;
 		}
-		$fields = self::get_posted_fields();
+		$fields = $saved ?? self::get_posted_fields();
 		$subscription->update_meta_data( self::META_GIFT, '1' );
 		$subscription->update_meta_data( self::META_RECIPIENT_EMAIL, self::get_recipient_email( $subscription ) );
 		if ( '' !== $fields['first_name'] ) {

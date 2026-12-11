@@ -24,6 +24,7 @@ import {
 	requestGiftMode,
 	restoreCheckoutFields,
 	restorePaymentFocus,
+	setExpressCheckoutHidden,
 	setReadableBackground,
 	stashCheckoutFields,
 } from './utils';
@@ -509,6 +510,7 @@ import { initGroupSetup } from './group-setup';
 							$gift_toggle.prop( 'checked', ! gift );
 							return;
 						}
+						setExpressCheckoutHidden( document.body, gift );
 						requestGiftMode( newspackBlocksModalCheckout.ajax_url, newspackBlocksModalCheckout.gift_mode_nonce, gift ).then( switched => {
 							if ( switched ) {
 								stashCheckoutFields( $customer_details[ 0 ] );
@@ -517,6 +519,7 @@ import { initGroupSetup } from './group-setup';
 							}
 							unblockForm( $form );
 							$gift_toggle.prop( 'checked', ! gift );
+							setExpressCheckoutHidden( document.body, ! gift );
 							handleFormError(
 								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>',
 								false
@@ -548,6 +551,10 @@ import { initGroupSetup } from './group-setup';
 				/**
 				 * A gift checkout asks who the gift is for before the billing details.
 				 */
+				// Express checkout never sends the recipient's details, so it waits until the recipient step has passed.
+				if ( $gift_recipient.length ) {
+					setExpressCheckoutHidden( document.body, true );
+				}
 				if ( hasGiftSteps ) {
 					$( '#checkout_gift_continue, #checkout_edit_gift_actions' ).prop( 'hidden', false );
 					$form.on( 'click', '#checkout_edit_gift', function ( ev ) {
@@ -919,6 +926,7 @@ import { initGroupSetup } from './group-setup';
 				function showGiftStep( step ) {
 					giftStep = step;
 					clearNotices();
+					setExpressCheckoutHidden( document.body, 'recipient' === step );
 					$customer_details.attr( 'data-gift-step', step );
 					const root = 'recipient' === step ? $gift_recipient[ 0 ] : $customer_details[ 0 ];
 					// Both steps start with "First name", so the step's heading is what tells a screen reader it changed.

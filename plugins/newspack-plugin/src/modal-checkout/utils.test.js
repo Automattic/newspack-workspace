@@ -22,6 +22,7 @@ import {
 	requestGiftMode,
 	restoreCheckoutFields,
 	restorePaymentFocus,
+	setExpressCheckoutHidden,
 	setReadableBackground,
 	stashCheckoutFields,
 } from './utils';
@@ -789,5 +790,15 @@ describe( 'gift mode switch', () => {
 		root.querySelector( 'input' ).value = '';
 		expect( restoreCheckoutFields( root, window.sessionStorage, Date.now() + 61 * 1000 ) ).toBe( false );
 		expect( root.querySelector( 'input' ).value ).toBe( '' );
+	} );
+} );
+
+describe( 'setExpressCheckoutHidden', () => {
+	it( 'hides the express buttons for a gift and shows them again after', () => {
+		setExpressCheckoutHidden( document.body, true );
+		expect( document.body.classList.contains( 'newspack-gift-no-express' ) ).toBe( true );
+		setExpressCheckoutHidden( document.body, true );
+		setExpressCheckoutHidden( document.body, false );
+		expect( document.body.classList.contains( 'newspack-gift-no-express' ) ).toBe( false );
 	} );
 } );
