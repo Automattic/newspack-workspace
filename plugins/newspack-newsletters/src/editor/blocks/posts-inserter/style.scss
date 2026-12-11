@@ -1,4 +1,5 @@
 @use "~@wordpress/base-styles/colors" as wp-colors;
+@use "~@wordpress/base-styles/mixins" as wp-mixins;
 @use "~@wordpress/base-styles/variables" as wp-vars;
 
 :root {
@@ -36,6 +37,11 @@
 
 	&__preview {
 		min-height: 6rem;
+		position: relative;
+
+		&.is-refreshing .block-editor-block-preview__container {
+			opacity: 0.5;
+		}
 
 		&:empty {
 			border: 0;
@@ -46,6 +52,8 @@
 			&__container {
 				overflow-x: hidden;
 				overflow-y: scroll;
+				transition: opacity 0.2s ease;
+				@include wp-mixins.reduce-motion("transition");
 			}
 
 			&__content {
@@ -72,6 +80,15 @@
 		&.image-top {
 			padding: 14px 0;
 		}
+	}
+
+	&__refreshing {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		pointer-events: none;
 	}
 }
 

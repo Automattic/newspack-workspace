@@ -147,23 +147,28 @@ export const useCustomFontsInIframe = () => {
 	const { fontBody, fontHeader } = useSelect( customStylesSelector );
 	useEffect( () => {
 		const node = ref.current as HTMLElement;
+		const watchedIframes = new Set< HTMLIFrameElement >();
+		const updateStyleProperties = ( iframe: HTMLIFrameElement ) => {
+			const element = iframe.contentDocument?.documentElement;
+			if ( element ) {
+				element.style.setProperty( '--newspack-newsletters-body-font', fontBody );
+				element.style.setProperty( '--newspack-newsletters-header-font', fontHeader );
+				// The body can be missing while the iframe swaps documents; the
+				// `load` listener below applies the style once it's there.
+				iframe.contentDocument?.body?.style.setProperty( 'background', 'none' );
+			}
+		};
+		const onLoad = ( event: Event ) => updateStyleProperties( event.target as HTMLIFrameElement );
 		const updateIframe = () => {
 			const iframe = node.querySelector< HTMLIFrameElement >( BLOCK_PREVIEW_IFRAME_SELECTOR );
 			if ( iframe ) {
-				const updateStyleProperties = () => {
-					const element = iframe.contentDocument?.documentElement;
-					if ( element ) {
-						element.style.setProperty( '--newspack-newsletters-body-font', fontBody );
-						element.style.setProperty( '--newspack-newsletters-header-font', fontHeader );
-						( element.querySelector( 'body' ) as HTMLElement ).style.setProperty( 'background', 'none' );
-					}
-				};
-				updateStyleProperties();
-				// Handle Firefox iframe.
-				iframe.addEventListener( 'load', updateStyleProperties );
-				return () => {
-					iframe.removeEventListener( 'load', updateStyleProperties );
-				};
+				updateStyleProperties( iframe );
+				// Handle Firefox iframe. Listen once per iframe: this runs on every
+				// child change of the preview, such as a loading overlay toggling.
+				if ( ! watchedIframes.has( iframe ) ) {
+					watchedIframes.add( iframe );
+					iframe.addEventListener( 'load', onLoad );
+				}
 			}
 		};
 		updateIframe();
@@ -171,6 +176,7 @@ export const useCustomFontsInIframe = () => {
 		observer.observe( node, { childList: true } );
 		return () => {
 			observer.disconnect();
+			watchedIframes.forEach( iframe => iframe.removeEventListener( 'load', onLoad ) );
 		};
 	}, [ fontBody, fontHeader ] );
 	return ref;

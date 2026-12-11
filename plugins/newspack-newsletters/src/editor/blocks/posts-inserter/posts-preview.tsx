@@ -19,6 +19,7 @@ import type { ForwardedRef } from 'react';
 
 interface PostsPreviewProps {
 	isReady: boolean;
+	isRefreshing?: boolean;
 	blocks: Block[];
 	className?: string | null;
 	viewportWidth: number;
@@ -76,7 +77,10 @@ const POST_ITEM_PREVIEW_STYLES = `
 /**
  * Posts Preview component.
  */
-const PostsPreview = ( { isReady, blocks, className, viewportWidth }: PostsPreviewProps, ref: ForwardedRef< HTMLDivElement > ) => {
+const PostsPreview = (
+	{ isReady, isRefreshing = false, blocks, className, viewportWidth }: PostsPreviewProps,
+	ref: ForwardedRef< HTMLDivElement >
+) => {
 	// Iframe styles are not properly applied when nesting iframed editors.
 	// This fix ensures the iframe is properly styled.
 	const useIframeBorderFix = useRefEffect( ( node: HTMLElement ) => {
@@ -157,14 +161,27 @@ const PostsPreview = ( { isReady, blocks, className, viewportWidth }: PostsPrevi
 		};
 	}, [] );
 
+	// While a changed query loads, the previous posts stay on screen so the preview
+	// iframe isn't rebuilt. Lay a spinner over them so they don't read as final, and
+	// hold back "No posts found" when the previous query was the one that found none.
+	const showRefreshing = isReady && isRefreshing;
+
 	return (
 		<div
-			className={ classnames( 'newspack-posts-inserter__preview', className ) }
+			className={ classnames( 'newspack-posts-inserter__preview', className, {
+				'is-refreshing': showRefreshing,
+			} ) }
+			aria-busy={ ! isReady || showRefreshing }
 			ref={ useMergeRefs( [ ref, useIframeBorderFix, usePostItemStyles, useCustomFontsInIframe() ] ) }
 		>
 			{ ! isReady && <Spinner /> }
 			{ isReady && blocks?.length > 0 && <BlockPreview blocks={ blocks } viewportWidth={ viewportWidth } /> }
-			{ isReady && ! blocks?.length && (
+			{ showRefreshing && (
+				<div className="newspack-posts-inserter__refreshing">
+					<Spinner />
+				</div>
+			) }
+			{ isReady && ! isRefreshing && ! blocks?.length && (
 				<Placeholder
 					icon={ pages }
 					label={ __( 'No posts found', 'newspack-newsletters' ) }

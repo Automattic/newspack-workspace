@@ -43,7 +43,9 @@ import { getTemplateBlocks, convertBlockSerializationFormat, type InserterPost }
 import QueryControlsSettings from './query-controls';
 import { POSTS_INSERTER_BLOCK_NAME, POSTS_INSERTER_STORE_NAME } from './consts';
 import { selectSpecificPosts } from './specific-posts';
+import { selectAutoPosts } from './auto-posts';
 import PostsPreview from './posts-preview';
+import useSettledPostList from './use-settled-post-list';
 
 export interface InserterBlockAttributes {
 	preventDeduplication: boolean;
@@ -80,6 +82,7 @@ interface PostsInserterBlockProps {
 	setAttributes: ( attributes: Partial< InserterBlockAttributes > ) => void;
 	attributes: InserterBlockAttributes;
 	postList: InserterPost[];
+	isLoadingPosts: boolean;
 	replaceBlocks: ( blocks: Block[] ) => void;
 	setHandledPostsIds: ( ids: number[] ) => void;
 	setInsertedPostsIds: ( ids: number[], clientIds: string[] ) => void;
@@ -99,13 +102,15 @@ const Toolbar = ToolbarBase as ComponentType< {
 const PostsInserterBlock = ( {
 	setAttributes,
 	attributes,
-	postList,
+	postList: queriedPostList,
+	isLoadingPosts,
 	replaceBlocks,
 	setHandledPostsIds,
 	setInsertedPostsIds,
 	removeBlock,
 	blockEditorSettings,
 }: PostsInserterBlockProps ) => {
+	const postList = useSettledPostList( queriedPostList, isLoadingPosts );
 	const [ isReady, setIsReady ] = useState( ! attributes.displayFeaturedImage );
 	const blockProps = useBlockProps( {
 		className: classnames( 'newspack-posts-inserter', {
@@ -367,13 +372,16 @@ const PostsInserterBlock = ( {
 			<BlockControls>
 				{ attributes.displayFeaturedImage && <Toolbar controls={ blockControlsImages } /> }
 				<Toolbar>
-					<ToolbarButton onClick={ insertPosts }>{ __( 'Insert posts', 'newspack-newsletters' ) }</ToolbarButton>
+					<ToolbarButton onClick={ insertPosts } disabled={ isLoadingPosts }>
+						{ __( 'Insert posts', 'newspack-newsletters' ) }
+					</ToolbarButton>
 				</Toolbar>
 			</BlockControls>
 
 			<div { ...blockProps }>
 				<PostsPreview
 					isReady={ isReady }
+					isRefreshing={ isLoadingPosts }
 					blocks={ templateBlocks }
 					viewportWidth={ 'top' === attributes.featuredImageAlignment || ! attributes.displayFeaturedImage ? 600 : 1148 }
 					className={ attributes.displayFeaturedImage ? 'image-' + attributes.featuredImageAlignment : null }
@@ -386,9 +394,6 @@ const PostsInserterBlock = ( {
 // The `wp/data` string-store selectors/dispatchers are untyped for string store
 // keys (they resolve to `never`), so their selector/action bags are cast to local
 // shapes at this data-store boundary.
-interface CoreSelectors {
-	getEntityRecords: ( kind: string, name: string, query?: object ) => InserterPost[] | null;
-}
 interface BlockEditorSelectors {
 	getBlocks: () => Block[];
 	getSettings: () => { fontSizes?: ComponentProps< typeof FontSizePicker >[ 'fontSizes' ] };
@@ -428,7 +433,6 @@ const PostsInserterBlockWithSelect = composeHOCs( [
 			excerptLength,
 			displaySponsoredPosts,
 		} = props.attributes as InserterBlockAttributes;
-		const { getEntityRecords } = select( 'core' ) as CoreSelectors;
 		const { getBlocks, getSettings } = select( 'core/block-editor' ) as BlockEditorSelectors;
 		const catIds = categories && categories.length > 0 ? categories.map( cat => cat.id ) : [];
 
@@ -436,6 +440,7 @@ const PostsInserterBlockWithSelect = composeHOCs( [
 		const exclude = getHandledPostIds( props.clientId as string );
 
 		let posts: InserterPost[] = [];
+		let isLoadingPosts = false;
 		const isHandlingSpecificPosts = isDisplayingSpecificPosts && specificPosts.length > 0;
 		const query = {
 			categories: catIds,
@@ -457,7 +462,7 @@ const PostsInserterBlockWithSelect = composeHOCs( [
 		} else if ( ! isDisplayingSpecificPosts ) {
 			// The automatic query stays published-only.
 			const autoQuery = pickBy( query, value => ! isUndefined( value ) );
-			posts = getEntityRecords( 'postType', postType, autoQuery ) || [];
+			( { posts, isLoading: isLoadingPosts } = selectAutoPosts( select, postType, autoQuery ) );
 		}
 
 		// Order posts in the order as they appear in the input
@@ -473,6 +478,7 @@ const PostsInserterBlockWithSelect = composeHOCs( [
 			existingBlocks: getBlocks(),
 			blockEditorSettings: getSettings(),
 			postList: posts,
+			isLoadingPosts,
 		};
 	} ),
 	withDispatch( ( ( dispatch, props ) => {
