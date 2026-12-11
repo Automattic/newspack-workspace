@@ -2631,10 +2631,11 @@ final class Gift_Subscriptions {
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
 			if ( self::must_verify( $user_id ) ) {
 				if ( self::is_waiting( $subscription ) ) {
-					\add_filter(
-						'newspack_my_account_verify_message',
-						fn() => self::get_link_notice( 'verify' )
-					);
+					$verify_url = My_Account_Sign_In_Redirect::get_verify_url( self::get_start_url( $subscription ) );
+					if ( '' !== $verify_url ) {
+						\wp_safe_redirect( $verify_url );
+						exit;
+					}
 				}
 			} elseif ( $link['gift'] === $subscription_id ) {
 				self::forget_link();
@@ -2757,7 +2758,6 @@ final class Gift_Subscriptions {
 			'link-expired' => __( 'To see your gift, use the link in the gift email again.', 'newspack-plugin' ),
 			'signed-in'    => __( 'You’re signed in to a different account. Sign out, then use the gift link again.', 'newspack-plugin' ),
 			'sign-in'      => __( 'Sign in to see your gift.', 'newspack-plugin' ),
-			'verify'       => __( 'Verify your email address to start your gift. We’ll email you a link, or you can set a password.', 'newspack-plugin' ),
 		];
 		return $notices[ $notice ] ?? '';
 	}

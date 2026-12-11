@@ -2862,12 +2862,38 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		wp_set_current_user( $this->recipient_id );
 		$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ), 'Sanity: the recipient is unverified.' );
 
+		$this->set_permalink_structure( '/%postname%/' );
+		$page_id = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_name'  => 'my-account',
+				'post_title' => 'My Account',
+			]
+		);
+		update_option( \Newspack\My_Account::PAGE_ID_OPTION, $page_id );
+		$on_site = fn() => get_permalink( $page_id );
+		add_filter( 'newspack_test_wc_account_url', $on_site );
+		$url = $this->get_redirect(
+			function () use ( $gift ) {
+				$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+			}
+		);
+		$expected_return = $this->get_start_url( $gift );
+		remove_filter( 'newspack_test_wc_account_url', $on_site );
+		delete_option( \Newspack\My_Account::PAGE_ID_OPTION );
+		$this->set_permalink_structure( '' );
+
+		$this->assertSame( home_url( '/' ), strtok( $url, '?' ) );
+		$this->assertSame( 'verify_modal', wp_parse_url( $url, PHP_URL_FRAGMENT ), 'The homepage verify modal opens.' );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame( $expected_return, rawurldecode( $query['redirect'] ), 'It returns to the gift.' );
+		$this->assertStringNotContainsString( self::KEY, rawurldecode( $url ) );
+
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 		$footer = $this->visit_link_without_redirect( $gift );
+		remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
 
 		$this->assertSame( [], $this->get_notices(), 'Nothing waits in the session to show up after the reader verifies.' );
-		$this->assertSame( Gift_Subscriptions::get_link_notice( 'verify' ), apply_filters( 'newspack_my_account_verify_message', 'Default' ), 'The locked screen says why to verify, in its one message.' );
-		$locked_screen = $this->capture( fn() => do_action( 'newspack_woocommerce_before_edit_account_form' ) );
-		$this->assertStringNotContainsString( 'newspack-ui__notice', $locked_screen, 'No separate notice.' );
 		$this->assertStringNotContainsString( Gift_Subscriptions::OPEN_ACTION, $footer );
 		$this->assertSame( $link, $_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] ?? '', 'The gift link cookie stays.' ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 

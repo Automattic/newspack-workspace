@@ -293,13 +293,17 @@ final class My_Account_Sign_In_Redirect {
 	 * Get the homepage URL that opens the verify modal for a signed-in reader
 	 * who has to verify their email.
 	 *
-	 * @return string The URL, or '' when the reader does not verify in the modal.
+	 * @param string $return_url The account URL to return to once verified. Defaults to My Account.
+	 * @return string The URL, or '' when the reader does not verify in the modal or the return URL is not an account URL.
 	 */
-	public static function get_verify_url(): string {
-		if ( ! self::verifies_with_modal() ) {
+	public static function get_verify_url( string $return_url = '' ): string {
+		if ( '' === $return_url ) {
+			$return_url = My_Account::get_endpoint_url();
+		}
+		if ( ! self::verifies_with_modal() || ! self::is_account_url( $return_url ) ) {
 			return '';
 		}
-		return self::build_modal_url( My_Account::get_endpoint_url(), self::VERIFY_MODAL_HASH );
+		return self::build_modal_url( $return_url, self::VERIFY_MODAL_HASH );
 	}
 
 	/**
