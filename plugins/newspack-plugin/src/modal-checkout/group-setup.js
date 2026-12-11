@@ -1,14 +1,45 @@
 /**
- * The optional steps a group's buyer can take on the confirmation screen: name the
- * group, then invite people. Both are skippable, and the Continue button that follows
- * appears once they are done.
+ * The optional steps a group's buyer can take after checkout: name the group, then invite
+ * people. Pressing Continue on the confirmation screen opens them, and finishing or skipping
+ * the last one carries on with whatever Continue does without them.
  */
 const q = ( root, selector ) => root.querySelector( selector );
+const getNewspackUI = () => {
+	// The snackbar belongs on the page behind the checkout iframe, which outlives the modal.
+	const frames = [ window.parent, window ];
+	for ( const frame of frames ) {
+		try {
+			const ui = frame.newspackUI;
+			if ( typeof ui?.notices?.createNotice === 'function' ) {
+				return ui;
+			}
+		} catch ( error ) {
+			// A cross-origin parent can't be read; the next frame is tried.
+		}
+	}
+	return window.newspackUI;
+};
+const notify = ( message, type ) => {
+	const ui = getNewspackUI();
+	if ( typeof ui?.notices?.createNotice === 'function' ) {
+		ui.notices.createNotice( message, type );
+	} else {
+		ui?.announce?.( message, 'error' === type );
+	}
+};
 export function initGroupSetup() {
 	const panel = q( document, '.newspack-group-setup' );
-	if ( ! panel ) {
+	const continueButton = q( document, '#checkout-after-success' );
+	if ( ! panel || ! continueButton ) {
 		return;
 	}
+	try {
+		setUp( panel, continueButton );
+	} catch ( error ) {
+		// Nothing intercepts Continue until setUp has finished, so it behaves as it does without the steps.
+	}
+}
+function setUp( panel, continueButton ) {
 	const {
 		subscriptionId,
 		restUrl,
@@ -17,6 +48,7 @@ export function initGroupSetup() {
 		unfinishedText = '',
 		copiedText = '',
 		copyFailedText = '',
+		copyBlockedText = '',
 		invalidEmailText = '',
 	} = {
 		subscriptionId: Number( panel.dataset.subscriptionId ),
@@ -26,11 +58,13 @@ export function initGroupSetup() {
 		unfinishedText: panel.dataset.unfinishedText,
 		copiedText: panel.dataset.copiedText,
 		copyFailedText: panel.dataset.copyFailedText,
+		copyBlockedText: panel.dataset.copyBlockedText,
 		invalidEmailText: panel.dataset.invalidEmailText,
 	};
+	const container = panel.parentElement;
+	const continueForm = continueButton.closest( 'form' );
 	const steps = [ ...panel.querySelectorAll( '.newspack-group-setup__step' ) ];
-	const outcome = q( panel, '.newspack-group-setup__outcome' );
-	const outcomeText = q( outcome, 'p' );
+	let proceeding = false;
 	const request = async ( path, method, body ) => {
 		let response;
 		let data;
@@ -60,14 +94,8 @@ export function initGroupSetup() {
 	};
 	const isBusy = button => button.getAttribute( 'aria-busy' ) === 'true';
 	const finish = () => {
-		steps.forEach( step => ( step.hidden = true ) );
-		panel.classList.add( 'is-complete' );
-		if ( ! outcome.classList.contains( 'hidden' ) ) {
-			outcome.focus();
-		} else {
-			const heading = document.getElementById( 'modal-checkout-product-details' );
-			heading?.focus();
-		}
+		proceeding = true;
+		continueButton.click();
 	};
 	const showStep = index => {
 		const step = steps[ index ];
@@ -80,7 +108,7 @@ export function initGroupSetup() {
 	};
 	const next = current => showStep( steps.indexOf( current ) + 1 );
 	const showError = ( field, errorElement, message ) => {
-		errorElement.textContent = message;
+		( q( errorElement, '.newspack-group-setup__error-text' ) || errorElement ).textContent = message;
 		errorElement.classList.toggle( 'hidden', ! message );
 		if ( message ) {
 			field?.setAttribute( 'aria-invalid', 'true' );
@@ -109,7 +137,10 @@ export function initGroupSetup() {
 			}
 			setBusy( submit, true );
 			try {
-				await request( '/name', 'POST', { subscription_id: subscriptionId, name: input.value, keep_existing: true } );
+				const { kept } = await request( '/name', 'POST', { subscription_id: subscriptionId, name: input.value, keep_existing: true } );
+				if ( kept ) {
+					input.value = '';
+				}
 				next( nameStep );
 			} catch ( requestError ) {
 				showError( input, error, requestError.message );
@@ -123,62 +154,27 @@ export function initGroupSetup() {
 		const form = q( inviteStep, 'form' );
 		const textarea = q( form, 'textarea' );
 		const error = q( form, '.newspack-group-setup__error' );
-		const fileInput = q( form, 'input[type="file"]' );
-		const fileRow = q( form, '.newspack-group-setup__file-row' );
-		const fileName = q( form, '.newspack-group-setup__filename' );
-		const fileStatus = q( form, '.newspack-group-setup__file-status' );
-		const upload = q( form, '.newspack-group-setup__upload' );
-		const uploadHelp = q( form, '.newspack-group-setup__csv-help' );
-		const removeFile = q( form, '.newspack-group-setup__remove-file' );
 		const submit = q( form, 'button[type="submit"]' );
 		const submitLabel = q( submit, 'span' );
 		const copyLink = q( form, '.newspack-group-setup__copy-link' );
+		const copyError = q( form, '.newspack-group-setup__copy-error' );
+		const copyFallback = q( form, '.newspack-group-setup__copy-fallback' );
 		const emailCheck = Object.assign( document.createElement( 'input' ), { type: 'email' } );
-		const copyLabel = q( copyLink, 'span' );
-		const copyLabelText = copyLabel.textContent || '';
 		let inviteUrl = '';
-		const hasFile = () => !! fileInput.files?.length;
 		const entries = () => textarea.value.split( /[\s,;]+/ ).filter( Boolean );
-		const isList = () => hasFile() || entries().length > 1;
 		const updateForm = () => {
-			submitLabel.textContent = submit.getAttribute( isList() ? 'data-several-label' : 'data-single-label' );
-		};
-		const showFileName = () => {
-			const name = fileInput.files?.[ 0 ]?.name || '';
-			fileName.textContent = name;
-			fileStatus.textContent = name ? ( fileStatus.dataset.template || '%s' ).replace( '%s', name ) : '';
-			fileRow.classList.toggle( 'hidden', ! name );
-			[ upload, uploadHelp ].forEach( element => element.classList.toggle( 'hidden', !! name ) );
-			updateForm();
-			showError( textarea, error, '' );
+			submitLabel.textContent = submit.getAttribute( entries().length > 1 ? 'data-several-label' : 'data-single-label' );
 		};
 		textarea.addEventListener( 'input', () => {
 			updateForm();
 			showError( textarea, error, '' );
 		} );
-		upload.addEventListener( 'click', () => fileInput.click() );
-		fileInput.addEventListener( 'change', () => {
-			showFileName();
-			if ( hasFile() ) {
-				removeFile.focus();
-			}
-		} );
-		removeFile.addEventListener( 'click', () => {
-			fileInput.value = '';
-			showFileName();
-			upload.focus();
-		} );
-		const showOutcome = ( message, type ) => {
-			outcomeText.textContent = message;
-			outcome.classList.remove( 'hidden', 'newspack-ui__notice--success', 'newspack-ui__notice--warning' );
-			outcome.classList.add( `newspack-ui__notice--${ type }` );
-		};
 		form.addEventListener( 'submit', async event => {
 			event.preventDefault();
 			if ( isBusy( submit ) ) {
 				return;
 			}
-			if ( ! isList() ) {
+			if ( entries().length < 2 ) {
 				const [ address = '' ] = entries();
 				emailCheck.value = address;
 				if ( ! address || ! emailCheck.checkValidity() ) {
@@ -190,24 +186,18 @@ export function initGroupSetup() {
 			setBusy( submit, true );
 			showError( textarea, error, '' );
 			try {
-				const file = fileInput.files?.[ 0 ];
-				const data = await request( '/invite-bulk', 'POST', {
-					subscription_id: subscriptionId,
-					emails: textarea.value,
-					csv: file ? await file.text() : '',
-					confirm: true,
-				} );
+				const data = await request( '/invite-bulk', 'POST', { subscription_id: subscriptionId, emails: textarea.value, confirm: true } );
 				if ( ! data.to_invite?.length ) {
 					showError( textarea, error, data.outcome || errorText );
 					return;
 				}
 				const needsAttention = [ data.not_sent, data.failed, data.invalid, data.not_eligible ].some( list => list?.length );
-				showOutcome( data.outcome || '', needsAttention ? 'warning' : 'success' );
+				notify( data.outcome || '', needsAttention ? 'warning' : 'success' );
 				finish();
 			} catch ( requestError ) {
 				const failure = requestError;
 				if ( failure.unfinished ) {
-					showOutcome( unfinishedText, 'warning' );
+					notify( unfinishedText, 'warning' );
 					finish();
 					return;
 				}
@@ -221,19 +211,51 @@ export function initGroupSetup() {
 				return;
 			}
 			setBusy( copyLink, true );
+			showError( null, copyError, '' );
 			try {
 				if ( ! inviteUrl ) {
 					inviteUrl = ( await request( '/invite-link', 'POST', { subscription_id: subscriptionId } ) ).url || '';
 				}
-				await navigator.clipboard.writeText( inviteUrl );
-				showError( textarea, error, '' );
-				copyLabel.textContent = copiedText;
-				window.setTimeout( () => ( copyLabel.textContent = copyLabelText ), 2000 );
+				if ( ! inviteUrl ) {
+					throw new Error( copyFailedText );
+				}
 			} catch ( requestError ) {
-				showError( textarea, error, copyFailedText );
+				notify( copyFailedText, 'error' );
+				setBusy( copyLink, false );
+				return;
+			}
+			try {
+				await navigator.clipboard.writeText( inviteUrl );
+				copyFallback.classList.add( 'hidden' );
+				notify( copiedText, 'success' );
+			} catch ( clipboardError ) {
+				copyFallback.value = inviteUrl;
+				copyFallback.classList.remove( 'hidden' );
+				showError( null, copyError, copyBlockedText );
+				copyFallback.focus();
+				copyFallback.select();
 			} finally {
 				setBusy( copyLink, false );
 			}
 		} );
 	}
+	continueForm.addEventListener(
+		'click',
+		event => {
+			if ( proceeding || ! continueButton.contains( event.target ) ) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			try {
+				container.classList.add( 'newspack-group-setup-open' );
+				panel.hidden = false;
+				showStep( 0 );
+			} catch ( error ) {
+				container.classList.remove( 'newspack-group-setup-open' );
+				finish();
+			}
+		},
+		true
+	);
 }
