@@ -7,7 +7,7 @@ import { select } from '@wordpress/data';
 /**
  * Internal dependencies
  */
-import { getGiftNotice, giftVariation } from './gift';
+import { getGiftAvailability, getGiftVariation, giftVariation } from './gift';
 
 jest.mock( 'newspack-colors', () => ( { 'primary-400': '#3366ff' } ) );
 
@@ -31,7 +31,7 @@ describe( 'giftVariation', () => {
 				{ name: 'outline', label: 'Outline' },
 			],
 			save: () => null,
-			variations: [ giftVariation ],
+			variations: [ getGiftVariation( { available: true, enabled: false, settings_url: '' } ) ],
 		} );
 	} );
 
@@ -39,7 +39,7 @@ describe( 'giftVariation', () => {
 		unregisterBlockType( BLOCK_NAME );
 	} );
 
-	it( 'recognises any gift button as the variation, whatever its text or style', () => {
+	it( 'recognises any gift button as the variation, whatever its text or style, even while gifts are off', () => {
 		expect( getActiveBlockVariation( BLOCK_NAME, { gift: true, text: 'Buy it for a friend', className: 'is-style-outline' } )?.name ).toBe(
 			giftVariation.name
 		);
@@ -50,25 +50,19 @@ describe( 'giftVariation', () => {
 	} );
 } );
 
-describe( 'getGiftNotice', () => {
-	const enabled = { available: true, enabled: true, settings_url: '' };
-
-	it( 'shows nothing for a regular button, even where gifts are off', () => {
-		expect( getGiftNotice( { gift: false, data: { ...enabled, enabled: false } } ) ).toBeNull();
+describe( 'getGiftVariation', () => {
+	it( 'offers the variation in the inserter only while gifts are on', () => {
+		expect( getGiftVariation( { available: true, enabled: true, settings_url: '' } ).scope ).toEqual( [ 'inserter', 'transform' ] );
+		expect( getGiftVariation( { available: true, enabled: false, settings_url: '' } ).scope ).toEqual( [] );
+		expect( getGiftVariation( { available: false, enabled: false, settings_url: '' } ).scope ).toEqual( [] );
 	} );
+} );
 
-	it( 'says gifts are unavailable when the site cannot offer them', () => {
-		expect( getGiftNotice( { gift: true, data: { ...enabled, available: false, enabled: false } } ) ).toBe( 'unavailable' );
-		expect( getGiftNotice( { gift: true, data: undefined } ) ).toBe( 'unavailable' );
-	} );
-
-	it( 'says gifts are off before judging the product', () => {
-		expect( getGiftNotice( { gift: true, data: { ...enabled, enabled: false }, isProductGiftable: false } ) ).toBe( 'disabled' );
-	} );
-
-	it( 'flags a product that cannot be gifted, but not one still loading', () => {
-		expect( getGiftNotice( { gift: true, data: enabled, isProductGiftable: false } ) ).toBe( 'product' );
-		expect( getGiftNotice( { gift: true, data: enabled, isProductGiftable: undefined } ) ).toBeNull();
-		expect( getGiftNotice( { gift: true, data: enabled, isProductGiftable: true } ) ).toBeNull();
+describe( 'getGiftAvailability', () => {
+	it( 'tells gifts that are off apart from a site that cannot offer them', () => {
+		expect( getGiftAvailability( { available: true, enabled: true, settings_url: '' } ) ).toBe( 'enabled' );
+		expect( getGiftAvailability( { available: true, enabled: false, settings_url: '' } ) ).toBe( 'disabled' );
+		expect( getGiftAvailability( { available: false, enabled: false, settings_url: '' } ) ).toBe( 'unavailable' );
+		expect( getGiftAvailability( undefined ) ).toBe( 'unavailable' );
 	} );
 } );

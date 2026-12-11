@@ -15,44 +15,24 @@ export type GiftSubscriptionsData = {
 	settings_url: string;
 };
 
-export type GiftNotice = 'unavailable' | 'disabled' | 'product' | null;
+export type GiftAvailability = 'enabled' | 'disabled' | 'unavailable';
 
 export function getGiftSubscriptionsData(): GiftSubscriptionsData | undefined {
 	return typeof window === 'undefined' ? undefined : window.newspack_blocks_data?.gift_subscriptions;
 }
 
 /**
- * Which notice a gift button shows in the editor, if any. Each one means the button
- * falls back to a regular checkout on the front end.
+ * Whether a button can sell a gift right now: gifts are on, switched off in the
+ * My Account settings, or not something this site can offer.
  *
- * @param args                   Arguments.
- * @param args.gift              Whether the button is set to sell as a gift.
- * @param args.data              Gift subscriptions data from the editor.
- * @param args.isProductGiftable Whether the chosen product can be gifted, or undefined before it loads.
- * @return The notice to show.
+ * @param data Gift subscriptions data from the editor.
+ * @return The availability.
  */
-export function getGiftNotice( {
-	gift: isGift,
-	data,
-	isProductGiftable,
-}: {
-	gift?: boolean;
-	data?: GiftSubscriptionsData;
-	isProductGiftable?: boolean;
-} ): GiftNotice {
-	if ( ! isGift ) {
-		return null;
-	}
+export function getGiftAvailability( data?: GiftSubscriptionsData ): GiftAvailability {
 	if ( ! data?.available ) {
 		return 'unavailable';
 	}
-	if ( ! data.enabled ) {
-		return 'disabled';
-	}
-	if ( false === isProductGiftable ) {
-		return 'product';
-	}
-	return null;
+	return data.enabled ? 'enabled' : 'disabled';
 }
 
 export const giftVariation = {
@@ -77,3 +57,18 @@ export const giftVariation = {
 	scope: [ 'inserter', 'transform' ],
 	isActive: [ 'gift' ],
 };
+
+/**
+ * The gift button variation. It is only offered in the inserter while gifts are on,
+ * so nobody inserts a button that can't sell a gift, but it stays registered so an
+ * existing gift button is still recognised.
+ *
+ * @param data Gift subscriptions data from the editor.
+ * @return The variation.
+ */
+export function getGiftVariation( data?: GiftSubscriptionsData ) {
+	return {
+		...giftVariation,
+		scope: 'enabled' === getGiftAvailability( data ) ? giftVariation.scope : [],
+	};
+}

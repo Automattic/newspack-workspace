@@ -43,7 +43,7 @@ import apiFetch from '@wordpress/api-fetch';
 import './edit.scss';
 import RedirectAfterSuccess from '../../components/redirect-after-success';
 import CouponControl from './coupon-control';
-import { getGiftNotice, getGiftSubscriptionsData } from './gift';
+import { getGiftAvailability, getGiftSubscriptionsData } from './gift';
 
 declare const newspack_blocks_data: Window[ 'newspack_blocks_data' ];
 
@@ -294,13 +294,31 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 	const isDonation = !! productData?.newspack_is_donation;
 
 	const giftData = getGiftSubscriptionsData();
-	const showGiftControl = !! giftData && ( giftData.available || !! gift );
-	const giftOnly = !! gift && !! giftData?.available;
+	const giftAvailability = getGiftAvailability( giftData );
+	const showGiftControl = !! giftData && ( 'unavailable' !== giftAvailability || !! gift );
+	const giftOnly = !! gift && 'enabled' === giftAvailability;
 	let isProductGiftable: boolean | undefined;
 	if ( product && productData?.id ) {
 		isProductGiftable = variation ? variationIsGiftable : !! productData.newspack_is_giftable;
 	}
-	const giftNotice = getGiftNotice( { gift, data: giftData, isProductGiftable } );
+	let giftHelp: import('react').ReactNode = __(
+		"Readers pay once for one billing period, and it doesn't renew. Only products that can be gifted are listed.",
+		'newspack-blocks'
+	);
+	if ( 'unavailable' === giftAvailability ) {
+		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-blocks' );
+	} else if ( 'disabled' === giftAvailability ) {
+		giftHelp = (
+			<>
+				{ __( 'Gift subscriptions are off, so this button opens a regular checkout.', 'newspack-blocks' ) }{ ' ' }
+				{ giftData?.settings_url ? (
+					<a href={ giftData.settings_url }>{ __( 'Turn on gift subscriptions', 'newspack-blocks' ) }</a>
+				) : (
+					__( 'Ask an administrator to turn them on.', 'newspack-blocks' )
+				) }
+			</>
+		);
+	}
 	const giftableVariations = giftOnly ? variations.filter( item => item.newspack_is_giftable || item.id.toString() === variation ) : variations;
 
 	function handleProduct( data: Partial< WooProduct > ) {
@@ -409,33 +427,12 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 							<ToggleControl
 								__nextHasNoMarginBottom
 								label={ __( 'Sell as a gift', 'newspack-blocks' ) }
-								help={ __(
-									"Readers pay once for one billing period, and it doesn't renew. Only products that can be gifted are listed.",
-									'newspack-blocks'
-								) }
+								help={ giftHelp }
 								checked={ !! gift }
+								disabled={ 'enabled' !== giftAvailability }
 								onChange={ ( value: boolean ) => setAttributes( { gift: value } ) }
 							/>
-							{ giftNotice === 'unavailable' && (
-								<Notice status="warning" isDismissible={ false } spokenMessage="">
-									{ __( "This site can't offer gift subscriptions. This button opens a regular checkout.", 'newspack-blocks' ) }
-								</Notice>
-							) }
-							{ giftNotice === 'disabled' && (
-								<Notice
-									status="warning"
-									isDismissible={ false }
-									spokenMessage=""
-									actions={
-										giftData?.settings_url
-											? [ { label: __( 'Turn on gift subscriptions', 'newspack-blocks' ), url: giftData.settings_url } ]
-											: []
-									}
-								>
-									{ __( 'Gift subscriptions are off, so this button opens a regular checkout.', 'newspack-blocks' ) }
-								</Notice>
-							) }
-							{ giftNotice === 'product' && (
+							{ giftOnly && false === isProductGiftable && (
 								<Notice status="warning" isDismissible={ false } spokenMessage="">
 									{ __(
 										"Readers can't buy this product as a gift. Choose another product, or they'll get a regular checkout.",
