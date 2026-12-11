@@ -243,16 +243,13 @@ class Group_Subscription_Settings {
 			'wrapper_class'     => 'show_if_newspack_group_subscription_enabled show_if_newspack_group_subscription_per_seat',
 			'label'             => __( 'Minimum seats (including owner)', 'newspack-plugin' ),
 			'desc_tip'          => true,
-			'description'       => sprintf(
-				/* translators: %d: the fewest seats a group can have. */
-				__( 'The fewest seats a buyer can purchase, %d or more. The subscription price is charged per seat.', 'newspack-plugin' ),
-				self::MIN_SEATS
-			),
+			'description'       => __( 'The fewest seats a buyer can purchase. The subscription price is charged per seat.', 'newspack-plugin' ),
 			'default'           => self::MIN_SEATS,
 			'product_types'     => [ 'subscription', 'subscription_variation' ],
 			'type'              => 'number',
-			// A product saved before groups needed two seats keeps selling from one.
+			// A per-seat group saved before groups needed two seats keeps selling from one.
 			'legacy_min'        => 1,
+			'keeps_legacy'      => [ __CLASS__, 'is_stored_per_seat_group' ],
 			'custom_attributes' => [
 				'step' => 1,
 				'min'  => self::MIN_SEATS,
@@ -369,6 +366,21 @@ class Group_Subscription_Settings {
 		$domains = preg_split( '/[\s,]+/', strtolower( (string) $domains ) );
 		$domains = array_map( fn( $domain ) => ltrim( $domain, '@' ), $domains );
 		return implode( ',', array_unique( array_filter( $domains ) ) );
+	}
+
+	/**
+	 * Whether a product or variation is stored as a per-seat group: group features on and
+	 * per-seat pricing saved. Read from its own meta, so the answer is what was stored,
+	 * not what a settings filter makes of it.
+	 *
+	 * @param \WC_Product $product The product or variation.
+	 *
+	 * @return bool
+	 */
+	public static function is_stored_per_seat_group( $product ): bool {
+		return $product instanceof \WC_Product
+			&& \wc_string_to_bool( (string) $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true ) )
+			&& self::PRICING_MODE_PER_SEAT === $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'pricing_mode', true );
 	}
 
 	/**

@@ -777,9 +777,9 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A product saved before groups needed two seats keeps the seat minimum it sells at. The
-	 * editor shows a stored 1 as 1, and a stored 0, which has always sold from one seat, as 1,
-	 * rather than raising either to the new minimum of 2.
+	 * A per-seat group saved before groups needed two seats keeps the seat minimum it sells
+	 * at. The editor shows a stored 1 as 1, and a stored 0, which has always sold from one
+	 * seat, as 1, with the field's minimum lowered to match so the form still submits.
 	 */
 	public function test_existing_seat_minimum_below_two_renders_as_stored() {
 		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
@@ -793,7 +793,7 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 			[
 				'id'   => $product_id,
 				'type' => 'subscription',
-				'meta' => [ $meta_key => 1 ],
+				'meta' => $this->per_seat_group_meta( [ $meta_key => 1 ] ),
 			]
 		);
 		$GLOBALS['post'] = get_post( $product_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
@@ -806,7 +806,7 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 			[
 				'id'   => $variation_id,
 				'type' => 'subscription_variation',
-				'meta' => [ $meta_key => 0 ],
+				'meta' => $this->per_seat_group_meta( [ $meta_key => 0 ] ),
 			]
 		);
 		ob_start();
@@ -814,8 +814,86 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 		$variation_form = ob_get_clean();
 		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
-		$this->assertStringContainsString( 'name="' . $meta_key . '" value="1"', $product_form, 'A product with a stored 1 should keep showing a seat minimum of 1.' );
-		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="1"', $variation_form, 'A variation with a stored 0 should show the one seat it sells from.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="1" step="1" min="1"', $product_form, 'A per-seat group with a stored 1 should keep showing a seat minimum of 1.' );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[2]" value="1" step="1" min="1"', $variation_form, 'A per-seat variation with a stored 0 should show the one seat it sells from.' );
+	}
+
+	/**
+	 * A subscription product that isn't a per-seat group also stores a seat minimum of 1,
+	 * from every save before groups needed two seats. It sells no seats, so nothing holds it:
+	 * the editor shows 2, and turning groups and per-seat pricing on saves 2.
+	 */
+	public function test_seat_minimum_of_one_on_a_product_without_seats_moves_to_two() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		$prefix   = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX;
+		$meta_key = $prefix . 'min_seats';
+
+		$product_id = self::factory()->post->create();
+		update_post_meta( $product_id, $meta_key, 1 );
+		$product = wc_create_mock_product(
+			[
+				'id'   => $product_id,
+				'type' => 'subscription',
+				'meta' => [ $meta_key => 1 ],
+			]
+		);
+		$GLOBALS['post'] = get_post( $product_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_product_pricing_options( [] );
+		$product_form = ob_get_clean();
+		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$variation = wc_create_mock_product(
+			[
+				'id'   => 9007,
+				'type' => 'subscription_variation',
+				'meta' => [ $meta_key => 1 ],
+			]
+		);
+		ob_start();
+		\Newspack\WooCommerce_Products::show_custom_variation_pricing_options( 3, [ $meta_key => [ '1' ] ], (object) [ 'ID' => 9007 ] );
+		$variation_form = ob_get_clean();
+
+		$this->assertStringContainsString( 'name="' . $meta_key . '" value="2" step="1" min="2"', $product_form );
+		$this->assertStringContainsString( 'name="' . $meta_key . '[3]" value="2" step="1" min="2"', $variation_form );
+
+		$_POST = [
+			'product-type'           => 'subscription',
+			$prefix . 'enabled'      => 'yes',
+			$prefix . 'pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+			$meta_key                => '1',
+		];
+		\Newspack\WooCommerce_Products::save_custom_product_options( $product->get_id() );
+		$_POST = [
+			$prefix . 'enabled'      => [ 3 => 'yes' ],
+			$prefix . 'pricing_mode' => [ 3 => Group_Subscription_Settings::PRICING_MODE_PER_SEAT ],
+			$meta_key                => [ 3 => '1' ],
+		];
+		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 3 );
+		$_POST = [];
+
+		$this->assertSame( 2, $product->get_meta( $meta_key ), 'Turning groups on saves the minimum of 2.' );
+		$this->assertSame( 2, $variation->get_meta( $meta_key ), 'Turning groups on for a variation saves the minimum of 2.' );
+	}
+
+	/**
+	 * Meta for a product stored as a per-seat group, plus any extra meta.
+	 *
+	 * @param array $meta Extra meta.
+	 *
+	 * @return array
+	 */
+	private function per_seat_group_meta( array $meta = [] ): array {
+		$prefix = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX;
+		return array_merge(
+			[
+				$prefix . 'enabled'      => 'yes',
+				$prefix . 'pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+			],
+			$meta
+		);
 	}
 
 	/**
@@ -833,31 +911,38 @@ class Test_Group_Subscription_Settings extends WP_UnitTestCase {
 			[
 				'id'   => 9004,
 				'type' => 'subscription',
-				'meta' => [ $meta_key => 1 ],
+				'meta' => $this->per_seat_group_meta( [ $meta_key => 1 ] ),
 			]
 		);
 		$variation = wc_create_mock_product(
 			[
 				'id'   => 9005,
 				'type' => 'subscription_variation',
-				'meta' => [ $meta_key => 1 ],
+				'meta' => $this->per_seat_group_meta( [ $meta_key => 1 ] ),
 			]
 		);
 		$raised    = wc_create_mock_product(
 			[
 				'id'   => 9006,
 				'type' => 'subscription',
-				'meta' => [ $meta_key => 3 ],
+				'meta' => $this->per_seat_group_meta( [ $meta_key => 3 ] ),
 			]
 		);
 
-		$_POST = [
-			'product-type' => 'subscription',
-			$meta_key      => '1',
+		$prefix = Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX;
+		$_POST  = [
+			'product-type'           => 'subscription',
+			$prefix . 'enabled'      => 'yes',
+			$prefix . 'pricing_mode' => Group_Subscription_Settings::PRICING_MODE_PER_SEAT,
+			$meta_key                => '1',
 		];
 		\Newspack\WooCommerce_Products::save_custom_product_options( $legacy->get_id() );
 		\Newspack\WooCommerce_Products::save_custom_product_options( $raised->get_id() );
-		$_POST = [ $meta_key => [ 2 => '1' ] ];
+		$_POST = [
+			$prefix . 'enabled'      => [ 2 => 'yes' ],
+			$prefix . 'pricing_mode' => [ 2 => Group_Subscription_Settings::PRICING_MODE_PER_SEAT ],
+			$meta_key                => [ 2 => '1' ],
+		];
 		\Newspack\WooCommerce_Products::save_custom_variation_options( $variation, 2 );
 		$_POST = [];
 
