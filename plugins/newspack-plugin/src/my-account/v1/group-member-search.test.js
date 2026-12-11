@@ -6,7 +6,7 @@ const renderPanel = () => {
 			<label for="members-search">Search by name or email</label>
 			<div>
 				<input type="search" id="members-search" aria-controls="members-table">
-				<button type="submit">Search members</button>
+				<button type="submit" disabled>Search members</button>
 			</div>
 			<p data-search-status aria-live="polite"></p>
 		</form>
@@ -27,14 +27,29 @@ const renderPanel = () => {
 		input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 	};
 	// What the browser does when Enter is pressed in the field.
-	const pressEnter = () => form.requestSubmit();
-	const clickSearch = () => form.querySelector( 'button[type="submit"]' ).click();
+	const pressEnter = () => {
+		form.requestSubmit();
+		jest.runOnlyPendingTimers();
+	};
+	const clickSearch = () => {
+		form.querySelector( 'button[type="submit"]' ).click();
+		jest.runOnlyPendingTimers();
+	};
 	const visibleRows = () => [ ...document.querySelectorAll( 'tbody tr' ) ].filter( row => ! row.hidden ).map( row => row.dataset.searchText );
 	const status = () => document.querySelector( '[data-search-status]' ).textContent;
 	return { type, pressEnter, clickSearch, visibleRows, status };
 };
 
 describe( 'group member search', () => {
+	beforeEach( () => jest.useFakeTimers() );
+	afterEach( () => jest.useRealTimers() );
+
+	it( 'enables the search button once the script has taken the form over', () => {
+		renderPanel();
+
+		expect( document.querySelector( 'button[type="submit"]' ).disabled ).toBe( false );
+	} );
+
 	it( 'leaves the list alone while typing', () => {
 		const { type, visibleRows, status } = renderPanel();
 
@@ -82,11 +97,37 @@ describe( 'group member search', () => {
 		expect( empty.hidden ).toBe( false );
 		expect( status() ).toBe( 'Showing 0 of 3 members' );
 
-		// Whitespace-only counts as cleared, as does the field's own clear button.
+		// Whitespace-only counts as cleared.
 		type( '  ' );
 		expect( visibleRows() ).toHaveLength( 3 );
 		expect( table.hidden ).toBe( false );
 		expect( empty.hidden ).toBe( true );
+		expect( status() ).toBe( '' );
+	} );
+
+	it( 'announces a repeated search even when the count has not changed', () => {
+		const { type, pressEnter, status } = renderPanel();
+
+		type( 'jane' );
+		pressEnter();
+		expect( status() ).toBe( 'Showing 1 of 3 members' );
+
+		// The live region empties as the search runs and refills a frame later, so screen
+		// readers hear the same count again.
+		document.querySelector( 'form' ).requestSubmit();
+		expect( status() ).toBe( '' );
+		jest.runOnlyPendingTimers();
+		expect( status() ).toBe( 'Showing 1 of 3 members' );
+	} );
+
+	it( 'never announces a search the field was cleared before it could be read', () => {
+		const { type, status } = renderPanel();
+
+		type( 'jane' );
+		document.querySelector( 'form' ).requestSubmit();
+		type( '' );
+		jest.runOnlyPendingTimers();
+
 		expect( status() ).toBe( '' );
 	} );
 

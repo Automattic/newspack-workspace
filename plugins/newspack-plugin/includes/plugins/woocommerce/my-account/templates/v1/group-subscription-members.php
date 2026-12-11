@@ -70,7 +70,7 @@ $render_search_field = static function ( string $list, string $label, string $bu
 				placeholder="<?php echo esc_attr( $label ); ?>"
 				autocomplete="off"
 			>
-			<button type="submit" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-my-account__group_subscription__search-button">
+			<button type="submit" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-my-account__group_subscription__search-button" disabled>
 				<?php Newspack_UI_Icons::print_svg( 'search' ); ?>
 				<span class="screen-reader-text"><?php echo esc_html( $button_label ); ?></span>
 			</button>
@@ -242,7 +242,7 @@ if ( $is_active && null !== $seats['capacity'] ) :
 								<?php esc_html_e( ' (you)', 'newspack-plugin' ); ?>
 							<?php endif; ?>
 						</span>
-						<span class="newspack-ui__font--xs newspack-ui__color-text-gray"><a href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a></span>
+						<a class="newspack-ui__link newspack-ui__link--muted newspack-ui__font--xs" href="mailto:<?php echo esc_attr( sanitize_email( $user->user_email ) ); ?>"><?php echo esc_html( sanitize_email( $user->user_email ) ); ?></a>
 						<span class="newspack-my-account__group_subscription__narrow-only newspack-ui__font--xs newspack-ui__color-text-gray">
 							<?php echo esc_html( $member_role ); ?>
 							<?php if ( $member_since ) : ?>

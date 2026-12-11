@@ -77,13 +77,16 @@
 	}
 
 	&__search-button.newspack-ui__button {
-		block-size: var(--newspack-ui-target-size);
-		inline-size: var(--newspack-ui-target-size);
+		aspect-ratio: 1;
+		block-size: min(var(--newspack-ui-target-size), calc(100% - 2 * var(--newspack-ui-spacer-half)));
+		border-radius: max(0px, calc(var(--newspack-ui-field-radius) - var(--newspack-ui-spacer-half)));
+		inline-size: auto;
 		inset-block: 0;
 		inset-inline-end: var(--newspack-ui-spacer-half);
 		margin-block: auto;
 		margin-inline: 0;
 		min-block-size: 0;
+		min-inline-size: 0;
 		position: absolute;
 	}
 
