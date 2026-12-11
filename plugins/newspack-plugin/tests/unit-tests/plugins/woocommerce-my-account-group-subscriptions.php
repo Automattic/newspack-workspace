@@ -422,25 +422,31 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A member knows a group subscription by its group's name, and so does a member promoted
-	 * to manager. The owner who pays for it keeps the product's name, as does a member of a
-	 * group with no name of its own and anyone outside the group.
+	 * A member knows a group subscription by the name its group was given, and so does a member
+	 * promoted to manager. The owner who pays for it keeps the subscription's own name, even
+	 * when they hold member meta too, and so does anyone outside the group. A group that was
+	 * never named leaves the title to the subscription's own name, whether or not its product
+	 * still exists.
 	 *
 	 * @dataProvider subscription_titles
 	 *
-	 * @param string $reader     Who reads the subscription: owner, member, manager or stranger.
-	 * @param string $group_name The group's own name.
-	 * @param string $title      The name the reader sees.
+	 * @param string $reader         Who reads the subscription: owner, owner-member, member, manager or stranger.
+	 * @param string $group_name     The name the group was given.
+	 * @param bool   $product_exists Whether the subscription's product still exists.
+	 * @param string $title          The name the reader sees.
 	 */
-	public function test_subscription_title_follows_who_is_reading( string $reader, string $group_name, string $title ) {
+	public function test_subscription_title_follows_who_is_reading( string $reader, string $group_name, bool $product_exists, string $title ) {
 		global $products_database;
-		$product_id                       = 9101;
-		$products_database[ $product_id ] = new WC_Product(
-			[
-				'id'   => $product_id,
-				'name' => 'Weekend Print Edition',
-			]
-		);
+		$product_id = 9101;
+		unset( $products_database[ $product_id ] );
+		if ( $product_exists ) {
+			$products_database[ $product_id ] = new WC_Product(
+				[
+					'id'   => $product_id,
+					'name' => 'Weekend Print Edition',
+				]
+			);
+		}
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
 		$subscription = wcs_create_subscription(
 			[
@@ -451,7 +457,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 					new WC_Order_Item_Product(
 						[
 							'product_id' => $product_id,
-							'name'       => 'Weekend Print Edition',
+							'name'       => 'Weekend Print Edition - Monthly',
 						]
 					),
 				],
@@ -464,6 +470,9 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		$reader_id = $owner_id;
 		if ( 'stranger' === $reader ) {
 			$reader_id = $this->create_reader( 'Jo Park' );
+		} elseif ( 'owner-member' === $reader ) {
+			add_user_meta( $owner_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $subscription->get_id() );
+			Group_Subscription::reset_cache();
 		} elseif ( 'owner' !== $reader ) {
 			$reader_id = $this->add_member( $subscription, 'Tom Okafor' );
 		}
@@ -473,21 +482,23 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( $title, My_Account_Subscriptions::get_name( $subscription, $reader_id ) );
-		$this->assertSame( 'Weekend Print Edition', My_Account_Subscriptions::get_name( $subscription ) );
+		$this->assertSame( 'Weekend Print Edition - Monthly', My_Account_Subscriptions::get_name( $subscription ) );
 	}
 
 	/**
-	 * Readers, group names and the title each reader sees.
+	 * Readers, group names, whether the product still exists, and the title each reader sees.
 	 *
 	 * @return array
 	 */
 	public function subscription_titles(): array {
 		return [
-			'member of a named group'         => [ 'member', 'Harbor Street Desk', 'Harbor Street Desk' ],
-			'member of an unnamed group'      => [ 'member', '', 'Weekend Print Edition' ],
-			'manager promoted from the group' => [ 'manager', 'Harbor Street Desk', 'Harbor Street Desk' ],
-			'owner'                           => [ 'owner', 'Harbor Street Desk', 'Weekend Print Edition' ],
-			'reader outside the group'        => [ 'stranger', 'Harbor Street Desk', 'Weekend Print Edition' ],
+			'member of a named group'                => [ 'member', 'Harbor Street Desk', true, 'Harbor Street Desk' ],
+			'member of an unnamed group'             => [ 'member', '', true, 'Weekend Print Edition - Monthly' ],
+			'member of an unnamed group, no product' => [ 'member', '', false, 'Weekend Print Edition - Monthly' ],
+			'manager promoted from the group'        => [ 'manager', 'Harbor Street Desk', true, 'Harbor Street Desk' ],
+			'owner'                                  => [ 'owner', 'Harbor Street Desk', true, 'Weekend Print Edition - Monthly' ],
+			'owner who also holds member meta'       => [ 'owner-member', 'Harbor Street Desk', true, 'Weekend Print Edition - Monthly' ],
+			'reader outside the group'               => [ 'stranger', 'Harbor Street Desk', true, 'Weekend Print Edition - Monthly' ],
 		];
 	}
 

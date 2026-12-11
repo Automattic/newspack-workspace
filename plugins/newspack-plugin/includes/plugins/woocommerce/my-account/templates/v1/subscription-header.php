@@ -22,6 +22,7 @@ $is_donation                  = WooCommerce_Update_Payment_Notice::is_donation_s
 $is_group_subscription        = Group_Subscription::is_group_subscription( $subscription );
 $is_group_member_subscription = $is_group_subscription
 	&& Group_Subscription::user_is_member( get_current_user_id(), $subscription );
+$group_title                  = Group_Subscription_MyAccount::get_member_title( $subscription, get_current_user_id() );
 
 // Ensure the cancel action is shown last.
 if ( ! empty( $actions['cancel'] ) ) {
@@ -62,6 +63,12 @@ if ( My_Account_Subscriptions::shows_ended_notice( $subscription, get_current_us
 
 $product_id = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
 $product    = $product_id ? \wc_get_product( $product_id ) : null;
+$page_title = '';
+if ( '' !== $group_title ) {
+	$page_title = $group_title;
+} elseif ( $product ) {
+	$page_title = $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name();
+}
 
 \do_action( 'newspack_woocommerce_before_subscription_header', $subscription, $actions );
 ?>
@@ -71,10 +78,7 @@ $product    = $product_id ? \wc_get_product( $product_id ) : null;
 		?>
 		<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 			<h1 class="newspack-my-account__page-title newspack-ui__font--l">
-				<?php
-				$group_title = Group_Subscription_MyAccount::get_member_title( $subscription, get_current_user_id() );
-				echo \esc_html( '' !== $group_title ? $group_title : ( $is_donation ? My_Account_Subscriptions::get_name( $subscription ) : $product->get_name() ) );
-				?>
+				<?php echo \esc_html( $page_title ); ?>
 			</h1>
 			<span class="newspack-my-account__title-badges">
 				<?php if ( $is_group_subscription ) : ?>

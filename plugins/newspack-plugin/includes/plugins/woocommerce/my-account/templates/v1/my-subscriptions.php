@@ -52,15 +52,16 @@ if ( $lead_ended ) {
 				$meta[] = esc_html( sprintf( __( 'Ends: %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $ends_on ) ) );
 			}
 			$meta[] = Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
+			$name   = My_Account_Subscriptions::get_name( $subscription, $user_id );
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $subscription,
-					'title'        => esc_html( My_Account_Subscriptions::get_name( $subscription, $user_id ) ),
+					'title'        => esc_html( $name ),
 					'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
 					'meta'         => $meta,
 					'action_label' => My_Account_Subscriptions::get_card_action_label( $subscription, $user_id ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, My_Account_Subscriptions::get_name( $subscription, $user_id ) ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $subscription, $user_id, $name ),
 				]
 			);
 		endforeach;
@@ -86,14 +87,15 @@ if ( $has_institutions ) {
 		?>
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-3 newspack-my-account__subscription-list">
 			<?php
+			$lead_ended_name = My_Account_Subscriptions::get_name( $lead_ended, $user_id );
 			My_Account_Subscriptions::render_card(
 				[
 					'subscription' => $lead_ended,
-					'title'        => esc_html( My_Account_Subscriptions::get_name( $lead_ended, $user_id ) ),
+					'title'        => esc_html( $lead_ended_name ),
 					'meta'         => My_Account_Subscriptions::hides_billing( $lead_ended, $user_id ) ? [] : [ $lead_ended->get_formatted_order_total() ],
 					'action_label' => __( 'View subscription', 'newspack-plugin' ),
 					'fire_actions' => true,
-					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, My_Account_Subscriptions::get_name( $lead_ended, $user_id ) ),
+					'notice'       => My_Account_Subscriptions::get_card_notice( $lead_ended, $user_id, $lead_ended_name ),
 				]
 			);
 			?>
