@@ -72,8 +72,6 @@ const initSearchField = ( form: HTMLFormElement ) => {
 			return;
 		}
 		announceTimer = setTimeout( () => {
-			// The no-results copy already says this on screen; keep the count for screen readers only.
-			status.classList.toggle( 'screen-reader-text', hasNoResults );
 			// Tolerate a translation that turned a %d placeholder into %s.
 			status.textContent = statusTemplate.replace( /%1\$[ds]/, String( visibleCount ) ).replace( /%2\$[ds]/, String( rows.length ) );
 		}, ANNOUNCE_DELAY_MS );

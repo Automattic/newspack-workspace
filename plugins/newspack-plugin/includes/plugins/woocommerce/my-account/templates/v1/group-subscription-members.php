@@ -75,7 +75,7 @@ $render_search_field = static function ( string $list, string $label, string $bu
 				<span class="screen-reader-text"><?php echo esc_html( $button_label ); ?></span>
 			</button>
 		</div>
-		<p class="newspack-ui__helper-text newspack-my-account__group_subscription__search-status" data-search-status aria-live="polite"></p>
+		<p class="screen-reader-text newspack-my-account__group_subscription__search-status" data-search-status aria-live="polite"></p>
 	</form>
 	<?php
 };

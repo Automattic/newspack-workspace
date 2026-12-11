@@ -102,12 +102,6 @@
 		}
 	}
 
-	// The live region stays in the accessibility tree while empty (no display: none),
-	// so screen readers announce the first count after a search starts.
-	&__search-status:empty {
-		margin: 0;
-	}
-
 	// Per-tab info line shown when one tab is empty but the other has content
 	// (e.g. "No pending invitations." on the Invitations tab when members exist).
 	&__panel-info {

@@ -8,7 +8,7 @@ const renderPanel = () => {
 				<input type="search" id="members-search" aria-controls="members-table">
 				<button type="submit" disabled>Search members</button>
 			</div>
-			<p data-search-status aria-live="polite"></p>
+			<p class="screen-reader-text" data-search-status aria-live="polite"></p>
 		</form>
 		<table id="members-table">
 			<tbody>
@@ -120,6 +120,19 @@ describe( 'group member search', () => {
 		expect( status() ).toBe( '' );
 		jest.advanceTimersByTime( 1 );
 		expect( status() ).toBe( 'Showing 1 of 3 members' );
+	} );
+
+	it( 'keeps the count for screen readers only, whether or not the search finds anyone', () => {
+		const { type, pressEnter } = renderPanel();
+		const statusElement = document.querySelector( '[data-search-status]' );
+
+		type( 'jane' );
+		pressEnter();
+		expect( statusElement.classList.contains( 'screen-reader-text' ) ).toBe( true );
+
+		type( 'nobody' );
+		pressEnter();
+		expect( statusElement.classList.contains( 'screen-reader-text' ) ).toBe( true );
 	} );
 
 	it( 'never announces a search the field was cleared before it could be read', () => {
