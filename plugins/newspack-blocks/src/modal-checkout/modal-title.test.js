@@ -115,6 +115,18 @@ describe( 'modal checkout title from a Checkout Button', () => {
 		expect( await checkoutFrom( regularForm ) ).toBe( 'Complete your transaction' );
 	} );
 
+	it( 'follows "This is a gift" back to the default title when it is unticked in the same checkout', async () => {
+		const regularForm = document.querySelectorAll( '.wp-block-newspack-blocks-checkout-button form' )[ 1 ];
+
+		expect( await checkoutFrom( regularForm ) ).toBe( 'Complete your transaction' );
+		expect( await checkoutFrom( null, 'Give a subscription' ) ).toBe( 'Give a subscription' );
+		expect( await checkoutFrom( null ) ).toBe( 'Complete your transaction' );
+
+		const container = checkout.querySelector( 'iframe' ).contentDocument.getElementById( 'newspack_modal_checkout_container' );
+		container.dispatchEvent( new CustomEvent( 'checkout-complete' ) );
+		expect( checkout.querySelector( '.newspack-ui__modal__header h2' ).innerText ).toBe( 'Complete your transaction' );
+	} );
+
 	it( 'keeps the gift title when a gift order from a Checkout Button comes back without a thank-you screen', async () => {
 		const giftForm = document.querySelector( '.wp-block-newspack-blocks-checkout-button form' );
 

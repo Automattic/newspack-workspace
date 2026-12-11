@@ -130,8 +130,8 @@ const OPENS_OWN_DIALOGS = 'newspack-ui' !== CLASS_PREFIX;
 // Track the checkout intent to avoid multiple analytics events.
 let inCheckoutIntent = false;
 
-// Checkout title.
-let checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+// The title the checkout was opened with. A checkout screen can show its own title instead.
+let triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
 
 // Last-submitted checkout form.
 let activeCheckoutForm: HTMLFormElement | null = null;
@@ -357,8 +357,7 @@ domReady( () => {
 
 			// Revert modal title and width default value.
 			setModalSize();
-			checkoutTitle = container.dataset.modalTitle || checkoutTitle;
-			setModalTitle( checkoutTitle );
+			setModalTitle( container.dataset.modalTitle || triggerTitle );
 			setModalHeaderHidden( false );
 			if ( iframe.contentWindow?.newspackBlocksModalCheckout?.checkout_nonce ) {
 				// Store the checkout nonce for later use.
@@ -383,7 +382,9 @@ domReady( () => {
 			const isSuccess = !! thankyou;
 			const giftTitle = thankyou?.dataset.modalTitle || '';
 			setModalSize( 'small' );
-			setModalTitle( giftTitle || ( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : checkoutTitle ) );
+			setModalTitle(
+				giftTitle || ( isSuccess ? newspackBlocksModal.labels.thankyou_modal_title : container.dataset.modalTitle || triggerTitle )
+			);
 			setModalHeaderHidden( isSuccess && ! giftTitle );
 			setModalReady( container );
 			hideProcessingPaymentScreen();
@@ -813,7 +814,7 @@ domReady( () => {
 			document.dispatchEvent( checkoutClosedEvent );
 
 			if ( resetsTitle ) {
-				checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+				triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
 			}
 
 			const resetCheckout = () => {
@@ -832,7 +833,7 @@ domReady( () => {
 				}
 				if ( resetsTitle ) {
 					setModalSize();
-					setModalTitle( checkoutTitle );
+					setModalTitle( triggerTitle );
 					setModalHeaderHidden( false );
 				}
 			};
@@ -1062,7 +1063,7 @@ domReady( () => {
 				}
 				form.target = IFRAME_NAME;
 				form.addEventListener( 'submit', () => {
-					checkoutTitle = newspackBlocksModal.labels.checkout_modal_title;
+					triggerTitle = newspackBlocksModal.labels.checkout_modal_title;
 				} );
 				form.addEventListener( 'submit', handleCheckoutFormSubmit );
 			} );
@@ -1317,9 +1318,9 @@ domReady( () => {
 		/**
 		 * Title configuration.
 		 */
-		checkoutTitle = title || newspackBlocksModal.labels.checkout_modal_title;
+		triggerTitle = title || newspackBlocksModal.labels.checkout_modal_title;
 		// Set the modal title early, even though it may be overridden by the modal content.
-		setModalTitle( checkoutTitle );
+		setModalTitle( triggerTitle );
 		setModalHeaderHidden( false );
 
 		/**
