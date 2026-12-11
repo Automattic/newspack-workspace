@@ -112,7 +112,6 @@ final class My_Account_Gift_Subscriptions {
 		];
 	}
 
-
 	/**
 	 * A line and a Subscribe button for a recipient whose gift ends soon or has ended. The
 	 * button opens the checkout for the gift's plan.

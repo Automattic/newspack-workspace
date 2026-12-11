@@ -285,7 +285,6 @@ final class My_Account_Overview {
 		];
 	}
 
-
 	/**
 	 * A card for each recurring donation in progress, as the Donations page shows it, the
 	 * first with what the reader gave this year and a link to their statement. A reader
