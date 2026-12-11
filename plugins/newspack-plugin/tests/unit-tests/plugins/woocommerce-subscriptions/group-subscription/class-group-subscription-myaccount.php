@@ -917,6 +917,144 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 		$this->assertStringContainsString( '_wcsnonce=', $html );
 	}
 
+	// ---- Empty group ----
+
+	/**
+	 * Seats for a group with nobody in it but the owner.
+	 *
+	 * @param int|null $capacity Seats in the group, or null for no limit.
+	 *
+	 * @return array Seats, shaped as get_seats() returns them.
+	 */
+	private function empty_group_seats( ?int $capacity ): array {
+		return [
+			'used'     => 1,
+			'capacity' => $capacity,
+			'free'     => null === $capacity ? null : $capacity - 1,
+			'people'   => 1,
+			'members'  => 0,
+			'pending'  => 0,
+		];
+	}
+
+	/**
+	 * An empty group with room says how many people the owner can add, rather than
+	 * showing a seats meter beside a group nobody has joined.
+	 */
+	public function test_empty_group_copy_counts_free_seats() {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), true );
+
+		$this->assertSame( 'Invite people to your group', $copy['heading'] );
+		$this->assertSame( 'You can add up to 5 people. They get everything your subscription includes, at no extra cost.', $copy['text'] );
+	}
+
+	/**
+	 * One free seat reads in the singular.
+	 */
+	public function test_empty_group_copy_singular_for_one_free_seat() {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 2 ), true );
+
+		$this->assertSame( 'You can add 1 person. They get everything your subscription includes, at no extra cost.', $copy['text'] );
+	}
+
+	/**
+	 * A group without a seat limit names no number.
+	 */
+	public function test_empty_group_copy_without_seat_limit() {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( null ), true );
+
+		$this->assertSame( 'Invite people to your group', $copy['heading'] );
+		$this->assertSame( 'You can add as many people as you like. They get everything your subscription includes, at no extra cost.', $copy['text'] );
+	}
+
+	/**
+	 * A one-seat group is full with only its owner in it, so the card explains why
+	 * inviting is off, and offers more seats only to an owner who can buy them.
+	 */
+	public function test_empty_group_copy_for_full_one_seat_group() {
+		$seats = $this->empty_group_seats( 1 );
+
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $seats, true, true );
+		$this->assertSame( 'Your group has no free seats', $copy['heading'] );
+		$this->assertSame( 'Your subscription only covers you. Add seats to invite more people.', $copy['text'] );
+
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $seats, true, false );
+		$this->assertSame( 'Your subscription only covers you.', $copy['text'] );
+	}
+
+	/**
+	 * An inactive group can't invite anyone, so the card says nothing about adding people.
+	 */
+	public function test_empty_group_copy_for_inactive_group() {
+		$copy = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), false );
+
+		$this->assertSame( "You haven't added anyone yet", $copy['heading'] );
+		$this->assertSame( '', $copy['text'] );
+	}
+
+	/**
+	 * The heading uses the site's group label.
+	 */
+	public function test_empty_group_copy_uses_group_label() {
+		update_option( Group_Subscription::get_label_option_key( 'singular' ), 'Team' );
+
+		$full = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 1 ), true );
+		$room = Group_Subscription_MyAccount::get_empty_group_copy( $this->empty_group_seats( 6 ), true );
+
+		delete_option( Group_Subscription::get_label_option_key( 'singular' ) );
+
+		$this->assertSame( 'Your team has no free seats', $full['heading'] );
+		$this->assertSame( 'Invite people to your team', $room['heading'] );
+	}
+
+	/**
+	 * An empty group with room renders its capacity in the card, with no seats meter,
+	 * and offers bulk invites and the invite link from a menu next to the email invite.
+	 */
+	public function test_empty_group_page_renders_invite_card_without_seats_meter() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$sub->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', 6 );
+		$sub->save();
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__group-seats"', $html );
+		$this->assertStringContainsString( 'You can add up to 5 people.', $html );
+		$this->assertSame( 1, preg_match( '/<div class="newspack-my-account__group_subscription__empty-actions">.*?<\/ul>/s', $html, $actions ) );
+		$this->assertMatchesRegularExpression( '/<button type="button" class="[^"]*newspack-my-account__subscription--invite-member">Invite by email</', $actions[0] );
+		$this->assertStringContainsString( 'More ways to invite', $actions[0] );
+		$this->assertStringContainsString( 'newspack-my-account__subscription--invite-bulk', $actions[0] );
+		$this->assertStringContainsString( 'newspack-my-account__group_subscription__invite-link__copy', $actions[0] );
+	}
+
+	/**
+	 * A full one-seat group turns off the email invite and points it at the line that
+	 * says why.
+	 */
+	public function test_full_one_seat_group_page_disables_email_invite() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		$filter   = static function ( $settings ) {
+			$settings['pricing_mode'] = Group_Subscription_Settings::PRICING_MODE_PER_SEAT;
+			$settings['limit']        = 1;
+			return $settings;
+		};
+		add_filter( 'newspack_group_subscription_settings', $filter );
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		remove_filter( 'newspack_group_subscription_settings', $filter );
+
+		$this->assertStringNotContainsString( 'newspack-my-account__group-seats"', $html );
+		$this->assertStringContainsString( 'Your group has no free seats', $html );
+		$this->assertSame( 1, preg_match( '/<p id="newspack-my-account__group-seats__hint"[^>]*>([^<]*)<\/p>/', $html, $hint ) );
+		$this->assertSame( 'Your subscription only covers you.', $hint[1] );
+		$this->assertMatchesRegularExpression( '/class="[^"]*newspack-my-account__subscription--invite-member" aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"/', $html );
+	}
+
 	/**
 	 * The invites table shows an expired invitation as an error status and an outstanding one as a neutral pending status, each an icon and its label.
 	 */

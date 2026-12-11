@@ -99,7 +99,7 @@ $render_search_field = static function ( string $list, string $label, string $bu
 
 <div class="newspack-my-account__group_subscription__content" data-subscription-id="<?php echo esc_attr( $subscription->get_id() ); ?>" data-invite-link="<?php echo esc_attr( $invite_link_url ); ?>">
 <?php
-if ( $is_active && null !== $seats['capacity'] ) :
+if ( $is_active && null !== $seats['capacity'] && ! $is_completely_empty ) :
 	$seats_hint = Group_Subscription_MyAccount::get_seats_hint( $seats, Group_Subscription_MyAccount::can_change_seats( $subscription, $current_user_id ) );
 	?>
 	<section class="newspack-my-account__group-seats">
@@ -124,28 +124,41 @@ if ( $is_active && null !== $seats['capacity'] ) :
 		</div>
 	</section>
 <?php endif; ?>
-<?php if ( $is_completely_empty ) : ?>
-	<div class="newspack-ui__box newspack-ui__box--border newspack-ui__box--text-center newspack-ui__box--2x-large">
+<?php
+if ( $is_completely_empty ) :
+	$empty_copy = Group_Subscription_MyAccount::get_empty_group_copy( $seats, $is_active, Group_Subscription_MyAccount::can_change_seats( $subscription, $current_user_id ) );
+	?>
+	<div class="newspack-ui__box newspack-ui__box--border newspack-ui__box--text-center newspack-ui__box--2x-large newspack-my-account__group_subscription__empty">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--align-center newspack-ui__stack--gap-1">
-			<h2 class="newspack-ui__font--m"><?php esc_html_e( "You haven't added anyone yet", 'newspack-plugin' ); ?></h2>
-			<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3">
-				<?php
-				echo esc_html(
-					sprintf(
-						/* translators: %s: lowercase singular group label. */
-						__( 'Invite people to share your %s. They get full access at no extra cost.', 'newspack-plugin' ),
-						$group_label_lower
-					)
-				);
-				?>
-			</p>
+			<h2 class="newspack-ui__font--m"><?php echo esc_html( $empty_copy['heading'] ); ?></h2>
+			<?php if ( '' !== $empty_copy['text'] ) : ?>
+				<p id="newspack-my-account__group-seats__hint" class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--3"><?php echo esc_html( $empty_copy['text'] ); ?></p>
+			<?php endif; ?>
 			<?php if ( $is_active ) : ?>
-				<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-2 newspack-my-account__group_subscription__empty-actions">
-					<button type="button" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--wide newspack-my-account__subscription--invite-member"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate <?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
-					<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable <?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
+				<div class="newspack-my-account__group_subscription__empty-actions">
+					<button type="button" class="newspack-ui__button newspack-ui__button--primary newspack-my-account__subscription--invite-member"<?php echo $is_at_limit ? ' aria-disabled="true" aria-describedby="newspack-my-account__group-seats__hint"' : ''; ?>><?php esc_html_e( 'Invite by email', 'newspack-plugin' ); ?></button>
+					<div class="newspack-ui__dropdown">
+						<button type="button" class="newspack-ui__button newspack-ui__button--outline newspack-ui__dropdown__toggle" aria-expanded="false">
+							<?php esc_html_e( 'More ways to invite', 'newspack-plugin' ); ?>
+							<?php Newspack_UI_Icons::print_svg( 'chevronDownSmall' ); ?>
+						</button>
+						<div class="newspack-ui__dropdown__content">
+							<ul>
+								<li>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__subscription--invite-bulk"><?php esc_html_e( 'Invite in bulk', 'newspack-plugin' ); ?></button>
+								</li>
+								<li>
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__copy" data-error-text="<?php echo esc_attr( __( 'Couldn\'t copy. Try again.', 'newspack-plugin' ) ); ?>"><span><?php esc_html_e( 'Copy invite link', 'newspack-plugin' ); ?></span></button>
+								</li>
+								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-my-account__group_subscription__invite-link__confirm-regenerate"><?php esc_html_e( 'Regenerate invite link', 'newspack-plugin' ); ?></button>
+								</li>
+								<li class="<?php echo esc_attr( ! $invite_link ? 'hidden' : '' ); ?>">
+									<button type="button" class="newspack-ui__button newspack-ui__button--ghost newspack-ui__button--wide newspack-ui__button--destructive newspack-my-account__group_subscription__invite-link__confirm-disable"><?php esc_html_e( 'Disable invite link', 'newspack-plugin' ); ?></button>
+								</li>
+							</ul>
+						</div>
+					</div>
 				</div>
 			<?php endif; ?>
 		</div>
