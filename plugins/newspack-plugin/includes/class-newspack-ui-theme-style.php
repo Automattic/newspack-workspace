@@ -369,6 +369,7 @@ class Newspack_UI_Theme_Style {
 			self::get_field_properties( $global_styles ),
 			self::get_label_properties( $global_styles )
 		);
+		$properties  = array_merge( $properties, self::get_error_properties( $global_styles, $settings, $properties ) );
 
 		if ( ! isset( $properties['--newspack-ui-field-caret'] ) ) {
 			$base = self::expand_hex( (string) self::get_palette( $global_styles, $settings )['base'] );
@@ -1005,6 +1006,69 @@ class Newspack_UI_Theme_Style {
 		}
 
 		return $properties;
+	}
+
+	/**
+	 * The error tokens, from the theme's custom error colors.
+	 *
+	 * Reads settings.custom.color 'error', 'error-text' and 'error-tint'. Each must be a plain hex color that differs from
+	 * Neutral's, since a theme default equal to Neutral's adds nothing over the solved status colors. Error text prints when
+	 * it reaches the status text Lc target on the base; the error edge when it reaches the status mark Lc target on the base
+	 * and on the field background, which must be plain hex when it prints; the tint when the error text in effect reaches
+	 * the status text Lc target on it. Anything else keeps the solved value.
+	 *
+	 * @param array $global_styles Resolved global styles.
+	 * @param array $settings      Merged global settings.
+	 * @param array $properties    The properties solved so far.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function get_error_properties( array $global_styles, array $settings, array $properties ): array {
+		$base   = self::expand_hex( (string) self::get_palette( $global_styles, $settings )['base'] );
+		$colors = $settings['custom']['color'] ?? null;
+		if ( '' === $base || ! is_array( $colors ) ) {
+			return [];
+		}
+
+		$theme = [];
+		foreach ( [ 'error', 'error-text', 'error-tint' ] as $role ) {
+			$hex = self::expand_hex( is_string( $colors[ $role ] ?? null ) ? $colors[ $role ] : '' );
+			if ( '' !== $hex && Newspack_UI_Palette::STATUS_DEFAULTS[ $role ] !== $hex ) {
+				$theme[ $role ] = $hex;
+			}
+		}
+
+		$error = [];
+		if ( isset( $theme['error-text'] ) && Newspack_UI_Palette::lc( $theme['error-text'], $base ) >= Newspack_UI_Palette::TEXT_LC ) {
+			$error['--newspack-ui-color-error-text']       = $theme['error-text'];
+			$error['--newspack-ui-color-destructive-text'] = $theme['error-text'];
+		}
+
+		if ( isset( $theme['error'] ) ) {
+			$surfaces = [ $base ];
+			if ( isset( $properties['--newspack-ui-field-bg'] ) ) {
+				$surfaces[] = self::expand_hex( (string) $properties['--newspack-ui-field-bg'] );
+			}
+			$reads = true;
+			foreach ( $surfaces as $surface ) {
+				if ( '' === $surface || Newspack_UI_Palette::lc( $theme['error'], $surface ) < Newspack_UI_Palette::MARK_LC ) {
+					$reads = false;
+				}
+			}
+			if ( $reads ) {
+				$error['--newspack-ui-color-error'] = $theme['error'];
+			}
+		}
+
+		if ( isset( $theme['error-tint'] ) ) {
+			$text = $error['--newspack-ui-color-error-text'] ?? $properties['--newspack-ui-color-error-text'] ?? Newspack_UI_Palette::STATUS_DEFAULTS['error-text'];
+			if ( Newspack_UI_Palette::lc( $text, $theme['error-tint'] ) >= Newspack_UI_Palette::TEXT_LC ) {
+				$error['--newspack-ui-color-error-tint']       = $theme['error-tint'];
+				$error['--newspack-ui-color-error-tint-hover'] = $theme['error-tint'];
+			}
+		}
+
+		return $error;
 	}
 
 	/**
