@@ -26,6 +26,16 @@ $started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED )
 $note         = (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE );
 $rows         = [];
 $parent       = null;
+$until        = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
+$date_rows    = [];
+if ( $started ) {
+	$date_rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
+}
+if ( $until ) {
+	$date_rows[] = 'ended' === $state
+		? [ __( 'Ended', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ]
+		: [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ];
+}
 
 if ( $is_giver ) {
 	$gift_title = Gift_Subscriptions::get_title( $subscription );
@@ -35,13 +45,7 @@ if ( $is_giver ) {
 	$parent    = $subscription->get_parent();
 	$rows[]    = [ __( 'For', 'newspack-plugin' ), $recipient !== $email ? $recipient . "\n" . $email : $email ];
 	if ( $started && in_array( $state, [ 'active', 'ended' ], true ) ) {
-		$rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
-		$until  = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
-		if ( $until ) {
-			$rows[] = 'active' === $state
-				? [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ]
-				: [ __( 'Ended', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ];
-		}
+		$rows = array_merge( $rows, $date_rows );
 	}
 	if ( $parent && $paid ) {
 		$payment = sprintf(
@@ -56,15 +60,7 @@ if ( $is_giver ) {
 } else {
 	$gift_title = My_Account_Subscriptions::get_name( $subscription );
 	$rows[] = [ __( 'From', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ];
-	if ( $started ) {
-		$rows[] = [ __( 'Started', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $started ) ];
-	}
-	$until = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
-	if ( $until ) {
-		$rows[] = 'ended' === $state
-			? [ __( 'Ended', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ]
-			: [ __( 'Until', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) ];
-	}
+	$rows = array_merge( $rows, $date_rows );
 	if ( '' !== $note ) {
 		$rows[] = [ __( 'Note', 'newspack-plugin' ), $note ];
 	}
