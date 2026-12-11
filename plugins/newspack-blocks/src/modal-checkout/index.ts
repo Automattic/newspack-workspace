@@ -691,7 +691,8 @@ declare const wc_checkout_params: {
 							unblockForm( $form );
 							$gift_toggle.prop( 'checked', ! gift );
 							handleFormError(
-								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>'
+								`<div class="${ CLASS_PREFIX }__inline-error">${ ERROR_ICON }` + wc_checkout_params.i18n_checkout_error + '</div>',
+								false
 							);
 						} );
 					}
@@ -754,9 +755,13 @@ declare const wc_checkout_params: {
 				 * Handle form errors while editing billing/shipping fields.
 				 *
 				 * @param error_message
+				 * @param validate      Whether to check the fields too. A failed gift mode switch
+				 *                      leaves them untouched, so marking them would be noise.
 				 */
-				function handleFormError( error_message: string ) {
-					getStepFields().trigger( 'validate' ).trigger( 'blur' );
+				function handleFormError( error_message: string, validate = true ) {
+					if ( validate ) {
+						getStepFields().trigger( 'validate' ).trigger( 'blur' );
+					}
 
 					let $fieldToFocus: JQueryInstance | false = false;
 
