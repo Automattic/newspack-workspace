@@ -139,7 +139,7 @@ class My_Account {
 		$updated = \wp_update_post(
 			[
 				'ID'           => $native->ID,
-				'post_content' => str_replace( '[newspack_my_account]', $tag[0], $native->post_content ),
+				'post_content' => \wp_slash( str_replace( '[newspack_my_account]', $tag[0], $native->post_content ) ),
 			],
 			true
 		);

@@ -161,8 +161,8 @@ class Newspack_Test_My_Account extends WP_UnitTestCase {
 	 * Publisher content and block wrappers survive; only the token changes.
 	 */
 	public function test_woocommerce_adoption_keeps_surrounding_content() {
-		$content = '<!-- wp:paragraph --><p>Welcome back</p><!-- /wp:paragraph --><!-- wp:shortcode -->[newspack_my_account]<!-- /wp:shortcode -->';
-		$page_id = $this->create_native_page( $content );
+		$content = '<!-- wp:paragraph {"className":"a\\u0022b"} --><p>Welcome back C:\\path</p><!-- /wp:paragraph --><!-- wp:shortcode -->[newspack_my_account]<!-- /wp:shortcode -->';
+		$page_id = $this->create_native_page( wp_slash( $content ) );
 
 		$this->assertSame( $page_id, My_Account::adopt_native_page_for_woocommerce( null, 'my-account', self::WC_ACCOUNT_CONTENT ) );
 		$this->assertSame( str_replace( '[newspack_my_account]', '[woocommerce_my_account]', $content ), get_post( $page_id )->post_content );
