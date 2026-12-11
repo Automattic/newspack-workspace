@@ -870,7 +870,7 @@ final class Gift_Subscriptions {
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return bool
 	 */
-	private static function is_buyer_deleted( \WC_Subscription $subscription ): bool {
+	public static function is_buyer_deleted( \WC_Subscription $subscription ): bool {
 		$customer_id = (int) $subscription->get_customer_id();
 		return (bool) $subscription->get_meta( self::META_BUYER_DELETED ) || ( $customer_id && ! \get_userdata( $customer_id ) );
 	}
@@ -2486,7 +2486,7 @@ final class Gift_Subscriptions {
 				return false;
 			}
 			/* translators: %s: subscription number. */
-			$skipped[] = sprintf( __( 'Removed personal data from subscription %s.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
+			$skipped[] = sprintf( __( 'Personal data within subscription %s has been retained.', 'woocommerce-subscriptions' ), $subscription->get_order_number() ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- Matches the extension's own message, to leave it out.
 			if ( ! $subscription->get_meta( self::META_PAID ) && 'unpaid' === self::get_giver_state( $subscription ) && $subscription->get_parent() ) {
 				/* translators: %s: subscription number. */
 				$messages[] = sprintf( __( 'Kept the giver’s personal data in gift subscription %s, which isn’t paid for yet.', 'newspack-plugin' ), $subscription->get_order_number() );

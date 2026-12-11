@@ -326,6 +326,11 @@ Data_Events::register_listener(
 	'woocommerce_subscription_status_updated',
 	'product_subscription_changed',
 	function( $subscription, $status_to, $status_from ) {
+		// A gift whose buyer deleted their account or was erased has no reader or email to report.
+		if ( \Newspack\Gift_Subscriptions::is_gift( $subscription ) && \Newspack\Gift_Subscriptions::is_buyer_deleted( $subscription ) ) {
+			return;
+		}
+
 		// We only want to fire this for non-donation products.
 		$product_ids = array_values(
 			array_filter(

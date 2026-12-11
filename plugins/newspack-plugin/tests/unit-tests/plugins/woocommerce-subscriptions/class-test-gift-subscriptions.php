@@ -946,6 +946,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertFalse( $response['items_retained'] );
 		$this->assertContains( sprintf( 'Removed personal data from subscription %s.', $plain->get_order_number() ), $response['messages'] );
 		$this->assertNotContains( sprintf( 'Removed personal data from subscription %s.', $gift->get_order_number() ), $response['messages'], 'No line claims the gift was ended.' );
+		$this->assertNotContains( sprintf( 'Personal data within subscription %s has been retained.', $gift->get_order_number() ), $response['messages'], 'No line contradicts the removal.' );
 		$this->assertContains( sprintf( 'Removed the giver’s personal data from gift subscription %s. The gift keeps running.', $gift->get_order_number() ), $response['messages'] );
 	}
 
@@ -969,6 +970,32 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertTrue( $gift->has_status( 'active' ) );
 		$this->assertTrue( $response['items_retained'] );
 		$this->assertFalse( $response['items_removed'] );
+	}
+
+	/**
+	 * Once a gift's buyer is erased, opening it or its ending reports nothing to Data
+	 * Events: there is no reader or email left to report it for. Other gifts still do.
+	 */
+	public function test_erased_giver_gift_fires_no_subscription_data_event() {
+		$dispatched = [];
+		$capture    = function ( $action_name ) use ( &$dispatched ) {
+			$dispatched[] = $action_name;
+		};
+		add_action( 'newspack_data_event_dispatch', $capture, 10, 1 );
+
+		$kept = $this->create_waiting_gift();
+		$kept->add_product( new WC_Product( [ 'id' => 5001 ] ) );
+		do_action( 'woocommerce_subscription_status_updated', $kept, 'active', 'pending' );
+		$this->assertContains( 'product_subscription_changed', $dispatched, 'A gift with a buyer still reports.' );
+
+		$dispatched = [];
+		$erased     = $this->create_waiting_gift();
+		$erased->add_product( new WC_Product( [ 'id' => 5001 ] ) );
+		Gift_Subscriptions::erase_giver_data( $erased );
+		do_action( 'woocommerce_subscription_status_updated', $erased, 'active', 'pending' );
+		remove_action( 'newspack_data_event_dispatch', $capture, 10 );
+
+		$this->assertNotContains( 'product_subscription_changed', $dispatched );
 	}
 
 	/**
