@@ -96,9 +96,15 @@ final class My_Account_Gift_Subscriptions {
 		];
 		$end   = (int) $subscription->get_time( 'end' );
 		$state = Gift_Subscriptions::get_giver_state( $subscription );
-		if ( $end ) {
-			/* translators: %s: date the gift ends. */
-			$lines[] = esc_html( sprintf( __( 'Until %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $end ) ) );
+		$until = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
+		if ( $until ) {
+			$lines[] = esc_html(
+				'ended' === $state
+					/* translators: %s: date the gift ended. */
+					? sprintf( __( 'Ended %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) )
+					/* translators: %s: date the gift ends. */
+					: sprintf( __( 'Until %s', 'newspack-plugin' ), My_Account_Donations::format_timestamp( $until ) )
+			);
 		}
 		return [
 			'title'         => esc_html( My_Account_Subscriptions::get_name( $subscription ) ),

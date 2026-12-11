@@ -7,6 +7,7 @@
 
 use Newspack\Emails;
 use Newspack\Gift_Subscriptions;
+use Newspack\My_Account_Donations;
 use Newspack\My_Account_Gift_Subscriptions;
 use Newspack\My_Account_Invoices;
 use Newspack\Reader_Activation;
@@ -3242,7 +3243,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An ended gift's card reads as a neutral "Ended", never WooCommerce's red "Expired".
+	 * An ended gift's card reads as a neutral "Ended", never WooCommerce's red "Expired",
+	 * and gives the date it ended.
 	 */
 	public function test_ended_gift_card_reads_as_ended() {
 		$gift = $this->create_opened_gift( time() - DAY_IN_SECONDS, 'expired' );
@@ -3252,6 +3254,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'newspack-ui__badge--secondary">Ended</span>', $card );
 		$this->assertStringNotContainsString( 'Expired', $card );
+		$this->assertStringContainsString( 'Ended ' . My_Account_Donations::format_timestamp( $gift->get_time( 'end' ) ), $card, 'The date reads as when it ended, as on the gift page.' );
+		$this->assertStringNotContainsString( 'Until ', $card );
 	}
 
 	/**
