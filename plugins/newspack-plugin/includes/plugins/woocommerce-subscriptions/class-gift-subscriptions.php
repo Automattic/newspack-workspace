@@ -1316,7 +1316,7 @@ class Gift_Subscriptions {
 		$subscription->save();
 		$subscription->delete_date( 'next_payment' );
 		self::flush_cache();
-		$subscription->add_order_note( __( 'Gift for one billing period. It starts when the recipient starts it and never renews.', 'newspack-plugin' ) );
+		$subscription->add_order_note( __( 'One billing period, paid once. The recipient chooses when it starts, and it doesn’t renew.', 'newspack-plugin' ) );
 	}
 
 	/**

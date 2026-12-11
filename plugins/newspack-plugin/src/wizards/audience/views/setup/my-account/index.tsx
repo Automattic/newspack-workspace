@@ -431,9 +431,9 @@ export default function MyAccount( props: AudienceSetupSharedProps ) {
 						{ canUseGiftSubscriptions && ! configFailed && readerActivation.gift_subscriptions && (
 							<TextareaControl
 								__nextHasNoMarginBottom
-								label={ __( 'Gift Description', 'newspack-plugin' ) }
+								label={ __( 'Gift Invitation', 'newspack-plugin' ) }
 								help={ __(
-									'Shown under “Give a subscription” in My Account. Plain text only. Leave empty to use the default.',
+									'Shown to readers under “Give a subscription” in My Account. Plain text only. Leave empty to use the default.',
 									'newspack-plugin'
 								) }
 								placeholder={ giftDescriptionDefault }
