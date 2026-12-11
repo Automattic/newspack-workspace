@@ -20,7 +20,6 @@ $subscription = $args['subscription'];
 $user_id      = get_current_user_id();
 $is_giver     = Gift_Subscriptions::is_giver( $subscription, $user_id );
 $state        = Gift_Subscriptions::get_giver_state( $subscription );
-$back_link    = My_Account_UI_V1::get_back_link( $subscription );
 $end          = (int) $subscription->get_time( 'end' );
 $started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED );
 $note         = (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE );
@@ -61,15 +60,12 @@ $badge_modifier = Gift_Subscriptions::get_state_modifier( $state );
 $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 ?>
 <header class="newspack-my-account__subscription--header newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--wrap newspack-ui__stack--justify-between newspack-ui__stack--align-start newspack-ui__stack--gap-4">
-	<div class="newspack-my-account__subscription--title newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--align-center newspack-ui__stack--gap-2">
-		<?php if ( $back_link ) : ?>
-			<a href="<?php echo esc_url( $back_link['url'] ); ?>" class="newspack-my-account__subscription--back-link newspack-ui__button newspack-ui__button--ghost newspack-ui__button--icon newspack-ui__button--small newspack-ui__spacing-bottom--0" title="<?php echo esc_attr( $back_link['label'] ); ?>" aria-label="<?php echo esc_attr( $back_link['label'] ); ?>">
-				<?php Newspack_UI_Icons::print_svg( 'chevronLeft' ); ?>
-			</a>
-		<?php endif; ?>
+	<div class="newspack-my-account__subscription--title newspack-ui__font--l">
 		<h1 class="newspack-my-account__page-title newspack-ui__font--l"><?php echo esc_html( $gift_title ); ?></h1>
-		<span class="newspack-ui__badge newspack-ui__badge--outline"><?php esc_html_e( 'Gift', 'newspack-plugin' ); ?></span>
-		<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
+		<span class="newspack-my-account__title-badges">
+			<span class="newspack-ui__badge newspack-ui__badge--outline"><?php esc_html_e( 'Gift', 'newspack-plugin' ); ?></span>
+			<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
+		</span>
 	</div>
 </header>
 
