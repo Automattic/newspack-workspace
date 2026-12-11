@@ -79,6 +79,7 @@ afterEach( () => {
 	delete window.newspackUI.setupModal;
 	delete window.newspack_reader_data;
 	delete global.fetch;
+	jest.clearAllMocks();
 } );
 
 describe( 'reader-auth hash routes', () => {
