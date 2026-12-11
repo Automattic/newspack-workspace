@@ -195,14 +195,6 @@
 
 	.woocommerce-MyAccount-content > .newspack-my-account__leave-group {
 		margin-top: var(--newspack-ui-spacer-8);
-
-		@include mixins.media-below( mobile ) {
-			.newspack-my-account__settings-row-header > .newspack-ui__button {
-				--newspack-ui-button-white-space: normal;
-
-				width: 100%;
-			}
-		}
 	}
 
 	.newspack-my-account__order-date,
