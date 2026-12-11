@@ -579,6 +579,11 @@ domReady( () => {
 					// The shared PICKER_CONTEXT_FIELDS list carries `after_success_token`, so
 					// the signed destination propagates through the picker with everything else.
 					applyContextFields( singleVariationForm, checkoutData );
+					if ( form.dataset.title ) {
+						singleVariationForm.dataset.title = form.dataset.title;
+					} else {
+						delete singleVariationForm.dataset.title;
+					}
 
 					// Append the product data hidden inputs.
 					const data = readCheckoutData( singleVariationForm );
@@ -1060,6 +1065,9 @@ domReady( () => {
 					form.prepend( modalCheckoutHiddenInput.cloneNode() );
 				}
 				form.target = IFRAME_NAME;
+				form.addEventListener( 'submit', () => {
+					checkoutTitle = form.dataset.title || newspackBlocksModal.labels.checkout_modal_title;
+				} );
 				form.addEventListener( 'submit', handleCheckoutFormSubmit );
 			} );
 		} );

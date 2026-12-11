@@ -191,7 +191,7 @@ class My_Account_Gift_Subscriptions {
 			function () use ( $plans ) {
 				self::render_plan_picker(
 					self::PICKER_ID,
-					__( 'Give a subscription', 'newspack-plugin' ),
+					Gift_Subscriptions::get_checkout_title(),
 					__( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' ),
 					$plans,
 					true

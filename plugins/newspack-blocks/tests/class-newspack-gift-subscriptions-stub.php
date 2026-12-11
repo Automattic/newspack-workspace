@@ -59,6 +59,15 @@ if ( ! class_exists( __NAMESPACE__ . '\Gift_Subscriptions' ) ) {
 		}
 
 		/**
+		 * Title of the checkout that buys a gift.
+		 *
+		 * @return string
+		 */
+		public static function get_checkout_title() {
+			return 'Give a subscription';
+		}
+
+		/**
 		 * Whether a product can be bought as a gift.
 		 *
 		 * @param int $product Product ID.

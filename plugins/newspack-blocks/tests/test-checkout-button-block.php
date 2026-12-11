@@ -264,6 +264,19 @@ class CheckoutButtonBlockTest extends WP_UnitTestCase_Blocks { // phpcs:ignore
 	}
 
 	/**
+	 * A gift checkout's modal carries the gift title the rest of the gift flow uses,
+	 * while a regular or fallback checkout keeps the default title.
+	 */
+	public function test_only_a_gift_checkout_carries_the_gift_title() {
+		\Newspack\Gift_Subscriptions::$stub_giftable_product_ids = [ 1 ];
+		$this->assertStringContainsString( 'data-title="Give a subscription"', $this->render( [ 'gift' => true ] ) );
+		$this->assertStringNotContainsString( 'data-title', $this->render() );
+
+		\Newspack\Gift_Subscriptions::$stub_enabled = false;
+		$this->assertStringNotContainsString( 'data-title', $this->render( [ 'gift' => true ] ) );
+	}
+
+	/**
 	 * A button without the gift option never starts a gift checkout.
 	 */
 	public function test_regular_button_emits_no_gift_field() {

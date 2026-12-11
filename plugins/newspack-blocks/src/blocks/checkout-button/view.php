@@ -152,6 +152,15 @@ function is_gift_checkout( $attributes, $product_id ) {
 }
 
 /**
+ * Title of the gift checkout's modal, the one every other way in to a gift uses.
+ *
+ * @return string Empty when the Newspack plugin sets none.
+ */
+function get_gift_checkout_title() {
+	return method_exists( '\Newspack\Gift_Subscriptions', 'get_checkout_title' ) ? (string) \Newspack\Gift_Subscriptions::get_checkout_title() : '';
+}
+
+/**
  * Expose whether a product can be bought as a gift on the products REST response,
  * so the block editor can offer only those products for a gift button.
  */
@@ -291,9 +300,12 @@ function render_callback( $attributes ) {
 	if ( $quantity > 1 ) {
 		$hidden_fields .= '<input type="hidden" name="quantity" value="' . esc_attr( $quantity ) . '" />';
 	}
+	$form_title = '';
 	if ( is_gift_checkout( $attributes, $product_id ) ) {
 		$hidden_fields .= '<input type="hidden" name="' . esc_attr( get_gift_field_name() ) . '" value="1" />';
+		$form_title     = get_gift_checkout_title();
 	}
+	$form_title_attr = $form_title ? ' data-title="' . esc_attr( $form_title ) . '"' : '';
 
 	ob_start();
 	/**
@@ -333,16 +345,18 @@ function render_callback( $attributes ) {
 		$checkout_data = Checkout_Data::get_checkout_data( $product );
 
 		$form = sprintf(
-			'<form %1$s>%2$s %3$s</form>',
+			'<form %1$s%4$s>%2$s %3$s</form>',
 			Checkout_Data::data_checkout_attr( $checkout_data ),
 			$button,
-			$hidden_fields
+			$hidden_fields,
+			$form_title_attr
 		);
 	} else {
 		$form = sprintf(
-			'<form>%1$s %2$s</form>',
+			'<form%3$s>%1$s %2$s</form>',
 			$button,
-			$hidden_fields
+			$hidden_fields,
+			$form_title_attr
 		);
 	}
 
