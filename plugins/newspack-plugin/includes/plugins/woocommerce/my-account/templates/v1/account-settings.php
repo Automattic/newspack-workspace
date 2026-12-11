@@ -193,9 +193,9 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 	$is_reset_link_flow = My_Account_UI_V1_Passwords::is_reset_flow();
 	$has_password_form  = ! $without_password && ! $is_reset_link_flow;
 	if ( $without_password || $is_reset_link_flow ) {
-		$password_helper = $without_password ? __( 'Create a password to secure your account.', 'newspack-plugin' ) : __( 'Reset your account password.', 'newspack-plugin' );
+		$password_helper = $without_password ? __( 'You sign in with a code we email you. Add a password if you\'d rather use one.', 'newspack-plugin' ) : __( 'We\'ll email you a link to choose a new password.', 'newspack-plugin' );
 	} elseif ( My_Account_UI_V1_Passwords::can_sign_in_with_code( $user ) ) {
-		$password_helper = __( 'You can also sign in with a code we email you.', 'newspack-plugin' );
+		$password_helper = __( 'You sign in with a password. You can also use a code we email you.', 'newspack-plugin' );
 	} else {
 		$password_helper = __( "Use a password you don't use on other sites.", 'newspack-plugin' );
 	}
@@ -208,7 +208,7 @@ $display_email           = $is_pending_email_change ? $pending_email_change : $u
 			</div>
 			<?php if ( ! $has_password_form ) : ?>
 			<a id="newspack-my-account__reset-password" class="newspack-ui__button newspack-ui__button--secondary newspack-ui__button--small" href="<?php echo '?' . \esc_attr( $newspack_reset_password_arg ) . '=' . \esc_attr( \wp_create_nonce( $newspack_reset_password_arg ) ); ?>">
-				<?php echo \esc_html( $without_password ? __( 'Create a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ) ); ?>
+				<?php echo \esc_html( $without_password ? __( 'Add a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ) ); ?>
 			</a>
 			<?php else : ?>
 			<a

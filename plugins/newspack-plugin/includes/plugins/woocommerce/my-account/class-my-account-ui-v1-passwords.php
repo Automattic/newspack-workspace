@@ -679,7 +679,7 @@ class My_Account_UI_V1_Passwords {
 		Newspack_UI::generate_modal(
 			[
 				'id'         => 'reset-password-modal',
-				'title'      => Reader_Activation::is_reader_without_password( $user ) ? __( 'Set password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ),
+				'title'      => Reader_Activation::is_reader_without_password( $user ) ? __( 'Add a password', 'newspack-plugin' ) : __( 'Reset password', 'newspack-plugin' ),
 				'content'    => $content,
 				'size'       => 'small',
 				'form'       => 'POST',
