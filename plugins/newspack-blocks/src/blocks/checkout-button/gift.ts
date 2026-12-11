@@ -37,7 +37,7 @@ export function getGiftAvailability( data?: GiftSubscriptionsData ): GiftAvailab
 
 export const giftVariation = {
 	name: 'gift-subscription',
-	title: __( 'Gift subscription button', 'newspack-blocks' ),
+	title: __( 'Gift Subscription Button', 'newspack-blocks' ),
 	description: __( 'Lets readers buy a subscription for someone else.', 'newspack-blocks' ),
 	icon: {
 		src: gift,
@@ -54,14 +54,14 @@ export const giftVariation = {
 			text: __( 'Give a subscription', 'newspack-blocks' ),
 		},
 	},
-	scope: [ 'inserter', 'transform' ],
+	scope: [ 'inserter' ],
 	isActive: [ 'gift' ],
 };
 
 /**
  * The gift button variation. It is only offered in the inserter while gifts are on,
  * so nobody inserts a button that can't sell a gift, but it stays registered so an
- * existing gift button is still recognised.
+ * existing gift button is still recognized.
  *
  * @param data Gift subscriptions data from the editor.
  * @return The variation.

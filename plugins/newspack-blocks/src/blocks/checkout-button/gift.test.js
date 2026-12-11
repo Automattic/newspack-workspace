@@ -39,7 +39,7 @@ describe( 'giftVariation', () => {
 		unregisterBlockType( BLOCK_NAME );
 	} );
 
-	it( 'recognises any gift button as the variation, whatever its text or style, even while gifts are off', () => {
+	it( 'recognizes any gift button as the variation, whatever its text or style, even while gifts are off', () => {
 		expect( getActiveBlockVariation( BLOCK_NAME, { gift: true, text: 'Buy it for a friend', className: 'is-style-outline' } )?.name ).toBe(
 			giftVariation.name
 		);
@@ -52,7 +52,7 @@ describe( 'giftVariation', () => {
 
 describe( 'getGiftVariation', () => {
 	it( 'offers the variation in the inserter only while gifts are on', () => {
-		expect( getGiftVariation( { available: true, enabled: true, settings_url: '' } ).scope ).toEqual( [ 'inserter', 'transform' ] );
+		expect( getGiftVariation( { available: true, enabled: true, settings_url: '' } ).scope ).toEqual( [ 'inserter' ] );
 		expect( getGiftVariation( { available: true, enabled: false, settings_url: '' } ).scope ).toEqual( [] );
 		expect( getGiftVariation( { available: false, enabled: false, settings_url: '' } ).scope ).toEqual( [] );
 	} );
