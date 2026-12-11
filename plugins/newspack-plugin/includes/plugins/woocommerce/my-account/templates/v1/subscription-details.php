@@ -22,6 +22,15 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 <table class="shop_table subscription_details">
 	<tbody>
 		<?php // No status row. ?>
+		<?php
+		$manager_group_line = Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_manager( get_current_user_id(), $subscription ) ? Group_Subscription_MyAccount::get_group_line( $subscription, get_current_user_id() ) : '';
+		if ( '' !== $manager_group_line && ! $is_group_member_subscription ) :
+			?>
+			<tr>
+				<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
+				<td><?php echo wp_kses( $manager_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
+			</tr>
+		<?php endif; ?>
 		<?php if ( ! $is_group_member_subscription ) : ?>
 			<?php do_action( 'wcs_subscription_details_table_before_dates', $subscription ); ?>
 			<?php
@@ -102,16 +111,11 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 		<?php endif; ?>
 		<?php
 		if ( $is_group_member_subscription ) :
-			$group_settings  = Group_Subscription_Settings::get_subscription_settings( $subscription );
-			$product_id      = WooCommerce_Subscriptions::get_subscription_product_id( $subscription );
-			$product_for_row = $product_id ? wc_get_product( $product_id ) : null;
-			$product_name    = $product_for_row ? trim( (string) $product_for_row->get_name() ) : '';
-			$group_name      = isset( $group_settings['name'] ) ? trim( (string) $group_settings['name'] ) : '';
-			if ( '' !== $group_name && $group_name !== $product_name ) :
+			if ( '' !== $manager_group_line ) :
 				?>
 				<tr>
 					<td><?php echo esc_html( Group_Subscription::get_label( 'singular' ) ); ?></td>
-					<td><?php echo esc_html( $group_name ); ?></td>
+					<td><?php echo wp_kses( $manager_group_line, My_Account_Subscriptions::get_allowed_html() ); ?></td>
 				</tr>
 				<?php
 			endif;
@@ -119,7 +123,12 @@ $is_complimentary_subscription = ! $is_group_member_subscription && Complimentar
 			if ( $owner ) :
 				?>
 				<tr>
-					<td><?php esc_html_e( 'Subscription owner', 'newspack-plugin' ); ?></td>
+					<td>
+						<?php
+						/* translators: %s: capitalized singular group label, such as "Group" or "Team" */
+						echo esc_html( sprintf( __( '%s owner', 'newspack-plugin' ), Group_Subscription::get_label( 'singular' ) ) );
+						?>
+					</td>
 					<td><?php echo esc_html( newspack_get_user_display_label( $owner ) ); ?></td>
 				</tr>
 				<?php

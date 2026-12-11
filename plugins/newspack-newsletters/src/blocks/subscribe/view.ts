@@ -3,6 +3,7 @@
  * Internal dependencies
  */
 import './style.scss';
+import { shouldOfferVerification } from './utils';
 
 /** Activity metadata echoed back by the subscribe endpoint. */
 interface SubscribeMetadata {
@@ -306,15 +307,7 @@ domReady( function () {
 						// that reach here; passed through unchanged, as in the original.
 						form.endFlow( message!, res.status, wasSubscribed, metadata, 'invalid_email' === code );
 
-						// Post-registration email verification. When newspack-plugin signals that the
-						// freshly registered reader needs to verify, hand off to the verification modal
-						// exposed on window.newspackReaderActivation. The flow:
-						//   1. Verification prompt → reader clicks "Send code" or dismisses.
-						//   2. On Send code: auth modal opens in OTP state (newsletters signup is skipped
-						//      because the reader just subscribed via this form).
-						// Degrades gracefully when running against an older newspack-plugin that doesn't
-						// expose the helpers.
-						if ( res.status === 200 && data?.registered && data?.verified !== true && data?.verification_nonce ) {
+						if ( shouldOfferVerification( res.status, data, !! document.querySelector( '.newspack-content-gate__gate' ) ) ) {
 							window.newspackRAS = window.newspackRAS || [];
 							window.newspackRAS.push( ras => {
 								if ( typeof ras?.openVerificationModal !== 'function' ) {

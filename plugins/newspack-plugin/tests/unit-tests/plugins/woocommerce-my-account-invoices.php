@@ -754,7 +754,7 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 		$this->assertTrue( current_user_can( 'view_order', $subscription->get_id() ) ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce's meta capability.
 		$order = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $subscription->get_id() ] ] );
 		$link  = My_Account_Invoices::get_back_link( $order );
-		$this->assertSame( 'Back to all subscriptions', $link['label'] );
+		$this->assertSame( 'Back to subscriptions', $link['label'] );
 		$this->assertSame( 'https://example.com/my-account/subscriptions/', $link['url'] );
 		remove_filter( 'user_has_cap', $grant, 10 );
 		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
@@ -799,6 +799,64 @@ class Newspack_Test_My_Account_Invoices extends WP_UnitTestCase {
 
 		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
 		$this->assertSame( 'Back to donations', My_Account_Invoices::get_back_link( $donation )['label'] );
+	}
+
+	/**
+	 * A page's back link resolves from its endpoint: a donation's renewal order goes back to
+	 * the donations, a subscription goes back to the subscriptions unless it is the reader's
+	 * only one, and a page the reader can't view gets no link.
+	 */
+	public function test_page_back_link_follows_the_page_and_the_readers_access() {
+		global $products_database;
+		foreach ( [ $this->monthly_product_id, $this->other_product_id ] as $product_id ) {
+			$products_database[ $product_id ] = new WC_Product( [ 'id' => $product_id ] );
+		}
+		add_filter( 'newspack_test_wc_account_menu_items', [ $this, 'with_account_lists' ] );
+		$url_filter = function ( $url, $endpoint ) {
+			return $url . '/' . $endpoint . '/';
+		};
+		add_filter( 'newspack_test_wc_account_url', $url_filter, 10, 2 );
+		$subscription_for = function ( int $customer_id, int $product_id ) {
+			return wcs_create_subscription(
+				[
+					'customer_id'      => $customer_id,
+					'status'           => 'active',
+					'billing_period'   => 'month',
+					'billing_interval' => 1,
+					'items'            => [ new WC_Order_Item_Product( [ 'product_id' => $product_id ] ) ],
+				]
+			);
+		};
+		$donation = $subscription_for( $this->reader_id, $this->monthly_product_id );
+		$renewal  = $this->create_order( [ 'meta' => [ '_subscription_renewal' => $donation->get_id() ] ] );
+		$only     = $subscription_for( $this->other_reader_id, $this->other_product_id );
+
+		wp_set_current_user( $this->reader_id );
+		$renewal_back_link = My_Account_UI_V1::get_page_back_link( 'view-order', $renewal->get_id() );
+		wp_set_current_user( $this->other_reader_id );
+		$only_subscription  = My_Account_UI_V1::get_page_back_link( 'view-subscription', $only->get_id() );
+		$without_view_order = My_Account_UI_V1::get_page_back_link( 'view-order', $renewal->get_id() );
+		$second             = $subscription_for( $this->other_reader_id, $this->other_product_id );
+		My_Account_Donations::reset_cache();
+		$one_of_two = My_Account_UI_V1::get_page_back_link( 'view-subscription', $second->get_id() );
+		remove_filter( 'newspack_test_wc_account_url', $url_filter, 10 );
+
+		$this->assertSame(
+			[
+				'url'   => 'https://example.com/my-account/donations/',
+				'label' => 'Back to donations',
+			],
+			$renewal_back_link
+		);
+		$this->assertNull( $only_subscription );
+		$this->assertNull( $without_view_order );
+		$this->assertSame(
+			[
+				'url'   => 'https://example.com/my-account/subscriptions/',
+				'label' => 'Back to subscriptions',
+			],
+			$one_of_two
+		);
 	}
 
 	/**

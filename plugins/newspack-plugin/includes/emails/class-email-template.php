@@ -23,7 +23,8 @@ final class Email_Template {
 	 * @param array $args {
 	 *     Template content. Strings may hold email placeholders.
 	 *
-	 *     @type string   $title      Heading, also the email subject.
+	 *     @type string   $title      Heading, also the email subject unless `subject` is given.
+	 *     @type string   $subject    Optional. Email subject, when it differs from the heading.
 	 *     @type string[] $paragraphs Body paragraphs.
 	 *     @type array    $button     Optional. `text` and `url` of the button.
 	 *     @type string   $note       Optional. Small print under the button.
@@ -37,6 +38,7 @@ final class Email_Template {
 			$args,
 			[
 				'title'      => '',
+				'subject'    => '',
 				'paragraphs' => [],
 				'button'     => [],
 				'note'       => '',
@@ -62,7 +64,7 @@ final class Email_Template {
 		) : '';
 
 		return [
-			'post_title'   => $args['title'],
+			'post_title'   => '' !== $args['subject'] ? $args['subject'] : $args['title'],
 			'post_content' => self::get_block_markup( $args, $contact, $social_links ),
 			'email_html'   => self::get_email_html( $args, $contact, $social_links_html, $primary_color, $primary_text_color ),
 		];
@@ -82,8 +84,8 @@ final class Email_Template {
 
 	<!-- wp:site-logo {"width":125} /-->
 
-	<!-- wp:heading {"style":{"typography":{"fontSize":"46px","fontStyle":"normal","fontWeight":"500"}}} -->
-	<h2 class="wp-block-heading" style="font-size:46px;font-style:normal;font-weight:500">' . $args['title'] . '</h2>
+	<!-- wp:heading {"style":{"typography":{"fontSize":"30px","fontStyle":"normal","fontWeight":"500","letterSpacing":"-0.01em","lineHeight":"1.2"}}} -->
+	<h2 class="wp-block-heading" style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2">' . $args['title'] . '</h2>
 	<!-- /wp:heading -->
 ';
 
@@ -190,7 +192,7 @@ final class Email_Template {
 	 */
 	private static function get_email_html( array $args, string $contact, string $social_links_html, string $primary_color, string $primary_text_color ): string {
 		$body  = self::open_row() . '<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="border-collapse:collapse;border-spacing:0px;"><tbody><tr><td style="width:125px;"><a href="*SITE_URL*" target="_blank"><img src="*SITE_LOGO*" style="border:0;display:block;outline:none;text-decoration:none;height:auto;width:100%;font-size:13px;" width="125" height="auto"></a></td></tr></tbody></table>' . self::close_row();
-		$body .= self::text_row( '<h2 class="wp-block-heading" style="font-size:46px;font-style:normal;font-weight:500">' . esc_html( $args['title'] ) . '</h2>' );
+		$body .= self::text_row( '<h2 class="wp-block-heading" style="font-size:30px;font-style:normal;font-weight:500;letter-spacing:-0.01em;line-height:1.2">' . esc_html( $args['title'] ) . '</h2>' );
 		foreach ( $args['paragraphs'] as $paragraph ) {
 			$body .= self::text_row( '<p>' . $paragraph . '</p>' );
 		}
@@ -277,8 +279,9 @@ final class Email_Template {
 					margin-bottom: 0;
 				}
 				h2 {
-					font-size: 1.95em;
-					line-height: 1.36;
+					font-size: 1.875em;
+					line-height: 1.2;
+					letter-spacing: -0.01em;
 				}
 				@media all and (max-width: 590px) {
 					img {

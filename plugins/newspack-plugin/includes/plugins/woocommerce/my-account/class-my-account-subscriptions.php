@@ -154,6 +154,21 @@ class My_Account_Subscriptions {
 	}
 
 	/**
+	 * The label of a current subscription card's link. A group member can only view the
+	 * subscription someone else pays for, so their card doesn't offer to manage it.
+	 *
+	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      User ID.
+	 * @return string
+	 */
+	public static function get_card_action_label( \WC_Subscription $subscription, int $user_id ): string {
+		if ( Group_Subscription::is_group_subscription( $subscription ) && Group_Subscription::user_is_member( $user_id, $subscription ) ) {
+			return __( 'View subscription', 'newspack-plugin' );
+		}
+		return __( 'Manage subscription', 'newspack-plugin' );
+	}
+
+	/**
 	 * Whether the reader sees a subscription without its billing: a group member sees
 	 * the owner's subscription, a gift recipient the buyer's, and a complimentary
 	 * subscription has no payments.
@@ -209,12 +224,18 @@ class My_Account_Subscriptions {
 
 	/**
 	 * The name a subscription goes by: a donation's frequency, such as "Monthly donation",
-	 * else its first item's name, else its number.
+	 * else, for a reader who is a member of its group, the group's name, else its first
+	 * item's name, else its number.
 	 *
 	 * @param \WC_Subscription $subscription Subscription.
+	 * @param int              $user_id      The reader looking at it, or 0 for the subscription's own name.
 	 * @return string
 	 */
-	public static function get_name( \WC_Subscription $subscription ): string {
+	public static function get_name( \WC_Subscription $subscription, int $user_id = 0 ): string {
+		$group_title = $user_id ? Group_Subscription_MyAccount::get_member_title( $subscription, $user_id ) : '';
+		if ( '' !== $group_title ) {
+			return $group_title;
+		}
 		if ( WooCommerce_Update_Payment_Notice::is_donation_subscription( $subscription ) ) {
 			return My_Account_Donations::get_frequency_label( $subscription );
 		}

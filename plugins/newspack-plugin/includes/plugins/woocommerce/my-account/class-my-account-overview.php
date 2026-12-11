@@ -189,7 +189,7 @@ final class My_Account_Overview {
 		$cards        = [];
 		$gifts_listed = false;
 		foreach ( $current as $subscription ) {
-			$name  = My_Account_Subscriptions::get_name( $subscription );
+			$name  = My_Account_Subscriptions::get_name( $subscription, $user_id );
 			$lines = self::get_billing_lines(
 				$subscription,
 				$user_id,
@@ -201,17 +201,19 @@ final class My_Account_Overview {
 				$lines[]      = \esc_html( $gifts );
 				$gifts_listed = true;
 			}
-			$cards[] = [
+			$is_group = Group_Subscription::is_group_subscription( $subscription );
+			$lines[]  = Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
+			$cards[]  = [
 				'key'          => 'subscription',
 				'wide'         => true,
 				'subscription' => $subscription,
 				'title'        => \esc_html( $name ),
-				'badge'        => Group_Subscription::is_group_subscription( $subscription ) ? Group_Subscription::get_label( 'singular' ) : '',
-				'lines'        => $lines,
+				'badge'        => $is_group ? Group_Subscription::get_label( 'singular' ) : '',
+				'lines'        => array_values( array_filter( $lines ) ),
 				'actions'      => [
 					[
 						'url'   => $subscription->get_view_order_url(),
-						'label' => __( 'Manage subscription', 'newspack-plugin' ),
+						'label' => My_Account_Subscriptions::get_card_action_label( $subscription, $user_id ),
 					],
 				],
 			];

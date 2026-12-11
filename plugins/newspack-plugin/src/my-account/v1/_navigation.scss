@@ -230,7 +230,8 @@
 			}
 
 			.newspack-ui__tabs__list {
-				padding: 0 var(--newspack-ui-spacer-half);
+				margin-inline: 0;
+				padding: 0 var(--newspack-ui-spacer-4);
 			}
 		}
 	}

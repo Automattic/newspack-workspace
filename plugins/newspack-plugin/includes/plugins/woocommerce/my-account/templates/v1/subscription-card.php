@@ -52,24 +52,28 @@ if ( $subscription && ! empty( $args['fire_actions'] ) ) {
 	?>
 	<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--vertical-below-mobile newspack-ui__stack--gap-3 newspack-ui__stack--align-center newspack-ui__stack--justify-between">
 		<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-1 newspack-my-account__subscription-card__details">
-			<div class="newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--gap-2 newspack-ui__stack--wrap newspack-ui__stack--align-center">
+			<div class="newspack-my-account__subscription-card__heading">
 				<?php if ( $title_is_h2 ) : ?>
 					<h2 class="newspack-ui__font--s newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></h2>
 				<?php else : ?>
 					<strong class="newspack-ui__font--bold newspack-my-account__subscription-card__title"><?php echo wp_kses( $card_title, My_Account_Subscriptions::get_allowed_html() ); ?></strong>
 				<?php endif; ?>
-				<?php if ( $badge ) : ?>
-					<span class="newspack-ui__badge newspack-ui__badge--secondary"><?php echo esc_html( $badge ); ?></span>
-				<?php endif; ?>
-				<?php if ( $subscription || '' !== $status_label ) : ?>
-					<span class="newspack-ui__font--xs">
-						<?php
-						if ( $subscription ) {
-							My_Account_UI_V1::render_subscription_status( $subscription );
-						} else {
-							My_Account_UI_V1::render_state_badge( (string) $args['status'], $status_label );
-						}
-						?>
+				<?php if ( $badge || $subscription || '' !== $status_label ) : ?>
+					<span class="newspack-my-account__title-badges">
+						<?php if ( $badge ) : ?>
+							<span class="newspack-ui__badge newspack-ui__badge--outline"><?php echo esc_html( $badge ); ?></span>
+						<?php endif; ?>
+						<?php if ( $subscription || '' !== $status_label ) : ?>
+							<span class="newspack-ui__font--xs">
+								<?php
+								if ( $subscription ) {
+									My_Account_UI_V1::render_subscription_status( $subscription );
+								} else {
+									My_Account_UI_V1::render_state_badge( (string) $args['status'], $status_label );
+								}
+								?>
+							</span>
+						<?php endif; ?>
 					</span>
 				<?php endif; ?>
 			</div>

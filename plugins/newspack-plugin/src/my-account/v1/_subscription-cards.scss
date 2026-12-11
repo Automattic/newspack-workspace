@@ -20,8 +20,23 @@
 		}
 	}
 
+	&__heading {
+		word-spacing: var(--newspack-ui-spacer-half);
+	}
+
+	&__title {
+		display: inline;
+		overflow-wrap: anywhere;
+		word-spacing: normal;
+	}
+
 	&__meta {
 		color: var(--newspack-ui-color-text-muted);
+
+		a {
+			position: relative;
+			z-index: 1;
+		}
 	}
 
 	.newspack-ui__button {
@@ -65,7 +80,7 @@
 
 @include mixins.media-below( mobile ) {
 	.newspack-my-account {
-		.newspack-my-account__gift-allowance .newspack-ui__box {
+		:is(.newspack-my-account__gift-allowance, .newspack-my-account__group-seats) .newspack-ui__box {
 			background: none;
 			border-radius: 0;
 			padding: 0;

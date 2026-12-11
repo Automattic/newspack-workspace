@@ -97,11 +97,56 @@ class My_Account {
 	 */
 	public static function init(): void {
 		\add_action( 'init', [ __CLASS__, 'register_shortcode' ] );
+		\add_filter( 'woocommerce_create_page_id', [ __CLASS__, 'adopt_native_page_for_woocommerce' ], 10, 3 );
 		// Defer the native-shell decision to `plugins_loaded` so the WooCommerce
 		// class-existence check is reliable regardless of plugin load order
 		// (newspack-plugin sorts before woocommerce, so WooCommerce may not be
 		// loaded yet at this file's load time).
 		\add_action( 'plugins_loaded', [ __CLASS__, 'maybe_register_native_hooks' ] );
+	}
+
+	/**
+	 * Let WooCommerce adopt the native account page instead of creating a second one.
+	 *
+	 * WooCommerce only recognizes an existing account page by its
+	 * `[woocommerce_my_account]` content, so a native page holding
+	 * `[newspack_my_account]` is missed and a duplicate is created. The native
+	 * page is handed back and its shortcode token is swapped in place for
+	 * WooCommerce's, which the native renderer still aliases if WooCommerce is
+	 * later deactivated. A page that no longer holds the account shortcode is
+	 * not adopted.
+	 *
+	 * @param int|string|null $page_id      Page ID WooCommerce found, if any.
+	 * @param string          $slug         Slug of the page WooCommerce is creating.
+	 * @param string          $page_content Content of the page WooCommerce is creating.
+	 * @return int|string|null
+	 */
+	public static function adopt_native_page_for_woocommerce( $page_id, $slug, $page_content = '' ) {
+		if ( $page_id || ! preg_match( '/\[woocommerce_my_account[^\]]*\]/', (string) $page_content, $tag ) ) {
+			return $page_id;
+		}
+		$native_id = (int) \get_option( self::PAGE_ID_OPTION, 0 );
+		$native    = $native_id ? \get_post( $native_id ) : null;
+		if ( ! $native instanceof \WP_Post || 'page' !== $native->post_type || \in_array( $native->post_status, [ 'pending', 'trash', 'future', 'auto-draft' ], true ) ) {
+			return $page_id;
+		}
+		if ( false !== strpos( $native->post_content, '[woocommerce_my_account' ) ) {
+			return $native->ID;
+		}
+		if ( false === strpos( $native->post_content, '[newspack_my_account]' ) ) {
+			return $page_id;
+		}
+		$updated = \wp_update_post(
+			[
+				'ID'           => $native->ID,
+				'post_content' => \wp_slash( str_replace( '[newspack_my_account]', $tag[0], $native->post_content ) ),
+			],
+			true
+		);
+		if ( ! $updated || \is_wp_error( $updated ) ) {
+			return $page_id;
+		}
+		return $native->ID;
 	}
 
 	/**
@@ -547,6 +592,58 @@ class My_Account {
 	}
 
 	/**
+	 * The link beside Sign out that leaves My Account. It goes to the homepage
+	 * until the reader-activation script finds a story the reader came from
+	 * in this tab, and then reads `story_label` and goes back to that story.
+	 *
+	 * @return array{url: string, label: string, story_label: string}
+	 */
+	public static function get_exit_link(): array {
+		return [
+			'url'         => \home_url( '/' ),
+			'label'       => \__( 'Go to homepage', 'newspack-plugin' ),
+			'story_label' => \_x( 'Continue reading', 'My Account link back to the story the reader came from', 'newspack-plugin' ),
+		];
+	}
+
+	/**
+	 * What the current page view means for My Account's exit link: a story is
+	 * remembered as the one to return to, account and checkout pages keep
+	 * whatever was remembered, and any other page forgets it. It depends only
+	 * on the URL, since pages that are cached for everyone carry it.
+	 *
+	 * @return string 'story', 'keep' or 'forget'.
+	 */
+	public static function get_exit_link_page_role(): string {
+		if ( self::is_account_page() || ( function_exists( 'is_checkout' ) && \is_checkout() ) ) {
+			return 'keep';
+		}
+		/**
+		 * Filters the post types whose single views count as a story My Account's exit link returns to.
+		 *
+		 * @param string[] $post_types Post types. Default `[ 'post' ]`.
+		 */
+		$story_post_types = (array) \apply_filters( 'newspack_my_account_exit_link_story_post_types', [ 'post' ] );
+		return \is_singular( $story_post_types ) ? 'story' : 'forget';
+	}
+
+	/**
+	 * The address of the story being viewed, for My Account's exit link to
+	 * return to: its permalink on this site, without the query arguments that
+	 * open a checkout or finish a sign-in, so returning never repeats them.
+	 * Not the canonical URL, which can point at another site, such as the
+	 * origin of a post distributed across a Newspack Network.
+	 *
+	 * @return string The story's URL, or an empty string when this page is not a story.
+	 */
+	public static function get_exit_link_story_url(): string {
+		if ( 'story' !== self::get_exit_link_page_role() ) {
+			return '';
+		}
+		return (string) \get_permalink( \get_queried_object_id() );
+	}
+
+	/**
 	 * Get the URL for a My Account endpoint.
 	 *
 	 * @param string $endpoint Endpoint slug. Empty string returns the base
@@ -777,10 +874,7 @@ class My_Account {
 			$sign_out_label = $tabs['customer-logout'];
 			unset( $tabs['customer-logout'] );
 		}
-		$back_link = [
-			'url'   => \home_url( '/' ),
-			'label' => \__( 'Back to homepage', 'newspack-plugin' ),
-		];
+		$back_link = self::get_exit_link();
 		$nav_items = [];
 		foreach ( $tabs as $slug => $label ) {
 			$is_current  = ( $slug === $current ) || ( '' === $current && self::ENDPOINT_EDIT_ACCOUNT === $slug );
