@@ -25,6 +25,7 @@ $end          = (int) $subscription->get_time( 'end' );
 $started      = (int) $subscription->get_meta( Gift_Subscriptions::META_OPENED );
 $note         = (string) $subscription->get_meta( Gift_Subscriptions::META_NOTE );
 $rows         = [];
+$parent       = null;
 
 if ( $is_giver ) {
 	$gift_title = Gift_Subscriptions::get_title( $subscription );
@@ -66,6 +67,11 @@ if ( $is_giver ) {
 	}
 }
 
+$invoice_action = null;
+if ( $is_giver && $parent && '' !== My_Account_Invoices::get_row_invoice_url( $parent ) ) {
+	$invoice_action = My_Account_Invoices::add_invoice_action( [], $parent )[ My_Account_Invoices::INVOICE_ENDPOINT ] ?? null;
+}
+
 $badge_modifier = Gift_Subscriptions::get_state_modifier( $state );
 $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 ?>
@@ -77,6 +83,11 @@ $badge_modifier = $badge_modifier ? $badge_modifier : 'secondary';
 			<span class="newspack-ui__badge newspack-ui__badge--<?php echo esc_attr( $badge_modifier ); ?>"><?php echo esc_html( Gift_Subscriptions::get_state_label( $state, $is_giver ) ); ?></span>
 		</span>
 	</div>
+	<?php if ( $invoice_action ) : ?>
+		<div class="newspack-my-account__subscription--actions newspack-ui__stack newspack-ui__stack--horizontal newspack-ui__stack--wrap newspack-ui__stack--gap-1">
+			<a class="newspack-ui__button newspack-ui__button--small newspack-ui__button--medium-on-mobile newspack-ui__button--outline <?php echo esc_attr( My_Account_Invoices::INVOICE_ENDPOINT ); ?>" href="<?php echo esc_url( $invoice_action['url'] ); ?>" target="_blank" rel="noopener" aria-label="<?php echo esc_attr( $invoice_action['target-aria-label'] ); ?>"><?php echo esc_html( $invoice_action['name'] ); ?></a>
+		</div>
+	<?php endif; ?>
 </header>
 
 <?php

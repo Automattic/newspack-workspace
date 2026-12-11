@@ -2426,6 +2426,42 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The giver's gift page header has a "View invoice" button, opening the same invoice as
+	 * the Billing history row, in a new tab, once the gift is paid for and whatever its state.
+	 * A gift waiting for payment has no invoice yet, and the recipient never gets the button.
+	 */
+	public function test_giver_gift_page_header_links_the_invoice() {
+		add_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10, 4 );
+		$header_button = function ( WC_Subscription $gift ): string {
+			$html = $this->capture( fn() => load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] ) );
+			$header = substr( $html, 0, (int) strpos( $html, '</header>' ) );
+			return preg_match( '/<div class="newspack-my-account__subscription--actions[^"]*">\s*(<a [^>]*>[^<]*<\/a>)\s*<\/div>/', $header, $match ) ? $match[1] : '';
+		};
+
+		$gifts = [
+			'sent'   => $this->create_waiting_gift(),
+			'active' => $this->create_opened_gift( time() + MONTH_IN_SECONDS ),
+			'ended'  => $this->create_opened_gift( time() - DAY_IN_SECONDS, 'expired' ),
+		];
+		wp_set_current_user( $this->giver_id );
+		foreach ( $gifts as $state => $gift ) {
+			$button = $header_button( $gift );
+			$this->assertStringContainsString( 'href="' . esc_url( My_Account_Invoices::get_invoice_url( $gift->get_parent() ) ) . '" target="_blank" rel="noopener" aria-label="View invoice (opens in a new tab)">View invoice</a>', $button, $state );
+			$this->assertStringContainsString( 'newspack-ui__button--outline', $button, $state );
+		}
+
+		$unpaid = $this->create_waiting_gift();
+		$unpaid->delete_meta_data( Gift_Subscriptions::META_PAID );
+		$unpaid->get_parent()->data['status'] = 'pending';
+		$this->assertSame( 'unpaid', Gift_Subscriptions::get_giver_state( $unpaid ) );
+		$this->assertSame( '', $header_button( $unpaid ), 'No invoice before the gift is paid for.' );
+
+		wp_set_current_user( $this->recipient_id );
+		$this->assertSame( '', $header_button( $gifts['active'] ), 'The recipient gets no invoice.' );
+		remove_filter( 'map_meta_cap', [ $this, 'grant_view_own_order' ], 10 );
+	}
+
+	/**
 	 * Checkout asks for the recipient's first and last names, and the gift keeps both.
 	 *
 	 * @runInSeparateProcess
