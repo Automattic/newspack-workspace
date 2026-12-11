@@ -682,7 +682,8 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * A recipient's erasure request clears what their gifts hold about them, found by their
 	 * account, by the address the giver entered, or by the gifting extension's copy of it,
-	 * while the store's setting for erasing subscription data is on. Other gifts are left alone.
+	 * while the store's setting for erasing subscription data is on. A gift not paid for yet
+	 * and other people's gifts are left alone.
 	 */
 	public function test_recipient_erasure_clears_their_gifts() {
 		$this->assertArrayHasKey( 'newspack-gift-subscriptions-recipient', apply_filters( 'wp_privacy_personal_data_erasers', [] ) );
@@ -693,6 +694,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[
 				'meta' => [
 					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_PAID => time(),
 					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
 					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
 				],
@@ -702,6 +704,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[
 				'meta' => [
 					Gift_Subscriptions::META_GIFT   => '1',
+					Gift_Subscriptions::META_PAID   => time(),
 					'_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com',
 				],
 			]
@@ -710,8 +713,19 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[
 				'meta' => [
 					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_PAID => time(),
 					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'ada.lowe@yourgroovydomain.com',
 					Gift_Subscriptions::META_RECIPIENT_NAME => 'Ada Lowe',
+				],
+			]
+		);
+
+		$unpaid = $this->create_waiting_gift(
+			[
+				'meta' => [
+					Gift_Subscriptions::META_GIFT => '1',
+					Gift_Subscriptions::META_RECIPIENT_EMAIL => 'sam.okafor@yourgroovydomain.com',
+					Gift_Subscriptions::META_RECIPIENT_NAME => 'Sam Okafor',
 				],
 			]
 		);
@@ -727,7 +741,9 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		delete_option( 'woocommerce_erasure_request_removes_subscription_data' );
 
 		$this->assertTrue( $response['items_removed'] );
-		$this->assertCount( 3, $response['messages'] );
+		$this->assertTrue( $response['items_retained'], 'The gift not paid for yet is reported as kept.' );
+		$this->assertCount( 4, $response['messages'] );
+		$this->assertSame( 'sam.okafor@yourgroovydomain.com', Gift_Subscriptions::get_gift_email( wcs_get_subscription( $unpaid->get_id() ) ), 'A gift not paid for yet keeps the address it goes to.' );
 		foreach ( [ $by_account, $by_entered, $by_extension ] as $gift ) {
 			$gift = wcs_get_subscription( $gift->get_id() );
 			$this->assertSame( '', Gift_Subscriptions::get_gift_email( $gift ), (string) $gift->get_id() );
@@ -736,6 +752,39 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$this->assertTrue( Gift_Subscriptions::is_gift( $gift ), 'It stays a gift.' );
 		}
 		$this->assertSame( 'Ada Lowe', Gift_Subscriptions::get_recipient_name( wcs_get_subscription( $other->get_id() ) ) );
+	}
+
+	/**
+	 * The gifting extension's eraser for subscriptions someone received skips gifts, which
+	 * it would cancel, and still erases other subscriptions.
+	 */
+	public function test_extension_eraser_leaves_gifts_alone() {
+		$gift  = $this->create_waiting_gift();
+		$plain = $this->create_subscription();
+		$seen  = [];
+		$fake  = function ( $email_address, $page ) use ( $gift, $plain, &$seen ) {
+			foreach ( [ $gift, $plain ] as $subscription ) {
+				$seen[ $subscription->get_id() ] = apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $subscription );
+			}
+			return [ 'done' => true ];
+		};
+		$register = function ( $erasers ) use ( $fake ) {
+			$erasers[ Gift_Subscriptions::EXTENSION_ERASER ] = [
+				'eraser_friendly_name' => 'Recipient Subscription Data',
+				'callback'             => $fake,
+			];
+			return $erasers;
+		};
+		add_filter( 'wp_privacy_personal_data_erasers', $register );
+		$erasers = apply_filters( 'wp_privacy_personal_data_erasers', [] );
+		remove_filter( 'wp_privacy_personal_data_erasers', $register );
+
+		$this->assertSame( [ Gift_Subscriptions::class, 'erase_extension_gift_data' ], $erasers[ Gift_Subscriptions::EXTENSION_ERASER ]['callback'] );
+		call_user_func( $erasers[ Gift_Subscriptions::EXTENSION_ERASER ]['callback'], 'sam.okafor@yourgroovydomain.com', 1 );
+
+		$this->assertFalse( $seen[ $gift->get_id() ], 'The gift isn’t cancelled.' );
+		$this->assertTrue( $seen[ $plain->get_id() ], 'Other subscriptions are erased as before.' );
+		$this->assertTrue( apply_filters( 'woocommerce_privacy_erase_subscription_personal_data', true, $gift ), 'Only that eraser skips gifts.' );
 	}
 
 	/**
