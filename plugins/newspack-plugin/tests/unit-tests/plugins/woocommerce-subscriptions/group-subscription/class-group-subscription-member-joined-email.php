@@ -1,0 +1,298 @@
+<?php
+/**
+ * Tests the "Group member joined" email.
+ *
+ * @package Newspack\Tests
+ */
+
+use Newspack\Group_Subscription;
+use Newspack\Group_Subscription_Invite;
+use Newspack\Group_Subscription_Member_Joined_Email;
+use Newspack\Group_Subscription_Settings;
+
+require_once __DIR__ . '/../../../../mocks/newsletters-mocks.php';
+require_once __DIR__ . '/../../../../mocks/wc-mocks.php';
+
+/**
+ * Tests that a group's owner hears about each reader who joins, and nobody else does.
+ *
+ * @group WooCommerce_Subscriptions_Integration
+ */
+class Test_Group_Subscription_Member_Joined_Email extends WP_UnitTestCase {
+	use Lifecycle_Email_Test_Helpers;
+
+	/**
+	 * The email post.
+	 *
+	 * @var int
+	 */
+	private $email_post_id;
+
+	/**
+	 * Publish the email with every placeholder in its body.
+	 */
+	public function set_up() {
+		parent::set_up();
+		global $subscriptions_database;
+		$subscriptions_database = [];
+		reset_phpmailer_instance();
+		wp_set_current_user( 0 );
+		$this->register_email_config( [ Group_Subscription_Member_Joined_Email::class, 'add_email_config' ] );
+		$this->email_post_id = $this->create_email_post(
+			Group_Subscription_Member_Joined_Email::EMAIL_TYPE,
+			'*MEMBER_NAME* joined *GROUP_NAME*',
+			'<p>*MEMBER_NAME*|*MEMBER_EMAIL*|*GROUP_NAME*|*SEATS_USED*|*GROUP_URL*</p>'
+		);
+	}
+
+	/**
+	 * Clean up.
+	 */
+	public function tear_down() {
+		global $subscriptions_database;
+		$subscriptions_database = [];
+		$this->tear_down_lifecycle_emails();
+		wp_set_current_user( 0 );
+		unset( $_GET['action'], $_GET['subscription'], $_GET['key'] );
+		parent::tear_down();
+	}
+
+	/**
+	 * A reader account.
+	 *
+	 * @param string $name  Display name.
+	 * @param string $email Email address.
+	 * @return int User ID.
+	 */
+	private function create_reader( string $name, string $email ): int {
+		$user_id = self::factory()->user->create(
+			[
+				'role'         => 'subscriber',
+				'display_name' => $name,
+				'user_email'   => $email,
+			]
+		);
+		update_user_meta( $user_id, '_newspack_reader', true );
+		return $user_id;
+	}
+
+	/**
+	 * An active group subscription.
+	 *
+	 * @param int $owner_id Owner, or 0 for none.
+	 * @param int $limit    Seat limit, or 0 for unlimited.
+	 * @return WC_Subscription
+	 */
+	private function create_group( int $owner_id, int $limit = 0 ): WC_Subscription {
+		$subscription = wcs_create_subscription(
+			[
+				'customer_id'    => $owner_id,
+				'status'         => 'active',
+				'billing_period' => 'month',
+			]
+		);
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', 'yes' );
+		$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'Harbor Desk' );
+		if ( $limit ) {
+			$subscription->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'limit', $limit );
+		}
+		$subscription->save();
+		return $subscription;
+	}
+
+	/**
+	 * Accept an email invitation as the invited reader.
+	 *
+	 * @param WC_Subscription $group     The group.
+	 * @param int             $reader_id The invited reader.
+	 * @return true|WP_Error
+	 */
+	private function accept_invitation( WC_Subscription $group, int $reader_id ) {
+		$email = get_userdata( $reader_id )->user_email;
+		Group_Subscription_Invite::generate_invite( $group, $email, false );
+		$key = array_key_first( Group_Subscription_Invite::get_invites( $group ) );
+		wp_set_current_user( $reader_id );
+		return Group_Subscription_Invite::accept_invite( $group, $key, $email );
+	}
+
+	/**
+	 * Follow the group's invite link as a signed-in reader, stopping at the redirect.
+	 *
+	 * @param WC_Subscription $group     The group.
+	 * @param int             $reader_id The reader following the link.
+	 */
+	private function follow_invite_link( WC_Subscription $group, int $reader_id ): void {
+		$link = Group_Subscription_Invite::generate_link_invite( $group, (int) $group->get_user_id() );
+		wp_set_current_user( $reader_id );
+		$_GET['action']       = Group_Subscription_Invite::LINK_QUERY_ARG;
+		$_GET['subscription'] = (string) $group->get_id();
+		$_GET['key']          = $link['key'];
+		$redirect             = function () {
+			throw new \RuntimeException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $redirect, 1 );
+		try {
+			Group_Subscription_Invite::process_link_invite_request();
+			$this->fail( 'The link request should end in a redirect.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirected', $e->getMessage() );
+		} finally {
+			remove_filter( 'wp_redirect', $redirect, 1 );
+		}
+	}
+
+	/**
+	 * Accepting an invitation emails the owner once, naming the new member, the
+	 * group and the seats in use, and a replayed acceptance sends nothing more.
+	 */
+	public function test_accepting_an_invitation_emails_the_owner_once() {
+		$owner_id  = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
+		$group     = $this->create_group( $owner_id, 6 );
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@example.test' );
+
+		Group_Subscription_Invite::generate_invite( $group, 'sam@example.test', false );
+		$key = array_key_first( Group_Subscription_Invite::get_invites( $group ) );
+		wp_set_current_user( $reader_id );
+		$this->assertTrue( Group_Subscription_Invite::accept_invite( $group, $key, 'sam@example.test' ) );
+
+		$this->assertSame( 1, $this->sent_count() );
+		$sent = $this->last_sent();
+		$this->assertSame( 'olivia@example.test', $sent->to[0][0] );
+		$this->assertSame( 'Sam Lee joined Harbor Desk', $sent->subject );
+		$this->assertStringContainsString( 'Sam Lee|sam@example.test|Harbor Desk|2 of 6 seats|', $sent->body );
+
+		$this->assertTrue( Group_Subscription_Invite::accept_invite( $group, $key, 'sam@example.test' ) );
+		$this->assertSame( 1, $this->sent_count(), 'A replayed acceptance adds no one, so it emails no one.' );
+	}
+
+	/**
+	 * Joining through the invite link emails the owner too, with an unlimited group's
+	 * seats counted without a total.
+	 */
+	public function test_joining_through_the_invite_link_emails_the_owner() {
+		$owner_id  = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
+		$group     = $this->create_group( $owner_id );
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@example.test' );
+
+		$this->follow_invite_link( $group, $reader_id );
+
+		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
+		$this->assertSame( 1, $this->sent_count() );
+		$this->assertSame( 'olivia@example.test', $this->last_sent()->to[0][0] );
+		$this->assertStringContainsString( 'Sam Lee|sam@example.test|Harbor Desk|2 seats|', $this->last_sent()->body );
+	}
+
+	/**
+	 * A reader whose account was made for them on joining has a name generated from
+	 * their email address, so the email names them by the address instead.
+	 */
+	public function test_generated_display_name_is_replaced_by_the_email_address() {
+		$group     = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$reader_id = $this->create_reader( 'sam-lee', 'sam-lee@example.test' );
+
+		$this->follow_invite_link( $group, $reader_id );
+
+		$this->assertSame( 'sam-lee@example.test joined Harbor Desk', $this->last_sent()->subject );
+	}
+
+	/**
+	 * An account the group can't take, such as staff, follows the link without
+	 * joining, so the owner isn't told someone joined.
+	 */
+	public function test_link_follower_who_is_not_added_sends_nothing() {
+		$group  = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+
+		$this->follow_invite_link( $group, $editor );
+
+		$this->assertNotContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $editor, true ) );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
+	 * Only the owner hears about a join: a manager of the group gets nothing.
+	 */
+	public function test_managers_are_not_emailed() {
+		$owner_id   = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
+		$group      = $this->create_group( $owner_id );
+		$manager_id = $this->create_reader( 'Max Hale', 'max@example.test' );
+		Group_Subscription::update_members( $group, [ $manager_id ] );
+		Group_Subscription::add_manager( $group, $manager_id );
+
+		$this->follow_invite_link( $group, $this->create_reader( 'Sam Lee', 'sam@example.test' ) );
+
+		$this->assertSame( 1, $this->sent_count() );
+		$this->assertSame( [ 'olivia@example.test' ], array_column( $this->last_sent()->to, 0 ) );
+	}
+
+	/**
+	 * Nothing is sent about the owner joining their own group, or for a group with no owner.
+	 */
+	public function test_no_email_for_the_owner_or_an_ownerless_group() {
+		$owner_id = $this->create_reader( 'Olivia Grant', 'olivia@example.test' );
+		$this->assertFalse( Group_Subscription_Member_Joined_Email::send( $this->create_group( $owner_id ), $owner_id ) );
+
+		$ownerless = $this->create_group( 0 );
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@example.test' );
+		$this->assertTrue( $this->accept_invitation( $ownerless, $reader_id ) );
+		$this->assertContains( $ownerless->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
+
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
+	 * A publisher who switched the email off sends nothing, and the join still works.
+	 */
+	public function test_switched_off_email_is_not_sent() {
+		wp_update_post(
+			[
+				'ID'          => $this->email_post_id,
+				'post_status' => 'draft',
+			]
+		);
+		$group     = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		$reader_id = $this->create_reader( 'Sam Lee', 'sam@example.test' );
+
+		$this->assertTrue( $this->accept_invitation( $group, $reader_id ) );
+
+		$this->assertContains( $group->get_id(), Group_Subscription::get_group_subscriptions_for_user( $reader_id, true ) );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
+	 * Adding a member from wp-admin or the API is not a reader joining, so the owner
+	 * isn't emailed.
+	 */
+	public function test_direct_member_add_sends_nothing() {
+		$group = $this->create_group( $this->create_reader( 'Olivia Grant', 'olivia@example.test' ) );
+		Group_Subscription::update_members( $group, [ $this->create_reader( 'Sam Lee', 'sam@example.test' ) ] );
+		$this->assertSame( 0, $this->sent_count() );
+	}
+
+	/**
+	 * Without the Access Control flag the email isn't offered to publishers.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_not_registered_without_the_access_control_flag() {
+		remove_all_filters( 'newspack_email_configs' );
+		Group_Subscription_Member_Joined_Email::init();
+		$this->assertArrayNotHasKey( Group_Subscription_Member_Joined_Email::EMAIL_TYPE, apply_filters( 'newspack_email_configs', [] ) );
+	}
+
+	/**
+	 * With the Access Control flag the email is offered, as a reader-revenue email.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_registered_with_the_access_control_flag() {
+		define( 'NEWSPACK_CONTENT_GATES', true );
+		remove_all_filters( 'newspack_email_configs' );
+		Group_Subscription_Member_Joined_Email::init();
+		$configs = apply_filters( 'newspack_email_configs', [] );
+		$this->assertArrayHasKey( Group_Subscription_Member_Joined_Email::EMAIL_TYPE, $configs );
+		$this->assertSame( 'reader-revenue', $configs[ Group_Subscription_Member_Joined_Email::EMAIL_TYPE ]['category'] );
+	}
+}
