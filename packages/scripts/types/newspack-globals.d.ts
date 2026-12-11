@@ -191,6 +191,8 @@ interface NewspackAuthModalConfig {
 	skipSuccess?: boolean;
 	skipNewslettersSignup?: boolean;
 	skipAuthenticatedCheck?: boolean;
+	/** The modal verifies the email of a reader who is already signed in, so nothing resolves until they enter the code. */
+	verifyingAccount?: boolean;
 	/** Skip the post-registration verification step (the opener's own flow verifies the reader, e.g. a checkout). */
 	skipVerification?: boolean;
 	/** Make the form's "Back" button close the modal instead of returning to the sign-in step. */

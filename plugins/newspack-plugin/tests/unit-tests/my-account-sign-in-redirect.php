@@ -837,4 +837,26 @@ class Newspack_Test_My_Account_Sign_In_Redirect extends WP_UnitTestCase {
 		$this->assertSame( '', $this->request_verification_code( [ 'redirect' => $account_url . '?delete-account-form=nonce' ] ) );
 		$this->assertSame( '', $this->request_verification_code() );
 	}
+
+	/**
+	 * A reader who has to verify and whose browser has no JavaScript gets a link to the account page's own verification prompt.
+	 */
+	public function test_noscript_link_leads_to_the_verify_prompt_only_for_an_unverified_reader_on_the_redirect_target() {
+		$account_url = get_permalink( $this->account_page_id ) . 'group/83/';
+		$this->go_to( add_query_arg( 'redirect', rawurlencode( $account_url ), home_url( '/' ) ) );
+
+		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'render_noscript_link' ] ), 'signed out' );
+
+		$user_id = $this->sign_in_unverified_reader();
+		$html    = get_echo( [ My_Account_Sign_In_Redirect::class, 'render_noscript_link' ] );
+		$this->assertStringContainsString( '<noscript>', $html );
+		$this->assertStringContainsString( esc_url( add_query_arg( 'verify', 'manual', $account_url ) ), $html );
+
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'render_noscript_link' ] ), 'no return URL' );
+
+		$this->go_to( add_query_arg( 'redirect', rawurlencode( $account_url ), home_url( '/' ) ) );
+		update_user_meta( $user_id, Reader_Activation::EMAIL_VERIFIED, true );
+		$this->assertSame( '', get_echo( [ My_Account_Sign_In_Redirect::class, 'render_noscript_link' ] ), 'verified' );
+	}
 }

@@ -5,10 +5,10 @@
  * its own verification prompt, never back to the page that sent them.
  */
 
-jest.mock( './auth-modal', () => ( { openAuthModal: jest.fn() } ) );
+jest.mock( './auth-modal', () => ( { openAuthModal: jest.fn(), getModalContainer: jest.fn() } ) );
 jest.mock( './inline-verification', () => ( { sendVerificationOTP: jest.fn() } ) );
 
-import { openAuthModal } from './auth-modal';
+import { getModalContainer, openAuthModal } from './auth-modal';
 import { sendVerificationOTP } from './inline-verification';
 import { openAccountVerification } from './account-verification';
 
@@ -107,14 +107,63 @@ describe( 'openAccountVerification()', () => {
 		expect( url.search ).not.toBe( '' );
 	} );
 
-	it( 'sends a verified reader straight to the page they asked for', () => {
+	it( 'sends a reader with no code to send to the verify prompt, never back to the page that sent them', () => {
 		delete window.newspack_ras_config.account_verification_nonce;
 
 		openAccountVerification( readerActivation );
 
-		expect( window.location.replace ).toHaveBeenCalledWith( RETURN_URL );
+		const url = new URL( window.location.replace.mock.calls[ 0 ][ 0 ] );
+		expect( url.origin + url.pathname ).toBe( RETURN_URL );
+		expect( url.search ).not.toBe( '' );
+		expect( window.location.assign ).not.toHaveBeenCalled();
 		expect( sendVerificationOTP ).not.toHaveBeenCalled();
 		expect( openAuthModal ).not.toHaveBeenCalled();
+	} );
+
+	it( 'falls back to the verify prompt when opening the modal throws after the code is sent', async () => {
+		openAuthModal.mockImplementationOnce( () => {
+			throw new Error( 'no modal' );
+		} );
+
+		openAccountVerification( readerActivation );
+		await flush();
+
+		expect( window.location.replace ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'marks the modal as verifying an account', async () => {
+		openAccountVerification( readerActivation );
+		await flush();
+
+		expect( openAuthModal.mock.calls[ 0 ][ 0 ].verifyingAccount ).toBe( true );
+	} );
+
+	describe( 'when the modal is closed', () => {
+		const closeAtStep = async step => {
+			getModalContainer.mockReturnValue( { querySelector: () => ( { value: step } ) } );
+			openAccountVerification( readerActivation );
+			await flush();
+			openAuthModal.mock.calls[ 0 ][ 0 ].onClose();
+		};
+
+		it( 'takes a reader who has verified to the page they asked for', async () => {
+			await closeAtStep( 'success' );
+
+			expect( window.location.assign ).toHaveBeenCalledWith( RETURN_URL );
+		} );
+
+		it( 'leaves a reader who has not verified where they are', async () => {
+			await closeAtStep( 'otp' );
+
+			expect( window.location.assign ).not.toHaveBeenCalled();
+		} );
+
+		it( 'goes once when the modal also reports success', async () => {
+			await closeAtStep( 'success' );
+			openAuthModal.mock.calls[ 0 ][ 0 ].onSuccess();
+
+			expect( window.location.assign ).toHaveBeenCalledTimes( 1 );
+		} );
 	} );
 
 	it( 'does nothing for a signed-in reader with no page to return to', () => {

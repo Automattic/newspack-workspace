@@ -44,6 +44,7 @@ final class My_Account_Sign_In_Redirect {
 	public static function init(): void {
 		\add_action( 'template_redirect', [ __CLASS__, 'redirect_reader' ], 20 );
 		\add_filter( 'wp_robots', [ __CLASS__, 'add_noindex' ] );
+		\add_action( 'wp_body_open', [ __CLASS__, 'render_noscript_link' ] );
 	}
 
 	/**
@@ -193,10 +194,6 @@ final class My_Account_Sign_In_Redirect {
 	 * @return string The homepage URL, or '' to keep the account page as it is.
 	 */
 	public static function get_redirect_url(): string {
-		$must_verify = self::reader_must_verify();
-		if ( \is_user_logged_in() && ! $must_verify ) {
-			return '';
-		}
 		if ( ! self::is_account_page_request() || ! self::signs_in_with_modal() ) {
 			return '';
 		}
@@ -208,6 +205,10 @@ final class My_Account_Sign_In_Redirect {
 			return '';
 		}
 		if ( in_array( self::get_requested_endpoint(), self::get_signed_out_endpoints(), true ) ) {
+			return '';
+		}
+		$must_verify = self::reader_must_verify();
+		if ( \is_user_logged_in() && ! $must_verify ) {
 			return '';
 		}
 		$return_url = self::get_requested_url();
@@ -245,6 +246,24 @@ final class My_Account_Sign_In_Redirect {
 		\nocache_headers();
 		\wp_safe_redirect( $url );
 		exit;
+	}
+
+	/**
+	 * Print a link to the account page for a reader who has to verify their email
+	 * and whose browser can't open the modal that does it.
+	 *
+	 * The query string keeps the account page's own verification prompt.
+	 */
+	public static function render_noscript_link(): void {
+		$return_url = self::get_sign_in_return_url();
+		if ( '' === $return_url || ! self::reader_must_verify() ) {
+			return;
+		}
+		?>
+		<noscript>
+			<p><a href="<?php echo \esc_url( \add_query_arg( 'verify', 'manual', $return_url ) ); ?>"><?php \esc_html_e( 'Go to My Account to verify your email address.', 'newspack-plugin' ); ?></a></p>
+		</noscript>
+		<?php
 	}
 
 	/**

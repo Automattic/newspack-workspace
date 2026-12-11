@@ -264,7 +264,7 @@ window.newspackRAS.push( function ( readerActivation ) {
 					// that by opening the checkout over it.
 					// A modal opened for a reader who is already signed in, to verify their email, has
 					// nothing to resolve until they enter the code.
-					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying && ! container.config?.skipAuthenticatedCheck ) {
+					if ( reader?.authenticated && formAction !== 'success' && ! form.isVerifying && ! container.config?.verifyingAccount ) {
 						form.endLoginFlow( null, 200 );
 					}
 				}, 1000 );

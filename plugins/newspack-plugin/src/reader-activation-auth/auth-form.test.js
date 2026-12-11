@@ -440,9 +440,9 @@ describe( 'auth form steps', () => {
 	} );
 
 	describe( 'for a reader who is already signed in', () => {
-		const signInAndWait = skipAuthenticatedCheck => {
+		const signInAndWait = config => {
 			jest.useFakeTimers();
-			container.config = { skipAuthenticatedCheck };
+			container.config = config;
 			container.setFormAction( 'otp' );
 			window.newspackReaderActivation.setAuthenticated( true );
 			jest.advanceTimersByTime( 1100 );
@@ -451,11 +451,35 @@ describe( 'auth form steps', () => {
 		};
 
 		it( 'keeps the code step of a modal opened to verify them', () => {
-			expect( signInAndWait( true ) ).toBe( 'otp' );
+			expect( signInAndWait( { skipAuthenticatedCheck: true, verifyingAccount: true } ) ).toBe( 'otp' );
+		} );
+
+		it( 'still finishes the flow for openers that only skip the signed-in check, as the content gate does', () => {
+			expect( signInAndWait( { skipAuthenticatedCheck: true } ) ).toBe( 'success' );
 		} );
 
 		it( 'still finishes the flow for a reader who signs in elsewhere while the modal is open', () => {
-			expect( signInAndWait( false ) ).toBe( 'success' );
+			expect( signInAndWait( {} ) ).toBe( 'success' );
+		} );
+	} );
+
+	describe( 'success step labels', () => {
+		const finish = config => {
+			container.config = config;
+			container.querySelector( 'form' ).endLoginFlow( 'Signed in', 200, { email: 'a@example.test', authenticated: 1 } );
+			return container.querySelector( '.success-title' ).innerHTML;
+		};
+
+		it( 'uses the labels the opener passes', () => {
+			const labels = { signin: { title: 'Verify', success_title: 'Your email address is verified.' } };
+
+			expect( finish( { labels } ) ).toBe( 'Your email address is verified.' );
+		} );
+
+		it( 'uses the sign-in labels when the opener passes none', () => {
+			window.newspack_reader_activation_labels.signin.success_title = 'Success! You’re signed in.';
+
+			expect( finish( {} ) ).toBe( 'Success! You’re signed in.' );
 		} );
 	} );
 

@@ -1,4 +1,4 @@
-import { openAuthModal } from './auth-modal';
+import { getModalContainer, openAuthModal } from './auth-modal';
 import { sendVerificationOTP } from './inline-verification';
 
 type VerificationRas = NewspackReaderActivation & {
@@ -29,31 +29,6 @@ export function openAccountVerification( readerActivation: VerificationRas ) {
 	if ( ! returnUrl ) {
 		return;
 	}
-	if ( ! nonce ) {
-		window.location.replace( returnUrl );
-		return;
-	}
-
-	const openVerification = () => {
-		let finished = false;
-		const labels = newspack_reader_activation_labels as NewspackAuthModalLabels & { verify_modal?: Record< string, string > };
-		openAuthModal( {
-			skipAuthenticatedCheck: true,
-			skipNewslettersSignup: true,
-			backButtonClosesModal: true,
-			initialState: 'otp',
-			closeOnSuccess: true,
-			skipSuccess: false,
-			labels: { ...labels, signin: { ...labels.signin, ...labels.verify_modal } },
-			onSuccess: () => {
-				if ( finished ) {
-					return;
-				}
-				finished = true;
-				window.location.assign( returnUrl );
-			},
-		} );
-	};
 
 	// Any query string keeps the account page, so the reader is not sent back here.
 	const showVerifyPrompt = () => {
@@ -62,14 +37,50 @@ export function openAccountVerification( readerActivation: VerificationRas ) {
 		window.location.replace( url.toString() );
 	};
 
+	if ( ! nonce ) {
+		showVerifyPrompt();
+		return;
+	}
+
+	const openVerification = () => {
+		let finished = false;
+		const goToReturnUrl = () => {
+			if ( finished ) {
+				return;
+			}
+			finished = true;
+			window.location.assign( returnUrl );
+		};
+		const labels = newspack_reader_activation_labels;
+		openAuthModal( {
+			skipAuthenticatedCheck: true,
+			verifyingAccount: true,
+			skipNewslettersSignup: true,
+			backButtonClosesModal: true,
+			initialState: 'otp',
+			closeOnSuccess: true,
+			skipSuccess: false,
+			labels: { ...labels, signin: { ...labels.signin, ...labels.verify_modal } },
+			onSuccess: goToReturnUrl,
+			onClose: () => {
+				const step = getModalContainer()?.querySelector< HTMLInputElement >( 'input[name="action"]' );
+				if ( 'success' === step?.value ) {
+					goToReturnUrl();
+				}
+			},
+		} );
+	};
+
 	// A code sent a moment ago is still good, and sending another is rate limited.
 	if ( readerActivation.getOTPTimeRemaining() > 0 ) {
 		openVerification();
 		return;
 	}
 
-	sendVerificationOTP( { url: newspack_ras_config.verification_url, nonce, redirectUrl: returnUrl } ).then( () => {
-		readerActivation.setOTPTimer();
-		openVerification();
-	}, showVerifyPrompt );
+	sendVerificationOTP( { url: newspack_ras_config.verification_url, nonce, redirectUrl: returnUrl } )
+		.then( () => {
+			readerActivation.setOTPTimer();
+			openVerification();
+		} )
+		.catch( showVerifyPrompt );
 }
