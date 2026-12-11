@@ -8,6 +8,8 @@
 declare const newspackMyAccountV1: {
 	myAccountUrl: string;
 	donationsUrl: string;
+	/** Empty when My Account doesn't handle the return after a payment. */
+	paymentReturnUrl: string;
 	labels: {
 		resubscribe_title: string;
 		renewal_early_title: string;

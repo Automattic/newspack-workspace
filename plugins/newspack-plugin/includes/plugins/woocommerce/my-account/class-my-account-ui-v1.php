@@ -119,9 +119,10 @@ class My_Account_UI_V1 {
 			return;
 		}
 		$script_data = [
-			'myAccountUrl' => wc_get_account_endpoint_url( 'dashboard' ),
-			'donationsUrl' => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
-			'labels'       => [
+			'myAccountUrl'     => wc_get_account_endpoint_url( 'dashboard' ),
+			'donationsUrl'     => wc_get_account_endpoint_url( My_Account_Donations::get_host_endpoint() ),
+			'paymentReturnUrl' => My_Account_Payment_Return::get_base_url(),
+			'labels'           => [
 				'resubscribe_title'           => __( 'Renew subscription', 'newspack-plugin' ),
 				'renewal_early_title'         => __( 'Renew subscription early', 'newspack-plugin' ),
 				'change_payment_method_title' => __( 'Change payment method', 'newspack-plugin' ),
@@ -132,7 +133,7 @@ class My_Account_UI_V1 {
 				'invite_link_disabled'        => __( 'Invite link disabled. You can create a new link any time.', 'newspack-plugin' ),
 				'group_name_updated'          => __( 'Name updated.', 'newspack-plugin' ),
 			],
-			'rest'         => [
+			'rest'             => [
 				'base_url'   => get_rest_url(),
 				'nonce'      => wp_create_nonce( 'wp_rest' ),
 				'namespaces' => [
