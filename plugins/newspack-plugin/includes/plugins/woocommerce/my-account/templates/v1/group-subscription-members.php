@@ -498,12 +498,10 @@ if ( $is_completely_empty ) :
 						><span><?php esc_html_e( 'Send invitation', 'newspack-plugin' ); ?></span></button>
 					</form>
 					<div class="newspack-ui__stack newspack-ui__stack--vertical newspack-ui__stack--gap-5 newspack-my-account__group_subscription__invite__result hidden" tabindex="-1">
-						<?php foreach ( [ 'success', 'warning' ] as $outcome_status ) : ?>
-							<div class="newspack-ui__notice newspack-ui__notice--<?php echo esc_attr( $outcome_status ); ?> newspack-my-account__group_subscription__invite__outcome hidden" data-status="<?php echo esc_attr( $outcome_status ); ?>">
-								<?php Newspack_UI::print_notice_icon( $outcome_status ); ?>
-								<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
-							</div>
-						<?php endforeach; ?>
+						<div class="newspack-ui__notice newspack-ui__notice--warning newspack-my-account__group_subscription__invite__outcome">
+							<?php Newspack_UI::print_notice_icon( 'warning' ); ?>
+							<p class="newspack-ui__spacing-top--0 newspack-ui__spacing-bottom--0"></p>
+						</div>
 						<a href="<?php echo esc_url( add_query_arg( 'activeTab', 'invites', remove_query_arg( [ 'message', 'is_success', 'is_error' ] ) ) ); ?>" class="newspack-ui__button newspack-ui__button--primary newspack-ui__button--wide newspack-my-account__group_subscription__invite__done"><?php esc_html_e( 'Done', 'newspack-plugin' ); ?></a>
 					</div>
 				<?php endif; ?>

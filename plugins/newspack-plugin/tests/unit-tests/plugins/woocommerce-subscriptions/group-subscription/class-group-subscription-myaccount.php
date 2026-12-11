@@ -1109,6 +1109,25 @@ class Test_Group_Subscription_MyAccount extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A send that went through closes the modal for a snackbar, so the modal only keeps a
+	 * warning for the sends the reader still has to act on, and no success notice.
+	 */
+	public function test_invite_modal_result_only_holds_a_warning() {
+		$owner_id = $this->create_reader_user();
+		$sub      = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$html = $this->render_group_page( $sub );
+
+		$this->assertSame( 1, preg_match( '/<div class="[^"]*invite__result hidden" tabindex="-1">.*?<\/a>/s', $html, $result ) );
+		$this->assertSame( 1, preg_match_all( '/invite__outcome/', $result[0] ) );
+		$this->assertStringContainsString( 'newspack-ui__notice--warning newspack-my-account__group_subscription__invite__outcome', $result[0] );
+		$this->assertStringNotContainsString( 'newspack-ui__notice--success', $result[0] );
+		$this->assertStringNotContainsString( 'data-status=', $result[0] );
+		$this->assertMatchesRegularExpression( '/<a href="[^"]*activeTab=invites"[^>]*invite__done">Done</', $result[0] );
+	}
+
+	/**
 	 * Header markup from a rendered group page.
 	 *
 	 * @param string $html The rendered page.

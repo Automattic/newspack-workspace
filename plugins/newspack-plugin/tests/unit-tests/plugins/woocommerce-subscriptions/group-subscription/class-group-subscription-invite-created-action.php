@@ -373,6 +373,23 @@ class Test_Group_Subscription_Invite_Created_Action extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A sent invite lands on the Invitations tab with its confirmation flagged as a
+	 * success, which the page shows as a snackbar once the modal is gone.
+	 */
+	public function test_my_account_invite_redirects_to_invitations_with_a_success_message() {
+		$owner_id     = $this->create_user();
+		$subscription = $this->create_group_subscription( $owner_id );
+		wp_set_current_user( $owner_id );
+
+		$query = $this->redirect_query( $this->submit_my_account_invite_form( $subscription->get_id(), 'form-invitee@example.test' ) );
+
+		$this->assertSame( 'invites', $query['activeTab'] ?? '' );
+		$this->assertNotEmpty( $query['is_success'] ?? '' );
+		$this->assertArrayNotHasKey( 'is_error', $query );
+		$this->assertSame( 'form-invitee@example.test has been invited to become a member of this group.', $query['message'] ?? '' );
+	}
+
+	/**
 	 * Lists the single-invite form must refuse.
 	 *
 	 * @return array

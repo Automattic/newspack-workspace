@@ -44,6 +44,15 @@ domReady( function () {
 
 	initGroupMemberSearch( content );
 
+	// The redirect after an action carries its message for the snackbar, which a reload
+	// would otherwise show again.
+	const pageUrl = new URL( window.location.href );
+	const messageArgs = [ 'message', 'is_success', 'is_error' ].filter( arg => pageUrl.searchParams.has( arg ) );
+	if ( messageArgs.length ) {
+		messageArgs.forEach( arg => pageUrl.searchParams.delete( arg ) );
+		window.history.replaceState( window.history.state, '', pageUrl.href );
+	}
+
 	const subId = parseInt( content.getAttribute( 'data-subscription-id' ) as string, 10 );
 	const baseUrl = newspackMyAccountV1?.rest?.base_url;
 	const namespace = newspackMyAccountV1?.rest?.namespaces?.group;
@@ -90,7 +99,7 @@ domReady( function () {
 	if ( inviteForm && inviteResult ) {
 		const errorNotice = inviteForm.querySelector( '.newspack-my-account__group_subscription__invite__error' ) as HTMLElement;
 		const errorMessage = errorNotice.querySelector( '.newspack-my-account__group_subscription__invite__error-text' ) as HTMLElement;
-		const outcomes = [ ...inviteResult.querySelectorAll< HTMLElement >( '.newspack-my-account__group_subscription__invite__outcome' ) ];
+		const outcomeText = inviteResult.querySelector( '.newspack-my-account__group_subscription__invite__outcome p' ) as HTMLElement;
 		const doneLink = inviteResult.querySelector( '.newspack-my-account__group_subscription__invite__done' ) as HTMLAnchorElement;
 		const textarea = inviteForm.querySelector( 'textarea' ) as HTMLTextAreaElement;
 		const fileInput = inviteForm.querySelector( 'input[type="file"]' ) as HTMLInputElement;
@@ -136,12 +145,8 @@ domReady( function () {
 		} );
 
 		// Focus goes to the outcome, so it is read before Done.
-		const showResult = ( message: string, status: 'success' | 'warning' ) => {
-			outcomes.forEach( outcome => {
-				const isShown = outcome.getAttribute( 'data-status' ) === status;
-				outcome.classList.toggle( 'hidden', ! isShown );
-				( outcome.querySelector( 'p' ) as HTMLElement ).textContent = isShown ? message : '';
-			} );
+		const showResult = ( message: string ) => {
+			outcomeText.textContent = message;
 			inviteForm.classList.add( 'hidden' );
 			inviteResult.classList.remove( 'hidden' );
 			inviteResult.focus();
@@ -248,13 +253,24 @@ domReady( function () {
 						return;
 					}
 					// Anything the reader still has to act on (an address to fix, an email to resend)
-					// turns the outcome into a warning; addresses already in the group don't.
+					// keeps the outcome in the modal, where it can be read in full. Otherwise the
+					// Invitations tab reloads with the outcome as a snackbar, as one address does,
+					// so the list shows who was just invited.
 					const needsAttention = [ data.not_sent, data.failed, data.invalid, data.not_eligible ].some( list => list?.length );
-					showResult( data.outcome || '', needsAttention ? 'warning' : 'success' );
+					if ( needsAttention ) {
+						showResult( data.outcome || '' );
+						return;
+					}
+					const next = new URL( doneLink.href );
+					next.searchParams.set( 'message', data.outcome || '' );
+					next.searchParams.set( 'is_success', '1' );
+					window.location.href = next.href;
+					// The button stays busy until the page unloads, so the list can't go twice.
+					await new Promise( () => {} );
 				} catch ( error ) {
 					const bulkError = error as BulkInviteError;
 					if ( bulkError.unfinished ) {
-						showResult( unfinishedText, 'warning' );
+						showResult( unfinishedText );
 						return;
 					}
 					sent = false;

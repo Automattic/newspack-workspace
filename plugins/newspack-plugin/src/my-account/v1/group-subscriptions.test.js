@@ -151,8 +151,7 @@ describe( 'invite by email', () => {
 						<button type="submit" data-single-label="Send invitation" data-several-label="Send invitations"><span>Send invitation</span></button>
 					</form>
 					<div class="newspack-my-account__group_subscription__invite__result hidden" tabindex="-1">
-						<div class="newspack-my-account__group_subscription__invite__outcome hidden" data-status="success"><p></p></div>
-						<div class="newspack-my-account__group_subscription__invite__outcome hidden" data-status="warning"><p></p></div>
+						<div class="newspack-my-account__group_subscription__invite__outcome"><p></p></div>
 						<a href="https://example.test/group/12/?activeTab=invites" class="newspack-my-account__group_subscription__invite__done">Done</a>
 					</div>
 				</div>
@@ -186,7 +185,28 @@ describe( 'invite by email', () => {
 		ok: true,
 		json: () => Promise.resolve( { to_invite: [ 'a', 'b', 'c' ], not_sent: [], failed: [], outcome: '3 people invited.', ...body } ),
 	} );
-	const shownOutcome = result => result.querySelector( '.newspack-my-account__group_subscription__invite__outcome:not(.hidden)' );
+	const shownOutcome = result => result.querySelector( '.newspack-my-account__group_subscription__invite__outcome' );
+	// jsdom can't navigate, so the page's location is swapped for a plain object to read back.
+	let realLocation;
+	const stubLocation = () => {
+		realLocation = window.location;
+		delete window.location;
+		window.location = { href: realLocation.href };
+	};
+	afterEach( () => {
+		if ( realLocation ) {
+			window.location = realLocation;
+			realLocation = undefined;
+		}
+	} );
+	const reloadedWith = () => {
+		const url = new URL( window.location.href );
+		return {
+			activeTab: url.searchParams.get( 'activeTab' ),
+			message: url.searchParams.get( 'message' ),
+			isSuccess: url.searchParams.get( 'is_success' ),
+		};
+	};
 
 	it( 'opens the invite dialog', () => {
 		const { button, modal } = renderInvite();
@@ -232,28 +252,51 @@ describe( 'invite by email', () => {
 		expect( global.fetch ).not.toHaveBeenCalled();
 	} );
 
-	it( 'sends several addresses straight away and says what happened', async () => {
+	it( 'sends several addresses straight away and reloads the Invitations tab with a snackbar', async () => {
 		global.fetch.mockResolvedValueOnce( sentResponse() );
+		stubLocation();
 		const { form, textarea, submit, result, submitted } = renderInvite();
 		const emails = 'maya.chen@yourgroovydomain.com, sam.ortiz@yourgroovydomain.com\npriya.nair@yourgroovydomain.com';
 		type( textarea, emails );
 
 		expect( submit.textContent ).toBe( 'Send invitations' );
 		form.requestSubmit( submit );
-		await waitFor( () => ! result.classList.contains( 'hidden' ) );
+		await waitFor( () => window.location.href.includes( 'is_success' ) );
 
 		expect( submitted ).toEqual( [ false ] );
 		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
 		expect( global.fetch.mock.calls[ 0 ][ 0 ] ).toBe( 'https://example.test/wp-json/newspack/v1/group/invite-bulk' );
 		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails, csv: '', confirm: true } );
-		expect( form.classList.contains( 'hidden' ) ).toBe( true );
-		expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'success' );
-		expect( shownOutcome( result ).textContent ).toBe( '3 people invited.' );
+		expect( reloadedWith() ).toEqual( { activeTab: 'invites', message: '3 people invited.', isSuccess: '1' } );
+		expect( result.classList.contains( 'hidden' ) ).toBe( true );
+		expect( submit.getAttribute( 'aria-busy' ) ).toBe( 'true' );
+		expect( global.newspackUI.notices.createNotice ).not.toHaveBeenCalled();
+	} );
+
+	it( 'treats addresses that were already invited or in the group as a clean send', async () => {
+		global.fetch.mockResolvedValueOnce(
+			sentResponse( {
+				to_invite: [ 'a' ],
+				invalid: [],
+				not_eligible: [],
+				outcome: "1 person invited. 1 address already had an invitation, so it wasn't sent again.",
+			} )
+		);
+		stubLocation();
+		const { form, textarea, submit, result } = renderInvite();
+		type( textarea, 'a@example.test b@example.test' );
+
+		form.requestSubmit( submit );
+		await waitFor( () => window.location.href.includes( 'is_success' ) );
+
+		expect( reloadedWith().message ).toBe( "1 person invited. 1 address already had an invitation, so it wasn't sent again." );
+		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 	} );
 
 	it( 'sends an attached CSV file', async () => {
 		global.fetch.mockResolvedValueOnce( sentResponse( { to_invite: [ 'a', 'b' ], outcome: '2 people invited.' } ) );
-		const { form, submit, result, fileInput, submitted } = renderInvite();
+		stubLocation();
+		const { form, submit, fileInput, submitted } = renderInvite();
 		const csv = 'email\nmaya.chen@yourgroovydomain.com\nsam.ortiz@yourgroovydomain.com\n';
 		Object.defineProperty( fileInput, 'files', { value: [ { name: 'team.csv', text: () => Promise.resolve( csv ) } ], configurable: true } );
 		fileInput.dispatchEvent( new Event( 'change' ) );
@@ -262,11 +305,11 @@ describe( 'invite by email', () => {
 		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__upload' ).classList.contains( 'hidden' ) ).toBe( true );
 		expect( document.querySelector( '.newspack-my-account__group_subscription__invite__file-status' ).textContent ).toBe( 'team.csv attached.' );
 		form.requestSubmit( submit );
-		await waitFor( () => ! result.classList.contains( 'hidden' ) );
+		await waitFor( () => window.location.href.includes( 'is_success' ) );
 
 		expect( submitted ).toEqual( [ false ] );
 		expect( JSON.parse( global.fetch.mock.calls[ 0 ][ 1 ].body ) ).toEqual( { subscription_id: 12, emails: '', csv, confirm: true } );
-		expect( shownOutcome( result ).textContent ).toBe( '2 people invited.' );
+		expect( reloadedWith().message ).toBe( '2 people invited.' );
 	} );
 
 	it( 'shows the seat shortfall under the field and stays on the form', async () => {
@@ -313,7 +356,7 @@ describe( 'invite by email', () => {
 		expect( result.classList.contains( 'hidden' ) ).toBe( true );
 	} );
 
-	it( 'shows a send with addresses to fix as a warning', async () => {
+	it( 'keeps a send with addresses to fix in the modal', async () => {
 		global.fetch.mockResolvedValueOnce(
 			sentResponse( { to_invite: [ 'a' ], invalid: [ 'b.com' ], outcome: "1 person invited. 1 address isn't valid: b.com." } )
 		);
@@ -323,11 +366,13 @@ describe( 'invite by email', () => {
 		form.requestSubmit( submit );
 		await waitFor( () => ! result.classList.contains( 'hidden' ) );
 
-		expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'warning' );
 		expect( shownOutcome( result ).textContent ).toBe( "1 person invited. 1 address isn't valid: b.com." );
+		expect( form.classList.contains( 'hidden' ) ).toBe( true );
+		expect( document.activeElement ).toBe( result );
+		expect( window.location.href ).not.toContain( 'is_success' );
 	} );
 
-	it( 'shows a partial send as a warning', async () => {
+	it( "keeps a send with an email that didn't go out in the modal", async () => {
 		global.fetch.mockResolvedValueOnce(
 			sentResponse( { not_sent: [ 'c' ], outcome: "2 people invited. 1 invitation was saved, but its email didn't go out." } )
 		);
@@ -337,7 +382,8 @@ describe( 'invite by email', () => {
 		form.requestSubmit( submit );
 		await waitFor( () => ! result.classList.contains( 'hidden' ) );
 
-		expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'warning' );
+		expect( shownOutcome( result ).textContent ).toBe( "2 people invited. 1 invitation was saved, but its email didn't go out." );
+		expect( window.location.href ).not.toContain( 'is_success' );
 	} );
 
 	describe.each( [
@@ -355,7 +401,6 @@ describe( 'invite by email', () => {
 			form.requestSubmit( submit );
 			await waitFor( () => ! result.classList.contains( 'hidden' ) );
 
-			expect( shownOutcome( result ).getAttribute( 'data-status' ) ).toBe( 'warning' );
 			expect( shownOutcome( result ).textContent ).toBe( 'Unfinished.' );
 			expect( document.activeElement ).toBe( result );
 
@@ -392,5 +437,28 @@ describe( 'invite by email', () => {
 		type( textarea, 'maya.chen@yourgroovydomain.com' );
 
 		expect( submit.textContent ).toBe( 'Send invitation' );
+	} );
+} );
+
+describe( 'message after a redirect', () => {
+	afterEach( () => window.history.replaceState( null, '', '/' ) );
+
+	it.each( [ 'is_success', 'is_error' ] )( 'drops the message and %s from the address, keeping the tab', flag => {
+		window.history.replaceState( null, '', `/group/12/?activeTab=invites&message=maya%2Bnews%40example.test+has+been+invited.&${ flag }=1` );
+
+		renderRenameModal();
+
+		expect( window.location.pathname ).toBe( '/group/12/' );
+		expect( window.location.search ).toBe( '?activeTab=invites' );
+	} );
+
+	it( 'leaves an address without a message alone', () => {
+		window.history.replaceState( null, '', '/group/12/?activeTab=members' );
+		const replaceState = jest.spyOn( window.history, 'replaceState' );
+
+		renderRenameModal();
+
+		expect( replaceState ).not.toHaveBeenCalled();
+		replaceState.mockRestore();
 	} );
 } );
