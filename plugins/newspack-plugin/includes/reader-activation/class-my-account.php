@@ -97,11 +97,46 @@ class My_Account {
 	 */
 	public static function init(): void {
 		\add_action( 'init', [ __CLASS__, 'register_shortcode' ] );
+		\add_filter( 'woocommerce_create_page_id', [ __CLASS__, 'adopt_native_page_for_woocommerce' ], 10, 2 );
 		// Defer the native-shell decision to `plugins_loaded` so the WooCommerce
 		// class-existence check is reliable regardless of plugin load order
 		// (newspack-plugin sorts before woocommerce, so WooCommerce may not be
 		// loaded yet at this file's load time).
 		\add_action( 'plugins_loaded', [ __CLASS__, 'maybe_register_native_hooks' ] );
+	}
+
+	/**
+	 * Let WooCommerce adopt the native account page instead of creating a second one.
+	 *
+	 * WooCommerce only recognises an existing account page by its
+	 * `[woocommerce_my_account]` content, so a native page holding
+	 * `[newspack_my_account]` is missed and a duplicate is created at
+	 * `my-account-2`. The native page is handed back, and its untouched
+	 * shortcode is swapped for WooCommerce's, which the native renderer still
+	 * aliases if WooCommerce is later deactivated.
+	 *
+	 * @param int|string|null $page_id Page ID WooCommerce found, if any.
+	 * @param string          $slug    Slug of the page WooCommerce is creating.
+	 * @return int|string|null
+	 */
+	public static function adopt_native_page_for_woocommerce( $page_id, $slug ) {
+		if ( $page_id || 'my-account' !== $slug ) {
+			return $page_id;
+		}
+		$native_id = (int) \get_option( self::PAGE_ID_OPTION, 0 );
+		$native    = $native_id ? \get_post( $native_id ) : null;
+		if ( ! $native instanceof \WP_Post || 'page' !== $native->post_type || 'publish' !== $native->post_status ) {
+			return $page_id;
+		}
+		if ( '[newspack_my_account]' === trim( $native->post_content ) ) {
+			\wp_update_post(
+				[
+					'ID'           => $native->ID,
+					'post_content' => '<!-- wp:shortcode -->[woocommerce_my_account]<!-- /wp:shortcode -->',
+				]
+			);
+		}
+		return $native->ID;
 	}
 
 	/**
