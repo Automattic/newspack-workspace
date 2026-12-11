@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * filter to opt specific products / subscriptions out of dynamic pricing:
  *
  *  - Donation products (via Newspack\Donations::is_donation_product).
- *  - Group subscriptions (via Newspack\Group_Subscription::is_group_subscription).
+ *  - Group subscriptions (via the `enabled` group setting, so a one-seat subscription is still excluded).
  *
  * Also bridges the standalone plugin's reader-facing annotation onto the
  * Newspack Blocks Modal Checkout summary line — the modal's JS does
@@ -130,9 +130,9 @@ final class Dynamic_Pricing_Bridges {
 		}
 		if (
 			$target instanceof \WC_Subscription
-			&& class_exists( '\Newspack\Group_Subscription' )
-			&& method_exists( '\Newspack\Group_Subscription', 'is_group_subscription' )
-			&& Group_Subscription::is_group_subscription( $target )
+			&& class_exists( '\Newspack\Group_Subscription_Settings' )
+			// The setting rather than is_group_subscription(): a one-seat subscription is still billed per seat.
+			&& ! empty( Group_Subscription_Settings::get_subscription_settings( $target )['enabled'] )
 		) {
 			return true;
 		}

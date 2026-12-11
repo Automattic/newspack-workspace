@@ -22,6 +22,11 @@ class Group_Subscription_Settings {
 	const PRICING_MODE_PER_SEAT = 'per_seat';
 
 	/**
+	 * The fewest seats a group holds, including the owner: the owner and one more person.
+	 */
+	const MIN_SEATS = 2;
+
+	/**
 	 * Default group subscription settings.
 	 */
 	const DEFAULT_SETTINGS = [
@@ -239,12 +244,15 @@ class Group_Subscription_Settings {
 			'label'             => __( 'Minimum seats (including owner)', 'newspack-plugin' ),
 			'desc_tip'          => true,
 			'description'       => __( 'The fewest seats a buyer can purchase. The subscription price is charged per seat.', 'newspack-plugin' ),
-			'default'           => self::DEFAULT_SETTINGS['min_seats'],
+			'default'           => self::MIN_SEATS,
 			'product_types'     => [ 'subscription', 'subscription_variation' ],
 			'type'              => 'number',
+			// A per-seat group saved before groups needed two seats keeps selling from one.
+			'legacy_min'        => 1,
+			'keeps_legacy'      => [ __CLASS__, 'is_stored_per_seat_group' ],
 			'custom_attributes' => [
 				'step' => 1,
-				'min'  => 1,
+				'min'  => self::MIN_SEATS,
 			],
 		];
 		$custom_product_pricing_options['newspack_group_subscription_max_seats'] = [
@@ -292,10 +300,12 @@ class Group_Subscription_Settings {
 		if ( 'order_title' !== $column ) {
 			return $column_content;
 		}
-		if ( ! Group_Subscription::is_group_subscription( $subscription ) ) {
+		// The settings rather than is_group_subscription(): a one-seat subscription is not a
+		// group for its reader, but the publisher still needs to find it to add seats.
+		$settings = self::get_subscription_settings( $subscription );
+		if ( empty( $settings['enabled'] ) ) {
 			return $column_content;
 		}
-		$settings = self::get_subscription_settings( $subscription );
 		// The owner occupies a seat, so pair the owner-inclusive count with the
 		// owner-inclusive capacity (the limit) so this matches the member-facing card
 		// and Members tab. "Seats" rather than "members" because the owner fills one of
@@ -341,7 +351,7 @@ class Group_Subscription_Settings {
 	 */
 	public static function normalize_limit( $limit ) {
 		$limit = absint( $limit );
-		return $limit > 0 ? max( 2, $limit ) : 0;
+		return $limit > 0 ? max( self::MIN_SEATS, $limit ) : 0;
 	}
 
 	/**
@@ -356,6 +366,21 @@ class Group_Subscription_Settings {
 		$domains = preg_split( '/[\s,]+/', strtolower( (string) $domains ) );
 		$domains = array_map( fn( $domain ) => ltrim( $domain, '@' ), $domains );
 		return implode( ',', array_unique( array_filter( $domains ) ) );
+	}
+
+	/**
+	 * Whether a product or variation is stored as a per-seat group: group features on and
+	 * per-seat pricing saved. Read from its own meta, so the answer is what was stored,
+	 * not what a settings filter makes of it.
+	 *
+	 * @param \WC_Product $product The product or variation.
+	 *
+	 * @return bool
+	 */
+	public static function is_stored_per_seat_group( $product ): bool {
+		return $product instanceof \WC_Product
+			&& \wc_string_to_bool( (string) $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'enabled', true ) )
+			&& self::PRICING_MODE_PER_SEAT === $product->get_meta( self::GROUP_SUBSCRIPTION_META_PREFIX . 'pricing_mode', true );
 	}
 
 	/**
@@ -397,7 +422,7 @@ class Group_Subscription_Settings {
 		$settings = apply_filters( 'newspack_group_subscription_product_settings', $settings, $product );
 
 		$settings['limit'] = self::PRICING_MODE_PER_SEAT === $settings['pricing_mode']
-			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; a one-seat group is the owner alone.
+			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; is_group() decides whether one seat is a group.
 			: self::normalize_limit( $settings['limit'] ?? 0 );
 		return $settings;
 	}
@@ -447,7 +472,7 @@ class Group_Subscription_Settings {
 		$settings = apply_filters( 'newspack_group_subscription_settings', $settings, $subscription );
 
 		$settings['limit'] = self::PRICING_MODE_PER_SEAT === $settings['pricing_mode']
-			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; a one-seat group is the owner alone.
+			? max( 1, (int) ( $settings['limit'] ?? 0 ) ) // Seats bought is exact capacity; is_group() decides whether one seat is a group.
 			: self::normalize_limit( $settings['limit'] ?? 0 );
 		return $settings;
 	}
@@ -554,7 +579,8 @@ class Group_Subscription_Settings {
 	 * switch, which prices the change and takes payment. This is the support-side
 	 * correction -- a goodwill seat, a miscounted order -- so it rescales the
 	 * existing line item in place rather than raising an order. It keeps the floor
-	 * the switch guard applies: seats never fall below the people already in them.
+	 * the switch guard applies: seats never fall below the people already in them,
+	 * and never below MIN_SEATS, the two seats a group needs.
 	 *
 	 * @param \WC_Subscription|int $subscription The subscription object or ID.
 	 * @param int                  $seats        The new seat count, including the owner.
@@ -571,10 +597,19 @@ class Group_Subscription_Settings {
 				[ 'status' => 400 ]
 			);
 		}
-		// A group is never smaller than its owner, so anything below one seat is a
-		// one-seat group rather than an error. The meta box can only submit a
-		// non-negative number, so this floor is for direct callers.
-		$seats     = max( 1, (int) $seats );
+		$seats = (int) $seats;
+		if ( $seats < self::MIN_SEATS ) {
+			return new \WP_Error(
+				Group_Subscription_Seats::ERROR_CODE,
+				sprintf(
+					/* translators: 1: lowercase singular group label (e.g. "group", "team"), 2: the fewest seats it can have. */
+					_n( 'A %1$s needs at least %2$d seat, including the owner.', 'A %1$s needs at least %2$d seats, including the owner.', self::MIN_SEATS, 'newspack-plugin' ),
+					Group_Subscription::get_label_lower( 'singular' ),
+					self::MIN_SEATS
+				),
+				[ 'status' => 400 ]
+			);
+		}
 		$occupancy = Group_Subscription_Seats::get_occupancy( $subscription );
 		if ( $seats < $occupancy ) {
 			return new \WP_Error(
@@ -871,7 +906,8 @@ class Group_Subscription_Settings {
 						// Capacity in per-seat mode is the purchased seat count, so there is no
 						// limit to override: the admin edits the seat count itself. The min is
 						// only a browser hint; set_seat_quantity() is what refuses a cut below
-						// occupancy.
+						// occupancy or the minimum. The hint never exceeds the current count, so a
+						// subscription already under it can still be saved.
 						$occupied_seats = Group_Subscription_Seats::get_occupancy( $subscription );
 						\woocommerce_wp_text_input(
 							[
@@ -885,7 +921,7 @@ class Group_Subscription_Settings {
 								'wrapper_class'     => 'show_if_newspack_group_subscription_enabled',
 								'custom_attributes' => [
 									'step' => 1,
-									'min'  => max( 1, $occupied_seats ),
+									'min'  => min( (int) $settings['limit'], max( self::MIN_SEATS, $occupied_seats ) ),
 								],
 							]
 						);
