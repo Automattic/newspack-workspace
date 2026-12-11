@@ -62,14 +62,14 @@ label:where(:not(.newspack-ui *)) > :where(input:not([type="checkbox"], [type="r
 }
 
 input[type="range"]:where(:not(.newspack-ui *)) {
-	accent-color: mixins.$field-color;
+	accent-color: var(--wp--preset--color--contrast);
 	appearance: auto;
 	background: none;
 	block-size: var(--wp--custom--spacing--35);
 	border: 0;
 	border-radius: var(--wp--custom--border--radius-small);
 	box-sizing: border-box;
-	color-scheme: mixins.$field-color-scheme;
+	color-scheme: mixins.$surface-color-scheme;
 	cursor: pointer;
 	display: block;
 	inline-size: 100%;

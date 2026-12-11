@@ -36,6 +36,7 @@ class Newspack_UI_Theme_Style {
 	 */
 	const PROPERTY_TYPES = [
 		'--newspack-ui-color-scheme'          => 'color-scheme',
+		'--newspack-ui-surface-color-scheme'  => 'color-scheme',
 		'--newspack-ui-color-'                => 'color',
 		'--newspack-ui-radius-'               => 'length',
 		'--newspack-ui-font-family-'          => 'font-family',
@@ -376,10 +377,14 @@ class Newspack_UI_Theme_Style {
 			$properties['--newspack-ui-field-caret'] = 'var(--newspack-ui-field-caret-light)';
 		}
 
-		$field_bg = self::expand_hex( (string) ( $properties['--newspack-ui-field-bg'] ?? '' ) );
-		$surface  = '' !== $field_bg ? $field_bg : $base;
+		$scheme_of = static fn( string $background ): string => 'white' === newspack_get_color_contrast( $background ) ? 'dark' : 'light';
+		$field_bg  = self::expand_hex( (string) ( $properties['--newspack-ui-field-bg'] ?? '' ) );
+		$surface   = '' !== $field_bg ? $field_bg : $base;
 		if ( '' !== $surface ) {
-			$properties['--newspack-ui-color-scheme'] = 'white' === newspack_get_color_contrast( $surface ) ? 'dark' : 'light';
+			$properties['--newspack-ui-color-scheme'] = $scheme_of( $surface );
+		}
+		if ( '' !== $base && $scheme_of( $base ) !== ( $properties['--newspack-ui-color-scheme'] ?? '' ) ) {
+			$properties['--newspack-ui-surface-color-scheme'] = $scheme_of( $base );
 		}
 
 		return [

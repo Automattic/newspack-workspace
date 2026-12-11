@@ -122,6 +122,10 @@ final class Status_Colors {
 		if ( \wp_get_global_settings( [ 'custom', 'color-scheme' ] ) !== $scheme ) {
 			$declarations .= sprintf( ' --wp--custom--color-scheme: %s;', $scheme );
 		}
+		$surface_scheme = self::is_dark( $base ) ? 'dark' : 'light';
+		if ( $surface_scheme !== $scheme ) {
+			$declarations .= sprintf( ' --wp--custom--surface-color-scheme: %s;', $surface_scheme );
+		}
 
 		if ( '' === $declarations ) {
 			return;

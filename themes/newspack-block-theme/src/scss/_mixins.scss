@@ -23,6 +23,7 @@ $field-focus-color: var(--newspack-block-theme-field-focus-border-color, var(--w
 $field-placeholder-color: var(--newspack-block-theme-field-placeholder-color, var(--wp--preset--color--contrast-3));
 $field-invalid-color: var(--newspack-block-theme-field-invalid-border-color, var(--wp--custom--color--error));
 $field-color-scheme: var(--wp--custom--color-scheme, light);
+$surface-color-scheme: var(--wp--custom--surface-color-scheme, #{$field-color-scheme});
 $select-border-width: var(--newspack-block-theme-select-border-width, #{$field-border-width});
 $select-border-style: var(--newspack-block-theme-select-border-style, #{$field-border-style});
 $select-border-color: var(--newspack-block-theme-select-border-color, #{$field-border-color});

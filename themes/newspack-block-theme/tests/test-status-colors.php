@@ -157,6 +157,70 @@ class Test_Status_Colors extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The range slider sits on the page, not in a field box, so it takes the base's color scheme and the contrast color even when the fields are dark on a light base.
+	 */
+	public function test_range_slider_follows_the_base() {
+		$this->elements = [
+			'textInput' => [
+				'color' => [
+					'background' => '#2b2b2b',
+					'text'       => '#ffffff',
+				],
+			],
+		];
+		$colors         = [
+			'base'     => '#ffffff',
+			'contrast' => '#1e1e1e',
+		];
+		$css            = $this->get_css( $colors );
+		$this->assertStringContainsString( '--wp--custom--color-scheme: dark;', $css );
+		$this->assertSame( 'light', $this->resolve_range( 'color-scheme', $css, $colors ) );
+		$this->assertSame( '#1e1e1e', $this->resolve_range( 'accent-color', $css, $colors ) );
+
+		$this->elements = [];
+		$colors         = [
+			'base'     => '#1e1e1e',
+			'contrast' => '#ffffff',
+		];
+		$css            = $this->get_css( $colors );
+		$this->assertStringNotContainsString( '--wp--custom--surface-color-scheme', $css );
+		$this->assertSame( 'dark', $this->resolve_range( 'color-scheme', $css, $colors ) );
+		$this->assertSame( '#ffffff', $this->resolve_range( 'accent-color', $css, $colors ) );
+	}
+
+	/**
+	 * Resolve a declaration of the theme's range slider rule against the custom properties printed at runtime.
+	 *
+	 * @param string   $property The CSS property.
+	 * @param string   $css      The inline status CSS.
+	 * @param string[] $colors   Palette colors keyed by slug.
+	 * @return string
+	 */
+	private function resolve_range( $property, $css, $colors ) {
+		$scss = dirname( __DIR__ ) . '/src/scss/';
+		preg_match( '/^input\[type="range"\]:where\(:not\(\.newspack-ui \*\)\) \{\n(.*?)\n\}/ms', file_get_contents( $scss . '_forms.scss' ), $rule ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		preg_match( '/^\t' . preg_quote( $property, '/' ) . ': (.+);$/m', $rule[1], $declaration );
+		preg_match_all( '/^\$([\w-]+): (.+);$/m', file_get_contents( $scss . '_mixins.scss' ), $variables, PREG_SET_ORDER ); // phpcs:ignore WordPressVIPMinimum.Performance.FetchingRemoteData.FileGetContentsUnknown
+		$sass = array_column( $variables, 2, 1 );
+
+		$runtime = [ '--wp--custom--color-scheme' => (string) wp_get_global_settings( [ 'custom', 'color-scheme' ] ) ];
+		foreach ( $colors as $slug => $color ) {
+			$runtime[ '--wp--preset--color--' . $slug ] = $color;
+		}
+		preg_match_all( '/(--[\w-]+): ([^;]+);/', $css . Field_Styles::get_css(), $printed, PREG_SET_ORDER );
+		$runtime = array_merge( $runtime, array_column( $printed, 2, 1 ) );
+
+		$value = $declaration[1];
+		do {
+			$before = $value;
+			$value  = preg_replace_callback( '/(?:mixins\.|#\{)?\$([\w-]+)\}?/', fn( $matches ) => $sass[ $matches[1] ], $value );
+			$value  = preg_replace_callback( '/var\((--[\w-]+)(?:, ([^()]*))?\)/', fn( $matches ) => $runtime[ $matches[1] ] ?? $matches[2] ?? $matches[0], $value );
+		} while ( $before !== $value );
+
+		return $value;
+	}
+
+	/**
 	 * Light bases and the brand the vectors use.
 	 *
 	 * @return array[]

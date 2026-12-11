@@ -133,29 +133,23 @@ describe( 'Newspack UI Neutral tokens', () => {
 			)
 		);
 		const uncovered = /type="?(?:range|date|month|week|time|datetime|datetime-local|zip|color|file|checkbox|radio)"?\]/;
-		const rangeAccent = ( selector, body ) =>
-			/^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) &&
-			[ ...body.matchAll( /var\(--newspack-ui-field-[\w-]+/g ) ].length === 1 &&
-			/accent-color:\s*var\(--newspack-ui-field-ink, var\(--newspack-ui-color-text\)\)/.test( body );
 		expect( reading.length ).toBeGreaterThan( 0 );
-		reading
-			.filter( ( [ , selector, body ] ) => ! rangeAccent( selector, body ) )
-			.forEach( ( [ , selector ] ) => {
-				expect( selector ).not.toMatch( uncovered );
-			} );
+		reading.forEach( ( [ , selector ] ) => {
+			expect( selector ).not.toMatch( uncovered );
+		} );
 		expect( reading.some( ( [ , selector ] ) => /input\[type="?text"?\]/.test( selector ) ) ).toBe( true );
 		expect( reading.some( ( [ , selector ] ) => /\bselect\b/.test( selector ) ) ).toBe( true );
 	} );
 
 	const rulesOf = css => [ ...css.matchAll( /([^{}]+)\{([^{}]*)\}/g ) ];
 
-	it( 'draw the range slider without the field box, tinted by the field ink', () => {
+	it( 'draw the range slider without the field box, tinted by the text color', () => {
 		const rules = rulesOf( stylesheet );
 		const boxed = rules.filter( ( [ , , body ] ) => /min-height:\s*var\(--newspack-ui-spacer-9\)/.test( body ) );
 		expect( boxed.length ).toBeGreaterThan( 0 );
 		boxed.forEach( ( [ , selector ] ) => expect( selector ).not.toMatch( /type="?range"?\]/ ) );
 		const range = rules.find( ( [ , selector ] ) => /^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) );
-		expect( range[ 2 ] ).toMatch( /accent-color:\s*var\(--newspack-ui-field-ink, var\(--newspack-ui-color-text\)\)/ );
+		expect( range[ 2 ] ).toMatch( /accent-color:\s*var\(--newspack-ui-color-text\);/ );
 		expect( range[ 2 ] ).toMatch( /border:\s*0/ );
 		expect( range[ 2 ] ).toMatch( /background:\s*none/ );
 		expect( range[ 2 ] ).toMatch( /block-size:\s*var\(--newspack-ui-spacer-4\)/ );
@@ -169,12 +163,28 @@ describe( 'Newspack UI Neutral tokens', () => {
 				.filter( ( [ , selector ] ) => selector.split( ',' ).some( part => pattern.test( part.trim() ) ) )
 				.map( ( [ , , body ] ) => ( body.match( /color-scheme:\s*([^;]+);/ ) || [] )[ 1 ] )
 				.filter( Boolean );
-		[ 'range', 'number', 'date', 'time', 'datetime-local', 'color' ].forEach( type => {
+		[ 'number', 'date', 'time', 'datetime-local', 'color' ].forEach( type => {
 			expect( schemeOf( new RegExp( `^\\.newspack-ui input\\[type="?${ type }"?\\]$` ) ) ).toEqual( [
 				'var(--newspack-ui-color-scheme, light)',
 			] );
 		} );
 		expect( schemeOf( /^\.newspack-ui select$/ ) ).toEqual( [ 'var(--newspack-ui-color-scheme, light)' ] );
+	} );
+
+	it( 'draw the range slider in the scheme and text color of the surface it sits on, not the field', () => {
+		const range = rulesOf( stylesheet ).find( ( [ , selector ] ) => /^\s*\.newspack-ui input\[type="?range"?\]\s*$/.test( selector ) );
+		const resolve = ( property, runtime ) =>
+			resolveValue( range[ 2 ].match( new RegExp( `(?:^|[;\\s])${ property }:\\s*([^;]+);` ) )[ 1 ], runtime );
+		const darkFieldsOnLightBase = {
+			'--newspack-ui-color-scheme': 'dark',
+			'--newspack-ui-surface-color-scheme': 'light',
+			'--newspack-ui-field-ink': '#ffffff',
+			'--newspack-ui-color-text': '#1e1e1e',
+		};
+		expect( resolve( 'color-scheme', darkFieldsOnLightBase ) ).toBe( 'light' );
+		expect( resolve( 'accent-color', darkFieldsOnLightBase ) ).toBe( '#1e1e1e' );
+		expect( resolve( 'color-scheme', { '--newspack-ui-color-scheme': 'dark' } ) ).toBe( 'dark' );
+		expect( resolve( 'color-scheme', {} ) ).toBe( 'light' );
 	} );
 
 	it( 'draw the code input from the field background and ink', () => {

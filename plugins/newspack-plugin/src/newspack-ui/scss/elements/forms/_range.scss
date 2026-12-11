@@ -2,7 +2,7 @@
 
 .newspack-ui {
 	input[type="range"] {
-		accent-color: var(--newspack-ui-field-ink, var(--newspack-ui-color-text));
+		accent-color: var(--newspack-ui-color-text);
 		appearance: auto;
 		background: none;
 		block-size: var(--newspack-ui-spacer-4);
@@ -10,7 +10,7 @@
 		border-radius: var(--newspack-ui-radius-pill);
 		box-shadow: none;
 		box-sizing: border-box;
-		color-scheme: var(--newspack-ui-color-scheme, light);
+		color-scheme: var(--newspack-ui-surface-color-scheme, var(--newspack-ui-color-scheme, light));
 		cursor: pointer;
 		display: block;
 		inline-size: 100%;

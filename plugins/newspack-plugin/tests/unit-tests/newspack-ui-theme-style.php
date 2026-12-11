@@ -3243,6 +3243,7 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 
 	/**
 	 * Native controls take the dark color scheme on a dark field background, or on a dark base when the fields have no background pair.
+	 * Controls that sit on the page, like the range slider, get the base's scheme when it differs.
 	 */
 	public function test_color_scheme_follows_the_field_background_then_the_base(): void {
 		$light_base = [
@@ -3280,6 +3281,12 @@ class Newspack_Test_UI_Theme_Style extends WP_UnitTestCase {
 		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $dark_base + [ 'elements' => $light_field ], [] )['--newspack-ui-color-scheme'] ?? null );
 		$this->assertStringContainsString( '--newspack-ui-color-scheme:dark;', Newspack_UI_Theme_Style::get_css( $dark_base, [] ) );
 		$this->assertArrayNotHasKey( '--newspack-ui-color-scheme', Newspack_UI_Theme_Style::get_properties( [], [] ) );
+
+		$this->assertSame( 'light', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $dark_field ], [] )['--newspack-ui-surface-color-scheme'] ?? null );
+		$this->assertSame( 'dark', Newspack_UI_Theme_Style::get_properties( $dark_base + [ 'elements' => $light_field ], [] )['--newspack-ui-surface-color-scheme'] ?? null );
+		$this->assertStringContainsString( '--newspack-ui-surface-color-scheme:light;', Newspack_UI_Theme_Style::get_css( $light_base + [ 'elements' => $dark_field ], [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_properties( $dark_base, [] ) );
+		$this->assertArrayNotHasKey( '--newspack-ui-surface-color-scheme', Newspack_UI_Theme_Style::get_properties( $light_base + [ 'elements' => $light_field ], [] ) );
 	}
 
 	/**
