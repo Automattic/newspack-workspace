@@ -34,8 +34,9 @@ import {
 	// eslint-disable-next-line @wordpress/no-unsafe-wp-apis
 	__experimentalToggleGroupControlOption as ToggleGroupControlOption,
 } from '@wordpress/components';
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+import { speak } from '@wordpress/a11y';
 
 /**
  * Internal dependencies
@@ -161,7 +162,7 @@ function ProductControl( props: ProductControlProps ) {
 		return apiFetch< WooProduct[] >( {
 			// The search query is wrapped in quotes to ensure that the search is for
 			// the exact phrase, matching the behavior of the FormTokenField component.
-			path: `/wc/v2/products?search=${ encodeURIComponent( '"' + search + '"' ) }`,
+			path: `/wc/v2/products?search=${ encodeURIComponent( '"' + search + '"' ) }${ props.giftOnly ? '&per_page=100' : '' }`,
 		} )
 			.then( products => {
 				const _suggestions: Record< string, string > = {};
@@ -301,10 +302,27 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 	if ( product && productData?.id ) {
 		isProductGiftable = variation ? variationIsGiftable : !! productData.newspack_is_giftable;
 	}
-	let giftHelp: import('react').ReactNode = __(
-		"Readers pay once for one billing period, and it doesn't renew. Only products that can be gifted are listed.",
-		'newspack-blocks'
-	);
+	const someVariationsNotGiftable =
+		giftOnly && ! variation && !! productData?.variations?.length && variations.some( item => ! item.newspack_is_giftable );
+	let giftWarning = '';
+	if ( giftOnly && false === isProductGiftable ) {
+		giftWarning = __( "Readers can't buy this product as a gift. Choose another product, or they'll get a regular checkout.", 'newspack-blocks' );
+	} else if ( someVariationsNotGiftable ) {
+		giftWarning = __(
+			"Some variations of this product can't be bought as a gift, so this button opens a regular checkout. Choose one variation to sell it as a gift.",
+			'newspack-blocks'
+		);
+	}
+	const announceGiftWarning = useRef( false );
+	useEffect( () => {
+		if ( announceGiftWarning.current && giftWarning ) {
+			speak( giftWarning );
+		}
+		announceGiftWarning.current = false;
+	}, [ gift ] );
+	let giftHelp: import('react').ReactNode = gift
+		? __( "Readers pay once for one billing period, and it doesn't renew. Only products that can be gifted are listed.", 'newspack-blocks' )
+		: __( "Readers pay once for one billing period, and it doesn't renew.", 'newspack-blocks' );
 	if ( 'unavailable' === giftAvailability ) {
 		giftHelp = __( "This site can't offer gift subscriptions, so this button opens a regular checkout.", 'newspack-blocks' );
 	} else if ( 'disabled' === giftAvailability ) {
@@ -429,15 +447,15 @@ function CheckoutButtonEdit( props: { attributes: CheckoutButtonAttributes; setA
 								label={ __( 'Sell as a gift', 'newspack-blocks' ) }
 								help={ giftHelp }
 								checked={ !! gift }
-								disabled={ 'enabled' !== giftAvailability }
-								onChange={ ( value: boolean ) => setAttributes( { gift: value } ) }
+								disabled={ 'enabled' !== giftAvailability && ! gift }
+								onChange={ ( value: boolean ) => {
+									announceGiftWarning.current = value;
+									setAttributes( { gift: value } );
+								} }
 							/>
-							{ giftOnly && false === isProductGiftable && (
+							{ giftWarning && (
 								<Notice status="warning" isDismissible={ false } spokenMessage="">
-									{ __(
-										"Readers can't buy this product as a gift. Choose another product, or they'll get a regular checkout.",
-										'newspack-blocks'
-									) }
+									{ giftWarning }
 								</Notice>
 							) }
 						</div>
