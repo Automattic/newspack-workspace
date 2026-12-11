@@ -21,13 +21,52 @@ export type AvatarAttributes = {
 };
 
 /**
- * Generate a --overlap-mask CSS custom property for the overlapped avatar style.
+ * How far each overlapped avatar covers the previous one, as a fraction of the
+ * avatar size. Matches the negative margin in style.scss.
+ */
+const OVERLAP = 0.175;
+
+/**
+ * Gap in pixels between overlapped avatars.
+ */
+const OVERLAP_GAP = 2;
+
+const roundTo2 = ( value: number ): number => ( Math.sign( value ) * Math.round( Math.abs( value ) * 100 ) ) / 100;
+
+/**
+ * Build the SVG mask data URL for one overlap direction.
  *
- * Builds an SVG mask with a <rect rx="..."> cutout that adapts to the
- * actual border-radius, producing a clean notch where the next avatar overlaps.
+ * @param imageSize  Avatar size in pixels.
+ * @param cutoutX    Left edge of the cutout, in the avatar's coordinates.
+ * @param cutoutSize Width and height of the cutout.
+ * @param cutoutRx   Corner radius of the cutout.
+ * @return CSS url() value.
+ */
+const getOverlapMaskUrl = ( imageSize: number, cutoutX: number, cutoutSize: number, cutoutRx: number ): string => {
+	// An internal <mask> uses luminance (white=visible, black=hidden), then a white rect is painted
+	// through it, so the result has real alpha transparency for CSS mask-image's default alpha mode.
+	const svg =
+		`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${ imageSize } ${ imageSize }'>` +
+		`<defs><mask id='m'><rect width='${ imageSize }' height='${ imageSize }' fill='white'/>` +
+		`<rect x='${ cutoutX }' y='${ -OVERLAP_GAP }' width='${ cutoutSize }' height='${ cutoutSize }' rx='${ cutoutRx }' ry='${ cutoutRx }' fill='black'/>` +
+		`</mask></defs>` +
+		`<rect width='${ imageSize }' height='${ imageSize }' fill='white' mask='url(#m)'/>` +
+		`</svg>`;
+
+	return `url("data:image/svg+xml,${ encodeURIComponent( svg ) }")`;
+};
+
+/**
+ * Generate the --overlap-mask and --overlap-mask-rtl CSS custom properties for
+ * the overlapped avatar style.
+ *
+ * Builds an SVG mask that cuts the next avatar's shape, grown by a 2px gap on
+ * every side, out of the previous avatar, where the next avatar overlaps it.
+ * The cutout's <rect rx="..."> follows the actual border-radius. The RTL
+ * variant mirrors the cutout to the left edge.
  *
  * @param attrs Block attributes.
- * @return Style object with --overlap-mask, or empty object if not applicable.
+ * @return Style object with both properties, or empty object if not applicable.
  */
 export const getOverlapMaskStyle = ( attrs: AvatarAttributes ): Record< string, string > => {
 	const className = attrs.className || '';
@@ -47,15 +86,12 @@ export const getOverlapMaskStyle = ( attrs: AvatarAttributes ): Record< string, 
 		}
 	}
 
-	if ( typeof radius !== 'string' ) {
+	if ( typeof radius !== 'string' || ! /^-?\d*\.?\d/.test( radius ) ) {
 		return {};
 	}
 
 	const imageSize = attrs.size || 48;
-	const cutoutScale = 1.1; // The cutout rect is slightly larger than the avatar for a visible gap.
-	const cutoutXFraction = 0.75; // Horizontal position where the cutout starts, as a fraction of avatar size.
-	const svgSize = imageSize * cutoutScale;
-	const offset = ( svgSize - imageSize ) / 2;
+	const cutoutSize = imageSize + 2 * OVERLAP_GAP;
 	let radiusPx;
 
 	if ( radius.endsWith( '%' ) ) {
@@ -68,24 +104,15 @@ export const getOverlapMaskStyle = ( attrs: AvatarAttributes ): Record< string, 
 		radiusPx = parseFloat( radius );
 	}
 
-	if ( Number.isNaN( radiusPx ) ) {
+	if ( ! Number.isFinite( radiusPx ) ) {
 		return {};
 	}
 
-	// Offset the rounded rectangle equally on all sides for a border-like shape.
-	const cutoutRx = Math.round( Math.max( 0, Math.min( svgSize / 2, radiusPx + offset ) ) * 100 ) / 100;
-
-	const svg =
-		`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${ imageSize } ${ imageSize }'>` +
-		`<defs><mask id='m'><rect width='${ imageSize }' height='${ imageSize }' fill='white'/>` +
-		`<rect x='${
-			imageSize * cutoutXFraction - offset
-		}' y='${ -offset }' width='${ svgSize }' height='${ svgSize }' rx='${ cutoutRx }' ry='${ cutoutRx }' fill='black'/>` +
-		`</mask></defs>` +
-		`<rect width='${ imageSize }' height='${ imageSize }' fill='white' mask='url(#m)'/>` +
-		`</svg>`;
+	const cutoutRx = roundTo2( Math.max( 0, Math.min( cutoutSize / 2, radiusPx + OVERLAP_GAP ) ) );
+	const nextX = imageSize * ( 1 - OVERLAP );
 
 	return {
-		'--overlap-mask': `url("data:image/svg+xml,${ encodeURIComponent( svg ) }")`,
+		'--overlap-mask': getOverlapMaskUrl( imageSize, roundTo2( nextX - OVERLAP_GAP ), cutoutSize, cutoutRx ),
+		'--overlap-mask-rtl': getOverlapMaskUrl( imageSize, roundTo2( -nextX - OVERLAP_GAP ), cutoutSize, cutoutRx ),
 	};
 };

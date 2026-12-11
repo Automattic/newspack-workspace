@@ -7,6 +7,7 @@
 
 namespace Newspack\Blocks\Byline;
 
+use Newspack\Blocks;
 use Newspack\Bylines;
 
 defined( 'ABSPATH' ) || exit;
@@ -42,18 +43,20 @@ final class Byline_Block {
 	/**
 	 * Block render callback.
 	 *
-	 * @param array  $attributes The block attributes.
-	 * @param string $content    The block content.
-	 * @param object $block      The block.
+	 * @param array     $attributes The block attributes.
+	 * @param string    $content    The block content.
+	 * @param \WP_Block $block      The block.
 	 *
 	 * @return string The block HTML.
 	 */
-	public static function render_block( array $attributes, string $content, $block ) {
+	public static function render_block( array $attributes, string $content, \WP_Block $block ) {
 		$post_id = $block->context['postId'] ?? get_the_ID();
 
 		if ( empty( $post_id ) ) {
 			return '';
 		}
+
+		Blocks::enqueue_frontend_style();
 
 		// 1. Check for custom byline (use post meta check).
 		if ( class_exists( 'Newspack\Bylines' ) && Bylines::is_enabled() ) {
@@ -108,7 +111,7 @@ final class Byline_Block {
 	 * @return string The block HTML.
 	 */
 	private static function render_coauthors( array $attributes, array $coauthors ) {
-		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? '' );
+		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
 
@@ -139,7 +142,7 @@ final class Byline_Block {
 		return sprintf(
 			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
 			$wrapper_attributes,
-			! empty( $prefix ) ? esc_html( $prefix ) . ' ' : '',
+			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$byline_content
 		);
 	}
@@ -200,7 +203,7 @@ final class Byline_Block {
 	 * @return string The block HTML.
 	 */
 	private static function render_default_author( array $attributes, int $post_id ) {
-		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? '' );
+		$prefix             = self::get_translated_prefix( $attributes['prefix'] ?? 'By' );
 		$link_to_archive    = $attributes['linkToAuthorArchive'] ?? true;
 		$wrapper_attributes = get_block_wrapper_attributes();
 
@@ -230,7 +233,7 @@ final class Byline_Block {
 		return sprintf(
 			'<div %1$s><span class="byline">%2$s%3$s</span></div>',
 			$wrapper_attributes,
-			! empty( $prefix ) ? esc_html( $prefix ) . ' ' : '',
+			'' !== $prefix ? esc_html( $prefix ) . ' ' : '',
 			$author_html
 		);
 	}
@@ -247,8 +250,9 @@ final class Byline_Block {
 	 * @return string The translated or custom prefix.
 	 */
 	private static function get_translated_prefix( string $prefix ) {
-		// If prefix is empty or matches the English default, use translated version.
-		if ( empty( $prefix ) || 'By' === $prefix ) {
+		$prefix = trim( $prefix );
+		// Translate the English default while preserving an explicitly empty prefix.
+		if ( 'By' === $prefix ) {
 			return __( 'By', 'newspack-plugin' );
 		}
 		return $prefix;

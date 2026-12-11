@@ -17,25 +17,34 @@ use Newspack\Content_Gate_Countdown_Block;
  */
 final class Blocks {
 	/**
+	 * Blocks registered on every theme but offered in the inserter only on
+	 * block themes. Other plugins insert them programmatically on classic themes.
+	 *
+	 * @var string[]
+	 */
+	const BLOCK_THEME_INSERTER_BLOCKS = [ 'newspack/avatar', 'newspack/byline' ];
+
+	/**
 	 * Initialize Hooks.
 	 */
 	public static function init() {
 		// Hooked here, before `init`, because the blocks register on `init`.
 		\add_filter( 'block_type_metadata', [ __CLASS__, 'version_block_styles' ] );
+		\add_filter( 'block_type_metadata', [ __CLASS__, 'hide_classic_theme_blocks_from_inserter' ] );
 
 		require_once NEWSPACK_ABSPATH . 'src/blocks/reader-registration/index.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/my-account-button/class-my-account-button-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/content-gate/countdown/class-content-gate-countdown-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/content-gate/countdown-box/class-content-gate-countdown-box-block.php';
 		require_once NEWSPACK_ABSPATH . 'src/blocks/contribution-meter/index.php';
+		require_once NEWSPACK_ABSPATH . 'src/blocks/avatar/class-avatar-block.php';
+		require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-block.php';
 
 		if ( wp_is_block_theme() && class_exists( 'Newspack\Corrections' ) ) {
 			require_once NEWSPACK_ABSPATH . 'src/blocks/correction-box/class-correction-box-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/correction-item/class-correction-item-block.php';
 		}
 		if ( wp_is_block_theme() ) {
-			require_once NEWSPACK_ABSPATH . 'src/blocks/avatar/class-avatar-block.php';
-			require_once NEWSPACK_ABSPATH . 'src/blocks/byline/class-byline-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/featured-image-caption/class-featured-image-caption-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/author-profile-social/class-author-profile-social-block.php';
 			require_once NEWSPACK_ABSPATH . 'src/blocks/author-social-link/class-author-social-link-block.php';
@@ -57,6 +66,25 @@ final class Blocks {
 
 		\add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_block_editor_assets' ] );
 		\add_action( 'wp_enqueue_scripts', [ __CLASS__, 'enqueue_frontend_assets' ] );
+	}
+
+	/**
+	 * Keep the blocks in BLOCK_THEME_INSERTER_BLOCKS out of the inserter on classic themes.
+	 *
+	 * @param mixed $metadata Block metadata read from block.json.
+	 * @return mixed Metadata with `supports.inserter` off on classic themes.
+	 */
+	public static function hide_classic_theme_blocks_from_inserter( mixed $metadata ): mixed {
+		if (
+			! is_array( $metadata )
+			|| ! in_array( $metadata['name'] ?? '', self::BLOCK_THEME_INSERTER_BLOCKS, true )
+			|| \wp_is_block_theme()
+		) {
+			return $metadata;
+		}
+		$metadata['supports']             = (array) ( $metadata['supports'] ?? [] );
+		$metadata['supports']['inserter'] = false;
+		return $metadata;
 	}
 
 	/**
@@ -142,6 +170,7 @@ final class Blocks {
 			'has_recaptcha'                    => Recaptcha::can_use_captcha(),
 			'recaptcha_url'                    => admin_url( 'admin.php?page=newspack-settings' ),
 			'is_block_theme'                   => wp_is_block_theme(),
+			'block_theme_inserter_blocks'      => self::BLOCK_THEME_INSERTER_BLOCKS,
 			'corrections_enabled'              => wp_is_block_theme() && class_exists( 'Newspack\Corrections' ),
 			'collections_enabled'              => Collections::is_module_active(),
 			'has_memberships'                  => Memberships::is_active(),
@@ -179,13 +208,26 @@ final class Blocks {
 	 */
 	public static function enqueue_frontend_assets() {
 		if ( self::should_load_block_assets() ) {
-			\wp_enqueue_style(
-				'newspack-blocks-frontend',
-				Newspack::plugin_url() . '/dist/blocks.css',
-				[],
-				Newspack::asset_version( 'blocks' )
-			);
+			self::enqueue_frontend_style();
 		}
+	}
+
+	/**
+	 * Enqueue the blocks' front-end stylesheet.
+	 *
+	 * Called from render callbacks too, for blocks rendered outside the post
+	 * content (templates, or markup another plugin renders), which
+	 * should_load_block_assets() cannot see. That covers blocks rendered while
+	 * the page is built; a plugin that renders these blocks later (for example
+	 * over REST) should call this itself up front.
+	 */
+	public static function enqueue_frontend_style(): void {
+		\wp_enqueue_style(
+			'newspack-blocks-frontend',
+			Newspack::plugin_url() . '/dist/blocks.css',
+			[],
+			Newspack::asset_version( 'blocks' )
+		);
 	}
 
 	/**
