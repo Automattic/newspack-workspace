@@ -223,24 +223,57 @@ class Test_Bootstrap_Flag_Gate extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Route 1 stands down when the request carries a `post` argument the canvas
-	 * cannot render.
+	 * Route 1 holds when the `post` argument resolves to 0.
 	 *
-	 * The package reads that argument before the global post, so `?post=0` on a
-	 * newsletter's own permalink leaves it declining and the theme rendering the
-	 * newsletter. Staging there would claim the gate's once-per-request render lock
-	 * for a canvas that never runs.
+	 * The package turns a non-numeric or non-string argument into 0, and core's
+	 * `get_post( 0 )` returns the global post, so the canvas renders the queried
+	 * newsletter on each of these URLs. Its gate has to be staged there too, or
+	 * appending one of them to a gated newsletter's permalink serves its whole body.
+	 *
+	 * @dataProvider post_arguments_that_resolve_to_zero
+	 *
+	 * @param mixed $argument The raw `post` argument.
 	 */
-	public function test_canvas_newsletter_declines_an_unusable_post_argument() {
+	public function test_canvas_newsletter_falls_back_when_the_post_argument_resolves_to_zero( $argument ) {
 		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
 		$this->go_to_newsletter( $post_id );
-		$_GET['post'] = '0';
+		$_GET['post'] = $argument;
 
 		try {
-			$this->assertNull(
-				$this->canvas_newsletter_id(),
-				'An unusable `post` argument must stop the fallback to the queried newsletter.'
-			);
+			$this->assertSame( $post_id, $this->canvas_newsletter_id() );
+		} finally {
+			unset( $_GET['post'] );
+		}
+	}
+
+	/**
+	 * `post` arguments the package resolves to 0.
+	 *
+	 * @return array<string,array{0:mixed}>
+	 */
+	public function post_arguments_that_resolve_to_zero(): array {
+		return [
+			'zero'      => [ '0' ],
+			'empty'     => [ '' ],
+			'non-digit' => [ 'abc' ],
+			'array'     => [ [ '1' ] ],
+		];
+	}
+
+	/**
+	 * Route 1 stands down for a negative `post` argument.
+	 *
+	 * `get_post()` returns null for a negative ID, so the package declines and the
+	 * theme renders the newsletter. Staging there would claim the gate's
+	 * once-per-request render lock for a canvas that never runs.
+	 */
+	public function test_canvas_newsletter_declines_a_negative_post_argument() {
+		$post_id = $this->create_newsletter( [ 'is_public' => 1 ] );
+		$this->go_to_newsletter( $post_id );
+		$_GET['post'] = '-5';
+
+		try {
+			$this->assertNull( $this->canvas_newsletter_id() );
 		} finally {
 			unset( $_GET['post'] );
 		}

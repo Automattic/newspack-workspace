@@ -187,41 +187,39 @@ class Editor_Bootstrap {
 	}
 
 	/**
-	 * Whether the request carries a `post` argument at all, usable or not.
+	 * The post ID the package's canvas resolves from the request's `post` argument.
 	 *
-	 * `Email_Editor::get_current_post()` reads that argument first and falls back to
-	 * the global post only when it is absent. With it set to something it cannot
-	 * use, the package calls `get_post( 0 )`, gets null and declines to render. So
-	 * an argument naming nothing renderable has to stop the fallback on this side
-	 * too, or the staging would claim the gate's render lock for a canvas that never
-	 * runs and leave whatever the theme does render ungated.
+	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']` before
+	 * the global post: a string is `intval`ed, and anything else counts as 0. The
+	 * package then calls `get_post()` on that ID, and core's `get_post()` returns the
+	 * global post for an empty ID. So 0, from `?post=0`, `?post=`, `?post=abc` or
+	 * `?post[]=1`, renders the queried post exactly as if the argument were absent,
+	 * and only a negative ID makes the package decline.
 	 *
-	 * @return bool
+	 * @return int|null The resolved ID, or null when the request has no `post` argument.
 	 */
-	private static function has_post_argument(): bool {
-		return isset( $_GET['post'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+	private static function get_requested_post_id(): ?int {
+		if ( ! isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+			return null;
+		}
+		if ( ! is_string( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
+			return 0;
+		}
+		return intval( wp_unslash( $_GET['post'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
 	}
 
 	/**
 	 * The newsletter named by the request's `post` query argument, if there is one.
 	 *
-	 * Mirrors how `Email_Editor::get_current_post()` picks what to render: it reads
-	 * `$_GET['post']` and only falls back to the global post when that is absent.
-	 * `intval` with a positive check keeps the mirror exact: the package resolves a
-	 * negative id to `get_post( -5 )`, which is null, so it declines. A non-scalar
-	 * value is ignored for the same reason, since the package leaves it at post ID
-	 * 0 and `get_post( 0 )` is null too. What an unusable argument means is the
-	 * caller's to decide, because the package takes the global post only when the
-	 * argument is absent. See has_post_argument().
+	 * Only a positive ID names a post. 0 falls back to the queried post and a
+	 * negative ID renders nothing, so both are the caller's to handle. See
+	 * get_requested_post_id().
 	 *
 	 * @return \WP_Post|null The newsletter, or null when the argument names anything else.
 	 */
 	private static function get_requested_newsletter(): ?\WP_Post {
-		if ( ! isset( $_GET['post'] ) || ! is_scalar( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
-			return null;
-		}
-		$post_id = intval( wp_unslash( $_GET['post'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing decision on a public page view.
-		if ( $post_id <= 0 ) {
+		$post_id = self::get_requested_post_id();
+		if ( null === $post_id || $post_id <= 0 ) {
 			return null;
 		}
 		$post = get_post( $post_id );
@@ -280,10 +278,13 @@ class Editor_Bootstrap {
 	 * script it needs. All of it belongs to the open half of NPPD-2150, which asks
 	 * what a public newsletter's web page should contain.
 	 *
-	 * @param string $template Path to the template core resolved for this request.
-	 * @return string The same path, unchanged.
+	 * No return type: the callback hands `$template` back as it found it, and an
+	 * earlier `single_template` callback that returned null would otherwise throw.
+	 *
+	 * @param string|null $template Path to the template core resolved for this request.
+	 * @return string|null The same value, unchanged.
 	 */
-	public static function stage_content_gate( $template ): string {
+	public static function stage_content_gate( $template ) {
 		if ( ! Feature_Flag::is_enabled() ) {
 			return $template;
 		}
@@ -307,8 +308,9 @@ class Editor_Bootstrap {
 	 * The newsletter the package's canvas will render on this request, if any.
 	 *
 	 * Mirrors `Email_Editor::get_current_post()`, which reads `$_GET['post']`
-	 * before the global post and takes the global only when that argument is
-	 * absent, and then the package's own authorization check,
+	 * before the global post and takes the global when that argument is absent or
+	 * resolves to 0 (see get_requested_post_id()), and then the package's own
+	 * authorization check,
 	 * which renders a post that is publicly viewable or that this reader can read.
 	 * Both routes are resolved here because the package reads that argument before
 	 * the global post, so the canvas can take over a URL whose queried post is
@@ -321,8 +323,9 @@ class Editor_Bootstrap {
 	 * @return \WP_Post|null The newsletter, or null when the canvas will not render one.
 	 */
 	private static function get_canvas_newsletter(): ?\WP_Post {
+		$post_id    = self::get_requested_post_id();
 		$newsletter = self::get_requested_newsletter();
-		if ( ! $newsletter instanceof \WP_Post && ! self::has_post_argument() && is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
+		if ( ! $post_id && is_singular( \Newspack_Newsletters::NEWSPACK_NEWSLETTERS_CPT ) ) {
 			$queried    = get_queried_object();
 			$newsletter = $queried instanceof \WP_Post ? $queried : null;
 		}
