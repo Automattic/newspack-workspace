@@ -128,9 +128,8 @@ if ( $has_institutions ) {
 
 <?php
 if ( 1 === $current_page ) {
-	My_Account_Gift_Subscriptions::render_give_callout();
+	My_Account_Gift_Subscriptions::render_give_section( $given_gifts );
 }
-My_Account_Gift_Subscriptions::render_given_section( $given_gifts );
 ?>
 
 <?php if ( ! empty( $listed['previous'] ) || $lead_ended || $ended_gift ) : ?>

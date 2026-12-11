@@ -1793,20 +1793,58 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * "Give a subscription" comes before the table of gifts the reader gave.
+	 * The gifts a reader gave sit right under the "Give a subscription" callout, in the same
+	 * section, without a heading of their own: the table is named for screen readers only.
 	 */
-	public function test_give_section_comes_before_gifts_given() {
+	public function test_gifts_given_sit_under_the_give_callout() {
 		Gift_Subscriptions::update_setting( true );
 		$this->create_waiting_gift();
 		wp_set_current_user( $this->giver_id );
 
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
 
-		$give  = strpos( $html, 'newspack-my-account__subscriptions--give' );
-		$given = strpos( $html, 'newspack-my-account__subscriptions--gifts' );
-		$this->assertNotFalse( $give, 'The Give section shows.' );
-		$this->assertNotFalse( $given, 'The gifts given show.' );
-		$this->assertLessThan( $given, $give );
+		$this->assertSame( 1, preg_match( '/<section class="[^"]*newspack-my-account__subscriptions--give">(.*?)<\/section>/s', $html, $section ), 'One section holds both.' );
+		$give    = strpos( $section[1], '<h2>Give a subscription</h2>' );
+		$callout = strpos( $section[1], 'newspack-my-account__gift-callout' );
+		$table   = strpos( $section[1], 'woocommerce-orders-table--gifts' );
+		$this->assertNotFalse( $give, 'The Give heading shows.' );
+		$this->assertNotFalse( $table, 'The gifts given show.' );
+		$this->assertTrue( $give < $callout && $callout < $table, 'Heading, then callout, then table.' );
+		$this->assertStringNotContainsString( '<h2 id="newspack-my-account__gifts-given-heading">', $html, 'No visible heading for the table.' );
+		$this->assertStringContainsString( '<caption class="screen-reader-text">Gifts you’ve given</caption>', $section[1] );
+	}
+
+	/**
+	 * With no gifts given, the Give section holds only its heading and callout.
+	 */
+	public function test_give_section_without_gifts_given() {
+		Gift_Subscriptions::update_setting( true );
+		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		wp_set_current_user( $this->giver_id );
+
+		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+
+		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $html );
+		$this->assertStringContainsString( 'newspack-my-account__gift-callout', $html );
+		$this->assertStringNotContainsString( 'woocommerce-orders-table--gifts', $html );
+		$this->assertStringNotContainsString( 'Gifts you’ve given', $html );
+	}
+
+	/**
+	 * With gifts turned off, the gifts already given keep a visible heading, which names the table.
+	 */
+	public function test_gifts_given_keep_their_heading_when_gifts_are_off() {
+		$this->create_waiting_gift();
+		Gift_Subscriptions::update_setting( false );
+		wp_set_current_user( $this->giver_id );
+
+		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+
+		$this->assertStringNotContainsString( 'Give a subscription', $html );
+		$this->assertStringNotContainsString( 'newspack-my-account__gift-callout', $html );
+		$this->assertStringContainsString( '<h2 id="newspack-my-account__gifts-given-heading">Gifts you’ve given</h2>', $html );
+		$this->assertStringContainsString( 'aria-labelledby="newspack-my-account__gifts-given-heading"', $html );
+		$this->assertStringNotContainsString( '<caption', $html );
 	}
 
 	/**

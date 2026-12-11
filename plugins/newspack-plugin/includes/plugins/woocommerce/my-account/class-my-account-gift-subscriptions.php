@@ -170,34 +170,43 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * The way to give a subscription, with its plan picker.
+	 * The way to give a subscription, with its plan picker, followed by the gifts the
+	 * reader gave. With gifts off, the gifts already given keep a section of their own.
+	 *
+	 * @param \WC_Subscription[] $given Gifts the reader gave.
 	 */
-	public static function render_give_callout(): void {
-		$plans = Gift_Subscriptions::get_plans();
-		if ( ! Gift_Subscriptions::is_enabled() || empty( $plans ) || ! class_exists( '\Newspack_Blocks\Modal_Checkout' ) ) {
+	public static function render_give_section( array $given = [] ): void {
+		$plans    = Gift_Subscriptions::get_plans();
+		$can_give = Gift_Subscriptions::is_enabled() && ! empty( $plans ) && class_exists( '\Newspack_Blocks\Modal_Checkout' );
+		if ( ! $can_give && empty( $given ) ) {
 			return;
 		}
-		\Newspack_Blocks\Modal_Checkout::enqueue_modal();
 		echo '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--give">';
-		echo '<h2>' . esc_html__( 'Give a subscription', 'newspack-plugin' ) . '</h2>';
-		self::render_callout(
-			'',
-			__( 'You pay once, and it doesn’t renew. They start it when they’re ready.', 'newspack-plugin' ),
-			self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
-		);
+		if ( $can_give ) {
+			\Newspack_Blocks\Modal_Checkout::enqueue_modal();
+			echo '<h2>' . esc_html__( 'Give a subscription', 'newspack-plugin' ) . '</h2>';
+			self::render_callout(
+				'',
+				__( 'You pay once, and it doesn’t renew. They start it when they’re ready.', 'newspack-plugin' ),
+				self::get_button( __( 'Choose a plan', 'newspack-plugin' ), 'outline', [ 'data-newspack-gift-modal' => self::PICKER_ID ] )
+			);
+			self::render_given_table( $given, false );
+			\add_action(
+				'wp_footer',
+				function () use ( $plans ) {
+					self::render_plan_picker(
+						self::PICKER_ID,
+						Gift_Subscriptions::get_checkout_title(),
+						__( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' ),
+						$plans,
+						true
+					);
+				}
+			);
+		} else {
+			self::render_given_table( $given, true );
+		}
 		echo '</section>';
-		\add_action(
-			'wp_footer',
-			function () use ( $plans ) {
-				self::render_plan_picker(
-					self::PICKER_ID,
-					Gift_Subscriptions::get_checkout_title(),
-					__( 'The gift covers one billing period of the plan you choose.', 'newspack-plugin' ),
-					$plans,
-					true
-				);
-			}
-		);
 	}
 
 	/**
@@ -270,36 +279,42 @@ class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * The gifts a reader gave, as a table.
+	 * The gifts a reader gave, as a table. Under the give callout the table needs no
+	 * heading of its own, so its name is only read out; on its own it keeps the heading.
 	 *
-	 * @param \WC_Subscription[] $given Gifts.
+	 * @param \WC_Subscription[] $given        Gifts.
+	 * @param bool               $with_heading Whether to show a heading above the table.
 	 */
-	public static function render_given_section( array $given ): void {
+	private static function render_given_table( array $given, bool $with_heading ): void {
 		if ( empty( $given ) ) {
 			return;
 		}
+		$label = __( 'Gifts you’ve given', 'newspack-plugin' );
 		?>
-		<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--gifts">
-			<h2><?php esc_html_e( 'Gifts you’ve given', 'newspack-plugin' ); ?></h2>
-			<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--gifts">
-				<thead>
-					<tr>
-						<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-product-name"><span class="nobr"><?php esc_html_e( 'Recipient', 'newspack-plugin' ); ?></span></th>
-						<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-plan"><span class="nobr"><?php esc_html_e( 'Plan', 'newspack-plugin' ); ?></span></th>
-						<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
-						<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-date"><span class="nobr"><?php echo esc_html_x( 'Given', 'table heading', 'newspack-plugin' ); ?></span></th>
-						<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-actions"><span class="screen-reader-text"><?php esc_html_e( 'Gift page', 'newspack-plugin' ); ?></span></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php
-					foreach ( $given as $subscription ) {
-						self::render_given_row( $subscription );
-					}
-					?>
-				</tbody>
-			</table>
-		</section>
+		<?php if ( $with_heading ) : ?>
+			<h2 id="newspack-my-account__gifts-given-heading"><?php echo esc_html( $label ); ?></h2>
+		<?php endif; ?>
+		<table class="my_account_orders woocommerce-orders-table shop_table shop_table_responsive woocommerce-orders-table--subscriptions woocommerce-orders-table--gifts"<?php echo $with_heading ? ' aria-labelledby="newspack-my-account__gifts-given-heading"' : ''; ?>>
+			<?php if ( ! $with_heading ) : ?>
+				<caption class="screen-reader-text"><?php echo esc_html( $label ); ?></caption>
+			<?php endif; ?>
+			<thead>
+				<tr>
+					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-product-name"><span class="nobr"><?php esc_html_e( 'Recipient', 'newspack-plugin' ); ?></span></th>
+					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-plan"><span class="nobr"><?php esc_html_e( 'Plan', 'newspack-plugin' ); ?></span></th>
+					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-status"><span class="nobr"><?php esc_html_e( 'Status', 'newspack-plugin' ); ?></span></th>
+					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-date"><span class="nobr"><?php echo esc_html_x( 'Given', 'table heading', 'newspack-plugin' ); ?></span></th>
+					<th class="woocommerce-orders-table__header woocommerce-orders-table__header-order-actions"><span class="screen-reader-text"><?php esc_html_e( 'Gift page', 'newspack-plugin' ); ?></span></th>
+				</tr>
+			</thead>
+			<tbody>
+				<?php
+				foreach ( $given as $subscription ) {
+					self::render_given_row( $subscription );
+				}
+				?>
+			</tbody>
+		</table>
 		<?php
 	}
 

@@ -737,10 +737,10 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$gift     = $this->make_gift( $giver_id, $this->factory->user->create(), 'pending', [ Gift_Subscriptions::META_RECIPIENT_NAME => 'Ben &amp; Co' ] );
 
 		ob_start();
-		\Newspack\My_Account_Gift_Subscriptions::render_given_section( [ $gift ] );
+		\Newspack\My_Account_Gift_Subscriptions::render_give_section( [ $gift ] );
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( '<h2>Gifts you’ve given</h2>', $html );
+		$this->assertStringContainsString( '>Gifts you’ve given</h2>', $html );
 		$this->assertStringContainsString( 'woocommerce-orders-table--subscriptions woocommerce-orders-table--gifts', $html );
 		preg_match_all( '/<th class="[^"]*">(?:<span class="[^"]*">)?([^<]+)/', $html, $headings );
 		$this->assertSame( [ 'Recipient', 'Plan', 'Status', 'Given', 'Gift page' ], array_map( 'trim', $headings[1] ) );
@@ -755,7 +755,7 @@ class Newspack_Test_My_Account_Alerts extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'newspack-ui__button', $html );
 
 		ob_start();
-		\Newspack\My_Account_Gift_Subscriptions::render_given_section( [] );
+		\Newspack\My_Account_Gift_Subscriptions::render_give_section( [] );
 		$this->assertSame( '', (string) ob_get_clean(), 'No gifts, no section.' );
 	}
 
