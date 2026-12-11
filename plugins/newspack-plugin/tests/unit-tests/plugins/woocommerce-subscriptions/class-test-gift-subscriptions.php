@@ -2852,12 +2852,13 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	 * A recipient signed in to an account that still has to verify its email address is
 	 * asked to verify when they follow the gift link, and nothing starts the gift before
 	 * they do: not the link, not the "Start gift" form, not the link's own dialog. The
-	 * gift link cookie stays, and the key isn't spent.
+	 * gift link cookie stays, and the key isn't spent. Only a gift link without the key from
+	 * the email gets here: the key proves the recipient has the address.
 	 */
 	public function test_unverified_recipient_must_verify_before_the_gift_starts() {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift );
-		$link = $gift->get_id() . ':' . self::KEY;
+		$link = $gift->get_id() . ':not-the-key-from-the-email';
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $link; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		wp_set_current_user( $this->recipient_id );
 		$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ), 'Sanity: the recipient is unverified.' );
@@ -2959,6 +2960,78 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( [], $this->get_notices() );
 		$this->assertArrayNotHasKey( Gift_Subscriptions::LINK_COOKIE, $_COOKIE ); // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 		$this->assertTrue( Gift_Subscriptions::start_gift( $gift, $this->recipient_id ) );
+	}
+
+	/**
+	 * The key in the gift email proves the recipient has the address, so a recipient
+	 * signed in and unverified who follows it is verified and lands on their gift.
+	 */
+	public function test_valid_key_verifies_the_signed_in_recipient() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->recipient_id );
+		$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ), 'Sanity: the recipient is unverified.' );
+
+		$this->visit_link_without_redirect( $gift );
+
+		$this->assertTrue( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
+		$this->assertFalse( Gift_Subscriptions::must_verify( $this->recipient_id ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ), 'The gift still waits for the recipient to start it.' );
+		$this->assertTrue( Gift_Subscriptions::start_gift( $gift, $this->recipient_id ) );
+	}
+
+	/**
+	 * Following the key does not verify anyone but the recipient.
+	 */
+	public function test_valid_key_does_not_verify_another_signed_in_reader() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		Reader_Activation::add_default_reader_metadata( $this->giver_id );
+		wp_set_current_user( $this->giver_id );
+		$this->assertTrue( Gift_Subscriptions::must_verify( $this->giver_id ), 'Sanity: the giver is unverified.' );
+
+		$this->visit_link_without_redirect( $gift );
+
+		$this->assertTrue( Gift_Subscriptions::must_verify( $this->giver_id ) );
+		$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ) );
+	}
+
+	/**
+	 * Without the key from the email, or with a wrong one, an unverified recipient is
+	 * still sent to verify.
+	 */
+	public function test_missing_or_wrong_key_still_sends_the_recipient_to_verify() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift );
+		wp_set_current_user( $this->recipient_id );
+
+		foreach ( [ $gift->get_id() . ':wrong-key', (string) $gift->get_id() ] as $cookie ) {
+			$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $cookie; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+			$this->set_permalink_structure( '/%postname%/' );
+			$page_id = self::factory()->post->create(
+				[
+					'post_type'  => 'page',
+					'post_name'  => 'my-account',
+					'post_title' => 'My Account',
+				]
+			);
+			update_option( \Newspack\My_Account::PAGE_ID_OPTION, $page_id );
+			$on_site = fn() => get_permalink( $page_id );
+			add_filter( 'newspack_test_wc_account_url', $on_site );
+			$url = $this->get_redirect(
+				function () use ( $gift ) {
+					$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+				}
+			);
+			remove_filter( 'newspack_test_wc_account_url', $on_site );
+			delete_option( \Newspack\My_Account::PAGE_ID_OPTION );
+			$this->set_permalink_structure( '' );
+
+			$this->assertSame( 'verify_modal', wp_parse_url( $url, PHP_URL_FRAGMENT ) );
+			$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ) );
+		}
 	}
 
 	/**

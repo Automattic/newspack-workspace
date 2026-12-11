@@ -2629,6 +2629,10 @@ final class Gift_Subscriptions {
 		$link         = self::get_link();
 		$subscription = \wcs_get_subscription( $subscription_id );
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
+			if ( self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
+				// The key only ever reaches the recipient's inbox, so it proves access to their address.
+				Reader_Activation::set_reader_verified( $user_id );
+			}
 			if ( self::must_verify( $user_id ) ) {
 				if ( self::is_waiting( $subscription ) ) {
 					$verify_url = My_Account_Sign_In_Redirect::get_verify_url( self::get_start_url( $subscription ) );
