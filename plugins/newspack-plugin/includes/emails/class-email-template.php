@@ -23,7 +23,8 @@ final class Email_Template {
 	 * @param array $args {
 	 *     Template content. Strings may hold email placeholders.
 	 *
-	 *     @type string   $title      Heading, also the email subject.
+	 *     @type string   $title      Heading, also the email subject unless `subject` is given.
+	 *     @type string   $subject    Optional. Email subject, when it differs from the heading.
 	 *     @type string[] $paragraphs Body paragraphs.
 	 *     @type array    $button     Optional. `text` and `url` of the button.
 	 *     @type string   $note       Optional. Small print under the button.
@@ -37,6 +38,7 @@ final class Email_Template {
 			$args,
 			[
 				'title'      => '',
+				'subject'    => '',
 				'paragraphs' => [],
 				'button'     => [],
 				'note'       => '',
@@ -62,7 +64,7 @@ final class Email_Template {
 		) : '';
 
 		return [
-			'post_title'   => $args['title'],
+			'post_title'   => '' !== $args['subject'] ? $args['subject'] : $args['title'],
 			'post_content' => self::get_block_markup( $args, $contact, $social_links ),
 			'email_html'   => self::get_email_html( $args, $contact, $social_links_html, $primary_color, $primary_text_color ),
 		];
