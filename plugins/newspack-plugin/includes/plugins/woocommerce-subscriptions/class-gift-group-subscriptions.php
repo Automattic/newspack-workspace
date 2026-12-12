@@ -200,6 +200,30 @@ final class Gift_Group_Subscriptions {
 	}
 
 	/**
+	 * The group details a group gift's page shows a reader, as a group subscription's page
+	 * shows them: the seats, and for its manager once it is handed over, the link to the
+	 * group page. Everyone else, the giver included, sees the seats alone. Until the gift is
+	 * handed over, one seat is counted as taken, since it is the recipient's.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param int              $user_id      The reader looking at it.
+	 * @return string Escaped HTML, or an empty string when the gift isn't a group.
+	 */
+	public static function get_details_line( \WC_Subscription $subscription, int $user_id ): string {
+		if ( ! Group_Subscription::is_group( $subscription ) ) {
+			return '';
+		}
+		if ( self::is_handed_over( $subscription ) && Group_Subscription::user_is_manager( $user_id, $subscription ) ) {
+			return Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
+		}
+		$seats = Group_Subscription_MyAccount::get_seats( $subscription );
+		if ( ! self::is_handed_over( $subscription ) ) {
+			$seats['used'] = max( 1, $seats['used'] );
+		}
+		return \esc_html( Group_Subscription_MyAccount::get_seats_label( $seats ) );
+	}
+
+	/**
 	 * Keep the giver from managing a group they gave until it is handed over, after which
 	 * they are no longer its customer.
 	 *

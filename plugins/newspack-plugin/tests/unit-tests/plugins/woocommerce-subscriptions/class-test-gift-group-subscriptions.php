@@ -441,6 +441,46 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group gift's page shows its seats to the giver and to the recipient, and the link
+	 * to the group page only to the recipient once the gift is started.
+	 */
+	public function test_group_gift_page_shows_group_details_by_viewer() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		update_option( Gift_Subscriptions::ENABLE_OPTION, 'yes' );
+		$gift = $this->create_waiting_gift();
+		$page = function ( int $user_id ) use ( $gift ): string {
+			wp_set_current_user( $user_id );
+			Group_Subscription::reset_cache();
+			ob_start();
+			load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $gift ] );
+			return (string) ob_get_clean();
+		};
+		$group_url = Group_Subscription_MyAccount::get_group_url( $gift );
+
+		$giver = $page( $this->giver_id );
+		$this->assertStringContainsString( '1 of 4 seats used', $giver );
+		$this->assertStringNotContainsString( $group_url, $giver );
+
+		$before = $page( $this->recipient_id );
+		$this->assertStringContainsString( '1 of 4 seats used', $before );
+		$this->assertStringNotContainsString( $group_url, $before );
+
+		Gift_Subscriptions::activate( $gift );
+		$after = $page( $this->recipient_id );
+		$this->assertStringContainsString( 'of 4 seats used', $after );
+		$this->assertStringContainsString( $group_url, $after );
+		$this->assertStringNotContainsString( $group_url, $page( $this->giver_id ), 'The giver doesn’t manage the group.' );
+
+		$plain = $this->create_waiting_gift( false );
+		ob_start();
+		load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $plain ] );
+		$this->assertStringNotContainsString( 'seats used', (string) ob_get_clean() );
+		wp_set_current_user( 0 );
+	}
+
+	/**
 	 * When the gift ends, its members lose the group, as when any group ends.
 	 */
 	public function test_members_lose_the_group_when_the_gift_ends() {

@@ -66,6 +66,11 @@ if ( $is_giver ) {
 	}
 }
 
+$group_line = Gift_Group_Subscriptions::get_details_line( $subscription, $user_id );
+if ( '' !== $group_line ) {
+	array_splice( $rows, 1, 0, [ [ Group_Subscription::get_label( 'singular' ), $group_line, true ] ] );
+}
+
 $invoice_action = null;
 if ( $is_giver && $parent && '' !== My_Account_Invoices::get_row_invoice_url( $parent ) ) {
 	$invoice_action = My_Account_Invoices::add_invoice_action( [], $parent )[ My_Account_Invoices::INVOICE_ENDPOINT ] ?? null;
@@ -103,7 +108,7 @@ if ( ! $is_giver && Gift_Subscriptions::is_waiting( $subscription ) ) {
 		<?php foreach ( $rows as $row ) : ?>
 			<tr>
 				<td><?php echo esc_html( $row[0] ); ?></td>
-				<td><?php echo nl2br( esc_html( $row[1] ) ); ?></td>
+				<td><?php echo ! empty( $row[2] ) ? wp_kses( $row[1], My_Account_Subscriptions::get_allowed_html() ) : nl2br( esc_html( $row[1] ) ); ?></td>
 			</tr>
 		<?php endforeach; ?>
 	</tbody>
