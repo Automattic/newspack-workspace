@@ -820,8 +820,8 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 
 	/**
 	 * A gift the reader gave is not one of their subscriptions, a gift waiting for them isn't
-	 * one yet, and a gift they received is a card with an outline Gift badge, who it is from
-	 * and when it ends, and no billing.
+	 * one yet, and a gift they received is a card with an outline Gift badge and when it
+	 * ends, and no billing.
 	 */
 	public function test_gift_subscriptions_on_the_overview() {
 		$giver     = $this->sign_in_reader( true, 'giver@yourgroovydomain.com' );
@@ -857,8 +857,7 @@ class Newspack_Test_My_Account_Overview extends WP_UnitTestCase {
 		$this->assertCount( 1, $recipient_cards, 'The waiting gift is not a card yet.' );
 		$this->assertSame( 'Gift', $recipient_cards[0]['badge'] );
 		$this->assertSame( 'outline', $recipient_cards[0]['badge_variant'] );
-		$this->assertSame( 'From ' . get_userdata( $giver )->display_name, wp_strip_all_tags( $recipient_cards[0]['lines'][0] ) );
-		$this->assertSame( 'Until February 1, 2027', $recipient_cards[0]['lines'][1] );
+		$this->assertSame( [ 'Until February 1, 2027' ], $recipient_cards[0]['lines'], 'It doesn\'t say who it\'s from.' );
 		$this->assertSame( 'View details', $recipient_cards[0]['actions'][0]['label'] );
 		$this->assertSame( 'Active', $recipient_cards[0]['status_label'] );
 		$html = $this->overview_html( $recipient );

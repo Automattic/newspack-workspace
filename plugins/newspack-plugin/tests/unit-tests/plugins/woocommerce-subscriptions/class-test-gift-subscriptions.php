@@ -3691,6 +3691,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Expired', $card );
 		$this->assertStringContainsString( 'Ended ' . My_Account_Donations::format_timestamp( $gift->get_time( 'end' ) ), $card, 'The date reads as when it ended, as on the gift page.' );
 		$this->assertStringNotContainsString( 'Until ', $card );
+		$this->assertStringNotContainsString( 'From ', $card, 'The card doesn’t say who it’s from; the gift’s page does.' );
 	}
 
 	/**

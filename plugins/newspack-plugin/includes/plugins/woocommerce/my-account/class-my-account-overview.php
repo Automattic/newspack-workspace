@@ -257,8 +257,8 @@ final class My_Account_Overview {
 	}
 
 	/**
-	 * A card for a gift the reader received, as the Subscriptions page shows it: who it is
-	 * from and when it ends, with no billing.
+	 * A card for a gift the reader received, as the Subscriptions page shows it: when it
+	 * ends, with no billing.
 	 *
 	 * @param \WC_Subscription $subscription The gift.
 	 * @return array

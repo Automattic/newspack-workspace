@@ -83,17 +83,14 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * What a received gift's card shows, on the Subscriptions page and the Overview: who
-	 * it's from and when it ends, its state, and the offer to subscribe.
+	 * What a received gift's card shows, on the Subscriptions page and the Overview: when
+	 * it ends, its state, and the offer to subscribe.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @return array{title: string, badge: string, badge_variant: string, status: string, status_label: string, lines: string[], notice: string, action_label: string} Escaped title and lines.
 	 */
 	public static function get_received_card( \WC_Subscription $subscription ): array {
-		$lines = [
-			/* translators: %s: name of the reader who gave the gift. */
-			esc_html( sprintf( __( 'From %s', 'newspack-plugin' ), Gift_Subscriptions::get_giver_name( $subscription ) ) ),
-		];
+		$lines = [];
 		$end   = (int) $subscription->get_time( 'end' );
 		$state = Gift_Subscriptions::get_giver_state( $subscription );
 		$until = 'ended' === $state && ! $end ? (int) $subscription->get_time( 'cancelled' ) : $end;
