@@ -257,6 +257,7 @@ final class Gift_Subscriptions {
 				'*GIFT_DESCRIPTION*' => self::get_description( $subscription ),
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
+				'*GROUP_LABEL*'      => Group_Subscription::get_label_lower( 'singular' ),
 			],
 			Group_Subscription::is_group( $subscription )
 		);
@@ -3342,7 +3343,7 @@ final class Gift_Subscriptions {
 			'label'                  => __( 'Gift Subscription Ending', 'newspack-plugin' ),
 			'description'            => __( 'Sent to the person who received a gift subscription a week before it ends, with a link to subscribe.', 'newspack-plugin' ),
 			'template'               => $templates . 'gift-subscription-ending.php',
-			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan.', 'newspack-plugin' ),
+			'editor_notice'          => __( 'This email is sent once, a week before a gift subscription ends. It isn’t sent to a recipient who already pays for the plan. The paragraph about the people the recipient added is sent only for a group plan.', 'newspack-plugin' ),
 			'trigger_description'    => __( 'Sent a week before a gift subscription ends.', 'newspack-plugin' ),
 			'available_placeholders' => array_merge(
 				$common,
@@ -3363,6 +3364,7 @@ final class Gift_Subscriptions {
 						'label'    => __( 'the link to subscribe to the plan', 'newspack-plugin' ),
 						'template' => '*SUBSCRIBE_URL*',
 					],
+					Group_Subscription::get_label_placeholder(),
 				]
 			),
 		];

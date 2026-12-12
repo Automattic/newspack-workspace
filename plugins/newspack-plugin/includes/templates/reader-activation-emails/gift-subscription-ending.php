@@ -25,8 +25,8 @@ $email_paragraphs = [
 	/* translators: 1: first name of the giver, 2: date the gift ends, 3: site title. */
 	sprintf( __( 'Your gift from %1$s ends on %2$s. Subscribe to keep reading %3$s after that.', 'newspack-plugin' ), '*GIVER_FIRST_NAME*', '*END_DATE*', '*SITE_TITLE*' ),
 ];
-/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
-$email_group_line   = sprintf( __( 'The people you’ve invited to your %s will lose access then, too.', 'newspack-plugin' ), Group_Subscription::get_label_lower( 'singular' ) );
+/* translators: %s: the site's word for a group, such as "group" or "team". */
+$email_group_line   = sprintf( __( 'Anyone you’ve added to your %s will lose access then, too.', 'newspack-plugin' ), '*GROUP_LABEL*' );
 $email_group_class  = Gift_Subscriptions::GROUP_PARAGRAPH_CLASS;
 $email_button_url   = '*SUBSCRIBE_URL*';
 $email_button_label = __( 'Subscribe', 'newspack-plugin' );

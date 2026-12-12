@@ -632,8 +632,8 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The ending email tells the recipient of a group gift that the people they invited
-	 * lose access too, and reads as before for any other gift.
+	 * The ending email tells the recipient of a group gift that the people they added
+	 * lose access too, in the site's word for a group, and reads as before for any other gift.
 	 */
 	public function test_ending_email_mentions_the_group_only_for_a_group_gift() {
 		$messages = [];
@@ -653,7 +653,8 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		remove_filter( 'wp_mail', $keep, 99 );
 
 		$this->assertCount( 2, $messages );
-		$this->assertStringContainsString( 'will lose access then, too.', $messages[0] );
+		$this->assertStringContainsString( 'Anyone you’ve added to your group will lose access then, too.', $messages[0] );
+		$this->assertStringNotContainsString( '*GROUP_LABEL*', $messages[0] );
 		$this->assertStringNotContainsString( 'will lose access then, too.', $messages[1] );
 		$this->assertStringContainsString( 'Subscribe to keep reading', $messages[1] );
 	}
