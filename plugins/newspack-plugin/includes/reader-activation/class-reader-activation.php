@@ -1525,11 +1525,6 @@ final class Reader_Activation {
 		}
 
 		$message = '';
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		if ( isset( $_GET['reader_authenticated'] ) && isset( $_GET['message'] ) ) {
-			$message = \sanitize_text_field( $_GET['message'] );
-		}
-		// phpcs:enable
 
 		$referer           = \wp_parse_url( \wp_get_referer() );
 		$labels            = self::get_reader_activation_labels( 'signin' );

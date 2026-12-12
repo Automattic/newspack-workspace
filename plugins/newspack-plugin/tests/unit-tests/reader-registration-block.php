@@ -125,4 +125,72 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 		$this->assertInstanceOf( \WP_User::class, $user );
 		wp_delete_user( $user->ID );
 	}
+
+	/**
+	 * Render the block for a request that carries the given query args.
+	 *
+	 * @param array $query Query args.
+	 * @return string Block HTML.
+	 */
+	private function render_with_query( $query ) {
+		$this->go_to( add_query_arg( $query, home_url( '/' ) ) );
+		return \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
+	}
+
+	/**
+	 * Text written into the link is never shown.
+	 */
+	public function test_crafted_message_in_url_is_not_shown() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		$html = $this->render_with_query(
+			[
+				'newspack_reader' => '0',
+				'message'         => 'Your account is locked. Call 555-0100.',
+			]
+		);
+		$this->assertNotSame( '', $html );
+		$this->assertStringNotContainsString( 'Call 555-0100', $html );
+
+		$html = $this->render_with_query(
+			[
+				'newspack_reader'         => '0',
+				'newspack_reader_message' => 'Call 555-0100 now please',
+			]
+		);
+		$this->assertStringNotContainsString( 'Call 555-0100', $html );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+	}
+
+	/**
+	 * The message a form redirect carries still shows, once.
+	 */
+	public function test_redirect_message_is_shown_from_a_stored_token() {
+		add_filter( 'newspack_reader_activation_enabled', '__return_true' );
+		unset( $_SERVER['HTTP_ACCEPT'] );
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$captured                  = null;
+		// phpcs:disable WordPressVIPMinimum.Hooks.AlwaysReturnInFilter.TerminatingInsteadOfReturn
+		add_filter(
+			'wp_redirect',
+			function ( $location ) use ( &$captured ) {
+				$captured = $location;
+				throw new RuntimeException( 'redirected' );
+			}
+		);
+		// phpcs:enable
+		try {
+			\Newspack\Blocks\ReaderRegistration\send_form_response( new WP_Error( 'x', 'That email cannot be used.' ) );
+		} catch ( RuntimeException $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch
+		}
+		unset( $_SERVER['REQUEST_METHOD'] );
+		$this->assertNotNull( $captured );
+		parse_str( (string) wp_parse_url( $captured, PHP_URL_QUERY ), $query );
+		$this->assertArrayNotHasKey( 'message', $query );
+		$this->assertStringNotContainsString( 'cannot', $captured );
+
+		$html = $this->render_with_query( $query );
+		$this->assertStringContainsString( 'That email cannot be used.', $html );
+		$this->assertStringNotContainsString( 'That email cannot be used.', $this->render_with_query( [ 'newspack_reader' => '0' ] ) );
+		remove_filter( 'newspack_reader_activation_enabled', '__return_true' );
+	}
 }

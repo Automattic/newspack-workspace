@@ -245,8 +245,8 @@ function render_block( $attrs, $content ) {
 		}
 	}
 
-	if ( isset( $_GET['newspack_reader'] ) && isset( $_GET['message'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$message = \sanitize_text_field( $_GET['message'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['newspack_reader'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$message = get_stored_message();
 	}
 
 	$success_registration_markup = $content;
@@ -407,6 +407,47 @@ function get_block_classes( $attrs = [] ) {
 }
 
 /**
+ * Transient prefix and query arg for the message carried across the form's redirect.
+ *
+ * The URL holds an opaque token, never the text, so a crafted link can't show a message.
+ */
+const MESSAGE_TRANSIENT_PREFIX = 'newspack_reader_registration_message_';
+const MESSAGE_QUERY_ARG        = 'newspack_reader_message';
+
+/**
+ * Store a message and return the token that points at it.
+ *
+ * @param string $message Plain-text message.
+ *
+ * @return string Token.
+ */
+function store_message( $message ) {
+	$token = \wp_generate_password( 20, false );
+	\set_transient( MESSAGE_TRANSIENT_PREFIX . $token, \wp_strip_all_tags( $message ), 5 * MINUTE_IN_SECONDS );
+	return $token;
+}
+
+/**
+ * The message the request's token points at, or an empty string.
+ *
+ * @return string
+ */
+function get_stored_message() {
+	static $read = [];
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	$token = isset( $_GET[ MESSAGE_QUERY_ARG ] ) && is_string( $_GET[ MESSAGE_QUERY_ARG ] ) ? \wp_unslash( $_GET[ MESSAGE_QUERY_ARG ] ) : '';
+	if ( ! preg_match( '/^[A-Za-z0-9]{20}$/', $token ) ) {
+		return '';
+	}
+	if ( ! isset( $read[ $token ] ) ) {
+		$stored = \get_transient( MESSAGE_TRANSIENT_PREFIX . $token );
+		\delete_transient( MESSAGE_TRANSIENT_PREFIX . $token );
+		$read[ $token ] = is_string( $stored ) ? $stored : '';
+	}
+	return $read[ $token ];
+}
+
+/**
  * Send the form response to the client, whether it's a JSON or GET request.
  *
  * @param mixed  $data    The response to send to the client.
@@ -434,7 +475,7 @@ function send_form_response( $data, $message = '' ) {
 			\add_query_arg(
 				[
 					'newspack_reader' => $is_error ? '0' : '1',
-					'message'         => $message,
+					MESSAGE_QUERY_ARG => store_message( $message ),
 					'existing_user'   => $is_existing_user,
 				],
 				\remove_query_arg( $args_to_remove )
