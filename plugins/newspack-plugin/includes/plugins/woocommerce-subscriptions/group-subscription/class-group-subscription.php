@@ -781,23 +781,7 @@ class Group_Subscription {
 			);
 		}
 
-		// Renewal invoices go to the billing contact. The new owner's saved address
-		// replaces the previous owner's, with their account email and name standing
-		// in when they have none. A saved email WooCommerce would refuse counts as
-		// none, so a stale address does not block the change.
-		$fallbacks = [
-			'first_name' => $new_owner->first_name,
-			'last_name'  => $new_owner->last_name,
-			'email'      => $new_owner->user_email,
-		];
-		$billing   = [];
-		foreach ( self::OWNER_BILLING_FIELDS as $field ) {
-			$value = (string) \get_user_meta( $new_owner_id, 'billing_' . $field, true );
-			if ( 'email' === $field && ! \is_email( $value ) ) {
-				$value = '';
-			}
-			$billing[ $field ] = '' !== $value ? $value : (string) ( $fallbacks[ $field ] ?? '' );
-		}
+		$billing = self::get_owner_billing( $new_owner );
 		// An unpaid renewal order is checked out by its customer, so it moves too.
 		// Paid orders are history and stay with whoever paid them.
 		$unpaid_renewals = array_filter(
@@ -886,6 +870,33 @@ class Group_Subscription {
 			Reader_Activation\Contact_Sync::schedule_sync( $user_id, sprintf( 'Group subscription %d changed owner.', $subscription_id ), 0 );
 		}
 		return true;
+	}
+
+	/**
+	 * The billing details a group takes from its new owner. Renewal invoices go to the
+	 * billing contact, so the owner's saved address replaces the previous one, with
+	 * their account email and name standing in when they have none. A saved email
+	 * WooCommerce would refuse counts as none, so a stale address does not block the change.
+	 *
+	 * @param \WP_User $owner The new owner.
+	 *
+	 * @return array<string, string> Values by billing field, without the `billing_` prefix.
+	 */
+	public static function get_owner_billing( \WP_User $owner ): array {
+		$fallbacks = [
+			'first_name' => $owner->first_name,
+			'last_name'  => $owner->last_name,
+			'email'      => $owner->user_email,
+		];
+		$billing   = [];
+		foreach ( self::OWNER_BILLING_FIELDS as $field ) {
+			$value = (string) \get_user_meta( $owner->ID, 'billing_' . $field, true );
+			if ( 'email' === $field && ! \is_email( $value ) ) {
+				$value = '';
+			}
+			$billing[ $field ] = '' !== $value ? $value : (string) ( $fallbacks[ $field ] ?? '' );
+		}
+		return $billing;
 	}
 
 	/**
