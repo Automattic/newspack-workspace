@@ -278,6 +278,25 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Give a reader a running subscription of their own, which lets them give one from
+	 * My Account.
+	 *
+	 * @param int    $user_id Reader.
+	 * @param string $status  Subscription status.
+	 * @return WC_Subscription
+	 */
+	private function create_own_subscription( int $user_id, string $status = 'active' ): WC_Subscription {
+		$subscription = $this->create_subscription(
+			[
+				'customer_id' => $user_id,
+				'status'      => $status,
+			]
+		);
+		My_Account_Donations::reset_cache();
+		return $subscription;
+	}
+
+	/**
 	 * Addresses the last email went to.
 	 *
 	 * @return string[]
@@ -3500,6 +3519,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_gifts_given_sit_under_the_give_callout() {
 		Gift_Subscriptions::update_setting( true );
 		$this->create_waiting_gift();
+		$this->create_own_subscription( $this->giver_id );
 		wp_set_current_user( $this->giver_id );
 
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
@@ -3522,6 +3542,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_give_callout_description_default_and_custom() {
 		Gift_Subscriptions::update_setting( true );
 		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		$this->create_own_subscription( $this->giver_id );
 		wp_set_current_user( $this->giver_id );
 		$render = fn() => $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
 
@@ -3558,6 +3579,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_give_description_is_escaped_on_output() {
 		Gift_Subscriptions::update_setting( true );
 		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		$this->create_own_subscription( $this->giver_id );
 		wp_set_current_user( $this->giver_id );
 		remove_all_filters( 'sanitize_option_' . Gift_Subscriptions::DESCRIPTION_OPTION );
 		update_option( Gift_Subscriptions::DESCRIPTION_OPTION, 'Tom & Jerry say "hi"' );
@@ -3574,6 +3596,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	public function test_give_section_without_gifts_given() {
 		Gift_Subscriptions::update_setting( true );
 		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		$this->create_own_subscription( $this->giver_id );
 		wp_set_current_user( $this->giver_id );
 
 		$html = $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
@@ -3582,6 +3605,80 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'newspack-my-account__gift-callout', $html );
 		$this->assertStringNotContainsString( 'woocommerce-orders-table--gifts', $html );
 		$this->assertStringNotContainsString( 'Gifts you’ve given', $html );
+	}
+
+	/**
+	 * The Subscriptions page as the current reader sees it. Whatever it leaves for the
+	 * footer, such as the gift plan picker, is all the footer then holds.
+	 *
+	 * @return string
+	 */
+	private function render_subscriptions_page(): string {
+		remove_all_actions( 'wp_footer' );
+		My_Account_Donations::reset_cache();
+		return $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+	}
+
+	/**
+	 * A reader with no running subscription of their own gets no way to give one and no
+	 * plan picker: a gift they received, or an unpaid or ended subscription, doesn't count.
+	 */
+	public function test_reader_without_own_subscription_cannot_give() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_opened_gift( time() + MONTH_IN_SECONDS );
+		$this->create_own_subscription( $this->recipient_id, 'pending' );
+		$this->create_own_subscription( $this->recipient_id, 'cancelled' );
+		wp_set_current_user( $this->recipient_id );
+
+		$page = $this->render_subscriptions_page();
+
+		$this->assertFalse( My_Account_Gift_Subscriptions::can_give( $this->recipient_id ) );
+		$this->assertStringNotContainsString( 'Give a subscription', $page );
+		$this->assertStringNotContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
+		$this->assertFalse( has_action( 'wp_footer' ), 'No plan picker.' );
+	}
+
+	/**
+	 * A giver with no subscription of their own keeps the gifts they gave on the page,
+	 * but gets no way to give another.
+	 */
+	public function test_giver_without_own_subscription_sees_gifts_but_cannot_give() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_waiting_gift();
+		wp_set_current_user( $this->giver_id );
+
+		$page = $this->render_subscriptions_page();
+
+		$this->assertTrue( My_Account_Donations::current_user_has_subscriptions_page() );
+		$this->assertStringContainsString( '<h2 id="newspack-my-account__gifts-given-heading">Gifts you’ve given</h2>', $page );
+		$this->assertStringContainsString( 'woocommerce-orders-table--gifts', $page );
+		$this->assertStringNotContainsString( 'Give a subscription', $page );
+		$this->assertFalse( has_action( 'wp_footer' ), 'No plan picker.' );
+	}
+
+	/**
+	 * A subscriber gets the way to give and its plan picker, beside the gifts they gave,
+	 * while their subscription runs, is set to end or is on hold.
+	 */
+	public function test_subscriber_can_give() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_waiting_gift();
+		$own = $this->create_own_subscription( $this->giver_id, 'on-hold' );
+		wp_set_current_user( $this->giver_id );
+
+		$page = $this->render_subscriptions_page();
+
+		$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $this->giver_id ) );
+		$this->assertStringContainsString( '<h2>Give a subscription</h2>', $page );
+		$this->assertStringContainsString( 'data-newspack-gift-modal="' . My_Account_Gift_Subscriptions::PICKER_ID . '"', $page );
+		$this->assertTrue( has_action( 'wp_footer' ), 'The plan picker follows in the footer.' );
+		$this->assertStringContainsString( 'woocommerce-orders-table--gifts', $page );
+
+		foreach ( [ 'active', 'pending-cancel' ] as $status ) {
+			$own->set_status( $status );
+			My_Account_Donations::reset_cache();
+			$this->assertTrue( My_Account_Gift_Subscriptions::can_give( $this->giver_id ), $status );
+		}
 	}
 
 	/**

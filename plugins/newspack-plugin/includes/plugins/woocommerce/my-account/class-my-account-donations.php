@@ -907,7 +907,8 @@ class My_Account_Donations {
 	 * Send readers away from My Account pages whose tab is hidden: the Donations page to
 	 * the integration page that hosts donations, or, when none does, to My Account for a
 	 * reader who has no donation to list; and the Subscriptions page to Donations when their
-	 * only subscriptions are recurring donations and it lists no memberships.
+	 * only subscriptions are recurring donations and it lists no memberships, or else to
+	 * My Account when it has nothing for the reader.
 	 */
 	public static function redirect_hidden_endpoints() {
 		if ( ! \is_user_logged_in() || ! function_exists( 'is_account_page' ) || ! \is_account_page() ) {
@@ -930,6 +931,10 @@ class My_Account_Donations {
 			&& self::sends_subscriptions_to_donations( $user_id )
 		) {
 			\wp_safe_redirect( \wc_get_account_endpoint_url( self::get_host_endpoint() ) );
+			exit;
+		}
+		if ( isset( $wp->query_vars['subscriptions'] ) && ! self::current_user_has_subscriptions_page() ) {
+			\wp_safe_redirect( \wc_get_page_permalink( 'myaccount' ) );
 			exit;
 		}
 	}

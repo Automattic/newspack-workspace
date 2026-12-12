@@ -437,14 +437,14 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 
 	/**
 	 * The Subscriptions page sends a reader whose only subscriptions are recurring
-	 * donations to Donations, and keeps everyone else.
+	 * donations to Donations, any later page of it to My Account, and keeps a subscriber.
 	 */
 	public function test_subscriptions_page_redirects_recurring_donor_to_donations() {
 		$user_id = $this->sign_in_reader();
 		$this->make_subscription( $user_id, self::DONATION_MONTHLY );
 
 		$this->assertSame( wc_get_account_endpoint_url( My_Account_Donations::ENDPOINT ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
-		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '2' ] ) );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions/2', [ 'subscriptions' => '2' ] ) );
 
 		My_Account_Donations::reset_cache();
 		$this->make_subscription( $user_id, self::DIGITAL );
@@ -1045,13 +1045,18 @@ class Newspack_Test_My_Account_Donations extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A reader who has made only one-time donations is not sent from Subscriptions to Donations, since the page is not a subscription page for them to be redirected from.
+	 * The Subscriptions page sends a reader it has nothing for to My Account, as its menu
+	 * item is hidden: a one-time donor goes there rather than to Donations, since they have
+	 * no subscription page to be sent away from.
 	 */
-	public function test_subscriptions_page_does_not_redirect_one_time_donor() {
+	public function test_subscriptions_page_redirects_reader_without_subscriptions_to_my_account() {
+		$this->sign_in_reader();
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions/2', [ 'subscriptions' => '2' ] ) );
+
 		$user_id = $this->sign_in_reader();
 		$this->make_order( $user_id, self::DONATION_ONCE );
-
-		$this->assertNull( $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
+		$this->assertSame( wc_get_page_permalink( 'myaccount' ), $this->redirect_target( 'my-account/subscriptions', [ 'subscriptions' => '' ] ) );
 	}
 
 	/**
