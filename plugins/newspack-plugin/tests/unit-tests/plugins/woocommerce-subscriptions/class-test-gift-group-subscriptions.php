@@ -414,6 +414,33 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The ending email tells the recipient of a group gift that the people they invited
+	 * lose access too, and reads as before for any other gift.
+	 */
+	public function test_ending_email_mentions_the_group_only_for_a_group_gift() {
+		$messages = [];
+		$keep     = function ( $args ) use ( &$messages ) {
+			$messages[] = $args['message'];
+			return $args;
+		};
+		add_filter( 'wp_mail', $keep, 99 );
+
+		foreach ( [ true, false ] as $group ) {
+			$gift = $this->create_waiting_gift( $group );
+			$gift->update_meta_data( Gift_Subscriptions::META_OPENED, time() - DAY_IN_SECONDS );
+			$gift->set_status( 'active' );
+			$gift->update_dates( [ 'end' => gmdate( 'Y-m-d H:i:s', time() + WEEK_IN_SECONDS ) ] );
+			$this->assertTrue( Gift_Subscriptions::send_ending_email( $gift->get_id() ) );
+		}
+		remove_filter( 'wp_mail', $keep, 99 );
+
+		$this->assertCount( 2, $messages );
+		$this->assertStringContainsString( 'will lose access then, too.', $messages[0] );
+		$this->assertStringNotContainsString( 'will lose access then, too.', $messages[1] );
+		$this->assertStringContainsString( 'Subscribe to keep reading', $messages[1] );
+	}
+
+	/**
 	 * When the gift ends, its members lose the group, as when any group ends.
 	 */
 	public function test_members_lose_the_group_when_the_gift_ends() {

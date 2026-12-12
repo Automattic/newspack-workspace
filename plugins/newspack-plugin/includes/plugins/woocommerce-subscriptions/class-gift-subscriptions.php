@@ -43,6 +43,7 @@ final class Gift_Subscriptions {
 	const FIELD_NOTE            = 'newspack_gift_note';
 	const NOTE_MAX_LENGTH       = 500;
 	const NOTE_PARAGRAPH_CLASS  = 'newspack-gift-note';
+	const GROUP_PARAGRAPH_CLASS = 'newspack-gift-group-line';
 	const RESEND_INTERVAL       = 5 * MINUTE_IN_SECONDS;
 	const RESEND_LIMIT          = 5;
 	const EMAIL_RECEIVED        = 'gift-subscription-received';
@@ -256,7 +257,8 @@ final class Gift_Subscriptions {
 				'*GIFT_DESCRIPTION*' => self::get_description( $subscription ),
 				'*END_DATE*'         => My_Account_Donations::format_timestamp( $end ),
 				'*SUBSCRIBE_URL*'    => \add_query_arg( My_Account_Gift_Subscriptions::SUBSCRIBE_QUERY_ARG, 1, $subscription->get_view_order_url() ),
-			]
+			],
+			Group_Subscription::is_group( $subscription )
 		);
 		if ( ! $sent ) {
 			$subscription->delete_meta_data( self::META_ENDING_SENT );
@@ -1926,17 +1928,22 @@ final class Gift_Subscriptions {
 	/**
 	 * Send a gift email. Values are plain text, since names and notes come from readers:
 	 * they're escaped here, and the note keeps the giver's line breaks. A note paragraph
-	 * left empty is taken out of the message.
+	 * left empty is taken out of the message, and so is the group paragraph unless the
+	 * gift is a group.
 	 *
 	 * @param string $type         Email type.
 	 * @param string $to           Recipient.
 	 * @param array  $placeholders Plain-text values keyed by placeholder.
+	 * @param bool   $is_group     Whether the gift is a group plan.
 	 * @return bool
 	 */
-	private static function send_email( string $type, string $to, array $placeholders ): bool {
-		$remove_empty_note = function ( $args ) {
+	private static function send_email( string $type, string $to, array $placeholders, bool $is_group = false ): bool {
+		$remove_empty_note = function ( $args ) use ( $is_group ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
 				$args['message'] = self::remove_empty_note( $args['message'] );
+				if ( ! $is_group ) {
+					$args['message'] = self::remove_group_line( $args['message'] );
+				}
 			}
 			return $args;
 		};
@@ -1971,6 +1978,17 @@ final class Gift_Subscriptions {
 	 */
 	public static function remove_empty_note( string $html ): string {
 		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::NOTE_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>\s*</p>#';
+		return (string) preg_replace( $pattern, '', $html );
+	}
+
+	/**
+	 * Take the group paragraph out of an email sent for a gift that isn't a group.
+	 *
+	 * @param string $html Email body.
+	 * @return string
+	 */
+	public static function remove_group_line( string $html ): string {
+		$pattern = '#<p\b[^>]*\bclass="[^"]*\b' . preg_quote( self::GROUP_PARAGRAPH_CLASS, '#' ) . '\b[^"]*"[^>]*>.*?</p>\s*#s';
 		return (string) preg_replace( $pattern, '', $html );
 	}
 
