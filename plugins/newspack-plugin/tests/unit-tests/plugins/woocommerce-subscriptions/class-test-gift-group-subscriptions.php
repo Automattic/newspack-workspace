@@ -575,6 +575,30 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group gift that can't be handed over says so in its notes, and an admin who makes
+	 * the recipient its owner gives them the group to manage.
+	 */
+	public function test_failed_hand_over_is_noted_and_an_admin_can_recover_it() {
+		$gift = $this->create_waiting_gift();
+		WCS_Gifting::$recipients[ $gift->get_id() ] = PHP_INT_MAX;
+
+		Gift_Subscriptions::activate( $gift );
+
+		$this->assertFalse( Gift_Group_Subscriptions::is_handed_over( $gift ) );
+		$this->assertStringContainsString( 'nobody manages it yet', implode( "\n", $gift->data['order_notes'] ?? [] ) );
+		$this->assertSame( [], Group_Subscription::get_managers( $gift ) );
+
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+		$changed = Group_Subscription::change_owner( $gift, $this->recipient_id );
+		Group_Subscription::reset_cache();
+
+		$this->assertTrue( $changed );
+		$this->assertSame( $this->recipient_id, (int) $gift->get_customer_id() );
+		$this->assertSame( [ $this->recipient_id ], Group_Subscription::get_managers( $gift ) );
+		$this->assertTrue( Group_Subscription::user_is_manager( $this->recipient_id, $gift ) );
+	}
+
+	/**
 	 * A gift of a plan for one reader keeps its giver as its customer.
 	 */
 	public function test_gift_for_one_reader_is_not_handed_over() {

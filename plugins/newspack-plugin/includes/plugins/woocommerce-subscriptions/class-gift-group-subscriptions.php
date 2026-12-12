@@ -243,6 +243,7 @@ final class Gift_Group_Subscriptions {
 		}
 		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
 		if ( ! $recipient ) {
+			self::note_failed_hand_over( $subscription, 'the recipient has no account' );
 			return false;
 		}
 		$giver_id = (int) $subscription->get_customer_id();
@@ -259,7 +260,7 @@ final class Gift_Group_Subscriptions {
 			foreach ( $previous as $field => $value ) {
 				$subscription->{ 'set_billing_' . $field }( $value );
 			}
-			Logger::error( 'Gift group subscription could not be handed to its recipient: ' . $e->getMessage() );
+			self::note_failed_hand_over( $subscription, $e->getMessage() );
 			return false;
 		}
 		self::clear_customer_details( $subscription );
@@ -282,6 +283,24 @@ final class Gift_Group_Subscriptions {
 			Reader_Activation\Contact_Sync::schedule_sync( $user_id, sprintf( 'Gift group subscription %d handed to its recipient.', $subscription->get_id() ), 0 );
 		}
 		return true;
+	}
+
+	/**
+	 * Record that a started group gift couldn't be handed to its recipient, which leaves
+	 * the group with nobody to manage it until an admin changes its owner.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @param string           $reason       Why, for the log.
+	 */
+	private static function note_failed_hand_over( \WC_Subscription $subscription, string $reason ): void {
+		$subscription->add_order_note(
+			sprintf(
+				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
+				__( 'The gift started, but its recipient couldn’t be made the owner of the %s, so nobody manages it yet. Change its owner to the recipient.', 'newspack-plugin' ),
+				Group_Subscription::get_label_lower( 'singular' )
+			)
+		);
+		Logger::error( sprintf( 'Gift group subscription %d could not be handed to its recipient: %s', $subscription->get_id(), $reason ) );
 	}
 
 	/**
@@ -347,17 +366,23 @@ final class Gift_Group_Subscriptions {
 
 	/**
 	 * Keep the giver from managing a group they gave until it is handed over, after which
-	 * they are no longer its customer.
+	 * they are no longer its customer. Only while the customer is still the one who paid
+	 * for it: an owner an admin sets with Group_Subscription::change_owner() manages it.
 	 *
 	 * @param int[]                  $managers     Manager user IDs.
 	 * @param \WC_Subscription|mixed $subscription Group subscription.
 	 * @return int[]
 	 */
-	public static function keep_giver_out( $managers, $subscription ) {
+	public static function keep_giver_out( $managers, $subscription ): array {
 		if ( ! $subscription instanceof \WC_Subscription || ! Gift_Subscriptions::is_gift( $subscription ) || self::is_handed_over( $subscription ) ) {
-			return $managers;
+			return (array) $managers;
 		}
-		return array_values( array_diff( array_map( 'intval', (array) $managers ), [ (int) $subscription->get_customer_id() ] ) );
+		$customer_id = (int) $subscription->get_customer_id();
+		$parent      = $subscription->get_parent();
+		if ( $parent && (int) $parent->get_customer_id() !== $customer_id ) {
+			return (array) $managers;
+		}
+		return array_values( array_diff( array_map( 'intval', (array) $managers ), [ $customer_id ] ) );
 	}
 
 	/**
