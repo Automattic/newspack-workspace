@@ -346,7 +346,8 @@ final class Gift_Group_Subscriptions {
 	/**
 	 * The group details a group gift's page shows a reader, as a group subscription's page
 	 * shows them: the seats, and for its manager once it is handed over, the link to the
-	 * group page. Everyone else, the giver included, sees the seats alone. Until the gift is
+	 * group page, after the group's name when it has one of its own, since the plan's name
+	 * is already the page's title. Everyone else, the giver included, sees the seats alone. Until the gift is
 	 * handed over, one seat is counted as taken, since it is the recipient's.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
@@ -358,7 +359,24 @@ final class Gift_Group_Subscriptions {
 			return '';
 		}
 		if ( self::is_handed_over( $subscription ) && Group_Subscription::user_is_manager( $user_id, $subscription ) ) {
-			return Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
+			if ( Group_Subscription_Settings::has_name( $subscription ) ) {
+				return Group_Subscription_MyAccount::get_group_line( $subscription, $user_id );
+			}
+			$parts = [ \esc_html( Group_Subscription_MyAccount::get_seats_label( Group_Subscription_MyAccount::get_seats( $subscription ) ) ) ];
+			if ( Content_Gate::is_newspack_feature_enabled() && Group_Subscription_MyAccount::is_group_page_available() ) {
+				$parts[] = sprintf(
+					'<a href="%1$s" class="newspack-ui__link newspack-my-account__overview-nowrap">%2$s</a>',
+					\esc_url( Group_Subscription_MyAccount::get_group_url( $subscription ) ),
+					\esc_html(
+						sprintf(
+							/* translators: %s: lowercase singular group label, such as "group" or "team" */
+							__( 'Manage %s', 'newspack-plugin' ),
+							Group_Subscription::get_label_lower( 'singular' )
+						)
+					)
+				);
+			}
+			return implode( ' <span aria-hidden="true">&middot;</span> ', $parts );
 		}
 		$seats = Group_Subscription_MyAccount::get_seats( $subscription );
 		if ( ! self::is_handed_over( $subscription ) ) {

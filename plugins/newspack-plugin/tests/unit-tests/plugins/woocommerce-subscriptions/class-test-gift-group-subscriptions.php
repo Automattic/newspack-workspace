@@ -738,6 +738,9 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		$after = $page( $this->recipient_id );
 		$this->assertStringContainsString( 'of 4 seats used', $after );
 		$this->assertStringContainsString( $group_url, $after );
+		$this->assertStringNotContainsString( '<bdi>', $after, 'An unnamed group doesn’t repeat the plan’s name.' );
+		$gift->update_meta_data( Group_Subscription_Settings::GROUP_SUBSCRIPTION_META_PREFIX . 'name', 'The Okafors' );
+		$this->assertStringContainsString( '<bdi>The Okafors</bdi>', $page( $this->recipient_id ) );
 		$this->assertStringNotContainsString( $group_url, $page( $this->giver_id ), 'The giver doesn’t manage the group.' );
 
 		$plain = $this->create_waiting_gift( false );
