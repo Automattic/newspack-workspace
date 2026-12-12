@@ -347,6 +347,7 @@ final class Gift_Subscriptions {
 		\add_action( 'admin_post_' . self::OPEN_ACTION, [ __CLASS__, 'process_open_link' ] );
 		\add_action( 'admin_post_nopriv_' . self::OPEN_ACTION, [ __CLASS__, 'process_open_link' ] );
 		\add_action( 'template_redirect', [ __CLASS__, 'process_account_requests' ] );
+		\add_action( 'template_redirect', [ __CLASS__, 'process_homepage_link_visit' ] );
 	}
 
 	/**
@@ -1842,8 +1843,9 @@ final class Gift_Subscriptions {
 
 	/**
 	 * URL of the link in the gift email. It lands on My Account, which takes
-	 * the key off the address and asks the reader to open the gift: following
-	 * the link changes nothing by itself.
+	 * the key off the address and shows the reader where to start the gift
+	 * (see handle_link_visit()): following the link signs no one in and starts
+	 * nothing by itself.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $key          Key emailed to the recipient.
@@ -2112,12 +2114,13 @@ final class Gift_Subscriptions {
 	 * and say where to send the reader.
 	 *
 	 * The key is spent once the gift starts; a start that fails leaves the link working. A
-	 * reader signed in to another account is refused, so a link can't switch accounts. The
-	 * link signs the recipient in only to an account this gift created; otherwise the
-	 * reader is sent to sign in (see get_sign_in_url()), and lands on the gift with its
-	 * "Start gift" confirmation open. A recipient signed in to an account that still has
-	 * to verify its email address lands on the gift too, where My Account asks them to
-	 * verify first.
+	 * reader signed in to another account is refused, so a link can't switch accounts. A
+	 * signed-out reader is signed in here, in the same step that starts the gift, and only
+	 * to an account this gift created; if signing in fails, nothing starts and they're sent
+	 * to sign in. Anyone else signed out is sent to sign in (see get_sign_in_url()), and
+	 * lands on the gift with its "Start gift" confirmation open. A recipient signed in to an
+	 * account that still has to verify its email address lands on the gift too, where My
+	 * Account asks them to verify first.
 	 *
 	 * @param int    $subscription_id Gift ID.
 	 * @param string $key             Key from the gift email.
@@ -2145,13 +2148,13 @@ final class Gift_Subscriptions {
 		if ( $current_id && self::must_verify( $current_id ) ) {
 			return self::get_start_url( $subscription );
 		}
+		if ( ! $current_id && ! self::sign_in_from_link( $recipient ) ) {
+			return self::get_sign_in_url( $subscription );
+		}
 
 		Reader_Activation::set_reader_verified( $recipient );
 		$started = self::activate( $subscription );
 		self::forget_link();
-		if ( ! $current_id ) {
-			self::sign_in_from_link( $recipient );
-		}
 		return \add_query_arg(
 			[
 				self::NOTICE_QUERY_ARG => $started ? 'started' : 'start-failed',
@@ -2257,6 +2260,30 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Address of the homepage with a gift's "Start gift" dialog open over it. It carries the
+	 * gift's ID only: its key stays in the gift link cookie.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return string
+	 */
+	public static function get_open_dialog_url( \WC_Subscription $subscription ): string {
+		return \add_query_arg( self::LINK_GIFT_ARG, $subscription->get_id(), \home_url( '/' ) );
+	}
+
+	/**
+	 * Whether a signed-out recipient following the gift link gets its "Start gift" dialog
+	 * over the homepage: the link can sign them in, and the site signs readers in there
+	 * rather than on My Account.
+	 *
+	 * @param \WC_Subscription $subscription Gift.
+	 * @return bool
+	 */
+	private static function opens_over_homepage( \WC_Subscription $subscription ): bool {
+		$recipient = \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) );
+		return $recipient && self::can_sign_in_from_link( $subscription, $recipient ) && self::is_sign_in_modal_available();
+	}
+
+	/**
 	 * Whether a signed-out recipient following the gift link goes to the sign-in modal
 	 * rather than seeing the "Start gift" dialog: the link can't sign them in, and the
 	 * site shows the modal.
@@ -2274,14 +2301,16 @@ final class Gift_Subscriptions {
 	 * being used another way.
 	 *
 	 * @param \WP_User $recipient Recipient.
+	 * @return bool Whether the recipient is signed in.
 	 */
-	private static function sign_in_from_link( \WP_User $recipient ): void {
+	private static function sign_in_from_link( \WP_User $recipient ): bool {
 		self::$signing_in_from_link = true;
 		try {
-			Reader_Activation::set_current_reader( $recipient );
+			$signed_in = Reader_Activation::set_current_reader( $recipient );
 		} finally {
 			self::$signing_in_from_link = false;
 		}
+		return ! \is_wp_error( $signed_in );
 	}
 
 	/**
@@ -2620,13 +2649,14 @@ final class Gift_Subscriptions {
 	/**
 	 * Show what the gift link leads to. The recipient sees their gift, waiting for them to
 	 * start it, or, while their account still has to verify its email address, is asked to
-	 * verify, and the gift link cookie stays so that verifying brings them back. Anyone
-	 * signed out whom the link can sign in, to an account the gift created, is signed in
-	 * and lands on the gift with its "Start gift" confirmation open, since following a
-	 * link must not start the gift by itself. Anyone else signed out goes straight to the
-	 * sign-in modal on the homepage, when the site has it, and comes back to the gift. Anyone signed in to another account is
-	 * asked to sign out. Without the gift link cookie, which lasts an hour, the reader is
-	 * asked to follow the link in the email again.
+	 * verify, and the gift link cookie stays so that verifying brings them back. Following
+	 * the link signs no one in and starts nothing. Anyone signed out whom the link can sign
+	 * in, to an account the gift created, gets the "Start gift" dialog, which signs them in
+	 * and starts the gift in one step: over the homepage when the site has the sign-in
+	 * modal, otherwise on My Account. Anyone else signed out goes straight to the sign-in
+	 * modal on the homepage, when the site has it, and comes back to the gift. Anyone
+	 * signed in to another account is asked to sign out. Without the gift link cookie,
+	 * which lasts an hour, the reader is asked to follow the link in the email again.
 	 *
 	 * @param int $user_id Current reader.
 	 */
@@ -2636,9 +2666,8 @@ final class Gift_Subscriptions {
 			return;
 		}
 		self::prevent_caching();
-		$link           = self::get_link();
-		$subscription   = \wcs_get_subscription( $subscription_id );
-		$link_recipient = $subscription && self::is_gift( $subscription ) ? \get_userdata( WooCommerce_Subscriptions_Gifting::get_recipient_id( $subscription ) ) : null;
+		$link         = self::get_link();
+		$subscription = \wcs_get_subscription( $subscription_id );
 		if ( $subscription && self::is_recipient( $subscription, $user_id ) ) {
 			if ( self::must_verify( $user_id ) && $link['gift'] === $subscription_id && self::is_valid_key( $subscription, $link['key'] ) ) {
 				// The key only ever reaches the recipient's inbox, so it proves access to their address.
@@ -2663,10 +2692,8 @@ final class Gift_Subscriptions {
 			\wc_add_notice( self::get_link_notice( 'link-used', (bool) $user_id ), 'notice' );
 		} elseif ( $user_id ) {
 			\wc_add_notice( self::get_link_notice( 'signed-in' ), 'notice' );
-		} elseif ( $link_recipient instanceof \WP_User && self::can_sign_in_from_link( $subscription, $link_recipient ) ) {
-			Reader_Activation::set_reader_verified( $link_recipient );
-			self::sign_in_from_link( $link_recipient );
-			\wp_safe_redirect( self::get_start_url( $subscription ) );
+		} elseif ( ! \is_front_page() && self::opens_over_homepage( $subscription ) ) {
+			\wp_safe_redirect( self::get_open_dialog_url( $subscription ) );
 			exit;
 		} elseif ( self::signs_in_with_modal( $subscription ) ) {
 			\wp_safe_redirect( self::get_sign_in_url( $subscription ) );
@@ -2679,6 +2706,32 @@ final class Gift_Subscriptions {
 				}
 			);
 		}
+	}
+
+	/**
+	 * Show a gift's "Start gift" dialog over the homepage, for the signed-out recipient
+	 * who just followed its link (see handle_link_visit()). Anyone else who reaches the
+	 * homepage with a gift's ID, such as a reader who has signed in since or whose gift
+	 * link cookie expired, goes to My Account, which says what to do.
+	 */
+	public static function process_homepage_link_visit(): void {
+		$subscription_id = isset( $_GET[ self::LINK_GIFT_ARG ] ) ? absint( $_GET[ self::LINK_GIFT_ARG ] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only; nothing changes on this request.
+		if ( ! $subscription_id || ! \is_front_page() || ( function_exists( 'is_account_page' ) && \is_account_page() ) ) {
+			return;
+		}
+		self::prevent_caching();
+		$link         = self::get_link();
+		$subscription = \wcs_get_subscription( $subscription_id );
+		if ( \is_user_logged_in() || $link['gift'] !== $subscription_id || ! self::is_valid_key( $subscription, $link['key'] ) || ! self::opens_over_homepage( $subscription ) ) {
+			\wp_safe_redirect( \add_query_arg( self::LINK_GIFT_ARG, $subscription_id, \wc_get_account_endpoint_url( 'subscriptions' ) ) );
+			exit;
+		}
+		\add_action(
+			'wp_footer',
+			function () use ( $subscription ) {
+				My_Account_Gift_Subscriptions::render_open_dialog( $subscription );
+			}
+		);
 	}
 
 	/**

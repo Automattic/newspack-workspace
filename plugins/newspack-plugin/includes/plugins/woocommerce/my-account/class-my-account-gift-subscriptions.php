@@ -444,8 +444,11 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * The dialog the gift link shows a signed-out reader. Starting the gift
-	 * takes a click, so a mail scanner that follows the link starts nothing.
+	 * The dialog the gift link shows a signed-out reader, over the homepage or
+	 * on My Account. Its "Start gift" button signs in the account the gift
+	 * created and starts the gift in one step (see Gift_Subscriptions::open_gift()),
+	 * or sends a reader it can't sign in to sign in first. It takes a click, so a
+	 * mail scanner that follows the link signs no one in and starts nothing.
 	 * The form carries only the gift ID: its key stays in the gift link cookie.
 	 *
 	 * @param \WC_Subscription $subscription Gift.

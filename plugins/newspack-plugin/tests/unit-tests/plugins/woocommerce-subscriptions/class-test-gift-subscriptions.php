@@ -2824,30 +2824,132 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A signed-out reader who follows the link to the account the gift created is signed in
-	 * and sent to the gift with its "Start gift" confirmation open, so the confirmation sits
-	 * over their Subscriptions page rather than over a sign-in page. Nothing starts, and no
-	 * "Start gift" dialog shows on the signed-out page.
+	 * A signed-out reader who follows the link to the account the gift created lands on the
+	 * homepage with the "Start gift" dialog open over it, as many times as they follow it:
+	 * nobody is signed in or verified, the key isn't spent and stays out of every address,
+	 * and nothing starts.
 	 */
-	public function test_link_visit_signs_in_the_account_the_gift_created_without_starting() {
+	public function test_link_visit_shows_the_account_the_gift_created_its_dialog_over_the_homepage() {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		remove_all_actions( 'wp_footer' );
 
-		$url = $this->get_redirect(
-			function () use ( $gift ) {
-				$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
-			}
-		);
+		foreach ( [ 'first', 'second' ] as $visit ) {
+			$GLOBALS['wp_the_query'] = new WP_Query();
+			$GLOBALS['wp_query']     = $GLOBALS['wp_the_query']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			remove_all_actions( 'wp_footer' );
+			$url = $this->get_redirect(
+				function () use ( $gift ) {
+					$this->visit_account_page( [ Gift_Subscriptions::LINK_GIFT_ARG => $gift->get_id() ] );
+				}
+			);
+			$this->assertSame( add_query_arg( Gift_Subscriptions::LINK_GIFT_ARG, $gift->get_id(), home_url( '/' ) ), $url, $visit );
+			$this->assertFalse( has_action( 'wp_footer' ), $visit . ': no dialog over the signed-out account page.' );
 
-		$this->assertSame( $this->get_start_url( $gift ), $url );
-		$this->assertFalse( has_action( 'wp_footer' ), 'No "Start gift" dialog.' );
-		$this->assertSame( $this->recipient_id, get_current_user_id() );
-		$this->assertTrue( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
-		$this->assertEmpty( get_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_SIGNED_IN, true ), 'Signing in from the link is not the account being used another way.' );
+			$footer = $this->visit_homepage( $url );
+
+			$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer, $visit );
+			$this->assertMatchesRegularExpression( '/<input[^>]* name="' . Gift_Subscriptions::LINK_GIFT_ARG . '"[^>]* value="' . $gift->get_id() . '"/', $footer, $visit );
+			$this->assertStringNotContainsString( self::KEY, $footer . $url, $visit );
+			$this->assertSame( 0, get_current_user_id(), $visit . ': following the link signs no one in.' );
+			$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ), $visit );
+			$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ), $visit );
+			$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ), $visit );
+		}
+	}
+
+	/**
+	 * The homepage shows a gift's dialog only for the signed-out recipient who just followed
+	 * its link. Anyone else who reaches it with the gift's ID goes to My Account, which says
+	 * what to do.
+	 */
+	public function test_homepage_shows_the_dialog_only_for_the_link_just_followed() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$account_url = add_query_arg( Gift_Subscriptions::LINK_GIFT_ARG, $gift->get_id(), wc_get_account_endpoint_url( 'subscriptions' ) );
+		$this->go_to( Gift_Subscriptions::get_open_dialog_url( $gift ) );
+
+		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'Without the gift link cookie.' );
+
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		wp_set_current_user( $this->recipient_id );
+		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'Signed in.' );
+
+		wp_set_current_user( 0 );
+		$gift->delete_meta_data( Gift_Subscriptions::META_CREATED_ACCOUNT );
+		$this->assertSame( $account_url, $this->get_redirect( [ Gift_Subscriptions::class, 'process_homepage_link_visit' ] ), 'For an account the link can\'t sign in.' );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * Without the sign-in modal, the account the gift created gets the "Start gift" dialog
+	 * on My Account, and following the link signs no one in there either.
+	 */
+	public function test_link_visit_shows_the_account_the_gift_created_its_dialog_without_the_modal() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+
+		add_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		try {
+			$footer = $this->visit_link_without_redirect( $gift );
+		} finally {
+			remove_filter( 'newspack_reader_activation_should_render_auth', '__return_false' );
+		}
+
+		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer );
+		$this->assertSame( 0, get_current_user_id() );
 		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+	}
+
+	/**
+	 * "Start gift" in the dialog signs in the account the gift created, verifies it and
+	 * starts the gift in one step, spends the key, and lands the reader on their
+	 * Subscriptions page with the gift's "started" notice. That sign-in isn't the account
+	 * being used another way.
+	 */
+	public function test_start_from_the_dialog_signs_in_and_starts_the_gift() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
+		$_POST[ Gift_Subscriptions::LINK_GIFT_ARG ] = (string) $gift->get_id();
+
+		$url = $this->get_redirect( [ Gift_Subscriptions::class, 'process_open_link' ] );
+
+		$this->assertSame( wc_get_account_endpoint_url( 'subscriptions' ), strtok( $url, '?' ) );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame( 'started', $query[ Gift_Subscriptions::NOTICE_QUERY_ARG ] ?? '' );
+		$this->assertSame( (string) $gift->get_id(), $query['gift'] ?? '' );
+		$this->assertSame( $this->recipient_id, get_current_user_id() );
+		$this->assertTrue( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
+		$this->assertEmpty( get_user_meta( $this->recipient_id, Gift_Subscriptions::USER_META_SIGNED_IN, true ) );
+		$this->assertTrue( $gift->has_status( 'active' ) );
+		$this->assertSame( '', (string) $gift->get_meta( Gift_Subscriptions::META_KEY ) );
+	}
+
+	/**
+	 * When signing in the account the gift created fails, "Start gift" stops there: the
+	 * reader is sent to sign in, and the gift still waits with its key unspent.
+	 */
+	public function test_start_stops_when_signing_in_fails() {
+		$gift = $this->create_waiting_gift();
+		$this->email_key( $gift, true );
+		$refuse_sign_in = function ( $is_reader ) {
+			return in_array( 'set_current_reader', array_column( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ), 'function' ), true ) ? false : $is_reader; // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
+		};
+		add_filter( 'newspack_is_user_reader', $refuse_sign_in );
+		try {
+			$url = Gift_Subscriptions::open_gift( $gift->get_id(), self::KEY );
+		} finally {
+			remove_filter( 'newspack_is_user_reader', $refuse_sign_in );
+		}
+
+		$this->assertSame( Gift_Subscriptions::get_sign_in_url( $gift ), $url );
+		$this->assertSame( 0, get_current_user_id() );
+		$this->assertFalse( Reader_Activation::is_reader_verified( get_userdata( $this->recipient_id ) ) );
+		$this->assertTrue( Gift_Subscriptions::is_waiting( $gift ) );
+		$this->assertSame( wp_hash( self::KEY ), $gift->get_meta( Gift_Subscriptions::META_KEY ) );
 	}
 
 	/**
@@ -3057,6 +3159,33 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			$this->assertSame( 'verify_modal', wp_parse_url( $url, PHP_URL_FRAGMENT ) );
 			$this->assertTrue( Gift_Subscriptions::must_verify( $this->recipient_id ) );
 		}
+	}
+
+	/**
+	 * Load the homepage a gift link sent the reader to, and return what it prints in its footer.
+	 *
+	 * @param string $url Homepage address, with the gift's ID.
+	 * @return string
+	 * @throws RuntimeException When the visit redirects.
+	 */
+	private function visit_homepage( string $url ): string {
+		$refuse = function ( $location ) {
+			throw new RuntimeException( 'Unexpected redirect to ' . $location ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		};
+		$this->go_to( $url );
+		$GLOBALS['newspack_test_is_account_page'] = false;
+		remove_all_actions( 'wp_footer' );
+		add_filter( 'wp_redirect', $refuse );
+		try {
+			Gift_Subscriptions::process_homepage_link_visit();
+		} finally {
+			remove_filter( 'wp_redirect', $refuse );
+		}
+		return $this->capture(
+			function () {
+				do_action( 'wp_footer' );
+			}
+		);
 	}
 
 	/**
