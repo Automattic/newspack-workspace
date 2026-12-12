@@ -698,18 +698,20 @@ class TestIncomingPost extends \WP_UnitTestCase {
 		// Simulate Event 1: hub distributes the post as a draft.
 		// status_on_publish='draft' means the node should never auto-publish.
 		$payload['post_data']['post_status'] = 'draft';
+		$payload['post_data']['date_gmt']    = '0000-00-00 00:00:00';
 		$payload['status_on_publish']        = 'draft';
 
 		$post_id = $this->incoming_post->insert( $payload );
 		$this->assertSame( 'draft', get_post_status( $post_id ) );
 
 		// Simulate Event 2: hub schedules the post, syncing post_status='future'.
-		// The node must not apply 'future', as a future-status post with a past date
-		// is auto-published by WP cron, bypassing status_on_publish entirely.
+		// The node's draft hold must still prevent a cron event.
 		$payload['post_data']['post_status'] = 'future';
+		$payload['post_data']['date_gmt']    = gmdate( 'Y-m-d H:i:s', time() + 2 * DAY_IN_SECONDS );
 		$this->incoming_post->insert( $payload );
 
 		$this->assertSame( 'draft', get_post_status( $post_id ) );
+		$this->assertFalse( wp_next_scheduled( 'publish_future_post', [ $post_id ] ) );
 	}
 
 	/**
@@ -721,21 +723,28 @@ class TestIncomingPost extends \WP_UnitTestCase {
 	 * the same scheduled time.
 	 */
 	public function test_future_status_with_publish_status_on_publish() {
+		update_option( 'timezone_string', 'Asia/Kolkata' );
+
 		$payload = $this->get_sample_payload();
 
 		$payload['post_data']['post_status'] = 'draft';
+		$payload['post_data']['date_gmt']    = '0000-00-00 00:00:00';
 		$payload['status_on_publish']        = 'publish';
 
 		$post_id = $this->incoming_post->insert( $payload );
 
 		// Hub schedules the post. date_gmt must be in the future or WordPress
 		// will immediately publish the post rather than storing it as 'future'.
+		$scheduled_time                      = time() + 2 * DAY_IN_SECONDS;
 		$payload['post_data']['post_status'] = 'future';
-		$payload['post_data']['date_gmt']    = gmdate( 'Y-m-d H:i:s', strtotime( '+1 week' ) );
+		$payload['post_data']['date_gmt']    = gmdate( 'Y-m-d H:i:s', $scheduled_time );
 		$this->incoming_post->insert( $payload );
 
 		// Node should mirror the hub's scheduled status so both publish together.
 		$this->assertSame( 'future', get_post_status( $post_id ) );
+		$this->assertSame( $payload['post_data']['date_gmt'], get_post_field( 'post_date_gmt', $post_id ) );
+		$this->assertSame( wp_date( 'Y-m-d H:i:s', $scheduled_time ), get_post_field( 'post_date', $post_id ) );
+		$this->assertSame( $scheduled_time, wp_next_scheduled( 'publish_future_post', [ $post_id ] ) );
 	}
 
 	/**
@@ -753,6 +762,7 @@ class TestIncomingPost extends \WP_UnitTestCase {
 		unset( $payload['status_on_publish'] );
 
 		$payload['post_data']['post_status'] = 'draft';
+		$payload['post_data']['date_gmt']    = '0000-00-00 00:00:00';
 		$post_id                             = $this->incoming_post->insert( $payload );
 
 		// Hub schedules the post. date_gmt must be in the future or WordPress
@@ -938,6 +948,23 @@ class TestIncomingPost extends \WP_UnitTestCase {
 		$terms = wp_get_post_terms( $post_id, $taxonomy );
 		$this->assertNotEmpty( $terms );
 		$this->assertSame( 'Non-existent Term', $terms[0]->name );
+	}
+
+	/**
+	 * A hub date correction must update the existing copy in the node's time zone.
+	 */
+	public function test_update_published_date_on_node() {
+		update_option( 'timezone_string', 'America/Chicago' );
+
+		$payload                      = $this->get_sample_payload();
+		$payload['status_on_publish'] = 'publish';
+		$post_id                      = $this->incoming_post->insert( $payload );
+
+		$payload['post_data']['date_gmt'] = '2021-07-02 04:30:00';
+		$this->assertSame( $post_id, $this->incoming_post->insert( $payload ) );
+		$this->assertSame( 'publish', get_post_status( $post_id ) );
+		$this->assertSame( '2021-07-01 23:30:00', get_post_field( 'post_date', $post_id ) );
+		$this->assertSame( $payload['post_data']['date_gmt'], get_post_field( 'post_date_gmt', $post_id ) );
 	}
 
 	/**

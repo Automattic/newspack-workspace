@@ -340,7 +340,6 @@ class Outgoing_Post {
 			$payload = $this->get_payload();
 		}
 		unset( $payload['status_on_publish'] );
-		unset( $payload['post_data']['date_gmt'] );
 		unset( $payload['post_data']['modified_gmt'] );
 		return md5( wp_json_encode( $payload ) );
 	}
