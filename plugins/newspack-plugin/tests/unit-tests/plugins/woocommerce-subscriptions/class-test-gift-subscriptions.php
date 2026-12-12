@@ -2896,28 +2896,17 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$gift = $this->create_waiting_gift();
 		$this->email_key( $gift, true );
 		$_COOKIE[ Gift_Subscriptions::LINK_COOKIE ] = $gift->get_id() . ':' . self::KEY; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
-		$this->go_to( Gift_Subscriptions::get_open_dialog_url( $gift ) );
-		$this->assertTrue( is_front_page() );
+		$url = Gift_Subscriptions::get_open_dialog_url( $gift );
 
 		$hide = function ( $render ) {
 			return is_front_page() ? false : $render;
 		};
 		add_filter( 'newspack_reader_activation_should_render_auth', $hide );
-		try {
-			remove_all_actions( 'wp_footer' );
-			Gift_Subscriptions::process_homepage_link_visit();
-			$footer = $this->capture(
-				function () {
-					do_action( 'wp_footer' );
-				}
-			);
-		} finally {
-			remove_filter( 'newspack_reader_activation_should_render_auth', $hide );
-		}
+		$footer = $this->visit_homepage( $url );
 
+		$this->assertTrue( is_front_page() );
 		$this->assertStringContainsString( 'value="' . Gift_Subscriptions::OPEN_ACTION . '"', $footer );
-		$this->assertTrue( apply_filters( 'newspack_popups_assess_has_disabled_popups', false ) );
-		remove_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' );
+		$this->assertNotFalse( has_filter( 'newspack_popups_assess_has_disabled_popups', '__return_true' ) );
 	}
 
 	/**
