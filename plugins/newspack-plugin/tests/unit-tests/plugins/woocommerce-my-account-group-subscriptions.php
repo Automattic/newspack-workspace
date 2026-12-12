@@ -643,7 +643,7 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * The member search only appears once the members table has 11 rows, the owner's included.
 	 *
-	 * @dataProvider provide_member_counts
+	 * @dataProvider member_counts
 	 *
 	 * @param int  $people      People in the group, the owner included.
 	 * @param bool $has_search  Whether the members search is shown.
@@ -665,27 +665,28 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function provide_member_counts(): array {
+	public function member_counts(): array {
 		return [
-			'one person'    => [ 1, false ],
-			'ten people'    => [ 10, false ],
-			'eleven people' => [ 11, true ],
+			'owner and one member' => [ 2, false ],
+			'ten people'           => [ 10, false ],
+			'eleven people'        => [ 11, true ],
 		];
 	}
 
 	/**
 	 * The invitations search follows the invitations table the same way.
 	 *
-	 * @dataProvider provide_invite_counts
+	 * @dataProvider invitation_counts
 	 *
 	 * @param int  $invites    Invitations stored on the group.
+	 * @param int  $expired    How many of them have expired.
 	 * @param bool $has_search Whether the invitations search is shown.
 	 */
-	public function test_invitation_search_needs_eleven_invitations( int $invites, bool $has_search ) {
+	public function test_invitation_search_needs_eleven_invitations( int $invites, int $expired, bool $has_search ) {
 		$owner_id     = $this->create_reader( 'Olivia Grant' );
 		$subscription = $this->create_group( $owner_id, 40 );
 		for ( $i = 1; $i <= $invites; $i++ ) {
-			$this->add_invite( $subscription, 'invitee.' . $i . '@example.test' );
+			$this->add_invite( $subscription, 'invitee.' . $i . '@example.test', $i <= $expired );
 		}
 
 		$html = $this->render_group_page( $subscription, $owner_id );
@@ -699,10 +700,10 @@ class Newspack_Test_My_Account_Group_Subscriptions extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function provide_invite_counts(): array {
+	public function invitation_counts(): array {
 		return [
-			'ten invitations'    => [ 10, false ],
-			'eleven invitations' => [ 11, true ],
+			'ten invitations'                 => [ 10, 0, false ],
+			'eleven invitations, one expired' => [ 11, 1, true ],
 		];
 	}
 }
