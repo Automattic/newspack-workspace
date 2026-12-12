@@ -116,8 +116,8 @@ final class My_Account_Gift_Subscriptions {
 	}
 
 	/**
-	 * A line and a Subscribe button for a recipient whose gift ends soon or has ended. The
-	 * button opens the checkout for the gift's plan.
+	 * A line and a Subscribe button for a recipient whose gift ends soon, or a warning with
+	 * one once it has ended. The button opens the checkout for the gift's plan.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
 	 * @param string           $placement    `card` on the gift's card, `page` on its page.
@@ -137,7 +137,7 @@ final class My_Account_Gift_Subscriptions {
 		$label = __( 'Subscribe', 'newspack-plugin' );
 		ob_start();
 		My_Account_Subscriptions::print_notice(
-			'info',
+			$offer['ended'] ? 'warning' : 'info',
 			$message,
 			[
 				[

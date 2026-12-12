@@ -3730,6 +3730,22 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The offer before a gift ends is information; once the gift has ended, it's a warning,
+	 * on the gift's card and its page.
+	 */
+	public function test_subscribe_offer_warns_once_the_gift_has_ended() {
+		$ending = $this->create_opened_gift( time() + 3 * DAY_IN_SECONDS );
+		$ended  = $this->create_opened_gift( time() - DAY_IN_SECONDS, 'expired' );
+		wp_set_current_user( $this->recipient_id );
+
+		foreach ( [ 'card', 'page' ] as $placement ) {
+			$this->assertStringNotContainsString( 'newspack-ui__notice--', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ending, $placement ), "Before it ends, on the $placement." );
+			$this->assertStringContainsString( 'newspack-ui__notice--warning', My_Account_Gift_Subscriptions::get_subscribe_offer_markup( $ended, $placement ), "Once it has ended, on the $placement." );
+		}
+		$this->assertStringContainsString( 'newspack-ui__notice--warning', $this->capture( fn() => My_Account_Gift_Subscriptions::render_received_card( $ended ) ) );
+	}
+
+	/**
 	 * When the ending email for a gift is scheduled to go out.
 	 *
 	 * @param WC_Subscription $gift Gift.
