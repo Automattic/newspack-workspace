@@ -3598,6 +3598,24 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A reader with no subscriptions sees the Give section lead the page while gifts are
+	 * offered, with no empty-state notice behind it. With gifts off, the notice returns.
+	 */
+	public function test_give_section_replaces_the_empty_state() {
+		Gift_Subscriptions::update_setting( true );
+		$this->giver_id = $this->factory->user->create( [ 'role' => 'customer' ] );
+		wp_set_current_user( $this->giver_id );
+		$render = fn() => $this->capture( fn() => wc_get_template( 'myaccount/my-subscriptions.php', [ 'current_page' => 1 ] ) );
+
+		$html = $render();
+		$this->assertStringNotContainsString( 'no_subscriptions', $html );
+		$this->assertStringStartsWith( '<section class="newspack-my-account__subscriptions newspack-my-account__subscriptions--give">', trim( $html ) );
+
+		Gift_Subscriptions::update_setting( false );
+		$this->assertStringContainsString( 'no_subscriptions', $render() );
+	}
+
+	/**
 	 * With gifts turned off, the gifts already given keep a visible heading, which names the table.
 	 */
 	public function test_gifts_given_keep_their_heading_when_gifts_are_off() {

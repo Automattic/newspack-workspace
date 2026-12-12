@@ -38,6 +38,7 @@ $can_lead_with_ended = 1 === $current_page && empty( $listed['current'] ) && ! $
 $lead_ended          = $can_lead_with_ended ? My_Account_Subscriptions::get_lead_ended_subscription( $listed['previous'], $user_id ) : null;
 $ended_gift          = $can_lead_with_ended && ! $lead_ended ? My_Account_Gift_Subscriptions::get_lead_ended_gift( $listed['previous'], $user_id ) : null;
 $lead_row            = $lead_ended ?? $ended_gift;
+$offers_gifts        = 1 === $current_page && My_Account_Gift_Subscriptions::can_give();
 if ( $lead_row ) {
 	$listed['previous'] = array_values( array_filter( $listed['previous'], fn( $row ) => $row !== $lead_row ) );
 }
@@ -100,7 +101,7 @@ if ( $has_institutions ) {
 }
 ?>
 
-<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $ended_gift && ! $has_active_one_time && ! $has_institutions && empty( $waiting_gifts ) && empty( $given_gifts ) ) : ?>
+<?php if ( empty( $listed['current'] ) && empty( $listed['previous'] ) && ! $lead_ended && ! $ended_gift && ! $has_active_one_time && ! $has_institutions && empty( $waiting_gifts ) && empty( $given_gifts ) && ! $offers_gifts ) : ?>
 <section class="newspack-my-account__subscriptions">
 <div class="woocommerce_account_subscriptions">
 	<p class="no_subscriptions woocommerce-message woocommerce-message--info woocommerce-Message woocommerce-Message--info woocommerce-info">
