@@ -241,10 +241,14 @@ trait Content_Gate_Layout {
 	 * @param bool $with_fade      Whether to apply the layout's fade. The fade
 	 *                             sits over the teaser above the gate, so a
 	 *                             gate printed without a teaser turns it off.
+	 * @param bool $force_inline   Render the layout inline whatever its style
+	 *                             says. A render with no footer and no block
+	 *                             injection has no other slot for an overlay
+	 *                             layout, so the choice is inline or nothing.
 	 *
 	 * @return string The inline gate HTML content.
 	 */
-	public static function get_inline_gate_content_for_post( $gate_layout_id, $with_fade = true ) {
+	public static function get_inline_gate_content_for_post( $gate_layout_id, $with_fade = true, $force_inline = false ) {
 		$gate_layout_post = \get_post( $gate_layout_id );
 
 		// Get style, defaulting if post doesn't exist or meta is not set.
@@ -253,8 +257,17 @@ trait Content_Gate_Layout {
 			$style = self::get_layout_meta_default( 'style' );
 		}
 
-		if ( 'inline' !== $style ) {
+		if ( 'inline' !== $style && ! $force_inline ) {
 			return '';
+		}
+
+		// A layout that is inline only because the caller forced it never had the
+		// fade configured: the editor offers that control to inline layouts alone,
+		// so an overlay layout carries the meta default. The gradient is hardcoded
+		// white and absolutely positioned, so a render that resolves neither would
+		// get a white smear over the teaser.
+		if ( 'inline' !== $style ) {
+			$with_fade = false;
 		}
 
 		// Build gate content.
@@ -382,9 +395,11 @@ trait Content_Gate_Layout {
 	 *                          (e.g. a REST callback); see get_inline_gate_html().
 	 * @param bool     $with_fade Whether to apply the layout's fade; see
 	 *                            get_inline_gate_content_for_post().
+	 * @param bool     $force_inline Render an overlay layout inline; see
+	 *                               get_inline_gate_content_for_post().
 	 */
-	public static function get_inline_gate_content( $post_id = null, $with_fade = true ) {
-		return self::get_inline_gate_content_for_post( self::get_gate_layout_id( $post_id ), $with_fade );
+	public static function get_inline_gate_content( $post_id = null, $with_fade = true, $force_inline = false ) {
+		return self::get_inline_gate_content_for_post( self::get_gate_layout_id( $post_id ), $with_fade, $force_inline );
 	}
 
 	/**
@@ -420,10 +435,12 @@ trait Content_Gate_Layout {
 	 * @param int|null $post_id   Post ID to resolve the gate layout for.
 	 * @param bool     $with_fade Whether to apply the layout's fade; see
 	 *                            get_inline_gate_content_for_post().
+	 * @param bool     $force_inline Render an overlay layout inline; see
+	 *                               get_inline_gate_content_for_post().
 	 * @return string
 	 */
-	public static function get_inline_gate_html( $post_id = null, $with_fade = true ) {
-		return self::annotate_gate_ctas( apply_filters( 'newspack_gate_content', self::get_inline_gate_content( $post_id, $with_fade ) ) );
+	public static function get_inline_gate_html( $post_id = null, $with_fade = true, $force_inline = false ) {
+		return self::annotate_gate_ctas( apply_filters( 'newspack_gate_content', self::get_inline_gate_content( $post_id, $with_fade, $force_inline ) ) );
 	}
 
 	/**

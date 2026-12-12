@@ -277,7 +277,7 @@ function render_block( $attrs, $content ) {
 				<?php echo $success_registration_markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 			</div>
 		<?php else : ?>
-			<form id="<?php echo esc_attr( $form_id ); ?>" data-newspack-recaptcha="newspack_register">
+			<form id="<?php echo esc_attr( $form_id ); ?>" method="post" data-newspack-recaptcha="newspack_register">
 				<?php if ( ! empty( $attrs['title'] ) ) : ?>
 					<div class="newspack-registration__header">
 						<h3 class="newspack-registration__title"><?php echo \wp_kses_post( $attrs['title'] ); ?></h3>
@@ -420,7 +420,10 @@ function send_form_response( $data, $message = '' ) {
 	if ( \wp_is_json_request() ) {
 		\wp_send_json( compact( 'message', 'data' ), \is_wp_error( $data ) ? 400 : 200 );
 		exit;
-	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] ) {
+	} elseif ( isset( $_SERVER['REQUEST_METHOD'] ) && in_array( $_SERVER['REQUEST_METHOD'], [ 'GET', 'POST' ], true ) ) {
+		// POST is the form submitting itself, with no script to read a JSON reply.
+		// Answered with the same redirect as GET so the reader is told what
+		// happened, and so a refresh does not submit the form again.
 		$args_to_remove   = [
 			'_wp_http_referer',
 			FORM_ACTION,

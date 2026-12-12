@@ -649,10 +649,12 @@ class Content_Gate {
 	 * belongs to the caller (see get_restriction_for_post()'s docblock), not
 	 * to the render step itself.
 	 *
-	 * @param \WP_Post $post Post to build the restriction for.
+	 * @param \WP_Post $post         Post to build the restriction for.
+	 * @param bool     $force_inline Render an overlay layout inline, for a
+	 *                               render that has no other slot for it.
 	 * @return array{teaser: string, gate: string}
 	 */
-	private static function build_restriction( $post ) {
+	private static function build_restriction( $post, $force_inline = false ) {
 		/**
 		 * Filters whether a restricted post's inline gate uses its layout's fade.
 		 *
@@ -669,7 +671,7 @@ class Content_Gate {
 		// outside a singular main-query view, and outside that view get_post( false )
 		// falls back to the global $post rather than "no post" — which, from a REST
 		// callback, is the very restricted post being served, defeating the gate.
-		$gate      = self::get_inline_gate_html( $post->ID, $with_fade );
+		$gate      = self::get_inline_gate_html( $post->ID, $with_fade, $force_inline );
 		$teaser    = self::get_restricted_post_excerpt( $post );
 
 		return [
@@ -1138,7 +1140,12 @@ class Content_Gate {
 		// block ending a secondary loop re-fires `the_post` for the main post.
 		self::mark_gate_as_rendered();
 
-		$restriction = self::build_restriction( $post );
+		// The canvas renders no header and no footer, so an overlay layout has no
+		// slot of its own here and renders inline, which is the only slot this
+		// render has. The block-theme injection that appends an overlay after
+		// `core/post-content` does still run on this template, so the caller stands
+		// it down; see Editor_Bootstrap::stage_content_gate().
+		$restriction = self::build_restriction( $post, true );
 
 		self::$restricted_content[ $post->ID ] = [
 			'teaser' => $restriction['teaser'],

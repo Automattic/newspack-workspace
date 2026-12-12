@@ -125,4 +125,19 @@ class Newspack_Test_Reader_Registration_Block extends WP_Ajax_UnitTestCase {
 		$this->assertInstanceOf( \WP_User::class, $user );
 		wp_delete_user( $user->ID );
 	}
+
+	/**
+	 * The form submits by POST, so a reader whose browser ran no script sends
+	 * their email in the request body, which is where process_form() reads it.
+	 * Without the attribute the browser falls back to GET and the email goes
+	 * into the address bar, where the handler never sees it.
+	 */
+	public function test_form_submits_by_post() {
+		update_option( 'newspack_reader_activation_enabled', 1 );
+		$rendered = \Newspack\Blocks\ReaderRegistration\render_block( [], '' );
+		delete_option( 'newspack_reader_activation_enabled' );
+
+		$this->assertStringContainsString( '<form', $rendered );
+		$this->assertMatchesRegularExpression( '/<form[^>]*method="post"/', $rendered );
+	}
 }
