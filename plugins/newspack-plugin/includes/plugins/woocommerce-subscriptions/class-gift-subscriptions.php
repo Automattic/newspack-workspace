@@ -1941,7 +1941,7 @@ final class Gift_Subscriptions {
 	 * @return bool
 	 */
 	private static function send_email( string $type, string $to, array $placeholders, bool $is_group = false ): bool {
-		$remove_empty_note = function ( $args ) use ( $is_group ) {
+		$tidy_message = function ( $args ) use ( $is_group ) {
 			if ( isset( $args['message'] ) && is_string( $args['message'] ) ) {
 				$args['message'] = self::remove_empty_note( $args['message'] );
 				if ( ! $is_group ) {
@@ -1964,11 +1964,11 @@ final class Gift_Subscriptions {
 				'value'    => $value,
 			];
 		}
-		\add_filter( 'wp_mail', $remove_empty_note );
+		\add_filter( 'wp_mail', $tidy_message );
 		try {
 			return (bool) Emails::send_email( $type, $to, $values );
 		} finally {
-			\remove_filter( 'wp_mail', $remove_empty_note );
+			\remove_filter( 'wp_mail', $tidy_message );
 		}
 	}
 

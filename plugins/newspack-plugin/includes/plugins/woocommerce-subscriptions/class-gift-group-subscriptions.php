@@ -272,7 +272,7 @@ final class Gift_Group_Subscriptions {
 		$subscription->add_order_note(
 			sprintf(
 				/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
-				__( 'The recipient started the gift and now owns the %s.', 'newspack-plugin' ),
+				__( 'The recipient now owns the %s.', 'newspack-plugin' ),
 				Group_Subscription::get_label_lower( 'singular' )
 			)
 		);
@@ -413,7 +413,7 @@ final class Gift_Group_Subscriptions {
 	 * @param int                      $user_id User ID.
 	 * @return \WC_Subscription[]|int[]
 	 */
-	public static function leave_out_unstarted( $managed, $user_id ) {
+	public static function leave_out_unstarted( $managed, $user_id ): array {
 		return array_values(
 			array_filter(
 				(array) $managed,
@@ -433,8 +433,8 @@ final class Gift_Group_Subscriptions {
 	 * @param \WC_Subscription|mixed $subscription Subscription created at checkout.
 	 * @return bool
 	 */
-	public static function skip_name_from_billing( $enabled, $subscription ) {
-		return Gift_Subscriptions::is_gift( $subscription ) ? false : $enabled;
+	public static function skip_name_from_billing( $enabled, $subscription ): bool {
+		return Gift_Subscriptions::is_gift( $subscription ) ? false : (bool) $enabled;
 	}
 
 	/**

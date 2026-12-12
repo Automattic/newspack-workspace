@@ -346,7 +346,7 @@ class My_Account_Donations {
 	 */
 	public static function current_user_has_subscriptions_page(): bool {
 		$user_id = \get_current_user_id();
-		if ( self::user_has_subscriptions( $user_id ) || ( $user_id && Gift_Subscriptions::get_given_gifts( $user_id ) ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
+		if ( self::user_has_subscriptions( $user_id ) || Gift_Subscriptions::get_given_gifts( $user_id ) || My_Account_One_Time_Access::user_has_entries( $user_id ) || My_Account_Institution_Access::user_has_entries( $user_id ) ) {
 			return true;
 		}
 		return Memberships::get_show_on_subscription_tab_setting() && ! empty( WooCommerce_My_Account::get_memberships_without_subs() );

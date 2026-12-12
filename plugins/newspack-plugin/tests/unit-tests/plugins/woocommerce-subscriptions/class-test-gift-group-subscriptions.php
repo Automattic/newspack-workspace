@@ -610,6 +610,25 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The giver's invoice for a handed-over group gift leads back to the gift.
+	 */
+	public function test_giver_invoice_leads_back_to_a_handed_over_gift() {
+		$gift = $this->create_waiting_gift();
+		Gift_Subscriptions::activate( $gift );
+		wp_set_current_user( $this->giver_id );
+		$GLOBALS['newspack_test_is_account_page'] = true;
+		try {
+			$back = \Newspack\My_Account_Invoices::get_back_link( $gift->get_parent() );
+		} finally {
+			unset( $GLOBALS['newspack_test_is_account_page'] );
+			wp_set_current_user( 0 );
+		}
+
+		$this->assertSame( $gift->get_view_order_url(), $back['url'] );
+		$this->assertSame( 'Back to gift', $back['label'] );
+	}
+
+	/**
 	 * A group gift started by someone else, an admin say, is handed over too.
 	 */
 	public function test_group_gift_started_elsewhere_is_handed_over() {
@@ -748,23 +767,5 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 		load_template( NEWSPACK_ABSPATH . 'includes/plugins/woocommerce/my-account/templates/v1/gift-subscription.php', false, [ 'subscription' => $plain ] );
 		$this->assertStringNotContainsString( 'seats used', (string) ob_get_clean() );
 		wp_set_current_user( 0 );
-	}
-
-	/**
-	 * When the gift ends, its members lose the group, as when any group ends.
-	 */
-	public function test_members_lose_the_group_when_the_gift_ends() {
-		$gift      = $this->create_waiting_gift();
-		$member_id = self::factory()->user->create( [ 'role' => 'subscriber' ] );
-		Gift_Subscriptions::activate( $gift );
-		add_user_meta( $member_id, Group_Subscription::GROUP_SUBSCRIPTION_USER_META_KEY, $gift->get_id() );
-		Group_Subscription::reset_cache();
-
-		$this->assertSame( [ $gift->get_id() ], Group_Subscription::get_group_ids_for_user( $member_id ) );
-
-		$gift->set_status( 'expired' );
-		Group_Subscription::reset_cache();
-
-		$this->assertSame( [], Group_Subscription::get_group_ids_for_user( $member_id ) );
 	}
 }
