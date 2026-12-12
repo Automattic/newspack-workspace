@@ -734,6 +734,12 @@ class WC_Order_Item_Product implements ArrayAccess {
 	public function get_meta( $key, $single = true ) {
 		return $this->meta[ $key ] ?? '';
 	}
+	public function add_meta_data( $key, $value, $unique = false ) {
+		$this->meta[ $key ] = $value;
+	}
+	public function delete_meta_data( $key ) {
+		unset( $this->meta[ $key ] );
+	}
 }
 
 class WC_Product {

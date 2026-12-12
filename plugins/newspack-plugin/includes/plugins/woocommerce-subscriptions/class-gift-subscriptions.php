@@ -122,13 +122,15 @@ final class Gift_Subscriptions {
 		\add_action( 'newspack_reader_activation_update_setting', [ __CLASS__, 'save_setting' ], 10, 2 );
 		\add_filter( 'sanitize_option_' . self::DESCRIPTION_OPTION, [ __CLASS__, 'sanitize_description' ] );
 		\add_filter( 'woocommerce_add_cart_item_data', [ __CLASS__, 'add_cart_item_data' ], 10, 3 );
+		\add_filter( 'woocommerce_add_cart_item', [ __CLASS__, 'drop_gift_trial' ] );
+		\add_filter( 'woocommerce_get_cart_item_from_session', [ __CLASS__, 'drop_gift_trial' ], 20 );
 		\add_action( 'woocommerce_check_cart_items', [ __CLASS__, 'check_cart_items' ] );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'validate_checkout' ], 10, 2 );
 		\add_action( 'woocommerce_after_checkout_validation', [ __CLASS__, 'save_checkout_recipient' ], 100, 2 );
 		\add_action( 'woocommerce_add_to_cart', [ __CLASS__, 'clear_saved_recipient' ] );
 		\add_action( 'woocommerce_cart_item_removed', [ __CLASS__, 'clear_saved_recipient' ] );
 		\add_action( 'woocommerce_cart_emptied', [ __CLASS__, 'clear_saved_recipient' ] );
-		\add_action( 'woocommerce_checkout_create_order_line_item', [ __CLASS__, 'mark_line_item' ], 10, 3 );
+		\add_action( 'woocommerce_checkout_create_order_line_item', [ __CLASS__, 'mark_line_item' ], 20, 3 );
 		\add_action( 'woocommerce_checkout_subscription_created', [ __CLASS__, 'mark_gift' ], 20 );
 		\add_filter( 'wcs_is_subscription_order_completed', [ __CLASS__, 'keep_waiting_gifts_pending' ], 10, 4 );
 		\add_action( 'woocommerce_subscription_status_active', [ __CLASS__, 'start_unopened_gift' ] );
@@ -484,10 +486,10 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Whether a product can be bought as a gift: a published subscription that
-	 * is not a donation, with no free trial, synced renewal date, seats,
-	 * subscription limit or name-your-price amount, so one payment buys exactly
-	 * one billing period at a set price, and that the gifting extension lets
-	 * readers give.
+	 * is not a donation, with no synced renewal date, seats, subscription limit
+	 * or name-your-price amount, so one payment buys exactly one billing period
+	 * at a set price, and that the gifting extension lets readers give. A plan's
+	 * free trial doesn't apply to a gift of it.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -505,9 +507,6 @@ final class Gift_Subscriptions {
 			return false;
 		}
 		if ( Donations::is_donation_product( $parent->get_id() ) ) {
-			return false;
-		}
-		if ( \WC_Subscriptions_Product::get_trial_length( $product ) > 0 ) {
 			return false;
 		}
 		if ( class_exists( 'WC_Subscriptions_Synchroniser' ) && \WC_Subscriptions_Synchroniser::is_product_synced( $product ) ) {
@@ -1175,6 +1174,35 @@ final class Gift_Subscriptions {
 	}
 
 	/**
+	 * Take the plan's free trial off a cart item bought as a gift, so the giver pays for
+	 * the one billing period the gift covers, and the gift starts with no trial. Only the
+	 * cart's copy of the plan changes.
+	 *
+	 * @param array $cart_item Cart item.
+	 * @return array
+	 */
+	public static function drop_gift_trial( $cart_item ) {
+		if ( is_array( $cart_item ) && ! empty( $cart_item[ self::CART_ITEM_KEY ] ) && ( $cart_item['data'] ?? null ) instanceof \WC_Product ) {
+			$cart_item['data']->update_meta_data( '_subscription_trial_length', 0 );
+		}
+		return $cart_item;
+	}
+
+	/**
+	 * The plan's own free trial, back on a cart item that is no longer a gift.
+	 *
+	 * @param array $cart_item Cart item.
+	 */
+	private static function restore_trial( array $cart_item ): void {
+		$product = $cart_item['data'] ?? null;
+		if ( ! $product instanceof \WC_Product || ! class_exists( 'WC_Subscriptions_Product' ) ) {
+			return;
+		}
+		$plan = \wc_get_product( $product->get_id() );
+		$product->update_meta_data( '_subscription_trial_length', $plan ? \WC_Subscriptions_Product::get_trial_length( $plan ) : 0 );
+	}
+
+	/**
 	 * The cart item bought as a gift, if the cart holds one.
 	 *
 	 * @return array|null
@@ -1241,6 +1269,7 @@ final class Gift_Subscriptions {
 			}
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_KEY ]      = 1;
 			\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ] = 1;
+			self::drop_gift_trial( \WC()->cart->cart_contents[ $key ] );
 		} else {
 			if ( ! empty( $item[ self::CART_ITEM_KEY ] ) && empty( $item[ self::CART_ITEM_CHECKBOX ] ) ) {
 				return false;
@@ -1250,6 +1279,7 @@ final class Gift_Subscriptions {
 				\WC()->cart->cart_contents[ $key ][ self::CART_ITEM_CHECKBOX ],
 				\WC()->cart->cart_contents[ $key ]['wcsg_gift_recipients_email']
 			);
+			self::restore_trial( \WC()->cart->cart_contents[ $key ] );
 		}
 		if ( method_exists( \WC()->cart, 'set_session' ) ) {
 			\WC()->cart->set_session();
@@ -1451,7 +1481,9 @@ final class Gift_Subscriptions {
 
 	/**
 	 * Carry the cart item's gift mark to the order and subscription line items, so only
-	 * items bought as gifts become gifts.
+	 * items bought as gifts become gifts. A gift has no free trial, so its line item
+	 * loses the trial flag WooCommerce Subscriptions sets from the plan, which would
+	 * count the whole payment as a sign-up fee.
 	 *
 	 * @param \WC_Order_Item_Product $item     Line item.
 	 * @param string                 $cart_key Cart item key.
@@ -1460,6 +1492,7 @@ final class Gift_Subscriptions {
 	public static function mark_line_item( $item, $cart_key, $values ): void {
 		if ( ! empty( $values[ self::CART_ITEM_KEY ] ) && $item instanceof \WC_Order_Item_Product ) {
 			$item->add_meta_data( self::META_GIFT, '1', true );
+			$item->delete_meta_data( '_has_trial' );
 		}
 	}
 

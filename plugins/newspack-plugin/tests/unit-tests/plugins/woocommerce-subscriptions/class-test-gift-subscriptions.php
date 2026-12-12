@@ -1695,26 +1695,26 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 	/**
 	 * While gifts are on, the gifting extension's checkbox follows the gift plan
 	 * picker's rules, so it can't make a gift of a plan the picker leaves out, such as
-	 * one with a free trial. With gifts off, the extension decides as before.
+	 * one with a subscription limit. With gifts off, the extension decides as before.
 	 */
 	public function test_gift_checkbox_follows_the_gift_rules_while_gifts_are_on() {
 		Gift_Subscriptions::update_setting( true );
-		$trial = wc_create_mock_product(
+		$limited = wc_create_mock_product(
 			[
 				'id'   => 9707,
 				'type' => 'subscription',
-				'meta' => [ '_subscription_trial_length' => 7 ],
+				'meta' => [ '_subscription_limit' => 'active' ],
 			]
 		);
-		$plan  = wc_get_product( self::MONTHLY );
+		$plan    = wc_get_product( self::MONTHLY );
 
-		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a trial out.' );
-		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $trial ) );
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9707 ), 'The gift picker leaves a limited plan out.' );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $limited ) );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
 		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( false, $plan ), 'The extension can still turn gifting off.' );
 
 		Gift_Subscriptions::update_setting( false );
-		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $trial ), 'With gifts off, the extension decides.' );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $limited ), 'With gifts off, the extension decides.' );
 	}
 
 	/**
@@ -1728,7 +1728,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'id'        => 9711,
 				'type'      => 'subscription_variation',
 				'parent_id' => 9710,
-				'meta'      => [ '_subscription_trial_length' => 7 ],
+				'meta'      => [ '_subscription_limit' => 'active' ],
 			]
 		);
 		wc_create_mock_product(
@@ -1745,7 +1745,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				'children' => [ 9711, 9712 ],
 			]
 		);
-		$trials   = wc_create_mock_product(
+		$limited  = wc_create_mock_product(
 			[
 				'id'       => 9713,
 				'type'     => 'variable-subscription',
@@ -1754,7 +1754,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		);
 
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $variable ) );
-		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $trials ) );
+		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, $limited ) );
 		$this->assertFalse( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( 9711 ) ) );
 		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, wc_get_product( 9712 ) ) );
 	}
@@ -2574,7 +2574,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[
 				'id'   => 9709,
 				'type' => 'subscription',
-				'meta' => [ '_subscription_trial_length' => 7 ],
+				'meta' => [ '_subscription_limit' => 'active' ],
 			]
 		);
 
@@ -2639,7 +2639,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 			[
 				'id'   => 9709,
 				'type' => 'subscription',
-				'meta' => [ '_subscription_trial_length' => 7 ],
+				'meta' => [ '_subscription_limit' => 'active' ],
 			]
 		);
 		$plan = [
@@ -2655,7 +2655,7 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 				],
 			] 
 		);
-		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'A plan with a trial can’t be given.' );
+		$this->assertFalse( Gift_Subscriptions::set_cart_gift( true ), 'A plan with a subscription limit can’t be given.' );
 		$this->assertArrayNotHasKey( Gift_Subscriptions::CART_ITEM_KEY, WC()->cart->cart_contents['item'] );
 
 		$this->stub_cart( [ 'item' => $plan + [ 'subscription_renewal' => [ 'subscription_id' => 1 ] ] ] );
@@ -2711,6 +2711,147 @@ class Newspack_Test_Gift_Subscriptions extends WP_UnitTestCase {
 		$this->stub_cart( [ $extension_gift ] );
 		Gift_Subscriptions::check_cart_items();
 		$this->assertSame( [], $this->get_notices(), 'With gifts off, the extension’s gift checks out.' );
+	}
+
+	/**
+	 * A plan with a seven-day free trial.
+	 *
+	 * @return WC_Product
+	 */
+	private function create_trial_plan(): WC_Product {
+		return wc_create_mock_product(
+			[
+				'id'   => 9714,
+				'name' => 'Digital access with a trial',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_trial_length' => 7,
+					'_subscription_trial_period' => 'day',
+				],
+			]
+		);
+	}
+
+	/**
+	 * A plan with a free trial can be given. The gift in the cart has no trial, so the
+	 * giver pays for the billing period it covers, while the plan keeps its trial for
+	 * anyone who buys it for themselves.
+	 */
+	public function test_a_plan_with_a_trial_is_given_without_its_trial() {
+		Gift_Subscriptions::update_setting( true );
+		$plan = $this->create_trial_plan();
+
+		$this->assertTrue( Gift_Subscriptions::is_giftable_product( 9714 ) );
+		$this->assertTrue( Gift_Subscriptions::filter_giftable_product( true, $plan ) );
+
+		$gift = Gift_Subscriptions::drop_gift_trial( $this->gift_cart_item( 9714 ) + [ 'data' => clone $plan ] );
+		$this->assertSame( 0, WC_Subscriptions_Product::get_trial_length( $gift['data'] ), 'The gift has no trial.' );
+		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $plan ), 'The plan keeps its trial.' );
+
+		$own = Gift_Subscriptions::drop_gift_trial(
+			[
+				'product_id'   => 9714,
+				'variation_id' => 0,
+				'data'         => clone $plan,
+			]
+		);
+		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( $own['data'] ), 'A plan bought for oneself keeps its trial.' );
+
+		$this->assertSame( 10, has_filter( 'woocommerce_add_cart_item', [ Gift_Subscriptions::class, 'drop_gift_trial' ] ), 'A gift added to the cart has no trial.' );
+		$this->assertSame( 20, has_filter( 'woocommerce_get_cart_item_from_session', [ Gift_Subscriptions::class, 'drop_gift_trial' ] ), 'Nor once the cart is loaded again.' );
+	}
+
+	/**
+	 * Ticking "This is a gift" takes the trial off the plan in the cart; unticking puts
+	 * it back.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_gift_checkbox_takes_the_trial_off_and_back_on() {
+		Gift_Subscriptions::update_setting( true );
+		$plan = $this->create_trial_plan();
+		$this->stub_cart(
+			[
+				'item' => [
+					'product_id'   => 9714,
+					'variation_id' => 0,
+					'data'         => clone $plan,
+				],
+			]
+		);
+
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( true ) );
+		$this->assertSame( 0, WC_Subscriptions_Product::get_trial_length( WC()->cart->cart_contents['item']['data'] ) );
+
+		$this->assertTrue( Gift_Subscriptions::set_cart_gift( false ) );
+		$this->assertSame( 7, WC_Subscriptions_Product::get_trial_length( WC()->cart->cart_contents['item']['data'] ) );
+	}
+
+	/**
+	 * A gift's line item loses the trial flag WooCommerce Subscriptions takes from the
+	 * plan, which would count the whole payment as a sign-up fee. Other line items keep it.
+	 */
+	public function test_gift_line_item_has_no_trial_flag() {
+		$this->create_trial_plan();
+		$gift = new WC_Order_Item_Product(
+			[
+				'product_id' => 9714,
+				'meta'       => [ '_has_trial' => 'true' ],
+			]
+		);
+		$own  = new WC_Order_Item_Product(
+			[
+				'product_id' => 9714,
+				'meta'       => [ '_has_trial' => 'true' ],
+			]
+		);
+
+		Gift_Subscriptions::mark_line_item( $gift, 'gift', $this->gift_cart_item( 9714 ) );
+		Gift_Subscriptions::mark_line_item( $own, 'own', [ 'product_id' => 9714 ] );
+
+		$this->assertSame( '1', $gift->get_meta( Gift_Subscriptions::META_GIFT ) );
+		$this->assertSame( '', $gift->get_meta( '_has_trial' ) );
+		$this->assertSame( 'true', $own->get_meta( '_has_trial' ) );
+		$this->assertSame( '', $own->get_meta( Gift_Subscriptions::META_GIFT ) );
+		$this->assertSame( 20, has_action( 'woocommerce_checkout_create_order_line_item', [ Gift_Subscriptions::class, 'mark_line_item' ] ), 'It runs after WooCommerce Subscriptions sets the flag.' );
+	}
+
+	/**
+	 * A paid gift of a plan with a trial isn't taken for a free one, and once started it
+	 * runs one billing period, with no trial.
+	 */
+	public function test_paid_gift_of_a_trial_plan_runs_one_billing_period() {
+		Gift_Subscriptions::update_setting( true );
+		$this->create_trial_plan();
+		$order = wc_create_order(
+			[
+				'status'      => 'processing',
+				'customer_id' => $this->giver_id,
+				'total'       => 8,
+			]
+		);
+		$gift  = $this->create_subscription(
+			[
+				'product_id'   => 9714,
+				'parent_order' => $order,
+				'parent_id'    => $order->get_id(),
+				'meta'         => [
+					Gift_Subscriptions::META_GIFT   => '1',
+					'_recipient_user'               => (string) $this->recipient_id,
+					'_recipient_user_email_address' => 'sam.okafor@yourgroovydomain.com',
+				],
+			]
+		);
+		WCS_Gifting::$recipients[ $gift->get_id() ] = $this->recipient_id;
+
+		Gift_Subscriptions::prepare_paid_gifts( $order->get_id() );
+		$this->assertTrue( $gift->has_status( 'pending' ), 'The gift isn’t canceled as free.' );
+		$this->assertNotEmpty( $gift->get_meta( Gift_Subscriptions::META_PAID ) );
+
+		$this->assertTrue( Gift_Subscriptions::activate( $gift ) );
+		$this->assertSame( 0, $gift->get_time( 'trial_end' ) );
+		$this->assertSame( wcs_add_time( 1, 'month', $gift->get_time( 'start' ) ), $gift->get_time( 'end' ) );
 	}
 
 	/**
