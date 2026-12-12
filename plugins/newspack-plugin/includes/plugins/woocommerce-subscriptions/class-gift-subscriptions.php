@@ -493,8 +493,9 @@ final class Gift_Subscriptions {
 	 * name-your-price amount, so one payment buys exactly one billing period at
 	 * a set price, and that the gifting extension lets readers give. A plan's
 	 * free trial doesn't apply to a gift of it. A group plan qualifies only
-	 * when its seat count is fixed by the product, never chosen by the buyer
-	 * as with per-seat pricing, and where its recipient can manage the group.
+	 * when the product sets its number of seats, never unlimited or chosen by
+	 * the buyer as with per-seat pricing, and where its recipient can manage
+	 * the group.
 	 *
 	 * @param \WC_Product|int $product Product or product ID.
 	 * @return bool
@@ -517,7 +518,8 @@ final class Gift_Subscriptions {
 		if ( class_exists( 'WC_Subscriptions_Synchroniser' ) && \WC_Subscriptions_Synchroniser::is_product_synced( $product ) ) {
 			return false;
 		}
-		if ( Group_Subscription_Settings::get_product_settings( $parent )['enabled'] && ( Group_Subscription_Settings::is_per_seat( $parent ) || ! Gift_Group_Subscriptions::is_available() ) ) {
+		$group = Group_Subscription_Settings::get_product_settings( $parent );
+		if ( $group['enabled'] && ( (int) $group['limit'] <= 0 || Group_Subscription_Settings::is_per_seat( $parent ) || ! Gift_Group_Subscriptions::is_available() ) ) {
 			return false;
 		}
 		if ( function_exists( 'wcs_get_product_limitation' ) && ( 'no' !== \wcs_get_product_limitation( $product ) || 'no' !== \wcs_get_product_limitation( $parent ) ) ) {

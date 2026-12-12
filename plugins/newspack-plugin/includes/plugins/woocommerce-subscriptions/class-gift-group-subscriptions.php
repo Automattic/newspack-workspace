@@ -319,7 +319,7 @@ final class Gift_Group_Subscriptions {
 	 * What the recipient of a group gift can do with it, for the dialogs that start it.
 	 *
 	 * @param \WC_Subscription $subscription Gift.
-	 * @return string Empty for any other gift.
+	 * @return string Empty for any other gift, and for a group with no seat to share.
 	 */
 	public static function get_start_text( \WC_Subscription $subscription ): string {
 		if ( ! Group_Subscription::is_group( $subscription ) ) {
@@ -331,7 +331,10 @@ final class Gift_Group_Subscriptions {
 			/* translators: %s: lowercase singular group label (e.g. "group", "team"). */
 			return sprintf( __( 'You can invite as many people as you like to join your %s.', 'newspack-plugin' ), $label );
 		}
-		$invitees = max( 1, $capacity - 1 );
+		$invitees = $capacity - 1;
+		if ( $invitees < 1 ) {
+			return '';
+		}
 		return sprintf(
 			/* translators: 1: number of people the recipient can invite, 2: lowercase singular group label (e.g. "group", "team"). */
 			_n( 'You can invite up to %1$s person to join your %2$s.', 'You can invite up to %1$s people to join your %2$s.', $invitees, 'newspack-plugin' ),

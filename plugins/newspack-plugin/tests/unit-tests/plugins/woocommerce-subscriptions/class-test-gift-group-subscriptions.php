@@ -307,6 +307,31 @@ class Newspack_Test_Gift_Group_Subscriptions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A group plan with no seat limit can't be given, since the gift buys a set number
+	 * of seats.
+	 */
+	public function test_unlimited_group_plans_are_not_giftable() {
+		if ( ! defined( 'NEWSPACK_CONTENT_GATES' ) ) {
+			define( 'NEWSPACK_CONTENT_GATES', true );
+		}
+		update_option( Gift_Subscriptions::DEFAULT_OPTION, 'enabled' );
+		wc_create_mock_product(
+			[
+				'id'   => 9715,
+				'name' => 'Newsroom plan',
+				'type' => 'subscription',
+				'meta' => [
+					'_subscription_period'                 => 'year',
+					'_newspack_group_subscription_enabled' => 'yes',
+					'_newspack_group_subscription_limit'   => '0',
+				],
+			]
+		);
+
+		$this->assertFalse( Gift_Subscriptions::is_giftable_product( 9715 ) );
+	}
+
+	/**
 	 * A group plan with a free trial can be given, and the gift in the cart drops the
 	 * trial.
 	 */
